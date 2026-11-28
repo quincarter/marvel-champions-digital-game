@@ -108,6 +108,10 @@ for (const size of SIZES) {
         "a tap on Finesse's tile opens Inspect",
       );
       await settle(page, { quietMs: 400, maxMs: 2000 });
+      // The notice sits below the card's rules text in the sheet's scrolling body: read down to it, as a player does.
+      await page.mouse.move(size.width / 2, size.height / 2);
+      await page.mouse.wheel(0, 1500);
+      await settle(page, { quietMs: 300, maxMs: 1500 });
       expect(await hasText(page, "It pays only for an aspect card", "InspectOverlay")).toBe(true);
       expect(await hasText(page, "It can't pay for Self-Propelled Glide", "InspectOverlay")).toBe(true);
       expect((await paymentView(page))?.tableSources.find((s) => s.instanceId === finesse)?.spent).toBe(false);

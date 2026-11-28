@@ -72,6 +72,8 @@ export interface SettingsSceneData {
 
 export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   #route: FocusRoute | null = null;
+  /** Whether the Resolution list was open the last time the page was drawn. */
+  #listDrawnOpen = false;
   #motion = new OverlayMotion();
   #anchor: Phaser.GameObjects.Graphics | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-settings-page"]> | null = null;
@@ -479,6 +481,16 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
         ? keys.filter((key) => key.startsWith("list:"))
         : keys.filter((key) => !key.startsWith("list:"));
       this.#route?.set(order, stops);
+      // Opening the list puts the ring on the size in use (as the Phaser list did), so the d-pad has somewhere to start.
+      if (this.resolution.open && !this.#route?.focused?.startsWith("list:")) {
+        const row = model.sections.flatMap((section) => section.rows).find((r) => r.kind === "resolution");
+        const picked = row?.kind === "resolution" ? row.resolution.options.findIndex((o) => o.selected) : 0;
+        this.#route?.focusKey(`list:${Math.max(0, picked)}`);
+      } else if (!this.resolution.open && this.#listDrawnOpen) {
+        // A size picked (or the list shut): the ring goes back to the field the list opened from.
+        this.#route?.focusKey("row:resolution:field");
+      }
+      this.#listDrawnOpen = this.resolution.open;
       after?.();
     });
   }
