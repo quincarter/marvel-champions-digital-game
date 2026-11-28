@@ -6,7 +6,7 @@
  *
  * The DOM does the list: native scrolling (a wheel, a trackpad, a finger drag), the browser skipping lines far from the
  * view, and following the newest line while the reader is at the bottom. What stays here is what the scene needs of
- * it: the panel's ground, the close button's glyph (`dom/sheet-glyphs.ts`), the close button's rect for the focus
+ * it: the panel's ground, the close button's glyph (`dom/control-glyphs.ts`), the close button's rect for the focus
  * route, the right stick's scroll and the focus ring round the panel (drawn in the DOM, since a Phaser ring would sit
  * under it).
  *
@@ -15,15 +15,13 @@
 
 import type Phaser from "phaser";
 import "@mc/ui";
-import type { GameLogClose, McGameLog } from "@mc/ui";
-import { DomRegion, renderNow } from "../../dom/dom-region.js";
+import type { McGameLog } from "@mc/ui";
+import { ControlGlyphs } from "../../dom/control-glyphs.js";
+import { type DomRegion, renderNow } from "../../dom/dom-region.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
-import { SheetBuilder } from "../../dom/sheet-builder.js";
-import { SheetGlyphs } from "../../dom/sheet-glyphs.js";
+import { mountElement } from "../../dom/element-region.js";
 import { t } from "../../i18n/translate.js";
 import { onLanguageChange } from "../../language-change.js";
-import { typeRole } from "../../tokens.js";
-import { isDesktopType } from "../../ui/desktop-type.js";
 import { addPressShield } from "../../ui/press-shield.js";
 import { paintPanel } from "../../ui/widgets.js";
 import type { Rect } from "../../view/layout.js";
@@ -81,7 +79,7 @@ export class LogPanel {
   readonly #redraw: () => void;
   readonly #config: LogPanelConfig;
   #region: DomRegion<McGameLog> | null = null;
-  #glyphs: SheetGlyphs | null = null;
+  #glyphs: ControlGlyphs | null = null;
   #ring: FocusRing | null = null;
   #scene: Phaser.Scene | null = null;
   #offLanguage: (() => void) | null = null;
@@ -174,27 +172,11 @@ export class LogPanel {
     region.follow(ground);
     const glyphs = this.#glyphs!;
 
-    const closeRect = this.#closeRectOf(rect);
     glyphs.reset();
-    const builder = new SheetBuilder(scene.game, { x: rect.x, y: rect.y }, isDesktopType);
-    if (options.glyphIds) {
-      glyphs.button(builder, {
-        key: "close",
-        rect: closeRect,
-        label: options.closeLabel,
-        look: "quiet",
-        type: { ...typeRole.label, size: 11 },
-        ids: options.glyphIds,
-        ground: "paper",
-      });
-    }
-    const buttonNode = builder.nodes.find((node) => node.kind === "button");
-    const glyphNode = builder.nodes.find((node) => node.kind === "glyph");
-    const close: GameLogClose = {
-      ...(buttonNode?.kind === "button" && buttonNode.labelShift ? { labelShift: buttonNode.labelShift } : {}),
-      ...(buttonNode?.kind === "button" && buttonNode.still ? { still: true } : {}),
-      ...(glyphNode?.kind === "glyph" ? { glyph: glyphNode } : {}),
-    };
+    const closeGlyph = options.glyphIds
+      ? (glyphs.glyph("close", options.glyphIds, "paper", CLOSE_HEIGHT) ?? null)
+      : null;
+    glyphs.settled();
 
     const element = region.element;
     const words = {
@@ -216,10 +198,10 @@ export class LogPanel {
       element.refSize = options.type.ref;
       element.bodySize = options.type.body;
     }
-    const closeKey = JSON.stringify(close);
+    const closeKey = JSON.stringify(closeGlyph);
     if (closeKey !== this.#closeKey) {
       this.#closeKey = closeKey;
-      element.close = close;
+      element.closeGlyph = closeGlyph;
     }
     if (!sameLines(element.lines as readonly LogLine[], log.lines)) element.lines = log.lines;
   }
@@ -228,7 +210,7 @@ export class LogPanel {
   #mount(scene: Phaser.Scene, rect: Rect): void {
     this.#teardown();
     this.#scene = scene;
-    const region = new DomRegion(scene, document.createElement("mc-game-log"), rect, {
+    const { region } = mountElement(scene, "mc-game-log", rect, {
       ...(this.#config.shownUnder ? { shownUnder: this.#config.shownUnder } : {}),
     });
     this.#region = region;
@@ -243,7 +225,7 @@ export class LogPanel {
     region.element.addEventListener("mc-activate", (event) => {
       if ((event as CustomEvent<{ key: string }>).detail.key === "close") this.#onClose();
     });
-    this.#glyphs = new SheetGlyphs(scene, () => this.#redraw());
+    this.#glyphs = new ControlGlyphs(scene, () => this.#redraw());
     this.#offLanguage = onLanguageChange(() => this.#redraw());
     const gone = (): void => {
       if (this.#scene === scene) this.#teardown();

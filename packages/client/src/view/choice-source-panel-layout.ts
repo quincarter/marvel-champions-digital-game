@@ -1,7 +1,7 @@
 /**
  * Where the choice sheet's source-card panel sits, pure geometry.
  *
- * Two shapes, chosen by form factor alone (mirroring `inspect-layout.ts`'s own "panels vs sheet" split, which draws
+ * Two shapes, chosen by form factor alone (mirroring `inspect-mode.ts`'s own "panels vs sheet" split, which draws
  * the same distinction for the same reason — width to spare beside a centered panel, or not):
  *
  *  - **Rail** (desktop, tablet landscape): a full card-sized panel to the left of the decision sheet, the pair
@@ -12,7 +12,7 @@
  *
  * `railReserve`/`stripReserve` say how much room the caller has to carve out of its own layout *before* asking for
  * a placement — `sourceRailPlacement`/`sourceStripPlacement` only ever place a panel inside room already given to
- * them, the same "the scene measures, this file only lays out" split `inspect-layout.ts` keeps.
+ * them, the same "the scene measures, this file only lays out" split `inspect-mode.ts` keeps.
  */
 
 import { type FormFactor, type Rect } from "./layout.js";

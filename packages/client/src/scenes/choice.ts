@@ -1065,7 +1065,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       ? docked.height - DOCK_INSET * 2
       : Math.min(areaHeight - topEdge - margin - peekStrip, (asCards ? 620 : 560) + extraHeight + contextHeight);
     // In rail mode the rail and the sheet are centered together as one group — the same composition Inspect's D08
-    // pair uses for its own card/rules panels (`view/inspect-layout.ts`) — rather than the sheet alone staying
+    // pair uses for its own card/rules panels (`views/inspect/mc-inspect-page`) — rather than the sheet alone staying
     // centered and the rail hanging off whichever side has room.
     const groupWidth = sheetWidth + railWidth;
     const sheet: Rect = docked

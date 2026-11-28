@@ -183,12 +183,7 @@ export type {
 } from "./components/mc-search-field/mc-search-field.types.js";
 export type { McArticleBlock, McArticleModel } from "./components/mc-article/mc-article.types.js";
 export type { CreditsListRow } from "./components/mc-credits-list/mc-credits-list.types.js";
-export type {
-  GameLogClose,
-  GameLogLine,
-  GameLogTag,
-  GameLogVoice,
-} from "./components/mc-game-log/mc-game-log.types.js";
+export type { GameLogLine, GameLogTag, GameLogVoice } from "./components/mc-game-log/mc-game-log.types.js";
 export type {
   BodyButton,
   BodyCell,
@@ -255,3 +250,5 @@ export type { SegmentBarPart } from "./components/mc-segment-bar/mc-segment-bar.
 export type { DonutSlice } from "./components/mc-donut-chart/mc-donut-chart.types.js";
 export { McDialog } from "./components/mc-dialog/mc-dialog.js";
 export type { McDialogProps } from "./components/mc-dialog/mc-dialog.types.js";
+export { McConfirmPrompt } from "./components/mc-confirm-prompt/mc-confirm-prompt.js";
+export type { McConfirmPromptProps } from "./components/mc-confirm-prompt/mc-confirm-prompt.types.js";

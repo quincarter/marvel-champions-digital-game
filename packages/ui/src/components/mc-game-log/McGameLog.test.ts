@@ -360,4 +360,14 @@ describe("mc-game-log", () => {
       log.remove();
     });
   });
+
+  it("hangs the close glyph it is given on the close button and shifts the word over", async () => {
+    const log = await mounted();
+    expect(log.renderRoot.querySelector("mc-glyph-hint")!.glyph).toBeNull();
+    const glyph = { specs: [], height: 18, ground: "paper", openness: 1, width: 40 } as const;
+    log.closeGlyph = glyph;
+    await log.updateComplete;
+    expect(log.renderRoot.querySelector("mc-glyph-hint")!.glyph).toBe(glyph);
+    expect(log.closeButton!.style.getPropertyValue("--mc-label-shift")).not.toBe("0px");
+  });
 });

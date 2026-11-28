@@ -57,6 +57,7 @@ describe("regionTakesEvents", () => {
       "mc-title",
       "mc-decks",
       "mc-learn",
+      "mc-inspect-page",
     ]);
   });
 });
