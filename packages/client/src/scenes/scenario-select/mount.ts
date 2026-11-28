@@ -37,7 +37,7 @@ export function mountScenarioPage(scene: Phaser.Scene, rect: Rect, deps: MountDe
   });
   // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
   element.addEventListener("mc-image-error", (event) => {
-    const { key, src } = (event as CustomEvent<{ key?: string; src: string | null }>).detail;
+    const { key, src } = event.detail;
     if (key) refreshPackArt(key, src ?? undefined);
   });
   // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen's own tap.

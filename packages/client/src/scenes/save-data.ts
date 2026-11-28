@@ -120,13 +120,13 @@ export class SaveDataOverlay extends Phaser.Scene {
     mounted.region.follow(this.#anchor);
     mounted.element.addEventListener("mc-save-data", (event) => this.#heard(event.detail));
     mounted.element.addEventListener("mc-field-focus", (event) => {
-      this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+      this.#typing = event.detail.focused;
     });
     mounted.element.addEventListener("mc-input", (event) => {
       // Kept in the step so the field can be set again with what was typed; no redraw per key.
       const step = this.#step;
       if (step.kind === "receive" && step.phase === "typing")
-        this.#step = { ...step, input: (event as CustomEvent<{ value: string }>).detail.value };
+        this.#step = { ...step, input: event.detail.value };
     });
     const unbind = bindStopFocus(mounted.element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());

@@ -11,6 +11,7 @@
  * are the few ways screens differ, never a second relay.
  */
 import type { PressEvent } from "@mc/ui";
+import type { FeatureEventName } from "./feature-events.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 
 /** What every screen's event carries: a `type` naming what happened. */
@@ -21,6 +22,12 @@ export interface FeatureDetail {
 export interface FeatureRelayOptions<D extends FeatureDetail> {
   /** What a pressed `action` means to the screen (null: nothing). Default: an object with a string `type`. */
   readonly detailOf?: (action: unknown) => D | null;
+  /**
+   * The `type`s this screen raises. An action whose `type` is not listed is not this screen's (a nested feature's, a
+   * foreign control's): it is not translated and always bubbles to whoever owns it. Without a list any string `type`
+   * passes.
+   */
+  readonly accepts?: readonly D["type"][];
   /** A press the screen does not read is left to bubble (the default stops every press). */
   readonly keepUnknown?: boolean;
   /** Also relay an `mc-button`'s `mc-press`, keyed by the button's own `data-stop`. */
@@ -41,7 +48,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
   readonly #name: string;
   readonly #options: FeatureRelayOptions<D>;
 
-  constructor(host: ReactiveControllerHost & HTMLElement, eventName: string, options: FeatureRelayOptions<D> = {}) {
+  constructor(host: ReactiveControllerHost & HTMLElement, eventName: FeatureEventName<D>, options: FeatureRelayOptions<D> = {}) {
     this.#host = host;
     this.#name = eventName;
     this.#options = options;
@@ -66,8 +73,11 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
   }
 
   readonly #pressed = (event: PressEvent): void => {
-    const detail = (this.#options.detailOf ?? typedDetailOf<D>)(event.detail.action);
-    if (!detail && this.#options.keepUnknown) return;
+    const read = this.#options.detailOf ?? typedDetailOf<D>;
+    const detail = read(event.detail.action);
+    const accepts = this.#options.accepts;
+    if (detail && accepts && !accepts.includes(detail.type)) return;
+    if (!detail && (this.#options.keepUnknown || accepts)) return;
     event.stopPropagation();
     if (detail) this.say(detail);
   };

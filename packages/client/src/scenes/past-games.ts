@@ -154,14 +154,14 @@ export class PastGamesScene extends Phaser.Scene {
     const { region, element } = mounted;
     element.addEventListener("mc-past-games", (event) => !this.#leaving && this.#heard(event.detail));
     element.addEventListener("mc-search", (event) => {
-      const { value } = (event as CustomEvent<McSearchDetail>).detail;
+      const { value } = event.detail;
       if (value === this.#query) return;
       this.#query = value;
       this.#resetScroll();
       this.#draw();
     });
     element.addEventListener("mc-search-focus", (event) => {
-      this.#searchFocused = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+      this.#searchFocused = event.detail.focused;
     });
     // A pack scan that fails to load reads its file again (`mc-image-error` from a picture with a retry key).
     this.#leases.watch(element);

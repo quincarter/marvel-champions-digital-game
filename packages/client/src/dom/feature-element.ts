@@ -29,7 +29,8 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
   constructor() {
     super();
     const screen = this.constructor as typeof FeatureElement;
-    if (screen.pressRelay) new FeatureRelay<FeatureDetail>(this, screen.featureEvent, screen.pressRelay);
+    // The one place a name is not checked against the registry: a screen's base names it as a static.
+    if (screen.pressRelay) new FeatureRelay<FeatureDetail>(this, screen.featureEvent as never, screen.pressRelay);
   }
 
   /** What a press on the part named `action` does (only elements with a `data-action` part override it). */

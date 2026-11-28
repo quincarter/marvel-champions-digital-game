@@ -444,3 +444,9 @@ export interface LobbyPageModel {
   /** Whether the floating chat is open (float mode). */
   readonly chatOpen: boolean;
 }
+
+declare global {
+  interface FeatureEvents {
+    [LOBBY_EVENT]: LobbyEvent;
+  }
+}

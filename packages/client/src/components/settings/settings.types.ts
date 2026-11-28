@@ -93,3 +93,9 @@ export interface SettingsPageModel {
   /** What the search found, while something is typed; null shows the tab's rows. */
   readonly results: PauseResultsInput | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [SETTINGS_EVENT]: SettingsEventDetail;
+  }
+}

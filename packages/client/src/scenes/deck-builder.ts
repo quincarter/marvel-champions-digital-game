@@ -279,7 +279,7 @@ export class DeckBuilderScene extends Phaser.Scene {
     });
     // The caret in a field: the route and the pad stand aside while one has it.
     element.addEventListener("mc-search-focus", (event) => {
-      const { focused } = (event as CustomEvent<McSearchFocusDetail>).detail;
+      const { focused } = event.detail;
       const field = event
         .composedPath()
         .find(

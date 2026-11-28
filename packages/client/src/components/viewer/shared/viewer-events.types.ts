@@ -22,3 +22,9 @@ declare global {
     "mc-viewer": ViewerEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [VIEWER_EVENT]: ViewerEventDetail;
+  }
+}

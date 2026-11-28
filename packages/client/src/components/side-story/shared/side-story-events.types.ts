@@ -23,3 +23,9 @@ declare global {
     "mc-side-story": SideStoryEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [SIDE_STORY_EVENT]: SideStoryEventDetail;
+  }
+}

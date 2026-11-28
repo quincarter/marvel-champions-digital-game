@@ -3,6 +3,12 @@ import { LitElement } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeatureRelay } from "./feature-relay.js";
 
+declare global {
+  interface FeatureEvents {
+    "mc-opt": { type: string; key?: string };
+  }
+}
+
 class OptionsHost extends LitElement {
   readonly relay = new FeatureRelay<{ type: string; key?: string }>(this, "mc-opt", {
     detailOf: (action) => (typeof action === "string" ? { type: "press", key: action } : null),
@@ -22,7 +28,7 @@ function mount() {
   const host = document.createElement("relay-options-test");
   document.body.append(host);
   const heard: unknown[] = [];
-  host.addEventListener("mc-opt", (event) => heard.push((event as CustomEvent).detail));
+  host.addEventListener("mc-opt", (event) => heard.push(event.detail));
   return { host, heard };
 }
 

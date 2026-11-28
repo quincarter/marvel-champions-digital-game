@@ -36,3 +36,9 @@ export const TITLE_RELAY = {
     typeof action === "string" && action.length > 0 ? { type: "press", key: action } : null,
   button: (key: string): TitleEventDetail => ({ type: "press", key }),
 };
+
+declare global {
+  interface FeatureEvents {
+    [TITLE_EVENT]: TitleEventDetail;
+  }
+}

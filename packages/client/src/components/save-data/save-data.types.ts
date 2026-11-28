@@ -113,3 +113,9 @@ export interface SaveDataPageModel {
   readonly step: SaveDataStepInput;
   readonly status: SaveDataStatusInput | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [SAVE_DATA_EVENT]: SaveDataEventDetail;
+  }
+}

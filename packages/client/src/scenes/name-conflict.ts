@@ -61,7 +61,7 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
     })!;
     this.#leases.watch(element);
     element.addEventListener(NAME_CONFLICT_EVENT, (event) =>
-      this.#handle((event as CustomEvent<NameConflictEvent>).detail),
+      this.#handle(event.detail),
     );
     resetHoverCards(this);
     this.#cards = new CardEvents(region);

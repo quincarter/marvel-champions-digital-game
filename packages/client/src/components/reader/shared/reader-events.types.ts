@@ -32,3 +32,9 @@ declare global {
     "mc-reader": ReaderEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [READER_EVENT]: ReaderEventDetail;
+  }
+}

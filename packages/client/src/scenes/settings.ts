@@ -133,12 +133,12 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     const { element } = mounted;
     element.addEventListener("mc-settings", (event) => this.#heard(event.detail));
     element.addEventListener("mc-search", (event) => {
-      const { value } = (event as CustomEvent<McSearchDetail>).detail;
+      const { value } = event.detail;
       this.#query = value;
       this.#onSearchChange(value);
     });
     element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = (event as CustomEvent<McSearchFocusDetail>).detail.focused;
+      this.#typing = event.detail.focused;
     });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());

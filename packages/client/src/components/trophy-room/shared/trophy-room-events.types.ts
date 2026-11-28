@@ -36,3 +36,9 @@ declare global {
     "mc-trophy-room": CustomEvent<TrophyRoomEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [TROPHY_ROOM_EVENT]: TrophyRoomEventDetail;
+  }
+}

@@ -39,3 +39,9 @@ declare global {
 
 /** How the sections lay themselves out: set by the page from the screen width (phone: the compact page, tablets in portrait too). */
 export type SetupMode = "wide" | "phone";
+
+declare global {
+  interface FeatureEvents {
+    [SETUP_EVENT]: SetupEventDetail;
+  }
+}

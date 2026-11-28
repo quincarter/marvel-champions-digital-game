@@ -90,3 +90,9 @@ declare global {
     "mc-deck-builder": CustomEvent<DeckBuilderEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [BUILDER_EVENT]: DeckBuilderEventDetail;
+  }
+}

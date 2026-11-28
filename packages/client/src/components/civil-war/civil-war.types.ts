@@ -60,3 +60,9 @@ export interface CivilPageModel {
     readonly reason: string | null;
   } | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [CIVIL_WAR_EVENT]: CivilWarEventDetail;
+  }
+}

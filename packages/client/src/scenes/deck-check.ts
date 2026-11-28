@@ -200,7 +200,7 @@ export class DeckCheckScene extends Phaser.Scene {
     element.addEventListener("mc-deck-check", (event) => this.#heard(event.detail));
     element.addEventListener(DECK_CHECK_RENDERED, () => this.#queueStops());
     element.addEventListener("mc-image-error", (event) => {
-      const { key, src } = (event as CustomEvent<{ key?: string; src: string | null }>).detail;
+      const { key, src } = event.detail;
       if (key) refreshPackArt(key, src ?? undefined);
     });
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));

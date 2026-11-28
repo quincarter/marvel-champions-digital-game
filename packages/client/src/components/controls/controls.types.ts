@@ -99,3 +99,9 @@ export interface ControlsPageModel {
   /** The disabled Remap buttons, and why they do nothing. */
   readonly footer: { readonly labels: readonly string[]; readonly reason: string };
 }
+
+declare global {
+  interface FeatureEvents {
+    [CONTROLS_EVENT]: ControlsEventDetail;
+  }
+}

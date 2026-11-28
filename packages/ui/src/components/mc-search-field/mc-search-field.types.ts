@@ -14,3 +14,11 @@ export interface McSearchFocusDetail {
 export interface McSubmitDetail {
   readonly value: string;
 }
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-search": CustomEvent<McSearchDetail>;
+    "mc-search-focus": CustomEvent<McSearchFocusDetail>;
+    "mc-submit": CustomEvent<McSubmitDetail>;
+  }
+}

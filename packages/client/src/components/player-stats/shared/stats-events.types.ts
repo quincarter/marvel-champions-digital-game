@@ -59,3 +59,9 @@ declare global {
 
 /** How the sections lay themselves out: set by the page from the screen width. */
 export type StatsMode = "wide" | "phone";
+
+declare global {
+  interface FeatureEvents {
+    [STATS_EVENT]: StatsEventDetail;
+  }
+}

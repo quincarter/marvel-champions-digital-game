@@ -16,3 +16,9 @@ declare global {
     "mc-room-chat": CustomEvent<RoomChatEvent>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [ROOM_CHAT_EVENT]: RoomChatEvent;
+  }
+}

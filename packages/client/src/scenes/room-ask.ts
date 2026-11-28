@@ -41,7 +41,7 @@ export class RoomAskOverlay extends OverlayScene<"mc-room-ask-dialog"> {
     })!;
     const { element } = mounted;
     element.addEventListener("mc-input", (event) => {
-      const { value } = (event as CustomEvent<{ value: string }>).detail;
+      const { value } = event.detail;
       // A note past the limit is not taken: the field shows what was accepted.
       if (value.length > MAX_ASK_NOTE) element.field?.restoreValue(this.#value);
       else this.#value = value;

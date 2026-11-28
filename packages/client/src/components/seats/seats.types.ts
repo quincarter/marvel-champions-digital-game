@@ -306,3 +306,9 @@ export interface SeatsPageModel {
   /** The heading and key hints row, wide layouts only; null on a narrow one. */
   readonly hints?: SeatsHintsModel | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [SEATS_EVENT]: SeatsEvent;
+  }
+}

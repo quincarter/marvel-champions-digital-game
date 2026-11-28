@@ -82,3 +82,9 @@ export interface NameConflictSheetModel {
     readonly reason: string;
   };
 }
+
+declare global {
+  interface FeatureEvents {
+    [NAME_CONFLICT_EVENT]: NameConflictEvent;
+  }
+}

@@ -15,3 +15,9 @@ declare global {
     "mc-credits": CustomEvent<CreditsEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [CREDITS_EVENT]: CreditsEventDetail;
+  }
+}

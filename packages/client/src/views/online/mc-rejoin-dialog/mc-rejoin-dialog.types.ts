@@ -27,3 +27,9 @@ declare global {
     "mc-rejoin": CustomEvent<RejoinEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [REJOIN_EVENT]: RejoinEventDetail;
+  }
+}

@@ -36,3 +36,9 @@ declare global {
     "mc-deck-check": CustomEvent<DeckCheckEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [DECK_CHECK_EVENT]: DeckCheckEventDetail;
+  }
+}

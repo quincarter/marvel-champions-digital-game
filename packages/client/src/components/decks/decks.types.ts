@@ -301,3 +301,9 @@ export interface DecksPageModel {
   readonly cards: DecksCardsModel;
   readonly stats: DecksStatsModel;
 }
+
+declare global {
+  interface FeatureEvents {
+    [DECKS_EVENT]: DecksEvent;
+  }
+}

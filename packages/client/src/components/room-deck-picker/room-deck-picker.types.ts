@@ -70,3 +70,9 @@ export interface RoomDeckPickerPageModel {
   /** "Sending your deck", while a deck is on its way; null otherwise. */
   readonly busy: string | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [ROOM_PICKER_EVENT]: RoomPickerEvent;
+  }
+}

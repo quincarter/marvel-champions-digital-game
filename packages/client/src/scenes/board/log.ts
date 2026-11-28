@@ -223,7 +223,7 @@ export class LogPanel {
     // Phaser hears the mouse on the canvas only, which the panel covers: the card hover popover needs the moves.
     region.forwardMouseMoves();
     region.element.addEventListener("mc-activate", (event) => {
-      if ((event as CustomEvent<{ key: string }>).detail.key === "close") this.#onClose();
+      if (event.detail.key === "close") this.#onClose();
     });
     this.#glyphs = new ControlGlyphs(scene, () => this.#redraw());
     this.#offLanguage = onLanguageChange(() => this.#redraw());

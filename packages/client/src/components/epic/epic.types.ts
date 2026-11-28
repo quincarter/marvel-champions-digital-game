@@ -76,3 +76,9 @@ export interface EpicSheetModel {
   /** The rename field: its value (the scene keeps the accepted text). */
   readonly rename: { readonly value: string; readonly label: string } | null;
 }
+
+declare global {
+  interface FeatureEvents {
+    [EPIC_EVENT]: EpicEvent;
+  }
+}

@@ -28,3 +28,9 @@ declare global {
     "mc-online": CustomEvent<OnlineEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [ONLINE_EVENT]: OnlineEventDetail;
+  }
+}

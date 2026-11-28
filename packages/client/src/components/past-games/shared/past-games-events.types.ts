@@ -32,3 +32,9 @@ declare global {
     "mc-past-games": CustomEvent<PastGamesEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [PAST_GAMES_EVENT]: PastGamesEventDetail;
+  }
+}

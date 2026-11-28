@@ -21,13 +21,13 @@ export interface PageHandlers {
 }
 
 export function wirePage(element: HTMLElement, on: PageHandlers): void {
-  element.addEventListener("mc-seats", (event) => on.seats((event as CustomEvent<SeatsEvent>).detail));
+  element.addEventListener("mc-seats", (event) => on.seats(event.detail));
   element.addEventListener("mc-search-focus", (event) =>
-    on.typing((event as CustomEvent<{ focused: boolean }>).detail.focused),
+    on.typing(event.detail.focused),
   );
   // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
   element.addEventListener("mc-image-error", (event) => {
-    const { key, src } = (event as CustomEvent<{ key?: string; src?: string | null }>).detail;
+    const { key, src } = event.detail;
     if (key !== undefined) refreshPackArt(key, src ?? undefined);
   });
   element.addEventListener("pointerover", (event) => {

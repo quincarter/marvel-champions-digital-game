@@ -25,3 +25,9 @@ declare global {
     "mc-room-mode": CustomEvent<RoomModeEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [ROOM_MODE_EVENT]: RoomModeEventDetail;
+  }
+}

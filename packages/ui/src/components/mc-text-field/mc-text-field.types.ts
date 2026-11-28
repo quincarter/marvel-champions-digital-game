@@ -12,3 +12,10 @@ export interface McFieldFocusDetail {
 export interface McTextSubmitDetail {
   readonly value: string;
 }
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-input": CustomEvent<McInputDetail>;
+    "mc-field-focus": CustomEvent<McFieldFocusDetail>;
+  }
+}

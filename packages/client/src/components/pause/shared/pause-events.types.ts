@@ -61,3 +61,9 @@ declare global {
     "mc-pause": PauseEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [PAUSE_EVENT]: PauseEventDetail;
+  }
+}

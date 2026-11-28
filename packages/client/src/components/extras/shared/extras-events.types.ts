@@ -33,3 +33,9 @@ declare global {
     "mc-extras": ExtrasEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [EXTRAS_EVENT]: ExtrasEventDetail;
+  }
+}

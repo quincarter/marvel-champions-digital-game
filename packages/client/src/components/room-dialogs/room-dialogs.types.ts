@@ -52,3 +52,9 @@ export interface RoomChatDialogModel {
   readonly close: PopupButton;
   readonly glyphs: ControlGlyphs;
 }
+
+declare global {
+  interface FeatureEvents {
+    [ROOM_DIALOG_EVENT]: RoomDialogEvent;
+  }
+}

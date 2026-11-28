@@ -74,3 +74,9 @@ export interface UnlocksPageModel {
   readonly rows: readonly UnlocksListRow[];
   readonly sections: readonly GuideSection[];
 }
+
+declare global {
+  interface FeatureEvents {
+    [UNLOCKS_EVENT]: UnlocksEventDetail;
+  }
+}

@@ -40,3 +40,9 @@ export function pressOf(source: EventTarget, key: string): (event: Event) => voi
     raiseScenarioSelect(source, { type: "press", key });
   };
 }
+
+declare global {
+  interface FeatureEvents {
+    [SCENARIO_SELECT_EVENT]: ScenarioSelectDetail;
+  }
+}

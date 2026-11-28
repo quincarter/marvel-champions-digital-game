@@ -104,13 +104,13 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
       },
     })!;
     this.#leases.watch(element);
-    element.addEventListener(EPIC_EVENT, (event) => this.#handle((event as CustomEvent<EpicEvent>).detail));
+    element.addEventListener(EPIC_EVENT, (event) => this.#handle(event.detail));
     // The rename field hands over the accepted text (the region puts a covered field back to it).
     element.addEventListener("mc-search", (event) => {
-      this.#value = (event as CustomEvent<{ value: string }>).detail.value;
+      this.#value = event.detail.value;
     });
     element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+      this.#typing = event.detail.focused;
     });
     resetHoverCards(this);
     this.#cards = new CardEvents(region);

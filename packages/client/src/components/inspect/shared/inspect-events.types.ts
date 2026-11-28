@@ -39,3 +39,9 @@ declare global {
     "mc-inspect-page": InspectEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [INSPECT_EVENT]: InspectEventDetail;
+  }
+}

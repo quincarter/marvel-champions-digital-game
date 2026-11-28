@@ -200,11 +200,11 @@ export class PauseOverlay extends Phaser.Scene {
     region.follow(anchor);
     element.addEventListener(PAUSE_EVENT, (event) => this.#actions.heard(event.detail));
     element.addEventListener("mc-search", (event) => {
-      this.#search?.setQuery((event as CustomEvent<McSearchDetail>).detail.value);
+      this.#search?.setQuery(event.detail.value);
       this.#draw();
     });
     element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = (event as CustomEvent<McSearchFocusDetail>).detail.focused;
+      this.#typing = event.detail.focused;
     });
     // The hover popover is drawn in the canvas, so its box is left out of the panel; the card's name raises the events.
     this.#hover = new HoverPreview(this, {

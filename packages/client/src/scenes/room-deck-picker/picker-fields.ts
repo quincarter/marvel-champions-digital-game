@@ -18,14 +18,14 @@ export interface PickerFieldHooks {
 export function bindPickerFields(element: HTMLElement, hooks: PickerFieldHooks): void {
   const keyOf = (event: Event): string => (event.composedPath()[0] as HTMLElement | undefined)?.dataset?.stop ?? "";
   element.addEventListener("mc-search-focus", (event) => {
-    hooks.typing((event as CustomEvent<{ focused: boolean }>).detail.focused);
+    hooks.typing(event.detail.focused);
   });
   element.addEventListener("mc-search", (event) => {
     const key = keyOf(event);
     if (key === SEARCH_FIELD || key === IMPORT_FIELD)
-      hooks.text(key, (event as CustomEvent<{ value: string }>).detail.value);
+      hooks.text(key, event.detail.value);
   });
   element.addEventListener("mc-submit", (event) => {
-    if (keyOf(event) === IMPORT_FIELD) hooks.submit((event as CustomEvent<{ value: string }>).detail.value);
+    if (keyOf(event) === IMPORT_FIELD) hooks.submit(event.detail.value);
   });
 }

@@ -36,3 +36,9 @@ declare global {
     "mc-online-name": CustomEvent<OnlineNameEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [ONLINE_NAME_EVENT]: OnlineNameEventDetail;
+  }
+}

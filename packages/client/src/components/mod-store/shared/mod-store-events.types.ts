@@ -47,3 +47,9 @@ declare global {
     "mc-mod-store": CustomEvent<ModStoreEventDetail>;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [MOD_STORE_EVENT]: ModStoreEventDetail;
+  }
+}

@@ -55,12 +55,12 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       redraw: () => this.#draw(),
     })!;
     element.addEventListener("mc-input", (event) => {
-      const { value } = (event as CustomEvent<{ value: string }>).detail;
+      const { value } = event.detail;
       // A line past the limit is not taken: the field shows what was accepted.
       if (value.length > MAX_CHAT_LINE) element.compose?.field?.restoreValue(this.#value);
       else this.#value = value;
     });
-    element.addEventListener("mc-room-chat", (event) => this.#send((event as CustomEvent<RoomChatEvent>).detail));
+    element.addEventListener("mc-room-chat", (event) => this.#send(event.detail));
     this.#off = onRoomState((state) => {
       const changed = chatChanged(this.#drawn, state.chat);
       this.#state = state;

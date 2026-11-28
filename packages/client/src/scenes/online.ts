@@ -174,7 +174,7 @@ export class OnlineScene extends Phaser.Scene {
       this.#heard(event.detail);
     });
     element.addEventListener("mc-field-focus", (event) => {
-      this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+      this.#typing = event.detail.focused;
     });
     const unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     return () => {

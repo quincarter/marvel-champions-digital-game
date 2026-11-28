@@ -194,15 +194,15 @@ export class ModStoreScene extends Phaser.Scene {
     element.addEventListener("mc-mod-store", (event) => this.#heard(event.detail));
     element.addEventListener(MOD_STORE_RENDERED, () => this.#queueStops());
     element.addEventListener("mc-search", (event) => {
-      const { value } = (event as CustomEvent<{ value: string }>).detail;
+      const { value } = event.detail;
       if (value !== this.#ctl.filter.text) this.#ctl.setFilter({ ...this.#ctl.filter, text: value });
     });
     element.addEventListener("mc-search-focus", (event) => {
-      this.#searchFocused = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+      this.#searchFocused = event.detail.focused;
     });
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
     element.addEventListener("mc-image-error", (event) => {
-      const { key, src } = (event as CustomEvent<{ key?: string; src: string | null }>).detail;
+      const { key, src } = event.detail;
       if (key) refreshPackArt(key, src ?? undefined);
     });
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));

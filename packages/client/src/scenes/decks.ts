@@ -128,10 +128,10 @@ export class DecksScene extends Phaser.Scene {
     const { region, element } = mounted;
     st.pictures.watch(element);
     element.addEventListener(DECKS_EVENT, (event) => {
-      this.#actions.handle((event as CustomEvent<DecksEvent>).detail);
+      this.#actions.handle(event.detail);
     });
-    const typing = (event: Event): void => {
-      this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused;
+    const typing = (event: CustomEvent<{ focused: boolean }>): void => {
+      this.#typing = event.detail.focused;
     };
     element.addEventListener("mc-search-focus", typing);
     element.addEventListener("mc-field-focus", typing);

@@ -51,3 +51,9 @@ declare global {
     "mc-learn": LearnEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [LEARN_EVENT]: LearnEventDetail;
+  }
+}

@@ -20,3 +20,9 @@ declare global {
     "mc-music": MusicEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [MUSIC_EVENT]: MusicEventDetail;
+  }
+}

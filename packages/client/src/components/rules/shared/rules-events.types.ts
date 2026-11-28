@@ -30,3 +30,9 @@ declare global {
     "mc-rules": RulesEvent;
   }
 }
+
+declare global {
+  interface FeatureEvents {
+    [RULES_EVENT]: RulesEventDetail;
+  }
+}

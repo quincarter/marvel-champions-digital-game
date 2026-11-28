@@ -171,7 +171,7 @@ export class TableSetupScene extends Phaser.Scene {
       if (!this.#leaving) applySetupEvent(this.#changes, e.detail);
     });
     element.addEventListener("mc-image-error", (e) => {
-      const { key, src } = (e as CustomEvent<{ key?: string; src?: string | null }>).detail;
+      const { key, src } = e.detail;
       if (key !== undefined) refreshPackArt(key, src ?? undefined);
     });
     // A tile's native focus (a screen reader, a click) moves the keyboard route there too.
