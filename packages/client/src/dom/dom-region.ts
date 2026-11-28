@@ -137,7 +137,7 @@ export function inputCoveredAbove(
 }
 
 function sceneLikes(scene: Phaser.Scene): SceneLike[] {
-  return scene.game.scene.scenes.map((other) => ({
+  return (scene.game?.scene?.scenes ?? []).map((other) => ({
     key: other.sys.settings.key,
     active: other.sys.isActive() || other.sys.isPaused(),
     visible: other.sys.settings.visible,
@@ -147,7 +147,9 @@ function sceneLikes(scene: Phaser.Scene): SceneLike[] {
 
 /** Whether a scene drawn above this one (a pop-up included) takes its input away. */
 export function sceneInputCovered(scene: Phaser.Scene, passes: ReadonlySet<string> = NO_SCENES): boolean {
-  return inputCoveredAbove(sceneLikes(scene), scene.sys.settings.key, CHROME_SCENES, passes);
+  const key = scene.sys?.settings?.key;
+  if (key === undefined) return false;
+  return inputCoveredAbove(sceneLikes(scene), key, CHROME_SCENES, passes);
 }
 
 /** Whether a scene's DOM (its panel, its focus ring) shows right now, and how opaque. */

@@ -37,7 +37,7 @@ import { OverlayClose } from "./overlay-close.js";
 import { takeFirstFocus } from "./overlay-focus.js";
 import { overlayRouteOptions } from "./overlay-route.js";
 import { OverlaySlide } from "./overlay-slide.js";
-import { releaseInput, silenceInput, type SilencedInput, type SilenceSpec } from "./silenced-input.js";
+import { inputLocked, releaseInput, silenceInput, type SilencedInput, type SilenceSpec } from "./silenced-input.js";
 
 /** What a pop-up's first stop can be: a text field that takes the caret. */
 export interface OverlayFocusable {
@@ -168,8 +168,11 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
     this.#focused = false;
     if (options.silence !== undefined) this.#silenced = silenceInput(this, options.silence);
     // The pop-up's own input is on even when the scene that opened it was the one holding it off.
-    this.input.enabled = true;
-    if (this.input.keyboard) this.input.keyboard.enabled = true;
+    // (Unless another modal still holds it: input comes back only through the leases.)
+    if (!inputLocked(this)) {
+      this.input.enabled = true;
+      if (this.input.keyboard) this.input.keyboard.enabled = true;
+    }
     const gate = new ActivationGate(this);
     this.#gate = gate;
     if (options.glyphs) this.#glyphs = new ControlGlyphs(this, () => options.redraw());
@@ -232,6 +235,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
         this,
         mounted.region,
         element,
+        this.#closer,
         options.motion === true ? undefined : options.motion,
       );
     }

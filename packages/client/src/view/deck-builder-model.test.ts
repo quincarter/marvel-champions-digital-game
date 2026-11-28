@@ -13,6 +13,7 @@ import {
   addCard,
   aspectCountFor,
   browsablePool,
+  foldOutsideAspects,
   outsideAspectMatches,
   packFilterChoices,
   sortPool,
@@ -515,5 +516,43 @@ describe("legalityOf", () => {
     }
     const verdict = legalityOf(deck, CORE_CARDS);
     expect(verdict).toEqual({ ok: true });
+  });
+});
+
+describe("foldOutsideAspects", () => {
+  test("a held card the aspect change made illegal comes up in both lists but is listed once, marked outside", () => {
+    // Spider-Man holds an Aggression card, then the deck switches to Justice: browsablePool keeps the held card.
+    const [outsideCard, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const folded = foldOutsideAspects([outsideCard], [[outsideCard, aspect]]);
+    expect(folded.cards.map((c) => c.id)).toEqual([outsideCard.id]);
+    expect([...folded.aspects]).toEqual([[outsideCard.id, aspect]]);
+  });
+
+  test("a reprint of the held card under another id is folded into the held printing", () => {
+    const [card, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const reprint = { ...card, id: "99999z" } as typeof card;
+    const folded = foldOutsideAspects([card], [[reprint, aspect]]);
+    expect(folded.cards).toHaveLength(1);
+    expect(folded.cards[0]!.id).toBe(card.id);
+    expect(folded.aspects.has(card.id as string)).toBe(true);
+    expect(folded.aspects.has("99999z")).toBe(false);
+  });
+
+  test("outside cards the deck does not hold are appended once each after the legal ones", () => {
+    const [card, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const folded = foldOutsideAspects(
+      [],
+      [
+        [card, aspect],
+        [card, aspect],
+      ],
+    );
+    expect(folded.cards).toHaveLength(1);
   });
 });

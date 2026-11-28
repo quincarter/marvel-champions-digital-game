@@ -127,12 +127,24 @@ export class McDialog extends LitElement {
     this.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
   };
 
-  override firstUpdated(): void {
+  /** Every time the dialog comes into the page, after it has rendered: focus moves in and the host says whether it has a grab handle. */
+  #enter(): void {
     this.#takeFocus();
     const offered = this.dispatchEvent(
       new CustomEvent("mc-dialog-grab", { bubbles: true, composed: true, cancelable: true }),
     );
-    if (!offered) this.grab = false;
+    this.grab = offered;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    // A dialog attached again (the same instance, nothing changed) starts from rest and enters afresh: Lit does not
+    // render it again, and `firstUpdated` ran only once.
+    if (this.hasUpdated) void this.updateComplete.then(() => (this.isConnected ? this.#enter() : undefined));
+  }
+
+  override firstUpdated(): void {
+    this.#enter();
   }
 
   /** Whether `node` is inside this dialog, through slots and shadow roots. */
@@ -221,6 +233,10 @@ export class McDialog extends LitElement {
     this.#clearRestore();
     this.#drag = null;
     this.removeAttribute("dragging");
+    // A dialog detached mid-swipe or mid-restore comes back in place and at full strength, not displaced and faded.
+    const box = this.#box;
+    if (box) box.style.transform = "";
+    this.style.removeProperty("--dialog-fade");
     const opener = this.#opener;
     this.#opener = null;
     const active = document.activeElement;

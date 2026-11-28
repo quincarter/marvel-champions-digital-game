@@ -64,19 +64,31 @@ function collect(from: Phaser.Scene, spec: SilenceSpec): InputScene[] {
   return keys.map((key) => from.scene.get(key) as InputScene | null).filter(running);
 }
 
+/**
+ * Takes one lease on a scene's pointer and keyboard and turns them off. This is the only way anything switches a scene's
+ * input off or back on: a pop-up covering a scene, and a pop-up that is itself closing (`overlay-close.ts`), both hold a
+ * lease, so input comes back only when the last reason for it being off is gone and never because one of them let go.
+ */
+export function lockInput(scene: InputScene): SilencedInput {
+  let hold = holds.get(scene);
+  if (!hold) {
+    hold = { leases: 0, pointer: scene.input?.enabled === true, keyboard: scene.input?.keyboard?.enabled === true };
+    holds.set(scene, hold);
+  }
+  hold.leases += 1;
+  if (scene.input) scene.input.enabled = false;
+  if (scene.input?.keyboard) scene.input.keyboard.enabled = false;
+  return { scene };
+}
+
+/** Whether any lease holds the scene's input off now. */
+export function inputLocked(scene: InputScene): boolean {
+  return holds.has(scene);
+}
+
 /** Takes a lease on each chosen scene's pointer and keyboard and turns them off; hand the result to `releaseInput`. */
 export function silenceInput(from: Phaser.Scene, spec: SilenceSpec): SilencedInput[] {
-  return collect(from, spec).map((scene) => {
-    let hold = holds.get(scene);
-    if (!hold) {
-      hold = { leases: 0, pointer: scene.input?.enabled === true, keyboard: scene.input?.keyboard?.enabled === true };
-      holds.set(scene, hold);
-    }
-    hold.leases += 1;
-    if (scene.input) scene.input.enabled = false;
-    if (scene.input?.keyboard) scene.input.keyboard.enabled = false;
-    return { scene };
-  });
+  return collect(from, spec).map(lockInput);
 }
 
 function restore(entries: readonly SilencedInput[]): void {

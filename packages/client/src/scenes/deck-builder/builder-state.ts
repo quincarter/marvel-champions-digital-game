@@ -12,6 +12,7 @@ import {
   DEFAULT_POOL_SORT,
   browsablePool,
   deckRuleRefusals,
+  foldOutsideAspects,
   outsideAspectMatches,
   hasUnsavedChanges,
   type DeckBuildingRules,
@@ -179,8 +180,9 @@ export class BuilderState {
     );
     const outside = [...found].filter(([card]) => !ranking || ranking.has(card.id as string));
     if (outside.length === 0) return legal;
-    this.outsideAspects = new Map(outside.map(([card, aspect]) => [card.id as string, aspect]));
-    return [...legal, ...outside.map(([card]) => card)];
+    const folded = foldOutsideAspects(legal, outside);
+    this.outsideAspects = new Map(folded.aspects);
+    return folded.cards;
   }
 
   /**
