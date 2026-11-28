@@ -16,7 +16,8 @@
 # Only the top of a stack builds: a pull request that another open pull request is based on skips its platform builds,
 # since the one on top carries everything below it. Each platform has its own concurrency group per pull request, so a
 # new push cancels that platform's older build and leaves the other platforms alone. The previews are deleted when the
-# pull request closes (android-preview-cleanup.yml). None of these builds is a required check.
+# pull request closes (android-preview-cleanup.yml). None of these builds is a required check, and none publishes from
+# a push the pull request has moved on from.
 #
 # A build starts only once the tests have passed. They run once, in the CI workflow (netlify-deploy.yml), whose
 # "Tests passed" job succeeds only when lint and format, the typecheck and every unit-test job pass; the `tests` job
