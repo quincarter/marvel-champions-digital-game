@@ -55,23 +55,6 @@ export const McDeckRowStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .stamps {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .stamp {
-    padding: 2px 5px;
-    background: var(--stamp-fill);
-    color: var(--stamp-ink);
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    line-height: 1.2;
-    white-space: nowrap;
-    box-shadow: inset 0 0 0 1px var(--mc-line-ink);
-  }
   .source,
   .verdict {
     font-weight: 700;
@@ -95,6 +78,62 @@ export const McDeckRowStyles = css`
     flex: none;
     width: 96px;
     height: 44px;
+  }
+  .eyebrow {
+    font-weight: 800;
+    font-size: var(--mc-small-11, 11px);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    opacity: 0.75;
+    overflow-wrap: anywhere;
+  }
+  .name[data-dim] {
+    opacity: 0.7;
+  }
+
+  /* The seat look: the deck part of a room's seat row, which has its own frame, so none here. */
+  :host([look="seat"]) .row {
+    align-items: flex-start;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+  }
+  :host([look="seat"]) .thumb {
+    align-self: auto;
+    display: block;
+    width: 56px;
+    height: 56px;
+    min-height: 0;
+  }
+  .blank {
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    border: 2px solid color-mix(in srgb, var(--mc-line-ink) 45%, transparent);
+    font-family: var(--mc-font-display);
+    font-size: 30px;
+    opacity: 0.6;
+  }
+  :host([look="seat"]) .words {
+    gap: 2px;
+  }
+  :host([look="seat"]) .name {
+    line-height: normal;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  :host([look="seat"]) .source {
+    font-weight: 400;
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: normal;
+    overflow: visible;
+    opacity: 0.85;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 600px) {
     .act {

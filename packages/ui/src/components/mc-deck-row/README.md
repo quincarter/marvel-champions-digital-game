@@ -35,3 +35,10 @@ Optional model fields, all backward compatible: `openStop` makes the row itself 
 but the button raises `mc-deck-open` `{ deckId }`, the picture still opens the card popover), `pickStop` sets the button's
 stop (default `deck:<id>`), `pickWhenDisabled` lets a dimmed button still raise `mc-deck-pick` with `disabled: true` so the
 screen can say why, `heavy` wears the heavier frame (chosen or in use), and an empty `verdict` draws no verdict line.
+
+## Seat look (a room's seat)
+
+`look="seat"` is the deck part of a seat of a room (`mc-lobby-seat-row`): frameless, a 56px hero picture (a framed "?" when
+`model.blank`), `model.eyebrow` (a small capitals line) over the name, `model.source` and `model.lines` under it, `model.dim`
+for a placeholder name. The owner's own content goes in two slots: `words` (after the lines: who holds the seat, a note) and
+`actions` (its buttons, at the right, in place of the action button). No verdict, no stamps, no action button.

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { PictureFit } from "../../shared/picture.types.js";
+import "../mc-aspect-stamps/mc-aspect-stamps.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import type { McMediaRowStamp } from "./mc-media-row.types.js";
 import { McMediaRowStyles } from "./mc-media-row.styles.js";
@@ -37,6 +38,8 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  * @attr look - pack (default) | deck.
  * @attr art-width - The picture width in px (the pack look is 5:7 when 0).
  * @prop stamps - Stamps along the foot of the picture (`McMediaRowStamp`, deck look).
+ * @attr card-id - The card the picture stands for: a mouse over the picture opens the card popover, a hold inspects.
+ * @prop cardFace - Which face of that card, when not the default.
  * @attr group - A label above the card (deck look).
  * @attr group-height - The height the group label takes from the top (16).
  * @attr selected - The chosen row (deck look).
@@ -63,6 +66,8 @@ export class McMediaRow extends LitElement {
     look: { type: String, reflect: true },
     artWidth: { type: Number, attribute: "art-width" },
     stamps: { attribute: false },
+    cardId: { type: String, attribute: "card-id" },
+    cardFace: { attribute: false },
     group: { type: String },
     groupHeight: { type: Number, attribute: "group-height" },
     selected: { type: Boolean },
@@ -87,6 +92,8 @@ export class McMediaRow extends LitElement {
   declare look: "pack" | "deck";
   declare artWidth: number;
   declare stamps: readonly McMediaRowStamp[];
+  declare cardId: string;
+  declare cardFace: unknown;
   declare group: string;
   declare groupHeight: number;
   declare selected: boolean;
@@ -111,6 +118,8 @@ export class McMediaRow extends LitElement {
     this.look = "pack";
     this.artWidth = 0;
     this.stamps = [];
+    this.cardId = "";
+    this.cardFace = undefined;
     this.group = "";
     this.groupHeight = 16;
     this.selected = false;
@@ -141,21 +150,12 @@ export class McMediaRow extends LitElement {
         .letter=${true}
         .fit=${deck ? "cover" : this.fit}
         .subject=${{ x: this.focusX, y: this.focusY, centered: this.focusCentered }}
+        .cardId=${this.cardId}
+        .cardFace=${this.cardFace}
         .frame=${0}
         .ground=${deck ? "parchment" : "spent"}
       ></mc-picture-tile>
-      ${
-        this.stamps.length > 0
-          ? html`<div class="stamps">
-              ${this.stamps.map(
-                (stamp) =>
-                  html`<span class="stamp" style=${`background:${stamp.fill};color:${stamp.ink}`}
-                    >${stamp.label}</span
-                  >`,
-              )}
-            </div>`
-          : nothing
-      }
+      ${this.stamps.length > 0 ? html`<mc-aspect-stamps look="foot" .stamps=${this.stamps}></mc-aspect-stamps>` : nothing}
     </div>`;
   }
 

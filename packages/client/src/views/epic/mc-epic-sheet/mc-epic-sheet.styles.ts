@@ -29,8 +29,7 @@ export const McEpicSheetStyles = css`
     height: 52px;
     margin-top: 8px;
   }
-  mc-epic-reach-row,
-  mc-epic-table-row {
+  mc-answer-row {
     margin-right: 6px;
   }
   .wide {

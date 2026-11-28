@@ -31,8 +31,8 @@ describe("mc-pause-log", () => {
   it("draws every line, the undoable ones as pressable moments, and the hint under the box", async () => {
     const el = await log(input());
     const root = el.shadowRoot!;
-    expect(root.querySelectorAll("mc-pause-log-line").length).toBe(1);
-    expect(root.querySelectorAll(".line").length).toBe(1);
+    expect(root.querySelectorAll("mc-log-line[data-stop]").length).toBe(1);
+    expect(root.querySelectorAll("mc-log-line").length).toBe(2);
     expect(root.querySelector(".hint")!.textContent).toContain("undo");
     expect(root.querySelector(".note")).toBeNull();
   });

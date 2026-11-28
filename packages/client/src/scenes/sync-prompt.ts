@@ -4,25 +4,26 @@
  *  - a game both devices changed: it opens `scenes/sync-conflict.ts` over whatever screen is up, one game at a time,
  *    and the next when that is answered;
  *  - Continue waiting on the check for newer saves: "Checking your other devices…" once it takes longer than a beat.
- * The line takes no input, so it is a chrome scene (`CHROME_SCENES`).
+ * The line takes no input, so it is a chrome scene (`CHROME_SCENES`). It is drawn as an `mc-toast` in the chrome layer
+ * (`ui/toast-state.ts`).
  */
 import { t } from "../i18n/translate.js";
 import Phaser from "phaser";
-import { surface, typeRole } from "../tokens.js";
-import { textStyle } from "../ui/theme.js";
 import { syncService } from "../sync/sync-wiring.js";
 import type { PendingConflict } from "../sync/sync-service.js";
 import type { SyncConflictSceneData } from "./sync-conflict.js";
+import { setToasts } from "../ui/toast-state.js";
 import { SCENES } from "./keys.js";
 import { CONFLICT_CLOSED } from "../view/sync-model.js";
 
 /** How long Continue may wait before the line shows: a quick check should not flash text. */
 export const CHECKING_DELAY_MS = 300;
+const SOURCE = "sync-prompt";
 export const checkingText = (): string => t("sync.checkingText");
 
 export class SyncPromptScene extends Phaser.Scene {
   #queue: PendingConflict[] = [];
-  #line: Phaser.GameObjects.Text | null = null;
+  #line = false;
   #timer: Phaser.Time.TimerEvent | null = null;
   #checking = false;
   /** A prompt has been launched and has not closed yet (it may still be loading, so `isActive` can't say). */
@@ -46,13 +47,11 @@ export class SyncPromptScene extends Phaser.Scene {
       this.time.delayedCall(0, () => this.#openNext());
     };
     this.game.events.on(CONFLICT_CLOSED, onClosed);
-    const onResize = (): void => this.#place();
-    this.scale.on("resize", onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stopConflicts();
       stopChecking();
-      this.scale.off("resize", onResize, this);
       this.game.events.off(CONFLICT_CLOSED, onClosed);
+      setToasts(SOURCE, []);
     });
   }
 
@@ -61,25 +60,29 @@ export class SyncPromptScene extends Phaser.Scene {
     this.#timer?.remove(false);
     this.#timer = null;
     if (!checking) {
-      this.#line?.destroy();
-      this.#line = null;
+      this.#line = false;
+      setToasts(SOURCE, []);
       return;
     }
     this.#timer = this.time.delayedCall(CHECKING_DELAY_MS, () => {
       this.#timer = null;
       if (!this.#checking || this.#line) return;
-      this.#line = this.add
-        .text(0, 0, checkingText(), textStyle(typeRole.label, surface.paper.hex))
-        .setPadding(14, 8, 14, 8)
-        .setBackgroundColor("#" + surface.ink.hex.toString(16).padStart(6, "0"))
-        .setOrigin(0.5, 1);
-      this.#place();
+      this.#line = true;
+      // Along the bottom edge, centred, on an ink ground.
+      setToasts(SOURCE, [
+        {
+          key: SOURCE,
+          variant: "line",
+          box: { x: 0, y: 0, width: 0, height: 0 },
+          anchor: "bottom-center",
+          bottom: 24,
+          alpha: 1,
+          dx: 0,
+          dy: 0,
+          text: checkingText(),
+        },
+      ]);
     });
-  }
-
-  #place(): void {
-    const { width, height } = this.scale.gameSize;
-    this.#line?.setPosition(width / 2, height - 24);
   }
 
   #openNext(): void {

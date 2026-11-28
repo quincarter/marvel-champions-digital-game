@@ -1,7 +1,7 @@
 # mc-epic-sheet
 
-Epic Multiplayer's overlay as one element: an `mc-dialog` with the `tables` list (cards my table may reach, `mc-epic-reach-row`,
-then every table, `mc-epic-table-row`), the `rename` field, or the `host` picker, and a Done button. It composes and holds no
+Epic Multiplayer's overlay as one element: an `mc-dialog` with the `tables` list (cards my table may reach, `mc-answer-row` card look,
+then every table, `mc-answer-row`), the `rename` field, or the `host` picker, and a Done button. It composes and holds no
 state; the list scrolls natively.
 
 | Property | Type                        |

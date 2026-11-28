@@ -429,7 +429,7 @@ export interface AspectBadgeText {
 
 /**
  * The aspect chips of a hero's picture, as the words each can say: one per aspect the seat's deck used (the ones the app
- * has a frame color for, each once), in the deck's order. A seat with none gets none. `mc-past-game-aspects` writes the one
+ * has a frame color for, each once), in the deck's order. A seat with none gets none. `mc-aspect-stamps` writes the one
  * that fits its width; the order and the aspects are `aspectChipsOf`'s.
  */
 export function aspectBadgesOf(aspectIds: readonly string[]): readonly AspectBadgeText[] {

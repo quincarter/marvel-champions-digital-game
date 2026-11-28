@@ -1,7 +1,7 @@
 # mc-past-game-pictures
 
 A game's villain and heroes as card pictures, villain first. A thin frame, the hero's aspect chips along its foot
-(`mc-past-game-aspects`), and the name printed on a picture with no art. A picture with a card is a card picture: a mouse
+(`mc-aspect-stamps`), and the name printed on a picture with no art. A picture with a card is a card picture: a mouse
 over it raises `mc-card-hover`, a hold raises `mc-card-inspect` (`watchCard`); the scene's `CardEvents` hears both.
 
 | Property   | Attribute | Type                           |

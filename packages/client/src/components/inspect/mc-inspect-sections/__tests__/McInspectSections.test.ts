@@ -65,7 +65,7 @@ describe("mc-inspect-sections", () => {
     el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
     let leaked = 0;
     document.addEventListener("mc-pressed", () => leaked++);
-    const keyword = el.shadowRoot!.querySelector("mc-pause-keyword")!;
+    const keyword = el.shadowRoot!.querySelector("mc-keyword-card")!;
     keyword.dispatchEvent(
       new CustomEvent("mc-pressed", {
         detail: { action: { type: "keyword", id: "Retaliate" }, hold: false },

@@ -256,8 +256,8 @@ export class TitleScene extends Phaser.Scene {
     element.addEventListener("mc-title", (event) => {
       if (event.detail.type === "press") this.#actions.get(event.detail.key)?.();
     });
-    // A control's native focus (a screen reader, a click) moves the keyboard route there too.
-    bindStopFocus(element, (key) => this.#route?.focusKey(key));
+    // Only a key or a screen reader moves the route: a tap on a control presses it and stops there (no ring on touch).
+    bindStopFocus(element, (key) => this.#route?.focusKey(key), { visibleOnly: true });
   }
 
   /** Every frame: the pop-ups' open state lights their buttons, and the icon row's slots follow where it is drawn. */

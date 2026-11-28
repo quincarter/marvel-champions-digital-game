@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
 import "../mc-inspect-history";
 
 afterEach(() => document.body.replaceChildren());
@@ -16,9 +17,10 @@ describe("mc-inspect-history", () => {
     };
     document.body.append(el);
     await el.updateComplete;
-    const rows = [...el.shadowRoot!.querySelectorAll(".row")];
-    expect(rows.map((r) => r.querySelector(".tag")!.textContent)).toEqual(["1.02", "2.04"]);
-    expect(rows[1]!.querySelector(".words")!.textContent).toBe("Played for 2.");
+    const rows = [...el.shadowRoot!.querySelectorAll("mc-log-line")];
+    expect(rows.map((r) => r.tag)).toEqual(["1.02", "2.04"]);
+    expect(rows.map((r) => r.look)).toEqual(["history", "history"]);
+    expect(rows[1]!.text).toBe("Played for 2.");
   });
 
   it("draws nothing with no lines", async () => {

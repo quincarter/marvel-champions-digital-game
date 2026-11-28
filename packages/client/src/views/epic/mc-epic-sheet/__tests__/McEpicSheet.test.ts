@@ -53,8 +53,8 @@ describe("mc-epic-sheet", () => {
     const el = await mount(model());
     const root = el.shadowRoot!;
     expect(root.querySelector(".heading")!.textContent).toBe("Reach");
-    expect(root.querySelectorAll("mc-epic-reach-row")).toHaveLength(1);
-    expect(root.querySelectorAll("mc-epic-table-row")).toHaveLength(1);
+    expect(root.querySelectorAll('mc-answer-row[look="card"]')).toHaveLength(1);
+    expect(root.querySelectorAll('mc-answer-row[look="plain"]')).toHaveLength(1);
     expect(root.querySelector('[data-stop="done"]')).toBeTruthy();
   });
 

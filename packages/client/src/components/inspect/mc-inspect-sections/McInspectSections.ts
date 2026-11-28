@@ -1,5 +1,4 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import "../../pause/mc-pause-keyword/mc-pause-keyword.js";
 import "../mc-inspect-notice/mc-inspect-notice.js";
 import "../mc-inspect-chips/mc-inspect-chips.js";
 import "../mc-inspect-history/mc-inspect-history.js";
@@ -113,9 +112,9 @@ export class McInspectSections extends LitElement {
             <div class="keywords">
               ${s.keywords.entries.map(
                 (entry) =>
-                  html`<mc-pause-keyword
+                  html`<mc-keyword-card
                     .keyword=${{ id: entry.id, term: entry.term, definition: entry.definition, tone: "plain", tail: null }}
-                  ></mc-pause-keyword>`,
+                  ></mc-keyword-card>`,
               )}
             </div>
           </section>`

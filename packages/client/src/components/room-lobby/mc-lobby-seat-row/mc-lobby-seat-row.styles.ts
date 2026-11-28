@@ -23,47 +23,11 @@ export const McLobbySeatRowStyles = css`
     gap: 10px;
     align-items: flex-start;
   }
-  .art {
-    flex: none;
-    display: block;
-    width: 56px;
-    height: 56px;
-  }
-  .blank {
-    box-sizing: border-box;
-    display: grid;
-    place-items: center;
-    border: 2px solid color-mix(in srgb, var(--mc-line-ink) 45%, transparent);
-    font-family: var(--mc-font-display);
-    font-size: 30px;
-    opacity: 0.6;
-  }
-  .words {
+  mc-deck-row {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
   }
-  .tag {
-    font-family: var(--mc-font-body);
-    font-weight: 800;
-    font-size: var(--mc-small-11, 11px);
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    opacity: 0.75;
-    overflow-wrap: anywhere;
-  }
-  .hero {
-    font-family: var(--mc-font-body);
-    font-weight: 800;
-    font-size: 15px;
-    overflow-wrap: anywhere;
-  }
-  .hero.none {
-    opacity: 0.7;
-  }
-  .detail {
+  .asked {
     font-family: var(--mc-font-body);
     font-size: 12px;
     opacity: 0.85;
