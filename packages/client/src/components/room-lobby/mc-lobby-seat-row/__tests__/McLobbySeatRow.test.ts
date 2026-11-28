@@ -129,6 +129,26 @@ describe("mc-lobby-seat-row", () => {
     expect(element.shadowRoot!.querySelector(".nobody")?.textContent).toBe("Nobody to give it to");
   });
 
+  it("scrolls a Give list into view when it opens, and not on a later draw that leaves it open", async () => {
+    const element = await mount({ ...ROW, give: { ...ROW.give!, open: false } });
+    const calls: unknown[] = [];
+    const proto = HTMLElement.prototype as { scrollIntoView?: (arg?: unknown) => void };
+    const saved = proto.scrollIntoView;
+    proto.scrollIntoView = function (arg) {
+      calls.push([(this as HTMLElement).className, arg]);
+    };
+    try {
+      element.model = ROW;
+      await element.updateComplete;
+      expect(calls).toEqual([["give", { block: "nearest" }]]);
+      element.model = { ...ROW, tag: "SEAT 1 · CHANGED" };
+      await element.updateComplete;
+      expect(calls).toHaveLength(1);
+    } finally {
+      proto.scrollIntoView = saved;
+    }
+  });
+
   it("raises each button's command", async () => {
     const element = await mount(ROW);
     const seen: unknown[] = [];

@@ -425,6 +425,8 @@ export interface LobbyChatPillModel {
 // ---- The page --------------------------------------------------------------------------------------------------------
 
 export interface LobbyPageModel {
+  /** The session's title picture, faded under the page (`ui/art-backdrop.ts`), or null for the plain page. */
+  readonly backdrop?: string | null;
   readonly mode: LobbyLayoutMode;
   readonly phone: boolean;
   /** The panel the tabs show (the stacked layout's "seats" is already "settings"). */
