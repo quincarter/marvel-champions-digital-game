@@ -19,6 +19,6 @@ export const ROOM_PICKER_FEATURE = defineFeature<RoomPickerEvent>(ROOM_PICKER_EV
     disabled: ["boolean"],
   },
   panel: {
-    action: oneOfAt<RoomPickerEvent, "panel", "action">()(["edit", "use", "close"]),
+    action: oneOfAt<RoomPickerEvent, "panel", "action">()(["edit", "close", "use"]),
   },
 });

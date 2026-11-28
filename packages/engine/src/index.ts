@@ -241,6 +241,7 @@ export type {
 } from "./deck.js";
 export {
   abilityRefsOf,
+  aspectOutsideDeck,
   CAMPAIGN_GRANTS_COUNT_TOWARD_COPY_LIMIT,
   cardLegalForIdentity,
   cardOfferedToDeck,
