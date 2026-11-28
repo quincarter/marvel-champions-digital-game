@@ -6,6 +6,8 @@ export interface SetPicture {
   readonly source: PictureSource;
   readonly cardId: string;
   readonly face?: FaceRef["face"];
+  /** A landscape card (a main scheme): its picture is wider than tall. */
+  readonly landscape?: boolean;
 }
 
 /** What one modular set tile shows. */
@@ -19,4 +21,6 @@ export interface SetTileInput {
   readonly barred: boolean;
   readonly dim: boolean;
   readonly picture: SetPicture | null;
+  /** The set's cards as a small overlapped fan (the Civil War builder's tile shows up to three), first in front; `picture` is its first. */
+  readonly fan?: readonly SetPicture[];
 }

@@ -16,7 +16,45 @@ export const McDialogStyles = css`
   .scrim {
     position: absolute;
     inset: 0;
-    background: color-mix(in srgb, var(--mc-fill-ink) 55%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--mc-fill-ink) calc(var(--mc-dialog-scrim, 70) * var(--dialog-fade, 1) * 1%),
+      transparent
+    );
+  }
+  .box {
+    transition: transform 160ms ease-out;
+  }
+  :host([dragging]) .box {
+    transition: none;
+  }
+  /* The grab handle: a short bar on the box's top edge with a 44px tall touch target, on phone and tablet layouts. */
+  .grab {
+    display: none;
+    position: absolute;
+    top: -10px;
+    left: 50%;
+    width: min(120px, 100%);
+    height: 44px;
+    transform: translateX(-50%);
+    touch-action: none;
+    z-index: 1;
+  }
+  .grab-bar {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    width: 40px;
+    height: 6px;
+    transform: translateX(-50%);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--mc-fill-ink) 50%, transparent);
+    border: 1px solid var(--mc-fill-paper);
+  }
+  @media (max-width: 1279px) {
+    .grab {
+      display: block;
+    }
   }
   .box {
     position: relative;

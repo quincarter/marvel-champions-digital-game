@@ -244,6 +244,7 @@ export type { McStepperVariant, StepperPart } from "./components/controls/mc-ste
 export type { SegmentBarPart } from "./components/mc-segment-bar/mc-segment-bar.types.js";
 export type { DonutSlice } from "./components/mc-donut-chart/mc-donut-chart.types.js";
 export { McDialog } from "./components/mc-dialog/mc-dialog.js";
+export { McOverlayPanel } from "./components/mc-overlay-panel/mc-overlay-panel.js";
 export type { McDialogProps } from "./components/mc-dialog/mc-dialog.types.js";
 export { McConfirmPrompt } from "./components/mc-confirm-prompt/mc-confirm-prompt.js";
 export type { McConfirmPromptProps } from "./components/mc-confirm-prompt/mc-confirm-prompt.types.js";

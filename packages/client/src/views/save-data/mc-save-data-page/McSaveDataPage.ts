@@ -68,8 +68,11 @@ export class McSaveDataPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-top-bar
+    return html`<mc-overlay-panel .max=${640}
+      ><mc-top-bar
         class="bar"
+        variant="close"
+        back-stop="back"
         .heading=${m.bar.title}
         .backLabel=${m.bar.backLabel}
         .backGlyph=${m.bar.backGlyph}
@@ -80,6 +83,7 @@ export class McSaveDataPage extends LitElement {
         <div class="content">
           ${this.#step(m)} ${m.status ? html`<mc-save-data-status .input=${m.status}></mc-save-data-status>` : nothing}
         </div>
-      </div>`;
+      </div></mc-overlay-panel
+    >`;
   }
 }

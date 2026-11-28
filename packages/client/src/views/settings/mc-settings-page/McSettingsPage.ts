@@ -91,8 +91,11 @@ export class McSettingsPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-top-bar
+    return html`<mc-overlay-panel .max=${640}
+      ><mc-top-bar
         class="bar"
+        variant="close"
+        back-stop="back"
         .heading=${m.bar.title}
         .backLabel=${m.bar.backLabel}
         .backGlyph=${m.bar.backGlyph}
@@ -142,6 +145,7 @@ export class McSettingsPage extends LitElement {
               : html`<mc-settings-sections .sections=${m.sections}></mc-settings-sections>`
           }
         </div>
-      </div>`;
+      </div></mc-overlay-panel
+    >`;
   }
 }

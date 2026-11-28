@@ -55,6 +55,7 @@ CSS custom properties: `--mc-top-bar-height` (minimum height, 60px / 52px compac
 
 ## Slots
 
+- `title-after`: a small tag beside the title, on its line (the Mod Store's Beta).
 - `end`: what sits at the bar's right end (a button, a progress strip, a tag). Each keeps its own width.
 
 ## Events
