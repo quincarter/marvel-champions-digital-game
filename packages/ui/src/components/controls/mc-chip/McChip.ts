@@ -1,5 +1,6 @@
 import { html, type PropertyDeclarations } from "lit";
-import { McPress } from "../../../shared/press/McPress.js";
+import type { PressSemantics } from "../../../shared/press/press-semantics.js";
+import { McSelectable } from "../../../shared/press/McSelectable.js";
 import { McChipStyles } from "./mc-chip.styles.js";
 
 /**
@@ -18,25 +19,24 @@ import { McChipStyles } from "./mc-chip.styles.js";
  * @prop action - What a tap raises.
  * @fires mc-pressed - `PressDetail`.
  */
-export class McChip extends McPress {
+export class McChip extends McSelectable {
   static override styles = [McChipStyles];
 
   static override properties: PropertyDeclarations = {
-    ...McPress.properties,
-    label: { type: String },
-    selected: { type: Boolean, reflect: true },
+    ...McSelectable.properties,
     link: { type: Boolean, reflect: true },
   };
 
-  declare label: string;
-  declare selected: boolean;
   declare link: boolean;
 
   constructor() {
     super();
-    this.label = "";
-    this.selected = false;
     this.link = false;
+  }
+
+  /** A link chip is words that go somewhere, not a toggle: no pressed state. */
+  protected override semantics(): PressSemantics {
+    return this.link ? { role: "button" } : super.semantics();
   }
 
   override render() {
