@@ -83,23 +83,13 @@ export class McRoomLobbyPage extends LitElement {
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
       ${
         showSeats
-          ? html`<mc-lobby-frame class="seats" heading=${seatsTitle}>${this.#seats(m.seats)}</mc-lobby-frame>`
+          ? m.seats.kind === "seats"
+            ? html`<div class="seats">${this.#seats(m.seats)}</div>`
+            : html`<mc-lobby-frame class="seats" heading=${seatsTitle}>${this.#seats(m.seats)}</mc-lobby-frame>`
           : nothing
       }
-      ${
-        showSettings
-          ? html`<mc-lobby-frame class="settings" heading="">
-              <mc-lobby-settings .model=${m.settings}></mc-lobby-settings>
-            </mc-lobby-frame>`
-          : nothing
-      }
-      ${
-        m.chat
-          ? html`<mc-lobby-frame class="chat" heading="" ?floating=${m.chat.floating}>
-              <mc-lobby-chat .model=${m.chat}></mc-lobby-chat>
-            </mc-lobby-frame>`
-          : nothing
-      }
+      ${showSettings ? html`<div class="settings"><mc-lobby-settings .model=${m.settings}></mc-lobby-settings></div>` : nothing}
+      ${m.chat ? html`<div class="chat"><mc-lobby-chat .model=${m.chat}></mc-lobby-chat></div>` : nothing}
       ${m.pill ? html`<mc-lobby-chat-pill class="pill" .model=${m.pill}></mc-lobby-chat-pill>` : nothing}
       <mc-lobby-footer class="footer" .model=${m.footer}></mc-lobby-footer>
     `;

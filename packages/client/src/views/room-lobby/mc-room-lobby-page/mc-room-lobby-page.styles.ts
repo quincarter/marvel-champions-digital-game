@@ -48,6 +48,21 @@ export const McRoomLobbyPageStyles = [
     .pill {
       display: none;
     }
+    /* A panel fills its grid cell and scrolls inside (the sections' own lists), so a long list never grows the page. */
+    div.seats,
+    div.settings,
+    div.chat {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    div.seats > *,
+    div.settings > *,
+    div.chat > * {
+      flex: 1;
+      min-height: 0;
+    }
 
     /* tabs: the one chosen panel fills the body (the model leaves the others out). */
 
@@ -106,7 +121,8 @@ export const McRoomLobbyPageStyles = [
       align-self: end;
       justify-self: end;
       width: min(400px, 100%);
-      max-height: min(520px, 100%);
+      height: min(520px, 100%);
+      overflow: visible;
       margin: 0 24px 0 0;
       z-index: 3;
     }
