@@ -17,6 +17,10 @@ export const McLobbyCompetitiveStyles = css`
     gap: 10px;
     padding: 2px 4px 6px 2px;
   }
+  /* A column item keeps its own height: the list scrolls instead of squeezing its children. */
+  .scroller > * {
+    flex: none;
+  }
   .detail {
     margin: 0;
     font-size: 13px;

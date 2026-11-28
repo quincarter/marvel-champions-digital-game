@@ -13,9 +13,9 @@ const GIVE = "RoomGiveOverlay";
 const REJOIN = "RejoinOverlay";
 const NOTICE = "OptionNoticeOverlay";
 
+// The Give box's host element draws no box of its own (display: contents), so it is found by its dialog.
 const TAGS: Record<string, string> = {
   [MODE]: "mc-room-mode-picker",
-  [GIVE]: "mc-room-give-dialog",
   [REJOIN]: "mc-rejoin-dialog",
 };
 
@@ -155,13 +155,13 @@ test("the notice is a panel: the ring is on OK at once, two notices show Next, E
   await expect(panel).toContainText("Not available: no reason.");
   expect(await focusOf(page, NOTICE)).toBe("ok");
   await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
-  await expect(panel.locator('mc-button[data-key^="ok:"]')).toContainText(/next/i);
+  await expect(panel.locator('[data-stop="ok"]')).toContainText(/next/i);
 
   await pressKey(page, "Enter");
   await expect(panel).toContainText("Second notice");
-  await expect(panel.locator('mc-button[data-key^="ok:"]')).toHaveText(/^\s*ok\s*$/i);
+  await expect(panel.locator('[data-stop="ok"]')).toHaveText(/^\s*ok\s*$/i);
   // The second one offers "Don't show again" beside OK; the ring walks to it.
-  await expect(panel.locator('mc-button[data-key^="never:"]')).toBeVisible();
+  await expect(panel.locator('[data-stop="never"]')).toBeVisible();
   await walkTo(page, NOTICE, "never", "ArrowLeft", 4);
   await walkTo(page, NOTICE, "ok", "ArrowRight", 4);
   await pressKey(page, "Escape");
@@ -177,7 +177,7 @@ test("pressing the notice's OK on the panel dismisses it", async ({ page }) => {
   const panel = sheet(page, NOTICE);
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("The host closed the room.");
-  await panel.locator('mc-button[data-key^="ok:"]').click();
+  await panel.locator('[data-stop="ok"]').click();
   await expect(panel).toHaveCount(0, { timeout: 10000 });
   expect(errors).toEqual([]);
 });
@@ -252,7 +252,7 @@ test("a notice with long reasons on a short phone scrolls its text and both butt
   const panel = sheet(page, NOTICE);
   await expect(panel).toBeVisible();
   for (const key of ["ok", "never"]) {
-    const box = (await panel.locator(`mc-button[data-key^="${key}:"]`).boundingBox())!;
+    const box = (await panel.locator(`[data-stop="${key}"]`).boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(500);
   }
@@ -277,15 +277,15 @@ test("the next queued notice opens at the top of its text, not at the bottom the
   await launch(page, NOTICE, { notices: [long("First long notice"), long("Second long notice")] });
   const panel = sheet(page, NOTICE);
   await expect(panel).toContainText("First long notice");
-  const scroller = panel.locator('[data-key^="notice-text"]');
+  const scroller = panel.locator(".body");
   const scrolled = await scroller.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
     return el.scrollTop;
   });
   expect(scrolled).toBeGreaterThan(0);
-  await panel.locator('mc-button[data-key^="ok:"]').click();
+  await panel.locator('[data-stop="ok"]').click();
   await expect(panel).toContainText("Second long notice");
-  expect(await panel.locator('[data-key^="notice-text"]').evaluate((el) => el.scrollTop)).toBe(0);
+  expect(await panel.locator(".body").evaluate((el) => el.scrollTop)).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -307,7 +307,7 @@ test("a press begun on one notice's button and finished after another input dism
   });
   const panel = sheet(page, NOTICE);
   await expect(panel).toContainText("Notice A");
-  const side = panel.locator('mc-button[data-key^="never:"]');
+  const side = panel.locator('[data-stop="never"]');
   const box = (await side.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;

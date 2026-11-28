@@ -43,6 +43,13 @@ const sealedNames = (page: Page, runId: string): Promise<string[]> =>
 
 /** The Board's Pause menu, opened with one press of the real MENU button. */
 async function openPause(page: Page): Promise<void> {
+  await settle(page, { quietMs: 1000, maxMs: 5000 });
+  // A Team-Up splash opens over the Board when a pair first becomes active and takes the table's input for a few seconds.
+  await waitFor(
+    async () => (!(await activeScenes(page)).includes("TeamUpSplashOverlay") ? true : null),
+    "the Team-Up splash is gone",
+    15_000,
+  );
   await clickText(page, "MENU", { sceneKey: "Board" });
   await waitForScene(page, "PauseOverlay");
 }

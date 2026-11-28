@@ -27,7 +27,7 @@ async function page(model: StatsPageModel | null) {
 }
 
 describe("mc-player-stats-page", () => {
-  it("composes the header, tabs, controls and a list from the model, and nothing of its own", async () => {
+  it("composes the header, tabs and a list from the model, and nothing of its own", async () => {
     const el = await page({
       header,
       tabs: {
@@ -40,7 +40,8 @@ describe("mc-player-stats-page", () => {
       body: { kind: "list", scrollKey: "overview", blocks: [], side: null },
     });
     const kids = [...el.shadowRoot!.querySelectorAll("mc-top-bar, mc-stats-tabs, mc-stats-controls, mc-stats-list")];
-    expect(kids.map((k) => k.localName)).toEqual(["mc-top-bar", "mc-stats-tabs", "mc-stats-controls", "mc-stats-list"]);
+    // No control rows: no controls element either, or its empty box would add a gap above the list.
+    expect(kids.map((k) => k.localName)).toEqual(["mc-top-bar", "mc-stats-tabs", "mc-stats-list"]);
     expect(el.list).not.toBeNull();
     expect(el.grid).toBeNull();
   });

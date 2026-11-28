@@ -543,7 +543,9 @@ for (const size of [
     await seededAt(page, "/?screen=stats&unlock=all", STATS);
     await waitFor(async () => ((await hasStop(page, STATS, "source:everyone")) ? true : null), "the switch", 15_000);
     await settle(page);
-    const barHeight = 52;
+    // The bar is as tall as the shared top bar makes it (a phone's title drops under the dark mode tab); the tab row
+    // starts 12 below it, so the switch is in the bar if it ends above that.
+    const barHeight = (await stopRect(page, STATS, "tab:overview")).y - 12;
     const back = await stopRect(page, STATS, "back");
     const you = await stopRect(page, STATS, "source:you");
     const everyone = await stopRect(page, STATS, "source:everyone");
@@ -556,7 +558,7 @@ for (const size of [
     expect(you.x).toBeGreaterThanOrEqual(back.x + back.width);
     // Clear of the dark mode button's press zone (hit.target wide) at the top centre.
     expect(you.x).toBeGreaterThanOrEqual(size.width / 2 + 22);
-    // Main's You view with no chips: bar 52 + 12, tab row 44, 12 to the list.
+    // The You view with no chips: the bar, 12, the tab row 44, 12 to the list.
     const tile = (await stopKeys(page, STATS)).find((k) => k.startsWith("tile:"))!;
     const first = await stopRect(page, STATS, tile);
     expect(first.y).toBeLessThanOrEqual(barHeight + 12 + 44 + 12);

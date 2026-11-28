@@ -11,6 +11,8 @@ export function lobbyMeanings(root: ParentNode): Map<string, { readonly meaning:
       if (element.shadowRoot) walk(element.shadowRoot);
     }
   };
+  // The root is the page element: its own shadow root holds everything, and `querySelectorAll` never reaches it.
+  if (root instanceof Element && root.shadowRoot) walk(root.shadowRoot);
   walk(root);
   return found;
 }

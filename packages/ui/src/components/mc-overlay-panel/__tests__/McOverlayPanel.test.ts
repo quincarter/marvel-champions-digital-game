@@ -61,4 +61,12 @@ describe("mc-overlay-panel", () => {
     const { dialog } = await panel();
     expect(dialog.locked).toBe(true);
   });
+
+  it("hands border-box down through its own slot, so a full-width padded column fits the panel", async () => {
+    const { el } = await panel();
+    const css = (el.constructor as unknown as { styles: { cssText?: string }[] }).styles
+      .map((s) => s.cssText ?? "")
+      .join("");
+    expect(css.slice(css.indexOf("slot {"))).toContain("box-sizing: border-box");
+  });
 });

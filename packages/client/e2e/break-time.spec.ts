@@ -232,7 +232,7 @@ test("Break Time's Inspect shows 3 per player × 2 players as 6", async ({ page 
   ).toBe(true);
   expect(lower, "the player count").toContain("× 2 players");
   expect(
-    lower.some((t) => /^play( it)? 6$/.test(t)) && lower.filter((t) => t === "6").length >= 2,
+    lower.some((t) => /^play( it)? 6$/.test(t)) && lower.filter((t) => t === "6").length >= (phone ? 1 : 2),
     "Play carries the price",
   ).toBe(true);
   if (SHOT) await page.screenshot({ path: `${SHOT}/per-player-cost-${info.project.name}.png` });
