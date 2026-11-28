@@ -67,4 +67,12 @@ describe("mc-chip", () => {
     el.dispatchEvent(new PointerEvent("pointerup", at));
     expect(seen).toEqual([{ action: "go", hold: false }]);
   });
+
+  it("lets its lettering be set from outside (--chip-font, --chip-weight, --chip-tracking), Bangers by default", async () => {
+    const { McChipStyles } = await import("../mc-chip.styles");
+    const text = McChipStyles.map((sheet) => String(sheet.cssText ?? sheet)).join("");
+    expect(text).toContain("var(--chip-font, var(--mc-font-display))");
+    expect(text).toContain("var(--chip-weight, 400)");
+    expect(text).toContain("var(--chip-tracking, 2px)");
+  });
 });

@@ -1,10 +1,12 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import "../mc-button/mc-button.js";
-import "../mc-glyph/mc-glyph.js";
+import "../controls/mc-glyph-hint/mc-glyph-hint.js";
+import { glyphLabelShift } from "../controls/mc-glyph-hint/mc-glyph-hint.types.js";
+import type { ControlGlyph } from "../../shared/popup.types.js";
 import { tapped } from "../../shared/tapped.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import type { GameLogClose, GameLogLine } from "./mc-game-log.types.js";
+import type { GameLogLine } from "./mc-game-log.types.js";
 import { McGameLogStyles } from "./mc-game-log.styles.js";
 
 /** How near the bottom counts as at the bottom: sub-pixel scroll positions and the scrollbar's rounding. */
@@ -37,7 +39,7 @@ export class McGameLog extends LitElement {
     statusNames: { attribute: false },
     refSize: { type: Number },
     bodySize: { type: Number },
-    close: { attribute: false },
+    closeGlyph: { attribute: false },
     _behind: { state: true },
     _newer: { state: true },
   };
@@ -56,7 +58,8 @@ export class McGameLog extends LitElement {
   /** The ref's and the lines' px sizes (the client's `logTypeFor`). */
   declare refSize: number;
   declare bodySize: number;
-  declare close: GameLogClose;
+  /** The key or pad glyph hung on the close button while a keyboard or pad is in use (`dom/control-glyphs.ts`). */
+  declare closeGlyph: ControlGlyph | null;
   declare _behind: boolean;
   declare _newer: number;
   #following = true;
@@ -75,7 +78,7 @@ export class McGameLog extends LitElement {
     this.statusNames = {};
     this.refSize = 13;
     this.bodySize = 18;
-    this.close = {};
+    this.closeGlyph = null;
     this._behind = false;
     this._newer = 0;
   }
@@ -248,31 +251,23 @@ export class McGameLog extends LitElement {
   };
 
   override render() {
-    const { glyph } = this.close;
+    const glyph = this.closeGlyph;
     return html`<div class="frame" style=${`--ref:${this.refSize}px;--body:${this.bodySize}px`}>
       <header>
         <h2 class="display"><span>${this.heading}</span></h2>
-        <mc-button
-          class="close"
-          kind="quiet"
-          style=${`--mc-button-size:var(--mc-small-11, 11px);--mc-label-shift:${this.close.labelShift ?? 0}px`}
-          .label=${this.closeLabel}
-          ?still=${this.close.still ?? false}
-          @mc-press=${this.#press}
-        ></mc-button>
-        <div class="close-hit" ${tapped(this.#press)}></div>
-        ${
-          glyph
-            ? html`<mc-glyph
-                style=${`left:${glyph.x}px;top:${glyph.y - glyph.height / 2}px`}
-                .specs=${glyph.specs}
-                .height=${glyph.height}
-                .ground=${glyph.ground}
-                .openness=${glyph.openness}
-                ?still=${glyph.still ?? false}
-              ></mc-glyph>`
-            : nothing
-        }
+        <div class="close-wrap">
+          <mc-button
+            class="close"
+            kind="quiet"
+            style=${`--mc-button-size:var(--mc-small-11, 11px);--mc-label-shift:${glyphLabelShift(glyph ?? undefined)}px`}
+            data-stop="close"
+            .label=${this.closeLabel}
+            ?still=${glyph?.still ?? false}
+            @mc-press=${this.#press}
+          ></mc-button>
+          <div class="close-hit" ${tapped(this.#press)}></div>
+          <mc-glyph-hint .glyph=${glyph}></mc-glyph-hint>
+        </div>
       </header>
       <div class="scroller" @scroll=${this.#onScroll}>
         <div class="list">
