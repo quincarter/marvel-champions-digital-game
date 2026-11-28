@@ -28,6 +28,7 @@ import {
   NOW_PLAYING_LATE_MS,
   NOW_PLAYING_OPEN_MS,
   nowPlayingBanner,
+  nowPlayingPhonePill,
   nowPlayingPill,
   nowPlayingTitleOf,
 } from "../view/music-player.js";
@@ -282,8 +283,9 @@ export class MusicButtonScene extends Phaser.Scene {
       const theme = themeSlotBeside(languageSlotBeside(icon));
       const edge: Rect = { x: theme.x - 4, y: icon.y, width: 0, height: icon.height };
       const minX = Math.max(8, edge.x - PILL_MAX_WIDTH);
-      const pill = nowPlayingPill(edge, textWidth, minX);
-      const right = edge.x;
+      // On a phone the row is full (the Title's eyebrow runs along its left): the pill opens under the icons instead.
+      const pill = phone ? nowPlayingPhonePill(icon, width, textWidth) : nowPlayingPill(edge, textWidth, minX);
+      const right = phone ? pill.x + pill.width : edge.x;
       publish = (p) => {
         // Opens out of the note to its left; the words come up once there is room for them.
         const w = lerp(0, pill.width, p);
