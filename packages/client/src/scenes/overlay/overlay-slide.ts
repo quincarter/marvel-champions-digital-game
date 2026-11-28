@@ -11,6 +11,7 @@ import type { DomRegion, Followed } from "../../dom/dom-region.js";
 import { slideDistance } from "../../dom/popup-motion.js";
 import { appSession } from "../../session.js";
 import { motion } from "../../tokens.js";
+import type { OverlayClose } from "./overlay-close.js";
 
 /** The keys of pop-up scenes playing their exit. */
 const LEAVING = new Set<string>();
@@ -23,10 +24,17 @@ export class OverlaySlide {
   readonly #onMotion: (() => void) | undefined;
   #travel = 1;
   #leaving = false;
-  #after: (() => void) | null = null;
+  readonly #closer: OverlayClose;
 
-  constructor(scene: Phaser.Scene, region: DomRegion, element: HTMLElement, onMotion?: () => void) {
+  constructor(
+    scene: Phaser.Scene,
+    region: DomRegion,
+    element: HTMLElement,
+    closer: OverlayClose,
+    onMotion?: () => void,
+  ) {
     this.#scene = scene;
+    this.#closer = closer;
     this.#element = element;
     this.#onMotion = onMotion;
     const m = this.#m;
@@ -87,53 +95,36 @@ export class OverlaySlide {
     });
   }
 
-  #setTakingInput(on: boolean): void {
-    this.#scene.input.enabled = on;
-    if (this.#scene.input.keyboard) this.#scene.input.keyboard.enabled = on;
-  }
-
   /**
-   * Plays the exit with the scene's input, keyboard and pad off, then stops the scene and calls `after` (what the answer
-   * did). Once only. Immediate under reduced motion. If the scene is stopped from outside mid-exit, `after` still runs,
-   * once, at that shutdown.
+   * Plays the exit and then stops the scene, through the one close (`overlay-close.ts`): the scene's input goes off with
+   * the call, and `after` (what the answer did) runs once the scene has shut down and let go of its input. Once only.
+   * Immediate under reduced motion.
    */
   close(after?: () => void): void {
     if (this.#leaving) return;
     this.#leaving = true;
-    this.#after = after ?? null;
     const scene = this.#scene;
     const key = scene.sys.settings.key;
     LEAVING.add(key);
-    this.#setTakingInput(false);
     // A press already down on the leaving panel must change nothing more while it goes.
     cancelPressesWithin(this.#element);
-    scene.events.once("shutdown", () => {
-      LEAVING.delete(key);
-      scene.input.enabled = true;
-      if (scene.input.keyboard) scene.input.keyboard.enabled = true;
-      this.#finish(false);
+    scene.events.once("shutdown", () => LEAVING.delete(key));
+    this.#closer.close(after, (done) => {
+      if (appSession().settings.reducedMotion) {
+        done();
+        return;
+      }
+      scene.tweens.killTweensOf(this.#m);
+      scene.tweens.add({
+        targets: this.#m,
+        y: this.#travel,
+        alpha: 0,
+        duration: motion.overlayExitMs,
+        ease: "Quad.easeIn",
+        onUpdate: () => this.#onMotion?.(),
+        onComplete: done,
+      });
     });
-    if (appSession().settings.reducedMotion) {
-      this.#finish(true);
-      return;
-    }
-    scene.tweens.killTweensOf(this.#m);
-    scene.tweens.add({
-      targets: this.#m,
-      y: this.#travel,
-      alpha: 0,
-      duration: motion.overlayExitMs,
-      ease: "Quad.easeIn",
-      onUpdate: () => this.#onMotion?.(),
-      onComplete: () => this.#finish(true),
-    });
-  }
-
-  #finish(stop: boolean): void {
-    const after = this.#after;
-    this.#after = null;
-    if (stop && this.#leaving) this.#scene.scene.stop();
-    after?.();
   }
 
   /**
@@ -142,11 +133,11 @@ export class OverlaySlide {
    */
   cancelExit(): (() => void) | null {
     if (!this.#leaving) return null;
-    const pending = this.#after ?? (() => {});
-    this.#after = null;
+    // Input returns through the lease only: a modal opened over this one meanwhile still holds the scene.
+    const pending = this.#closer.cancel();
+    if (pending === null) return null;
     this.#leaving = false;
     LEAVING.delete(this.#scene.sys.settings.key);
-    this.#setTakingInput(true);
     this.#scene.tweens.killTweensOf(this.#m);
     this.#m.y = 0;
     this.#m.alpha = 1;
