@@ -59,6 +59,7 @@ export class McNameConflictSheet extends LitElement {
       .width=${680}
       ?tall=${picker}
       @mc-dialog-dismiss=${(e: Event) => e.stopPropagation()}
+      @mc-dialog-grab=${(e: Event) => e.preventDefault()}
     >
       <p class="subtitle" slot="intro">${m.subtitle}</p>
       <div class="list">

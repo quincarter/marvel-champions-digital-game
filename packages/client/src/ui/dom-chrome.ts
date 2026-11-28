@@ -1,7 +1,8 @@
 /**
  * Screens that draw the top-bar chrome buttons themselves, in the DOM (the Title's icon row). The chrome scenes (Report,
  * music, language, theme) still follow the screen's slot, so the pop-ups anchor to it and the focus route and the tap
- * handlers keep working, but they paint nothing and take no press while the screen under them draws the buttons.
+ * handlers keep working, but the chrome layer (`dom/chrome-layer.ts`) draws none of the four buttons while the screen
+ * under it draws its own.
  */
 const screens = new Set<string>();
 

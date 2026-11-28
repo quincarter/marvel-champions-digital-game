@@ -21,6 +21,22 @@ export const McRoomLobbyPageStyles = [
       grid-template-rows: auto auto minmax(0, 1fr) auto;
       grid-template-areas: "header" "tabs" "seats" "footer";
     }
+    /* The session's title picture under a 72% wash of the page colour (as Play online has it), behind every panel. */
+    :host {
+      isolation: isolate;
+    }
+    .backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--lobby-backdrop, none) 50% 35% / cover no-repeat;
+    }
+    .backdrop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: color-mix(in srgb, var(--mc-fill-paper) 72%, transparent);
+    }
     .header {
       grid-area: header;
     }
@@ -113,6 +129,8 @@ export const McRoomLobbyPageStyles = [
       grid-area: auto;
       grid-column: 2;
       grid-row: 2 / 4;
+      /* Room under the panel for the Chat pill, so it never sits over the last row of settings. */
+      margin-bottom: 56px;
     }
     :host([mode="float"]) .chat {
       grid-area: auto;

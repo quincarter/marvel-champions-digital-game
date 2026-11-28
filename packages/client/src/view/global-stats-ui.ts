@@ -22,7 +22,6 @@ export const globalRowButton = (consent: GlobalConsent): string =>
 export const globalRowFailed = (): string => t("global.globalRowFailed");
 
 export type StatsSource = "you" | "everyone";
-export const SOURCE_LABELS: Readonly<Record<StatsSource, string>> = { you: "You", everyone: "Everyone" };
 
 /** The Your stats tabs that can show everyone's numbers, and the global section each reads. */
 const GLOBAL_SECTION_OF: Partial<Record<StatsTab, string>> = {

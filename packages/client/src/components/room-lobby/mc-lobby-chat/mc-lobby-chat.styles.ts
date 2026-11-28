@@ -34,7 +34,9 @@ export const McLobbyChatStyles = css`
   }
   .window {
     flex: none;
-    width: 92px;
+    /* At least 92px, and as wide as its word needs ("Abrir aparte") rather than cutting it. */
+    width: auto;
+    min-width: 92px;
     --mc-lobby-button-height: 30px;
   }
   .blocked {

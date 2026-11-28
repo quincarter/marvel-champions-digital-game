@@ -10,7 +10,9 @@
  * without the movement.
  *
  * Like the Report button it runs for the whole session from Boot as chrome: kept just under the Report button, above
- * every screen and the music player, never covering a search field (`CHROME_SCENES`).
+ * every screen and the music player, never covering a search field (`CHROME_SCENES`). The note itself is drawn by the
+ * Lit chrome layer (`dom/chrome-layer.ts`), which calls `togglePlayer()`; this scene places it, anchors the player to
+ * it and draws the "Now playing" announcement, a transient notice on the canvas.
  */
 import Phaser from "phaser";
 import type { Track } from "../audio/music-catalog.js";
@@ -37,6 +39,7 @@ import { earnedAchievementIds, extras } from "../progression/progression.js";
 import type { Extras } from "../progression/extras.js";
 import { extrasNewsHeadline, newExtrasOf, openExtrasOf } from "../view/extras-news.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
+import { setChromeButton } from "../ui/chrome-state.js";
 import { chromeDrawnByDom } from "../ui/dom-chrome.js";
 import { SCENES } from "./keys.js";
 
@@ -66,13 +69,9 @@ interface Announcement {
 }
 
 export class MusicButtonScene extends Phaser.Scene {
-  #graphics: Phaser.GameObjects.Graphics | null = null;
-  #zone: Phaser.GameObjects.Zone | null = null;
   #rect: Rect | null = null;
-  #hovered = false;
-  /** The screen under draws this button itself in the DOM (`ui/dom-chrome.ts`): placed, but not painted. */
+  /** The screen under draws this button itself in the DOM (`ui/dom-chrome.ts`): placed, but not drawn by the layer. */
   #dom = false;
-  #pressed = false;
   /** A song that started and has not been announced yet. */
   #pending: Announcement | null = null;
   /** The announcement on screen: its pieces, and how far it has opened (0 folded, 1 open). */
@@ -84,33 +83,17 @@ export class MusicButtonScene extends Phaser.Scene {
   #tween: Phaser.Tweens.Tween | null = null;
   #holdTimer: Phaser.Time.TimerEvent | null = null;
   #unsubscribe: (() => void) | null = null;
-  #playerUp = false;
 
   constructor() {
     super(SCENES.musicButton);
   }
 
   create(): void {
-    this.#graphics = this.add.graphics().setDepth(2);
-    this.#zone = this.add.zone(0, 0, 1, 1).setOrigin(0, 0).setDepth(2).setInteractive({ useHandCursor: true });
-    this.#zone.on("pointerover", () => this.#setHovered(true));
-    this.#zone.on("pointerout", () => {
-      this.#pressed = false;
-      this.#setHovered(false);
-    });
-    this.#zone.on("pointerdown", () => {
-      this.#pressed = true;
-    });
-    this.#zone.on("pointerup", () => {
-      if (!this.#pressed) return;
-      this.#pressed = false;
-      this.#setHovered(false);
-      this.togglePlayer();
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       setShownMusicButton(null);
+      setChromeButton("music", { rect: null, lit: false });
     });
     this.#place(null);
     // Headless click-through hook only: where the button is drawn now, for the e2e specs.
@@ -149,10 +132,6 @@ export class MusicButtonScene extends Phaser.Scene {
       this.#pending = null;
       this.#dismiss(true);
     }
-    if (playerUp !== this.#playerUp) {
-      this.#playerUp = playerUp;
-      this.#draw();
-    }
     if (!this.#unsubscribe) {
       const music = appSession().music;
       if (music) {
@@ -166,11 +145,11 @@ export class MusicButtonScene extends Phaser.Scene {
       .map((scene) => ({ key: scene.scene.key, visible: scene.sys.settings.visible }));
     const slot = reportButtonSlot(running, musicSlots());
     this.#place(slot?.rect ?? null);
-    const dom = chromeDrawnByDom(slot?.key);
-    if (dom !== this.#dom) {
-      this.#dom = dom;
-      this.#draw();
-    }
+    this.#dom = chromeDrawnByDom(slot?.key);
+    setChromeButton("music", {
+      rect: this.#dom || !this.sys.settings.visible ? null : this.#rect,
+      lit: playerUp,
+    });
 
     const pending = this.#pending;
     if (pending && this.#rect) {
@@ -248,41 +227,6 @@ export class MusicButtonScene extends Phaser.Scene {
     setShownMusicButton(rect);
     // The bar moved or went away: an announcement drawn against the old one would hang in the air.
     this.#dismiss(true);
-    this.#draw();
-  }
-
-  #setHovered(hovered: boolean): void {
-    if (this.#hovered === hovered) return;
-    this.#hovered = hovered;
-    this.#draw();
-  }
-
-  #draw(): void {
-    const graphics = this.#graphics;
-    const zone = this.#zone;
-    if (!graphics || !zone) return;
-    graphics.clear();
-    const rect = this.#rect;
-    if (!rect || this.#dom) {
-      zone.disableInteractive();
-      return;
-    }
-    // The same ink chrome button as MENU and Report; filled paper while hovered or while its player is open.
-    const lit = this.#hovered || this.scene.isActive(SCENES.musicPlayer);
-    const ground = lit ? surface.paper.hex : surface.ink.hex;
-    const ink = lit ? surface.ink.hex : surface.paper.hex;
-    graphics.fillStyle(ground, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-    graphics.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    drawMusicIcon(
-      graphics,
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-      Math.min(rect.width, rect.height) * 0.62,
-      ink,
-    );
-    zone.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-    zone.setInteractive({ useHandCursor: true });
-    zone.input?.hitArea.setTo(0, 0, rect.width, rect.height);
   }
 
   /** "Now playing": the pill on a tablet or desktop, the notification on a phone. */

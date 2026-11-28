@@ -16,7 +16,8 @@ export const McPlayerControlsStyles = css`
     flex: 1;
   }
   :host([slider]) .pause mc-popup-button {
-    flex: 0 0 128px;
+    /* Room for the key glyph and the word (SPACE, PAUSE) with air to the button's right edge. */
+    flex: 0 0 156px;
   }
   slot {
     display: none;

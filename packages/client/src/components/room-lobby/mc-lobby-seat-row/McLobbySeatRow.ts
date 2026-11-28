@@ -1,4 +1,4 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
@@ -35,6 +35,14 @@ export class McLobbySeatRow extends LitElement {
     super();
     this.model = null;
     new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+  }
+
+  /** A "give to" list that has just opened lies in view (on a phone it would otherwise open below the fold). */
+  protected override updated(changed: PropertyValues<this>): void {
+    if (!changed.has("model")) return;
+    const before = changed.get("model") as LobbySeatRowModel | null | undefined;
+    const opened = this.model?.give?.open === true && before?.give?.open !== true;
+    if (opened) this.renderRoot.querySelector<HTMLElement>(".give")?.scrollIntoView?.({ block: "nearest" });
   }
 
   /** The deck part of the seat as an `mc-deck-row` in its seat look: the hero's picture, the tag, the hero and its detail. */
