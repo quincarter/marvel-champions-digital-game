@@ -2,7 +2,8 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { ONLINE_EVENT, type OnlineEventDetail } from "../shared/online-events.types.js";
+import { type OnlineEventDetail } from "../shared/online-events.types.js";
+import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineLiveStyles } from "./mc-online-live.styles.js";
 import type { OnlineLiveModel } from "./mc-online-live.types.js";
 
@@ -28,7 +29,7 @@ export class McOnlineLive extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<OnlineEventDetail>(this, ONLINE_EVENT);
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
   override render() {

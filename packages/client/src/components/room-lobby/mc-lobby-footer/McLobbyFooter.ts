@@ -2,7 +2,8 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import { LOBBY_EVENT, type LobbyEvent, type LobbyFooterModel } from "../room-lobby.types.js";
+import { type LobbyEvent, type LobbyFooterModel } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { McLobbyFooterStyles } from "./mc-lobby-footer.styles.js";
 
@@ -26,7 +27,7 @@ export class McLobbyFooter extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   override render() {

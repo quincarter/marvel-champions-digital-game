@@ -47,7 +47,6 @@ export class RoomAskOverlay extends OverlayScene<"mc-room-ask-dialog"> {
       else this.#value = value;
     });
     this.#draw();
-    void element.updateComplete.then(() => element.field?.focusInput());
   }
 
   #send(): void {
@@ -61,17 +60,20 @@ export class RoomAskOverlay extends OverlayScene<"mc-room-ask-dialog"> {
     glyphs.reset();
     const cancel = glyphs.glyph("cancel", ["cancel"], "paper", 52);
     const send = glyphs.glyph("send", ["pause"], "ink", 52);
-    this.present((element) => {
-      element.model = {
-        heading: t("ask.title"),
-        body: t("ask.body"),
-        placeholder: t("ask.placeholder"),
-        value: this.#value,
-        cancel: { key: "cancel", label: t("ask.cancel"), kind: "secondary" },
-        send: { key: "send", label: t("ask.send"), kind: "primary" },
-        glyphs: { ...(cancel ? { cancel } : {}), ...(send ? { send } : {}) },
-      };
-    });
+    this.present(
+      (element) => {
+        element.model = {
+          heading: t("ask.title"),
+          body: t("ask.body"),
+          placeholder: t("ask.placeholder"),
+          value: this.#value,
+          cancel: { key: "cancel", label: t("ask.cancel"), kind: "secondary" },
+          send: { key: "send", label: t("ask.send"), kind: "primary" },
+          glyphs: { ...(cancel ? { cancel } : {}), ...(send ? { send } : {}) },
+        };
+      },
+      { focus: (element) => element.field },
+    );
     glyphs.settled();
   }
 }

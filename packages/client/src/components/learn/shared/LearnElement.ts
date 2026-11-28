@@ -1,6 +1,7 @@
 import type { TermGlossaryDetail, TermTipChangeDetail } from "@mc/ui";
 import { FeatureElement } from "../../../dom/feature-element.js";
-import { LEARN_EVENT, type LearnEventDetail } from "./learn-events.types.js";
+import { type LearnEventDetail } from "./learn-events.types.js";
+import { LEARN_FEATURE } from "./learn-events.feature.js";
 
 /** What a pressed action means to the learning screens (null: nothing). A bare `close` is the bar's ×. */
 export function learnDetailOf(action: unknown): LearnEventDetail | null {
@@ -15,8 +16,8 @@ export function learnDetailOf(action: unknown): LearnEventDetail | null {
  * event: the control knows nothing of the screen. A section that has a plain `mc-button` raises its own with `emit`.
  */
 export abstract class LearnElement extends FeatureElement<LearnEventDetail> {
-  static override featureEvent = LEARN_EVENT;
-  static override pressRelay = {
+  protected override readonly feature = LEARN_FEATURE;
+  protected override readonly pressRelay = {
     detailOf: learnDetailOf,
     also: {
       "mc-term-glossary": (event: Event): LearnEventDetail => ({

@@ -1,7 +1,8 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { ONLINE_EVENT, type OnlineEventDetail } from "../shared/online-events.types.js";
+import { type OnlineEventDetail } from "../shared/online-events.types.js";
+import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineHostStyles } from "./mc-online-host.styles.js";
 import type { McOnlineHostProps } from "./mc-online-host.types.js";
 
@@ -36,7 +37,7 @@ export class McOnlineHost extends LitElement implements McOnlineHostProps {
     this.detail = "";
     this.label = "";
     this.disabled = false;
-    new FeatureRelay<OnlineEventDetail>(this, ONLINE_EVENT);
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
   override render() {

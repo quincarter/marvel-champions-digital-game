@@ -1,7 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import type { McDeckRowModel } from "@mc/ui";
 import { McLobbySeatRowStyles } from "./mc-lobby-seat-row.styles.js";
 import type { LobbySeatRowModel } from "./mc-lobby-seat-row.types.js";
@@ -34,7 +35,7 @@ export class McLobbySeatRow extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   /** A "give to" list that has just opened lies in view (on a phone it would otherwise open below the fold). */

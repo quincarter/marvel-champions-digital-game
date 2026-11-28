@@ -2,8 +2,11 @@
  * Turns what the generic controls raise (`mc-pressed` from an `@mc/ui` chip, card or row, or from a screen's own
  * `McPress` element) into the screen's one typed event, once per section: the control knows nothing of the screen, and
  * the scene hears a single name (`mc-past-games`, `mc-trophy-room`) the panel region can guard (`GUARDED_EVENTS`).
- * A press whose `action` is an object with a string `type` passes as it is; anything else means nothing here, unless the
- * screen reads its actions another way (`detailOf`). The original `mc-pressed` stops at the section, so nothing above
+ * A press whose `action` is an object with a string `type` is the screen's only when the feature owns that `type` and
+ * every field is of the kind the feature's schema says (`dom/feature-schema.ts`): a foreign `type` (a nested feature's, a
+ * control's of another screen) or a malformed payload is never translated or stopped, it bubbles to whoever owns it. Any
+ * other action means nothing here, unless the screen reads its actions another way (`detailOf`); what `detailOf`,
+ * `button` and `also` return is validated the same way. The original `mc-pressed` stops at the section, so nothing above
  * hears two. `say(detail)` raises the same event for a part that is not a press control (an `mc-hint-button` or
  * `mc-button`, whose `mc-press` the section turns into its action).
  *
@@ -11,23 +14,14 @@
  * are the few ways screens differ, never a second relay.
  */
 import type { PressEvent } from "@mc/ui";
-import type { FeatureEventName } from "./feature-events.js";
+import { isFeatureDetail, ownsType, type FeatureDescriptor, type FeatureDetail } from "./feature-schema.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 
-/** What every screen's event carries: a `type` naming what happened. */
-export interface FeatureDetail {
-  readonly type: string;
-}
+export type { FeatureDetail } from "./feature-schema.js";
 
 export interface FeatureRelayOptions<D extends FeatureDetail> {
   /** What a pressed `action` means to the screen (null: nothing). Default: an object with a string `type`. */
   readonly detailOf?: (action: unknown) => D | null;
-  /**
-   * The `type`s this screen raises. An action whose `type` is not listed is not this screen's (a nested feature's, a
-   * foreign control's): it is not translated and always bubbles to whoever owns it. Without a list any string `type`
-   * passes.
-   */
-  readonly accepts?: readonly D["type"][];
   /** A press the screen does not read is left to bubble (the default stops every press). */
   readonly keepUnknown?: boolean;
   /** Also relay an `mc-button`'s `mc-press`, keyed by the button's own `data-stop`. */
@@ -45,16 +39,16 @@ export function typedDetailOf<D extends FeatureDetail>(action: unknown): D | nul
 
 export class FeatureRelay<D extends FeatureDetail> implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
-  readonly #name: string;
+  readonly #feature: FeatureDescriptor<D>;
   readonly #options: FeatureRelayOptions<D>;
 
   constructor(
     host: ReactiveControllerHost & HTMLElement,
-    eventName: FeatureEventName<D>,
+    feature: FeatureDescriptor<D>,
     options: FeatureRelayOptions<D> = {},
   ) {
     this.#host = host;
-    this.#name = eventName;
+    this.#feature = feature;
     this.#options = options;
     host.addController(this);
   }
@@ -73,15 +67,29 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
 
   /** Raises the screen's event with `detail`. */
   say(detail: D): void {
-    this.#host.dispatchEvent(new CustomEvent<D>(this.#name, { detail, bubbles: true, composed: true }));
+    this.#host.dispatchEvent(new CustomEvent<D>(this.#feature.event, { detail, bubbles: true, composed: true }));
+  }
+
+  /** The detail if it is the feature's (owned `type`, well-formed); a malformed one of an owned `type` is reported. */
+  #owned(detail: D | null): D | null {
+    if (!detail) return null;
+    if (isFeatureDetail(this.#feature, detail)) return detail;
+    if (ownsType(this.#feature, (detail as { type?: unknown }).type)) {
+      console.warn(
+        `${this.#feature.event}: a malformed \`${(detail as FeatureDetail).type}\` payload was ignored`,
+        detail,
+      );
+    }
+    return null;
   }
 
   readonly #pressed = (event: PressEvent): void => {
     const read = this.#options.detailOf ?? typedDetailOf<D>;
-    const detail = read(event.detail.action);
-    const accepts = this.#options.accepts;
-    if (detail && accepts && !accepts.includes(detail.type)) return;
-    if (!detail && (this.#options.keepUnknown || accepts)) return;
+    const named = read(event.detail.action);
+    const detail = this.#owned(named);
+    // A typed action that is not this feature's is somebody else's: leave it, whatever the options say.
+    if (named && !detail) return;
+    if (!detail && this.#options.keepUnknown) return;
     event.stopPropagation();
     if (detail) this.say(detail);
   };
@@ -90,13 +98,13 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
     event.stopPropagation();
     const origin = event.composedPath()[0];
     const key = origin instanceof HTMLElement ? origin.dataset.stop : undefined;
-    const detail = key ? this.#options.button?.(key) : null;
+    const detail = this.#owned(key ? (this.#options.button?.(key) ?? null) : null);
     if (detail) this.say(detail);
   };
 
   readonly #other = (event: Event): void => {
     event.stopPropagation();
-    const detail = this.#options.also?.[event.type]?.(event);
+    const detail = this.#owned(this.#options.also?.[event.type]?.(event) ?? null);
     if (detail) this.say(detail);
   };
 }

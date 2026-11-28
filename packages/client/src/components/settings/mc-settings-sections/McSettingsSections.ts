@@ -2,12 +2,8 @@ import type { McSegmentOption } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
-import {
-  SETTINGS_EVENT,
-  type SettingsEventDetail,
-  type SettingsRowInput,
-  type SettingsSectionInput,
-} from "../settings.types.js";
+import { type SettingsEventDetail, type SettingsRowInput, type SettingsSectionInput } from "../settings.types.js";
+import { SETTINGS_FEATURE } from "../settings.feature.js";
 import { McSettingsSectionsStyles } from "./mc-settings-sections.styles.js";
 
 const press = (key: string): SettingsEventDetail => ({ type: "press", key });
@@ -35,7 +31,7 @@ export class McSettingsSections extends LitElement {
   constructor() {
     super();
     this.sections = [];
-    new FeatureRelay<SettingsEventDetail>(this, SETTINGS_EVENT);
+    new FeatureRelay<SettingsEventDetail>(this, SETTINGS_FEATURE);
   }
 
   /** The element drawn for a row, to bring it into view. */

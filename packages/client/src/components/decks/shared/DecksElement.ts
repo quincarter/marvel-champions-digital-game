@@ -1,13 +1,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { FeatureElement } from "../../../dom/feature-element.js";
 import { glyphLabelShift, type McButtonKind } from "@mc/ui";
-import {
-  DECKS_EVENT,
-  type DecksAction,
-  type DecksActionButton,
-  type DecksEvent,
-  type FilterChip,
-} from "../decks.types.js";
+import { type DecksAction, type DecksActionButton, type DecksEvent, type FilterChip } from "../decks.types.js";
+import { DECKS_FEATURE } from "../decks.feature.js";
 
 /** What a plain button of the screen needs beyond its model: how it looks and the stop it is. */
 export interface DecksButtonLook {
@@ -26,7 +21,7 @@ export interface DecksButtonLook {
  * its stop is `click()`), so a control here has no pointer handling of its own.
  */
 export abstract class DecksElement extends FeatureElement<DecksEvent> {
-  static override featureEvent = DECKS_EVENT;
+  protected override readonly feature = DECKS_FEATURE;
 
   protected pressAction(action: DecksAction): void {
     this.emit({ type: "action", action });

@@ -5,7 +5,8 @@ import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-people/mc-lobby-people.js";
 import "../mc-lobby-epic-table/mc-lobby-epic-table.js";
-import { LOBBY_EVENT, type LobbyEpicModel, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEpicModel, type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { McLobbyEpicStyles } from "./mc-lobby-epic.styles.js";
 
@@ -32,7 +33,7 @@ export class McLobbyEpic extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   /** The `list:seats` region the pad's stick scrolls. */

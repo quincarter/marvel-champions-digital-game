@@ -72,7 +72,6 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       markChatRead(roomState().chat);
     });
     this.#draw();
-    void element.updateComplete.then(() => element.compose?.field?.focusInput());
   }
 
   #close(): void {
@@ -116,9 +115,12 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       close: { key: "close", label: t("chat.close"), kind: "secondary" },
       glyphs: close ? { close } : {},
     };
-    this.present((element) => {
-      element.model = model;
-    });
+    this.present(
+      (element) => {
+        element.model = model;
+      },
+      { focus: (element) => element.compose?.field },
+    );
     glyphs.settled();
   }
 }

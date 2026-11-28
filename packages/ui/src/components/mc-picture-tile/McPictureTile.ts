@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { watchCard } from "../../shared/card-events.js";
+import { HostCardWatch } from "../../shared/card-watch.controller.js";
 import { objectPositionFor } from "../../shared/crop.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { PictureFit, PictureFocus, PictureGround, PictureSource } from "../../shared/picture.types.js";
@@ -72,7 +72,6 @@ export class McPictureTile extends LitElement {
   readonly #retried = new Set<string>();
   /** The natural size of each picture that has loaded, for a crop centered on a focal point. */
   readonly #sizes = new Map<string, { width: number; height: number }>();
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
@@ -88,37 +87,16 @@ export class McPictureTile extends LitElement {
     this.cardId = "";
     this.cardFace = undefined;
     this.failedSrc = "";
-  }
-
-  /** Only a tile that stands for a card listens for the mouse (a shelf has hundreds that do not). */
-  #watch(): void {
-    if (this.cardId && !this.#unwatch) {
-      this.#unwatch = watchCard(this, () =>
-        this.cardId
-          ? this.cardFace === undefined
-            ? { cardId: this.cardId }
-            : { cardId: this.cardId, face: this.cardFace }
-          : null,
-      );
-    } else if (!this.cardId && this.#unwatch) {
-      this.#unwatch();
-      this.#unwatch = null;
-    }
-  }
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.#watch();
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
-  }
-
-  protected override updated(): void {
-    this.#watch();
+    // Only a tile that stands for a card listens for the mouse (a shelf has hundreds that do not); the one watcher
+    // (`HostCardWatch`) binds while a card is named and re-reads it after every update, so a tile recycled for another
+    // card under a resting mouse swaps the hover instead of keeping the old card's popover.
+    new HostCardWatch(this, () =>
+      this.cardId
+        ? this.cardFace === undefined
+          ? { cardId: this.cardId }
+          : { cardId: this.cardId, face: this.cardFace }
+        : null,
+    );
   }
 
   override render() {

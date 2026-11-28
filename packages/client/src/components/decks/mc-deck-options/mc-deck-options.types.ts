@@ -34,3 +34,9 @@ export type DeckOptionsEventDetail =
   | { readonly type: "action"; readonly id: string }
   | { readonly type: "unavailable"; readonly id: string }
   | { readonly type: "close" };
+
+declare global {
+  interface FeatureEvents {
+    [DECK_OPTIONS_EVENT]: DeckOptionsEventDetail;
+  }
+}

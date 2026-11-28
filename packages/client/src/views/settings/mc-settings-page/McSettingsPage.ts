@@ -11,6 +11,7 @@ import {
   type SettingsEventDetail,
   type SettingsPageModel,
 } from "../../../components/settings/settings.types.js";
+import { SETTINGS_FEATURE } from "../../../components/settings/settings.feature.js";
 import { McSettingsPageStyles } from "./mc-settings-page.styles.js";
 
 /**
@@ -45,7 +46,7 @@ export class McSettingsPage extends LitElement {
     super();
     this.model = null;
     this.phone = false;
-    new FeatureRelay<SettingsEventDetail>(this, SETTINGS_EVENT);
+    new FeatureRelay<SettingsEventDetail>(this, SETTINGS_FEATURE);
   }
 
   protected override willUpdate(): void {
@@ -91,7 +92,7 @@ export class McSettingsPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${640}
+    return html`<mc-overlay-panel .max=${640} .label=${m.bar.title}
       ><mc-top-bar
         class="bar"
         variant="close"

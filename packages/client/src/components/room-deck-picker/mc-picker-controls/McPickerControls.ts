@@ -1,12 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import {
-  ROOM_PICKER_EVENT,
-  type PickerControlsModel,
-  type PickerViewMode,
-  type RoomPickerEvent,
-} from "../room-deck-picker.types.js";
+import { type PickerControlsModel, type PickerViewMode, type RoomPickerEvent } from "../room-deck-picker.types.js";
+import { ROOM_PICKER_FEATURE } from "../room-deck-picker.feature.js";
 import { McPickerControlsStyles } from "./mc-picker-controls.styles.js";
 
 /**
@@ -34,7 +30,7 @@ export class McPickerControls extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<RoomPickerEvent>(this, ROOM_PICKER_EVENT);
+    new FeatureRelay<RoomPickerEvent>(this, ROOM_PICKER_FEATURE);
   }
 
   #view(m: PickerControlsModel, mode: PickerViewMode, label: string) {

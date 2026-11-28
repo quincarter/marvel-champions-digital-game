@@ -6,7 +6,8 @@ import "../mc-lobby-button/mc-lobby-button.js";
 import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-people/mc-lobby-people.js";
 import "../mc-lobby-team/mc-lobby-team.js";
-import { LOBBY_EVENT, type LobbyCompetitiveModel, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyCompetitiveModel, type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { McLobbyCompetitiveStyles } from "./mc-lobby-competitive.styles.js";
 
@@ -34,7 +35,7 @@ export class McLobbyCompetitive extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   /** The `list:seats` region the pad's stick scrolls. */
