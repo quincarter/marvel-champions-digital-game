@@ -88,6 +88,16 @@ jobs:
     name: Tests
     uses: ./.github/workflows/tests.yml
 
+  # Succeeds only when lint and format, the typecheck and every unit-test job pass (a failed or cancelled one skips it).
+  # pr-platform-builds.yml waits for this check on a pull request's head commit before it builds any platform, so the
+  # suite runs once per push. Keep its name: that workflow looks the check up by it.
+  tests-passed:
+    name: Tests passed
+    needs: [lint, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Lint and format, the typecheck and every unit-test job passed."
+
   deploy:
     name: Build and deploy to Netlify
     runs-on: ubuntu-latest
@@ -403,7 +413,19 @@ jobs:
   # included. The first step fails if a job is added to this file without being added to `needs`.
   gate:
     name: All checks
-    needs: [lint, yaml, changelog, tests, deploy, deploy-sync, deploy-landing, deploy-landing-main, deploy-game]
+    needs:
+      [
+        lint,
+        yaml,
+        changelog,
+        tests,
+        tests-passed,
+        deploy,
+        deploy-sync,
+        deploy-landing,
+        deploy-landing-main,
+        deploy-game,
+      ]
     if: always()
     runs-on: ubuntu-latest
     steps:

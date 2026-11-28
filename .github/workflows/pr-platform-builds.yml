@@ -18,7 +18,11 @@
 # new push cancels that platform's older build and leaves the other platforms alone. The previews are deleted when the
 # pull request closes (android-preview-cleanup.yml). None of these builds is a required check.
 #
-# These builds don't wait for the tests: the CI workflow (netlify-deploy.yml) runs those on every pull request.
+# A build starts only once the tests have passed. They run once, in the CI workflow (netlify-deploy.yml), whose
+# "Tests passed" job succeeds only when lint and format, the typecheck and every unit-test job pass; the `tests` job
+# here waits for that check on the pull request's head commit and skips every build if it fails, is cancelled or is
+# skipped. Running the suite here too would run it twice per push, and putting these jobs in the CI workflow would
+# re-run the whole of CI (and cancel the running one) on every label.
 name: Platform builds
 
 on:
@@ -44,6 +48,7 @@ jobs:
       linux: ${{ steps.pick.outputs.linux }}
       android: ${{ steps.pick.outputs.android }}
       ios: ${{ steps.pick.outputs.ios }}
+      any: ${{ steps.pick.outputs.any }}
     steps:
       - id: pick
         env:
@@ -95,6 +100,7 @@ jobs:
             fi
           fi
 
+          if [ -n "$want" ]; then echo "any=true" >> "$GITHUB_OUTPUT"; else echo "any=false" >> "$GITHUB_OUTPUT"; fi
           for platform in $platforms; do
             key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
             if [[ " $want " == *" $platform "* ]]; then
@@ -105,10 +111,50 @@ jobs:
             fi
           done
 
+  # Waits for CI's "Tests passed" check on the head commit (the newest one, so a re-run counts). Its conclusion is the
+  # only thing it reads, so a failed, cancelled or skipped check (lint or a test failed) skips every build here.
+  tests:
+    name: Wait for the tests
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      passed: ${{ steps.wait.outputs.passed }}
+    steps:
+      - id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          deadline=$(( $(date +%s) + 110 * 60 ))
+          while :; do
+            check=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?check_name=Tests%20passed&filter=latest" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")] | sort_by(.id) | last
+                | if . == null then "missing" else "\(.status) \(.conclusion // "")" end') || check="unknown"
+            case "$check" in
+              "completed success")
+                echo "The tests passed on ${HEAD_SHA:0:7}; building."
+                echo "passed=true" >> "$GITHUB_OUTPUT"
+                exit 0 ;;
+              completed\ *)
+                echo "::notice::The tests didn't pass on ${HEAD_SHA:0:7} (Tests passed: ${check#completed }); no platform builds."
+                echo "passed=false" >> "$GITHUB_OUTPUT"
+                exit 0 ;;
+            esac
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::warning::The tests on ${HEAD_SHA:0:7} hadn't finished after 110 minutes ($check); no platform builds."
+              echo "passed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Tests passed: $check; waiting."
+            sleep 30
+          done
+
   windows:
     name: Windows
-    needs: plan
-    if: needs.plan.outputs.windows == 'true'
+    needs: [plan, tests]
+    if: needs.tests.outputs.passed == 'true' && needs.plan.outputs.windows == 'true'
     concurrency:
       group: pr-platform-${{ github.event.pull_request.number }}-windows
       cancel-in-progress: true
@@ -123,8 +169,8 @@ jobs:
 
   macos:
     name: macOS
-    needs: plan
-    if: needs.plan.outputs.macos == 'true'
+    needs: [plan, tests]
+    if: needs.tests.outputs.passed == 'true' && needs.plan.outputs.macos == 'true'
     concurrency:
       group: pr-platform-${{ github.event.pull_request.number }}-macos
       cancel-in-progress: true
@@ -144,9 +190,9 @@ jobs:
   android:
     name: Android preview APK
     runs-on: ubuntu-latest
-    needs: plan
+    needs: [plan, tests]
     # Fork PRs get no secrets, so there is no release key to sign with.
-    if: needs.plan.outputs.android == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.tests.outputs.passed == 'true' && needs.plan.outputs.android == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     concurrency:
       group: pr-platform-${{ github.event.pull_request.number }}-android
       cancel-in-progress: true
@@ -277,9 +323,9 @@ jobs:
   linux:
     name: Linux preview AppImage
     runs-on: ubuntu-22.04
-    needs: plan
+    needs: [plan, tests]
     # Publishing the pre-release needs a write token, which a fork's pull request doesn't get.
-    if: needs.plan.outputs.linux == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.tests.outputs.passed == 'true' && needs.plan.outputs.linux == 'true' && github.event.pull_request.head.repo.full_name == github.repository
     concurrency:
       group: pr-platform-${{ github.event.pull_request.number }}-linux
       cancel-in-progress: true
@@ -383,8 +429,8 @@ jobs:
   # keeps the workflow artifact only.
   ios:
     name: iOS preview
-    needs: plan
-    if: needs.plan.outputs.ios == 'true'
+    needs: [plan, tests]
+    if: needs.tests.outputs.passed == 'true' && needs.plan.outputs.ios == 'true'
     concurrency:
       group: pr-platform-${{ github.event.pull_request.number }}-ios
       cancel-in-progress: true

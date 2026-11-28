@@ -108,6 +108,9 @@ A pull request builds the native apps only for the platform labels it carries. W
 
 - Adding a label builds that platform right away; adding any other label builds nothing. Each later push rebuilds
   every labelled platform, unless it only changes docs, changelog fragments or Markdown.
+- A build starts only after the tests pass. The CI workflow's "Tests passed" job succeeds when lint and format, the
+  typecheck and every unit-test job pass, and the platform workflow waits for that check on the head commit. If it
+  fails, is cancelled or is skipped, nothing builds. The suite runs once per push.
 - The labels are read when the run starts, so re-running a run after labelling picks them up.
 - Only the top pull request of a stack builds: one that another open pull request is based on skips its platform
   builds and says so in the "Pick the platforms" job. Push to the top one, or re-run it once the one above it closes.
