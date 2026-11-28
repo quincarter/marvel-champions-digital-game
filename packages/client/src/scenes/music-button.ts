@@ -98,6 +98,9 @@ export class MusicButtonScene extends Phaser.Scene {
       (window as unknown as { __mcMusicButtonDebug?: unknown }).__mcMusicButtonDebug = {
         rect: () => shownMusicButton(),
       };
+      // Dev hook: `window.__mcNowPlaying()` shows the "Now playing" notice for a made-up song (screenshots use it with --eval).
+      (window as unknown as Record<string, unknown>)["__mcNowPlaying"] = (): void =>
+        this.#announce({ key: "music/title/main-title", url: "" });
     }
   }
 
