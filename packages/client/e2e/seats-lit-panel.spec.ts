@@ -110,7 +110,7 @@ test.describe("Take your seats panels", () => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
-    const link = page.locator('#mc-ui [data-scene="Seats"] mc-hero-shelf button[data-action="all"]').first();
+    const link = page.locator('#mc-ui [data-scene="Seats"] mc-hero-shelf button.all').first();
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await waitFor(

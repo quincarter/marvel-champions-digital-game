@@ -195,6 +195,7 @@ that needs more lists more (`[BaseStyles, BlockStyles, InkTextStyles, PressSurfa
 | `BlockStyles`        | `:host { display: block }`                                                                     |
 | `InkTextStyles`      | `:host { color: var(--mc-text-ink) }`                                                          |
 | `TypographyStyles`   | `.display`: the display face in capitals                                                       |
+| `TileTypeStyles`     | A tile's type scale: `.display`, the small capitals `.caption` and the `.body` line            |
 | `TextClipStyles`     | `.clip`: one line ending in an ellipsis                                                        |
 | `PressSurfaceStyles` | `:host([data-stop])`: pointer cursor, no selection, no touch callout, no tap flash             |
 | `PressHostStyles`    | The same for a host that is always a press target                                              |
@@ -276,6 +277,10 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr heading - The row's title; none: the bare strip.
   - attr detail - The line under the title.
   - attr dimmed - Faded but still adjustable (a row whose feature is off).
+- `<mc-settings-list>`: A column of settings rows on an ink ground: group headings, choices (`mc-segments`), switches (`mc-switch-row`) and rows the owner draws itself in named slots (Pause's Table and Guide groups, the Controls settings).
+  - attr rows - `McSettingsRow[]`: heading | choice | switch | slot.
+  - slot <name> - The row of kind `slot` with this name.
+  - cssprop --settings-gap - The space between rows (0); --settings-choice-margin the margin round a choice.
 - `<mc-stepper>`: Previous, what is chosen, next, in two variants of the one control.
   - slot prev - Replaces the previous arrow (chip variant).
   - slot next - Replaces the next arrow (chip variant).
@@ -295,6 +300,22 @@ Descriptions are the first sentence of each element's doc comment; its README, w
 
 ### General components
 
+- `<mc-button-row>`: Buttons across one row in equal widths, or one under another with `stacked`: only the layout (the confirm prompt, the lobby's paired controls, the option notice).
+  - attr stacked - One column instead of one row.
+  - slot - The buttons.
+  - cssprop --button-row-gap - The space between buttons (8px); --button-row-height the row height.
+- `<mc-fact>`: A tracked caption over its words, taking the colour of its panel (the hero detail's obligation, the scenario panel's encounter sets).
+  - attr label - The caption.
+  - attr text - The words under it.
+  - attr size - regular (default) | compact.
+- `<mc-search-bar>`: The row above a list: a search field with controls before and after it and room under it (the room deck picker, the Decks list, Take your seats).
+  - slot start - Controls before the field.
+  - slot - Controls after the field.
+  - slot below - What sits under the row (filter chips, a second row).
+  - attr search-stop - The field focus stop key.
+  - attr wrap - The row wraps.
+  - attr hide-search - The field is out of the row; the other controls stay.
+  - cssprop --search-bar-height - The field height (44px); --search-bar-gap, --search-bar-below-gap (6px), --search-bar-align, --search-bar-field-basis.
 - `<mc-action-bar>`: The row of actions that stays at the foot of a panel while its body scrolls: its children share a row's width, and a child marked `data-wide` takes a row of its own (a primary action over the secondary ones).
   - slot - The buttons.
 - `<mc-answer-row>`: A block of words with the chips that answer it: a bold heading, a line under it, an optional note, and a row or column of `mc-chip`s; a tap on a chip raises `mc-pressed` with the `action` its model gave. The one row of the Epic sheet's tables and reach cards and the name-conflict sheet's clashes.
@@ -336,7 +357,11 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr ground - spent | ink | parchment (parchment).
 - `<mc-card-sections>`: A deck's own cards as a scrolling list of sections: a titled row of face tiles (an identity's faces, a multi-faced card's), a titled grid of card cells (cost pip, name and type, the scan, a short strip of rules, a "x2" copies badge) and plain notes.
 - `<mc-chart-bar>`: One column of a bar chart: a bar as tall as its share of the largest count (never under 2px) over its label.
-- `<mc-confirm-prompt>`: A yes/no pop-up: a dialog with a title, a sentence and a row of buttons (End your turn?, Unlock this by hand?).
+- `<mc-confirm-prompt>`: A yes/no pop-up: a dialog with a title, a sentence and a row of buttons (End your turn?, Unlock this by hand?, and in the ink tone Pause's Concede).
+  - attr tone - paper (default) | ink: the destructive confirm over Pause, bold sentence and Bangers buttons, above the sheet it covers.
+  - attr locked - A tap on the scrim answers nothing.
+  - attr alert - The box is an alertdialog.
+  - attr label - The box's assistive name when it has no heading.
 - `<mc-credits-list>`: The Art & Credits screen's scrolling list: the fan-project notice, then a titled section per group, each entry a boxed row.
   - attr phone - The phone layout's smaller section titles.
 - `<mc-deck-details>`: One deck's panel: a framed body that scrolls (the hero's picture, its names and standing in words, a cost chart, boxed counts and the cards by group) over a footer of "Use this deck", "Edit deck" and "Close". Built from `mc-picture-tile`, `mc-section-header...
@@ -484,8 +509,13 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr underline - Puts the rule under the row, with the count at its right end, instead of in line.
 - `<mc-segment-bar>`: A stacked bar: each part as wide as its share of the whole, in its own colour, with an ink frame.
 - `<mc-shelf-roster>`: How far outside the box a tile may be and still load its picture, px: a tile loads when a finger's flick or a few arrow presses away, so the first screen fetches the pictures it shows and not every shelf's.
-- `<mc-stat-tile>`: One boxed count.
-  - attr text - The words in the box.
+- `<mc-stat-tile>`: One boxed fact, in six variants of the one frame: `count` (a boxed count), `small`, `figures`, `split`, `record` and `portrait` (the Stats Overview tiles).
+  - attr variant - count (default) | small | figures | split | record | portrait.
+  - attr text - count: the words in the box.
+  - attr label - The caption (every variant but count).
+  - attr layout - portrait: hero | stack.
+  - attr dark - The ink ground with paper words.
+  - attr data-stop - The tile focus stop (nothing to press).
 - `<mc-stat-tiles>`: Boxed counts (`mc-stat-tile`) in rows of equal-width cells.
 - `<mc-tab-rail>`: A recessed strip of equal cells (`mc-button` kind `rail`), the chosen one an ink fill, with an optional count badge on a tab that has news.
   - attr selected - The chosen tab's id.

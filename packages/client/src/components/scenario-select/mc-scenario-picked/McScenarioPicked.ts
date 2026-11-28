@@ -3,7 +3,6 @@ import { repeat } from "lit/directives/repeat.js";
 import { onTap, ThemeStyles } from "@mc/ui";
 import { pressOf } from "../scenario-select.types.js";
 import "../mc-scenario-record/mc-scenario-record.js";
-import "../mc-scenario-set-block/mc-scenario-set-block.js";
 import "../mc-scenario-stage/mc-scenario-stage.js";
 import "../mc-scenario-stats/mc-scenario-stats.js";
 import { McScenarioPickedStyles } from "./mc-scenario-picked.styles.js";
@@ -88,7 +87,7 @@ export class McScenarioPicked extends LitElement {
       ${repeat(
         m.sets,
         (set) => set.heading,
-        (set) => html`<mc-scenario-set-block .heading=${set.heading} .value=${set.value}></mc-scenario-set-block>`,
+        (set) => html`<mc-fact size="compact" .label=${set.heading} .text=${set.value}></mc-fact>`,
       )}
     `;
   }

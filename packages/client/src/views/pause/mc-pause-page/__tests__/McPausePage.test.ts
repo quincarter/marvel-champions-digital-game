@@ -24,14 +24,7 @@ describe("mc-pause-page", () => {
     const el = await page(pauseModel());
     expect(el.getAttribute("mode")).toBe("wide");
     const names = tags(el);
-    for (const tag of [
-      "mc-pause-header",
-      "mc-pause-menu",
-      "mc-search-field",
-      "mc-pause-rules",
-      "mc-pause-log",
-      "mc-pause-confirm",
-    ])
+    for (const tag of ["mc-pause-header", "mc-pause-menu", "mc-search-field", "mc-pause-rules", "mc-pause-log"])
       expect(names).toContain(tag);
     expect(names).not.toContain("mc-pause-table");
     expect(el.shadowRoot!.querySelector(".right.ink")).toBeNull();
@@ -68,7 +61,19 @@ describe("mc-pause-page", () => {
   it("covers the sheet with the confirm and makes it inert while it is up", async () => {
     const el = await page(pauseModel({ confirm: { sentence: "Concede?", yes: "Yes", cancel: "Cancel" } }));
     expect(el.shadowRoot!.querySelector(".stage")!.hasAttribute("inert")).toBe(true);
-    expect(el.shadowRoot!.querySelector("mc-pause-confirm")!.shadowRoot!.querySelector("mc-dialog")).not.toBeNull();
+    const prompt = el.shadowRoot!.querySelector("mc-confirm-prompt")!;
+    expect(prompt.tone).toBe("ink");
+    expect(prompt.locked).toBe(true);
+    expect(prompt.shadowRoot!.querySelector("mc-dialog")).not.toBeNull();
+    const seen: PauseEventDetail[] = [];
+    el.addEventListener("mc-pause", (e) => seen.push(e.detail));
+    for (const key of ["concede-confirm-cancel", "concede-confirm-yes"])
+      prompt.dispatchEvent(new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true }));
+    expect(seen).toEqual([
+      { type: "menu", id: "concede-confirm-cancel" },
+      { type: "menu", id: "concede-confirm-yes" },
+    ]);
+    expect(prompt.buttons.map((b) => b.key)).toEqual(["concede-confirm-yes", "concede-confirm-cancel"]);
   });
 
   it("lets a section's event bubble out of the page", async () => {

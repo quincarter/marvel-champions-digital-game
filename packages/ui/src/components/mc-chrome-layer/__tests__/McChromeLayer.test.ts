@@ -6,9 +6,9 @@ afterEach(() => document.body.replaceChildren());
 
 const box = (x: number) => ({ x, y: 5, width: 44, height: 44 });
 
-async function layer(input: HTMLElementTagNameMap["mc-chrome-layer"]["input"]) {
+async function layer(input: Omit<NonNullable<HTMLElementTagNameMap["mc-chrome-layer"]["input"]>, "toasts"> | null) {
   const el = document.createElement("mc-chrome-layer");
-  el.input = input;
+  el.input = input ? { ...input, toasts: [] } : null;
   document.body.append(el);
   await el.updateComplete;
   return el;

@@ -23,7 +23,7 @@ mc-scenario-select-page
   mc-scenario-stats                (wide: under the shelves)
     mc-scenario-stat-cell
   mc-scenario-picked               stages-toggle (narrow)
-    mc-scenario-stage, mc-scenario-record, mc-scenario-set-block
+    mc-scenario-stage, mc-scenario-record, mc-fact
     mc-scenario-stats              (narrow: inside the open sheet)
   mc-scenario-actions              customize, next
 ```

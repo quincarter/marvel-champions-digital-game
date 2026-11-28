@@ -3,7 +3,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import "../mc-lobby-button-row/mc-lobby-button-row.js";
+import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-people/mc-lobby-people.js";
 import "../mc-lobby-team/mc-lobby-team.js";
 import { LOBBY_EVENT, type LobbyCompetitiveModel, type LobbyEvent } from "../room-lobby.types.js";
@@ -57,7 +57,7 @@ export class McLobbyCompetitive extends LitElement {
             </div>`
           : nothing
       }
-      ${comp.sizes ? html`<mc-lobby-button-row .row=${comp.sizes}></mc-lobby-button-row>` : nothing}
+      ${comp.sizes ? lobbyButtonRow(comp.sizes) : nothing}
       <div class="teams">
         ${repeat(
           comp.teams,

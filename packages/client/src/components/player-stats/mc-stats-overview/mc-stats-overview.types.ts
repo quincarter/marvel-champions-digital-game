@@ -1,5 +1,4 @@
-import type { PictureSource, SegmentBarPart } from "@mc/ui";
-import type { StatsFigureLine } from "../mc-stats-figures-tile/mc-stats-figures-tile.types.js";
+import type { PictureSource, SegmentBarPart, StatTileFigure } from "@mc/ui";
 
 /** One Overview tile, as the view model words it (the scene has translated and coloured it). */
 export type StatsTileModel =
@@ -23,7 +22,7 @@ export type StatsTileModel =
       readonly kind: "figures";
       readonly id: string;
       readonly label: string;
-      readonly lines: readonly StatsFigureLine[];
+      readonly lines: readonly StatTileFigure[];
     }
   | {
       readonly kind: "portrait";

@@ -1,4 +1,5 @@
 import { html, nothing, svg, type PropertyDeclarations, type PropertyValues } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import type { McSearchDetail } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import "../mc-seats-buttons/mc-seats-buttons.js";
@@ -19,7 +20,7 @@ export const TIP_LINK_STOP = "aspect-tip-link";
 
 /**
  * # Seats filters
- * The filters row of Take your seats, over the hero roster: the search field, the quick-filter chips, and the buttons
+ * The filters row of Take your seats, over the hero roster, drawn with one `mc-search-bar` (`@mc/ui`): the search field, the quick-filter chips, and the buttons
  * (Random, the hero art switch, Use preconstructed). On a narrow screen the field hides behind a magnifier toggle and the
  * chips behind a Filters button; the model says which are shown, and its words arrive translated. While an aspect chip's
  * tip is open it is drawn over everything (`mc-tip-plate`) and a tap anywhere else shuts it without pressing what is
@@ -51,10 +52,6 @@ export class McSeatsFilters extends SeatsElement {
     this.anchor = null;
   }
 
-  protected override act(action: string): void {
-    if (action === "search-toggle") this.emit({ type: "toggle", what: "search" });
-  }
-
   protected override updated(changed?: PropertyValues): void {
     super.updated();
     if (!changed || changed.has("model")) void this.#findAnchor();
@@ -72,24 +69,38 @@ export class McSeatsFilters extends SeatsElement {
     const model = this.model;
     if (!model) return nothing;
     const { searchToggle, filtersButton, search, tip } = model;
-    return html`<div class="bar">
+    return html`<mc-search-bar
+        wrap
+        ?hide-search=${!search.visible}
+        value=${search.text}
+        placeholder=${search.placeholder}
+        clear-label=${t("deckPicker.searchClear")}
+        search-stop="hero-search"
+        escape-clears
+        @mc-search=${(event: CustomEvent<McSearchDetail>) => {
+          event.stopPropagation();
+          this.emit({ type: "search", text: event.detail.value });
+        }}
+      >
         ${
           searchToggle
-            ? html`<button
-                type="button"
-                class="loupe"
-                data-action="search-toggle"
-                data-stop="hero-search-toggle"
-                aria-label=${searchToggle.label}
-                aria-pressed=${searchToggle.open ? "true" : "false"}
-              >
-                ${LOUPE}
-              </button>`
+            ? html`<mc-seats-part slot="start" .action=${{ type: "toggle", what: "search" }}
+                ><button
+                  type="button"
+                  class="loupe"
+                  data-stop="hero-search-toggle"
+                  aria-label=${searchToggle.label}
+                  aria-pressed=${searchToggle.open ? "true" : "false"}
+                >
+                  ${LOUPE}
+                </button></mc-seats-part
+              >`
             : nothing
         }
         ${
           filtersButton
             ? html`<mc-button
+                slot="start"
                 class="filters"
                 kind="secondary"
                 data-stop="filters-toggle"
@@ -102,27 +113,9 @@ export class McSeatsFilters extends SeatsElement {
               ></mc-button>`
             : nothing
         }
-        ${
-          search.visible
-            ? html`<mc-search-field
-                class="search"
-                data-stop="hero-search"
-                .value=${search.text}
-                .placeholder=${search.placeholder}
-                .clearLabel=${t("deckPicker.searchClear")}
-                .maxLength=${80}
-                .debounce=${140}
-                escape-clears
-                @mc-search=${(event: CustomEvent<McSearchDetail>) => {
-                  event.stopPropagation();
-                  this.emit({ type: "search", text: event.detail.value });
-                }}
-              ></mc-search-field>`
-            : nothing
-        }
         <mc-seats-buttons .buttons=${model.buttons}></mc-seats-buttons>
-      </div>
-      <mc-seats-chips .chips=${model.chips} ?rail=${model.rail}></mc-seats-chips>
+        <mc-seats-chips slot="below" .chips=${model.chips} ?rail=${model.rail}></mc-seats-chips>
+      </mc-search-bar>
       ${
         tip
           ? html`<mc-tip-plate

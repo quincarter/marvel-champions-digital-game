@@ -4,7 +4,7 @@
  * themselves, so the wording (cost, no refunds, how to earn it free, from `view/unlocks-model.ts`'s `confirmOf`)
  * and the charge itself are the same wherever a player unlocks something.
  *
- * The box is `mc-confirm-prompt` (`@mc/ui`) mounted by `ConfirmPromptScene`, which switches off pointer input on the
+ * The box is `mc-confirm-prompt` (`@mc/ui`) mounted by `ConfirmScene`, which switches off pointer input on the
  * screen that launched it while it's up: those screens' shelves and lists take taps through scene-level pointer events,
  * which a blocker zone here can't stop. Confirming saves the new preferences, then calls `onUnlocked` so the caller can
  * redraw (and, in Seats, seat the hero just unlocked).
@@ -13,7 +13,7 @@ import { t } from "../i18n/translate.js";
 import { confirmOf } from "../view/unlocks-model.js";
 import { unlockByHand, type UnlockTarget } from "../progression/unlocks.js";
 import { setUnlockPrefs, unlocks } from "../progression/progression.js";
-import { ConfirmPromptScene, type ConfirmContent } from "./confirm-prompt.js";
+import { ConfirmScene, type ConfirmContent } from "./overlay/confirm-scene.js";
 import { SCENES } from "./keys.js";
 import type Phaser from "phaser";
 
@@ -24,7 +24,7 @@ export interface UnlockConfirmData {
   readonly onUnlocked?: () => void;
 }
 
-export class UnlockConfirmOverlay extends ConfirmPromptScene {
+export class UnlockConfirmOverlay extends ConfirmScene {
   #data!: UnlockConfirmData;
 
   constructor() {
@@ -52,7 +52,7 @@ export class UnlockConfirmOverlay extends ConfirmPromptScene {
     // Re-checked at the moment of paying: never spend points the player doesn't have.
     const paid = confirmed && unlocks().canAfford(target);
     if (paid) setUnlockPrefs(unlockByHand(unlocks(), target));
-    this.popup.close(() => {
+    this.close(() => {
       if (paid) onUnlocked?.();
     });
   }

@@ -20,7 +20,7 @@ const TAGS: Record<string, string> = {
 };
 
 const sheet = (page: Page, scene: string) =>
-  page.locator(`#mc-ui [data-scene="${scene}"] ${TAGS[scene] ?? "mc-sheet"}`);
+  page.locator(`#mc-ui [data-scene="${scene}"] ${TAGS[scene] ?? "mc-dialog"}`);
 
 const focusOf = (page: Page, scene: string) =>
   page.evaluate(

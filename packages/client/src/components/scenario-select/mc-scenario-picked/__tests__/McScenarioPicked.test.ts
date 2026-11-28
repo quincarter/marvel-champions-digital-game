@@ -28,7 +28,7 @@ describe("mc-scenario-picked", () => {
     const el = await mount("mc-scenario-picked", { wide: true, model: base });
     expect(el.shadowRoot!.querySelectorAll("mc-scenario-stage")).toHaveLength(2);
     expect(inner(el, "mc-scenario-record")).not.toBeNull();
-    expect(inner(el, "mc-scenario-set-block")).not.toBeNull();
+    expect(inner(el, "mc-fact")).not.toBeNull();
     expect(inner(el, "[data-stop]")).toBeNull();
   });
 

@@ -15,8 +15,8 @@
  * - a region made with `shownUnder` stays shown under the scenes it names (a bar that covers only its own corner of the
  *   screen, like the replay transport, leaves a panel elsewhere on the screen uncovered; such a scene must not draw over
  *   the panel's box, since the DOM would hide what it drew there);
- * - a chrome scene's objects (`CHROME_SCENES`: a toast, the "Now playing" notice) are cut out of it, so a toast that lands
- *   over the panel is seen and can be pressed (a clip path also clips hit testing).
+ * - chrome scenes never cover a panel: the corner buttons and every toast are DOM, drawn by the chrome layer
+ *   (`dom/chrome-layer.ts`) above the panels, so nothing is cut out of a panel for them.
  *
  * Under the panel, Phaser still hit-tests a press (its pointer listeners are on the window): a panel must not sit over
  * live Phaser controls.
@@ -28,7 +28,6 @@ import type { Rect } from "../view/layout.js";
 import { CHROME_SCENES } from "../scenes/keys.js";
 import { sceneTakesPresses } from "./activation-gate.js";
 import { cancelPressesWithin } from "@mc/ui/tap";
-import { drawnChromeBoxes, type DrawnObject } from "./chrome-holes.js";
 import { uiLayer } from "./ui-layer.js";
 
 /** The camera fade's current darkness, 0 (none) to 1 (black), as `Phaser.Cameras.Scene2D.Effects.Fade` holds it. */
@@ -232,28 +231,6 @@ export function clipWithHoles(box: Rect, holes: readonly Rect[]): string | null 
     .map((h) => `M${h.x} ${h.y}H${h.x + h.width}V${h.y + h.height}H${h.x}Z`)
     .join("");
   return `path(evenodd, "${outer}${inner}")`;
-}
-
-/**
- * The boxes a chrome scene draws (a toast, the "Now playing" notice) while it is up, in game coordinates, for the scenes drawn
- * above `key` only: a chrome scene below a pop-up (the Report dialog is brought to the top, over the "Now playing" notice)
- * is covered by it, as Phaser covered it, so it must not be cut out of the pop-up's panel and show through its scrim.
- */
-function chromeBoxes(game: Phaser.Game, region: Rect, key: string): Rect[] {
-  const boxes: Rect[] = [];
-  const order = game.scene.scenes;
-  const at = order.findIndex((scene) => scene.sys.settings.key === key);
-  for (const [index, scene] of order.entries()) {
-    if (at >= 0 && index < at) continue;
-    const drawn = scene.sys.isActive() || scene.sys.isPaused();
-    if (!CHROME_SCENES.has(scene.sys.settings.key) || !drawn || !scene.sys.settings.visible) continue;
-    const camera = scene.cameras?.main;
-    // A scene fading out (or fully dark) draws nothing, so its objects cut nothing.
-    if (camera && regionOpacity(camera.fadeEffect as unknown as FadeLike, camera.alpha) <= 0) continue;
-    const view = { x: 0, y: 0, width: camera?.width ?? region.width, height: camera?.height ?? region.height };
-    boxes.push(...drawnChromeBoxes(scene.children.list as unknown as DrawnObject[], view));
-  }
-  return boxes;
 }
 
 /**
@@ -673,7 +650,6 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
     this.#applyInert();
     const clip = shown
       ? clipWithHoles(this.#rect, [
-          ...chromeBoxes(this.#scene.game, this.#rect, this.#scene.sys.settings.key),
           ...(typeof this.#holes === "function" ? this.#holes() : this.#holes),
           ...holesAbove(scenes, this.#scene.sys.settings.key),
         ])

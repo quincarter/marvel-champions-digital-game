@@ -17,9 +17,10 @@
 import Phaser from "phaser";
 import { hit, surface, typeRole } from "../tokens.js";
 import { caseOf, textStyle } from "../ui/theme.js";
-import { McButton, fitText } from "../ui/widgets.js";
+import { McButton } from "../ui/widgets.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { OverlayMotion } from "../ui/transitions.js";
+import { setToasts } from "../ui/toast-state.js";
 import { appSession } from "../session.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import {
@@ -48,6 +49,7 @@ const buttonType = { ...typeRole.label, size: 13 };
 const infoType = { ...typeRole.label, size: 11 };
 const PANEL_MAX = 520;
 const PAD = 20;
+const SOURCE = "sync-setup-notice";
 
 function browserStorage(): Storage | null {
   try {
@@ -225,69 +227,80 @@ export class SyncSetupPromptOverlay extends Phaser.Scene {
   }
 }
 
-/** The note after "Not now": where sync lives later. Stops itself after `SYNC_NOTICE_HOLD_MS`. */
+/**
+ * The note after "Not now": where sync lives later. Stops itself after `SYNC_NOTICE_HOLD_MS`. It draws nothing: it
+ * times the note and publishes it (`ui/toast-state.ts`) for `mc-toast` in the chrome layer, along the bottom edge.
+ */
 export class SyncSetupNotice extends Phaser.Scene {
+  #tweens: Phaser.Tweens.Tween[] = [];
+  #timer: Phaser.Time.TimerEvent | null = null;
+
   constructor() {
     super(SCENES.syncSetupNotice);
   }
 
   create(): void {
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      for (const tween of this.#tweens) tween.stop();
+      this.#tweens = [];
+      this.#timer?.remove(false);
+      setToasts(SOURCE, []);
+    });
     const { width, height } = this.scale.gameSize;
     const phone = formFactorFor(width, height) === "phone" || formFactorFor(width, height) === "phoneLandscape";
     const margin = phone ? 8 : 16;
     const boxWidth = phone ? width - 2 * margin : Math.min(480, width - 2 * margin);
-    const textX = 22;
-    const heading = this.add.text(
-      0,
-      0,
-      syncNoticeHeading().toUpperCase(),
-      textStyle(typeRole.label, surface.paper.hex),
-    );
-    const line = this.add
-      .text(0, 0, syncNoticeBody(), textStyle(typeRole.body, surface.paper.hex))
-      .setFontSize(phone ? 13 : 14)
-      .setWordWrapWidth(boxWidth - textX - 14)
-      .setLineSpacing(2);
-    fitText(heading, boxWidth - textX - 14, typeRole.label.size);
-    const boxHeight = 14 + heading.height + 4 + line.height + 14;
-    const rect: Rect = {
-      x: Math.round((width - boxWidth) / 2),
-      y: height - margin - boxHeight,
-      width: boxWidth,
-      height: boxHeight,
-    };
-    heading.setPosition(rect.x + textX, rect.y + 14);
-    line.setPosition(rect.x + textX, rect.y + 14 + heading.height + 4);
-    const ground = this.add.graphics();
-    ground.fillStyle(surface.ink.hex, 0.97).fillRect(rect.x, rect.y, rect.width, rect.height);
-    ground.fillStyle(surface.paper.hex, 1).fillRect(rect.x, rect.y, 6, rect.height);
-    ground.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    const container = this.add.container(0, 0, [ground, heading, line]);
-
+    const publish = (dy: number): void =>
+      setToasts(SOURCE, [
+        {
+          key: SOURCE,
+          variant: "notice",
+          box: { x: Math.round((width - boxWidth) / 2), y: 0, width: boxWidth, height: 0 },
+          anchor: "bottom",
+          bottom: margin,
+          alpha: 1,
+          dx: 0,
+          dy,
+          heading: syncNoticeHeading(),
+          body: syncNoticeBody(),
+          accent: "paper",
+          icon: null,
+          phone,
+        },
+      ]);
     const stop = (): void => {
       if (this.sys.isActive()) this.scene.stop();
     };
     if (appSession().settings.reducedMotion) {
-      this.time.delayedCall(SYNC_NOTICE_HOLD_MS, stop);
+      publish(0);
+      this.#timer = this.time.delayedCall(SYNC_NOTICE_HOLD_MS, stop);
       return;
     }
-    const away = height - rect.y + 12;
-    container.setPosition(0, away);
-    this.tweens.add({
-      targets: container,
-      y: 0,
-      duration: 260,
-      ease: "Back.easeOut",
-      onComplete: () => {
-        this.tweens.add({
-          targets: container,
-          y: away,
-          delay: SYNC_NOTICE_HOLD_MS,
-          duration: 260,
-          ease: "Quad.easeIn",
-          onComplete: stop,
-        });
-      },
-    });
+    // Slides up from below the edge: far enough to start out of sight whatever the words' height.
+    const away = 200;
+    const state = { y: away };
+    publish(away);
+    this.#tweens.push(
+      this.tweens.add({
+        targets: state,
+        y: 0,
+        duration: 260,
+        ease: "Back.easeOut",
+        onUpdate: () => publish(state.y),
+        onComplete: () => {
+          this.#tweens.push(
+            this.tweens.add({
+              targets: state,
+              y: away,
+              delay: SYNC_NOTICE_HOLD_MS,
+              duration: 260,
+              ease: "Quad.easeIn",
+              onUpdate: () => publish(state.y),
+              onComplete: stop,
+            }),
+          );
+        },
+      }),
+    );
   }
 }

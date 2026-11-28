@@ -33,12 +33,6 @@ export class McSeatsButtons extends SeatsElement {
     this.buttons = [];
   }
 
-  /** A press on the button of `action` (an `mc-button` taps and clicks itself, so none carries `data-action`). */
-  protected override act(action: string): void {
-    const found = this.buttons.find((button) => button.action === action);
-    if (found) this.emit({ type: "action", action: found.action });
-  }
-
   override render() {
     return this.buttons.map(
       (button) =>
@@ -53,7 +47,7 @@ export class McSeatsButtons extends SeatsElement {
           ?selected=${button.selected}
           @mc-press=${(event: Event) => {
             event.stopPropagation();
-            this.act(button.action);
+            this.emit({ type: "action", action: button.action });
           }}
         ></mc-button>`,
     );

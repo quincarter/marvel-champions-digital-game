@@ -6,7 +6,7 @@ import type { McDeckRowModel } from "@mc/ui";
 import { McLobbySeatRowStyles } from "./mc-lobby-seat-row.styles.js";
 import type { LobbySeatRowModel } from "./mc-lobby-seat-row.types.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import "../mc-lobby-button-row/mc-lobby-button-row.js";
+import { lobbyButtonRow } from "../lobby-button-row.js";
 
 /**
  * # Lobby seat row
@@ -133,7 +133,7 @@ export class McLobbySeatRow extends LitElement {
       (request) =>
         html`<div class="request">
           <p class="request-text">${request.text}</p>
-          <mc-lobby-button-row .row=${[request.approve, request.deny]}></mc-lobby-button-row>
+          ${lobbyButtonRow([request.approve, request.deny])}
         </div>`,
     );
   }

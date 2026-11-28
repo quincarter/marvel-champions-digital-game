@@ -45,9 +45,6 @@ export class McSeatsTable extends SeatsElement {
     this.compact = false;
   }
 
-  /** The table raises nothing of its own: its seats and summary do. */
-  protected override act(): void {}
-
   override render() {
     return html`
       <div class="seats">

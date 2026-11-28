@@ -2,7 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import "../mc-lobby-button-row/mc-lobby-button-row.js";
+import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-people/mc-lobby-people.js";
 import "../mc-lobby-epic-table/mc-lobby-epic-table.js";
 import { LOBBY_EVENT, type LobbyEpicModel, type LobbyEvent } from "../room-lobby.types.js";
@@ -49,8 +49,7 @@ export class McLobbyEpic extends LitElement {
       ${
         organizer
           ? html`<div class="organizer">
-              <mc-lobby-button-row .row=${organizer.tables}></mc-lobby-button-row>
-              <mc-lobby-button-row .row=${[organizer.limit]}></mc-lobby-button-row>
+              ${lobbyButtonRow(organizer.tables)} ${lobbyButtonRow([organizer.limit])}
               <p class="note">${organizer.note}</p>
             </div>`
           : epic.limitLine !== null
