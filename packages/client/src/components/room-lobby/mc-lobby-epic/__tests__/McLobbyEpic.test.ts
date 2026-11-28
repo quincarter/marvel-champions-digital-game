@@ -74,7 +74,7 @@ describe("mc-lobby-epic", () => {
   it("draws the organizer's rows and note, and no limit line", async () => {
     const element = await mount(EPIC);
     const root = element.shadowRoot!;
-    expect(root.querySelectorAll(".organizer mc-lobby-button-row")).toHaveLength(2);
+    expect(root.querySelectorAll(".organizer mc-button-row")).toHaveLength(2);
     expect(root.querySelector(".note")!.textContent).toBe("Ends the game when time is up.");
     expect(root.querySelector(".limit")).toBeNull();
   });
@@ -98,10 +98,8 @@ describe("mc-lobby-epic", () => {
     const element = await mount(EPIC);
     const seen: LobbyEvent[] = [];
     element.addEventListener("mc-room-lobby", (event) => seen.push((event as CustomEvent<LobbyEvent>).detail));
-    const row = element.shadowRoot!.querySelector(".organizer mc-lobby-button-row")!;
-    const inner = row
-      .shadowRoot!.querySelectorAll("mc-lobby-button")[1]!
-      .shadowRoot!.querySelector<HTMLElement>("mc-button")!;
+    const row = element.shadowRoot!.querySelector(".organizer mc-button-row")!;
+    const inner = row.querySelectorAll("mc-lobby-button")[1]!.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
     inner.click();
     expect(seen).toEqual([{ type: "epic", key: "epic:more" }]);
   });

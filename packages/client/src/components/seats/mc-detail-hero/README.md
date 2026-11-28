@@ -1,7 +1,7 @@
 # mc-detail-hero
 
 The hero's facts on the Take your seats detail panel: name (display face), the deck credit, the stat line, a rule, then
-the obligation and the nemesis as two `mc-detail-fact`s. Words only; no events, no stops. It takes the colour of the
+the obligation and the nemesis as two `mc-fact`s. Words only; no events, no stops. It takes the colour of the
 panel it sits on.
 
 ```html

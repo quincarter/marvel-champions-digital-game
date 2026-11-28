@@ -1,8 +1,8 @@
 import type { McSearchField } from "@mc/ui";
+import type { ActivateDetail, PopupButton } from "@mc/ui";
 import { ThemeStyles } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { classMap } from "lit/directives/class-map.js";
-import "../../../components/pause/mc-pause-confirm/mc-pause-confirm.js";
 import "../../../components/pause/mc-pause-header/mc-pause-header.js";
 import "../../../components/pause/mc-pause-log/mc-pause-log.js";
 import "../../../components/pause/mc-pause-menu/mc-pause-menu.js";
@@ -10,7 +10,7 @@ import "../../../components/pause/mc-pause-quick/mc-pause-quick.js";
 import "../../../components/pause/mc-pause-results/mc-pause-results.js";
 import "../../../components/pause/mc-pause-rules/mc-pause-rules.js";
 import "../../../components/pause/mc-pause-table/mc-pause-table.js";
-import type { PausePageModel } from "../../../components/pause/pause.types.js";
+import type { PauseConfirmInput, PausePageModel } from "../../../components/pause/pause.types.js";
 import { PauseElement } from "../../../components/pause/shared/PauseElement.js";
 import { McPausePageStyles } from "./mc-pause-page.styles.js";
 
@@ -116,12 +116,33 @@ export class McPausePage extends PauseElement {
     </div>`;
   }
 
+  /** The Concede confirm: `mc-confirm-prompt` in its ink tone, locked, its buttons' stops the ids Pause already uses. */
+  #confirm(confirm: PauseConfirmInput) {
+    const buttons: readonly PopupButton[] = [
+      { key: "concede-confirm-yes", label: confirm.yes, kind: "primary" },
+      { key: "concede-confirm-cancel", label: confirm.cancel, kind: "onInk" },
+    ];
+    return html`<mc-confirm-prompt
+      tone="ink"
+      locked
+      alert
+      .width=${420}
+      .label=${confirm.sentence}
+      .body=${confirm.sentence}
+      .buttons=${buttons}
+      @mc-activate=${(event: CustomEvent<ActivateDetail>) => {
+        event.stopPropagation();
+        this.emit({ type: "menu", id: event.detail.key as "concede-confirm-yes" | "concede-confirm-cancel" });
+      }}
+    ></mc-confirm-prompt>`;
+  }
+
   override render() {
     const model = this.model;
     if (!model) return nothing;
     return html`<div class="stage" ?inert=${model.confirm !== null}>
         ${model.mode === "phone" ? this.#phone(model) : this.#wide(model)}
       </div>
-      <mc-pause-confirm .input=${model.confirm}></mc-pause-confirm>`;
+      ${model.confirm ? this.#confirm(model.confirm) : nothing}`;
   }
 }

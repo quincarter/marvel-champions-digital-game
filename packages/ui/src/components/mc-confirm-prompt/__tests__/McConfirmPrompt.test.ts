@@ -35,4 +35,34 @@ describe("mc-confirm-prompt", () => {
     expect(cancel!.glyph).toBeNull();
     expect(ok!.glyph).toBe(glyph);
   });
+
+  it("is a plain paper dialog by default: dismissable, with ordinary buttons", async () => {
+    const el = await prompt();
+    const dialog = el.shadowRoot!.querySelector("mc-dialog")!;
+    expect(el.tone).toBe("paper");
+    expect(dialog.tone).toBe("paper");
+    expect(dialog.locked).toBe(false);
+    expect(dialog.alert).toBe(false);
+    expect(el.shadowRoot!.querySelector("mc-popup-button")!.display).toBe(false);
+  });
+
+  it("in the ink tone is a locked alert with Bangers buttons (Pause's Concede)", async () => {
+    const el = await prompt();
+    el.tone = "ink";
+    el.locked = true;
+    el.alert = true;
+    el.width = 420;
+    el.label = "Concede?";
+    await el.updateComplete;
+    expect(el.getAttribute("tone")).toBe("ink");
+    const dialog = el.shadowRoot!.querySelector("mc-dialog")!;
+    expect([dialog.tone, dialog.locked, dialog.alert, dialog.width, dialog.label]).toEqual([
+      "ink",
+      true,
+      true,
+      420,
+      "Concede?",
+    ]);
+    expect([...el.shadowRoot!.querySelectorAll("mc-popup-button")].every((b) => b.display)).toBe(true);
+  });
 });

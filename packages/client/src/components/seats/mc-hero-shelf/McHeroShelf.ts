@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroShelfModel, PagingGlyphs } from "../seats.types.js";
 import "../mc-hero-row/mc-hero-row.js";
@@ -50,14 +51,6 @@ export class McHeroShelf extends SeatsElement {
     return this.renderRoot.querySelector("mc-hero-row");
   }
 
-  protected override act(action: string): void {
-    const shelf = this.shelf;
-    if (!shelf) return;
-    if (action === "all") this.emit({ type: "shelf", id: shelf.id, change: "all" });
-    else if (action === "fold")
-      this.emit({ type: "shelf", id: shelf.id, change: shelf.open === undefined ? "all" : "fold" });
-  }
-
   override render() {
     const shelf = this.shelf;
     if (!shelf) return nothing;
@@ -74,26 +67,23 @@ export class McHeroShelf extends SeatsElement {
       <div slot="head" class="title">
         ${shelf.cover ? html`<mc-picture-tile class="cover" .picture=${shelf.cover} .frame=${1.5}></mc-picture-tile>` : nothing}
         <mc-section-header .label=${shelf.title} .count=${shelf.count} .open=${shelf.open}></mc-section-header>
-        <button
-          type="button"
-          class="tap"
-          data-action="fold"
-          data-stop=${`hero-shelf:${shelf.id}`}
-          aria-label=${shelf.title}
-          aria-expanded=${folds ? String(shelf.open) : nothing}
-        ></button>
+        <mc-seats-part .action=${{ type: "shelf", id: shelf.id, change: folds ? "fold" : "all" }}
+          ><button
+            type="button"
+            class="tap"
+            data-stop=${`hero-shelf:${shelf.id}`}
+            aria-label=${shelf.title}
+            aria-expanded=${folds ? String(shelf.open) : nothing}
+          ></button
+        ></mc-seats-part>
       </div>
       ${
         shelf.seeAll
-          ? html`<button
-              slot="head"
-              type="button"
-              class="all"
-              data-action="all"
-              aria-label=${`${shelf.seeAll}: ${shelf.title}`}
-            >
-              ${shelf.seeAll}
-            </button>`
+          ? html`<mc-seats-part slot="head" .action=${{ type: "shelf", id: shelf.id, change: "all" }}
+              ><button type="button" class="all" aria-label=${`${shelf.seeAll}: ${shelf.title}`}>
+                ${shelf.seeAll}
+              </button></mc-seats-part
+            >`
           : nothing
       }
     </mc-hero-row>`;

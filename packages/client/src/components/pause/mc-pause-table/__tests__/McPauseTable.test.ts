@@ -35,6 +35,8 @@ const input: PauseTableInput = {
   guideRows: [],
 };
 
+const inner = (el: HTMLElement): ShadowRoot => el.shadowRoot!.querySelector("mc-settings-list")!.shadowRoot!;
+
 async function table() {
   const el = document.createElement("mc-pause-table");
   el.input = input;
@@ -48,16 +50,17 @@ describe("mc-pause-table", () => {
     const el = await table();
     const root = el.shadowRoot!;
     expect(root.querySelector('[data-stop="guide-stop-tutorial"]')).not.toBeNull();
-    expect(root.querySelector("mc-segments")).not.toBeNull();
-    expect(root.querySelector('mc-switch-row[data-stop="table:sound"]')).not.toBeNull();
-    expect(root.querySelectorAll(".heading").length).toBe(2);
+    expect(inner(el).querySelector("mc-segments")).not.toBeNull();
+    expect(inner(el).querySelector(".caption")!.textContent).toBe("Card size");
+    expect(inner(el).querySelector('mc-switch-row[data-stop="table:sound"]')).not.toBeNull();
+    expect(inner(el).querySelectorAll(".heading").length).toBe(2);
   });
 
   it("turns a row's press and a button's press into mc-pause", async () => {
     const el = await table();
     const seen: PauseEventDetail[] = [];
     el.addEventListener("mc-pause", (e) => seen.push(e.detail));
-    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="table:sound"]')!.click();
+    inner(el).querySelector<HTMLElement>('[data-stop="table:sound"]')!.click();
     el.shadowRoot!.querySelector<HTMLElement>('[data-stop="guide-stop-tutorial"]')!.dispatchEvent(
       new CustomEvent("mc-press", { bubbles: true, composed: true }),
     );

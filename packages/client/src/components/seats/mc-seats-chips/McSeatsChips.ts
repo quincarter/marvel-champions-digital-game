@@ -41,9 +41,6 @@ export class McSeatsChips extends SeatsElement {
     this.rail = false;
   }
 
-  /** Every part here is a chip raising its own events: nothing carries `data-action`. */
-  protected override act(): void {}
-
   /** The "i" segment of the chip `id`, once drawn: where its tip points. Null when the chip has none or is not shown. */
   async infoElementOf(id: string): Promise<HTMLElement | null> {
     await this.updateComplete;

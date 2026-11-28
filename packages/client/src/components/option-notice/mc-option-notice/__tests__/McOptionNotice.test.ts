@@ -48,7 +48,7 @@ describe("mc-option-notice", () => {
     const el = await notice(model({ stacked: true }));
     const root = el.shadowRoot!;
     expect([...root.querySelectorAll("mc-popup-button")].map((b) => b.button?.key)).toEqual(["never", "ok"]);
-    expect(root.querySelector(".buttons")!.hasAttribute("data-stacked")).toBe(true);
+    expect(root.querySelector(".buttons")!.hasAttribute("stacked")).toBe(true);
   });
 
   it("draws the next notice as a fresh box", async () => {

@@ -2,7 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import "../mc-lobby-button-row/mc-lobby-button-row.js";
+import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-seat-row/mc-lobby-seat-row.js";
 import { LOBBY_EVENT, type LobbyEpicTableModel, type LobbyEvent } from "../room-lobby.types.js";
 import { McLobbyEpicTableStyles } from "./mc-lobby-epic-table.styles.js";
@@ -49,9 +49,7 @@ export class McLobbyEpicTable extends LitElement {
       <p class="host">${table.hostLine}</p>
       ${
         table.controls.length > 0
-          ? html`<div class="controls">
-              ${table.controls.map((row) => html`<mc-lobby-button-row .row=${row}></mc-lobby-button-row>`)}
-            </div>`
+          ? html`<div class="controls">${table.controls.map((row) => lobbyButtonRow(row))}</div>`
           : nothing
       }
       <div class="seats">

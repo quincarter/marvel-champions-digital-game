@@ -12,6 +12,8 @@ import type { ControlGlyph, PopupButton } from "../../shared/popup.types.js";
  * a keyboard or pad is the input in use. The inner button carries `data-stop` (the focus route's key).
  *
  * @element mc-popup-button
+ * @attr display - A Bangers label.
+ * @cssprop --popup-button-size - The label size (12px).
  * @fires mc-activate - `detail.key`: the button was pressed.
  */
 export class McPopupButton extends LitElement {
@@ -20,15 +22,18 @@ export class McPopupButton extends LitElement {
   static override properties: PropertyDeclarations = {
     button: { attribute: false },
     glyph: { attribute: false },
+    display: { type: Boolean },
   };
 
   declare button: PopupButton | null;
   declare glyph: ControlGlyph | null;
+  declare display: boolean;
 
   constructor() {
     super();
     this.button = null;
     this.glyph = null;
+    this.display = false;
   }
 
   override willUpdate(): void {
@@ -49,6 +54,7 @@ export class McPopupButton extends LitElement {
     return html`<mc-button
         data-stop=${b.key}
         kind=${b.kind}
+        ?display=${this.display}
         .label=${b.label}
         ?selected=${b.selected ?? false}
         ?disabled=${b.disabled !== undefined}

@@ -26,7 +26,7 @@ async function mount(m: DecksListFiltersModel): Promise<McDecksListFilters> {
 describe("mc-decks-list-filters", () => {
   it("gives the field the text the screen took and folds the chips away while the button is shut", async () => {
     const element = await mount(model());
-    const field = element.shadowRoot!.querySelector("mc-search-field") as HTMLElement & { value: string };
+    const field = element.shadowRoot!.querySelector("mc-search-bar")!.field as HTMLElement & { value: string };
     expect(field.value).toBe("hawk");
     expect(field.getAttribute("data-stop")).toBe("deck-search");
     expect(element.shadowRoot!.querySelector(".chips")).toBeNull();

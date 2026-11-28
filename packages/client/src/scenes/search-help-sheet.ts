@@ -7,13 +7,14 @@
  * natively and every button is a tap, so a swipe that lifts over Use or Copy presses nothing. This scene sets its model and
  * answers its `mc-deck-builder` events.
  */
+import Phaser from "phaser";
 import "@mc/ui";
 import "../components/deck-builder/mc-search-help/mc-search-help.js";
 import { t } from "../i18n/translate.js";
 import { searchHelpRows } from "../view/search-help.js";
 import type { SearchHelpModel } from "../components/deck-builder/mc-search-help/mc-search-help.types.js";
-import { DeckBuilderSheetScene } from "./deck-builder/sheet-scene.js";
 import { SCENES } from "./keys.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export interface SearchHelpSheetData {
   /** The scene that asked: its pointer input is off while this is up. */
@@ -24,7 +25,7 @@ export interface SearchHelpSheetData {
   readonly onClose: () => void;
 }
 
-export class SearchHelpSheet extends DeckBuilderSheetScene<"mc-search-help"> {
+export class SearchHelpSheet extends OverlayScene<"mc-search-help"> {
   #data!: SearchHelpSheetData;
   /** The row whose Copy just ran, and whether it worked: its button says so. */
   #copied: { readonly index: number; readonly ok: boolean } | null = null;
@@ -36,17 +37,20 @@ export class SearchHelpSheet extends DeckBuilderSheetScene<"mc-search-help"> {
   create(data: SearchHelpSheetData): void {
     this.#data = data;
     this.#copied = null;
-    this.openSheet(
-      "mc-search-help",
-      data.from,
-      (detail) => {
-        if (detail.type === "help-use") this.#use(detail.query);
-        else if (detail.type === "help-copy") this.#copy(detail.index, detail.query);
-        else if (detail.type === "sheet-close") this.close();
-      },
-      data.onClose,
-    );
-    this.redraw();
+    const mounted = this.openOverlay({
+      tag: "mc-search-help",
+      silence: data.from,
+      redraw: () => this.#draw(),
+    });
+    mounted?.element.addEventListener("mc-deck-builder", (event) => {
+      if (!this.takePress()) return;
+      const detail = event.detail;
+      if (detail.type === "help-use") this.#use(detail.query);
+      else if (detail.type === "help-copy") this.#copy(detail.index, detail.query);
+      else if (detail.type === "sheet-close") this.close();
+    });
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, data.onClose);
+    this.#draw();
   }
 
   #use(query: string): void {
@@ -60,7 +64,7 @@ export class SearchHelpSheet extends DeckBuilderSheetScene<"mc-search-help"> {
     const done = (ok: boolean): void => {
       if (!this.sys.isActive()) return;
       this.#copied = { index, ok };
-      this.redraw();
+      this.#draw();
     };
     if (!clipboard?.writeText) {
       done(false);
@@ -72,7 +76,7 @@ export class SearchHelpSheet extends DeckBuilderSheetScene<"mc-search-help"> {
     );
   }
 
-  protected redraw(): void {
+  #draw(): void {
     const model: SearchHelpModel = {
       title: t("searchHelp.title"),
       backLabel: t("searchHelp.back"),
@@ -83,6 +87,8 @@ export class SearchHelpSheet extends DeckBuilderSheetScene<"mc-search-help"> {
       rows: searchHelpRows(),
       copied: this.#copied,
     };
-    this.show(model);
+    this.present((element) => {
+      element.model = model;
+    });
   }
 }

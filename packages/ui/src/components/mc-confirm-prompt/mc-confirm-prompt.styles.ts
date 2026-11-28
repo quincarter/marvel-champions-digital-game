@@ -14,10 +14,37 @@ export const McConfirmPromptStyles = css`
     opacity: 0.9;
   }
   .buttons {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 12px;
-    height: 48px;
+    --button-row-gap: 12px;
+    --button-row-height: 48px;
+  }
+
+  /* The ink tone: the confirm over Pause, above the sheet it covers. */
+  :host([tone="ink"]) {
+    z-index: 5;
+  }
+  :host([tone="ink"]) mc-dialog {
+    --dialog-inset: 16px;
+    --dialog-pad: 20px;
+    --popup-button-size: 18px;
+  }
+  :host([tone="ink"]) .sentence {
+    font-weight: 700;
+    line-height: 1.4;
+    opacity: 1;
+    white-space: normal;
+  }
+  :host([tone="ink"]) .buttons {
+    --button-row-gap: 10px;
+  }
+  @media (max-width: 380px), (max-height: 480px) {
+    :host([tone="ink"]) mc-dialog {
+      --dialog-pad: 14px;
+    }
+    :host([tone="ink"]) .sentence {
+      font-size: 14px;
+    }
+    :host([tone="ink"]) .buttons {
+      --button-row-height: 44px;
+    }
   }
 `;

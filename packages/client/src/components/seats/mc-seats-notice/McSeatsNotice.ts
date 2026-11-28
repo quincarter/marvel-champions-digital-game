@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import { McSeatsNoticeStyles } from "./mc-seats-notice.styles.js";
 
@@ -23,12 +24,10 @@ export class McSeatsNotice extends SeatsElement {
     this.text = "";
   }
 
-  protected override act(action: string): void {
-    if (action === "notice") this.emit({ type: "action", action: "conflict-notice" });
-  }
-
   override render() {
     if (this.text === "") return nothing;
-    return html`<button type="button" data-action="notice" data-stop="conflict-notice">${this.text}</button>`;
+    return html`<mc-seats-part .action=${{ type: "action", action: "conflict-notice" }}
+      ><button type="button" data-stop="conflict-notice">${this.text}</button></mc-seats-part
+    >`;
   }
 }

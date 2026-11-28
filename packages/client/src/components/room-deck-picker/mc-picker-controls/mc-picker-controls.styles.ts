@@ -2,18 +2,14 @@ import { css } from "lit";
 
 export const McPickerControlsStyles = css`
   :host {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    display: block;
+  }
+  mc-search-bar {
+    --search-bar-height: 52px;
   }
   .row {
     display: flex;
     gap: 6px;
-  }
-  .field {
-    flex: 1 1 auto;
-    min-width: 0;
-    height: 52px;
   }
   mc-chip {
     --chip-size: 13px;

@@ -1,26 +1,19 @@
 import { css } from "lit";
 
 export const McDecksListFiltersStyles = css`
-  .bar {
-    display: flex;
-    gap: 6px;
-    align-items: stretch;
-  }
-  .search {
-    flex: 1;
-    min-width: 0;
-    height: 28px;
+  mc-search-bar {
+    --search-bar-height: 28px;
+    --search-bar-below-gap: 8px;
   }
   .filters {
     flex: none;
     width: 78px;
     height: 28px;
   }
-  .chips {
-    margin-top: 8px;
-  }
   @media (pointer: coarse), (max-width: 1279px) {
-    .search,
+    mc-search-bar {
+      --search-bar-height: 44px;
+    }
     .filters {
       height: 44px;
     }

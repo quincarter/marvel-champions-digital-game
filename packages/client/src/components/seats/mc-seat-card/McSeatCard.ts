@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatModel } from "../seats.types.js";
 import { McSeatCardStyles } from "./mc-seat-card.styles.js";
@@ -25,13 +26,6 @@ export class McSeatCard extends SeatsElement {
     this.model = null;
   }
 
-  protected override act(action: string): void {
-    const seat = this.model;
-    if (!seat) return;
-    if (action === "seat") this.emit({ type: "seat", index: seat.index });
-    else if (action === "clear") this.emit({ type: "clear", index: seat.index, deckId: seat.deckId });
-  }
-
   override render() {
     const seat = this.model;
     if (!seat) return nothing;
@@ -56,25 +50,27 @@ export class McSeatCard extends SeatsElement {
       ${
         seat.frame === "locked"
           ? nothing
-          : html`<button
-              type="button"
-              class="press"
-              data-action="seat"
-              data-stop=${`seat:${seat.index}`}
-              aria-label=${[seat.label, seat.name ?? seat.empty ?? ""].filter((part) => part !== "").join(", ")}
-            ></button>`
+          : html`<mc-seats-part .action=${{ type: "seat", index: seat.index }}
+              ><button
+                type="button"
+                class="press"
+                data-stop=${`seat:${seat.index}`}
+                aria-label=${[seat.label, seat.name ?? seat.empty ?? ""].filter((part) => part !== "").join(", ")}
+              ></button
+            ></mc-seats-part>`
       }
       ${
         filled && seat.clearLabel !== null
-          ? html`<button
-              type="button"
-              class="clear"
-              data-action="clear"
-              data-stop=${`seat-clear:${seat.deckId ?? seat.index}`}
-              aria-label=${seat.clearLabel}
-            >
-              ✕
-            </button>`
+          ? html`<mc-seats-part .action=${{ type: "clear", index: seat.index, deckId: seat.deckId }}
+              ><button
+                type="button"
+                class="clear"
+                data-stop=${`seat-clear:${seat.deckId ?? seat.index}`}
+                aria-label=${seat.clearLabel}
+              >
+                ✕
+              </button></mc-seats-part
+            >`
           : nothing
       }
     </div>`;

@@ -1,0 +1,3 @@
+kind: Changed
+body: Every pop-up scene (confirms, notices, pickers, room dialogs, language, music, report, Inspect) shares one overlay scene base, and Take your seats raises its presses through the shared relay
+time: 2026-11-28T12:00:57.0878851-05:00

@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import type { McSearchDetail } from "@mc/ui";
+import type { McSearchBar, McSearchDetail } from "@mc/ui";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
 import type { DecksListModel } from "../decks.types.js";
@@ -10,7 +10,7 @@ export type DecksListFiltersModel = Pick<DecksListModel, "search" | "filtersLabe
 
 /**
  * # Decks list filters
- * The deck list's search field and its Filters button on one row, then the quick-filter chips (aspect, source, list, Legal
+ * The deck list's search field and its Filters button on one row (an `@mc/ui` `mc-search-bar`), then the quick-filter chips (aspect, source, list, Legal
  * only) while the button has them open. The search text is the one the screen has taken: a field keeps its own draft across a
  * redraw while the text it was given is unchanged.
  *
@@ -35,46 +35,43 @@ export class McDecksListFilters extends DecksElement {
 
   /** The search field, for the scene's text-field escape and its caret. */
   get field(): HTMLElement | null {
-    return this.renderRoot.querySelector("mc-search-field");
+    return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }
 
   override render() {
     const model = this.model;
     if (!model) return nothing;
     const { search } = model;
-    return html`<div class="bar">
-        <mc-search-field
-          class="search"
-          data-key="deck-search"
-          data-stop="deck-search"
-          .value=${search.text}
-          .placeholder=${search.placeholder}
-          .clearLabel=${search.clearLabel}
-          .focusPlaceholder=${search.focusPlaceholder ?? ""}
-          .maxLength=${80}
-          .debounce=${140}
-          @mc-search=${(event: CustomEvent<McSearchDetail>) => {
-            event.stopPropagation();
-            this.emit({ type: "search", list: "deck", text: event.detail.value });
-          }}
-        ></mc-search-field>
-        <mc-button
-          class="filters"
-          kind="secondary"
-          data-key="filters"
-          data-stop="filters-toggle"
-          .label=${`${model.filtersLabel} ${model.filtersOpen ? "▴" : "▾"}`}
-          ?selected=${model.filtersOpen}
-          @mc-press=${(event: Event) => {
-            event.stopPropagation();
-            this.pressAction("filters-toggle");
-          }}
-        ></mc-button>
-      </div>
+    return html`<mc-search-bar
+      value=${search.text}
+      placeholder=${search.placeholder}
+      clear-label=${search.clearLabel}
+      focus-placeholder=${search.focusPlaceholder ?? ""}
+      search-stop="deck-search"
+      @mc-search=${(event: CustomEvent<McSearchDetail>) => {
+        event.stopPropagation();
+        this.emit({ type: "search", list: "deck", text: event.detail.value });
+      }}
+    >
+      <mc-button
+        class="filters"
+        kind="secondary"
+        data-key="filters"
+        data-stop="filters-toggle"
+        .label=${`${model.filtersLabel} ${model.filtersOpen ? "▴" : "▾"}`}
+        ?selected=${model.filtersOpen}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.pressAction("filters-toggle");
+        }}
+      ></mc-button>
       ${
         model.chips.length > 0
-          ? html`<div class="chips" data-key="deck-chips">${this.chips("deck", model.chips, "deck-chip")}</div>`
+          ? html`<div slot="below" class="chips" data-key="deck-chips">
+              ${this.chips("deck", model.chips, "deck-chip")}
+            </div>`
           : nothing
-      }`;
+      }
+    </mc-search-bar>`;
   }
 }

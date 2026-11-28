@@ -11,18 +11,12 @@
  *
  * Cancel leaves to Play online (room) or Title (game) and clears the address.
  *
- * The sheet is one element, `mc-rejoin-dialog` (`views/online/`), mounted as an overlay when it first shows. The scene
- * keeps the press shield, the focus route (ring drawn in the DOM) and the answers.
+ * The sheet is one element, `mc-rejoin-dialog` (`views/online/`), mounted as an overlay when it first shows
+ * (`OverlayScene`, `scenes/overlay/overlay-scene.ts`, set up in `create` and mounted by `mountOverlay`). The scene
+ * keeps the answers.
  */
-import Phaser from "phaser";
 import "@mc/ui";
 import "../views/online/mc-rejoin-dialog/mc-rejoin-dialog.js";
-import { ActivationGate } from "../dom/activation-gate.js";
-import { ControlGlyphs } from "../dom/control-glyphs.js";
-import { domFocusRing } from "../dom/dom-ring.js";
-import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
-import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { t } from "../i18n/translate.js";
 import { clearGameAddress } from "../platform/game-address.js";
 import { clearRoomAddress } from "../platform/room-address.js";
@@ -30,8 +24,8 @@ import { leaveRoom } from "../platform/room.js";
 import { cssOf } from "../ui/theme.js";
 import { surface } from "../tokens.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 import { resumeLocalSave } from "./resume-save.js";
 import { guidePrefs } from "../guide/guide-store.js";
 import { tutorialResumeDecisionFor } from "../guide/tutorial-resume.js";
@@ -53,12 +47,8 @@ export const RESUME_SHEET_DELAY_MS = 600;
 /** The height a pop-up button's glyph is drawn for. */
 const BUTTON_HEIGHT = 48;
 
-export class RejoinOverlay extends Phaser.Scene {
+export class RejoinOverlay extends OverlayScene<"mc-rejoin-dialog"> {
   #data: RejoinData | null = null;
-  #route: FocusRoute | null = null;
-  #glyphs!: ControlGlyphs;
-  #mounted: MountedElement<HTMLElementTagNameMap["mc-rejoin-dialog"]> | null = null;
-  #gate: ActivationGate | null = null;
   #shown = false;
   #cancelled = false;
   #alive = false;
@@ -71,7 +61,6 @@ export class RejoinOverlay extends Phaser.Scene {
     this.#data = data;
     this.#shown = data.kind === "room";
     this.#cancelled = false;
-    this.#mounted = null;
   }
 
   create(): void {
@@ -79,22 +68,16 @@ export class RejoinOverlay extends Phaser.Scene {
     const data = this.#data;
     if (!data) return;
     if (data.kind === "game") this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    this.#gate = new ActivationGate(this);
-    this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
-      blocked: () => this.#cancelled,
-      onCancel: () => this.#cancel(),
-      primary: () => "cancel",
+    // Set up now, so B cancels at once; the sheet itself is mounted when it first shows (`#draw`).
+    this.openOverlay({
+      tag: "mc-rejoin-dialog",
+      mount: false,
+      glyphs: true,
+      redraw: () => this.#draw(),
+      route: { blocked: () => this.#cancelled, onCancel: () => this.#cancel(), primary: () => "cancel" },
     });
-    const onResize = (): void => this.#draw();
-    this.scale.on("resize", onResize, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    this.events.once("shutdown", () => {
       this.#alive = false;
-      this.#gate?.destroy();
-      this.#glyphs.dispose();
-      this.scale.off("resize", onResize, this);
-      this.#mounted = null;
     });
     if (data.kind === "game") {
       fadeScreenIn(this);
@@ -153,35 +136,25 @@ export class RejoinOverlay extends Phaser.Scene {
   /** Mounts the sheet the first time it shows, then sets its model and hands the route its stops. */
   #draw(): void {
     const data = this.#data;
-    if (!data || !this.#shown) return;
-    const { width, height } = this.scale.gameSize;
-    if (!this.#mounted) {
-      // Under the sheet Phaser still hit-tests a press: this zone keeps it from reaching the screen under.
-      this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-      const mounted = mountElement(this, "mc-rejoin-dialog", { x: 0, y: 0, width, height }, { overlay: true });
-      this.#mounted = mounted;
-      mounted.element.addEventListener("mc-rejoin", () => {
-        if (this.#gate?.take()) this.#cancel();
+    const glyphs = this.glyphs;
+    if (!data || !glyphs || !this.#shown) return;
+    if (!this.overlay) {
+      this.mountOverlay().element.addEventListener("mc-rejoin", () => {
+        if (this.takePress()) this.#cancel();
       });
-      bindStopFocus(mounted.element, (key) => this.#route?.focusKey(key));
     }
-    const mounted = this.#mounted;
-    const { region, element } = mounted;
-    region.setRect({ x: 0, y: 0, width, height });
-    this.#glyphs.reset();
-    element.model = {
-      title: t("rejoin.title"),
-      line: data.kind === "room" ? t("rejoin.room", { code: data.code }) : t("rejoin.game"),
-      cancelLabel: t("rejoin.cancel"),
-      cancelGlyph: this.#glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
-    };
-    this.#glyphs.settled();
-    void renderDeep(element).then(() => {
-      if (this.#mounted !== mounted) return;
-      this.#route?.set(
-        ["cancel"],
-        focusStopsOf(element, (target) => region.rectOf(target)),
-      );
-    });
+    glyphs.reset();
+    this.present(
+      (element) => {
+        element.model = {
+          title: t("rejoin.title"),
+          line: data.kind === "room" ? t("rejoin.room", { code: data.code }) : t("rejoin.game"),
+          cancelLabel: t("rejoin.cancel"),
+          cancelGlyph: glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
+        };
+        glyphs.settled();
+      },
+      { order: ["cancel"] },
+    );
   }
 }

@@ -26,14 +26,10 @@ export const McOptionNoticeStyles = css`
     opacity: 0.55;
   }
   .buttons {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 12px;
+    --button-row-gap: 12px;
   }
-  .buttons[data-stacked] {
-    grid-auto-flow: row;
-    gap: 10px;
+  .buttons[stacked] {
+    --button-row-gap: 10px;
   }
   .button {
     height: 48px;

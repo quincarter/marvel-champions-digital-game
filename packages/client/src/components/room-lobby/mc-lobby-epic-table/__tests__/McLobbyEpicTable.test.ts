@@ -62,7 +62,7 @@ describe("mc-lobby-epic-table", () => {
   it("draws a control row per row and a seat row per seat", async () => {
     const element = await mount(TABLE);
     const root = element.shadowRoot!;
-    expect(root.querySelectorAll("mc-lobby-button-row")).toHaveLength(2);
+    expect(root.querySelectorAll("mc-button-row")).toHaveLength(2);
     const seats = [...root.querySelectorAll("mc-lobby-seat-row")] as unknown as { model: LobbySeatRowModel }[];
     expect(seats.map((s) => s.model.id)).toEqual(["s1", "s2"]);
   });
@@ -79,10 +79,8 @@ describe("mc-lobby-epic-table", () => {
     element.addEventListener("mc-room-lobby", (event) => seen.push((event as CustomEvent<LobbyEvent>).detail));
     let leaked = 0;
     document.body.addEventListener("mc-pressed", () => leaked++);
-    const row = element.shadowRoot!.querySelectorAll("mc-lobby-button-row")[1]!;
-    const inner = row
-      .shadowRoot!.querySelector("mc-lobby-button")!
-      .shadowRoot!.querySelector<HTMLElement>("mc-button")!;
+    const row = element.shadowRoot!.querySelectorAll("mc-button-row")[1]!;
+    const inner = row.querySelector("mc-lobby-button")!.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
     inner.click();
     expect(seen).toEqual([{ type: "epic", key: "drop:t1" }]);
     expect(leaked).toBe(0);

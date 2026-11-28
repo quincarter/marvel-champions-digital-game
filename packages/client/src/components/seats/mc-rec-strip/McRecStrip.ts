@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroShelfModel, PagingGlyphs } from "../seats.types.js";
 import "../mc-hero-row/mc-hero-row.js";
@@ -50,10 +51,6 @@ export class McRecStrip extends SeatsElement {
     return this.renderRoot.querySelector("mc-hero-row");
   }
 
-  protected override act(action: string): void {
-    if (action === "toggle") this.emit({ type: "action", action: "rec-toggle" });
-  }
-
   override render() {
     const shelf = this.shelf;
     if (!shelf) return nothing;
@@ -68,14 +65,15 @@ export class McRecStrip extends SeatsElement {
     >
       <div slot="head" class="title">
         <mc-section-header .label=${shelf.title} .count=${shelf.count} .open=${shelf.open}></mc-section-header>
-        <button
-          type="button"
-          class="tap"
-          data-action="toggle"
-          data-stop="rec-toggle"
-          aria-label=${shelf.title}
-          aria-expanded=${String(shelf.open !== false)}
-        ></button>
+        <mc-seats-part .action=${{ type: "action", action: "rec-toggle" }}
+          ><button
+            type="button"
+            class="tap"
+            data-stop="rec-toggle"
+            aria-label=${shelf.title}
+            aria-expanded=${String(shelf.open !== false)}
+          ></button
+        ></mc-seats-part>
       </div>
     </mc-hero-row>`;
   }

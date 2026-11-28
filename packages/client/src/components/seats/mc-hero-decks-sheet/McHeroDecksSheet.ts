@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import "../mc-decks-sheet-header/mc-decks-sheet-header.js";
@@ -55,14 +56,10 @@ export class McHeroDecksSheet extends SeatsElement {
     this.emit({ type: "deck", deckId: event.detail.deckId });
   };
 
-  protected override act(action: string): void {
-    if (action === "close") this.emit({ type: "decks-close" });
-  }
-
   override render() {
     const sheet = this.model;
     if (!sheet) return nothing;
-    return html`<div class="scrim" data-action="close"></div>
+    return html`<mc-seats-part .action=${{ type: "decks-close" }}><div class="scrim"></div></mc-seats-part>
       <section class="box" role="dialog" aria-modal="true" aria-label=${sheet.title}>
         <mc-decks-sheet-header .heading=${sheet.title} .subtitle=${sheet.subtitle}></mc-decks-sheet-header>
         <div class="list scroller" tabindex="-1">
