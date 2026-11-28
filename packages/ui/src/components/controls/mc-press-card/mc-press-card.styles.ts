@@ -10,7 +10,10 @@ export const McPressCardStyles = [
     }
     .frame {
       height: 100%;
-      padding: 8px 10px;
+      padding: var(--press-card-pad, 8px 10px);
+    }
+    .inner {
+      height: var(--press-card-inner-height, auto);
     }
   `,
 ];

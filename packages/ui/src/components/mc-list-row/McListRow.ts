@@ -15,7 +15,9 @@ import { McListRowStyles } from "./mc-list-row.styles.js";
  *
  * - **Badge row** (`model`, `McListRowModel`): a round badge, a title and a detail line. States read by more than
  *   color: a closed row dims its title and prints its detail as the red "what opens it" line, the current row inverts
- *   to ink. Decorative: the screen puts a tap area over it.
+ *   to ink. Decorative: the screen puts a tap area over it, or fills the `trailing` slot with a control at the right
+ *   end (a Rejoin button), which takes its own presses. `--mc-badge-fill` and `--mc-badge-radius` change the badge's
+ *   ground and shape (an ink square for a room's letter).
  * - **Picture row** (`picture` and/or `lines`): 76px high, a square `mc-picture-tile`, up to three `TextLine`s and, at
  *   the right, a control in the `trailing` slot (a Pick button, 92 by 44px). A `heavy` frame marks the selected row or
  *   the one in use. With an `activate-key` a tap on the row (not on the control) raises `mc-activate`; a swipe lift
@@ -28,7 +30,7 @@ import { McListRowStyles } from "./mc-list-row.styles.js";
  * @attr heavy - The heavier frame (picture row).
  * @attr activate-key - The key `mc-activate` carries; with none the row takes no press of its own.
  * @attr rich - Reflected: the row is a picture row.
- * @slot trailing - The control at the right of a picture row.
+ * @slot trailing - The control at the right of a row: a picture row's Pick button, or a badge row's own control.
  * @fires mc-activate - `detail.key`: the picture row was tapped.
  */
 export class McListRow extends LitElement {
@@ -99,6 +101,7 @@ export class McListRow extends LitElement {
         <span class="title">${m.title}</span>
         <span class=${m.open ? "detail" : "detail alert"}>${m.detail}</span>
       </span>
+      <slot name="trailing"></slot>
     `;
   }
 }

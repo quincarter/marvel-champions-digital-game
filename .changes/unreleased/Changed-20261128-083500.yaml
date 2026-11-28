@@ -1,0 +1,3 @@
+kind: Changed
+body: Play online, its name prompt, the Rejoining sheet and the game mode picker are now built as Lit elements (a page, dialogs, a "Live now" list, mode boxes), with the room code and name as real text fields and the Live now list scrolling natively
+time: 2026-11-28T08:35:00.000000-05:00
