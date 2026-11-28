@@ -596,3 +596,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
 - `<mc-search-hits>`: A search field with the list of what it found under it.
   - slot after - Between the field and the list.
 - `<mc-toc>`: (see its README)
+
+The tab and the music, language and report buttons are drawn once, by `<mc-chrome-layer>` (`dom/chrome-layer.ts` mounts it in
+the panel layer above every page), never by a screen and never as canvas objects a panel has to be cut around. The chrome scenes
+only place them (`ui/chrome-state.ts`); a button's press goes back to its scene.

@@ -479,7 +479,8 @@ export class InspectOverlay extends Phaser.Scene {
     const holes: Rect[] = [];
     const art = this.#artState.key !== null ? this.#artRect() : null;
     if (art) holes.push(art);
-    const stamp = this.#guideStamp.shownRect(this);
+    // The stamp's own box, not the Play button it sits on: the button is the panel's, and a hole over it would erase it.
+    const stamp = this.#guideStamp.stampRect(this);
     if (stamp) holes.push(stamp);
     const strip = this.#popup.element.stripArea;
     if (strip) holes.push(this.#popup.region.rectOf(strip));

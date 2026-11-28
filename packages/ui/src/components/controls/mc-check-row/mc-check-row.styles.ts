@@ -13,7 +13,7 @@ export const McCheckRowStyles = [
       display: flex;
       align-items: center;
       gap: 11px;
-      padding: 0 10px 0 11px;
+      padding: 0 var(--mc-check-row-end, 10px) 0 11px;
       background: var(--mc-fill-card);
       border: 2.5px solid var(--mc-line-ink);
     }

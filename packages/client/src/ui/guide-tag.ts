@@ -61,11 +61,16 @@ export class McGuideTag {
 
   /** `update`, keeping the stamp's place in the display list: a glide's frames on the board, where the rail and the
    * callout sit above it. */
-  moveTo(targetRect: Rect): void {
-    const { fill, height, pad } = guideTag;
+  /** The box the stamp fills while it sits on `targetRect` (what a panel over the canvas leaves open to show it). */
+  rectOn(targetRect: Rect): Rect {
+    const { height, pad } = guideTag;
     const width = this.#label.width + pad * 2;
-    const x = targetRect.x + targetRect.width / 2 - width / 2;
-    const y = targetRect.y - height / 2;
+    return { x: targetRect.x + targetRect.width / 2 - width / 2, y: targetRect.y - height / 2, width, height };
+  }
+
+  moveTo(targetRect: Rect): void {
+    const { fill } = guideTag;
+    const { x, y, width, height } = this.rectOn(targetRect);
 
     this.#box
       .clear()

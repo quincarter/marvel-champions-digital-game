@@ -15,7 +15,7 @@
  * - a region made with `shownUnder` stays shown under the scenes it names (a bar that covers only its own corner of the
  *   screen, like the replay transport, leaves a panel elsewhere on the screen uncovered; such a scene must not draw over
  *   the panel's box, since the DOM would hide what it drew there);
- * - a chrome scene's objects (`CHROME_SCENES`: a toast, the corner buttons) are cut out of it, so a toast that lands
+ * - a chrome scene's objects (`CHROME_SCENES`: a toast, the "Now playing" notice) are cut out of it, so a toast that lands
  *   over the panel is seen and can be pressed (a clip path also clips hit testing).
  *
  * Under the panel, Phaser still hit-tests a press (its pointer listeners are on the window): a panel must not sit over
@@ -235,8 +235,8 @@ export function clipWithHoles(box: Rect, holes: readonly Rect[]): string | null 
 }
 
 /**
- * The boxes a chrome scene draws (a toast, a corner button) while it is up, in game coordinates, for the scenes drawn
- * above `key` only: a chrome scene below a pop-up (the Report dialog is brought to the top, over the corner buttons)
+ * The boxes a chrome scene draws (a toast, the "Now playing" notice) while it is up, in game coordinates, for the scenes drawn
+ * above `key` only: a chrome scene below a pop-up (the Report dialog is brought to the top, over the "Now playing" notice)
  * is covered by it, as Phaser covered it, so it must not be cut out of the pop-up's panel and show through its scrim.
  */
 function chromeBoxes(game: Phaser.Game, region: Rect, key: string): Rect[] {

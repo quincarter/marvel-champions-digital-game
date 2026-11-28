@@ -29,7 +29,7 @@ export const McCivilSetsStyles = css`
   }
   .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
     gap: 10px;
   }
   mc-setup-set-tile {

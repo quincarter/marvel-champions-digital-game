@@ -130,7 +130,7 @@ export class McModStorePage extends ModStoreElement {
           this.emit({ type: "back" });
         }}
       >
-        ${!phone && head.badge ? html`<span slot="end" class="badge">${head.badge}</span>` : nothing}
+        ${!phone && head.badge ? html`<span slot="title-after" class="badge">${head.badge}</span>` : nothing}
         ${head.installedText ? html`<span slot="end" class="installed">${head.installedText}</span>` : nothing}
         <mc-hint-button
           slot="end"
