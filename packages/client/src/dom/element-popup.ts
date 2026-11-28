@@ -69,6 +69,10 @@ export class ElementPopup<K extends keyof HTMLElementTagNameMap> {
       if (this.#leaving || !this.#gate.take()) return;
       options.onActivate?.(key);
     });
+    // A pop-up that must be answered has no back-out path, so its dialog offers no grab handle.
+    this.element.addEventListener("mc-dialog-grab", (event) => {
+      if (!options.onDismiss) event.preventDefault();
+    });
     this.element.addEventListener("mc-dialog-dismiss", () => {
       if (!this.#leaving && options.onDismiss) options.onDismiss();
     });

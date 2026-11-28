@@ -49,4 +49,60 @@ describe("mc-dialog", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".heading")).toBeNull();
   });
+
+  describe("grab handle", () => {
+    const touch = (target: Element, type: string, y: number): void => {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          composed: true,
+          clientX: 5,
+          clientY: y,
+          pointerId: 2,
+          pointerType: "touch",
+        }),
+      );
+    };
+
+    it("offers a handle unless a host cancels mc-dialog-grab", async () => {
+      expect((await dialog()).shadowRoot!.querySelector(".grab")).not.toBeNull();
+      document.body.replaceChildren();
+      const host = document.createElement("div");
+      host.addEventListener("mc-dialog-grab", (event) => event.preventDefault());
+      const el = document.createElement("mc-dialog");
+      host.append(el);
+      document.body.append(host);
+      await el.updateComplete;
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector(".grab")).toBeNull();
+    });
+
+    it("says dismiss for a touch drag down from the handle, and not for a small one", async () => {
+      const el = await dialog();
+      let dismissed = 0;
+      el.addEventListener("mc-dialog-dismiss", () => dismissed++);
+      const grab = el.shadowRoot!.querySelector(".grab")!;
+      touch(grab, "pointerdown", 10);
+      touch(grab, "pointermove", 14);
+      touch(grab, "pointerup", 14);
+      expect(dismissed).toBe(0);
+      touch(grab, "pointerdown", 10);
+      touch(grab, "pointermove", 200);
+      touch(grab, "pointerup", 200);
+      expect(dismissed).toBe(1);
+    });
+
+    it("ignores a mouse press on the handle", async () => {
+      const el = await dialog();
+      let dismissed = 0;
+      el.addEventListener("mc-dialog-dismiss", () => dismissed++);
+      const grab = el.shadowRoot!.querySelector(".grab")!;
+      const mouse = (type: string, y: number) =>
+        grab.dispatchEvent(new PointerEvent(type, { bubbles: true, clientY: y, pointerId: 3, pointerType: "mouse" }));
+      mouse("pointerdown", 10);
+      mouse("pointermove", 300);
+      mouse("pointerup", 300);
+      expect(dismissed).toBe(0);
+    });
+  });
 });
