@@ -1,0 +1,84 @@
+/** What every model builder shares: the context it reads and the one way it makes a button. */
+import type { PackLeases } from "../../art/pack-art.js";
+import type {
+  LobbyButtonKind,
+  LobbyButtonModel,
+  LobbyEvent,
+} from "../../components/room-lobby/room-lobby.types.js";
+import type { TeamId } from "../../live/room-state.js";
+import type { CompetitivePlan } from "../../view/competitive-lobby-model.js";
+import type { EpicPlan } from "../../view/epic-lobby-model.js";
+import type { RoomModeId } from "../../view/room-mode-picker.js";
+import type { EpicSheetData } from "../epic-sheet.js";
+import type { RoomApi } from "./lobby-api.js";
+import type { LobbyState } from "./lobby-state.js";
+
+/** What a model builder's buttons do that needs the scene: sending a plan, opening another screen or sheet. */
+export interface LobbyOps {
+  sendPlan(plan: EpicPlan): void;
+  sendCompetitive(plan: CompetitivePlan): void;
+  epicSheet(data: EpicSheetData): void;
+  openSeal(team: TeamId): void;
+  watchTable(table: string): void;
+  dropTable(table: string): void;
+  retryStart(): void;
+  confirm(title: string, body: string, confirm: string, run: () => void): void;
+  openModePicker(current: RoomModeId, choose: (mode: RoomModeId) => void): void;
+  pickHostSide(team: TeamId): void;
+}
+
+export interface ModelCtx {
+  readonly st: LobbyState;
+  readonly leases: PackLeases;
+  readonly installed: readonly { id: string; version: string; name: string }[];
+  readonly phone: boolean;
+  /** What a press on a keyed button does (settings, Epic and Competitive buttons), rebuilt every draw. */
+  readonly actions: Map<string, () => void>;
+  readonly ops: LobbyOps;
+  readonly api: RoomApi;
+}
+
+export interface ButtonExtras {
+  readonly selected?: boolean;
+  readonly enabled?: boolean;
+  readonly reason?: string;
+  readonly aria?: string;
+  readonly display?: boolean;
+}
+
+export function button(
+  stop: string,
+  label: string,
+  kind: LobbyButtonKind,
+  command: LobbyEvent,
+  extras: ButtonExtras = {},
+): LobbyButtonModel {
+  return {
+    stop,
+    label,
+    kind,
+    command,
+    ...(extras.selected ? { selected: true } : {}),
+    ...(extras.enabled === false ? { enabled: false } : {}),
+    ...(extras.reason ? { reason: extras.reason } : {}),
+    ...(extras.aria ? { aria: extras.aria } : {}),
+    ...(extras.display ? { display: true } : {}),
+  };
+}
+
+/**
+ * A keyed button of the settings, Epic or Competitive panel: its stop key is its command's key, and what it does is
+ * registered in `ctx.actions` for the scene to run when the event arrives.
+ */
+export function keyed(
+  ctx: ModelCtx,
+  type: "setting" | "epic" | "competitive",
+  key: string,
+  label: string,
+  kind: LobbyButtonKind,
+  run: () => void,
+  extras: ButtonExtras = {},
+): LobbyButtonModel {
+  ctx.actions.set(key, run);
+  return button(key, label, kind, { type, key }, extras);
+}

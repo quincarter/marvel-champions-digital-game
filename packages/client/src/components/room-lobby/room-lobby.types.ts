@@ -161,7 +161,8 @@ export interface LobbyPlanItemModel {
   readonly picture: PictureSource;
   /** The card the hover popover and Inspect open on (`watchCard`); absent: none. */
   readonly cardId?: string;
-  readonly face?: "front" | "back";
+  /** Which face (a `CardFace`, opaque here): handed to `watchCard` as it is. */
+  readonly face?: unknown;
 }
 
 /** "The table": what the host picked. */

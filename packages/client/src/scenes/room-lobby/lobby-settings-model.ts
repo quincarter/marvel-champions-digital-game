@@ -1,0 +1,267 @@
+/** The settings panel's model: the table's settings in groups of toggle, choice, mode and mod rows. */
+import type {
+  LobbySettingsGroup,
+  LobbySettingsItem,
+  LobbySettingsModel,
+  PictureSource,
+} from "../../components/room-lobby/room-lobby.types.js";
+import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
+import { t } from "../../i18n/translate.js";
+import { villainPicture } from "../../ui/campaign-chrome.js";
+import {
+  expertOn,
+  expertPatch,
+  newCompetitivePlan,
+  tieBreaksOn,
+} from "../../view/competitive-lobby-model.js";
+import { newEpicPlan } from "../../view/epic-lobby-model.js";
+import { hostSeesHandsOf, openHandsOf } from "../../view/hand-privacy.js";
+import {
+  CHEATS_NOTE_KEY,
+  cheatsOn,
+  guestModRows,
+  hostModRows,
+  playModeKeys,
+  tableRuleRows,
+  toggleModPatch,
+  toggleTableRulePatch,
+  undoRows,
+  villainPacingKeys,
+} from "../../view/room-lobby-model.js";
+import { ROOM_MODE_COPY, type RoomModeId } from "../../view/room-mode-picker.js";
+import { pacingOf } from "../../view/villain-pacing.js";
+import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
+
+type Settings = NonNullable<ModelCtx["st"]["room"]["settings"]>;
+
+export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: boolean): LobbySettingsModel {
+  const { st, api, ops } = ctx;
+  const state = st.room;
+  const settings = state.settings;
+  const host = st.isHost();
+  const title = titled ? t("room.settings.title") : null;
+  if (!settings) return { title, loading: t("room.state.connecting"), readOnly: null, groups: [] };
+
+  const set = (patch: Parameters<typeof api.setLobby>[0]["settings"]): void => api.setLobby({ settings: patch });
+  const toggle = (
+    key: string,
+    name: string,
+    detail: string,
+    on: boolean,
+    change: () => void,
+    locked = false,
+  ): LobbySettingsItem => {
+    ctx.actions.set(key, change);
+    return {
+      kind: "toggle",
+      stop: key,
+      title: name,
+      detail,
+      on,
+      onLabel: t("room.on"),
+      offLabel: t("room.off"),
+      pressable: host && !locked,
+      command: { type: "setting", key },
+    };
+  };
+  const choice = (
+    key: string,
+    name: string,
+    detail: string,
+    selected: boolean,
+    pressable: boolean,
+    choose: () => void,
+  ): LobbySettingsItem => {
+    ctx.actions.set(key, choose);
+    return { kind: "choice", stop: key, title: name, detail, selected, pressable, command: { type: "setting", key } };
+  };
+  const listed = (): LobbySettingsItem =>
+    toggle("listed", t("room.listed.title"), t("room.listed.detail"), settings.listed === true, () =>
+      set({ listed: settings.listed !== true }),
+    );
+
+  const groups: LobbySettingsGroup[] = [];
+  // The host's Live now toggle leads the settings when the header has no room for it (a phone).
+  groups.push({ id: "lead", heading: null, items: host && !listedInHeader ? [listed()] : [] });
+
+  // Standard, Epic (Trickster Takeover) or Competitive: the organizer's choice, everyone's to read.
+  const epicOn = state.epic !== null;
+  const modeNow: RoomModeId = state.competitive ? "competitive" : epicOn ? "epic" : "standard";
+  const modeItems: LobbySettingsItem[] = [];
+  if (host) {
+    const choose = (mode: RoomModeId): void => {
+      if (mode === modeNow) return;
+      if (mode === "epic") ops.sendPlan(newEpicPlan());
+      else if (mode === "competitive") ops.sendCompetitive(newCompetitivePlan(1));
+      else set({ mode: "standard" });
+    };
+    const copy = ROOM_MODE_COPY[modeNow];
+    modeItems.push({
+      kind: "mode",
+      pictures: copy.art.map((id): PictureSource => {
+        const picture = villainPicture(id);
+        return { src: picture?.url ?? null, cover: { x: picture?.focus?.x ?? 0.5, y: picture?.focus?.y ?? 0.3 } };
+      }),
+      title: t(copy.title),
+      tagline: t(copy.tagline),
+      change: keyed(ctx, "setting", LOBBY_STOP.modeChange, t("room.modes.change"), "secondary", () =>
+        ops.openModePicker(modeNow, choose),
+      ),
+    });
+    if (state.competitive) {
+      modeItems.push({ kind: "text", text: t("comp.friendly") });
+      modeItems.push(
+        toggle("comp:tie", t("comp.tiebreaks.title"), t("comp.tiebreaks.detail"), tieBreaksOn(state), () =>
+          set({ tieBreaks: !tieBreaksOn(state) }),
+        ),
+        toggle("comp:expert", t("comp.expert.title"), t("comp.expert.detail"), expertOn(state), () =>
+          set(expertPatch(state)),
+        ),
+      );
+    }
+  } else {
+    modeItems.push({
+      kind: "text",
+      bold: true,
+      text: t(state.competitive ? "comp.mode.competitive" : epicOn ? "epic.mode.epic" : "epic.mode.standard"),
+    });
+    if (state.competitive) {
+      const on = (v: boolean): string => (v ? t("room.on") : t("room.off"));
+      modeItems.push({
+        kind: "text",
+        text: `${t("comp.tiebreaks.title")}: ${on(tieBreaksOn(state))} · ${t("comp.expert.title")}: ${on(expertOn(state))}`,
+      });
+      modeItems.push({ kind: "text", text: t("comp.friendly") });
+    }
+  }
+  groups.push({ id: "mode", heading: t("epic.mode.title"), items: modeItems });
+
+  groups.push({
+    id: "play",
+    heading: t("room.mode.title"),
+    items: (["strict", "host"] as const).map((mode) =>
+      choice(
+        `mode:${mode}`,
+        t(playModeKeys[mode].title),
+        t(playModeKeys[mode].detail),
+        settings.playMode === mode,
+        host,
+        () => set({ playMode: mode }),
+      ),
+    ),
+  });
+  // Villain phase pacing (#881): who steps a guest's villain phase screen along.
+  groups.push({
+    id: "villain",
+    heading: t("room.villain.title"),
+    items: (["host", "each"] as const).map((value) =>
+      choice(
+        `villain:${value}`,
+        t(villainPacingKeys[value].title),
+        t(villainPacingKeys[value].detail),
+        pacingOf(settings) === value,
+        host,
+        () => set({ villainPacing: value }),
+      ),
+    ),
+  });
+  // Undo: who may take a move back (Strict forces Off).
+  groups.push({
+    id: "undo",
+    heading: t("room.undo.title"),
+    items: undoRows(settings).map((row) =>
+      choice(
+        `undo:${row.value}`,
+        t(row.titleKey),
+        t(row.detailKey),
+        row.selected,
+        host && settings.playMode !== "strict",
+        () => set({ undo: row.value }),
+      ),
+    ),
+  });
+  // Cheats: the host's own cheats on or off, fixed once the game starts; the note is for everyone.
+  groups.push({
+    id: "cheats",
+    heading: t("room.cheats.title"),
+    items: [
+      toggle(
+        "cheats",
+        t("room.cheats.title"),
+        t("room.cheats.detail"),
+        cheatsOn(settings),
+        () => set({ cheats: !cheatsOn(settings) }),
+        state.started,
+      ),
+      { kind: "text", text: t(CHEATS_NOTE_KEY) },
+    ],
+  });
+  groups.push({
+    id: "rules",
+    heading: t("room.rules.title"),
+    items: tableRuleRows(settings).map((rule) =>
+      toggle(`rule:${rule.key}`, t(rule.titleKey), t(rule.detailKey), rule.on, () =>
+        set(toggleTableRulePatch(settings, rule.key)),
+      ),
+    ),
+  });
+  groups.push({ id: "mods", heading: t("room.mods.title"), items: modItems(ctx, settings, host, toggle, set) });
+  groups.push({
+    id: "seats",
+    heading: t("room.seatsSetting.heading"),
+    items: [
+      toggle("multi", t("room.multi.title"), t("room.multi.detail"), settings.multiSeat, () =>
+        set({ multiSeat: !settings.multiSeat }),
+      ),
+      toggle("askToSit", t("room.askToSit.title"), t("room.askToSit.detail"), settings.askToSit === true, () =>
+        set({ askToSit: settings.askToSit !== true }),
+      ),
+      toggle("chat", t("room.chatSetting.title"), t("room.chatSetting.detail"), settings.chat, () =>
+        set({ chat: !settings.chat }),
+      ),
+      // Chosen when opening the game (#881): may the host take over or hand off a hero when its player leaves?
+      toggle("handover", t("room.handover.title"), t("room.handover.detail"), settings.handover !== false, () =>
+        set({ handover: settings.handover === false }),
+      ),
+      // Chosen in the lobby (#887): does the host's board draw every hand face up? Off by default.
+      toggle("hands", t("room.handsSetting.title"), t("room.handsSetting.detail"), hostSeesHandsOf(state), () =>
+        set({ hostSeesHands: !hostSeesHandsOf(state) }),
+      ),
+      // A teaching table where every seated device (and watchers) sees every hand. Off by default.
+      toggle("openHands", t("room.openHands.title"), t("room.openHands.detail"), openHandsOf(state), () =>
+        set({ openHands: !openHandsOf(state) }),
+      ),
+      // The host's opt-in to the public "Live now" list: a guest reads it here, the host has it in the header or up top.
+      ...(host ? [] : [listed()]),
+    ],
+  });
+  return { title, loading: null, readOnly: host ? null : t("room.settings.readOnly"), groups };
+}
+
+function modItems(
+  ctx: ModelCtx,
+  settings: Settings,
+  host: boolean,
+  toggle: (key: string, name: string, detail: string, on: boolean, change: () => void) => LobbySettingsItem,
+  set: (patch: Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]) => void,
+): LobbySettingsItem[] {
+  if (host) {
+    const rows = hostModRows(settings, ctx.installed);
+    if (rows.length === 0) return [{ kind: "text", text: t("room.mods.none") }];
+    return rows.map((mod) =>
+      toggle(`mod:${mod.id}`, mod.name, `${mod.id} v${mod.version}`, mod.allowed, () =>
+        set(toggleModPatch(settings, { id: mod.id, version: mod.version })),
+      ),
+    );
+  }
+  const rows = guestModRows(settings, ctx.installed);
+  if (rows.length === 0) return [{ kind: "text", text: t("room.mods.noneAllowed") }];
+  return rows.map((mod) => ({
+    kind: "mod" as const,
+    name: `${mod.id} v${mod.version}`,
+    state: mod.have ? `✓ ${t("room.mods.have")}` : `✗ ${t("room.mods.missing")}`,
+    store: mod.have
+      ? null
+      : button(LOBBY_STOP.modStore(mod.id), t("room.mods.store"), "secondary", { type: "mod-store", mod: mod.id }),
+  }));
+}
