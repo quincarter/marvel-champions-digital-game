@@ -9,7 +9,9 @@
 #            the installer fetches it on the rare machine that lacks it.
 #
 # Run it by hand from the Actions tab to get the installers as workflow
-# artifacts, or push a `v*` tag to also attach them to a draft GitHub release.
+# artifacts. pr-platform-builds.yml calls it for a pull request labelled
+# `Windows` or `MacOS`, with only that OS's targets and without the checks and
+# tests below (the CI workflow runs those on every pull request).
 #
 # The macOS bundle is signed and notarized when the APPLE_* secrets are set
 # (README, "macOS signing"); without them it is unsigned and Gatekeeper blocks
@@ -17,7 +19,8 @@
 name: Desktop build
 
 # Trigger manually from GitHub Actions tab for standalone desktop verification.
-# Automated releases and tag cutting are handled by release-on-merge.yml.
+# Automated releases and tag cutting are handled by release-on-merge.yml, which
+# has its own desktop build jobs and doesn't call this file.
 on:
   workflow_dispatch:
     inputs:
@@ -26,12 +29,32 @@ on:
         type: choice
         options: [en, es]
         default: en
+  workflow_call:
+    inputs:
+      lang:
+        description: "Card language of the installers"
+        type: string
+        default: en
+      targets:
+        description: "Comma-separated artifact names to build (macos-aarch64, macos-x64, linux-x64, windows-x64); empty builds all"
+        type: string
+        default: ""
+      skip-checks:
+        description: "Skip the lint, format and test gate (the caller already runs it)"
+        type: boolean
+        default: false
+      retention-days:
+        description: "Days to keep the installer artifacts (0 is the repository default)"
+        type: number
+        default: 0
 
+# Builds only: nothing here publishes a release, so the token stays read-only (a pull request's build runs its own code).
 permissions:
-  contents: write
+  contents: read
 
+# A caller's targets join the group, so a pull request's Windows and macOS builds don't cancel each other.
 concurrency:
-  group: desktop-build-${{ github.ref }}
+  group: desktop-build-${{ github.ref }}-${{ inputs.targets || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -40,6 +63,7 @@ jobs:
   # the typecheck and unit tests in parallel in the tests stage (tests.yml).
   checks:
     name: Checks (lint, format)
+    if: ${{ !inputs.skip-checks }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,43 +78,55 @@ jobs:
 
   tests:
     name: Tests
+    if: ${{ !inputs.skip-checks }}
     uses: ./.github/workflows/tests.yml
+
+  # The build matrix, cut down to the caller's targets, so a caller that wants one OS starts no runner for the others.
+  targets:
+    name: Pick the targets
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - id: pick
+        env:
+          TARGETS: ${{ inputs.targets }}
+          # One build per architecture, not a universal binary: Tauri embeds the whole of `dist/` (card art and
+          # music, over a gigabyte) in the executable, so a universal binary carries it twice and its .dmg passes
+          # GitHub's 2 GiB limit on a release asset (v0.16.0). Linux builds on the oldest supported Ubuntu, so the
+          # AppImage and .deb run on older glibc too, not only on the newest distro.
+          ALL: >-
+            [
+            {"name": "macOS (Apple silicon)", "os": "macos-latest", "artifact": "macos-aarch64",
+            "args": "--target aarch64-apple-darwin", "rust-targets": "aarch64-apple-darwin"},
+            {"name": "macOS (Intel)", "os": "macos-latest", "artifact": "macos-x64",
+            "args": "--target x86_64-apple-darwin", "rust-targets": "x86_64-apple-darwin"},
+            {"name": "Linux (x86_64)", "os": "ubuntu-22.04", "artifact": "linux-x64", "args": "", "rust-targets": ""},
+            {"name": "Windows 11 (x64)", "os": "windows-latest", "artifact": "windows-x64", "args": "", "rust-targets": ""}
+            ]
+        run: |
+          include=$(jq -c --arg targets "$TARGETS" '
+            ($targets | split(",") | map(gsub(" "; "")) | map(select(. != ""))) as $want
+            | map(select(($want | length) == 0 or (.artifact as $a | $want | index($a))))' <<< "$ALL")
+          if [ "$include" = "[]" ]; then
+            echo "::error::No build target matches \"$TARGETS\"."
+            exit 1
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+          echo "Building: $(jq -r 'map(.name) | join(", ")' <<< "$include")" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: ${{ matrix.name }}
-    needs: [checks, tests]
+    needs: [checks, tests, targets]
+    # The checks and tests are skipped when the caller runs them itself; a skipped job doesn't stop the build.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ${{ matrix.os }}
     env:
-      MC_CARD_LANG: ${{ inputs.lang }}
+      MC_CARD_LANG: ${{ inputs.lang || 'en' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # One build per architecture, not a universal binary: Tauri embeds the whole of `dist/` (card art and
-          # music, over a gigabyte) in the executable, so a universal binary carries it twice and its .dmg passes
-          # GitHub's 2 GiB limit on a release asset (v0.16.0).
-          - name: macOS (Apple silicon)
-            os: macos-latest
-            artifact: macos-aarch64
-            args: --target aarch64-apple-darwin
-            rust-targets: aarch64-apple-darwin
-          - name: macOS (Intel)
-            os: macos-latest
-            artifact: macos-x64
-            args: --target x86_64-apple-darwin
-            rust-targets: x86_64-apple-darwin
-          - name: Linux (x86_64)
-            # The oldest supported Ubuntu, so the AppImage and .deb run on
-            # older glibc too, not only on the newest distro.
-            os: ubuntu-22.04
-            artifact: linux-x64
-            args: ""
-            rust-targets: ""
-          - name: Windows 11 (x64)
-            os: windows-latest
-            artifact: windows-x64
-            args: ""
-            rust-targets: ""
+        include: ${{ fromJSON(needs.targets.outputs.include) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -186,10 +222,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Discord Rich Presence's public application id, compiled in (src-tauri/src/discord_presence.rs); empty keeps the default.
           MC_DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID }}
-          # The production save-transfer Worker (save-data/transfer-config.ts); empty until the variable is set.
+          # The save-transfer Worker (save-data/transfer-config.ts): staging for a pull request's build, as the other
+          # previews use, production for a manual run; empty until the variable is set.
           VITE_SYNC_URL: >-
-            ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
+            ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://{0}.{1}.workers.dev',
+            github.event_name == 'pull_request' && 'mc-sync-staging' || 'mc-sync',
             (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+          # A PR checkout is GitHub's merge commit; stamp the Title footer with the branch head instead (vite.config.ts).
+          COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           projectPath: packages/client
           args: ${{ matrix.args }}
@@ -200,6 +240,7 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: marvel-champions-${{ matrix.artifact }}-${{ inputs.lang }}
+          name: marvel-champions-${{ matrix.artifact }}-${{ inputs.lang || 'en' }}
           if-no-files-found: error
           path: release/*
+          retention-days: ${{ inputs.retention-days || 0 }}

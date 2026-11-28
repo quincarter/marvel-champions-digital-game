@@ -1,0 +1,395 @@
+# A pull request's native builds, one per platform label (CONTRIBUTING.md, "Platform builds on a pull request"):
+#
+#   Windows  the Windows 11 installers (.msi, -setup.exe), as workflow artifacts (desktop-build.yml)
+#   MacOS    the macOS .dmg / .app for Apple silicon and Intel, as workflow artifacts (desktop-build.yml)
+#   Linux    the Linux AppImage, as the pre-release `linux-preview-pr-<number>`, linked in a PR comment
+#   Android  the Android APK signed with the release key, as the pre-release `android-preview-pr-<number>`, linked in
+#            a PR comment
+#   iOS      the unsigned .ipa and a Simulator build, as the pre-release `ios-preview-pr-<number>`, linked in a PR
+#            comment (ios-build.yml)
+#
+# A pull request with none of these labels builds none of them. The labels are read when the run starts, not from the
+# event, so re-running a run after adding a label picks the label up. Adding a label starts a run that builds only that
+# label's platform; adding any other label builds nothing. A push builds every labelled platform, unless the push only
+# touches docs, changelog fragments or Markdown.
+#
+# Only the top of a stack builds: a pull request that another open pull request is based on skips its platform builds,
+# since the one on top carries everything below it. Each platform has its own concurrency group per pull request, so a
+# new push cancels that platform's older build and leaves the other platforms alone. The previews are deleted when the
+# pull request closes (android-preview-cleanup.yml). None of these builds is a required check.
+#
+# These builds don't wait for the tests: the CI workflow (netlify-deploy.yml) runs those on every pull request.
+name: Platform builds
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    # A pull request that changes only these never builds; a push of only these to any pull request skips too (plan).
+    paths-ignore:
+      - "docs/**"
+      - ".changes/**"
+      - "**.md"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  plan:
+    name: Pick the platforms
+    runs-on: ubuntu-latest
+    outputs:
+      windows: ${{ steps.pick.outputs.windows }}
+      macos: ${{ steps.pick.outputs.macos }}
+      linux: ${{ steps.pick.outputs.linux }}
+      android: ${{ steps.pick.outputs.android }}
+      ios: ${{ steps.pick.outputs.ios }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+          ADDED: ${{ github.event.label.name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          platforms="Windows MacOS Linux Android iOS"
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
+          want=""
+          if [ "$ACTION" = "labeled" ]; then
+            # Only the label just added, if it is a platform's and still on the pull request.
+            if [[ " $platforms " == *" $ADDED "* ]] && grep -qx "$ADDED" <<< "$labels"; then
+              want="$ADDED"
+            else
+              echo "The \"$ADDED\" label isn't a platform label; no platform builds."
+            fi
+          else
+            for platform in $platforms; do
+              if grep -qx "$platform" <<< "$labels"; then want="$want $platform"; fi
+            done
+            if [ -z "$want" ]; then echo "No platform labels ($platforms); no platform builds."; fi
+          fi
+
+          # A push of only docs, changelog fragments or Markdown builds nothing. The compare is of this push alone
+          # (the workflow's paths-ignore sees the whole pull request); a failed compare builds as usual.
+          if [ -n "$want" ] && [ "$ACTION" = "synchronize" ] && [ -n "$BEFORE" ]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$AFTER" --jq '.files[].filename') || files=""
+            if [ -n "$files" ] && ! grep -qvE '^(docs/|\.changes/)|\.md$' <<< "$files"; then
+              echo "::notice::This push only changes docs, changelog fragments or Markdown; no platform builds."
+              want=""
+            fi
+          fi
+
+          # Only the top of a stack builds. A fork's branch name means nothing in this repository, so only a branch of
+          # this repository can have a pull request stacked on it.
+          if [ -n "$want" ] && [ "$SAME_REPO" = "true" ]; then
+            above=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$HEAD_REF" --state open --json number \
+              --jq 'map("#\(.number)") | join(", ")')
+            if [ -n "$above" ]; then
+              echo "::notice::Skipping the platform builds: $above is stacked on this pull request (base $HEAD_REF), and only the top of a stack builds."
+              want=""
+            fi
+          fi
+
+          for platform in $platforms; do
+            key=$(tr '[:upper:]' '[:lower:]' <<< "$platform")
+            if [[ " $want " == *" $platform "* ]]; then
+              echo "$key=true" >> "$GITHUB_OUTPUT"
+              echo "Building $platform." | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$key=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  windows:
+    name: Windows
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-windows
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      targets: windows-x64
+      skip-checks: true
+      retention-days: 14
+    secrets: inherit
+
+  macos:
+    name: macOS
+    needs: plan
+    if: needs.plan.outputs.macos == 'true'
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-macos
+      cancel-in-progress: true
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      targets: macos-aarch64,macos-x64
+      skip-checks: true
+      retention-days: 14
+    secrets: inherit
+
+  # An APK of the pull request for testers on Android (#328), next to the Netlify preview. Signed with the release key so
+  # it installs over the released app and keeps its saves. It goes up as the pre-release `android-preview-pr-<number>`,
+  # replaced on every push and deleted when the pull request closes (android-preview-cleanup.yml); the in-app update
+  # check skips pre-releases (platform/update-check.ts).
+  android:
+    name: Android preview APK
+    runs-on: ubuntu-latest
+    needs: plan
+    # Fork PRs get no secrets, so there is no release key to sign with.
+    if: needs.plan.outputs.android == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-android
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      TAG: android-preview-pr-${{ github.event.pull_request.number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/free-disk
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: "temurin"
+          java-version: "21"
+      - name: Accept the Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch media assets
+        uses: ./.github/actions/assets
+        with:
+          bundles: card-art music art
+
+      # The release key only (release-on-merge.yml's Setup Keystore): an APK signed with any other key won't install
+      # over the player's app.
+      - name: Setup Keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || secrets.ANDROID_KEYSTORE_ALIAS || 'marvel-champions' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::No release keystore secrets; skipping the Android preview."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > marvel-champions.keystore
+          {
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            echo "ANDROID_KEYSTORE_ALIAS=$KEY_ALIAS"
+          } >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build the APK
+        if: steps.keystore.outputs.ready == 'true'
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/marvel-champions.keystore
+          # A PR checkout is GitHub's merge commit; stamp the Title footer with the branch head instead (vite.config.ts).
+          COMMIT_REF: ${{ github.event.pull_request.head.sha }}
+          VITE_SYNC_URL: >-
+            ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
+            (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+        run: pnpm android:build
+
+      - name: Publish the pre-release
+        id: publish
+        if: steps.keystore.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          built=$(find release -name "*-Android.apk" | head -n 1)
+          if [ ! -f "$built" ]; then
+            echo "::error::The signed APK was not found under release/."
+            exit 1
+          fi
+          name="$(basename "$built" -Android.apk)-PR${PR}-${HEAD_SHA:0:7}-Android.apk"
+          mv "$built" "$name"
+          # Recreated on every push, so the tag sits on the commit the APK was built from. GitHub refuses the workflow
+          # token a tag on a commit that itself edits a workflow file (HTTP 403), so such a push tags the default
+          # branch instead, as ios-build.yml's preview does; the file name, notes and comment still name the commit.
+          gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          notes="A test build of #${PR} at ${HEAD_SHA:0:7}, not a release. It installs over the released app and keeps its saves; the next release installs over it. Deleted when the pull request closes."
+          for target in "$HEAD_SHA" "$DEFAULT_BRANCH"; do
+            if gh release create "$TAG" "$name" --prerelease --target "$target" \
+              --title "Android preview: PR #${PR}" --notes "$notes"; then
+              break
+            fi
+            if [ "$target" = "$DEFAULT_BRANCH" ]; then
+              exit 1
+            fi
+            echo "Couldn't tag ${HEAD_SHA:0:7}; tagging ${DEFAULT_BRANCH} instead."
+            gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          done
+          # A pull request that closed while this built already had its cleanup run, before there was anything to
+          # delete (#472): take the preview down again rather than leave it on the Releases page.
+          # Only a confirmed close deletes it; a failed lookup keeps the preview and leaves it to the daily sweep.
+          state=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state --jq .state) || state=UNKNOWN
+          if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
+            echo "PR #${PR} closed while the preview built; deleting it."
+            gh release delete "$TAG" --cleanup-tag --yes
+            exit 0
+          fi
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Android preview: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment the APK link
+        if: steps.publish.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          marker="<!-- android-preview -->"
+          body="$marker
+          **Android preview APK:** $URL (built from ${HEAD_SHA:0:7}; installs over the released app)"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
+
+  # A Linux AppImage of the pull request, to test on a Steam Deck (#398). It goes up as the pre-release
+  # `linux-preview-pr-<number>`, replaced on every push and deleted when the pull request closes
+  # (android-preview-cleanup.yml). Ubuntu 22.04 for an older glibc, as desktop-build.yml does.
+  linux:
+    name: Linux preview AppImage
+    runs-on: ubuntu-22.04
+    needs: plan
+    # Publishing the pre-release needs a write token, which a fork's pull request doesn't get.
+    if: needs.plan.outputs.linux == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-linux
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      TAG: linux-preview-pr-${{ github.event.pull_request.number }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential curl wget file libssl-dev libxdo-dev libudev-dev libpulse-dev gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-libav
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: packages/client/src-tauri -> target
+          key: linux-preview
+      - run: pnpm install --frozen-lockfile
+      - name: Fetch media assets
+        uses: ./.github/actions/assets
+        with:
+          bundles: card-art music art
+      - name: Build the AppImage
+        working-directory: packages/client
+        env:
+          # Discord Rich Presence's public application id, compiled in; empty keeps the default.
+          MC_DISCORD_APP_ID: ${{ vars.DISCORD_APP_ID }}
+          COMMIT_REF: ${{ github.event.pull_request.head.sha }}
+          VITE_SYNC_URL: >-
+            ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync-staging.{0}.workers.dev',
+            (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+        run: pnpm tauri build --bundles appimage
+
+      - name: Publish the pre-release
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          built=$(find packages/client/src-tauri/target -path "*bundle/appimage/*.AppImage" | head -n 1)
+          if [ ! -f "$built" ]; then
+            echo "::error::The AppImage was not found under src-tauri/target."
+            exit 1
+          fi
+          name="Marvel-Champions-PR${PR}-${HEAD_SHA:0:7}-x86_64.AppImage"
+          mv "$built" "$name"
+          # As in the Android preview: the default branch takes the tag when GitHub refuses one on a workflow edit.
+          gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          notes="A test build of #${PR} at ${HEAD_SHA:0:7} for Linux and the Steam Deck, not a release. Deleted when the pull request closes."
+          for target in "$HEAD_SHA" "$DEFAULT_BRANCH"; do
+            if gh release create "$TAG" "$name" --prerelease --target "$target" \
+              --title "Linux preview: PR #${PR}" --notes "$notes"; then
+              break
+            fi
+            if [ "$target" = "$DEFAULT_BRANCH" ]; then
+              exit 1
+            fi
+            echo "Couldn't tag ${HEAD_SHA:0:7}; tagging ${DEFAULT_BRANCH} instead."
+            gh release delete "$TAG" --cleanup-tag --yes 2> /dev/null || true
+          done
+          # As in the Android preview: delete it again if the pull request closed while this built (#472).
+          # Only a confirmed close deletes it; a failed lookup keeps the preview and leaves it to the daily sweep.
+          state=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json state --jq .state) || state=UNKNOWN
+          if [ "$state" = "CLOSED" ] || [ "$state" = "MERGED" ]; then
+            echo "PR #${PR} closed while the preview built; deleting it."
+            gh release delete "$TAG" --cleanup-tag --yes
+            exit 0
+          fi
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Linux preview: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment the AppImage link
+        if: steps.publish.outputs.url != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.publish.outputs.url }}
+        run: |
+          marker="<!-- linux-preview -->"
+          body="$marker
+          **Linux / Steam Deck preview AppImage:** $URL (built from ${HEAD_SHA:0:7}; on the Deck: Desktop Mode, mark it executable, then add it to Steam as a non-Steam game)"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" > /dev/null
+          fi
+
+  # The iOS app as an unsigned .ipa for sideloading (#874): ios-build.yml builds it, puts it up as the pre-release
+  # `ios-preview-pr-<number>` and links it in a PR comment, which carries the install guide. A fork's pull request
+  # keeps the workflow artifact only.
+  ios:
+    name: iOS preview
+    needs: plan
+    if: needs.plan.outputs.ios == 'true'
+    concurrency:
+      group: pr-platform-${{ github.event.pull_request.number }}-ios
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/ios-build.yml
+    secrets: inherit
