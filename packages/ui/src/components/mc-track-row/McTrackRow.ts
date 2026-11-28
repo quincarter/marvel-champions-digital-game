@@ -13,6 +13,8 @@ import type { McTrackRowProps } from "./mc-track-row.types.js";
  * @element mc-track-row
  * @attr heading - The song's title, already translated.
  * @attr where - Where it plays in the game, already translated.
+ * @attr locked - Not earned yet: an ink disc, the title dimmed and `where` printed as the red "what opens it" line (reflected).
+ * @attr mark - The disc's glyph in place of the play triangle or the note (a screen that names its own marks).
  * @attr playing - This is the song that is playing: an ink row with a note on its disc (reflected).
  * @attr data-stop - Its focus stop's key.
  * @prop action - What a tap raises.
@@ -26,24 +28,30 @@ export class McTrackRow extends McPress implements Omit<McTrackRowProps, "stop" 
     heading: { type: String },
     where: { type: String },
     playing: { type: Boolean, reflect: true },
+    locked: { type: Boolean, reflect: true },
+    mark: { type: String },
   };
 
   declare heading: string;
   declare where: string;
   declare playing: boolean;
+  declare locked: boolean;
+  declare mark: string;
 
   constructor() {
     super();
     this.heading = "";
     this.where = "";
     this.playing = false;
+    this.locked = false;
+    this.mark = "";
   }
 
   override render() {
-    return html`<span class="disc" aria-hidden="true">${this.playing ? "♪" : "▶"}</span>
+    return html`<span class="disc" aria-hidden="true">${this.mark || (this.playing ? "♪" : "▶")}</span>
       <div class="text">
         <div class="heading">${this.heading}</div>
-        <div class="where">${this.where}</div>
+        <div class=${this.locked ? "where alert" : "where"}>${this.where}</div>
       </div>`;
   }
 }

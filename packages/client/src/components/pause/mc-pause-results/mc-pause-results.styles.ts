@@ -1,6 +1,7 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
 import { PauseTypeStyles } from "../shared/pause-type.styles.js";
+import { PauseLinkRowStyles } from "../shared/pause-link-row.styles.js";
 
 export const McPauseResultsStyles = [
   BaseStyles,
@@ -8,6 +9,7 @@ export const McPauseResultsStyles = [
   PressSurfaceStyles,
   ScrollerStyles,
   PauseTypeStyles,
+  PauseLinkRowStyles,
   css`
     :host {
       color: var(--mc-text-paper);

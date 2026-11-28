@@ -5,7 +5,7 @@ export const McTrackRowStyles = css`
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 46px;
+    height: var(--mc-track-row-height, 46px);
     padding: 0 10px 0 7px;
     background: var(--mc-fill-parchment);
     color: var(--mc-text-ink);
@@ -30,6 +30,19 @@ export const McTrackRowStyles = css`
   }
   :host([playing]) .disc {
     font-size: 15px;
+  }
+  :host([locked]) {
+    outline-color: color-mix(in srgb, var(--mc-line-ink) 35%, transparent);
+  }
+  :host([locked]) .disc {
+    background: color-mix(in srgb, var(--mc-fill-ink) 25%, transparent);
+  }
+  :host([locked]) .heading {
+    opacity: 0.45;
+  }
+  .where.alert {
+    color: var(--mc-text-red);
+    opacity: 1;
   }
   .text {
     min-width: 0;

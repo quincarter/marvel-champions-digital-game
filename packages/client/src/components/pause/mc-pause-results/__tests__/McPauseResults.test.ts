@@ -76,7 +76,7 @@ describe("mc-pause-results", () => {
     expect([...root.querySelectorAll(".heading")].map((h) => h.textContent)).toEqual(["Settings", "Rules"]);
     expect(root.querySelector("mc-switch-row")).not.toBeNull();
     expect(root.querySelector("mc-segments")).not.toBeNull();
-    expect(root.querySelector("mc-pause-link-row")).not.toBeNull();
+    expect(root.querySelector("mc-link-row")).not.toBeNull();
     expect(root.querySelector(".note")).toBeNull();
     el.input = { note: "Searching…", groups: [] };
     await el.updateComplete;

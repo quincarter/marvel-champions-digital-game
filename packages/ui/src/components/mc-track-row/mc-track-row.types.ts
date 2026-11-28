@@ -6,6 +6,10 @@ export interface McTrackRowProps {
   where: string;
   /** This is the song that is playing. */
   playing: boolean;
+  /** Not earned yet: dimmed, with `where` as the red "what opens it" line. */
+  locked?: boolean;
+  /** The disc's glyph, in place of the play triangle or the note. */
+  mark?: string;
   /** Its focus stop's key (`song:<id>`). */
   stop: string;
   /** What a tap raises in `mc-pressed`. */

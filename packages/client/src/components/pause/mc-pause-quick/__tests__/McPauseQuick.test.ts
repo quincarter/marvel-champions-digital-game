@@ -32,8 +32,8 @@ describe("mc-pause-quick", () => {
   it("puts the toggle and the compact cells on one line and the other rows under it", async () => {
     const el = await quick(input(true));
     const root = el.shadowRoot!;
-    expect(root.querySelectorAll(".line mc-pause-link-row").length).toBe(2);
-    expect(root.querySelectorAll(".rows mc-pause-link-row").length).toBe(1);
+    expect(root.querySelectorAll(".line mc-link-row").length).toBe(2);
+    expect(root.querySelectorAll(".rows mc-link-row").length).toBe(1);
     expect(root.querySelector<HTMLElement & { label: string }>("mc-button")!.label).toBe("Reference ▾");
   });
 

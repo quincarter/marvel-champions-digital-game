@@ -9,7 +9,8 @@ export const McExtrasTracksStyles = css`
     height: 100%;
     padding-right: 6px;
   }
-  mc-extras-track {
+  mc-track-row {
+    --mc-track-row-height: 54px;
     margin-bottom: 6px;
   }
   mc-empty-state {

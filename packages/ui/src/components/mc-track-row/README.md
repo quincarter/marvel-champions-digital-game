@@ -24,6 +24,8 @@ and the focus route's `click()` raise `mc-pressed` with the `action` its owner g
 | `heading` | `string`  | the title                              |
 | `where`   | `string`  | where it plays                         |
 | `playing` | `boolean` | ink row, note on the disc (reflected)  |
+| `locked`  | `boolean` | not earned: dimmed, `where` in red (reflected) |
+| `mark`    | `string`  | the disc glyph in place of the triangle or note |
 | `stop`    | `string`  | the focus stop (`data-stop` attribute) |
 | `action`  | `unknown` | what a tap raises                      |
 

@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import "../mc-pause-link-row/mc-pause-link-row.js";
+import { pauseLinkRow } from "../shared/pause-link-row.js";
 import type { PauseResultRow, PauseResultsInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseResultsStyles } from "./mc-pause-results.styles.js";
@@ -51,7 +51,7 @@ export class McPauseResults extends PauseElement {
           <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
         </div>`;
       case "link":
-        return html`<mc-pause-link-row .row=${result.row}></mc-pause-link-row>`;
+        return pauseLinkRow(result.row);
     }
   }
 

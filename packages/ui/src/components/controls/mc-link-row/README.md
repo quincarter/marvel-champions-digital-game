@@ -22,6 +22,8 @@ Press controls take no keyboard focus: the screen's focus route presses them (`c
 | `heading`    | string  | The row's title.                       |
 | `detail`     | string  | The line under it.                     |
 | `emphasis`   | boolean | The recommended row: a yellow outline. |
+| `tone`       | `card` \| `ink` \| `flat` | The ground: a card, an ink row on a dark panel, or a flat search-result line. |
+| `compact`    | boolean | Heading alone in a short centred cell. |
 | `data-stop`  | string  | Its focus stop's key.                  |
 | `action`     | unknown | What a tap raises.                     |
 | `holdAction` | unknown | What a hold or Inspect raises.         |

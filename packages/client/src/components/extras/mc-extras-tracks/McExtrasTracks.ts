@@ -1,10 +1,9 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { ThemeStyles, type McListRowModel } from "@mc/ui";
+import { ThemeStyles } from "@mc/ui";
 import { ExtrasElement } from "../shared/ExtrasElement.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { EXTRAS_EVENT, type ExtrasEventDetail } from "../shared/extras-events.types.js";
-import "../mc-extras-track/mc-extras-track.js";
 import { McExtrasTracksStyles } from "./mc-extras-tracks.styles.js";
 import type { ExtrasTrackItem, McExtrasTracksProps } from "./mc-extras-tracks.types.js";
 
@@ -48,11 +47,15 @@ export class McExtrasTracks extends ExtrasElement implements McExtrasTracksProps
         this.tracks,
         (track) => track.id,
         (track) =>
-          html`<mc-extras-track
-            data-stop=${`tile:${track.id}`}
-            .model=${track.row as McListRowModel}
+          html`<mc-track-row
+            .stop=${`tile:${track.id}`}
             .action=${{ type: "tile", id: track.id }}
-          ></mc-extras-track>`,
+            .heading=${track.row.title}
+            .where=${track.row.detail}
+            .mark=${track.row.leading}
+            ?playing=${track.row.active}
+            ?locked=${!track.row.open}
+          ></mc-track-row>`,
       )}
     </div>`;
   }

@@ -4,6 +4,10 @@ export interface McLinkRowProps {
   readonly heading: string;
   /** The line under it, or an empty string. */
   readonly detail: string;
+  /** The ground: a card (default), an ink row on a dark panel, or a flat search-result line. */
+  readonly tone: "card" | "ink" | "flat";
+  /** Its heading alone in a short, centred cell. */
+  readonly compact: boolean;
   /** The recommended row: a heavy yellow outline. */
   readonly emphasis: boolean;
 }

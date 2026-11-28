@@ -4,7 +4,6 @@ import "../../../components/extras/mc-extras-doors/mc-extras-doors.js";
 import "../../../components/extras/mc-extras-tabs/mc-extras-tabs.js";
 import "../../../components/extras/mc-extras-player/mc-extras-player.js";
 import "../../../components/extras/mc-extras-shelf/mc-extras-shelf.js";
-import "../../../components/extras/mc-extras-track/mc-extras-track.js";
 import "../../../components/extras/mc-extras-tracks/mc-extras-tracks.js";
 import type { McExtrasShelf } from "../../../components/extras/mc-extras-shelf/McExtrasShelf.js";
 import type { McExtrasTracks } from "../../../components/extras/mc-extras-tracks/McExtrasTracks.js";

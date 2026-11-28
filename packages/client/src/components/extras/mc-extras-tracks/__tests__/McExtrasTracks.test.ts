@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
-import "../../mc-extras-track/mc-extras-track.js";
 import "../mc-extras-tracks.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -15,8 +14,9 @@ describe("mc-extras-tracks", () => {
     ];
     document.body.append(el);
     await el.updateComplete;
-    const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-extras-track")];
+    const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-track-row")];
     expect(rows.map((row) => row.dataset.stop)).toEqual(["tile:music:title", "tile:music:rhino"]);
+    expect(rows.map((row) => row.hasAttribute("locked"))).toEqual([false, true]);
     const heard = vi.fn();
     el.addEventListener("mc-extras", (event) => heard(event.detail));
     rows[1]!.click();

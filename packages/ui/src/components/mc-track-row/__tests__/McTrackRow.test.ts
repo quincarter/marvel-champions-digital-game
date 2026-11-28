@@ -44,4 +44,15 @@ describe("mc-track-row", () => {
     expect(heard).toHaveBeenCalledTimes(2);
     expect(heard).toHaveBeenCalledWith({ action: "song:main", hold: false });
   });
+
+  it("dims a locked song, prints where as the red line and takes the screen's own mark", async () => {
+    const el = await row();
+    el.locked = true;
+    el.mark = "■";
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(el.hasAttribute("locked")).toBe(true);
+    expect(root.querySelector(".where")!.classList.contains("alert")).toBe(true);
+    expect(root.querySelector(".disc")!.textContent).toBe("■");
+  });
 });
