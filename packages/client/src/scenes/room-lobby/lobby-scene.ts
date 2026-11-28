@@ -105,17 +105,27 @@ export class RoomLobbyScene extends Phaser.Scene {
 
   constructor() {
     super(SCENES.roomLobby);
+    // One stable object that picks the real or the recording API at each call: `host` is spread into every helper's deps, so
+    // a getter on it would be read once, here, before `init` knows whether this is the dev preview.
+    const st = this.#st;
+    const api = Object.fromEntries(
+      Object.keys(REAL_API).map((name) => [
+        name,
+        (...args: unknown[]) =>
+          (
+            (st.preview && PREVIEW_API ? PREVIEW_API : REAL_API) as unknown as Record<string, (...a: unknown[]) => void>
+          )[name]!(...args),
+      ]),
+    ) as unknown as RoomApi;
     const host = {
-      st: this.#st,
+      st,
       leases: this.#leases,
       alive: () => this.#alive,
       redraw: () => this.#draw(),
       say: (text: string) => this.#say(text),
       now: () => this.time.now,
       later: (ms: number, fn: () => void) => void this.time.delayedCall(ms, fn),
-      get api(): RoomApi {
-        return host.st.preview && PREVIEW_API ? PREVIEW_API : REAL_API;
-      },
+      api,
     };
     const control = {
       scene: this,
@@ -140,6 +150,7 @@ export class RoomLobbyScene extends Phaser.Scene {
     const preview = import.meta.env.DEV && data?.preview !== undefined;
     this.#st.reset(preview, preview ? data.preview! : roomState());
     this.#openModes = import.meta.env.DEV && data?.openModes === true;
+    this.#listScroll.clear();
     this.#mounted = null;
     this.#model = null;
     if (preview && data.startResult === "decks") {
@@ -339,9 +350,22 @@ export class RoomLobbyScene extends Phaser.Scene {
 
   // ---- Drawing -----------------------------------------------------------------------------------------------------
 
+  /** Each tab's list keeps where it was scrolled: the page draws one list at a time, so a tab's list is rebuilt on return. */
+  readonly #listScroll = new Map<"seats" | "settings" | "chat", number>();
+
   #chooseTab(tab: "seats" | "settings" | "chat"): void {
+    const page = this.#mounted?.element;
+    const from = this.#st.tab;
+    const left = page?.scroller(from);
+    if (left) this.#listScroll.set(from, left.scrollTop);
     this.#st.tab = tab;
     this.#draw();
+    if (!page) return;
+    void settleElements(page).then(() => {
+      const list = page.scroller(tab);
+      const top = this.#listScroll.get(tab);
+      if (list && top !== undefined) list.scrollTop = top;
+    });
   }
 
   #draw(): void {

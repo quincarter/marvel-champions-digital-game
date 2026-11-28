@@ -29,4 +29,10 @@ describe("lobby meanings", () => {
     expect(staleLobbyButtons(before, lobbyMeanings(document.body))).toEqual([element]);
     expect(staleLobbyButtons(new Map(), lobbyMeanings(document.body))).toEqual([]);
   });
+
+  it("starts inside the root element's own shadow root (the page the scene passes in)", async () => {
+    const element = await mount("Ask");
+    const page = element.getRootNode() as ShadowRoot;
+    expect([...lobbyMeanings(page.host).keys()]).toEqual(["seat:s1"]);
+  });
 });

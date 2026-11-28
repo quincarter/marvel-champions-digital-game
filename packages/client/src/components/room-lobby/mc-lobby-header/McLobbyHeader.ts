@@ -51,11 +51,12 @@ export class McLobbyHeader extends LitElement {
           this.dispatchEvent(lobbyEvent({ type: "leave" }));
         }}
       ></mc-top-bar>
+      <!-- Copy before Live now in the DOM keeps the key order back, copy, listed; the grid puts Live now to its left -->
       <div class="strip">
         <span class="eyebrow">${m.eyebrow}</span>
         <span class="code" data-key="room-code">${m.code}</span>
-        ${m.listed ? html`<mc-lobby-button class="listed" .model=${m.listed}></mc-lobby-button>` : nothing}
         <mc-lobby-button class="copy" .model=${m.copy}></mc-lobby-button>
+        ${m.listed ? html`<mc-lobby-button class="listed" .model=${m.listed}></mc-lobby-button>` : nothing}
         ${m.connection ? html`<span class="connection">${m.connection}</span>` : nothing}
       </div>`;
   }

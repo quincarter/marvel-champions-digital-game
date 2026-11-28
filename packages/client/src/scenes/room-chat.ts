@@ -71,8 +71,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       this.#off = null;
       markChatRead(roomState().chat);
     });
-    this.#draw();
-    void element.updateComplete.then(() => element.compose?.field?.focusInput());
+    this.#draw(true);
   }
 
   #close(): void {
@@ -91,7 +90,8 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     if (event.via === "enter") this.overlay?.element.compose?.field?.focusInput();
   }
 
-  #draw(): void {
+  /** The first draw puts the caret in the field, once the element's stops have settled (the field is drawn by then). */
+  #draw(first = false): void {
     const glyphs = this.glyphs;
     if (!glyphs) return;
     glyphs.reset();
@@ -116,9 +116,16 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       close: { key: "close", label: t("chat.close"), kind: "secondary" },
       glyphs: close ? { close } : {},
     };
-    this.present((element) => {
-      element.model = model;
-    });
+    this.present(
+      (element) => {
+        element.model = model;
+      },
+      {
+        then: () => {
+          if (first) this.overlay?.element.compose?.field?.focusInput();
+        },
+      },
+    );
     glyphs.settled();
   }
 }

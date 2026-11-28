@@ -276,6 +276,8 @@ export function seatsModel(ctx: ModelCtx, titled: boolean): LobbySeatsModel {
           roomDraft() ? t("room.setupAgain") : t("room.setup"),
           roomDraft() ? "secondary" : "primary",
           { type: "setup" },
+          // The shared primary call to action (kind primary with the display face), as Start game uses.
+          { display: true },
         )
       : null,
     seatCount: host ? seatCountModel(ctx) : null,
