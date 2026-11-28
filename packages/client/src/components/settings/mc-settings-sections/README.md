@@ -1,0 +1,11 @@
+# mc-settings-sections
+
+A tab's rows, section by section, from the generic row elements: a switch or door is `mc-switch-row` (stop row:<id>), a choice is `mc-segments` with a heading and detail (cells row:<id>:<value>; tiles carry a second line), the Resolution row is `mc-settings-resolution`.
+
+| Property   | Type                     | Meaning                      |
+| ---------- | ------------------------ | ---------------------------- |
+| `sections` | `SettingsSectionInput[]` | The sections and their rows. |
+
+Events: `mc-settings` `{ type: "press", key }`.
+
+Needs `@mc/ui` defined.

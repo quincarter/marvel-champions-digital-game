@@ -1,0 +1,40 @@
+/**
+ * Small pure pieces of Settings' page: the search results in the groups Pause's search shows, and where a search result puts
+ * the ring on a row.
+ */
+import type { PauseResultsInput } from "../../components/pause/pause.types.js";
+import { t } from "../../i18n/translate.js";
+import { groupPauseResults } from "../../view/pause-search.js";
+import type { SettingsSearchResult } from "../../view/settings-search.js";
+import type { SettingsItem } from "./settings-items.js";
+
+/** The first control of a row, which a search result puts the ring on. */
+export function firstStopOf(item: SettingsItem, id: string): string {
+  const row = item.row;
+  if (row.kind === "choice") return `row:${id}:${row.options[0]?.value ?? ""}`;
+  if (row.kind === "resolution") return "row:resolution:field";
+  return `row:${id}`;
+}
+
+/** What the search found, in the groups Pause's search shows, each result a row that opens its page. */
+export function resultsInputOf(results: readonly SettingsSearchResult[]): PauseResultsInput {
+  return {
+    note: results.length === 0 ? t("settings.noResults") : "",
+    groups: groupPauseResults(results).map((group) => ({
+      title: group.title,
+      rows: group.results.map((result) => ({
+        kind: "link" as const,
+        row: {
+          stop: `result:${result.entry.id}`,
+          title: result.entry.title,
+          detail: result.entry.detail,
+          place: result.entry.place,
+          variant: "result" as const,
+          titleRanges: result.titleRanges,
+          detailRanges: result.detailRanges,
+          action: { type: "result" as const, id: result.entry.id },
+        },
+      })),
+    })),
+  };
+}

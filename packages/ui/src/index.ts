@@ -16,7 +16,6 @@ export { NARROW_BAR, TAB_GAP, titleClearance } from "./shared/title-clearance.js
 export type { TitleClearance, TitleClearanceInput } from "./shared/title-clearance.js";
 export { McSearchToggle } from "./components/mc-search-toggle/mc-search-toggle.js";
 export type { HintGlyph } from "./components/mc-hint-button/mc-hint-button.types.js";
-export { McSettingsBody } from "./components/mc-settings-body/mc-settings-body.js";
 export { cancelPressesWithin, onHold, onTap, HOLD_MS, HOLD_SLOP_PX, TAP_SLOP_PX } from "./shared/tap.js";
 export { watchCard } from "./shared/card-events.js";
 export type { CardHoverDetail, CardHoverEndDetail, CardRef } from "./shared/card-events.js";
@@ -194,17 +193,6 @@ export type {
   GameLogTag,
   GameLogVoice,
 } from "./components/mc-game-log/mc-game-log.types.js";
-export type {
-  BodyButton,
-  BodyCell,
-  BodyControl,
-  BodyField,
-  BodyHeading,
-  BodyList,
-  BodyRect,
-  BodyRow,
-  SettingsBodyModel,
-} from "./components/mc-settings-body/mc-settings-body.types.js";
 export type { TextLine } from "./shared/text-line.types.js";
 export type { BarChartBar } from "./components/mc-bar-chart/mc-bar-chart.types.js";
 export type { StatTile } from "./components/mc-stat-tiles/mc-stat-tiles.types.js";
