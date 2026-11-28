@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatSummaryModel } from "../seats.types.js";
 import { McSeatSummaryStyles } from "./mc-seat-summary.styles.js";
@@ -27,11 +28,6 @@ export class McSeatSummary extends SeatsElement {
     this.model = null;
   }
 
-  protected override act(action: string): void {
-    if (action === "clear") this.emit({ type: "clear-seat" });
-    else if (action === "details") this.emit({ type: "toggle", what: "details" });
-  }
-
   override render() {
     const summary = this.model;
     if (!summary) return nothing;
@@ -40,15 +36,16 @@ export class McSeatSummary extends SeatsElement {
     return html`
       ${
         toggle
-          ? html`<button
-              type="button"
-              class="toggle"
-              data-action="details"
-              data-stop="seat-details-toggle"
-              aria-expanded=${toggle.open ? "true" : "false"}
-            >
-              ${toggle.label}
-            </button>`
+          ? html`<mc-seats-part .action=${{ type: "toggle", what: "details" }}
+              ><button
+                type="button"
+                class="toggle"
+                data-stop="seat-details-toggle"
+                aria-expanded=${toggle.open ? "true" : "false"}
+              >
+                ${toggle.label}
+              </button></mc-seats-part
+            >`
           : nothing
       }
       ${
@@ -59,16 +56,17 @@ export class McSeatSummary extends SeatsElement {
                 <ul class="lines">
                   ${summary.lines.map((line) => html`<li class=${line.strong ? "strong" : "soft"}>${line.text}</li>`)}
                 </ul>
-                <button
-                  type="button"
-                  class="clear"
-                  data-action="clear"
-                  data-stop="clear-seat"
-                  aria-disabled=${summary.clearBlocked !== null ? "true" : "false"}
-                  title=${summary.clearBlocked ?? ""}
+                <mc-seats-part .action=${{ type: "clear-seat" }}
+                  ><button
+                    type="button"
+                    class="clear"
+                    data-stop="clear-seat"
+                    aria-disabled=${summary.clearBlocked !== null ? "true" : "false"}
+                    title=${summary.clearBlocked ?? ""}
+                  >
+                    ${summary.clearLabel}
+                  </button></mc-seats-part
                 >
-                  ${summary.clearLabel}
-                </button>
               </div>`
           : nothing
       }

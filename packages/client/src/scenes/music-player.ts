@@ -13,13 +13,6 @@
  * sets its model (`view/music-player-model.ts`) and handles its events; a Lit screen under it (Title's menu on a
  * tablet or desktop) stays shown instead of hiding.
  */
-import Phaser from "phaser";
-import { ActivationGate } from "../dom/activation-gate.js";
-import { ControlGlyphs } from "../dom/control-glyphs.js";
-import { domFocusRing } from "../dom/dom-ring.js";
-import { renderDeep } from "../dom/element-render.js";
-import { focusStopsOf } from "../dom/element-stops.js";
-import { mountElement, type MountedElement } from "../dom/element-region.js";
 import "../views/music/mc-music-player/mc-music-player.js";
 import { shownMusicButton } from "../ui/music-slot.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
@@ -36,15 +29,11 @@ import {
   readMixerVolume,
   writeMixerVolume,
 } from "../platform/app-volume.js";
-import { FocusRoute, type FocusStop } from "./focus-route.js";
+import type { FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 
-export class MusicPlayerOverlay extends Phaser.Scene {
-  #route: FocusRoute | null = null;
-  #mounted: MountedElement<HTMLElementTagNameMap["mc-music-player"]> | null = null;
-  #glyphs!: ControlGlyphs;
-  /** The input this panel turned off, to turn back on when it closes (see `scenes/report-issue.ts`). */
-  #disabled: { readonly scene: Phaser.Scene; readonly pointer: boolean; readonly keyboard: boolean }[] = [];
+export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
   #unsubscribe: (() => void) | null = null;
   #alive = false;
   /** The songs drawn now, for LB / RB. */
@@ -61,46 +50,31 @@ export class MusicPlayerOverlay extends Phaser.Scene {
 
   create(): void {
     this.#alive = true;
-    this.#disabled = this.scene.manager
-      .getScenes(true)
-      .filter((scene) => scene !== this && !CHROME_SCENES.has(scene.scene.key) && scene.input)
-      .map((scene) => ({ scene, pointer: scene.input.enabled, keyboard: scene.input.keyboard?.enabled === true }))
-      .filter(({ pointer, keyboard }) => pointer || keyboard);
-    for (const { scene, pointer, keyboard } of this.#disabled) {
-      if (pointer) scene.input.enabled = false;
-      if (keyboard && scene.input.keyboard) scene.input.keyboard.enabled = false;
-    }
-    // Under the panel Phaser still hits a press: this shield keeps it from reaching the screen under.
-    const { width, height } = this.scale.gameSize;
-    this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    const mounted = mountElement(this, "mc-music-player", { x: 0, y: 0, width, height }, { overlay: true });
-    this.#mounted = mounted;
-    const gate = new ActivationGate(this);
-    const { element } = mounted;
+    // Under the panel Phaser still hits a press: the shield keeps it from reaching the screen under.
+    const { element } = this.openOverlay({
+      tag: "mc-music-player",
+      silence: { where: (scene) => !CHROME_SCENES.has(scene.scene.key) },
+      glyphs: true,
+      redraw: () => this.#draw(),
+      // B / Esc / Q close it; A presses the focused control, or Play / Pause with nothing focused.
+      route: {
+        primary: () => "pause",
+        // LB / RB (and R / F, [ / ]) play the previous / next song; X (G) is Shuffle. The list scrolls with the stick.
+        onTab: (direction) => this.#step(direction),
+        onToggle: () => this.#stops.get("shuffle")?.activate(),
+      },
+    })!;
     // The element speaks one event: a press by key, the slider's slide, its step.
     element.addEventListener("mc-music", (event) => {
       const detail = event.detail;
       if (detail.type === "press") {
-        if (gate.take()) this.#press(detail.key);
+        if (this.takePress()) this.#press(detail.key);
       } else if (detail.type === "slide") {
         this.#dragging = !detail.commit;
         this.#setVolume(volumeAtTrack(detail.share, { x: 0, width: 1 }), detail.commit);
       } else {
         this.#setVolume(steppedVolume(this.#volume, detail.direction), true);
       }
-    });
-    this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    const onResize = (): void => this.#draw();
-    this.scale.on("resize", onResize, this);
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
-      // B / Esc / Q close it; A presses the focused control, or Play / Pause with nothing focused.
-      onCancel: () => this.scene.stop(),
-      primary: () => "pause",
-      // LB / RB (and R / F, [ / ]) play the previous / next song; X (G) is Shuffle. The list scrolls with the stick.
-      onTab: (direction) => this.#step(direction),
-      onToggle: () => this.#stops.get("shuffle")?.activate(),
-      onScroll: (_dx, dy) => this.#mounted?.element.scroller?.scrollBy({ top: dy }),
     });
     const offTrack = appSession().music?.onTrackStart(() => this.#redrawSoon());
     const offPause = appSession().music?.onPauseChange(() => this.#redrawSoon());
@@ -121,20 +95,10 @@ export class MusicPlayerOverlay extends Phaser.Scene {
       offPause?.();
       offMixer?.();
     };
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    this.events.once("shutdown", () => {
       this.#alive = false;
-      gate.destroy();
-      this.scale.off("resize", onResize, this);
       this.#unsubscribe?.();
       this.#unsubscribe = null;
-      this.#glyphs.dispose();
-      this.#mounted = null;
-      for (const { scene, pointer, keyboard } of this.#disabled) {
-        if (!scene.sys.isActive()) continue;
-        if (pointer) scene.input.enabled = true;
-        if (keyboard && scene.input.keyboard) scene.input.keyboard.enabled = true;
-      }
-      this.#disabled = [];
     });
     this.#draw();
   }
@@ -208,53 +172,54 @@ export class MusicPlayerOverlay extends Phaser.Scene {
   }
 
   #draw(): void {
-    const mounted = this.#mounted;
-    if (!mounted || !this.#alive) return;
-    const { region, element } = mounted;
+    const glyphs = this.glyphs;
+    if (!glyphs || !this.#alive) return;
     const { width, height } = this.scale.gameSize;
-    region.setRect({ x: 0, y: 0, width, height });
     const form = formFactorFor(width, height);
     const current = extras();
     this.#songs = earnedSongsOf(current);
     const music = appSession().music;
-    this.#glyphs.reset();
-    const g = this.#glyphs;
-    element.model = musicPlayerModelOf({
-      phone: form === "phone" || form === "phoneLandscape",
-      icon: shownMusicButton() ?? { x: width - 104, y: 5, width: 44, height: 34 },
-      songs: this.#songs,
-      locked: lockedSongCount(current),
-      playing: music?.nowPlaying() ?? null,
-      paused: music?.paused() ?? false,
-      shuffle: appSession().settings.musicShuffle,
-      volume: this.#volume,
-      withSlider: hasDesktopWindow() || form === "desktop",
-      glyphs: Object.fromEntries(
-        [
-          ["close", "cancel"],
-          ["shuffle", "guide"],
-          ["next", "zoneNext"],
-          ["pause", "activate"],
-        ].flatMap(([key, id]) => {
-          const glyph = g.glyph(
-            key!,
-            [id as "cancel"],
-            "paper",
-            40,
-            key === "close" && form !== "phone" && form !== "phoneLandscape" ? "left" : "inside",
-          );
-          return glyph ? [[key!, glyph]] : [];
-        }),
-      ),
-    });
-    g.settled();
-    void renderDeep(element).then(() => {
-      if (this.#mounted !== mounted) return;
-      this.#stops = focusStopsOf(element, (target) => region.rectOf(target));
-      const order = [...this.#stops.keys()];
-      this.#route?.set(order, this.#stops);
-      this.#exposeDebug(region.rectOf.bind(region), element);
-    });
+    glyphs.reset();
+    this.present(
+      (element) => {
+        element.model = musicPlayerModelOf({
+          phone: form === "phone" || form === "phoneLandscape",
+          icon: shownMusicButton() ?? { x: width - 104, y: 5, width: 44, height: 34 },
+          songs: this.#songs,
+          locked: lockedSongCount(current),
+          playing: music?.nowPlaying() ?? null,
+          paused: music?.paused() ?? false,
+          shuffle: appSession().settings.musicShuffle,
+          volume: this.#volume,
+          withSlider: hasDesktopWindow() || form === "desktop",
+          glyphs: Object.fromEntries(
+            [
+              ["close", "cancel"],
+              ["shuffle", "guide"],
+              ["next", "zoneNext"],
+              ["pause", "activate"],
+            ].flatMap(([key, id]) => {
+              const glyph = glyphs.glyph(
+                key!,
+                [id as "cancel"],
+                "paper",
+                40,
+                key === "close" && form !== "phone" && form !== "phoneLandscape" ? "left" : "inside",
+              );
+              return glyph ? [[key!, glyph]] : [];
+            }),
+          ),
+        });
+        glyphs.settled();
+      },
+      {
+        then: (stops) => {
+          this.#stops = new Map(stops);
+          const mounted = this.overlay;
+          if (mounted) this.#exposeDebug(mounted.region.rectOf.bind(mounted.region), mounted.element);
+        },
+      },
+    );
   }
 
   /** Headless click-through hook only: the player's controls where they are drawn now, for the e2e specs. */

@@ -1,57 +1,37 @@
 /**
- * A small pop-up scene's element (the End turn confirm, Unlock, Concede, the "only one option" notice) mounted as an
- * overlay region over the scene under it, with the way in and out every pop-up has (`ui/transitions.ts`'s
- * `overlayEnterMs` / `overlayExitMs`): the box rises from the bottom edge while the scrim fades in, and goes back down on
- * the way out (`close`, which the scene calls instead of stopping at once). Under reduced motion it just appears and goes.
- *
- * The scene keeps its press shield, its focus route and its answers; the element draws every part (`mc-dialog`, its
- * buttons) and says what was pressed through `mc-activate` (`onActivate`) and the scrim tap (`onDismiss`).
+ * A pop-up's way in and out (`ui/transitions.ts`'s `overlayEnterMs` / `overlayExitMs`): the box rises from the bottom edge
+ * while the scrim fades in, and goes back down on the way out (`close`, which the scene calls instead of stopping at
+ * once). Under reduced motion it just appears and goes. The slide and the fade are tweened on one small object that the
+ * region follows each frame.
  */
 import { cancelPressesWithin } from "@mc/ui";
 import type Phaser from "phaser";
-import { appSession } from "../session.js";
-import { motion } from "../tokens.js";
-import { ActivationGate } from "./activation-gate.js";
-import { ringMotion } from "./dom-ring.js";
-import { DomRegion, renderNow, type Followed } from "./dom-region.js";
-import { mountElement } from "./element-region.js";
-import { slideDistance } from "./popup-motion.js";
+import { ringMotion } from "../../dom/dom-ring.js";
+import type { DomRegion, Followed } from "../../dom/dom-region.js";
+import { slideDistance } from "../../dom/popup-motion.js";
+import { appSession } from "../../session.js";
+import { motion } from "../../tokens.js";
 
 /** The keys of pop-up scenes playing their exit. */
 const LEAVING = new Set<string>();
 
-export interface ElementPopupOptions {
-  /** A button was pressed (`mc-activate`'s key): at most one a frame, none once the scene closes. */
-  readonly onActivate?: (key: string) => void;
-  /** The scrim was tapped: the pop-up's back-out path. */
-  readonly onDismiss?: () => void;
-  /** Called each frame the box is moving (the way in or out), for a canvas picture that follows it. */
-  readonly onMotion?: () => void;
-}
-
-export class ElementPopup<K extends keyof HTMLElementTagNameMap> {
-  readonly element: HTMLElementTagNameMap[K];
-  readonly region: DomRegion<HTMLElementTagNameMap[K]>;
+export class OverlaySlide {
   readonly #scene: Phaser.Scene;
-  readonly #gate: ActivationGate;
+  readonly #element: HTMLElement;
   /** The box's slide (game px below its place) and the fade, tweened; the region reads them each frame. */
   readonly #m = { y: 0, alpha: 1 };
-  readonly #anchor: Followed;
-  #travel = 1;
   readonly #onMotion: (() => void) | undefined;
+  #travel = 1;
   #leaving = false;
   #after: (() => void) | null = null;
 
-  constructor(scene: Phaser.Scene, tag: K, options: ElementPopupOptions = {}) {
+  constructor(scene: Phaser.Scene, region: DomRegion, element: HTMLElement, onMotion?: () => void) {
     this.#scene = scene;
-    this.#onMotion = options.onMotion;
-    const { width, height } = scene.scale.gameSize;
-    const mounted = mountElement(scene, tag, { x: 0, y: 0, width, height }, { overlay: true });
-    this.element = mounted.element;
-    this.region = mounted.region;
+    this.#element = element;
+    this.#onMotion = onMotion;
     const m = this.#m;
     ringMotion.set(scene, m);
-    this.#anchor = {
+    const anchor: Followed = {
       get x() {
         return 0;
       },
@@ -63,23 +43,7 @@ export class ElementPopup<K extends keyof HTMLElementTagNameMap> {
       },
       active: true,
     };
-    this.#gate = new ActivationGate(scene);
-    this.element.addEventListener("mc-activate", (event) => {
-      const { key } = (event as CustomEvent<{ key: string }>).detail;
-      if (this.#leaving || !this.#gate.take()) return;
-      options.onActivate?.(key);
-    });
-    // A pop-up that must be answered has no back-out path, so its dialog offers no grab handle.
-    this.element.addEventListener("mc-dialog-grab", (event) => {
-      if (!options.onDismiss) event.preventDefault();
-    });
-    this.element.addEventListener("mc-dialog-dismiss", () => {
-      if (!this.#leaving && options.onDismiss) options.onDismiss();
-    });
-    scene.events.once("shutdown", () => {
-      this.#gate.destroy();
-    });
-    this.region.follow(this.#anchor);
+    region.follow(anchor);
     this.#enter();
   }
 
@@ -102,18 +66,15 @@ export class ElementPopup<K extends keyof HTMLElementTagNameMap> {
     return this.#leaving;
   }
 
-  /** Sizes the region to the screen and renders the element now, so its stops can be read this frame. */
-  fit(): void {
-    const { width, height } = this.#scene.scale.gameSize;
-    this.region.setRect({ x: 0, y: 0, width, height });
+  /** The screen's size changed: the box travels the new distance. */
+  refit(): void {
+    const { height } = this.#scene.scale.gameSize;
     this.#travel = slideDistance(height, height * 0.7);
-    renderNow(this.element);
   }
 
   #enter(): void {
+    this.refit();
     if (appSession().settings.reducedMotion) return;
-    const { height } = this.#scene.scale.gameSize;
-    this.#travel = slideDistance(height, height * 0.7);
     this.#m.y = this.#travel;
     this.#m.alpha = 0;
     this.#scene.tweens.add({
@@ -145,7 +106,7 @@ export class ElementPopup<K extends keyof HTMLElementTagNameMap> {
     LEAVING.add(key);
     this.#setTakingInput(false);
     // A press already down on the leaving panel must change nothing more while it goes.
-    cancelPressesWithin(this.element);
+    cancelPressesWithin(this.#element);
     scene.events.once("shutdown", () => {
       LEAVING.delete(key);
       scene.input.enabled = true;

@@ -30,10 +30,7 @@ import type { InstanceId } from "@mc/engine";
 import type { AbilityId } from "@mc/content";
 import type { InspectEventDetail } from "../components/inspect/shared/inspect-events.types.js";
 import { cardArt } from "../art/card-art.js";
-import { ControlGlyphs, type ControlSpecs } from "../dom/control-glyphs.js";
-import { ActivationGate } from "../dom/activation-gate.js";
-import { ElementPopup } from "../dom/element-popup.js";
-import { settleElements } from "../dom/element-settle.js";
+import type { ControlSpecs } from "../dom/control-glyphs.js";
 import { collectStops } from "../dom/element-stops.js";
 import { guidePrefs } from "../guide/guide-store.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
@@ -61,6 +58,7 @@ import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
 import { modelOf, playSubjectOf, sideToggleOf, type Subject } from "./inspect/subject.js";
 import { SCENES } from "./keys.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 import type { RulesSceneData } from "./rules.js";
 
 export type { InspectData };
@@ -71,7 +69,7 @@ const padOnly =
   (set, snapshot) =>
     set === "pad" ? glyphsForShortcut(id, snapshot.state, snapshot.settings) : null;
 
-export class InspectOverlay extends Phaser.Scene {
+export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
   #choice: InspectData["choice"] = undefined;
@@ -79,13 +77,9 @@ export class InspectOverlay extends Phaser.Scene {
   #unsubscribe: (() => void) | null = null;
   /** Phone only: "Full rules text" grows the sheet to the full viewport. Resets on step/reopen. */
   #expanded = false;
-  #popup!: ElementPopup<"mc-inspect-page">;
-  #gate!: ActivationGate;
-  #glyphs!: ControlGlyphs;
   #art!: ArtLayer;
   #artState: ArtState = { key: null, scan: null };
   #unscroll: (() => void) | null = null;
-  #drawn = 0;
   /** Whether the last draw worded its close controls for a controller. */
   #padWording = false;
   /** What each button's id runs this rebuild, and what Enter presses. */
@@ -117,13 +111,21 @@ export class InspectOverlay extends Phaser.Scene {
     this.#expanded = false;
 
     this.#art = new ArtLayer(this);
-    this.#glyphs = new ControlGlyphs(this, () => this.#rebuild());
-    this.#popup = new ElementPopup(this, "mc-inspect-page", { onMotion: () => this.#placeArt() });
-    this.#gate = new ActivationGate(this);
-    this.#popup.element.addEventListener("mc-inspect-page", (event) => {
-      if (this.#gate.take()) this.#heard(event.detail);
+    // No shield and no route of its own: the page dismisses on its own backdrop zone, and the pad and keyboard are bound below.
+    const { element, region } = this.openOverlay({
+      tag: "mc-inspect-page",
+      motion: () => this.#placeArt(),
+      glyphs: true,
+      shield: false,
+      route: null,
+      // The page raises its own `dismiss` through `mc-inspect-page`; a scrim event of the dialog inside it is not a second route.
+      onDismiss: null,
+      redraw: () => this.#rebuild(),
+    })!;
+    element.addEventListener("mc-inspect-page", (event) => {
+      if (this.takePress()) this.#heard(event.detail);
     });
-    this.#popup.region.setHoles(() => this.#holes());
+    region.setHoles(() => this.#holes());
     // The close wording follows the input in use: a pad press (or a key) redraws the sheet when that changes it.
     const offInput = onInputDeviceChange(() => {
       if (this.#padInUse() !== this.#padWording && this.sys.isActive()) this.#rebuild();
@@ -132,10 +134,6 @@ export class InspectOverlay extends Phaser.Scene {
     const { store } = appSession();
     // Only a card in a game can change underneath the sheet.
     if (!this.#subject.card && !this.#subject.reference) this.#unsubscribe = store.subscribe(() => this.#rebuild());
-    const onResize = (): void => this.#rebuild();
-    // The resize listener MUST be removed on shutdown: `this.scale` is the *game's* emitter, so it outlives every scene
-    // and keeps whatever is registered on it (an overlay launched on every decision once leaked a heap of 3.5 GB).
-    this.scale.on("resize", onResize, this);
     // A scan that arrives while the sheet is open should appear in it.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
@@ -145,7 +143,7 @@ export class InspectOverlay extends Phaser.Scene {
       onIntent: (intent: GamepadIntent) => this.#onIntent(intent),
       // The right stick reads long rules text: the sheet's one scrolling body, or Rules & state's own.
       onScroll: (_dx: number, dy: number) => {
-        if (!this.#popup.leaving) this.#popup.element.scroller?.scrollBy({ top: dy });
+        if (!this.leaving) this.scroller?.scrollBy({ top: dy });
       },
     };
     bindKeyboard(this, binding);
@@ -153,12 +151,9 @@ export class InspectOverlay extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offInput();
-      this.scale.off("resize", onResize, this);
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       this.#unscroll?.();
-      this.#gate.destroy();
-      this.#glyphs.dispose();
       artOff();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
       if (import.meta.env.DEV) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
@@ -201,7 +196,7 @@ export class InspectOverlay extends Phaser.Scene {
   }
 
   #close(): void {
-    this.#popup.close();
+    this.close();
   }
 
   /**
@@ -211,7 +206,7 @@ export class InspectOverlay extends Phaser.Scene {
    */
   #onIntent(intent: GamepadIntent): void {
     // The overlay is on its way out: a second Escape, or a stray Enter during the fade, does nothing.
-    if (this.#popup.leaving) return;
+    if (this.leaving) return;
     switch (linearIntent(intent)) {
       case "next":
         this.#step(1);
@@ -235,7 +230,7 @@ export class InspectOverlay extends Phaser.Scene {
 
   /** What the page said was pressed. */
   #heard(detail: InspectEventDetail): void {
-    if (this.#popup.leaving) return;
+    if (this.leaving) return;
     switch (detail.type) {
       case "close":
       case "dismiss":
@@ -342,13 +337,14 @@ export class InspectOverlay extends Phaser.Scene {
       legalEntriesOf(actions).some(
         (entry) => entry.action.kind === "playCard" && entry.action.instanceId === instanceId,
       );
-    this.#glyphs.reset();
+    const drawer = this.glyphs!;
+    drawer.reset();
     const glyphs = {
-      close: this.#glyphs.glyph("close", [], "ink", 28, "inside", padOnly("cancel")) ?? null,
-      side: this.#glyphs.glyph("side", [], "ink", 44, "inside", padOnly("inspect")) ?? null,
-      hint: this.#glyphs.glyph("hint", [], "ink", 18, "inside", padOnly("cancel")) ?? null,
+      close: drawer.glyph("close", [], "ink", 28, "inside", padOnly("cancel")) ?? null,
+      side: drawer.glyph("side", [], "ink", 44, "inside", padOnly("inspect")) ?? null,
+      hint: drawer.glyph("hint", [], "ink", 18, "inside", padOnly("cancel")) ?? null,
     };
-    this.#glyphs.settled();
+    drawer.settled();
     return {
       model,
       instanceId,
@@ -380,7 +376,7 @@ export class InspectOverlay extends Phaser.Scene {
 
   #rebuild(): void {
     // The overlay is on its way out: redrawing it now would fight the exit.
-    if (!this.#popup || this.#popup.leaving) return;
+    if (!this.overlay || this.leaving) return;
     const model = modelOf(this.#subject, this.#boardScene());
     if (!model) return;
     // Re-claimed every rebuild so a later villain-phase/choice claim in the same tick never wins.
@@ -414,18 +410,18 @@ export class InspectOverlay extends Phaser.Scene {
     });
     this.#runs = built.runs;
     this.#primary = built.primary;
-    this.#popup.element.input = built.input;
-    this.#popup.fit();
     this.cameras.main.setBackgroundColor("rgba(0,0,0,0)");
-    const draw = ++this.#drawn;
-    void settleElements(this.#popup.element).then(() => {
-      if (draw === this.#drawn && this.sys.isActive()) this.#afterRender(model.status.playable === true, strip);
-    });
+    this.present(
+      (page) => {
+        page.input = built.input;
+      },
+      { then: () => this.#afterRender(model.status.playable === true, strip) },
+    );
   }
 
   /** The page has laid out: the picture, the guide's stamp and strip go where it left room for them. */
   #afterRender(playable: boolean, strip: ReturnType<BoardScene["inspectStripContent"]>): void {
-    const page = this.#popup.element;
+    const page = this.overlay!.element;
     this.#placeArt();
     // The sheet's body scrolls under its picture: the picture follows.
     this.#unscroll?.();
@@ -436,7 +432,7 @@ export class InspectOverlay extends Phaser.Scene {
       this.#unscroll = () => scroller.removeEventListener("scroll", follow);
     }
     const area = page.stripArea;
-    if (strip && area) drawGuideStrip(this, this.#popup.region.rectOf(area), strip);
+    if (strip && area) drawGuideStrip(this, this.overlay!.region.rectOf(area), strip);
     const play = this.#stopRect("play");
     if (play && playable && this.#isGuidePick() && this.#runs.has("play")) {
       this.#guideStamp.draw(this, "tryThis", play, this.#boardScene()?.guideHighlightRect() ?? null);
@@ -445,19 +441,21 @@ export class InspectOverlay extends Phaser.Scene {
   }
 
   #stopRect(key: string): Rect | null {
-    const stop = collectStops(this.#popup.element).find((entry) => entry.key === key);
-    return stop ? this.#popup.region.rectOf(stop.element) : null;
+    const mounted = this.overlay;
+    const stop = mounted ? collectStops(mounted.element).find((entry) => entry.key === key) : undefined;
+    return stop && mounted ? mounted.region.rectOf(stop.element) : null;
   }
 
   /** The picture box in game coordinates as the page has it now (sliding with the entrance), clipped to the sheet's scroller. */
   #artRect(): Rect | null {
-    const page = this.#popup.element;
-    const area = page.artArea;
-    if (!area || !page.isConnected) return null;
-    const rect = this.#popup.region.rectOf(area);
+    const mounted = this.overlay;
+    const page = mounted?.element;
+    const area = page?.artArea;
+    if (!mounted || !page || !area || !page.isConnected) return null;
+    const rect = mounted.region.rectOf(area);
     const scroller = page.input?.mode === "sheet" ? page.scroller : null;
     if (!scroller) return rect;
-    const view = this.#popup.region.rectOf(scroller);
+    const view = mounted.region.rectOf(scroller);
     const x = Math.max(rect.x, view.x);
     const y = Math.max(rect.y, view.y);
     const right = Math.min(rect.x + rect.width, view.x + view.width);
@@ -466,24 +464,25 @@ export class InspectOverlay extends Phaser.Scene {
   }
 
   #placeArt(): void {
-    const page = this.#popup?.element;
-    const area = page?.artArea;
+    const mounted = this.overlay;
+    const area = mounted?.element.artArea;
     if (!area || this.#artState.key === null) return this.#art.clear();
     // Drawn at the whole box (so a scrolled-off part is simply cut by the page above it), shown through the visible part.
-    this.#art.draw(this.#artState.key, this.#popup.region.rectOf(area), this.#popup.alpha, 0);
+    this.#art.draw(this.#artState.key, mounted!.region.rectOf(area), this.alpha, 0);
   }
 
   /** What shows through the page: the picture, the guide's stamp and the guide's strip. */
   #holes(): readonly Rect[] {
-    if (!this.#popup) return [];
+    const mounted = this.overlay;
+    if (!mounted) return [];
     const holes: Rect[] = [];
     const art = this.#artState.key !== null ? this.#artRect() : null;
     if (art) holes.push(art);
     // The stamp's own box, not the Play button it sits on: the button is the panel's, and a hole over it would erase it.
     const stamp = this.#guideStamp.stampRect(this);
     if (stamp) holes.push(stamp);
-    const strip = this.#popup.element.stripArea;
-    if (strip) holes.push(this.#popup.region.rectOf(strip));
+    const strip = mounted.element.stripArea;
+    if (strip) holes.push(mounted.region.rectOf(strip));
     return holes;
   }
 }

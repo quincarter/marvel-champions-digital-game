@@ -97,7 +97,7 @@ describe("mc-hero-row", () => {
     });
     expect(row.canPage(-1)).toBe(false);
     expect(row.canPage(1)).toBe(true);
-    row.shadowRoot!.querySelector<HTMLElement>('[data-action="next"]')!.click();
+    row.shadowRoot!.querySelector<HTMLElement>('button.chev[aria-label^="More"]')!.click();
     expect(scroller.scrollLeft).toBe(340);
     expect(row.page(-1)).toBe("hero:a");
     expect(scroller.scrollLeft).toBe(0);

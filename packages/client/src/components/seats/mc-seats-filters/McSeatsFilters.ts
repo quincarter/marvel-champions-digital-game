@@ -1,4 +1,5 @@
 import { html, nothing, svg, type PropertyDeclarations, type PropertyValues } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import type { McSearchDetail } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import "../mc-seats-buttons/mc-seats-buttons.js";
@@ -51,10 +52,6 @@ export class McSeatsFilters extends SeatsElement {
     this.anchor = null;
   }
 
-  protected override act(action: string): void {
-    if (action === "search-toggle") this.emit({ type: "toggle", what: "search" });
-  }
-
   protected override updated(changed?: PropertyValues): void {
     super.updated();
     if (!changed || changed.has("model")) void this.#findAnchor();
@@ -87,17 +84,17 @@ export class McSeatsFilters extends SeatsElement {
       >
         ${
           searchToggle
-            ? html`<button
-                slot="start"
-                type="button"
-                class="loupe"
-                data-action="search-toggle"
-                data-stop="hero-search-toggle"
-                aria-label=${searchToggle.label}
-                aria-pressed=${searchToggle.open ? "true" : "false"}
-              >
-                ${LOUPE}
-              </button>`
+            ? html`<mc-seats-part slot="start" .action=${{ type: "toggle", what: "search" }}
+                ><button
+                  type="button"
+                  class="loupe"
+                  data-stop="hero-search-toggle"
+                  aria-label=${searchToggle.label}
+                  aria-pressed=${searchToggle.open ? "true" : "false"}
+                >
+                  ${LOUPE}
+                </button></mc-seats-part
+              >`
             : nothing
         }
         ${

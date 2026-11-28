@@ -7,18 +7,11 @@
  * download it as a file), then open a prefilled new-issue page on GitHub to paste or attach both. What the log holds
  * is `view/issue-report.ts`.
  *
- * While it is up, every other scene's input is off (and back on when it closes, for the scenes it turned off), the
- * same rule the confirm overlays follow for the scene that opened them.
+ * While it is up, every other scene's input is off (and back on when it closes, once no pad button is held, for the
+ * scenes it turned off), the same rule every pop-up follows (`scenes/overlay/silenced-input.ts`).
  */
-import Phaser from "phaser";
 import { cardLanguage } from "../art/card-language.js";
 import { artLanguageNow } from "../art/art-source.js";
-import { domFocusRing } from "../dom/dom-ring.js";
-import { ActivationGate } from "../dom/activation-gate.js";
-import { ControlGlyphs } from "../dom/control-glyphs.js";
-import { renderDeep } from "../dom/element-render.js";
-import { focusStopsOf } from "../dom/element-stops.js";
-import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { t } from "../i18n/translate.js";
 import { copyText, downloadText } from "../ui/report-export.js";
 import { debugSnapshot } from "../ui/debug-dump.js";
@@ -42,9 +35,9 @@ import {
 import { CLIENT_VERSION } from "../version.js";
 import { detectPlatform, openExternal } from "../platform/platform.js";
 import { appSession } from "../session.js";
-import { FocusRoute } from "./focus-route.js";
 import { REPORT_ORDER, reportIssueModelOf } from "../view/report-issue-model.js";
 import { SCENES } from "./keys.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 import { displayLineOf } from "../platform/screen-settings.js";
 import { roomState } from "../platform/room.js";
 import { ReplayTransportOverlay } from "./replay-transport.js";
@@ -52,31 +45,13 @@ import { ReplayTransportOverlay } from "./replay-transport.js";
 /** How long "Hide for a screenshot" keeps the panel away. A tap anywhere brings it back sooner. */
 const HIDE_MS = 5_000;
 
-type Disabled = { readonly scene: Phaser.Scene; readonly pointer: boolean; readonly keyboard: boolean };
-
-/**
- * The input a closed panel has not yet given back (it waits for the held pad button to be let go). One slot for the
- * whole module: a panel opened meanwhile cancels the wait and takes the scenes over, so the old timer can never turn a
- * screen's input back on under the new panel.
- */
-let pendingRestore: { readonly cancel: () => void; readonly entries: readonly Disabled[] } | null = null;
-
 /**
  * The scene mounts `mc-report-issue` (`@mc/ui`) as an overlay region, so the screen under it stays shown beneath its
  * scrim, sets its model and handles its `mc-activate`; the element and its step elements draw the dialog.
  */
-export class ReportIssueOverlay extends Phaser.Scene {
-  #mounted: MountedElement<HTMLElementTagNameMap["mc-report-issue"]> | null = null;
-  #glyphs!: ControlGlyphs;
+export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
   /** What each control does, by its focus stop's key. */
   #actions = new Map<string, () => void>();
-  #route: FocusRoute | null = null;
-  /**
-   * The input this panel turned off, to turn back on when it closes: each scene's pointer input, and its keyboard
-   * separately, since a scene's keyboard still delivers keys while its pointer input is off (a Tab and Enter under
-   * the panel once pressed the Decks screen's Back button).
-   */
-  #disabled: { readonly scene: Phaser.Scene; readonly pointer: boolean; readonly keyboard: boolean }[] = [];
   #feedback = "";
   /** A Download log save is under way; another press waits for it. */
   #saving = false;
@@ -99,82 +74,27 @@ export class ReportIssueOverlay extends Phaser.Scene {
     void this.#replayLink.then((link) => {
       this.#replayLinkNow = link;
     });
-    const inherited = pendingRestore?.entries ?? [];
-    pendingRestore?.cancel();
-    pendingRestore = null;
-    this.#disabled = this.scene.manager
-      .getScenes(true)
-      .filter((scene) => scene !== this && scene.scene.key !== SCENES.reportButton && scene.input)
-      .map((scene) => ({ scene, pointer: scene.input.enabled, keyboard: scene.input.keyboard?.enabled === true }))
-      .filter(({ pointer, keyboard }) => pointer || keyboard);
-    this.#disabled.push(...inherited);
-    for (const { scene, pointer, keyboard } of this.#disabled) {
-      if (pointer) scene.input.enabled = false;
-      if (keyboard && scene.input.keyboard) scene.input.keyboard.enabled = false;
-    }
     this.scene.get(SCENES.reportButton)?.sys.setVisible(false);
-    const onResize = (): void => this.#draw();
-    this.scale.on("resize", onResize, this);
-    const { width, height } = this.scale.gameSize;
-    // Under the panel Phaser still hits a press: this shield keeps it from reaching the screen under.
-    this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    const mounted = mountElement(this, "mc-report-issue", { x: 0, y: 0, width, height }, { overlay: true });
-    this.#mounted = mounted;
-    const gate = new ActivationGate(this);
-    mounted.element.addEventListener("mc-activate", (event) => {
-      const { key } = (event as CustomEvent<{ key: string }>).detail;
-      if (gate.take()) this.#actions.get(key)?.();
+    // Under the panel Phaser still hits a press: the shield keeps it from reaching the screen under.
+    this.openOverlay({
+      tag: "mc-report-issue",
+      silence: { where: (scene) => scene.scene.key !== SCENES.reportButton },
+      // Given back only once no pad button is held: the press that closed this panel (B) would look like a fresh press
+      // to the screen under it the moment its input came back, and close that too (B on the Trophy Room left both).
+      holdForPad: true,
+      glyphs: true,
+      redraw: () => this.#draw(),
+      onPress: (key) => this.#actions.get(key)?.(),
+      route: {
+        // B, Start and A bring a hidden panel back first; otherwise B closes it and Start files the bug report.
+        onCancel: () => (this.#restore ? this.#restore() : this.scene.stop()),
+        onPause: () => (this.#restore ? this.#restore() : this.#openIssue()),
+        primary: () => (this.#restore ? "restore" : null),
+      },
     });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      gate.destroy();
-      this.#mounted = null;
-    });
-    this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
-      // B, Start and A bring a hidden panel back first; otherwise B closes it and Start files the bug report.
-      onCancel: () => (this.#restore ? this.#restore() : this.scene.stop()),
-      onPause: () => (this.#restore ? this.#restore() : this.#openIssue()),
-      primary: () => (this.#restore ? "restore" : null),
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off("resize", onResize, this);
-      this.#glyphs.dispose();
+    this.events.once("shutdown", () => {
       this.#hideTimer?.remove();
       this.#hideTimer = null;
-      // Given back only once no pad button is held. A scene's pad plugin does not poll while its input is off, so
-      // the press that closed this panel (B) would look like a fresh press to the screen under it the moment its input
-      // came back, and close that too (B on the Trophy Room under the panel left both).
-      const disabled = this.#disabled;
-      const restore = (): void => {
-        for (const { scene, pointer, keyboard } of disabled) {
-          if (!scene.sys.isActive()) continue;
-          if (pointer) scene.input.enabled = true;
-          if (keyboard && scene.input.keyboard) scene.input.keyboard.enabled = true;
-        }
-      };
-      const padHeld = (): boolean =>
-        [...(globalThis.navigator?.getGamepads?.() ?? [])].some((pad) => pad?.buttons.some((b) => b.pressed));
-      let waited = 0;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-      const wait = (): void => {
-        waited += 1;
-        if (padHeld() && waited < 40) {
-          timer = setTimeout(wait, 25);
-          return;
-        }
-        timer = null;
-        if (pendingRestore?.entries === disabled) pendingRestore = null;
-        restore();
-      };
-      pendingRestore = {
-        entries: disabled,
-        cancel: () => {
-          if (timer !== null) clearTimeout(timer);
-        },
-      };
-      timer = setTimeout(wait, 0);
-      this.#disabled = [];
       this.scene.get(SCENES.reportButton)?.sys.setVisible(true);
     });
     this.#draw();
@@ -287,7 +207,7 @@ export class ReportIssueOverlay extends Phaser.Scene {
     // The press that hid the panel is still going up: listen from the next frame on.
     this.time.delayedCall(0, () => this.input.once("pointerup", back));
     // No stop is on the route (no ring over the screenshot); A reaches this one through the primary.
-    this.#route?.set([], new Map([["restore", { rect: { x: 0, y: 0, width: 1, height: 1 }, activate: back }]]));
+    this.route?.set([], new Map([["restore", { rect: { x: 0, y: 0, width: 1, height: 1 }, activate: back }]]));
   }
 
   #say(message: string): void {
@@ -296,13 +216,11 @@ export class ReportIssueOverlay extends Phaser.Scene {
   }
 
   #draw(): void {
-    const mounted = this.#mounted;
-    if (!mounted) return;
-    const { region, element } = mounted;
+    const glyphs = this.glyphs;
+    if (!glyphs) return;
     const { width, height } = this.scale.gameSize;
-    region.setRect({ x: 0, y: 0, width, height });
-    this.#glyphs.reset();
-    const glyph = this.#glyphs.glyph("close", ["cancel"], "paper", 44, "left");
+    glyphs.reset();
+    const glyph = glyphs.glyph("close", ["cancel"], "paper", 44, "left");
     this.#actions = new Map<string, () => void>([
       ["close", () => this.scene.stop()],
       ["hide", () => this.#hideForScreenshot()],
@@ -313,19 +231,17 @@ export class ReportIssueOverlay extends Phaser.Scene {
       ["deck", () => openExternal(DECK_REQUEST_URL)],
       ["discord", () => openExternal(DISCORD_INVITE_URL)],
     ]);
-    element.model = reportIssueModelOf(
-      { width, height },
-      screenshotTipOf(screenshotDeviceOf(navigator.userAgent)),
-      this.#feedback,
-      glyph ? { close: glyph } : undefined,
+    this.present(
+      (element) => {
+        element.model = reportIssueModelOf(
+          { width, height },
+          screenshotTipOf(screenshotDeviceOf(navigator.userAgent)),
+          this.#feedback,
+          glyph ? { close: glyph } : undefined,
+        );
+        glyphs.settled();
+      },
+      { order: REPORT_ORDER },
     );
-    this.#glyphs.settled();
-    void renderDeep(element).then(() => {
-      if (this.#mounted !== mounted) return;
-      this.#route?.set(
-        REPORT_ORDER,
-        focusStopsOf(element, (target) => region.rectOf(target)),
-      );
-    });
   }
 }

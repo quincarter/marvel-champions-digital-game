@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { repeat } from "lit/directives/repeat.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroTileModel, PagingGlyphs } from "../seats.types.js";
@@ -81,11 +82,6 @@ export class McHeroRow extends SeatsElement {
   /** The element that scrolls the tiles sideways (or, wrapped, the grid). */
   get rowElement(): HTMLElement | null {
     return this.renderRoot.querySelector(".row");
-  }
-
-  protected override act(action: string): void {
-    if (action === "prev") this.page(-1);
-    else if (action === "next") this.page(1);
   }
 
   /** Whether the row can go that way now (it has more tiles to show on that side). */
@@ -195,16 +191,22 @@ export class McHeroRow extends SeatsElement {
               ?still=${hint.still}
             ></mc-glyph>`
           : nothing
-      }<button
-        type="button"
-        class="chev"
-        data-action=${direction < 0 ? "prev" : "next"}
-        aria-label=${[direction < 0 ? this.previousLabel : this.nextLabel, this.shelfLabel]
-          .filter((part) => part !== "")
-          .join(": ")}
-      >
-        ${direction < 0 ? "‹" : "›"}
-      </button>`;
+      }<mc-seats-part
+        .action=${{ type: "page", direction }}
+        @mc-pressed=${(event: Event) => {
+          event.stopPropagation();
+          this.page(direction);
+        }}
+        ><button
+          type="button"
+          class="chev"
+          aria-label=${[direction < 0 ? this.previousLabel : this.nextLabel, this.shelfLabel]
+            .filter((part) => part !== "")
+            .join(": ")}
+        >
+          ${direction < 0 ? "‹" : "›"}
+        </button></mc-seats-part
+      >`;
   }
 
   override render() {

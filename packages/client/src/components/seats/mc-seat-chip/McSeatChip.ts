@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatModel } from "../seats.types.js";
 import { McSeatChipStyles } from "./mc-seat-chip.styles.js";
@@ -26,11 +27,6 @@ export class McSeatChip extends SeatsElement {
     this.model = null;
   }
 
-  protected override act(action: string): void {
-    const seat = this.model;
-    if (seat && action === "seat") this.emit({ type: "seat", index: seat.index });
-  }
-
   override render() {
     const seat = this.model;
     if (!seat) return nothing;
@@ -51,13 +47,14 @@ export class McSeatChip extends SeatsElement {
       ${
         seat.frame === "locked"
           ? nothing
-          : html`<button
-              type="button"
-              class="press"
-              data-action="seat"
-              data-stop=${`seat:${seat.index}`}
-              aria-label=${[label, seat.name ?? empty ?? ""].filter((part) => part !== "").join(", ")}
-            ></button>`
+          : html`<mc-seats-part .action=${{ type: "seat", index: seat.index }}
+              ><button
+                type="button"
+                class="press"
+                data-stop=${`seat:${seat.index}`}
+                aria-label=${[label, seat.name ?? empty ?? ""].filter((part) => part !== "").join(", ")}
+              ></button
+            ></mc-seats-part>`
       }
     </div>`;
   }
