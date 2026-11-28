@@ -6,7 +6,13 @@ import "../mc-button/mc-button.js";
 import "../mc-media-row/mc-media-row.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import { McDeckRowStyles } from "./mc-deck-row.styles.js";
-import type { DeckInspectDetail, DeckPickDetail, DeckRowStatus, McDeckRowModel } from "./mc-deck-row.types.js";
+import type {
+  DeckInspectDetail,
+  DeckOpenDetail,
+  DeckPickDetail,
+  DeckRowStatus,
+  McDeckRowModel,
+} from "./mc-deck-row.types.js";
 
 const MARKS: Readonly<Record<DeckRowStatus, string>> = { ok: "✓", warning: "!", blocked: "✕", locked: "" };
 const HAS_MARK = /^\s*[✓!✕]/u;
@@ -15,7 +21,8 @@ const HAS_MARK = /^\s*[✓!✕]/u;
 export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStatus; readonly text: string } {
   const status = model.status ?? (model.legal ? "ok" : "blocked");
   const mark = model.mark ?? MARKS[status];
-  const text = HAS_MARK.test(model.verdict) || mark === "" ? model.verdict : `${mark} ${model.verdict}`;
+  const text =
+    model.verdict === "" || HAS_MARK.test(model.verdict) || mark === "" ? model.verdict : `${mark} ${model.verdict}`;
   return { status, text };
 }
 
@@ -33,6 +40,7 @@ export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStat
  * @prop model - The deck (`McDeckRowModel`).
  * @fires mc-deck-pick - `{ deckId }` (`DeckPickDetail`): the action button was pressed on an enabled row, or a listed row tapped.
  * @fires mc-deck-inspect - `{ deckId }` (`DeckInspectDetail`): a listed row held, or Inspect on its stop.
+ * @fires mc-deck-open - `{ deckId }` (`DeckOpenDetail`): a row with `openStop` tapped anywhere but its button.
  */
 export class McDeckRow extends LitElement {
   static override styles = [ThemeStyles, McDeckRowStyles];
@@ -63,27 +71,37 @@ export class McDeckRow extends LitElement {
     this.#say("mc-deck-inspect");
   }
 
-  #say(name: "mc-deck-pick" | "mc-deck-inspect"): void {
+  #say(name: "mc-deck-pick" | "mc-deck-inspect" | "mc-deck-open", extra: { readonly disabled?: boolean } = {}): void {
     const deckId = this.model?.deckId;
     if (deckId === undefined) return;
     this.dispatchEvent(
-      new CustomEvent<DeckPickDetail | DeckInspectDetail>(name, { detail: { deckId }, bubbles: true, composed: true }),
+      new CustomEvent<DeckPickDetail | DeckInspectDetail | DeckOpenDetail>(name, {
+        detail: { deckId, ...extra },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
   /** A listed row's press target, bound once per element (`render` keeps it while the row is listed). */
   #bindListing(): void {
-    const target = this.renderRoot.querySelector<HTMLElement>(".listing");
+    const target = this.renderRoot.querySelector<HTMLElement>(".listing, .row[data-open]");
     if (target === this.#pressed) return;
     this.#unpress?.();
     this.#unpress = null;
     this.#pressed = target;
     if (!target) return;
-    const stopTap = onTap(target, () => this.#say("mc-deck-pick"));
-    const stopHold = onHold(target, () => this.#say("mc-deck-inspect"));
+    const opens = target.classList.contains("row");
+    const stopTap = onTap(target, (event) => {
+      // A press on the action button is the button's own, never also a tap on the row.
+      if (opens && event.composedPath().some((node) => node instanceof Element && node.classList.contains("act")))
+        return;
+      this.#say(opens ? "mc-deck-open" : "mc-deck-pick");
+    });
+    const stopHold = opens ? () => undefined : onHold(target, () => this.#say("mc-deck-inspect"));
     // `click()` from the focus route (Enter on the stop) has no pointer behind it (`detail` 0): it presses.
     const click = (event: MouseEvent): void => {
-      if (event.detail === 0) this.#say("mc-deck-pick");
+      if (event.detail === 0 && event.target === target) this.#say(opens ? "mc-deck-open" : "mc-deck-pick");
     };
     target.addEventListener("click", click);
     this.#unpress = () => {
@@ -120,7 +138,11 @@ export class McDeckRow extends LitElement {
   #press = (event: Event): void => {
     event.stopPropagation();
     const row = this.model;
-    if (!row || row.disabled !== null) return;
+    if (!row) return;
+    if (row.disabled !== null) {
+      if (row.pickWhenDisabled) this.#say("mc-deck-pick", { disabled: true });
+      return;
+    }
     this.#say("mc-deck-pick");
   };
 
@@ -154,7 +176,15 @@ export class McDeckRow extends LitElement {
     if (!row) return nothing;
     if (row.listing) return this.#listing(row);
     const verdict = verdictOf(row);
-    return html`<div class="row">
+    const open = row.openStop !== undefined;
+    return html`<div
+      class="row"
+      ?data-open=${open}
+      ?data-heavy=${row.heavy === true}
+      data-stop=${row.openStop ?? nothing}
+      role=${open ? "button" : nothing}
+      tabindex=${open ? "-1" : nothing}
+    >
       <mc-picture-tile class="thumb" .picture=${row.picture} .ground=${"parchment"}></mc-picture-tile>
       <div class="words">
         <span class="name">${row.name}</span>
@@ -171,15 +201,20 @@ export class McDeckRow extends LitElement {
             : nothing
         }
         <span class="source">${row.source}</span>
-        <span class="verdict" data-status=${verdict.status}>${verdict.text}</span>
+        ${
+          verdict.text === ""
+            ? nothing
+            : html`<span class="verdict" data-status=${verdict.status}>${verdict.text}</span>`
+        }
       </div>
       <mc-button
         class="act"
         kind=${row.disabled === null ? "primary" : "secondary"}
         label=${row.seatLabel}
         ?disabled=${row.disabled !== null}
+        ?pressable=${row.disabled !== null && row.pickWhenDisabled === true}
         reason=${row.disabled ?? ""}
-        data-stop=${`deck:${row.deckId}`}
+        data-stop=${row.pickStop ?? `deck:${row.deckId}`}
         @mc-press=${this.#press}
       ></mc-button>
     </div>`;

@@ -39,6 +39,17 @@ export interface McDeckRowModel {
    * the button row's own button, verdict and stamps are not drawn (the media row carries its own).
    */
   readonly listing?: McMediaRowModel;
+  /** The row wears the heavier frame: the deck is chosen, or in use. */
+  readonly heavy?: boolean;
+  /**
+   * The row is itself a press (it opens the deck's details): the key of its focus stop. A tap anywhere on it but the
+   * button raises `mc-deck-open`; the picture still opens the card popover and a hold on it inspects.
+   */
+  readonly openStop?: string;
+  /** The action button's focus stop key; left out, `deck:<deck id>`. */
+  readonly pickStop?: string;
+  /** A dimmed button still raises `mc-deck-pick` (with `disabled`), so the screen can say why it does nothing. */
+  readonly pickWhenDisabled?: boolean;
 }
 
 /** `mc-deck-inspect`: a hold on a listed row, or Inspect on its stop. */
@@ -48,5 +59,12 @@ export interface DeckInspectDetail {
 
 /** `mc-deck-pick`: the row's action button was pressed (and was not disabled). */
 export interface DeckPickDetail {
+  readonly deckId: string;
+  /** The button was dimmed (`pickWhenDisabled`): nothing was chosen. */
+  readonly disabled?: boolean;
+}
+
+/** `mc-deck-open`: a tap on the row (not its button) of a row with `openStop`. */
+export interface DeckOpenDetail {
   readonly deckId: string;
 }

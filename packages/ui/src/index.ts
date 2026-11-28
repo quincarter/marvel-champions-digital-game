@@ -204,7 +204,7 @@ export type { TextLine } from "./shared/text-line.types.js";
 export type { BarChartBar } from "./components/mc-bar-chart/mc-bar-chart.types.js";
 export type { StatTile } from "./components/mc-stat-tiles/mc-stat-tiles.types.js";
 export type { LineListEntry, LineListGroup } from "./components/mc-line-list/mc-line-list.types.js";
-export type { DeckGridItem, DeckGridModel, DeckGridPick } from "./components/mc-deck-grid/mc-deck-grid.types.js";
+export type { DeckGridItem, DeckGridModel } from "./components/mc-deck-grid/mc-deck-grid.types.js";
 export type {
   CardCellModel,
   CardFaceTileModel,

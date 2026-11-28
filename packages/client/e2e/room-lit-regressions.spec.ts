@@ -100,21 +100,22 @@ test("while a deck is sending, presses, keys and back do nothing until the answe
   });
   await openApp(page, "screen=room-deck-picker&as=guest", { landing: "RoomDeckPicker" });
   const scene = '#mc-ui [data-scene="RoomDeckPicker"]';
-  await page.locator(`${scene} mc-deck-grid [data-key^="deck:"]`).first().click();
-  const use = page.locator(`${scene} mc-deck-details [data-key="panel:use"]`);
+  await page.locator(`${scene} mc-room-deck-picker-page [data-stop^="deck:"]`).first().click();
+  const use = page.locator(`${scene} mc-room-deck-picker-page [data-stop="panel:use"]`);
   await expect(use).not.toHaveAttribute("disabled", "", { timeout: 30_000 });
   await use.click();
-  // Everything under the veil is inert.
+  // Everything under the veil is inert (the page's content wrapper), and the veil itself stands over it.
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          [...document.querySelectorAll('#mc-ui [data-scene="RoomDeckPicker"] > *')].filter(
-            (e) => (e as HTMLElement).inert,
-          ).length,
-      ),
+      page.evaluate(() => {
+        const page = document.querySelector('#mc-ui [data-scene="RoomDeckPicker"] mc-room-deck-picker-page');
+        return {
+          inert: (page?.shadowRoot?.querySelector(".content") as HTMLElement | null)?.inert ?? false,
+          veil: page?.shadowRoot?.querySelector(".veil") !== null,
+        };
+      }),
     )
-    .toBeGreaterThanOrEqual(2);
+    .toEqual({ inert: true, veil: true });
   for (const key of ["Tab", "Enter", "Escape", "ArrowDown", "Enter"]) await pressKey(page, key);
   await page.mouse.click(60, 30);
   await page.mouse.click(300, 400);

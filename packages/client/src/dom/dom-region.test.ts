@@ -57,6 +57,9 @@ describe("regionTakesEvents", () => {
       "mc-title",
       "mc-decks",
       "mc-learn",
+      "mc-room-picker",
+      "mc-name-conflict",
+      "mc-epic",
     ]);
   });
 });
