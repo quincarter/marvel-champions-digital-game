@@ -38,6 +38,24 @@ const raise = <T>(element: Element, name: string, detail: T): void => {
 export interface CardWatch {
   (): void;
   refresh(): void;
+  /** The mouse is over the picture now, whether or not a card is named (it survives a card going null and coming back). */
+  readonly over: boolean;
+}
+
+/** Two faces are the same card face when equal by value: a redraw that builds a fresh face object is not a change. */
+function sameFace(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
+}
+
+/** The same card and face. */
+export function sameCardRef(a: CardRef | null, b: CardRef | null): boolean {
+  return a !== null && b !== null && a.cardId === b.cardId && sameFace(a.face, b.face);
 }
 
 /**
@@ -48,6 +66,8 @@ export interface CardWatch {
  */
 export function watchCard(element: HTMLElement, card: () => CardRef | null): CardWatch {
   let hovered: CardRef | null = null;
+  // The card under the finger when it went down: a hold delivers it, and only while it is still that card.
+  let armed: CardRef | null = null;
   let over = false;
   const end = (): void => {
     if (!hovered) return;
@@ -73,23 +93,34 @@ export function watchCard(element: HTMLElement, card: () => CardRef | null): Car
   };
   element.addEventListener("pointerenter", enter);
   element.addEventListener("pointerleave", leave);
+  const arm = (): void => {
+    armed = card();
+  };
+  element.addEventListener("pointerdown", arm);
   const stopHold = onHold(element, () => {
     const ref = card();
-    if (ref) raise<CardRef>(element, "mc-card-inspect", ref);
+    const pressed = armed;
+    armed = null;
+    // A recycled picture (another card or face after the press began) inspects nothing: the user pressed the old one.
+    if (ref && (pressed === null || sameCardRef(pressed, ref))) raise<CardRef>(element, "mc-card-inspect", ref);
   });
   const stop = (() => {
     element.removeEventListener("pointerenter", enter);
     element.removeEventListener("pointerleave", leave);
+    element.removeEventListener("pointerdown", arm);
     stopHold();
     over = false;
     end();
   }) as CardWatch;
   stop.refresh = () => {
-    if (!hovered) return;
     const now = card();
-    if (now && now.cardId === hovered.cardId && now.face === hovered.face) return;
-    end();
-    if (over) start();
+    if (hovered) {
+      if (sameCardRef(now, hovered)) return;
+      end();
+    }
+    // The mouse is still over the picture: announce what it shows now (a card that went null and came back included).
+    if (over && now) start();
   };
+  Object.defineProperty(stop, "over", { get: () => over });
   return stop;
 }
