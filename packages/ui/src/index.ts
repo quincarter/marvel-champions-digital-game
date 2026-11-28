@@ -4,6 +4,19 @@
  * imports Phaser, the engine or the client. Importing a component's registration file defines its element once.
  */
 export { ThemeStyles } from "./shared/theme.styles.js";
+export {
+  BaseStyles,
+  BlockStyles,
+  GroundStyles,
+  InkTextStyles,
+  PressHostStyles,
+  PressSurfaceStyles,
+  ScrollerStyles,
+  TextClipStyles,
+  TokensStyles,
+  TypographyStyles,
+  adoptTokens,
+} from "./shared/styles/index.js";
 export { McCreditsList } from "./components/mc-credits-list/mc-credits-list.js";
 export { McAspectChip } from "./components/mc-aspect-chip/mc-aspect-chip.js";
 export { McButton } from "./components/mc-button/mc-button.js";

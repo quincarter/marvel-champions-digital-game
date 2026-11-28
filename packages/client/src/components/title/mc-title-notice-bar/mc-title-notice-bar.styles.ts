@@ -1,9 +1,12 @@
 import { css } from "lit";
-import { TitlePressStyles } from "../shared/title-press.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, PressHostStyles } from "@mc/ui";
 
 /** An ink strip with a caution rule under it: a caution tag, the message in the display face and the link at the right. */
 export const McTitleNoticeBarStyles = [
-  TitlePressStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  PressHostStyles,
   css`
     :host {
       container-type: inline-size;

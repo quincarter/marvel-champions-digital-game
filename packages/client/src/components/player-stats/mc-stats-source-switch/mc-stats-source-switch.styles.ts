@@ -1,9 +1,14 @@
 import { css } from "lit";
-import { StatsBaseStyles } from "../shared/stats-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, TextClipStyles } from "@mc/ui";
+import { StatsTypeStyles } from "../shared/stats-type.styles.js";
 
 /** The pair sits on the ink bar: the chosen segment is filled Hero Red, the other is an outline in paper. */
 export const McStatsSourceSwitchStyles = [
-  StatsBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  TextClipStyles,
+  StatsTypeStyles,
   css`
     :host {
       display: flex;

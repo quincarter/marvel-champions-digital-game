@@ -3,14 +3,15 @@
  * container (`dom: { createContainer: true }`, which sits exactly over the canvas), so a DOM element placed at a layout
  * `Rect` lands where Phaser would have drawn it: in `Scale.RESIZE` mode game coordinates are the canvas's CSS pixels.
  *
- * The layer carries the design tokens as CSS custom properties for the components to read (`@mc/ui`'s
- * `shared/theme.styles.ts`): every surface, accent and signal color once per channel (`--mc-text-*`, `--mc-fill-*`,
- * `--mc-line-*`), mapped through the current color scheme as `ui/color-scheme-phaser.ts` maps Phaser's, the three
- * fonts, and the small-type sizes the desktop bump draws larger (`ui/desktop-type.ts`). It follows the dark mode
- * toggle and the desktop breakpoint live.
+ * The design tokens are not set here: they are one stylesheet on the document root (`@mc/ui` `TokensStyles`, adopted once
+ * by `adoptTokens`), every surface, accent and signal color once per channel (`--mc-text-*`, `--mc-fill-*`,
+ * `--mc-line-*`), the fonts and the small-type sizes. This file only toggles `data-theme` and `data-desktop` on the root
+ * as the dark mode toggle and the desktop breakpoint change, and `layerVariables` stays as the computed source the
+ * stylesheet is tested against (`ui-layer.test.ts`).
  *
  * Nothing here draws a screen: a scene mounts its panel with `DomRegion` (`dom/dom-region.ts`).
  */
+import { adoptTokens } from "@mc/ui";
 import type Phaser from "phaser";
 import { accent, font, signal, status, surface, type Token } from "../tokens.js";
 import { colorScheme, onColorSchemeChange, schemeColor, type ColorChannel } from "../view/color-scheme.js";
@@ -67,10 +68,13 @@ let layer: HTMLElement | null = null;
 let desktop = false;
 
 function paint(): void {
-  if (!layer) return;
+  if (typeof document === "undefined") return;
+  adoptTokens();
+  const root = document.documentElement;
   const scheme = colorScheme();
-  layer.dataset.scheme = scheme;
-  for (const [name, value] of Object.entries(layerVariables(scheme, desktop))) layer.style.setProperty(name, value);
+  root.dataset.theme = scheme;
+  root.toggleAttribute("data-desktop", desktop);
+  if (layer) layer.dataset.scheme = scheme;
 }
 
 /** The panel layer over `game`'s canvas, made on first use. */

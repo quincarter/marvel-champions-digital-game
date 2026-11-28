@@ -1,8 +1,13 @@
 import { css } from "lit";
-import { StatsBaseStyles } from "../shared/stats-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, TextClipStyles } from "@mc/ui";
+import { StatsTypeStyles } from "../shared/stats-type.styles.js";
 
 export const McStatsMatchupLegendStyles = [
-  StatsBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  TextClipStyles,
+  StatsTypeStyles,
   css`
     :host {
       display: flex;

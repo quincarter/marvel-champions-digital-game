@@ -1,5 +1,6 @@
 import { css } from "lit";
-import { StatsBaseStyles } from "../shared/stats-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, TextClipStyles } from "@mc/ui";
+import { StatsTypeStyles } from "../shared/stats-type.styles.js";
 
 /**
  * The Overview's tiles in a column grid: two across on a phone, four on a tablet, and on a wide screen with a favorite
@@ -7,7 +8,11 @@ import { StatsBaseStyles } from "../shared/stats-base.styles.js";
  * beside it simply continues below.
  */
 export const McStatsOverviewStyles = [
-  StatsBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  TextClipStyles,
+  StatsTypeStyles,
   css`
     :host {
       display: block;
