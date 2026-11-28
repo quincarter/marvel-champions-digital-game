@@ -294,7 +294,7 @@ export async function playHandCardByClicks(page: Page, code: string): Promise<vo
       if (!rect) continue;
       // Not a verified press: its repeat is not harmless once the press has landed. The spend can open the card's own
       // interrupt sheet under the pointer, and a press made again then would select that sheet's option. So wait for
-      // what the press produced (the source spent, the payment closed, a sheet up) and press again only if nothing came.
+      // what the press produced (the source spent, the payment closed, a sheet up); it is pressed once, never again.
       const tookIt = async (): Promise<boolean> => {
         if ((await activeScenes(page)).includes("ChoiceOverlay")) return true;
         const now = await page.evaluate((card) => {
@@ -307,10 +307,11 @@ export async function playHandCardByClicks(page: Page, code: string): Promise<vo
         }, id);
         return now;
       };
-      for (let attempt = 0; attempt < 4 && !(await tookIt()); attempt++) {
+      if (!(await tookIt())) {
         await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2, { verify: false });
         const waited = Date.now();
-        while (Date.now() - waited < 4000 && !(await tookIt())) await new Promise((r) => setTimeout(r, 150));
+        while (Date.now() - waited < 6000 && !(await tookIt())) await new Promise((r) => setTimeout(r, 150));
+        if (!(await tookIt())) throw new Error(`the press on hand source ${id} had no effect`);
       }
       tapped = true;
       break;

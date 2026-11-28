@@ -180,9 +180,9 @@ export async function findText(page: Page, substr: string, sceneKey?: string): P
  * appear rather than assuming the caller already waited exactly long enough (scene transitions/animations vary).
  *
  * The screen is let settle before the press (a press that lands while the screen redraws under it, as it does when
- * a card scan arrives, is lost on a slow runner). Pass `until` and the press repeats, on a still screen, until that
- * state is reached: use it for every press whose effect can be read (a screen that comes up, a counter that moves);
- * leave it off for a press whose second firing would be a second action (a toggle). */
+ * a card scan arrives, is lost on a slow runner). Pass `until` and the press is made once and the state waited for
+ * (it is never pressed a second time): use it for every press whose effect can be read (a screen that comes up, a counter
+ * that moves). */
 export async function clickText(
   page: Page,
   substr: string,
@@ -193,7 +193,7 @@ export async function clickText(
     minX?: number;
     index?: number;
     timeoutMs?: number;
-    /** The state this press produces; when given, the press is repeated until it holds. */
+    /** The state this press produces; when given, it is waited for after the one press. */
     until?: () => Promise<unknown>;
     untilLabel?: string;
   } = {},
@@ -349,14 +349,14 @@ async function screenChangedWithin(page: Page, before: string, windowMs: number)
   return (await screenFingerprint(page)) !== before;
 }
 
-/** Every press repeated because it changed nothing, so a flaky run says so in the report (and in CI's log). */
-export const repeatedPresses: string[] = [];
+/** Every press that changed nothing, so a flaky run says so in the report (and in CI's log). */
+export const lostPresses: string[] = [];
 
 /**
- * One real input, verified: a press that leaves the screen exactly as it was, after the screen has had time to react
- * and has come to rest, was lost (it landed mid-redraw, or on a control that was not live yet), so it is made once
- * more, as a player would. A press that did something is never repeated, however late it showed. The repeat is
- * recorded in `repeatedPresses` and as a test annotation: a lost press is not a failure, but it is not hidden either.
+ * One real input, checked and never repeated: after the screen has had time to react and has come to rest, a press
+ * that left it exactly as it was is recorded in `lostPresses` and as a test annotation, and the spec goes on. It is not
+ * pressed a second time: a repeat would hide a control that did not take its press (a real regression) behind a press
+ * that happened to land, so the next wait or assertion of the spec fails with the real cause instead.
  */
 async function verifiedPress(page: Page, label: string, press: () => Promise<void>): Promise<void> {
   const before = await screenFingerprint(page);
@@ -364,14 +364,13 @@ async function verifiedPress(page: Page, label: string, press: () => Promise<voi
   if (await screenChangedWithin(page, before, 1200)) return;
   await settle(page, { quietMs: 250, maxMs: 1000 });
   if ((await screenFingerprint(page)) !== before) return;
-  repeatedPresses.push(label);
-  console.warn(`e2e: press repeated, the first changed nothing: ${label}`);
+  lostPresses.push(label);
+  console.warn(`e2e: press changed nothing: ${label}`);
   try {
-    test.info().annotations.push({ type: "press repeated", description: label });
+    test.info().annotations.push({ type: "press changed nothing", description: label });
   } catch {
     // Outside a running test.
   }
-  await press();
 }
 
 /** A real mouse click at a point, verified (see `verifiedPress`). */
@@ -450,11 +449,10 @@ export async function pressKey(page: Page, key: string): Promise<void> {
 }
 
 /**
- * Presses, then waits for `reached()`; if the state has not arrived and the screen is at rest again, presses once
- * more, until it does or the budget runs out. This is the primitive for "click, then expect the next screen": a
- * single press can be lost on a slow runner (the screen redraws between pointer-down and pointer-up, or the control
- * is not live yet), and a spec must wait on the state rather than hope one press landed. Only for presses that are
- * safe to repeat while the state is not reached (a navigation button, an unspent control).
+ * Presses once, then waits for `reached()` until the budget runs out, and throws if it never does. This is the
+ * primitive for "click, then expect the next screen": the spec waits on the state the press produces. It never presses a
+ * second time: a control that did not take its one press is a failure to report, not something to cover by pressing
+ * again until one lands (that hides a real regression, and a second press can be a second action).
  */
 export async function pressUntil(
   page: Page,
@@ -464,21 +462,16 @@ export async function pressUntil(
   opts: { timeoutMs?: number; minWaitMs?: number } = {},
 ): Promise<void> {
   const budget = Math.max(opts.timeoutMs ?? 15000, WAIT_FLOOR_MS);
-  const minWaitMs = opts.minWaitMs ?? 1500;
+  if (await reached()) return;
+  await press();
   const start = Date.now();
   while (Date.now() - start < budget) {
     if (await reached()) return;
-    await press();
-    const pressedAt = Date.now();
-    // Give the press its time; only a state that is still not reached on a still screen counts as a lost press.
-    while (Date.now() - pressedAt < minWaitMs) {
-      if (await reached()) return;
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    await settle(page, { quietMs: 250, maxMs: 1500 });
-    if (await reached()) return;
+    await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error(`pressUntil timed out (${label})`);
+  await settle(page, { quietMs: 250, maxMs: 1500 });
+  if (await reached()) return;
+  throw new Error(`pressUntil: the press had no effect (${label})`);
 }
 
 /** Shape of `window.__mcBoardDebug` (`scenes/board.ts`) relevant to this suite. Kept intentionally partial —
