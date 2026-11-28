@@ -140,8 +140,16 @@ export async function glyphCount(page: Page, sceneKey: string, text: string, rec
       };
       walk(game.scene.getScene(key as string).children.list as Node[], true);
       // A scene drawn as a Lit panel (Lit elements) wears its glyphs as `mc-glyph` elements, labelled by what they show.
-      const panel = document.querySelector(`#mc-ui [data-scene="${key as string}"] mc-sheet`);
-      for (const glyph of panel?.shadowRoot?.querySelectorAll("mc-glyph") ?? []) {
+      // Every `mc-glyph` under the scene's panel, through the shadow roots of the elements it is made of.
+      const glyphsUnder = (root: ParentNode, into: Element[]): Element[] => {
+        for (const el of root.querySelectorAll("*")) {
+          if (el.localName === "mc-glyph") into.push(el);
+          if (el.shadowRoot) glyphsUnder(el.shadowRoot, into);
+        }
+        return into;
+      };
+      const scenePanel = document.querySelector(`#mc-ui [data-scene="${key as string}"]`);
+      for (const glyph of scenePanel ? glyphsUnder(scenePanel, []) : []) {
         const labels = (glyph.getAttribute("aria-label") ?? "").split(" + ");
         if (!labels.includes(wanted as string)) continue;
         // Hidden when it or an ancestor (through shadow roots) is display none, invisible or faded out (folded).
