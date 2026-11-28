@@ -3,13 +3,10 @@ import { css } from "lit";
 /** An ink panel under the ink bar: one column at most 640px wide (the panel Settings always was), the body scrolling. */
 export const McSettingsPageStyles = css`
   :host {
-    display: flex;
-    flex-direction: column;
+    display: block;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    overflow: hidden;
-    background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
     --gutter: 16px;
   }
@@ -18,8 +15,11 @@ export const McSettingsPageStyles = css`
   *::after {
     box-sizing: inherit;
   }
+  /* The panel's header: 60px, a boxed close at the right of its title, a paper rule under it. */
   .bar {
     flex: none;
+    --mc-top-bar-height: 60px;
+    border-bottom: 2px solid color-mix(in srgb, var(--mc-fill-paper) 40%, transparent);
   }
   .end {
     display: inline-flex;
