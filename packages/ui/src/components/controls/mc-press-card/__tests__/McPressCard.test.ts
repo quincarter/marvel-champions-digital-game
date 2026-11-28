@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-press-card";
+import { McPressCardStyles } from "../mc-press-card.styles";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -30,5 +31,10 @@ describe("mc-press-card", () => {
       { action: "a", hold: false },
       { action: "b", hold: true },
     ]);
+  });
+
+  it("takes its padding from --press-card-pad, so art can run to the frame", () => {
+    const css = McPressCardStyles.map((sheet) => sheet.cssText).join("");
+    expect(css).toContain("padding: var(--press-card-pad, 8px 10px)");
   });
 });

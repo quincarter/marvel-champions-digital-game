@@ -7,3 +7,8 @@ export interface McInputDetail {
 export interface McFieldFocusDetail {
   readonly focused: boolean;
 }
+
+/** What `mc-submit` carries from a `submits` text field: the text when Enter was pressed. */
+export interface McTextSubmitDetail {
+  readonly value: string;
+}

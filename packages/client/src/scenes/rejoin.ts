@@ -1,7 +1,8 @@
 /**
  * "Rejoining room ABC123…" and "Resuming your game…" (reload resume): the small sheet shown while a refreshed page
  * reconnects to its room, or loads the single-player save named by the address (`platform/room-address.ts`,
- * `platform/game-address.ts`). Modeled on `scenes/online-name.ts` (scrim and box, the screen underneath takes no input).
+ * `platform/game-address.ts`). Modeled on the Title's pop-ups (`scenes/language-popup.ts`): the screen underneath takes
+ * no input.
  *
  * - `room`: launched over Play online while its rejoin runs; it only says so and offers Cancel (the screen underneath
  *   stops it when the room answers).
@@ -10,23 +11,25 @@
  *
  * Cancel leaves to Play online (room) or Title (game) and clears the address.
  *
- * The box is a Lit panel over the canvas (`dom/popup-sheet.ts`); the scene keeps the press shield, the focus route (ring
- * in the panel layer) and the answers.
+ * The sheet is one element, `mc-rejoin-dialog` (`views/online/`), mounted as an overlay when it first shows. The scene
+ * keeps the press shield, the focus route (ring drawn in the DOM) and the answers.
  */
 import Phaser from "phaser";
+import "@mc/ui";
+import "../views/online/mc-rejoin-dialog/mc-rejoin-dialog.js";
+import { ActivationGate } from "../dom/activation-gate.js";
+import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
-import { PopupSheet } from "../dom/popup-sheet.js";
-import { SheetGlyphs } from "../dom/sheet-glyphs.js";
+import { mountElement, type MountedElement } from "../dom/element-region.js";
+import { renderDeep } from "../dom/element-render.js";
+import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { t } from "../i18n/translate.js";
 import { clearGameAddress } from "../platform/game-address.js";
 import { clearRoomAddress } from "../platform/room-address.js";
 import { leaveRoom } from "../platform/room.js";
 import { cssOf } from "../ui/theme.js";
-import { hit, surface, typeRole } from "../tokens.js";
-import { destroyChildren } from "../ui/destroy-children.js";
+import { surface } from "../tokens.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { glyphsFitFormFactor } from "../view/glyph-placement.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { resumeLocalSave } from "./resume-save.js";
@@ -47,13 +50,15 @@ export type RejoinData =
 /** The save-resume sheet waits this long before it shows: a quick load never flashes it. */
 export const RESUME_SHEET_DELAY_MS = 600;
 
-const buttonType = { ...typeRole.label, size: 13 };
+/** The height a pop-up button's glyph is drawn for. */
+const BUTTON_HEIGHT = 48;
 
 export class RejoinOverlay extends Phaser.Scene {
   #data: RejoinData | null = null;
   #route: FocusRoute | null = null;
-  #panel!: PopupSheet;
-  #glyphs!: SheetGlyphs;
+  #glyphs!: ControlGlyphs;
+  #mounted: MountedElement<HTMLElementTagNameMap["mc-rejoin-dialog"]> | null = null;
+  #gate: ActivationGate | null = null;
   #shown = false;
   #cancelled = false;
   #alive = false;
@@ -66,6 +71,7 @@ export class RejoinOverlay extends Phaser.Scene {
     this.#data = data;
     this.#shown = data.kind === "room";
     this.#cancelled = false;
+    this.#mounted = null;
   }
 
   create(): void {
@@ -73,18 +79,11 @@ export class RejoinOverlay extends Phaser.Scene {
     const data = this.#data;
     if (!data) return;
     if (data.kind === "game") this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    this.#panel = new PopupSheet(
-      this,
-      (key) => {
-        if (key === "cancel") this.#cancel();
-      },
-      undefined,
-      { onDismiss: () => this.#cancel() },
-    );
-    this.#glyphs = new SheetGlyphs(this, () => this.#draw());
+    this.#gate = new ActivationGate(this);
+    this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
-      blocked: () => this.#panel.leaving,
+      blocked: () => this.#cancelled,
       onCancel: () => this.#cancel(),
       primary: () => "cancel",
     });
@@ -92,8 +91,10 @@ export class RejoinOverlay extends Phaser.Scene {
     this.scale.on("resize", onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#gate?.destroy();
       this.#glyphs.dispose();
       this.scale.off("resize", onResize, this);
+      this.#mounted = null;
     });
     if (data.kind === "game") {
       fadeScreenIn(this);
@@ -141,66 +142,43 @@ export class RejoinOverlay extends Phaser.Scene {
     if (data.kind === "room") {
       leaveRoom();
       clearRoomAddress();
-      this.#panel.close(() => {
-        data.onCancel();
-      });
+      this.scene.stop();
+      data.onCancel();
       return;
     }
     clearGameAddress();
     goToScreen(this, SCENES.title);
   }
 
+  /** Mounts the sheet the first time it shows, then sets its model and hands the route its stops. */
   #draw(): void {
     const data = this.#data;
     if (!data || !this.#shown) return;
-    destroyChildren(this);
-    this.#glyphs.reset();
-
     const { width, height } = this.scale.gameSize;
-    this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    const b = this.#panel.begin(width, height);
-
-    const boxWidth = Math.min(480, width - 32);
-    const textWidth = boxWidth - 40;
-    const titleSpec = typeRole.barTitle;
-    const bodySpec = typeRole.body;
-    const title = t("rejoin.title");
-    const line = data.kind === "room" ? t("rejoin.room", { code: data.code }) : t("rejoin.game");
-    const titleSize = b.measure(title, titleSpec);
-    const bodySize = b.measure(line, bodySpec, { wrapWidth: textWidth });
-    const boxHeight = 20 + titleSize.height + 8 + bodySize.height + 18 + hit.primary + 20;
-    const box: Rect = {
-      x: (width - boxWidth) / 2,
-      y: Math.max(16, (height - boxHeight) / 3),
-      width: boxWidth,
-      height: boxHeight,
+    if (!this.#mounted) {
+      // Under the sheet Phaser still hit-tests a press: this zone keeps it from reaching the screen under.
+      this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
+      const mounted = mountElement(this, "mc-rejoin-dialog", { x: 0, y: 0, width, height }, { overlay: true });
+      this.#mounted = mounted;
+      mounted.element.addEventListener("mc-rejoin", () => {
+        if (this.#gate?.take()) this.#cancel();
+      });
+      bindStopFocus(mounted.element, (key) => this.#route?.focusKey(key));
+    }
+    const mounted = this.#mounted;
+    const { region, element } = mounted;
+    region.setRect({ x: 0, y: 0, width, height });
+    this.#glyphs.reset();
+    element.model = {
+      title: t("rejoin.title"),
+      line: data.kind === "room" ? t("rejoin.room", { code: data.code }) : t("rejoin.game"),
+      cancelLabel: t("rejoin.cancel"),
+      cancelGlyph: this.#glyphs.glyph("cancel", ["cancel"], "paper", BUTTON_HEIGHT) ?? null,
     };
-    b.box(box, { fill: surface.paper.hex, stroke: surface.ink.hex, strokeWidth: 4 });
-    b.text(box.x + 20, box.y + 20, title, titleSpec, { color: surface.ink.hex });
-    b.text(box.x + 20, box.y + 20 + titleSize.height + 8, line, bodySpec, {
-      color: surface.ink.hex,
-      alpha: 0.9,
-      wrapWidth: textWidth,
+    this.#glyphs.settled();
+    void renderDeep(element).then(() => {
+      if (this.#mounted !== mounted) return;
+      this.#route?.set(["cancel"], focusStopsOf(element, (target) => region.rectOf(target)));
     });
-    const cancelRect: Rect = {
-      x: box.x + 20,
-      y: box.y + box.height - 20 - hit.primary,
-      width: textWidth,
-      height: hit.primary,
-    };
-    // Glyphs are for desktop and tablet landscape (`glyphsFitFormFactor`), as every other pop-up.
-    const glyphsFit = glyphsFitFormFactor(formFactorFor(width, height));
-    this.#glyphs.button(b, {
-      key: "cancel",
-      rect: cancelRect,
-      label: t("rejoin.cancel"),
-      look: "secondary",
-      type: buttonType,
-      ids: glyphsFit ? ["cancel"] : [],
-      ground: "paper",
-    });
-    this.#panel.mount(b, width, height);
-    const stops = new Map([["cancel", { rect: cancelRect, activate: () => this.#cancel() }]]);
-    this.#route?.set(["cancel"], stops);
   }
 }
