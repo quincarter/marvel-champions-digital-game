@@ -141,15 +141,13 @@ for (const volume of OPEN_VOLUMES) {
     // The Saga shelf: this volume's tile is open, and tapping it features it.
     // The shelf redraws itself as art arrives, and a press that lands mid-redraw is lost (the Call to Action then opens
     // the default featured volume). So confirm the tile took, by the featured card's status line ("OPEN · MC11": the
-    // tiles show the box code alone), and press again if not.
+    // tiles show the box code alone).
     const featured = async (): Promise<boolean> =>
       (await visibleTexts(page)).some(
         (t) => t.scene === "CampaignSaga" && t.text.trim().toUpperCase().endsWith(` · ${volume.boxCode}`),
       );
-    for (let attempt = 0; attempt < 4 && !(await featured()); attempt++) {
-      await clickStop(page, `vol-${volume.number}`, "CampaignSaga");
-      await settle(page);
-    }
+    await clickStop(page, `vol-${volume.number}`, "CampaignSaga");
+    await settle(page);
     expect(await featured(), `${volume.name} is the featured volume`).toBe(true);
     await assertNoRawText(page, `${volume.name} saga`);
     await clickStop(page, "cta", "CampaignSaga");

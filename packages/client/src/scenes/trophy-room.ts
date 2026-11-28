@@ -248,6 +248,7 @@ export class TrophyRoomScene extends Phaser.Scene {
 
   #closeSheet(): void {
     this.#open = null;
+    this.#draw();
     void this.#drawn().then(() => {
       if (this.#focusOnClose && this.#lastRow) this.#route?.focusKey(this.#lastRow);
     });
