@@ -49,8 +49,10 @@ on:
         default: 0
 
 # Builds only: nothing here publishes a release, so the token stays read-only (a pull request's build runs its own code).
+# It reads the pull request, to drop a build an older push made.
 permissions:
   contents: read
+  pull-requests: read
 
 # A caller's targets join the group, so a pull request's Windows and macOS builds don't cancel each other.
 concurrency:
@@ -238,7 +240,27 @@ jobs:
       - name: Stage installers under their release names
         run: node scripts/stage-release-assets.mjs
 
+      # A pull request's build from an older push keeps no artifacts: the head must still be the commit this built. The
+      # run's summary names the commit the installers came from.
+      - name: Check the pull request is still at this commit
+        id: fresh
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .head.sha) || current=""
+          if [ "$current" != "$HEAD_SHA" ]; then
+            echo "::notice::PR #${PR} has moved on from ${HEAD_SHA:0:7}; not keeping this build's installers."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "${{ matrix.name }} installers for PR #${PR}, built from ${HEAD_SHA:0:7}: this run's artifacts." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/upload-artifact@v7
+        if: steps.fresh.outputs.stale != 'true'
         with:
           name: marvel-champions-${{ matrix.artifact }}-${{ inputs.lang || 'en' }}
           if-no-files-found: error

@@ -114,7 +114,9 @@ A pull request builds the native apps only for the platform labels it carries. W
 - The labels are read when the run starts, so re-running a run after labelling picks them up.
 - Only the top pull request of a stack builds: one that another open pull request is based on skips its platform
   builds and says so in the "Pick the platforms" job. Push to the top one, or re-run it once the one above it closes.
-- A new push cancels that platform's older build for the same pull request. The pre-releases are deleted when the
+- A new push cancels that platform's older build, and the older push's wait for the tests, for the same pull request.
+  A build from an older push never publishes: right before its pre-release, PR comment or desktop artifacts, and
+  again after the pre-release goes up, it checks that the pull request's head is still the commit it built. The pre-releases are deleted when the
   pull request closes (`android-preview-cleanup.yml`).
 - A fork's pull request gets no secrets or write token: its Android and Linux builds skip, its iOS build keeps a
   workflow artifact only, and its macOS build is unsigned.
