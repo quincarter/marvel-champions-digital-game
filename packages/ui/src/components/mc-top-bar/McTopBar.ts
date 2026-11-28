@@ -45,6 +45,7 @@ function layerOf(from: Node): HTMLElement | null {
  * @attr tone - `ink` (the ink bar, the default) or `paper` (no ground of its own: a page heading on the paper, as the Deck builder's).
  * @prop backGlyph - The Back button's glyph (`HintGlyph`), or null. In the close variant, the glyph (`ControlGlyph`) hung
  *   after the title.
+ * @slot title-after - A small tag set beside the title, on its line (the Mod Store's Beta).
  * @slot end - What sits at the bar's right end (a button, a progress strip): it keeps its own width.
  * @cssprop --mc-top-bar-height - The bar's minimum height (60px, 52px compact).
  * @cssprop --mc-top-bar-title-size - The title's size (28px, 22px compact).
@@ -137,13 +138,15 @@ export class McTopBar extends LitElement {
     const origin = this.#origin();
     const tab = themeTab();
     const lead = this.renderRoot.querySelector<HTMLElement>(".lead");
+    const tag = this.renderRoot.querySelector<HTMLElement>(".title-after");
+    const tagWidth = tag && tag.offsetWidth > 0 ? tag.offsetWidth : 0;
     const tail = ["right", "end"]
       .map((cls) => this.renderRoot.querySelector<HTMLElement>(`.${cls}`))
       .reduce((room, item) => (item && item.offsetWidth > 0 ? room + item.offsetWidth + gap : room), 0);
     const result = titleClearance({
       barWidth,
       titleLeft: padLeft + (lead ? lead.offsetWidth + gap : 0),
-      titleWidth: sizer.offsetWidth,
+      titleWidth: sizer.offsetWidth + tagWidth,
       rowRight: barWidth - padRight - tail,
       tab: tab ? { left: tab.left - origin.x, right: tab.right - origin.x, bottom: tab.bottom - origin.y } : null,
     });
@@ -203,6 +206,7 @@ export class McTopBar extends LitElement {
         ${this.eyebrow ? html`<div class="eyebrow">${this.eyebrow}</div>` : nothing}
         <div class="line">
           <h1 class="title">${this.heading}</h1>
+          <span class="title-after" @slotchange=${this.#measure}><slot name="title-after"></slot></span>
           ${closeGlyph ? html`<span class="after"><mc-glyph-hint .glyph=${closeGlyph}></mc-glyph-hint></span>` : nothing}
         </div>
         ${this.subtitle ? html`<div class="subtitle">${this.subtitle}</div>` : nothing}
