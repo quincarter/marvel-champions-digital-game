@@ -100,10 +100,11 @@ test("a redraw keeps each list where the reader scrolled it, and a toggle sends 
   await openLobby(page, "as=host&v=decks");
   const settings = key(page, "list:settings");
   await expect(settings).toBeVisible();
-  await key(page, "multi").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const multi = sheet(page).locator('[data-stop="multi"]').first();
+  await multi.evaluate((el) => el.scrollIntoView({ block: "center" }));
   const before = await settings.evaluate((el) => el.scrollTop);
   expect(before).toBeGreaterThan(100);
-  await key(page, "multi").click();
+  await multi.click();
   expect((await calls(page)).some((call) => call.startsWith("setLobby("))).toBe(true);
   // A new layout redraws the whole panel; the list is the same element, so the reader keeps their place.
   await page.setViewportSize({ width: 1430, height: 880 });

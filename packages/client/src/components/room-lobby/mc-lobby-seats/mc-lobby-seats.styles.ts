@@ -33,7 +33,12 @@ export const McLobbySeatsStyles = css`
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 2px 6px 4px 0;
+    padding: 2px 0 4px;
+  }
+  /* A column item keeps its own height: a flex child would shrink (Set up the table to a strip, a seat card cut off)
+     and the list scrolls instead. */
+  .list > * {
+    flex: none;
   }
   .hint,
   .none,
