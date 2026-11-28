@@ -20,6 +20,9 @@ export const McPastGamesSearchStyles = css`
     --mc-button-size: 13px;
   }
   mc-search-field {
+    /* The field lays its input out in a row: block here would leave the input short of the box and a press on the
+       rest of the box would miss it. */
+    display: flex;
     min-width: 0;
     width: 100%;
   }

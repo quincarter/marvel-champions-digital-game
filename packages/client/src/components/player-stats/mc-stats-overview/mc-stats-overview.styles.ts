@@ -42,7 +42,7 @@ export const McStatsOverviewStyles = [
     .grid > [data-kind="portrait"] {
       min-height: 170px;
     }
-    .grid > [data-kind="portrait"][variant="hero"] {
+    .grid > [data-kind="portrait"][layout="hero"] {
       grid-column: span 2;
       min-height: 132px;
     }
@@ -64,7 +64,7 @@ export const McStatsOverviewStyles = [
       .grid > [data-kind="portrait"] {
         min-height: 230px;
       }
-      .grid > [data-kind="portrait"][variant="hero"] {
+      .grid > [data-kind="portrait"][layout="hero"] {
         min-height: 150px;
       }
     }
@@ -78,7 +78,7 @@ export const McStatsOverviewStyles = [
       .grid.showcase {
         grid-template-columns: clamp(300px, 30%, 440px) repeat(3, minmax(0, 1fr));
       }
-      .grid.showcase > [data-kind="portrait"][variant="hero"] {
+      .grid.showcase > [data-kind="portrait"][layout="hero"] {
         grid-column: 1;
         grid-row: 1 / span 3;
         min-height: 0;
