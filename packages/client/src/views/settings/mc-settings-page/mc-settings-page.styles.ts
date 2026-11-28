@@ -46,7 +46,6 @@ export const McSettingsPageStyles = css`
   }
   mc-tab-rail,
   mc-search-field {
-    display: block;
     height: 44px;
   }
   .hint {

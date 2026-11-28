@@ -58,6 +58,7 @@ export interface ControlsInput {
 const choiceRow = <V extends string>(
   id: "labels" | "source" | "hand",
   info: SegmentedRowInfo<V>,
+  phone: boolean,
 ): Extract<ControlsSettingRow, { kind: "choice" }> => ({
   kind: "choice",
   id,
@@ -66,7 +67,8 @@ const choiceRow = <V extends string>(
   dimmed: info.dimmed === true,
   options: info.options.map((option) => ({
     value: option.value,
-    label: option.label,
+    // PlayStation does not fit a cell on a phone: its short name stands in.
+    label: phone && option.value === "playstation" ? "PS" : option.label,
     selected: option.value === info.selected,
   })),
 });
@@ -114,16 +116,16 @@ export function composeControls(input: ControlsInput): ControlsPageModel {
   const controller = tab === "controller";
   const settingRows: ControlsSettingRow[] = controller
     ? [
-        choiceRow("labels", padFamilyRowInfoOf(settings)),
+        choiceRow("labels", padFamilyRowInfoOf(settings), input.phone),
         toggle(nintendo),
         toggle(hints),
-        choiceRow("source", glyphSourceRowInfoOf(settings)),
+        choiceRow("source", glyphSourceRowInfoOf(settings), input.phone),
         slider,
       ]
     : [
-        choiceRow("hand", keyboardHandRowInfoOf(settings)),
+        choiceRow("hand", keyboardHandRowInfoOf(settings), input.phone),
         toggle(hints),
-        choiceRow("source", glyphSourceRowInfoOf(settings)),
+        choiceRow("source", glyphSourceRowInfoOf(settings), input.phone),
         slider,
       ];
   const sections: ControlsListSection[] = controller
