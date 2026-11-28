@@ -44,6 +44,9 @@ class TestScreenElement extends FeatureElement<Detail> {
     return html`${Array.from({ length: this.parts }, (_, i) => html`<span data-action=${i === 0 ? "go" : `go-${i}`}>go</span>`)}`;
   }
   /** Binds a part by hand, as the deck builder's rows do. */
+  bindWith(part: Element, press: () => void): void {
+    this.tapPart(part, press);
+  }
   bind(part: Element): void {
     this.tapPart(part, () => undefined);
   }
@@ -160,5 +163,56 @@ describe("FeatureElement", () => {
     // @ts-expect-error "mc-pause" is registered for the Pause detail, not Detail
     const wrong = defineFeature<Detail>("mc-pause", { act: { action: ["string"] }, pick: {} });
     expect(wrong).toBeDefined();
+  });
+
+  it("unbinds a part that lost its data-action, moved to another host or was reparented away, though it stays connected", async () => {
+    const el = document.createElement("test-screen-element") as TestScreenElement;
+    el.parts = 3;
+    document.body.append(el);
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(3);
+    const [first, second] = [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-action]")];
+    first!.removeAttribute("data-action");
+    second!.remove();
+    document.body.append(second!);
+    el.requestUpdate();
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(1);
+    expect(liveTaps.has(first)).toBe(false);
+    expect(liveTaps.has(second)).toBe(false);
+  });
+
+  it("gives a retained node the new handler when its action changes while mounted", async () => {
+    const el = document.createElement("test-screen-element") as TestScreenElement;
+    el.parts = 1;
+    document.body.append(el);
+    await el.updateComplete;
+    const part = el.shadowRoot!.querySelector<HTMLElement>("[data-action]")!;
+    const heard: unknown[] = [];
+    el.addEventListener("mc-test-screen", (e) => heard.push((e as CustomEvent).detail));
+    part.click();
+    part.dataset.action = "renamed";
+    el.requestUpdate();
+    await el.updateComplete;
+    part.click();
+    expect(heard).toEqual([
+      { type: "act", action: "go" },
+      { type: "act", action: "renamed" },
+    ]);
+    expect(liveTaps.size).toBe(1);
+  });
+
+  it("gives a hand-bound part the latest handler too", async () => {
+    const el = document.createElement("test-screen-element") as TestScreenElement;
+    document.body.append(el);
+    await el.updateComplete;
+    const extra = document.createElement("i");
+    el.shadowRoot!.append(extra);
+    let ran = "";
+    el.bindWith(extra, () => (ran = "first"));
+    el.bindWith(extra, () => (ran = "second"));
+    extra.click();
+    expect(ran).toBe("second");
+    expect(liveTaps.size).toBe(2);
   });
 });
