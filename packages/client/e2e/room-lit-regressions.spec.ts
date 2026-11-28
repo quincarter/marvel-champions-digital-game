@@ -17,7 +17,7 @@ test("a live update during an armed lobby press: the lift presses nothing for th
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, "screen=room-lobby&as=host", { landing: "RoomLobby" });
-  const button = page.locator('#mc-ui [data-scene="RoomLobby"] mc-sheet [data-key="seat:s1"]').first();
+  const button = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="seat:s1"]').first();
   await expect(button).toBeVisible();
   const box = (await button.boundingBox())!;
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -47,7 +47,7 @@ test("the Epic rename field stays inside its cutout through the pop-up's slide",
   });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await openApp(page, "screen=room-lobby&epic=organizer", { landing: "RoomLobby" });
-  const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-sheet [data-key="rename:t1"]').first();
+  const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="rename:t1"]').first();
   await rename.scrollIntoViewIfNeeded();
   await rename.click();
   const samples: { field: number[]; holes: number[][] }[] = [];

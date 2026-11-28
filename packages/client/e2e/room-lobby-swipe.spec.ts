@@ -10,7 +10,7 @@ import {
 } from "./wave6-helpers-a.js";
 
 /**
- * The lobby's seat list and chat list scroll, and the end of a swipe must never press whatever control the finger
+ * The lobby's seat list and chat list (native scroll regions of the page element's sections) scroll, and the end of a swipe must never press whatever control the finger
  * lifts over (issue #227, the no-tap-on-lift rule; issue #880). Run against the dev preview of the lobby
  * (`?screen=room-lobby&as=host`, `view/room-lobby-fixture.ts`), whose presses are recorded in `__mcRoomCalls` rather
  * than sent: after a swipe that lifts on a button the record is empty, and a tap on the same button is in it.
