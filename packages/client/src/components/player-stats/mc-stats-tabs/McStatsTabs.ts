@@ -44,7 +44,9 @@ export class McStatsTabs extends StatsElement implements McStatsTabsProps {
   }
 
   protected override updated(changed: PropertyValues): void {
-    if (!changed.has("selected") && !changed.has("tabs")) return;
+    // Only a new choice moves the row: a redraw hands in a new `tabs` array each time, and a row the player swiped
+    // sideways must stay where it was left.
+    if (!changed.has("selected")) return;
     // The chosen tab comes into view along the swiping row (a bare scroll of the row, never of the page).
     const scroll = this.renderRoot.querySelector<HTMLElement>(".scroll");
     const rail = this.renderRoot.querySelector("mc-tab-rail");
