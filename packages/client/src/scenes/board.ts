@@ -202,7 +202,6 @@ import { PlayAreaScroll } from "../view/play-area-row.js";
 import {
   bindGamepad,
   bindKeyboard,
-  conflictPromptOwnsInput,
   inputOwnedElsewhere,
   currentKeyboardHand,
   type IntentBinding,

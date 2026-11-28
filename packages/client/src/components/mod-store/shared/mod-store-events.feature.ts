@@ -1,4 +1,4 @@
-import { defineFeature } from "../../../dom/feature-schema.js";
+import { defineFeature, oneOfAt } from "../../../dom/feature-schema.js";
 import { MOD_STORE_EVENT, type ModStoreEventDetail } from "./mod-store-events.types.js";
 
 /** The feature event name and the payload each of its types carries (the compiler checks it against ModStoreEventDetail). */
@@ -15,7 +15,7 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
   },
   clear: {},
   "update-all": {
-    action: ["string"],
+    action: oneOfAt<ModStoreEventDetail, "update-all", "action">()(["update-all", "stop", "show-failed"]),
   },
   retry: {},
   "open-pack": {
@@ -25,12 +25,18 @@ export const MOD_STORE_FEATURE = defineFeature<ModStoreEventDetail>(MOD_STORE_EV
     name: ["string"],
   },
   "pack-action": {
-    action: ["string"],
+    action: oneOfAt<ModStoreEventDetail, "pack-action", "action">()([
+      "remove",
+      "install",
+      "update",
+      "confirm-remove",
+      "cancel-remove",
+    ]),
   },
   card: {
     key: ["string"],
   },
   notice: {
-    answer: ["string"],
+    answer: oneOfAt<ModStoreEventDetail, "notice", "answer">()(["close", "report"]),
   },
 });

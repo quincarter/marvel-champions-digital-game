@@ -11,7 +11,9 @@
  *   must be of the kind the type says. Two features that share a discriminator (`open`, `back`, `search`) therefore do
  *   not consume each other's actions unless the fields agree as well, and a malformed payload is left alone.
  *
- * Array elements and nested objects are checked only to their kind: this guards the boundary, it does not re-prove the type.
+ * A field is checked by kind (and a number must be finite), or against its exact literal values (`oneOfAt`): the compiler
+ * ties both to the real field type, so a schema cannot declare a wrong kind or a wrong or missing literal. Array elements
+ * and nested objects are checked only to their kind: this guards the boundary, it does not re-prove the type.
  */
 import type { FeatureEventName } from "./feature-events.js";
 
@@ -30,8 +32,57 @@ type VariantOf<D extends FeatureDetail, T extends string> = D extends { readonly
     : never
   : never;
 
-/** One variant's fields (all but `type`), each with the kinds it may be. */
-export type FieldSchema<V> = { readonly [K in keyof V as K extends "type" ? never : K]-?: readonly FieldTag[] };
+/** The kind of a type: what a value of it is at run time (a union gives the union of its kinds). */
+export type TagOf<T> = unknown extends T
+  ? "any"
+  : T extends string
+    ? "string"
+    : T extends number
+      ? "number"
+      : T extends boolean
+        ? "boolean"
+        : T extends null
+          ? "null"
+          : T extends undefined
+            ? "undefined"
+            : T extends readonly unknown[]
+              ? "array"
+              : T extends (...args: never[]) => unknown
+                ? "function"
+                : T extends object
+                  ? "object"
+                  : "any";
+
+/** The string and number literals of a field's type (what a `oneOf` domain lists); never for any other kind of field. */
+type Literals<T> = Extract<Exclude<T, null | undefined>, string | number>;
+
+/** A field limited to a list of values: the literal union the type says (`"curve" | "odds"`, `1 | -1`), not any string or number. */
+export interface OneOf<V extends string | number> {
+  readonly oneOf: readonly V[];
+  /** The field may also be absent. */
+  readonly optional?: true;
+}
+
+/**
+ * How a field is checked: by kind (every kind the compiler finds in its type, so a string field cannot be declared a
+ * number), or, for a field of literal values, against the exact list of them (`oneOfAt`).
+ */
+export type FieldSpec<T> = readonly TagOf<T>[] | ([Literals<T>] extends [never] ? never : OneOf<Literals<T>>);
+
+/** One variant's fields (all but `type`), each with how it is checked. */
+export type FieldSchema<V> = { readonly [K in keyof V as K extends "type" ? never : K]-?: FieldSpec<V[K]> };
+
+/**
+ * The domain of a literal field, declared against the real type from both sides: a value the type does not allow, and a
+ * value of the type left out, both fail to compile. `oneOfAt<Detail, "chart-tab", "tab">()(["curve", "odds"])`.
+ */
+export function oneOfAt<D extends FeatureDetail, T extends D["type"], K extends string>() {
+  type V = Literals<VariantOf<D, T>[K & keyof VariantOf<D, T>]>;
+  return <const A extends readonly [V, ...V[]]>(
+    values: A & ([Exclude<V, A[number]>] extends [never] ? unknown : never),
+    optional?: true,
+  ): OneOf<V> => ({ oneOf: values, ...(optional ? { optional } : {}) });
+}
 
 /** Every `type` of `D`, with its fields. */
 export type FeatureSchema<D extends FeatureDetail> = {
@@ -51,13 +102,24 @@ export function defineFeature<D extends FeatureDetail>(
   return { event, schema };
 }
 
-function tagOf(value: unknown): FieldTag {
+/** A value's kind. A number that is NaN or infinite, a bigint and a symbol are no kind a field allows. */
+function tagOf(value: unknown): FieldTag | "invalid" {
   if (value === null) return "null";
   if (Array.isArray(value)) return "array";
   const kind = typeof value;
-  if (kind === "bigint") return "number";
-  if (kind === "symbol") return "object";
-  return kind;
+  if (kind === "bigint" || kind === "symbol") return "invalid";
+  if (kind === "number") return Number.isFinite(value) ? "number" : "invalid";
+  return kind as FieldTag;
+}
+
+function fits(spec: readonly FieldTag[] | OneOf<string | number>, value: unknown): boolean {
+  if (Array.isArray(spec)) {
+    const tags = spec as readonly FieldTag[];
+    return tags.includes("any") || (tagOf(value) !== "invalid" && tags.includes(tagOf(value) as FieldTag));
+  }
+  const domain = spec as OneOf<string | number>;
+  if (value === undefined) return domain.optional === true;
+  return domain.oneOf.includes(value as string | number);
 }
 
 /** Whether `type` is one of the feature's own. */
@@ -70,7 +132,9 @@ export function isFeatureDetail<D extends FeatureDetail>(feature: FeatureDescrip
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (!ownsType(feature, record["type"])) return false;
-  const fields = (feature.schema as Record<string, Readonly<Record<string, readonly FieldTag[]>>>)[record["type"]];
+  const fields = (
+    feature.schema as Record<string, Readonly<Record<string, readonly FieldTag[] | OneOf<string | number>>>>
+  )[record["type"]];
   if (!fields) return false;
-  return Object.entries(fields).every(([name, tags]) => tags.includes("any") || tags.includes(tagOf(record[name])));
+  return Object.entries(fields).every(([name, spec]) => fits(spec, record[name]));
 }
