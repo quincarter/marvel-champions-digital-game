@@ -134,4 +134,69 @@ describe("mc-dialog", () => {
     expect(box.getAttribute("role")).toBe("alertdialog");
     expect(box.getAttribute("aria-label")).toBe("This ends the game");
   });
+
+  it("is a modal dialog named by its heading, and by its label when it has none", async () => {
+    const el = await dialog();
+    const box = el.shadowRoot!.querySelector(".box")!;
+    expect(box.getAttribute("aria-modal")).toBe("true");
+    const heading = el.shadowRoot!.querySelector(".heading")!;
+    expect(box.getAttribute("aria-labelledby")).toBe(heading.id);
+    expect(box.hasAttribute("aria-label")).toBe(false);
+    el.heading = "";
+    el.label = "Leave the table";
+    await el.updateComplete;
+    expect(box.hasAttribute("aria-labelledby")).toBe(false);
+    expect(box.getAttribute("aria-label")).toBe("Leave the table");
+  });
+
+  it("moves focus into the box when it opens and gives it back to the opener when it closes", async () => {
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    expect(document.activeElement).toBe(opener);
+    const el = await dialog();
+    expect(el.shadowRoot!.activeElement).toBe(el.shadowRoot!.querySelector(".box"));
+    el.remove();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("leaves focus alone when a part inside took it first", async () => {
+    const el = document.createElement("mc-dialog");
+    el.heading = "Name";
+    el.innerHTML = `<input id="name" />`;
+    document.body.append(el);
+    el.querySelector("input")!.focus();
+    await el.updateComplete;
+    expect(document.activeElement).toBe(el.querySelector("input"));
+  });
+
+  it("keeps Tab inside: from the last control it wraps to the first, and Shift+Tab from the first to the last", async () => {
+    const el = document.createElement("mc-dialog");
+    el.heading = "Pick";
+    el.innerHTML = `<button id="a">A</button><button id="b" slot="footer">B</button>`;
+    document.body.append(el);
+    await el.updateComplete;
+    const a = el.querySelector<HTMLElement>("#a")!;
+    const b = el.querySelector<HTMLElement>("#b")!;
+    const tab = (shiftKey: boolean) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      // happy-dom does not route events through slots, so the key is raised on the box, as a browser bubbles it there.
+      el.shadowRoot!.querySelector(".box")!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    b.focus();
+    expect(tab(false)).toBe(true);
+    expect(document.activeElement).toBe(a);
+    expect(tab(true)).toBe(true);
+    expect(document.activeElement).toBe(b);
+    // In the middle the browser's own Tab order is left alone.
+    a.focus();
+    expect(tab(false)).toBe(false);
+  });
 });

@@ -22,7 +22,6 @@ import "@mc/ui";
 import "../views/deck-builder/mc-deck-builder-page/mc-deck-builder-page.js";
 import type { AnyCard, Deck } from "@mc/content";
 import type { CampaignDeckContext, CampaignGrant } from "@mc/engine";
-import type { McSearchFocusDetail } from "@mc/ui";
 import { rebuildOnPackChange } from "../ui/pack-redraw.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { campaignPool } from "../content/campaign-pool.js";

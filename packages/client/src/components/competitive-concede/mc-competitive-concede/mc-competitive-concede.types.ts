@@ -7,6 +7,8 @@ export interface CompetitiveConcedeChoice {
 }
 
 export interface CompetitiveConcedeModel {
+  /** The dialog's assistive name (it has no heading): what is being decided, already translated. */
+  readonly label: string;
   readonly choices: readonly CompetitiveConcedeChoice[];
   readonly cancelLabel: string;
 }

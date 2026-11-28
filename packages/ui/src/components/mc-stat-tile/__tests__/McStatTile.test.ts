@@ -75,9 +75,13 @@ describe("mc-stat-tile", () => {
     expect(root.querySelector(".record")!.textContent).toBe("12-5");
     expect([...root.querySelectorAll(".caption")].map((c) => c.textContent)).toEqual(["Wins-losses", "71% win rate"]);
     expect(root.querySelector(".body")!.textContent).toBe("Best streak 4");
-    expect(root.querySelector<HTMLElement>("mc-progress-bar")!.fraction).toBe(0.7);
+    expect(root.querySelector<HTMLElement & { fraction: number }>("mc-progress-bar")!.fraction).toBe(0.7);
     expect(root.querySelector("mc-progress-bar")!.getAttribute("aria-label")).toBe("Wins-losses 71% win rate");
-    expect((await tile("record", { ...props, fraction: 0 })).shadowRoot!.querySelector("mc-progress-bar")!.hasAttribute("empty")).toBe(true);
+    expect(
+      (await tile("record", { ...props, fraction: 0 }))
+        .shadowRoot!.querySelector("mc-progress-bar")!
+        .hasAttribute("empty"),
+    ).toBe(true);
   });
 
   it("portrait: gives the picture to a picture tile, the words under it, and reflects the layout", async () => {

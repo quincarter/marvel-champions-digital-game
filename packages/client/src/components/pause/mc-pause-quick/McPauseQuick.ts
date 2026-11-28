@@ -46,12 +46,6 @@ export class McPauseQuick extends PauseElement {
         ></mc-button>
         ${compact.map((row) => pauseLinkRow(row))}
       </div>
-      ${
-        full.length > 0
-          ? html`<div class="rows">
-              ${full.map((row) => pauseLinkRow(row))}
-            </div>`
-          : nothing
-      }`;
+      ${full.length > 0 ? html`<div class="rows">${full.map((row) => pauseLinkRow(row))}</div>` : nothing}`;
   }
 }

@@ -24,7 +24,6 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import type { AnyCard } from "@mc/content";
-import type { McSearchDetail } from "@mc/ui";
 import "../views/past-games/mc-past-games-page/mc-past-games-page.js";
 import type { PastGamesEventDetail } from "../components/past-games/shared/past-games-events.types.js";
 import { CardEvents } from "../dom/card-events.js";

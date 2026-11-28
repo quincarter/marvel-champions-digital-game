@@ -48,7 +48,11 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
   readonly #name: string;
   readonly #options: FeatureRelayOptions<D>;
 
-  constructor(host: ReactiveControllerHost & HTMLElement, eventName: FeatureEventName<D>, options: FeatureRelayOptions<D> = {}) {
+  constructor(
+    host: ReactiveControllerHost & HTMLElement,
+    eventName: FeatureEventName<D>,
+    options: FeatureRelayOptions<D> = {},
+  ) {
     this.#host = host;
     this.#name = eventName;
     this.#options = options;

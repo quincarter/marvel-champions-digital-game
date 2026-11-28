@@ -22,8 +22,7 @@ export function bindPickerFields(element: HTMLElement, hooks: PickerFieldHooks):
   });
   element.addEventListener("mc-search", (event) => {
     const key = keyOf(event);
-    if (key === SEARCH_FIELD || key === IMPORT_FIELD)
-      hooks.text(key, event.detail.value);
+    if (key === SEARCH_FIELD || key === IMPORT_FIELD) hooks.text(key, event.detail.value);
   });
   element.addEventListener("mc-submit", (event) => {
     if (keyOf(event) === IMPORT_FIELD) hooks.submit(event.detail.value);

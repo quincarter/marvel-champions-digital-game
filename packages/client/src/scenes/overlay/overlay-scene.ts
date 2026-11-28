@@ -229,7 +229,8 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
       if (options.onDismiss === null) event.preventDefault();
     });
     element.addEventListener("mc-dialog-dismiss", () => {
-      if (this.leaving || options.onDismiss === null) return;
+      // The same synchronous gate as a button: one answer or dismissal a frame, none while leaving or covered.
+      if (options.onDismiss === null || !this.takePress()) return;
       if (options.onDismiss) options.onDismiss();
       else this.close();
     });

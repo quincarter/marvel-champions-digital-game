@@ -177,13 +177,8 @@ export class RoomLobbyScene extends Phaser.Scene {
     const { region, element } = mounted;
     element.addEventListener("mc-room-lobby", (event) => this.#alive && this.#actions.on(event.detail));
     element.addEventListener("mc-room-chat", (event) => this.#actions.send(event.detail.via === "enter"));
-    element.addEventListener("mc-input", (event) =>
-      this.#actions.typed(event.detail.value),
-    );
-    element.addEventListener(
-      "mc-field-focus",
-      (event) => (this.#typing = event.detail.focused),
-    );
+    element.addEventListener("mc-input", (event) => this.#actions.typed(event.detail.value));
+    element.addEventListener("mc-field-focus", (event) => (this.#typing = event.detail.focused));
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
     element.addEventListener("mc-image-error", (event) => {
       const { key, src } = event.detail;

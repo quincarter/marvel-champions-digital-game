@@ -29,7 +29,7 @@ export class McCompetitiveConcede extends LitElement {
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    return html`<mc-dialog .width=${520}>
+    return html`<mc-dialog .width=${520} .label=${model.label}>
       ${model.choices.map(
         (choice) =>
           html`<section class="choice">

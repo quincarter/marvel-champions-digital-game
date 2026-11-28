@@ -22,5 +22,3 @@ export type FeatureEventName<D> = {
   [N in keyof FeatureEvents]: [FeatureEvents[N]] extends [D] ? ([D] extends [FeatureEvents[N]] ? N : never) : never;
 }[keyof FeatureEvents] &
   string;
-
-export {};

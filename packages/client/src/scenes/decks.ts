@@ -18,7 +18,7 @@ import Phaser from "phaser";
 import "../views/decks/mc-decks-page/mc-decks-page.js";
 import type { McDecksCards } from "../components/decks/mc-decks-cards/McDecksCards.js";
 import type { McDecksList } from "../components/decks/mc-decks-list/McDecksList.js";
-import { DECKS_EVENT, type DecksEvent } from "../components/decks/decks.types.js";
+import { DECKS_EVENT } from "../components/decks/decks.types.js";
 import { loadDeckInsights } from "../view/player-stats-client.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";

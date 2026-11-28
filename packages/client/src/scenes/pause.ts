@@ -16,7 +16,6 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/pause/mc-pause-page/mc-pause-page.js";
-import type { McSearchDetail, McSearchFocusDetail } from "@mc/ui";
 import { addPressShield } from "../ui/press-shield.js";
 import { renderNow } from "../dom/dom-region.js";
 import { domFocusRing } from "../dom/dom-ring.js";

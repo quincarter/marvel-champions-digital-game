@@ -74,6 +74,7 @@ describe("regionTakesEvents", () => {
       "mc-room-picker",
       "mc-name-conflict",
       "mc-epic",
+      "mc-dialog-dismiss",
     ]);
   });
 });

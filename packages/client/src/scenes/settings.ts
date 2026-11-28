@@ -19,7 +19,6 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/settings/mc-settings-page/mc-settings-page.js";
-import type { McSearchDetail, McSearchFocusDetail } from "@mc/ui";
 import type { TransferCode } from "@mc/sync-worker/protocol";
 import type { SettingsEventDetail, SettingsPageModel } from "../components/settings/settings.types.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";

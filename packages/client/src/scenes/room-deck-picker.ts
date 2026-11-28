@@ -138,9 +138,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#mounted = mounted;
     const { region, element } = mounted;
     this.#leases.watch(element);
-    element.addEventListener(ROOM_PICKER_EVENT, (event) =>
-      this.#handle(event.detail),
-    );
+    element.addEventListener(ROOM_PICKER_EVENT, (event) => this.#handle(event.detail));
     bindPickerFields(element, {
       typing: (typing) => (this.#typing = typing),
       text: (field, text) => {

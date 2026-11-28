@@ -56,6 +56,9 @@ export const McDialogStyles = css`
       display: block;
     }
   }
+  .box:focus {
+    outline: none;
+  }
   .box {
     position: relative;
     display: flex;

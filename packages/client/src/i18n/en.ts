@@ -1393,6 +1393,7 @@ export const en = {
   "comp.area.hp": "{hp} HP",
   "comp.concede.team": "Concede for the team",
   "comp.concede.alone": "Leave alone",
+  "comp.concede.title": "Leave the competitive game",
   "comp.concede.teamDetail": "Your whole team forfeits and the game ends at once, with no tie-breaks.",
   "comp.concede.aloneDetail":
     "Only you leave. Your teammate keeps your minions and your first player token, and the game goes on.",

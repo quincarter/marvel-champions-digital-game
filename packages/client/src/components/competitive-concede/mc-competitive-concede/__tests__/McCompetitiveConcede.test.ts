@@ -14,6 +14,7 @@ describe("mc-competitive-concede", () => {
         { id: "alone", label: "Leave alone", detail: "Only you leave." },
       ],
       cancelLabel: "Cancel",
+      label: "Leave the competitive game",
     };
     document.body.append(el);
     await el.updateComplete;
@@ -28,5 +29,7 @@ describe("mc-competitive-concede", () => {
       "cancel",
     ]);
     expect(root.querySelector("mc-dialog")!.heading).toBe("");
+    const box = root.querySelector("mc-dialog")!.shadowRoot!.querySelector(".box")!;
+    expect(box.getAttribute("aria-label")).toBe("Leave the competitive game");
   });
 });

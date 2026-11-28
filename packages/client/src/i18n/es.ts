@@ -1416,6 +1416,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "comp.concede.team": "Rendirse con el equipo",
   "comp.concede.alone": "Abandonar solo",
   "comp.concede.teamDetail": "Todo tu equipo se rinde y la partida termina al instante, sin desempates.",
+  "comp.concede.title": "Abandonar la partida competitiva",
   "comp.concede.aloneDetail":
     "Solo te vas tú. Tu compañero se queda con tus esbirros y tu ficha de Jugador inicial, y la partida continúa.",
   "comp.over.title": "Desempates",

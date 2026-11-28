@@ -20,26 +20,6 @@ export const McSeatsFiltersStyles = css`
     height: 44px;
     --mc-button-size: 12px;
   }
-  .loupe {
-    all: unset;
-    box-sizing: border-box;
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    color: var(--mc-text-ink);
-    background: var(--mc-fill-paper);
-    outline: 2.5px solid var(--mc-line-ink);
-    outline-offset: -1.25px;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .loupe[aria-pressed="true"] {
-    color: var(--mc-text-paper);
-    background: var(--mc-fill-ink);
-  }
   mc-seats-buttons {
     flex: 0 1 auto;
   }

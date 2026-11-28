@@ -22,9 +22,7 @@ export interface PageHandlers {
 
 export function wirePage(element: HTMLElement, on: PageHandlers): void {
   element.addEventListener("mc-seats", (event) => on.seats(event.detail));
-  element.addEventListener("mc-search-focus", (event) =>
-    on.typing(event.detail.focused),
-  );
+  element.addEventListener("mc-search-focus", (event) => on.typing(event.detail.focused));
   // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
   element.addEventListener("mc-image-error", (event) => {
     const { key, src } = event.detail;

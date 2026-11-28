@@ -57,6 +57,7 @@ export class CompetitiveConcedeOverlay extends OverlayScene<"mc-competitive-conc
         element.model = {
           choices: choices.map((choice) => ({ id: choice.id, label: t(choice.labelKey), detail: t(choice.detailKey) })),
           cancelLabel: t("comp.over.cancel"),
+          label: t("comp.concede.title"),
         };
       },
       { order: [...choices.map((choice) => choice.id), "cancel"] },

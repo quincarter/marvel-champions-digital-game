@@ -1,5 +1,4 @@
-import { html, nothing, svg, type PropertyDeclarations, type PropertyValues } from "lit";
-import "../mc-seats-part/mc-seats-part.js";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import type { McSearchDetail } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import "../mc-seats-buttons/mc-seats-buttons.js";
@@ -8,12 +7,6 @@ import type { McSeatsChips } from "../mc-seats-chips/McSeatsChips.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatsFiltersModel } from "../seats.types.js";
 import { McSeatsFiltersStyles } from "./mc-seats-filters.styles.js";
-
-/** The magnifier on the search toggle, in the button's own ink. */
-const LOUPE = svg`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-  <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2.5" />
-  <line x1="15" y1="15" x2="21" y2="21" stroke="currentColor" stroke-width="3" />
-</svg>`;
 
 /** The lesson link's stop (the key the aspect tip's link has always had). */
 export const TIP_LINK_STOP = "aspect-tip-link";
@@ -84,17 +77,16 @@ export class McSeatsFilters extends SeatsElement {
       >
         ${
           searchToggle
-            ? html`<mc-seats-part slot="start" .action=${{ type: "toggle", what: "search" }}
-                ><button
-                  type="button"
-                  class="loupe"
-                  data-stop="hero-search-toggle"
-                  aria-label=${searchToggle.label}
-                  aria-pressed=${searchToggle.open ? "true" : "false"}
-                >
-                  ${LOUPE}
-                </button></mc-seats-part
-              >`
+            ? html`<mc-search-toggle
+                slot="start"
+                data-stop="hero-search-toggle"
+                .label=${searchToggle.label}
+                ?selected=${searchToggle.open}
+                @mc-press=${(event: Event) => {
+                  event.stopPropagation();
+                  this.emit({ type: "toggle", what: "search" });
+                }}
+              ></mc-search-toggle>`
             : nothing
         }
         ${

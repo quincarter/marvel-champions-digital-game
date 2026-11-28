@@ -1,8 +1,20 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { tapped } from "../../shared/tapped.js";
 import { SWIPE_SLOP, swipeOutcome } from "./dialog-swipe.js";
 import { McDialogStyles } from "./mc-dialog.styles.js";
+
+let titleSeq = 0;
+
+/** The focused element, through open shadow roots. */
+function activeDeep(): HTMLElement | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active instanceof HTMLElement ? active : null;
+}
+
+const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 
 interface Drag {
   readonly id: number;
@@ -22,6 +34,12 @@ interface Drag {
  * moves the box, and past a quarter of its height (or in a flick) raises `mc-dialog-dismiss`, as Cancel does. The handle
  * captures the finger, so nothing under it is pressed when it lifts. A host that must be answered cancels the
  * `mc-dialog-grab` event (raised once when the dialog first renders) to have no handle.
+ *
+ * Accessible modal contract: the box is a `dialog` (or an `alertdialog`) with `aria-modal`, named by its heading
+ * (`aria-labelledby`) or, with none, by `label` (a dialog with neither is unnamed: give it one). Focus moves into the
+ * box when it opens (unless a part inside already took it), Tab and Shift+Tab wrap within the box, and focus goes back
+ * to the control that had it when the dialog closes. The focus route's own stops (`data-stop`, pressed by `click()`)
+ * are untouched: the box takes focus without one, so `bindStopFocus` ignores it.
  *
  * The scrim's strength is `--mc-dialog-scrim` (a percentage number, 70 by default).
  *
@@ -60,6 +78,8 @@ export class McDialog extends LitElement {
   declare grab: boolean;
 
   #drag: Drag | null = null;
+  #opener: HTMLElement | null = null;
+  readonly #titleId = `mc-dialog-title-${++titleSeq}`;
   declare tone: "paper" | "ink";
   declare locked: boolean;
   declare alert: boolean;
@@ -88,10 +108,85 @@ export class McDialog extends LitElement {
   };
 
   override firstUpdated(): void {
+    this.#takeFocus();
     const offered = this.dispatchEvent(
       new CustomEvent("mc-dialog-grab", { bubbles: true, composed: true, cancelable: true }),
     );
     if (!offered) this.grab = false;
+  }
+
+  /** Whether `node` is inside this dialog, through slots and shadow roots. */
+  #holds(node: Node | null): boolean {
+    for (let at: Node | null = node; at; at = at.parentNode ?? (at as ShadowRoot).host ?? null) {
+      if (at === this) return true;
+    }
+    return false;
+  }
+
+  /** Remembers who had focus and moves it into the box, unless a part inside already took it. */
+  #takeFocus(): void {
+    const active = activeDeep();
+    if (active && this.#holds(active)) return;
+    this.#opener = active;
+    this.#box?.focus({ preventScroll: true });
+  }
+
+  /** The tabbable parts of the box in order: its own, its slotted ones and their shadow roots'. */
+  #tabbables(): HTMLElement[] {
+    const found: HTMLElement[] = [];
+    const walk = (node: ParentNode): void => {
+      for (const child of node.children) {
+        if (child instanceof HTMLSlotElement) {
+          for (const assigned of child.assignedElements({ flatten: true })) visit(assigned);
+          continue;
+        }
+        visit(child);
+      }
+    };
+    const visit = (element: Element): void => {
+      if (element instanceof HTMLElement && element.matches(FOCUSABLE) && element.tabIndex >= 0) {
+        const off = (element as HTMLButtonElement).disabled || element.hasAttribute("hidden");
+        if (!off) found.push(element);
+      }
+      if (element.shadowRoot) walk(element.shadowRoot);
+      walk(element);
+    };
+    const box = this.#box;
+    if (box) walk(box);
+    return found;
+  }
+
+  /** Tab and Shift+Tab wrap inside the box, so the keyboard never reaches what the dialog covers. */
+  #key = (event: KeyboardEvent): void => {
+    if (event.key !== "Tab" || event.defaultPrevented) return;
+    const items = this.#tabbables();
+    const box = this.#box;
+    if (items.length === 0) {
+      event.preventDefault();
+      box?.focus({ preventScroll: true });
+      return;
+    }
+    const active = activeDeep();
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    if (event.shiftKey && (active === first || active === box)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || active === box)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    const opener = this.#opener;
+    this.#opener = null;
+    const active = document.activeElement;
+    // Focus goes back only when it was ours or lost with the dialog, never when another control has taken it since.
+    if (opener?.isConnected && (!active || active === document.body || this.#holds(activeDeep()))) {
+      opener.focus({ preventScroll: true });
+    }
   }
 
   get #box(): HTMLElement | null {
@@ -153,7 +248,15 @@ export class McDialog extends LitElement {
 
   override render() {
     return html`<div class="scrim" ${tapped(this.#dismiss)}></div>
-      <div class="box" role=${this.alert ? "alertdialog" : "dialog"} aria-label=${this.label || this.heading}>
+      <div
+        class="box"
+        role=${this.alert ? "alertdialog" : "dialog"}
+        aria-modal="true"
+        aria-labelledby=${ifDefined(this.heading ? this.#titleId : undefined)}
+        aria-label=${ifDefined(this.heading ? undefined : this.label || undefined)}
+        tabindex="-1"
+        @keydown=${this.#key}
+      >
         ${
           this.grab && !this.locked
             ? html`<div
@@ -167,7 +270,7 @@ export class McDialog extends LitElement {
               </div>`
             : nothing
         }
-        ${this.heading ? html`<h2 class="heading">${this.heading}</h2>` : nothing}
+        ${this.heading ? html`<h2 class="heading" id=${this.#titleId}>${this.heading}</h2>` : nothing}
         <slot name="intro"></slot>
         <div class="body"><slot></slot></div>
         <div class="footer"><slot name="footer"></slot></div>

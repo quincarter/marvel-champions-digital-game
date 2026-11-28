@@ -68,7 +68,8 @@ describe("mc-seats-filters", () => {
     );
     expect(stopKeys(element).slice(0, 2)).toEqual(["hero-search-toggle", "filters-toggle"]);
     expect(stopKeys(element)).not.toContain("hero-search");
-    const loupe = element.shadowRoot!.querySelector(".loupe")!;
+    const loupe = element.shadowRoot!.querySelector("mc-search-toggle")!;
+    await loupe.updateComplete;
     expect(loupe.getAttribute("aria-label")).toBe("Search heroes");
     expect(loupe.getAttribute("aria-pressed")).toBe("false");
   });
