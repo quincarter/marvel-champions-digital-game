@@ -35,4 +35,13 @@ describe("FeatureRelay", () => {
     host.dispatchEvent(press(null));
     expect(heard).not.toHaveBeenCalled();
   });
+
+  it("raises the screen's event for a part that is not a press control", () => {
+    const host = document.createElement("relay-host-test") as RelayHost;
+    document.body.append(host);
+    const heard = vi.fn();
+    host.addEventListener("mc-thing", (event) => heard((event as CustomEvent).detail));
+    host.relay.say({ type: "back" });
+    expect(heard).toHaveBeenCalledWith({ type: "back" });
+  });
 });

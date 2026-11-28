@@ -69,6 +69,10 @@ describe("regionTakesEvents", () => {
       "mc-online-name",
       "mc-rejoin",
       "mc-room-mode",
+      "mc-inspect-page",
+      "mc-room-picker",
+      "mc-name-conflict",
+      "mc-epic",
     ]);
   });
 });

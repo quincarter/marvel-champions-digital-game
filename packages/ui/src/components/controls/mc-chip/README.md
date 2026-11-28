@@ -29,3 +29,7 @@ Press controls take no keyboard focus: the screen's focus route presses them (`p
 ## Slots
 
 None.
+
+## Custom properties
+
+`--chip-fill`, `--chip-color`, `--chip-line`, `--chip-border`, `--chip-pad`, `--chip-height`, `--chip-size`, the chosen state `--chip-on-fill` and `--chip-on-color`, and the lettering: `--chip-font` (Bangers by default), `--chip-weight` (400) and `--chip-tracking` (2px). Inspect sets the body font, bold and a tight tracking for its keyword and trait chips.

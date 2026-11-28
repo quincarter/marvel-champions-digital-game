@@ -1,4 +1,4 @@
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { tapped } from "../../shared/tapped.js";
 import { McDialogStyles } from "./mc-dialog.styles.js";
@@ -10,7 +10,7 @@ import { McDialogStyles } from "./mc-dialog.styles.js";
  * presses for its own parts. It fills the overlay region it is mounted in.
  *
  * @element mc-dialog
- * @attr heading - The title, already translated.
+ * @attr heading - The title, already translated; none draws no heading (a pop-up whose first line is its own).
  * @attr width - The box's widest, px (520).
  * @attr tall - The box fills the height (a long list) instead of sizing to its body.
  * @slot - The body: scrolls when it outgrows the box.
@@ -53,7 +53,7 @@ export class McDialog extends LitElement {
   override render() {
     return html`<div class="scrim" ${tapped(this.#dismiss)}></div>
       <div class="box" role="dialog" aria-label=${this.heading}>
-        <h2 class="heading">${this.heading}</h2>
+        ${this.heading ? html`<h2 class="heading">${this.heading}</h2>` : nothing}
         <slot name="intro"></slot>
         <div class="body"><slot></slot></div>
         <div class="footer"><slot name="footer"></slot></div>

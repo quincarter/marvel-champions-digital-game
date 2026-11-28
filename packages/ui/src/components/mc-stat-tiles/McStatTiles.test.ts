@@ -18,4 +18,19 @@ describe("mc-stat-tiles", () => {
     expect(el.shadowRoot!.querySelector<HTMLElement & { text: string }>('[data-key="event"]')?.text).toBe("Events 14");
     el.remove();
   });
+
+  it("wraps a flat list by CSS when given tiles", async () => {
+    const el = document.createElement("mc-stat-tiles");
+    el.tiles = [
+      { id: "ally", text: "Allies 5" },
+      { id: "event", text: "Events 14" },
+      { id: "support", text: "Supports 7" },
+    ];
+    document.body.append(el);
+    await el.updateComplete;
+    const rows = el.shadowRoot!.querySelectorAll(".row.wrap");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.querySelectorAll("mc-stat-tile")).toHaveLength(3);
+    el.remove();
+  });
 });

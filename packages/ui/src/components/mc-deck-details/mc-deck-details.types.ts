@@ -13,13 +13,9 @@ export interface DeckDetailsAction {
 
 /** Everything the deck details panel shows, already translated. */
 export interface DeckDetailsModel {
-  /** The hero's identity card, which the hover popover shows from the picture. */
+  /** The hero identity card, which the hover popover shows from the picture. */
   readonly cardId: string;
   readonly picture: PictureSource;
-  /** The picture's height in px. */
-  readonly artHeight: number;
-  /** The width of the body's column, px (the scrollbar's gutter comes out beside it). */
-  readonly contentWidth: number;
   readonly title: string;
   /** "Spider-Man (Peter Parker) · Justice". */
   readonly who: string;
@@ -32,7 +28,8 @@ export interface DeckDetailsModel {
   readonly statsHeading: string;
   readonly cardsHeading: string;
   readonly bars: readonly BarChartBar[];
-  readonly tileRows: readonly (readonly StatTile[])[];
+  /** The boxed counts; they wrap by CSS. */
+  readonly tiles: readonly StatTile[];
   readonly groups: readonly LineListGroup[];
   readonly use: DeckDetailsAction;
   /** Null for a deck that cannot be edited. */

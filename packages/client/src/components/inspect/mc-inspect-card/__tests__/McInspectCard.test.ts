@@ -1,0 +1,78 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "../mc-inspect-card";
+import type { InspectCardInput } from "../../shared/inspect.types";
+import type { InspectEventDetail } from "../../shared/inspect-events.types";
+
+afterEach(() => document.body.replaceChildren());
+
+const card = (over: Partial<InspectCardInput> = {}): InspectCardInput => ({
+  name: "Photon Blast",
+  typeLine: "Event · Attack · Aggression",
+  cost: { value: "4", caption: null },
+  stats: null,
+  rulesText: "Deal 3 damage.",
+  printed: null,
+  flavor: "Pow.",
+  pips: { icons: ["E", "E"], label: "generates 2 energy when spent" },
+  footerLeft: "Core Set · 004",
+  footerRight: "×2 in set",
+  artMissing: null,
+  artAspect: 1,
+  largeText: false,
+  ...over,
+});
+
+async function mounted(input: InspectCardInput) {
+  const el = document.createElement("mc-inspect-card");
+  el.card = input;
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+describe("mc-inspect-card", () => {
+  it("draws the face: cost, name, type line, text, flavor, pips and footer", async () => {
+    const el = await mounted(card());
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".value")!.textContent).toBe("4");
+    expect(root.querySelector(".name")!.textContent).toBe("Photon Blast");
+    expect(root.querySelector(".type")!.textContent).toContain("Attack");
+    expect(root.querySelector(".rules")!.textContent).toBe("Deal 3 damage.");
+    expect(root.querySelectorAll(".pip").length).toBe(2);
+    expect(root.querySelector(".foot")!.textContent).toContain("Core Set");
+  });
+
+  it("leaves the picture box empty while a scan shows and says why when there is none", async () => {
+    const el = await mounted(card());
+    expect(el.artArea!.children.length).toBe(0);
+    el.card = card({ artMissing: "no scan" });
+    await el.updateComplete;
+    expect(el.artArea!.textContent).toContain("no scan");
+  });
+
+  it("shows the per player caption under a scaled price and the superseded printed text", async () => {
+    const el = await mounted(
+      card({ cost: { value: "4", caption: "2 per\nplayer" }, printed: { label: "printed text", text: "Old." } }),
+    );
+    expect(el.shadowRoot!.querySelector(".caption")!.textContent).toContain("2 per");
+    expect(el.shadowRoot!.querySelector(".printed p")!.textContent).toBe("Old.");
+  });
+
+  it("sizes the picture box from the scan's proportions and the text from the large text setting", async () => {
+    const el = await mounted(card({ artAspect: 0.625, largeText: true }));
+    expect(el.style.getPropertyValue("--art-aspect")).toBe("0.625");
+    expect(el.style.getPropertyValue("--card-body")).toBe("17px");
+  });
+
+  it("says dismiss for a tap on the panel", async () => {
+    const el = await mounted(card());
+    const seen: InspectEventDetail[] = [];
+    el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0, pointerType: "touch" };
+    const panel = el.shadowRoot!.querySelector(".card")!;
+    panel.dispatchEvent(new PointerEvent("pointerdown", at));
+    panel.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual([{ type: "dismiss" }]);
+  });
+});

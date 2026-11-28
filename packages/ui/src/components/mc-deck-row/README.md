@@ -28,3 +28,10 @@ Focus stop: `deck:<deck id>` on the button (Enter is `click()`, which presses it
 
 Pictures: the screen keeps each picture's `PictureSource` (key and URL) through its `PictureLeases`, brackets a redraw
 with `begin()` / `end()` and `watch(element)`s the page, so a stale pack URL is read again from `mc-image-error`.
+
+## Browsing variant (the room deck picker)
+
+Optional model fields, all backward compatible: `openStop` makes the row itself a press (stop key `openStop`; a tap anywhere
+but the button raises `mc-deck-open` `{ deckId }`, the picture still opens the card popover), `pickStop` sets the button's
+stop (default `deck:<id>`), `pickWhenDisabled` lets a dimmed button still raise `mc-deck-pick` with `disabled: true` so the
+screen can say why, `heavy` wears the heavier frame (chosen or in use), and an empty `verdict` draws no verdict line.

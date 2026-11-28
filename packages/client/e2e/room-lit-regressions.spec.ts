@@ -38,55 +38,31 @@ test("a live update during an armed lobby press: the lift presses nothing for th
   expect(errors).toEqual([]);
 });
 
-test("the Epic rename field stays inside its cutout through the pop-up's slide", async ({ page }, info) => {
+test("the Epic rename field is a real input inside the sheet's box, and moves with it", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
-  await page.addInitScript(() => {
-    const raw = JSON.parse(localStorage.getItem("mc-settings") ?? "{}");
-    localStorage.setItem("mc-settings", JSON.stringify({ ...raw, reducedMotion: false }));
-  });
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await openApp(page, "screen=room-lobby&epic=organizer", { landing: "RoomLobby" });
   const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-sheet [data-key="rename:t1"]').first();
   await rename.scrollIntoViewIfNeeded();
   await rename.click();
-  const samples: { field: number[]; holes: number[][] }[] = [];
-  for (let i = 0; i < 14; i++) {
-    samples.push(
-      await page.evaluate(() => {
-        const input = [...document.querySelectorAll("input")].find((el) => el.getBoundingClientRect().width > 0);
-        const wrap = document.querySelector('#mc-ui [data-scene="EpicSheetOverlay"]') as HTMLElement | null;
-        const f = input?.getBoundingClientRect();
-        const clip = wrap?.style.clipPath ?? "";
-        const origin = wrap?.getBoundingClientRect();
-        const holes: number[][] = [];
-        const body = clip.replace(/^path\(evenodd, "/, "").replace(/"\)$/, "");
-        // The first subpath is the whole panel; each later one is a hole: `x y H x2 V y2 H x Z`.
-        for (const sub of body.split("M").slice(2)) {
-          const nums = sub.match(/-?[\d.]+/g)?.map(Number) ?? [];
-          if (nums.length >= 4)
-            holes.push([
-              nums[0]! + (origin?.x ?? 0),
-              nums[1]! + (origin?.y ?? 0),
-              nums[2]! + (origin?.x ?? 0),
-              nums[3]! + (origin?.y ?? 0),
-            ]);
-        }
-        return { field: f ? [f.x, f.y, f.width, f.height] : [], holes };
-      }),
-    );
-    await page.waitForTimeout(40);
-  }
-  // A field still below the screen has no cutout to be in (the panel is clipped to the screen).
-  const seen = samples.filter((s) => s.field.length === 4 && s.field[1]! < 880 && s.holes.length > 0);
-  expect(seen.length, "the field and a cutout were sampled").toBeGreaterThan(2);
-  for (const s of seen) {
-    const [fx, fy, fw, fh] = s.field as [number, number, number, number];
-    const inside = s.holes.some(
-      ([hx, hy, hx2, hy2]) => fx >= hx! - 3 && fy >= hy! - 3 && fx + fw <= hx2! + 3 && fy + fh <= hy2! + 3,
-    );
-    expect(inside, `field ${JSON.stringify(s.field)} in cutouts ${JSON.stringify(s.holes)}`).toBe(true);
-  }
+  const sheet = page.locator('#mc-ui [data-scene="EpicSheetOverlay"] mc-epic-sheet');
+  const field = sheet.locator('[data-stop="rename-field"]');
+  await expect(field).toBeVisible();
+  // The field is the sheet's own input (no cut-out in a canvas box): it sits inside the dialog's box and holds the name.
+  const inside = await page.evaluate(() => {
+    const host = document.querySelector('#mc-ui [data-scene="EpicSheetOverlay"] mc-epic-sheet');
+    const dialog = host?.shadowRoot?.querySelector("mc-dialog");
+    const box = dialog?.shadowRoot?.querySelector(".box")?.getBoundingClientRect();
+    const input = host?.shadowRoot?.querySelector('[data-stop="rename-field"]')?.shadowRoot?.querySelector("input");
+    const f = input?.getBoundingClientRect();
+    return {
+      value: input?.value ?? null,
+      within:
+        !!box && !!f && f.x >= box.x - 1 && f.y >= box.y - 1 && f.right <= box.right + 1 && f.bottom <= box.bottom + 1,
+    };
+  });
+  expect(inside.within, "the field is inside the sheet's box").toBe(true);
+  expect(inside.value).toBeTruthy();
 });
 
 test("while a deck is sending, presses, keys and back do nothing until the answer", async ({ page }, info) => {
@@ -100,21 +76,22 @@ test("while a deck is sending, presses, keys and back do nothing until the answe
   });
   await openApp(page, "screen=room-deck-picker&as=guest", { landing: "RoomDeckPicker" });
   const scene = '#mc-ui [data-scene="RoomDeckPicker"]';
-  await page.locator(`${scene} mc-deck-grid [data-key^="deck:"]`).first().click();
-  const use = page.locator(`${scene} mc-deck-details [data-key="panel:use"]`);
+  await page.locator(`${scene} mc-room-deck-picker-page [data-stop^="deck:"]`).first().click();
+  const use = page.locator(`${scene} mc-room-deck-picker-page [data-stop="panel:use"]`);
   await expect(use).not.toHaveAttribute("disabled", "", { timeout: 30_000 });
   await use.click();
-  // Everything under the veil is inert.
+  // Everything under the veil is inert (the page's content wrapper), and the veil itself stands over it.
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          [...document.querySelectorAll('#mc-ui [data-scene="RoomDeckPicker"] > *')].filter(
-            (e) => (e as HTMLElement).inert,
-          ).length,
-      ),
+      page.evaluate(() => {
+        const page = document.querySelector('#mc-ui [data-scene="RoomDeckPicker"] mc-room-deck-picker-page');
+        return {
+          inert: (page?.shadowRoot?.querySelector(".content") as HTMLElement | null)?.inert ?? false,
+          veil: page?.shadowRoot?.querySelector(".veil") !== null,
+        };
+      }),
     )
-    .toBeGreaterThanOrEqual(2);
+    .toEqual({ inert: true, veil: true });
   for (const key of ["Tab", "Enter", "Escape", "ArrowDown", "Enter"]) await pressKey(page, key);
   await page.mouse.click(60, 30);
   await page.mouse.click(300, 400);
