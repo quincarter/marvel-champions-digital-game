@@ -31,7 +31,8 @@ export const McStatsSourceSwitchStyles = [
       --chip-line: var(--mc-fill-red);
     }
     :host([compact]) {
-      --segment-width: 70px;
+      /* Two of them end clear of the dark mode tab's press zone on the narrowest phone (320 wide). */
+      --segment-width: 62px;
     }
     :host([compact]) mc-chip {
       --chip-size: 15px;

@@ -295,15 +295,18 @@ test("Matchups: a swipe pans the grid, and a swipe lifted over a chip does not p
 
   const body = (await stopsOf(page)).find((s) => s.key === "grid:cell")!.rect;
   const counts = (await stopsOf(page)).find((s) => s.key === "grid:counts")!.rect;
-  await swipe(
-    page,
-    { x: page.viewportSize()!.width - 30, y: body.y + 220 },
-    { x: 150, y: counts.y + counts.height / 2 },
-  );
+  const width = page.viewportSize()!.width;
+  // A finger dragging up and left pans the grid right and down: it pans both ways.
+  await swipe(page, { x: width - 30, y: body.y + 220 }, { x: 150, y: body.y + 60 });
   await waitFor(async () => ((await gridOf(page))!.pan.x > 0 ? true : null), "the swipe pans", 5_000);
   await page.waitForTimeout(400);
+  const panned = (await gridOf(page))!;
+  expect(panned.pan.y, "it pans both ways").toBeGreaterThan(0);
+  // A drag back down and left, lifted over the Counts chip: the grid pans on, and the chip is not pressed.
+  await swipe(page, { x: width - 30, y: body.y + 100 }, { x: 150, y: counts.y + counts.height / 2 });
+  await page.waitForTimeout(400);
   const after = (await gridOf(page))!;
-  expect(after.pan.y, "it pans both ways").toBeGreaterThan(0);
+  expect(after.pan.x, "the second swipe panned on").toBeGreaterThan(panned.pan.x);
   expect(after.counts, "the lift over Counts pressed nothing").toBe(false);
 });
 
