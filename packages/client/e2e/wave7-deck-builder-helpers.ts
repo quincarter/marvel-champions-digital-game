@@ -257,7 +257,7 @@ export { expect };
 /** Taps the center of a visible text of `scene` (exact match, `nth` of the matches top-left first). */
 export async function tapText(page: Page, scene: string, text: string, nth = 0): Promise<void> {
   const hits = (await visibleTexts(page))
-    .filter((t) => t.scene === scene && t.text === text)
+    .filter((t) => t.scene === scene && t.text.toUpperCase() === text.toUpperCase())
     .sort((a, b) => a.y - b.y || a.x - b.x);
   const hit = hits[nth];
   if (!hit) throw new Error(`no "${text}" text on ${scene}`);
@@ -307,24 +307,35 @@ export async function deckPanel(page: Page): Promise<string[]> {
   );
   // A keycap glyph ("F" beside the From your games tab) is drawn only while a keyboard is the input in use, so it is there
   // after typing in the search and gone after a mouse press: it is input mode, not the deck, and is left out of the lines.
-  return t.slice(from, end < 0 ? undefined : end).filter((x) => x !== "−" && !/^[A-Z]$/.test(x));
+  const shown = t.slice(from, end < 0 ? undefined : end).filter((x) => x !== "−" && !/^[A-Z]$/.test(x));
+  if (PHONE) return shown;
+  // The list scrolls inside the panel, so what is drawn is only its first screenful: the cards are read from their lines
+  // (every line is in the list), after the panel's own heading words that come before the first one.
+  const lines = await page
+    .locator('#mc-ui [data-scene="DeckBuilder"] mc-deck-line')
+    .evaluateAll((els) => els.map((el) => (el as { model?: { name: string; quantity: number } }).model!));
+  if (lines.length === 0) return shown;
+  const first = shown.indexOf(lines[0]!.name);
+  const head = first < 0 ? [] : shown.slice(0, first);
+  return [...head, ...lines.flatMap((line) => [line.name, String(line.quantity)])];
 }
 /**
- * The pool list's card ids as drawn right now and open to adding. A search match of an aspect the deck did not choose is
- * drawn too, dimmed with its plus off (the player sees it and why it cannot be added), so it is not "offered"; one the deck
- * already holds is framed, and stays found so its minus can take it out.
+ * Dimmed pool matches the deck holds no copy of. A search match of an aspect the deck did not choose is drawn, dimmed with
+ * its plus off (the player sees it and why it cannot be added); one the deck already holds stays found so its minus can
+ * take it out.
  */
 export async function dimmedIds(page: Page): Promise<string[]> {
   return page
-    .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]:not([framed])')
-    .evaluateAll((els) => els.map((el) => el.getAttribute("data-stop")!.slice(5)));
+    .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]')
+    .evaluateAll((els) =>
+      els
+        .filter((el) => ((el as { model?: { quantity?: number } }).model?.quantity ?? 0) === 0)
+        .map((el) => el.getAttribute("data-stop")!.slice(5)),
+    );
 }
+/** The pool list's card ids as drawn right now and open to adding (a dimmed off-aspect match is not offered). */
 export async function poolIds(page: Page): Promise<string[]> {
-  const dimmed = new Set(
-    await page
-      .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]:not([framed])')
-      .evaluateAll((els) => els.map((el) => el.getAttribute("data-stop")!.slice(5))),
-  );
+  const dimmed = new Set(await dimmedIds(page));
   return (await stopsOf(page, "DeckBuilder"))
     .filter((s) => s.key.startsWith("card:"))
     .map((s) => s.key.slice(5))

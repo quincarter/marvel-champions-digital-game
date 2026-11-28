@@ -124,7 +124,7 @@ test.describe("deck builder tabs on a phone", () => {
     // Each tab keeps its own scroll, and this one was swiped down to Clear: back up to the name.
     await swipe(page, { x: viewport.width / 2, y: 200 }, { x: viewport.width / 2, y: viewport.height - 180 });
     await swipe(page, { x: viewport.width / 2, y: 200 }, { x: viewport.width / 2, y: viewport.height - 180 });
-    const nameField = page.locator('mc-search-field[data-key="name"] input');
+    const nameField = page.locator('mc-search-field[data-stop="name"] input');
     await expect(nameField).toBeVisible();
     await nameField.fill("Tabs deck");
     expect(await findText(page, "Tabs deck", "DeckBuilder")).toBeDefined();

@@ -40,6 +40,7 @@ export class McDeckCardSections extends DeckCheckElement implements McDeckCardSe
   /** How wide the list is now (px), read from the element's own box. */
   declare boxWidth: number;
   #resize: ResizeObserver | null = null;
+  #frame = 0;
 
   constructor() {
     super();
@@ -59,14 +60,20 @@ export class McDeckCardSections extends DeckCheckElement implements McDeckCardSe
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof ResizeObserver === "undefined") return;
+    // Read the width a frame later: a re-layout that changes it (a scrollbar appearing) inside the observer's own
+    // delivery is the "ResizeObserver loop completed with undelivered notifications" error.
     this.#resize = new ResizeObserver(() => {
-      this.boxWidth = this.clientWidth;
+      cancelAnimationFrame(this.#frame);
+      this.#frame = requestAnimationFrame(() => {
+        if (this.clientWidth !== this.boxWidth) this.boxWidth = this.clientWidth;
+      });
     });
     this.#resize.observe(this);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    cancelAnimationFrame(this.#frame);
     this.#resize?.disconnect();
     this.#resize = null;
   }

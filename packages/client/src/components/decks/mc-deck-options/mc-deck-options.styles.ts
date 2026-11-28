@@ -77,5 +77,36 @@ export const McDeckOptionsStyles = [
     .back {
       height: 52px;
     }
+    /* A phone held sideways (about 375 high): the whole sheet, Back included, has to fit without scrolling, so the picture
+       goes, the buttons are shorter, the other actions sit three to a row and the pad and notes tighten. */
+    @media (max-height: 480px) {
+      mc-dialog {
+        --dialog-inset: 6px;
+        --dialog-pad: 8px;
+      }
+      .thumb {
+        display: none;
+      }
+      mc-button,
+      .grid mc-button,
+      .back {
+        height: 36px;
+      }
+      .primary {
+        margin-bottom: 0;
+      }
+      .grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .grid mc-button:last-child:nth-child(odd) {
+        grid-column: auto;
+      }
+      .note {
+        margin: 6px 0 0;
+        font-size: 12px;
+        line-height: 1.3;
+      }
+    }
   `,
 ];
