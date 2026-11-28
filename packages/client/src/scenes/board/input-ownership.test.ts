@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type Phaser from "phaser";
 import { SCENES } from "../keys.js";
-import { conflictPromptOwnsInput } from "./input.js";
+import { conflictPromptOwnsInput, inputOwnedElsewhere } from "./input.js";
 
 /** A scene whose key is `key`, in a manager where `running` are the active scenes. */
 function sceneIn(key: string, running: readonly string[]): Phaser.Scene {
@@ -58,5 +58,27 @@ describe("the achievement popup's opened list", () => {
 
   test("holds nothing once it is closed", () => {
     expect(conflictPromptOwnsInput(withToast(SCENES.trophyRoom, false))).toBe(false);
+  });
+});
+
+describe("inputOwnedElsewhere", () => {
+  /** A scene in a manager of the given running scenes (in draw order), each active and visible. */
+  const inOrder = (key: string, running: string[]) => {
+    const scenes = running.map((k) => ({
+      sys: { settings: { key: k, visible: true }, isActive: () => true, isPaused: () => false },
+    }));
+    const scene = {
+      scene: { key, manager: { isActive: () => false, getScene: () => null } },
+      game: { scene: { scenes } },
+      sys: { settings: { key } },
+    };
+    return scene as unknown as Phaser.Scene;
+  };
+
+  test("holds a scene whenever another scene is drawn above it, with no list of pop-up keys", () => {
+    expect(inputOwnedElsewhere(inOrder("Board", ["Board"]))).toBe(false);
+    expect(inputOwnedElsewhere(inOrder("Board", ["Board", "RoomAskOverlay"]))).toBe(true);
+    expect(inputOwnedElsewhere(inOrder("RoomAskOverlay", ["Board", "RoomAskOverlay", "NoticeOverlay"]))).toBe(true);
+    expect(inputOwnedElsewhere(inOrder("NoticeOverlay", ["Board", "RoomAskOverlay", "NoticeOverlay"]))).toBe(false);
   });
 });
