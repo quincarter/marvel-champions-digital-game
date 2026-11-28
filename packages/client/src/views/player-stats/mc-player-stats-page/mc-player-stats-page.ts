@@ -112,7 +112,11 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
               ></mc-stats-tabs>`
             : nothing
         }
-        <mc-stats-controls .rows=${model.controls} .mode=${this.mode}></mc-stats-controls>
+        ${
+          model.controls.length > 0
+            ? html`<mc-stats-controls .rows=${model.controls} .mode=${this.mode}></mc-stats-controls>`
+            : nothing
+        }
         ${this.#body(model.body)}
       </div>`;
   }

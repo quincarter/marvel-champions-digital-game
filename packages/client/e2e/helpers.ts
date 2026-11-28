@@ -311,6 +311,10 @@ async function screenFingerprint(page: Page): Promise<string> {
       };
       visit(wrap);
     }
+    // Where the caret or keyboard focus is: a press that only moves it (Escape leaving a text field) did something.
+    let active: Element | null = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    out += `#focus:${active?.tagName ?? ""}:${(active as HTMLElement | null)?.dataset?.stop ?? ""}`;
     return out;
   });
 }

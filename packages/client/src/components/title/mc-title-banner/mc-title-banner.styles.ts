@@ -57,4 +57,19 @@ export const McTitleBannerStyles = css`
     order: 2;
     margin-left: auto;
   }
+  /* A phone: the text and both actions and the close button share one line rather than wrapping the close under them. */
+  @container (max-width: 420px) {
+    .text {
+      flex-basis: 70px;
+    }
+    mc-button {
+      min-width: 84px;
+    }
+    .actions mc-button {
+      flex-basis: 84px;
+    }
+    mc-button.close {
+      min-width: 44px;
+    }
+  }
 `;
