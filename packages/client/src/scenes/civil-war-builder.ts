@@ -431,7 +431,10 @@ export class CivilWarBuilderScene extends Phaser.Scene {
 
   /** Dev e2e hook (never referenced by product code): the view, the draft, and `act` to send an action string. */
   #publishDebug(): void {
-    const pictures = (selector: string, within: "set" | "other" | "any" = "any"): { drawn: number; waiting: number } => {
+    const pictures = (
+      selector: string,
+      within: "set" | "other" | "any" = "any",
+    ): { drawn: number; waiting: number } => {
       const found: { picture?: PictureSource | null }[] = [];
       const visit = (node: ParentNode): void => {
         for (const child of node.querySelectorAll<HTMLElement & { picture?: PictureSource | null }>("*")) {

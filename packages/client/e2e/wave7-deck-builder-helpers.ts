@@ -311,12 +311,18 @@ export async function deckPanel(page: Page): Promise<string[]> {
 }
 /**
  * The pool list's card ids as drawn right now and open to adding. A search match of an aspect the deck did not choose is
- * drawn too, dimmed with its plus off (the player sees it and why it cannot be added), so it is not "offered".
+ * drawn too, dimmed with its plus off (the player sees it and why it cannot be added), so it is not "offered"; one the deck
+ * already holds is framed, and stays found so its minus can take it out.
  */
+export async function dimmedIds(page: Page): Promise<string[]> {
+  return page
+    .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]:not([framed])')
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-stop")!.slice(5)));
+}
 export async function poolIds(page: Page): Promise<string[]> {
   const dimmed = new Set(
     await page
-      .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]')
+      .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]:not([framed])')
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-stop")!.slice(5))),
   );
   return (await stopsOf(page, "DeckBuilder"))
