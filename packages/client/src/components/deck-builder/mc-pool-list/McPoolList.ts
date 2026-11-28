@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { ThemeStyles, type McWindowedList, type ViewportBox } from "@mc/ui";
+import { ThemeStyles, type McWindowedList, type SizeDetail, type ViewportBox } from "@mc/ui";
 import { poolGridGeometry } from "../../../view/deck-pool-grid.js";
 import { hit } from "../../../tokens.js";
 import { BuilderElement } from "../shared/BuilderElement.js";
@@ -67,7 +67,6 @@ export class McPoolList extends BuilderElement {
   declare view: string;
   declare phone: boolean;
   declare width: number;
-  #resize: ResizeObserver | null = null;
 
   constructor() {
     super();
@@ -99,24 +98,18 @@ export class McPoolList extends BuilderElement {
     this.phone = this.model?.phone ?? false;
   }
 
-  protected override firstUpdated(): void {
-    const list = this.scroller;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    this.#resize = new ResizeObserver(() => {
-      this.width = list.clientWidth;
-    });
-    this.#resize.observe(list);
-    this.width = list.clientWidth;
-  }
+  /** The list's own width: it measures itself (its observer lives and dies with it), so a list swapped for the empty message and back is never left unobserved. */
+  readonly #sized = (event: CustomEvent<SizeDetail>): void => {
+    this.width = event.detail.width;
+  };
 
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#resize?.disconnect();
-    this.#resize = null;
-  }
-
-  #item = (index: number) => {
-    const model = this.model!;
+  /**
+   * Draws one card. It reads `this.model` when it runs, and the list is told the model changed (`version`), so every built
+   * card is drawn again with the current model, not the one the list last built.
+   */
+  readonly #item = (index: number) => {
+    const model = this.model;
+    if (!model) return html``;
     const card = model.cardAt(index);
     return model.view === "grid"
       ? html`<mc-pool-cell .model=${card}></mc-pool-cell>`
@@ -139,6 +132,8 @@ export class McPoolList extends BuilderElement {
       .columns=${grid?.columns ?? 1}
       .columnGap=${grid?.gap ?? 0}
       .renderItem=${this.#item}
+      .version=${model}
+      @mc-size=${this.#sized}
     ></mc-windowed-list>`;
   }
 }

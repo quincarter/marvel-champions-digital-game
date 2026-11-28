@@ -2,7 +2,8 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import "../mc-civil-summary/mc-civil-summary.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { BuilderView } from "../../../view/civil-war-builder-model.js";
-import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilReviewStyles } from "./mc-civil-review.styles.js";
 
 const act = (action: string): CivilWarEventDetail => ({ type: "act", action });
@@ -37,7 +38,7 @@ export class McCivilReview extends LitElement {
     this.view = null;
     this.pictures = null;
     this.withSummary = false;
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   override render() {

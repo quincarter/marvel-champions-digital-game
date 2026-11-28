@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Route } from "@playwright/test";
 import { settle, waitFor } from "./helpers.js";
-import { routeStops, waitForScene } from "./wave6-helpers-a.js";
+import { revealStop, routeStops, waitForScene } from "./wave6-helpers-a.js";
 import type { Rect } from "./wave6-helpers-b.js";
 
 /** Shared driving code for the global win rates specs (`global-stats.spec.ts`) and their screenshots. */
@@ -149,6 +149,7 @@ export async function stopRect(page: Page, scene: string, key: string): Promise<
 /** Presses a stop with a finger on a phone, the mouse elsewhere, once the screen has stopped redrawing. */
 export async function press(page: Page, scene: string, key: string, fromRight = 0): Promise<void> {
   await stopRect(page, scene, key);
+  await revealStop(page, key, scene);
   await settle(page, { quietMs: 250, maxMs: 1500 });
   const rect = await stopRect(page, scene, key);
   // `fromRight`: a wide row is pressed near its right edge, where its Open button is.

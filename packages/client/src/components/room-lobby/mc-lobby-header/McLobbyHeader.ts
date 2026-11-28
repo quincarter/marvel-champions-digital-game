@@ -3,7 +3,8 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import { LOBBY_EVENT, lobbyEvent, type LobbyEvent, type LobbyHeaderModel } from "../room-lobby.types.js";
+import { lobbyEvent, type LobbyEvent, type LobbyHeaderModel } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyHeaderStyles } from "./mc-lobby-header.styles.js";
 
 /**
@@ -31,7 +32,7 @@ export class McLobbyHeader extends LitElement {
     super();
     this.model = null;
     this.compact = false;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   override render() {

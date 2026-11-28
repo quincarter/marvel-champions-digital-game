@@ -90,4 +90,18 @@ describe("mc-picture-tile", () => {
     tile.dispatchEvent(enter);
     expect(seen).toHaveLength(1);
   });
+
+  it("swaps the hover when its card id changes from one card to another under a resting mouse", async () => {
+    const tile = document.createElement("mc-picture-tile");
+    tile.cardId = "01001a";
+    document.body.append(tile);
+    await tile.updateComplete;
+    const seen: string[] = [];
+    tile.addEventListener("mc-card-hover", (e) => seen.push(`hover:${(e as CustomEvent).detail.cardId}`));
+    tile.addEventListener("mc-card-hover-end", (e) => seen.push(`end:${(e as CustomEvent).detail.cardId}`));
+    tile.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    tile.cardId = "01002a";
+    await tile.updateComplete;
+    expect(seen).toEqual(["hover:01001a", "end:01001a", "hover:01002a"]);
+  });
 });

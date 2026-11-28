@@ -3,7 +3,8 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { PastGamesElement } from "../shared/PastGamesElement.js";
-import { PAST_GAMES_EVENT, type PastGamesEventDetail } from "../shared/past-games-events.types.js";
+import { type PastGamesEventDetail } from "../shared/past-games-events.types.js";
+import { PAST_GAMES_FEATURE } from "../shared/past-games-events.feature.js";
 import { McPastGamesListStyles } from "./mc-past-games-list.styles.js";
 import type { McPastGamesListProps, PastGamesListModel } from "./mc-past-games-list.types.js";
 import "../mc-past-game-row/mc-past-game-row.js";
@@ -30,7 +31,7 @@ export class McPastGamesList extends PastGamesElement implements McPastGamesList
   constructor() {
     super();
     this.model = { rows: [], empty: null };
-    new FeatureRelay<PastGamesEventDetail>(this, PAST_GAMES_EVENT);
+    new FeatureRelay<PastGamesEventDetail>(this, PAST_GAMES_FEATURE);
   }
 
   /** The list's own scrolling box (the stick and the Page keys move it; the scene keeps and puts back its place). */

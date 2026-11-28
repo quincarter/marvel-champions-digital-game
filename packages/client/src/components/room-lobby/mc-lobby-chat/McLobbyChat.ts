@@ -7,7 +7,8 @@ import type { McChatCompose } from "../../room-chat/mc-chat-compose/McChatCompos
 import type { McChatLines } from "../../room-chat/mc-chat-lines/McChatLines.js";
 import "../mc-lobby-button/mc-lobby-button.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
-import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyChatStyles } from "./mc-lobby-chat.styles.js";
 import type { LobbyChatModel } from "./mc-lobby-chat.types.js";
 
@@ -41,7 +42,7 @@ export class McLobbyChat extends LitElement {
 
   constructor() {
     super();
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
     this.model = null;
     this.floating = false;
   }

@@ -1,25 +1,16 @@
 import { css } from "lit";
 
+/** The scrolling and the windowing are `mc-windowed-list`'s: this only gives it the pane's height. */
 export const McDecksPoolGridStyles = css`
   :host {
-    display: block;
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
     height: 100%;
     min-height: 0;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
-  .space {
-    position: relative;
-    overflow: hidden;
-  }
-  .window {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: grid;
-    gap: 12px;
+  mc-windowed-list {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 `;

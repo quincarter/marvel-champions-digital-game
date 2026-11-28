@@ -137,7 +137,7 @@ export const TitlePageStyles = [
     }
     .cols > mc-title-menu {
       --menu-gap: var(--gap);
-      --row-height-tall: 52px;
+      --row-height-tall: var(--wide-row-tall, 52px);
     }
     :host([mode="phone"]) .cols > mc-title-menu {
       --row-height-tall: inherit;

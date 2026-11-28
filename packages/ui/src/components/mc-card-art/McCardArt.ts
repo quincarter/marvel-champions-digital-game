@@ -1,5 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { watchCard } from "../../shared/card-events.js";
+import { HostCardWatch } from "../../shared/card-watch.controller.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../mc-picture-tile/mc-picture-tile.js";
@@ -38,8 +38,6 @@ export class McCardArt extends LitElement {
   declare face: unknown;
   declare frame: number;
   declare ground: "spent" | "ink" | "parchment";
-  #unwatch: (() => void) | null = null;
-
   constructor() {
     super();
     this.picture = null;
@@ -47,19 +45,11 @@ export class McCardArt extends LitElement {
     this.face = undefined;
     this.frame = 2;
     this.ground = "parchment";
-  }
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.#unwatch = watchCard(this, () =>
+    // The one card watcher (`HostCardWatch`, shared with `mc-picture-tile`): binds while a card is named and re-reads it
+    // after every update, so a cell reused for another card or face swaps the hover under a resting mouse.
+    new HostCardWatch(this, () =>
       this.cardId ? { cardId: this.cardId, ...(this.face !== undefined ? { face: this.face } : {}) } : null,
     );
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   override render() {

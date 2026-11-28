@@ -89,9 +89,22 @@ export async function installPageHelpers(page: Page): Promise<void> {
       // element's own text (not its children's) is one match, at its box's center, as a Phaser Text is.
       const shown = new Set(wanted.map((scene) => scene.sys.settings.key));
       const layer = document.getElementById("mc-ui");
+      // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
+      // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
+      const panels: { wrap: HTMLElement; key: string }[] = [];
       for (const wrap of Array.from(layer?.children ?? []) as HTMLElement[]) {
-        const key = wrap.dataset.scene;
-        if (!key || !shown.has(key) || wrap.style.visibility === "hidden") continue;
+        if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
+        for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
+          const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";
+          const squash = (k: string): string => k.replace(/[^a-z]/gi, "").toLowerCase();
+          const scene = [...shown].find((k) => squash(k) === squash(toastKey)) ?? toastKey;
+          panels.push({ wrap: toast, key: scene });
+        }
+      }
+      for (const { wrap, key } of panels) {
+        if (!(shown.has(key) || (!o.sceneKey && wrap.localName === "mc-toast")) || wrap.style.visibility === "hidden")
+          continue;
+        if (o.sceneKey && key !== o.sceneKey) continue;
         // Only what the panel shows: a row scrolled out of its list is not on screen to press.
         const view = wrap.getBoundingClientRect();
         const visit = (node: Element | ShadowRoot): void => {
@@ -132,6 +145,7 @@ export async function installPageHelpers(page: Page): Promise<void> {
             visit(child);
           }
         };
+        if (wrap.shadowRoot) visit(wrap.shadowRoot);
         visit(wrap);
       }
       return results;

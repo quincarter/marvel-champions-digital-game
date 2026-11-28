@@ -1,7 +1,8 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { ONLINE_EVENT, type OnlineEventDetail } from "../shared/online-events.types.js";
+import { type OnlineEventDetail } from "../shared/online-events.types.js";
+import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineNameRowStyles } from "./mc-online-name-row.styles.js";
 import type { McOnlineNameRowProps } from "./mc-online-name-row.types.js";
 
@@ -36,7 +37,7 @@ export class McOnlineNameRow extends LitElement implements McOnlineNameRowProps 
     this.label = "";
     this.changeLabel = "";
     this.disabled = false;
-    new FeatureRelay<OnlineEventDetail>(this, ONLINE_EVENT);
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
   override render() {

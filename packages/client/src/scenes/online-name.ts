@@ -60,7 +60,7 @@ export class OnlineNameOverlay extends OverlayScene<"mc-online-name-dialog"> {
       if (event.detail.type !== "input" && !this.takePress()) return;
       this.#heard(event.detail);
     });
-    this.#draw(true);
+    this.#draw();
   }
 
   /** The name field, through the collected stops. */
@@ -99,8 +99,8 @@ export class OnlineNameOverlay extends OverlayScene<"mc-online-name-dialog"> {
     data?.onDone(kept);
   }
 
-  /** Sets the dialog's model and gives the route its stops once it has drawn; the first draw puts the caret in the field. */
-  #draw(first = false): void {
+  /** Sets the dialog's model and gives the route its stops once it has drawn; the base puts the caret in the field once. */
+  #draw(): void {
     const glyphs = this.glyphs;
     if (!glyphs) return;
     glyphs.reset();
@@ -121,9 +121,7 @@ export class OnlineNameOverlay extends OverlayScene<"mc-online-name-dialog"> {
       },
       {
         order: ORDER,
-        then: () => {
-          if (first) this.#field()?.focusInput();
-        },
+        focus: () => this.#field(),
       },
     );
   }

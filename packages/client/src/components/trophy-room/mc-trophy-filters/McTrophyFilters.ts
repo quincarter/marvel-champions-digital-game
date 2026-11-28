@@ -3,7 +3,8 @@ import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { TrophyRoomElement } from "../shared/TrophyRoomElement.js";
-import { TROPHY_ROOM_EVENT, type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
+import { type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
+import { TROPHY_ROOM_FEATURE } from "../shared/trophy-room-events.feature.js";
 import { McTrophyFiltersStyles } from "./mc-trophy-filters.styles.js";
 import type { McTrophyFiltersProps, TrophyFiltersModel } from "./mc-trophy-filters.types.js";
 
@@ -30,7 +31,7 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_EVENT);
+    new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
   }
 
   #button(

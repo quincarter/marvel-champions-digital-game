@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { UNLOCKS_EVENT, type UnlocksEventDetail, type UnlocksListRow } from "../unlocks.types.js";
+import { type UnlocksEventDetail, type UnlocksListRow } from "../unlocks.types.js";
+import { UNLOCKS_FEATURE } from "../unlocks.feature.js";
 import { McUnlocksListStyles } from "./mc-unlocks-list.styles.js";
 
 /**
@@ -25,7 +26,7 @@ export class McUnlocksList extends LitElement {
   constructor() {
     super();
     this.rows = [];
-    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_EVENT);
+    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_FEATURE);
   }
 
   /** The scrolling element (the stick and the Page keys move it). */

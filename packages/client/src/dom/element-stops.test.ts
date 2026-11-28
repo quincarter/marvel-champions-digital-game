@@ -1,7 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CardEvents } from "./card-events.js";
-import { activateStop, bindStopFocus, collectStops, focusStopsOf } from "./element-stops.js";
+import {
+  activateStop,
+  bindStopFocus,
+  collectStops,
+  composedParentOf,
+  focusStopsOf,
+  scrollerOf,
+} from "./element-stops.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -61,6 +68,55 @@ describe("focusStopsOf", () => {
     expect(inspect).toHaveBeenCalledOnce();
     expect(stops.get("back")!.inspect).toBeUndefined();
     expect(typeof stops.get("back")!.activate).toBe("function");
+  });
+});
+
+describe("scrollerOf through a slot", () => {
+  /** A dialog-like host: its scrolling body is in its own shadow root, and a row slotted into it is a light child. */
+  function dialog() {
+    const host = document.createElement("section");
+    const root = host.attachShadow({ mode: "open" });
+    const box = document.createElement("div");
+    box.className = "body";
+    box.style.overflowY = "auto";
+    // happy-dom lays nothing out: say the body has more content than it shows.
+    Object.defineProperty(box, "scrollHeight", { value: 400 });
+    Object.defineProperty(box, "clientHeight", { value: 100 });
+    const slot = document.createElement("slot");
+    box.append(slot);
+    root.append(box);
+    const row = document.createElement("button");
+    row.dataset.stop = "row-9";
+    // happy-dom does not slot: say what a browser does, that the light child is drawn in the dialog's slot.
+    Object.defineProperty(row, "assignedSlot", { value: slot });
+    host.append(row);
+    document.body.append(host);
+    return { host, box, row };
+  }
+
+  it("goes from a slotted control to the slot, so the dialog's own body is its scroller", () => {
+    const { box, row } = dialog();
+    expect(composedParentOf(row)).toBe(row.assignedSlot);
+    expect(scrollerOf(row)).toBe(box);
+  });
+
+  it("makes the route scroll a slotted row into view and take the body as its view", () => {
+    const { row } = dialog();
+    const scrollIntoView = vi.fn();
+    row.scrollIntoView = scrollIntoView;
+    const toGame = (target: Element) => ({ x: 0, y: target.className === "body" ? 5 : 9, width: 1, height: 1 });
+    const stop = focusStopsOf(row.parentElement!, toGame).get("row-9")!;
+    stop.ensureVisible!();
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+    const view = stop.view;
+    expect((typeof view === "function" ? view() : view)!.y).toBe(5);
+  });
+
+  it("still walks a plain light-tree child up through its parents and shadow hosts", () => {
+    const host = page();
+    const inner = collectStops(host).find((stop) => stop.key === "seed")!.element;
+    expect(composedParentOf(inner)).toBe(inner.parentNode);
+    expect(scrollerOf(inner)).toBeNull();
   });
 });
 

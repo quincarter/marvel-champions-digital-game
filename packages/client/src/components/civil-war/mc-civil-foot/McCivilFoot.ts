@@ -1,6 +1,7 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { CIVIL_WAR_EVENT, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilFootStyles } from "./mc-civil-foot.styles.js";
 
 const act = (action: string): CivilWarEventDetail => ({ type: "act", action });
@@ -34,7 +35,7 @@ export class McCivilFoot extends LitElement {
     this.startLabel = "";
     this.startReason = "";
     this.canStart = false;
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   #button(stop: string, label: string, kind: "primary" | "secondary", disabled = false, reason = "") {
