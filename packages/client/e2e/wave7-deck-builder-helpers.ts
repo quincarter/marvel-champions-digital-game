@@ -309,9 +309,20 @@ export async function deckPanel(page: Page): Promise<string[]> {
   // after typing in the search and gone after a mouse press: it is input mode, not the deck, and is left out of the lines.
   return t.slice(from, end < 0 ? undefined : end).filter((x) => x !== "−" && !/^[A-Z]$/.test(x));
 }
-/** The pool list's card ids as drawn right now. */
+/**
+ * The pool list's card ids as drawn right now and open to adding. A search match of an aspect the deck did not choose is
+ * drawn too, dimmed with its plus off (the player sees it and why it cannot be added), so it is not "offered".
+ */
 export async function poolIds(page: Page): Promise<string[]> {
-  return (await stopsOf(page, "DeckBuilder")).filter((s) => s.key.startsWith("card:")).map((s) => s.key.slice(5));
+  const dimmed = new Set(
+    await page
+      .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-stop")!.slice(5))),
+  );
+  return (await stopsOf(page, "DeckBuilder"))
+    .filter((s) => s.key.startsWith("card:"))
+    .map((s) => s.key.slice(5))
+    .filter((id) => !dimmed.has(id));
 }
 export async function search(page: Page, q: string): Promise<string[]> {
   await typeInto(page, "DeckBuilder", "filter-text", q);

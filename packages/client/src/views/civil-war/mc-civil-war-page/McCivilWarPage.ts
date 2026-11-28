@@ -109,6 +109,7 @@ export class McCivilWarPage extends LitElement {
         class="bar"
         .heading=${title}
         .subtitle=${m.status}
+        back-stop="civil:back"
         .backLabel=${m.bar.backLabel}
         .backGlyph=${m.bar.backGlyph}
         ?compact=${phone}

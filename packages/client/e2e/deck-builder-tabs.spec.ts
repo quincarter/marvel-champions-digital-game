@@ -77,7 +77,9 @@ test.describe("deck builder tabs on a phone", () => {
     // fold, not an always-open block.
     const firstCard = (await stops(page)).find((s) => s.key.startsWith("card:"))!;
     // Under the identity row (issue #920), the search and the Filters chip.
-    expect(firstCard.rect.y).toBeLessThan(330);
+    // The shared top bar (Back and the dark mode toggle on one row, the title on the next) is ~25px taller than the old
+    // header, so the same stack of rows now ends at ~358; still the top half of the screen.
+    expect(firstCard.rect.y).toBeLessThan(380);
     expect(await hasKey(page, "type:ally")).toBe(false);
 
     // Start the deck small so the count is visibly short of the minimum, then add from the pool.

@@ -286,7 +286,11 @@ export class McDeckBuilderPage extends BuilderElement {
         ${model.stage === "start" && model.start ? html`<mc-start-from .model=${model.start}></mc-start-from>` : nothing}
         ${
           model.stage === "build" && build
-            ? html`<mc-identity-row .layout=${this.layout} .model=${build.identity}></mc-identity-row>
+            ? html`<mc-identity-row
+                  .layout=${this.layout}
+                  .model=${build.identity}
+                  @mc-pressed=${this.relay}
+                ></mc-identity-row>
                 ${this.layout === "wide" ? this.#wide(build) : this.#narrow(build)}`
             : nothing
         }

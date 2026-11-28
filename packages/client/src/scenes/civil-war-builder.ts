@@ -431,15 +431,17 @@ export class CivilWarBuilderScene extends Phaser.Scene {
 
   /** Dev e2e hook (never referenced by product code): the view, the draft, and `act` to send an action string. */
   #publishDebug(): void {
-    const pictures = (selector: string): { drawn: number; waiting: number } => {
+    const pictures = (selector: string, within: "set" | "other" | "any" = "any"): { drawn: number; waiting: number } => {
       const found: { picture?: PictureSource | null }[] = [];
       const visit = (node: ParentNode): void => {
         for (const child of node.querySelectorAll<HTMLElement & { picture?: PictureSource | null }>("*")) {
-          if (child.matches(selector)) found.push(child);
+          // A set tile's pictures (its card, or a fan of them) are card faces, not the leader's picture.
+          const inSet = (child.getRootNode() as ShadowRoot).host?.tagName === "MC-SETUP-SET-TILE";
+          if (child.matches(selector) && (within === "any" || (within === "set") === inSet)) found.push(child);
           if (child.shadowRoot) visit(child.shadowRoot);
         }
       };
-      if (this.#mounted) visit(this.#mounted.element);
+      if (this.#mounted?.element.shadowRoot) visit(this.#mounted.element.shadowRoot);
       const drawn = found.filter((one) => (one.picture?.src ?? null) !== null).length;
       return { drawn, waiting: found.length - drawn };
     };
@@ -449,8 +451,12 @@ export class CivilWarBuilderScene extends Phaser.Scene {
       act: (action: string) => this.#act(action),
       status: () => this.#statusShown,
       thumbs: () => ({
-        leader: pictures("mc-picture-tile:not(.back):not(.set)"),
-        card: pictures("mc-card-art"),
+        leader: pictures("mc-picture-tile:not(.back):not(.set)", "other"),
+        card: (() => {
+          const faces = pictures("mc-card-art");
+          const sets = pictures("mc-picture-tile:not(.back):not(.set)", "set");
+          return { drawn: faces.drawn + sets.drawn, waiting: faces.waiting + sets.waiting };
+        })(),
         back: pictures("mc-picture-tile.back, mc-picture-tile.set"),
         sheet: this.#sheet,
       }),

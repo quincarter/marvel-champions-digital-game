@@ -11,6 +11,10 @@ export const McDeckOptionsStyles = [
       position: absolute;
       inset: 0;
     }
+    /* The dialog's row is auto-sized, so a long list would grow its box past the screen: a definite row caps it and the body scrolls. */
+    mc-dialog {
+      grid-template-rows: minmax(0, 1fr);
+    }
     .head {
       display: flex;
       gap: 12px;

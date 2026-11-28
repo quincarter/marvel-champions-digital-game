@@ -136,6 +136,7 @@ export class McModStorePage extends ModStoreElement {
           slot="end"
           class="about"
           data-stop="about"
+          data-key="about"
           kind="onInk"
           display
           .label=${head.aboutLabel}

@@ -16,7 +16,7 @@ const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; rin
   page.evaluate((key) => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState[key]!(), scene);
 
 const PANEL = `#mc-ui [data-scene="Decks"]`;
-const search = (page: Page) => page.locator(`${PANEL} [data-key="deck-search"] input`);
+const search = (page: Page) => page.locator(`${PANEL} [data-stop="deck-search"] input`);
 const rows = (page: Page) => page.locator(`${PANEL} [data-stop^="deck:"]`);
 
 async function openDecks(page: Page, query = "screen=decks"): Promise<void> {
@@ -51,7 +51,7 @@ test("Decks draws its chrome and deck list as a Lit panel: rows, search through 
   await page.keyboard.press("Escape");
   await expect(search(page)).not.toBeFocused();
   expect(await activeScenes(page)).toContain("Decks");
-  await page.locator(`${PANEL} [data-key="deck-search"] .clear`).click();
+  await page.locator(`${PANEL} [data-stop="deck-search"] .clear`).click();
   await waitFor(async () => ((await rows(page).count()) === all ? true : null), "the list is whole again", 15_000);
 
   // The Filters button opens the chips (each a stop); a chip narrows the list and a second press clears it.

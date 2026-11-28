@@ -30,7 +30,10 @@ const inspectTexts = async (page: Page): Promise<string> =>
         }
       };
       const root = document.querySelector(selector);
-      if (root) visit(root);
+      if (root) {
+        if (root.shadowRoot) visit(root.shadowRoot);
+        visit(root);
+      }
       return words.join(" ");
     }, PAGE),
   );
