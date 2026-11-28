@@ -29,6 +29,7 @@ import { CHROME_SCENES } from "../scenes/keys.js";
 import { sceneTakesPresses } from "./activation-gate.js";
 import { cancelPressesWithin } from "@mc/ui/tap";
 import { uiLayer } from "./ui-layer.js";
+import { routeClaimsTab } from "./tab-claim.js";
 
 /** The camera fade's current darkness, 0 (none) to 1 (black), as `Phaser.Cameras.Scene2D.Effects.Fade` holds it. */
 interface FadeLike {
@@ -137,7 +138,7 @@ export function inputCoveredAbove(
 }
 
 function sceneLikes(scene: Phaser.Scene): SceneLike[] {
-  return scene.game.scene.scenes.map((other) => ({
+  return (scene.game?.scene?.scenes ?? []).map((other) => ({
     key: other.sys.settings.key,
     active: other.sys.isActive() || other.sys.isPaused(),
     visible: other.sys.settings.visible,
@@ -147,7 +148,9 @@ function sceneLikes(scene: Phaser.Scene): SceneLike[] {
 
 /** Whether a scene drawn above this one (a pop-up included) takes its input away. */
 export function sceneInputCovered(scene: Phaser.Scene, passes: ReadonlySet<string> = NO_SCENES): boolean {
-  return inputCoveredAbove(sceneLikes(scene), scene.sys.settings.key, CHROME_SCENES, passes);
+  const key = scene.sys?.settings?.key;
+  if (key === undefined) return false;
+  return inputCoveredAbove(sceneLikes(scene), key, CHROME_SCENES, passes);
 }
 
 /** Whether a scene's DOM (its panel, its focus ring) shows right now, and how opaque. */
@@ -382,8 +385,11 @@ export function hideWhenCovered(wrap: HTMLElement, covered: boolean): void {
  * is read once, by the route (a bound keyboard intent), and the dialog never moves DOM focus on its own account. (A dialog
  * still wraps Tab itself while the caret is in a text field, which no route reads a key for.)
  */
-export function routeOwnsTab(wrap: HTMLElement): void {
-  wrap.addEventListener("mc-dialog-tab", (event) => event.preventDefault());
+export function routeOwnsTab(wrap: HTMLElement, claims: () => boolean = () => true): void {
+  // Only a route that can handle the key claims it: a region with no route (or nothing to walk) leaves the native Tab to the dialog.
+  wrap.addEventListener("mc-dialog-tab", (event) => {
+    if (claims()) event.preventDefault();
+  });
 }
 
 /**
@@ -514,7 +520,7 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
     this.#wrap.append(element);
     // The scene's focus route owns Tab over a panel's stops: a dialog inside it stands aside (`mc-dialog-tab`), so the key
     // is read once, by the route, and the dialog never moves DOM focus on its own account.
-    routeOwnsTab(this.#wrap);
+    routeOwnsTab(this.#wrap, () => routeClaimsTab(scene));
     // Every panel's `mc-activate`, `mc-inspect`, `mc-slide`, `mc-step` (a card hold's timer fires it) and its fields'
     // `mc-input` are stopped here, before its scene hears them, while the scene isn't taking presses (stopped, paused,
     // input off for an exit) or its panel is covered by another modal: `pointer-events` follows the scene only at

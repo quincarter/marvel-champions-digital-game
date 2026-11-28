@@ -20,9 +20,10 @@ import { isFeatureDetail, type FeatureDescriptor, type FeatureDetail } from "./f
  * focused stop is the part's `click()` with no pointer (`detail` 0): both run `act(action, part)`. Presses on `mc-button`,
  * `mc-chip` and other `McPress` controls already answer the route's `click()` and need none of this.
  *
- * Every tap binding is released with its part: a part that leaves the tree (a filtered list, a re-render) is unbound on the
- * next update, and all of them when the element is disconnected (rebound when it renders again), so no detached node or
- * closure stays in the tap registry.
+ * Every tap binding belongs to this element's current render: on each update a part that left the tree, was moved to
+ * another host, lost its `data-action` or is otherwise no longer one of this element's parts is unbound, and a part that
+ * stays takes the new handler (a reused node never keeps the first one). All are released when the element is
+ * disconnected (and bound again when it renders), so no detached node or stale closure stays in the tap registry.
  */
 export abstract class FeatureElement<D extends FeatureDetail> extends LitElement {
   /** The screen's one event: its registered name (which the panel region guards) and its payload schema. */
@@ -30,8 +31,8 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
   /** Set to relay the generic controls' `mc-pressed` into the screen's event on every element of the screen. */
   protected readonly pressRelay: FeatureRelayOptions<D> | null = null;
 
-  /** Each bound part's undo: the `onTap` disposer and the `click()` listener's removal. */
-  readonly #bound = new Map<Element, () => void>();
+  /** Each bound part: its undo (the `onTap` disposer and the `click()` listener's removal), its handler, and whether it is a `data-action` part. */
+  readonly #bound = new Map<Element, { undo: () => void; press: () => void; action: boolean }>();
   #relay: FeatureRelay<D> | null = null;
 
   override connectedCallback(): void {
@@ -72,35 +73,42 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
 
   /**
    * Makes `part` a tap target: a pointer tap (never the lift that ends a swipe) and the route's `click()` (no pointer
-   * behind it, `detail` 0) both run `press`. Bound once per part, and released when the part leaves the tree or this
-   * element is disconnected.
+   * behind it, `detail` 0) both run `press`. Bound once per part (asking again gives the part the new `press`), and
+   * released when the part is no longer one of this element's own or this element is disconnected.
    */
-  protected tapPart(part: Element, press: () => void): void {
-    if (this.#bound.has(part)) return;
-    const stopTap = onTap(part as HTMLElement, press);
+  protected tapPart(part: Element, press: () => void, action = false): void {
+    const bound = this.#bound.get(part);
+    if (bound) {
+      bound.press = press;
+      return;
+    }
+    const entry = { undo: () => undefined, press, action };
+    const stopTap = onTap(part as HTMLElement, () => entry.press());
     const onClick = (event: Event): void => {
-      if ((event as MouseEvent).detail === 0) press();
+      if ((event as MouseEvent).detail === 0) entry.press();
     };
     part.addEventListener("click", onClick);
-    this.#bound.set(part, () => {
+    entry.undo = () => {
       stopTap();
       part.removeEventListener("click", onClick);
-    });
+    };
+    this.#bound.set(part, entry);
   }
 
   #unbindAll(): void {
-    for (const undo of this.#bound.values()) undo();
+    for (const { undo } of this.#bound.values()) undo();
     this.#bound.clear();
   }
 
   protected override updated(_changed?: PropertyValues): void {
-    for (const [part, undo] of [...this.#bound]) {
-      if (part.isConnected) continue;
-      undo();
+    const current = new Set(this.renderRoot.querySelectorAll<HTMLElement>("[data-action]"));
+    for (const [part, entry] of [...this.#bound]) {
+      // An action part must still be one of the current `data-action` parts; any part must still be in this render root.
+      const ours = entry.action ? current.has(part as HTMLElement) : this.renderRoot.contains(part);
+      if (part.isConnected && ours) continue;
+      entry.undo();
       this.#bound.delete(part);
     }
-    for (const part of this.renderRoot.querySelectorAll<HTMLElement>("[data-action]")) {
-      this.tapPart(part, () => this.act(part.dataset.action ?? "", part));
-    }
+    for (const part of current) this.tapPart(part, () => this.act(part.dataset.action ?? "", part), true);
   }
 }

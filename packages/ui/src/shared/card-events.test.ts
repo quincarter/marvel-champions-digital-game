@@ -80,4 +80,75 @@ describe("watchCard", () => {
     watch.refresh();
     expect(seen).toEqual(["hover:A", "end:A", "hover:B"]);
   });
+
+  describe("under a stationary pointer", () => {
+    const track = () => {
+      const seen: string[] = [];
+      document.body.addEventListener("mc-card-hover", (e) =>
+        seen.push(`hover:${(e.detail as CardHoverDetail).cardId}`),
+      );
+      document.body.addEventListener("mc-card-hover-end", (e) => seen.push(`end:${e.detail.cardId}`));
+      return seen;
+    };
+
+    it("announces the card again when it goes A, then null, then B with the mouse still over the picture", () => {
+      const el = document.createElement("div");
+      document.body.append(el);
+      const seen = track();
+      let card: { cardId: string } | null = { cardId: "A" };
+      const watch = watchCard(el, () => card);
+      el.dispatchEvent(pointer("pointerenter", "mouse"));
+      card = null;
+      watch.refresh();
+      card = { cardId: "B" };
+      watch.refresh();
+      expect(seen).toEqual(["hover:A", "end:A", "hover:B"]);
+      expect(watch.over).toBe(true);
+    });
+
+    it("does not end and start again for an equal face built afresh by each redraw", () => {
+      const el = document.createElement("div");
+      document.body.append(el);
+      const seen = track();
+      const watch = watchCard(el, () => ({ cardId: "A", face: { kind: "hero", side: "A" } }));
+      el.dispatchEvent(pointer("pointerenter", "mouse"));
+      watch.refresh();
+      watch.refresh();
+      expect(seen).toEqual(["hover:A"]);
+    });
+
+    it("inspects nothing when the card under a held press changed before the hold fired", () => {
+      vi.useFakeTimers();
+      try {
+        const el = document.createElement("div");
+        document.body.append(el);
+        const inspected: string[] = [];
+        document.body.addEventListener("mc-card-inspect", (e) => inspected.push((e as CustomEvent).detail.cardId));
+        let card = { cardId: "A" };
+        const watch = watchCard(el, () => card);
+        const down = Object.assign(new Event("pointerdown", { bubbles: true }), {
+          pointerId: 1,
+          button: 0,
+          clientX: 5,
+          clientY: 5,
+          pointerType: "touch",
+        });
+        el.dispatchEvent(down);
+        // The cell is reused for another card with no pointer movement.
+        card = { cardId: "B" };
+        watch.refresh();
+        vi.advanceTimersByTime(600);
+        expect(inspected).toEqual([]);
+        // The same press on a card that stays does inspect.
+        el.dispatchEvent(
+          Object.assign(new Event("pointerup", { bubbles: true }), { pointerId: 1, button: 0, clientX: 5, clientY: 5 }),
+        );
+        el.dispatchEvent(down);
+        vi.advanceTimersByTime(600);
+        expect(inspected).toEqual(["B"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

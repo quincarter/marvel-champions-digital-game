@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { html, LitElement } from "lit";
 import { afterEach, describe, expect, it } from "vitest";
-import { CardWatchController } from "./card-watch.controller.js";
+import { CardWatchController, HostCardWatch } from "./card-watch.controller.js";
 
 class WatchHost extends LitElement {
   static override properties = { card: { type: String } };
@@ -50,5 +50,62 @@ describe("CardWatchController", () => {
     host.addEventListener("mc-card-hover", () => seen.push(1));
     enter(host.shadowRoot!.querySelector(".pic")!);
     expect(seen).toEqual([]);
+  });
+
+  it("binds its pictures again when it is detached and attached with nothing changed", async () => {
+    const host = document.createElement("watch-host") as WatchHost;
+    document.body.append(host);
+    await host.updateComplete;
+    const parent = host.parentElement!;
+    host.remove();
+    parent.append(host);
+    // No property changed, so Lit does not update it: the watcher itself must rebind.
+    const seen: string[] = [];
+    host.addEventListener("mc-card-hover", (event) => seen.push((event as CustomEvent).detail.cardId));
+    enter(host.shadowRoot!.querySelector(".pic")!);
+    expect(seen).toEqual(["a"]);
+  });
+});
+
+class SelfHost extends LitElement {
+  static override properties = { card: { type: String } };
+  declare card: string;
+  constructor() {
+    super();
+    this.card = "a";
+    new HostCardWatch(this, () => (this.card ? { cardId: this.card } : null));
+  }
+  override render() {
+    return html``;
+  }
+}
+customElements.define("self-watch-host", SelfHost);
+
+describe("HostCardWatch", () => {
+  it("keeps the pointer-over state across a card going null and coming back, and announces the new card", async () => {
+    const host = document.createElement("self-watch-host") as SelfHost;
+    document.body.append(host);
+    await host.updateComplete;
+    const seen: string[] = [];
+    host.addEventListener("mc-card-hover", (e) => seen.push(`hover:${(e as CustomEvent).detail.cardId}`));
+    host.addEventListener("mc-card-hover-end", (e) => seen.push(`end:${(e as CustomEvent).detail.cardId}`));
+    enter(host);
+    host.card = "";
+    await host.updateComplete;
+    host.card = "b";
+    await host.updateComplete;
+    expect(seen).toEqual(["hover:a", "end:a", "hover:b"]);
+  });
+
+  it("is watching again after a detach and attach with nothing changed", async () => {
+    const host = document.createElement("self-watch-host") as SelfHost;
+    document.body.append(host);
+    await host.updateComplete;
+    host.remove();
+    document.body.append(host);
+    const seen: string[] = [];
+    host.addEventListener("mc-card-hover", (e) => seen.push((e as CustomEvent).detail.cardId));
+    enter(host);
+    expect(seen).toEqual(["a"]);
   });
 });

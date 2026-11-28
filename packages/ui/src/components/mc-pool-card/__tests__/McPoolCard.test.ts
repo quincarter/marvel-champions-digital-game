@@ -66,6 +66,20 @@ describe("mc-pool-card", () => {
       expect(seen).toEqual(["01001", "01001", "01001", "01001", "01001"]);
     });
 
+    it("presses nothing when the face was reused for another card between the press and the lift", async () => {
+      const element = await mount();
+      const seen = heard(element);
+      const face = element.faceBox!;
+      const init = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+      face.dispatchEvent(new PointerEvent("pointerdown", init));
+      element.cardId = "01002";
+      await element.updateComplete;
+      face.dispatchEvent(new PointerEvent("pointerup", init));
+      expect(seen).toEqual([]);
+      tap(element.faceBox!);
+      expect(seen).toEqual(["01002"]);
+    });
+
     it("binds again after the card is detached and attached", async () => {
       const element = await mount({ variant: "deck" });
       const seen = heard(element);
