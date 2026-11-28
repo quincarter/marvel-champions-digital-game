@@ -279,9 +279,6 @@ export type { McDialogProps } from "./components/mc-dialog/mc-dialog.types.js";
 export { McConfirmPrompt } from "./components/mc-confirm-prompt/mc-confirm-prompt.js";
 export type { McConfirmPromptProps } from "./components/mc-confirm-prompt/mc-confirm-prompt.types.js";
 
-// Still used by screens a later PR in this stack replaces (layer 3 removes these).
-export type { DeckGridPick } from "./components/mc-deck-grid/mc-deck-grid.types.js";
-
 // Still used by screens a later PR in this stack replaces (layer 6 removes these).
 export { McSettingsBody } from "./components/mc-settings-body/mc-settings-body.js";
 export { McSheet } from "./components/mc-sheet/mc-sheet.js";
