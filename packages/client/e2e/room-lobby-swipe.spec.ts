@@ -97,6 +97,9 @@ test("a swipe of the seat list that lifts on Set deck opens nothing; a tap opens
   const target = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await swipe(page, { x: target.x - 60, y: target.y - 80 }, target);
   await waitForScene(page, "RoomLobby");
+  // The swipe pulled the list down to its top; a player scrolls the button back into view before tapping it.
+  await deck.scrollIntoViewIfNeeded();
+  await settle(page);
   const now = (await deck.boundingBox())!;
   await page.touchscreen.tap(now.x + now.width / 2, now.y + now.height / 2);
   await settle(page);
