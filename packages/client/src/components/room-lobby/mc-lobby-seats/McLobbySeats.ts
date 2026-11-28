@@ -1,7 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { McLobbySeatsStyles } from "./mc-lobby-seats.styles.js";
 import type { LobbySeatsModel } from "./mc-lobby-seats.types.js";
@@ -39,7 +40,7 @@ export class McLobbySeats extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   /** The seats list (`list:seats`): what the pad's stick scrolls and the scene keeps the position of. */

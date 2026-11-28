@@ -4,7 +4,8 @@
  */
 import type { ReactiveControllerHost } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { SETUP_EVENT, type SetupEventDetail } from "./setup-events.types.js";
+import { type SetupEventDetail } from "./setup-events.types.js";
+import { SETUP_FEATURE } from "./setup-events.feature.js";
 
 /** What a pressed action means to the screen (null: nothing). */
 export function setupDetailOf(action: unknown): SetupEventDetail | null {
@@ -15,4 +16,4 @@ export function setupDetailOf(action: unknown): SetupEventDetail | null {
 
 /** Relays the controls' presses inside `host` as `mc-setup`. */
 export const setupRelay = (host: ReactiveControllerHost & HTMLElement): FeatureRelay<SetupEventDetail> =>
-  new FeatureRelay<SetupEventDetail>(host, SETUP_EVENT, { detailOf: setupDetailOf });
+  new FeatureRelay<SetupEventDetail>(host, SETUP_FEATURE, { detailOf: setupDetailOf });

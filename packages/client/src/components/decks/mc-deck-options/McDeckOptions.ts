@@ -2,7 +2,8 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { FeatureElement } from "../../../dom/feature-element.js";
 import { McDeckOptionsStyles } from "./mc-deck-options.styles.js";
-import { DECK_OPTIONS_EVENT, type DeckOptionButton, type DeckOptionsEventDetail } from "./mc-deck-options.types.js";
+import { type DeckOptionButton, type DeckOptionsEventDetail } from "./mc-deck-options.types.js";
+import { DECK_OPTIONS_FEATURE } from "./mc-deck-options.feature.js";
 import type { DeckOptionsModel } from "./mc-deck-options.types.js";
 
 /**
@@ -19,7 +20,7 @@ import type { DeckOptionsModel } from "./mc-deck-options.types.js";
  * @fires mc-dialog-dismiss - A tap on the scrim (bubbles from the dialog).
  */
 export class McDeckOptions extends FeatureElement<DeckOptionsEventDetail> {
-  static override featureEvent = DECK_OPTIONS_EVENT;
+  protected override readonly feature = DECK_OPTIONS_FEATURE;
   static override styles = [ThemeStyles, McDeckOptionsStyles];
 
   static override properties: PropertyDeclarations = { model: { attribute: false } };

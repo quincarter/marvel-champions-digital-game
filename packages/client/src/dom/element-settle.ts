@@ -35,7 +35,10 @@ function updatingUnder(root: ParentNode): Updating[] {
   return found;
 }
 
-/** Resolves true once the tree under `root` is stable (and `isCurrent`, if given, still holds). */
+/**
+ * Resolves true once the tree under `root` is stable (and `isCurrent`, if given, still holds); false when `isCurrent`
+ * stopped holding or the pass budget ran out with the tree still updating.
+ */
 export async function settleElements(root: ParentNode, isCurrent: () => boolean = () => true): Promise<boolean> {
   let seen = new Set<Updating>();
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -47,5 +50,7 @@ export async function settleElements(root: ParentNode, isCurrent: () => boolean 
     seen = new Set(now);
     await Promise.all(now.map((element) => element.updateComplete));
   }
-  return isCurrent();
+  // The budget ran out with the tree still updating (an element that asks for another update every time it renders): not
+  // stable, so not a success. The caller must not read focus stops or rects from it as if it were.
+  return false;
 }

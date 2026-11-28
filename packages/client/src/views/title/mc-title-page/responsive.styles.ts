@@ -17,16 +17,32 @@ export const TitleResponsiveStyles = css`
   *::after {
     box-sizing: inherit;
   }
+  /* The wide page keeps every row on screen down to a laptop window with Continue and Civil War! showing: the gaps and
+     the tall rows give height back before the page has to scroll. */
+  @container page (max-height: 959px) {
+    :host(:not([mode="phone"])) .page {
+      --gap: 14px;
+    }
+  }
   @container page (max-height: 819px) {
     :host,
     .page {
       --pad: 24px;
     }
+    :host(:not([mode="phone"])) .page {
+      --gap: 10px;
+    }
+  }
+  @container page (max-height: 779px) {
+    :host(:not([mode="phone"])) .page {
+      --gap: 6px;
+      --wide-row-tall: 44px;
+    }
   }
   @container page (max-height: 699px) {
     .page {
       --pad: 12px;
-      --gap: 8px;
+      --gap: 6px;
       --notice-height: 32px;
     }
   }
@@ -40,10 +56,16 @@ export const TitleResponsiveStyles = css`
     --pad: 16px;
     --gap: 12px;
   }
-  @container page (max-height: 760px) {
+  @container page (max-height: 880px) {
     :host([mode="phone"]) .page {
       --gap: 6px;
       --row-height-tall: 44px;
+      --pad: 10px;
+    }
+  }
+  @container page (max-height: 760px) {
+    :host([mode="phone"]) .page {
+      --pad: 8px;
     }
   }
   @container page (max-height: 640px) {

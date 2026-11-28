@@ -367,6 +367,26 @@ function fieldOf(event: Event): RestorableField | null {
 }
 
 /**
+ * A panel that is still drawn but has lost input to a modal above it (a pop-up over a screen) is hidden from assistive
+ * technology too (`aria-hidden`), so a screen reader cannot walk into what the dialog covers. (It is not `inert`: the box
+ * must still take a press that lands on it, see `guardRegion`.) Call it after the guard has let go of any focused field.
+ */
+export function hideWhenCovered(wrap: HTMLElement, covered: boolean): void {
+  if (covered) {
+    if (wrap.getAttribute("aria-hidden") !== "true") wrap.setAttribute("aria-hidden", "true");
+  } else if (wrap.hasAttribute("aria-hidden")) wrap.removeAttribute("aria-hidden");
+}
+
+/**
+ * The scene's focus route owns Tab over a panel's stops, so a dialog inside `wrap` stands aside (`mc-dialog-tab`): the key
+ * is read once, by the route (a bound keyboard intent), and the dialog never moves DOM focus on its own account. (A dialog
+ * still wraps Tab itself while the caret is in a text field, which no route reads a key for.)
+ */
+export function routeOwnsTab(wrap: HTMLElement): void {
+  wrap.addEventListener("mc-dialog-tab", (event) => event.preventDefault());
+}
+
+/**
  * Guards `wrap` (a region's box): every guarded event is stopped in the capture phase while `takes()` says no, and a
  * field of the box that holds the caret then lets go of it, so a field that kept the caret under a modal takes no
  * more keys or composition. (The box is not made inert: a press must still land on it, not fall through to the panel
@@ -492,6 +512,9 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       opacity: "0",
     });
     this.#wrap.append(element);
+    // The scene's focus route owns Tab over a panel's stops: a dialog inside it stands aside (`mc-dialog-tab`), so the key
+    // is read once, by the route, and the dialog never moves DOM focus on its own account.
+    routeOwnsTab(this.#wrap);
     // Every panel's `mc-activate`, `mc-inspect`, `mc-slide`, `mc-step` (a card hold's timer fires it) and its fields'
     // `mc-input` are stopped here, before its scene hears them, while the scene isn't taking presses (stopped, paused,
     // input off for an exit) or its panel is covered by another modal: `pointer-events` follows the scene only at
@@ -651,6 +674,8 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       this.#wrap.style.pointerEvents = live && !this.#passive ? "auto" : "none";
     }
     this.#applyInert();
+    // Assistive technology gets the same modal rule as the pointer: a panel drawn under a pop-up is not navigable.
+    hideWhenCovered(this.#wrap, shown && !inputOpen);
     const clip = shown
       ? clipWithHoles(this.#rect, [
           ...(typeof this.#holes === "function" ? this.#holes() : this.#holes),

@@ -1,7 +1,8 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { ROOM_MODE_EVENT, roomModeEvent, type RoomModeEventDetail } from "../shared/room-mode-events.types.js";
+import { roomModeEvent, type RoomModeEventDetail } from "../shared/room-mode-events.types.js";
+import { ROOM_MODE_FEATURE } from "../shared/room-mode-events.feature.js";
 import { McRoomModeTileStyles } from "./mc-room-mode-tile.styles.js";
 import type { RoomModeTileModel } from "./mc-room-mode-tile.types.js";
 
@@ -28,7 +29,7 @@ export class McRoomModeTile extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<RoomModeEventDetail>(this, ROOM_MODE_EVENT);
+    new FeatureRelay<RoomModeEventDetail>(this, ROOM_MODE_FEATURE);
   }
 
   #over(over: boolean): (event: PointerEvent) => void {

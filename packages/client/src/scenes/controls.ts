@@ -168,7 +168,7 @@ export class ControlsOverlay extends Phaser.Scene {
           ? { track, down: downRect, up: upRect, percent, viewport }
           : null;
       },
-      revealHintSlider: () => mountedSlider(this.#mounted?.element)?.scrollIntoView({ block: "nearest" }),
+      revealHintSlider: () => mountedSlider(this.#mounted?.element)?.scrollIntoView({ block: "center" }),
     };
   }
 

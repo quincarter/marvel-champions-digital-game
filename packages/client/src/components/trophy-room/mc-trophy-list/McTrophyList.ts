@@ -2,7 +2,8 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { TROPHY_ROOM_EVENT, type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
+import { type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
+import { TROPHY_ROOM_FEATURE } from "../shared/trophy-room-events.feature.js";
 import { McTrophyListStyles } from "./mc-trophy-list.styles.js";
 import { trophyKeyOf, type McTrophyListProps, type TrophyListModel } from "./mc-trophy-list.types.js";
 import "../mc-trophy-family/mc-trophy-family.js";
@@ -39,7 +40,7 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
     super();
     this.model = { rows: [], groupLabels: {} };
     this.phone = false;
-    new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_EVENT);
+    new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
   }
 
   /** The list's own scrolling box (the stick and the Page keys move it; the scene keeps and puts back its place). */

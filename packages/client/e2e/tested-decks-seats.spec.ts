@@ -38,18 +38,12 @@ async function press(page: Page, key: string): Promise<void> {
   await settle(page);
 }
 
+/** Presses a control once and waits for one of the named scenes to be up (it is never pressed a second time). */
 async function pressUntilScene(page: Page, hookName: string, key: string, ...scenes: string[]): Promise<void> {
-  let last = 0;
+  await pressHookStop(page, hookName, key);
+  await settle(page);
   await waitFor(
-    async () => {
-      if ((await activeScenes(page)).some((s) => scenes.includes(s))) return true;
-      if (Date.now() - last > 2500) {
-        last = Date.now();
-        await pressHookStop(page, hookName, key);
-        await settle(page);
-      }
-      return null;
-    },
+    async () => ((await activeScenes(page)).some((s) => scenes.includes(s)) ? true : null),
     `${scenes.join(" or ")} after "${key}"`,
     45000,
   );

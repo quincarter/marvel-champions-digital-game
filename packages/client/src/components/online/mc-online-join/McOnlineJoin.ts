@@ -1,7 +1,8 @@
 import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { ONLINE_EVENT, onlineEvent, type OnlineEventDetail } from "../shared/online-events.types.js";
+import { onlineEvent, type OnlineEventDetail } from "../shared/online-events.types.js";
+import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineJoinStyles } from "./mc-online-join.styles.js";
 import type { McOnlineJoinProps } from "./mc-online-join.types.js";
 
@@ -45,7 +46,7 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
     this.placeholder = "";
     this.goLabel = "";
     this.disabled = false;
-    new FeatureRelay<OnlineEventDetail>(this, ONLINE_EVENT);
+    new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
   #typed = (event: CustomEvent<McInputDetail>): void => {

@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { UnlocksEventDetail, UnlocksSwitchInput } from "../unlocks.types.js";
-import { UNLOCKS_EVENT } from "../unlocks.types.js";
+import { UNLOCKS_FEATURE } from "../unlocks.feature.js";
 import { McUnlocksSwitchesStyles } from "./mc-unlocks-switches.styles.js";
 
 /**
@@ -29,7 +29,7 @@ export class McUnlocksSwitches extends LitElement {
     super();
     this.all = null;
     this.printAndPlay = null;
-    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_EVENT);
+    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_FEATURE);
   }
 
   #row(stop: string, input: UnlocksSwitchInput | null, action: UnlocksEventDetail) {

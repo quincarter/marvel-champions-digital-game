@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { SetSheetView } from "../../../view/civil-war-builder-art.js";
 import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilSheetStyles } from "./mc-civil-sheet.styles.js";
 
 /**
@@ -48,7 +49,7 @@ export class McCivilSheet extends LitElement {
     this.picked = false;
     this.enabled = false;
     this.reason = "";
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   /** The scrolling body (the stick and the Page keys move it). */

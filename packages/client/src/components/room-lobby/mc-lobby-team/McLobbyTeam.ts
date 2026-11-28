@@ -4,7 +4,8 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import { LOBBY_EVENT, type LobbyEvent, type LobbyTeamModel } from "../room-lobby.types.js";
+import { type LobbyEvent, type LobbyTeamModel } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyTeamStyles } from "./mc-lobby-team.styles.js";
 
 /**
@@ -34,7 +35,7 @@ export class McLobbyTeam extends LitElement {
     super();
     this.model = null;
     this.mine = false;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   protected override willUpdate(_changed: PropertyValues): void {

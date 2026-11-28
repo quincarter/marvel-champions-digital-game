@@ -1,5 +1,6 @@
 import { FeatureElement } from "../../../dom/feature-element.js";
-import { BUILDER_EVENT, type DeckBuilderEventDetail } from "./deck-builder-events.types.js";
+import { type DeckBuilderEventDetail } from "./deck-builder-events.types.js";
+import { BUILDER_FEATURE } from "./deck-builder-events.feature.js";
 
 /**
  * The base of the deck builder's elements: the one `mc-deck-builder` event, the tap rule (`tapPart`) and the two ways a
@@ -7,7 +8,7 @@ import { BUILDER_EVENT, type DeckBuilderEventDetail } from "./deck-builder-event
  * and ignore the lift that ends a swipe.
  */
 export abstract class BuilderElement extends FeatureElement<DeckBuilderEventDetail> {
-  static override featureEvent = BUILDER_EVENT;
+  protected override readonly feature = BUILDER_FEATURE;
 
   /** A handler that raises `detail` and keeps the part's own event (`mc-press`) from going any further. */
   protected send(detail: DeckBuilderEventDetail): (event?: Event) => void {
@@ -18,12 +19,12 @@ export abstract class BuilderElement extends FeatureElement<DeckBuilderEventDeta
   }
 
   /**
-   * `mc-pressed` from a `McPress` part whose `action` (or `holdAction`) is itself the event to raise: stops the press
-   * and says what it carried.
+   * `mc-pressed` from a `McPress` part whose `action` (or `holdAction`) is itself the event to raise: when it is one of
+   * the builder's payloads (the schema in `deck-builder-events.feature.ts`) it stops the press and says what it carried;
+   * anything else is not the builder's and bubbles on.
    */
   protected readonly relay = (event: Event): void => {
-    event.stopPropagation();
     const { action } = (event as CustomEvent<{ action: unknown }>).detail;
-    if (action) this.emit(action as DeckBuilderEventDetail);
+    if (this.emitChecked(action)) event.stopPropagation();
   };
 }

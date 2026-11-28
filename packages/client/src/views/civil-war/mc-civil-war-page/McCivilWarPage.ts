@@ -15,6 +15,7 @@ import {
   type CivilPageModel,
   type CivilWarEventDetail,
 } from "../../../components/civil-war/civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../../../components/civil-war/civil-war.feature.js";
 import { t } from "../../../i18n/translate.js";
 import { McCivilWarPageStyles } from "./mc-civil-war-page.styles.js";
 
@@ -46,7 +47,7 @@ export class McCivilWarPage extends LitElement {
     super();
     this.model = null;
     this.mode = "wide";
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   protected override willUpdate(): void {

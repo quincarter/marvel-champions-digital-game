@@ -2,15 +2,20 @@
 import { LitElement } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeatureRelay } from "./feature-relay.js";
+import { defineFeature } from "./feature-schema.js";
+
+type Opt = { type: "press"; key: string } | { type: "extra" };
 
 declare global {
   interface FeatureEvents {
-    "mc-opt": { type: string; key?: string };
+    "mc-opt": Opt;
   }
 }
 
+const OPT = defineFeature<Opt>("mc-opt", { press: { key: ["string"] }, extra: {} });
+
 class OptionsHost extends LitElement {
-  readonly relay = new FeatureRelay<{ type: string; key?: string }>(this, "mc-opt", {
+  readonly relay = new FeatureRelay<Opt>(this, OPT, {
     detailOf: (action) => (typeof action === "string" ? { type: "press", key: action } : null),
     keepUnknown: true,
     button: (key) => ({ type: "press", key }),
