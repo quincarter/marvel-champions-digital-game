@@ -32,7 +32,11 @@ export class McRoomModeInfo extends LitElement {
         <span class="tagline">${m.tagline}</span>
       </header>
       <dl>
-        ${m.facts.map((fact) => html`<dt>${fact.label}</dt><dd>${fact.text}</dd>`)}
+        ${m.facts.map(
+          (fact) =>
+            html`<dt>${fact.label}</dt>
+              <dd>${fact.text}</dd>`,
+        )}
       </dl>`;
   }
 }

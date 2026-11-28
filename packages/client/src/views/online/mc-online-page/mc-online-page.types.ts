@@ -14,9 +14,6 @@ export interface OnlinePageModel {
     readonly title: string;
     readonly backLabel: string;
     readonly backGlyph: HintGlyph | null;
-    /** How far the title drops under the dark mode tab, and where it must end (0: no limit). */
-    readonly titleDrop: number;
-    readonly titleMaxRight: number;
   };
   readonly name: { readonly label: string; readonly changeLabel: string };
   readonly host: { readonly detail: string; readonly label: string };

@@ -65,6 +65,10 @@ describe("regionTakesEvents", () => {
       "mc-controls",
       "mc-civil-war",
       "mc-settings",
+      "mc-online",
+      "mc-online-name",
+      "mc-rejoin",
+      "mc-room-mode",
     ]);
   });
 });

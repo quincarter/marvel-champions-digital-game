@@ -34,8 +34,7 @@ export class McOnlineLive extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-section-header label=${m.heading} .size=${22}></mc-section-header>
-      ${
+    return html`<mc-section-header label=${m.heading} .size=${22}></mc-section-header> ${
         m.rows.length === 0
           ? html`<mc-empty-state .message=${m.emptyTitle} .detail=${m.emptyBody}></mc-empty-state>`
           : html`<div class="rows">

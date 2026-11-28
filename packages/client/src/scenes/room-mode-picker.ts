@@ -163,7 +163,10 @@ export class RoomModePickerOverlay extends Phaser.Scene {
     element.model = this.#model();
     void renderDeep(element).then(() => {
       if (this.#mounted !== mounted) return;
-      this.#route?.set(FOCUS_ORDER, focusStopsOf(element, (target) => region.rectOf(target)));
+      this.#route?.set(
+        FOCUS_ORDER,
+        focusStopsOf(element, (target) => region.rectOf(target)),
+      );
     });
   }
 }

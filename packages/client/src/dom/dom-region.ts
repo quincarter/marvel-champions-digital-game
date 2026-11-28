@@ -334,6 +334,10 @@ export const GUARDED_EVENTS = [
   "mc-controls",
   "mc-civil-war",
   "mc-settings",
+  "mc-online",
+  "mc-online-name",
+  "mc-rejoin",
+  "mc-room-mode",
 ] as const;
 
 /** The guarded events that say the caret went into or left a field: its leaving (`focused: false`) always gets through, so the scene never keeps a stale "typing" flag. */

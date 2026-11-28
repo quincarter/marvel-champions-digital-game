@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { en } from "../i18n/en.js";
 import { es } from "../i18n/es.js";
-import {
-  ROOM_MODES,
-  ROOM_MODE_COPY,
-  modeInFocus,
-} from "./room-mode-picker.js";
+import { ROOM_MODES, ROOM_MODE_COPY, modeInFocus } from "./room-mode-picker.js";
 
 describe("modes", () => {
   it("shows what is under the pointer, else the pick", () => {

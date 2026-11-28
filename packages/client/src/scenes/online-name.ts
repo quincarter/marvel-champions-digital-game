@@ -157,7 +157,10 @@ export class OnlineNameOverlay extends Phaser.Scene {
     this.#glyphs.settled();
     void renderDeep(element).then(() => {
       if (this.#mounted !== mounted) return;
-      this.#route?.set(ORDER, focusStopsOf(element, (target) => region.rectOf(target)));
+      this.#route?.set(
+        ORDER,
+        focusStopsOf(element, (target) => region.rectOf(target)),
+      );
       if (first) this.#field()?.focusInput();
     });
   }

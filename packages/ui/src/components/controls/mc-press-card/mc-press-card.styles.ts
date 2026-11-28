@@ -12,5 +12,8 @@ export const McPressCardStyles = [
       height: 100%;
       padding: var(--press-card-pad, 8px 10px);
     }
+    .inner {
+      height: var(--press-card-inner-height, auto);
+    }
   `,
 ];

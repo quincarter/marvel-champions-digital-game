@@ -14,9 +14,8 @@ export const McOnlineNameRowStyles = [
       min-width: 0;
       font-size: 17px;
       font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
     }
     mc-chip {
       flex: none;

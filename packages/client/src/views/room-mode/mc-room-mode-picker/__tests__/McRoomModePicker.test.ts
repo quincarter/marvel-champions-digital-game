@@ -78,8 +78,8 @@ describe("mc-room-mode-picker", () => {
     const { el, seen } = await mount(model());
     el.shadowRoot!.querySelector("mc-dialog")!.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true }));
     expect(seen).toEqual([{ type: "cancel" }]);
-    expect(el.shadowRoot!.querySelector<HTMLElement & { model: { title: string } }>("mc-room-mode-info")!.model.title).toBe(
-      "Standard",
-    );
+    expect(
+      el.shadowRoot!.querySelector<HTMLElement & { model: { title: string } }>("mc-room-mode-info")!.model.title,
+    ).toBe("Standard");
   });
 });

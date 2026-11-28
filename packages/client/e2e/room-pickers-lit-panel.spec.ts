@@ -4,7 +4,7 @@ import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The four small room scenes (the game mode picker, "Give <hero> to...", "Rejoining room...", and the generic notice
- * such as "Room closed" / "Only one option") are Lit panels over the canvas. Each shows its panel, the keyboard walks
+ * such as "Room closed" / "Only one option") are Lit panels or dialog elements over the canvas. Each shows its panel, the keyboard walks
  * its own stops with the DOM focus ring, and Escape backs out. Launched over Pause, which has no room.
  */
 
@@ -13,10 +13,14 @@ const GIVE = "RoomGiveOverlay";
 const REJOIN = "RejoinOverlay";
 const NOTICE = "OptionNoticeOverlay";
 
+const TAGS: Record<string, string> = {
+  [MODE]: "mc-room-mode-picker",
+  [GIVE]: "mc-room-give-dialog",
+  [REJOIN]: "mc-rejoin-dialog",
+};
+
 const sheet = (page: Page, scene: string) =>
-  scene === GIVE
-    ? page.locator(`#mc-ui [data-scene="${scene}"] mc-room-give-dialog`)
-    : page.locator(`#mc-ui [data-scene="${scene}"] mc-sheet`);
+  page.locator(`#mc-ui [data-scene="${scene}"] ${TAGS[scene] ?? "mc-sheet"}`);
 
 const focusOf = (page: Page, scene: string) =>
   page.evaluate(
@@ -67,16 +71,16 @@ test("the game mode picker is a panel: three boxes, the info follows the ring, E
   const panel = sheet(page, MODE);
   await expect(panel).toBeVisible();
   for (const mode of ["standard", "epic", "competitive"]) {
-    await expect(panel.locator(`[data-key="mode:${mode}"]`)).toBeVisible();
+    await expect(panel.locator(`[data-stop="mode:${mode}"]`)).toBeVisible();
   }
-  await expect(panel.locator('mc-button[data-key="play"]')).toHaveAttribute("disabled", "");
+  await expect(panel.locator('[data-stop="play"]')).toHaveAttribute("disabled", "");
 
   // The ring on the Epic box shows its info; Enter picks it, which turns Play on.
   await walkTo(page, MODE, "mode:epic");
   await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
   await expect(panel).toContainText("Many tables. One Loki.");
   await pressKey(page, "Enter");
-  await expect(panel.locator('mc-button[data-key="play"]')).not.toHaveAttribute("disabled", "");
+  await expect(panel.locator('[data-stop="play"]')).not.toHaveAttribute("disabled", "");
   await walkTo(page, MODE, "play", "ArrowRight", 12);
   await pressKey(page, "Enter");
   await expect(panel).toHaveCount(0, { timeout: 10000 });
@@ -89,7 +93,7 @@ test("the game mode picker: a mouse over a box shows its info first, and Escape 
   await launch(page, MODE, { current: "standard", onChoose: "$fn" });
   const panel = sheet(page, MODE);
   await expect(panel).toBeVisible();
-  await panel.locator('[data-key="mode:competitive"]').hover();
+  await panel.locator('[data-stop="mode:competitive"]').hover();
   await expect(panel).toContainText("Registration against Resistance.");
   await pressKey(page, "Escape");
   await expect(panel).toHaveCount(0, { timeout: 10000 });

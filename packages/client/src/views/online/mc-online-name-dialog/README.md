@@ -6,13 +6,13 @@ The "Your name" prompt for online play, over the screen that needs a name (Play 
 name row): an `mc-dialog` with the explanation, one name field and Cancel / Continue. Mounted as an overlay by
 `scenes/online-name.ts`.
 
-| Property | Type                  | Notes                                                       |
-| -------- | --------------------- | ----------------------------------------------------------- |
+| Property | Type                  | Notes                                                                                          |
+| -------- | --------------------- | ---------------------------------------------------------------------------------------------- |
 | `model`  | OnlineNameDialogModel | title, body, placeholder, the accepted value, the problem line, button words, the Cancel glyph |
 
-| Event            | Detail                                          |
-| ---------------- | ----------------------------------------------- |
-| `mc-online-name` | `input` (`text`), `continue` or `cancel`        |
+| Event            | Detail                                   |
+| ---------------- | ---------------------------------------- |
+| `mc-online-name` | `input` (`text`), `continue` or `cancel` |
 
 Focus stops: `field`, `cancel`, `continue`. `field` is the name field (`restoreValue`, `focusInput`, `blurInput`).
 

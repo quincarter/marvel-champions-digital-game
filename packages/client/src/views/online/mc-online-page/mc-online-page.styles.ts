@@ -31,13 +31,10 @@ export const McOnlinePageStyles = css`
     inset: 0;
     background: color-mix(in srgb, var(--mc-fill-paper) 72%, transparent);
   }
+  /* The bar keeps its own minimum height and grows when its title drops under the dark mode tab. */
   .bar {
     position: relative;
     flex: none;
-    height: 60px;
-  }
-  :host([phone]) .bar {
-    height: 52px;
   }
   .body {
     position: relative;

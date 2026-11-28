@@ -9,6 +9,7 @@ export const McRoomModeTileStyles = css`
   mc-press-card {
     height: 100%;
     --press-card-pad: 0;
+    --press-card-inner-height: 100%;
   }
   .tile {
     position: relative;

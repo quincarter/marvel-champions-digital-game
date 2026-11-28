@@ -123,6 +123,8 @@ export const McListRowStyles = css`
   /* A badge row's own control (the trailing slot) keeps its size and takes its presses. */
   :host(:not([rich])) ::slotted(*) {
     flex: none;
+    width: auto;
+    height: auto;
     pointer-events: auto;
   }
   ::slotted(*) {

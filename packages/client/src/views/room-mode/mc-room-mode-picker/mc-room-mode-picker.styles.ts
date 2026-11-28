@@ -18,8 +18,11 @@ export const McRoomModePickerStyles = css`
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
   }
+  /* A short screen (a phone held sideways) caps the boxes so the info and the buttons stay in reach. */
   mc-room-mode-tile {
     aspect-ratio: 1 / 1.5;
+    width: 100%;
+    max-height: max(180px, 48vh);
   }
   .buttons {
     display: grid;

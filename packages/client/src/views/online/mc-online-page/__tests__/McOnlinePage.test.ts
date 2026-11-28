@@ -12,7 +12,7 @@ const model = (over: Partial<OnlinePageModel> = {}): OnlinePageModel => ({
   layout: "stacked",
   phone: false,
   backdrop: null,
-  bar: { title: "Play online", backLabel: "TITLE", backGlyph: null, titleDrop: 0, titleMaxRight: 0 },
+  bar: { title: "Play online", backLabel: "TITLE", backGlyph: null },
   name: { label: "Playing as Gareth", changeLabel: "Change name" },
   host: { detail: "Set up a table.", label: "Host a room" },
   join: { detail: "Type the code.", code: "", placeholder: "Room code", goLabel: "Join" },

@@ -15,7 +15,6 @@ import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
-import { barClearanceOf } from "../screen-bar.js";
 
 export type OnlineBusy = null | "host" | "join";
 
@@ -67,18 +66,11 @@ export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
   const back = phone ? "◂" : `◂ ${t("online.back")}`;
   const title = t("online.title");
   const backGlyph = phone ? null : hintGlyphOf(glyphs.glyph("back", ["cancel"], "ink", 44));
-  const clearance = barClearanceOf(scene, { width, phone, back, title, endWidth: 12, backGlyph: backGlyph !== null });
   return {
     layout: formFactor === "desktop" || formFactor === "tabletLandscape" ? "split" : "stacked",
     phone,
     backdrop: backdropUrl(width, height),
-    bar: {
-      title,
-      backLabel: back,
-      backGlyph,
-      titleDrop: clearance.drop,
-      titleMaxRight: clearance.maxRight,
-    },
+    bar: { title, backLabel: back, backGlyph },
     name: {
       label: name ? t("online.playingAs", { name }) : t("online.nameTitle"),
       changeLabel: name ? t("online.change") : t("online.nameSettingNone"),

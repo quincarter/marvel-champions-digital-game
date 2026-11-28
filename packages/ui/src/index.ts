@@ -58,7 +58,11 @@ export { McFilterChip } from "./components/mc-filter-chip/mc-filter-chip.js";
 export { McTipChip } from "./components/mc-tip-chip/mc-tip-chip.js";
 export { McTipPlate } from "./components/mc-tip-plate/mc-tip-plate.js";
 export { McTextField } from "./components/mc-text-field/mc-text-field.js";
-export type { McFieldFocusDetail, McInputDetail, McTextSubmitDetail } from "./components/mc-text-field/mc-text-field.types.js";
+export type {
+  McFieldFocusDetail,
+  McInputDetail,
+  McTextSubmitDetail,
+} from "./components/mc-text-field/mc-text-field.types.js";
 export type { McMediaRowModel, McMediaRowStamp } from "./components/mc-media-row/mc-media-row.types.js";
 export { McMediaRow } from "./components/mc-media-row/mc-media-row.js";
 export { McActionBar } from "./components/mc-action-bar/mc-action-bar.js";

@@ -53,7 +53,6 @@ export class McRoomModePicker extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<mc-dialog
-      tall
       .heading=${m.title}
       .width=${1160}
       @mc-dialog-dismiss=${(event: Event) => {
@@ -63,9 +62,7 @@ export class McRoomModePicker extends LitElement {
       @mc-activate=${this.#activate}
     >
       <div class="layout">
-        <div class="tiles">
-          ${m.tiles.map((tile) => html`<mc-room-mode-tile .model=${tile}></mc-room-mode-tile>`)}
-        </div>
+        <div class="tiles">${m.tiles.map((tile) => html`<mc-room-mode-tile .model=${tile}></mc-room-mode-tile>`)}</div>
         <mc-room-mode-info class="info" .model=${m.info}></mc-room-mode-info>
       </div>
       <div slot="footer" class="buttons">

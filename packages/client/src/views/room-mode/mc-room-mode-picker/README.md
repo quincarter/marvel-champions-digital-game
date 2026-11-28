@@ -6,12 +6,12 @@ The room host's "Choose a game mode" dialog over the lobby: three boxes (`mc-roo
 focus (`mc-room-mode-info`) and Close / Play. Wide (900px and up) the info sits beside the boxes; narrower it sits under
 them. Mounted as an overlay by `scenes/room-mode-picker.ts`.
 
-| Property | Type                | Notes                                                    |
-| -------- | ------------------- | -------------------------------------------------------- |
+| Property | Type                | Notes                                                     |
+| -------- | ------------------- | --------------------------------------------------------- |
 | `model`  | RoomModePickerModel | title, the tiles, the info, button words, why Play is off |
 
-| Event          | Detail                                                    |
-| -------------- | --------------------------------------------------------- |
+| Event          | Detail                                                     |
+| -------------- | ---------------------------------------------------------- |
 | `mc-room-mode` | `pick` (`mode`), `over` (`mode` or null), `play`, `cancel` |
 
 Focus stops: `mode:standard`, `mode:epic`, `mode:competitive`, `play`, `cancel`.

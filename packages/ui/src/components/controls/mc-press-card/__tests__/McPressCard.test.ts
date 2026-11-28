@@ -36,5 +36,6 @@ describe("mc-press-card", () => {
   it("takes its padding from --press-card-pad, so art can run to the frame", () => {
     const css = McPressCardStyles.map((sheet) => sheet.cssText).join("");
     expect(css).toContain("padding: var(--press-card-pad, 8px 10px)");
+    expect(css).toContain("height: var(--press-card-inner-height, auto)");
   });
 });
