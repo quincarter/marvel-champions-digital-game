@@ -37,12 +37,12 @@ export const McSeatChipStyles = css`
     font-family: var(--mc-font-body);
     font-weight: 800;
     font-size: var(--mc-small-11);
-    letter-spacing: 1px;
+    letter-spacing: 0.3px;
     text-transform: uppercase;
     color: var(--mc-text-red);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    /* A long word ("ASIENTO 1") wraps to a second line in a narrow chip rather than being cut to "ASIENT…". */
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
   .name {
     font-family: var(--mc-font-display);
