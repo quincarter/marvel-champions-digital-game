@@ -54,7 +54,7 @@ async function setButton(page: Page, index: number, on: boolean): Promise<void> 
   );
 }
 
-/** Holds a button until `done` holds (the pad is read once a frame); releases and presses again if a press was missed. */
+/** Holds a button until `done` holds (the pad is read once a frame); holds it once and fails if the game did not act on it. */
 async function press(page: Page, index: number, done?: () => Promise<boolean>): Promise<void> {
   if (!done) {
     await setButton(page, index, true);
@@ -63,16 +63,15 @@ async function press(page: Page, index: number, done?: () => Promise<boolean>): 
     await page.waitForTimeout(300);
     return;
   }
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    await setButton(page, index, true);
-    for (let i = 0; i < 10; i += 1) {
-      await page.waitForTimeout(100);
-      if (await done()) break;
-    }
-    await setButton(page, index, false);
-    await page.waitForTimeout(300);
-    if (await done()) return;
+  // One hold, never repeated: a press the game did not read is a failure, not something to send again.
+  await setButton(page, index, true);
+  for (let i = 0; i < 15; i += 1) {
+    await page.waitForTimeout(100);
+    if (await done()) break;
   }
+  await setButton(page, index, false);
+  await page.waitForTimeout(300);
+  if (!(await done())) throw new Error(`pad button ${index} was held and the game did not act on it`);
 }
 
 const stopsOf = (page: Page, scene: string): Promise<StopRect[]> =>

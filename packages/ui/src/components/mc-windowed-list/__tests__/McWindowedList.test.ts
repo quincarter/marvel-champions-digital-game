@@ -1,8 +1,8 @@
 import { html } from "lit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../mc-windowed-list";
 import { windowOf } from "../McWindowedList";
-import type { WindowDetail } from "../mc-windowed-list.types";
+import type { SizeDetail, WindowDetail } from "../mc-windowed-list.types";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -60,5 +60,89 @@ describe("mc-windowed-list", () => {
     expect(el.scrollTop).toBe(2100 - 300);
     el.resetScroll();
     expect(el.scrollTop).toBe(0);
+  });
+
+  it("draws the built items again when its version changes, though count, geometry and renderItem are the same", async () => {
+    const el = document.createElement("mc-windowed-list");
+    Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+    let label = "old";
+    el.count = 5;
+    el.rowHeight = 100;
+    // One stable function that reads the owner's state, as a parent's item closure does.
+    el.renderItem = (index) => html`<i data-i=${index}>${label}</i>`;
+    el.version = 1;
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("i")!.textContent).toBe("old");
+    label = "new";
+    el.version = 2;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("i")!.textContent).toBe("new");
+  });
+
+  it("keeps the rows apart by row-height and the items row-height minus row-gap tall", async () => {
+    const el = document.createElement("mc-windowed-list");
+    Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+    Object.defineProperty(el, "clientWidth", { value: 400, configurable: true });
+    el.count = 6;
+    el.columns = 2;
+    el.columnGap = 10;
+    el.rowHeight = 100;
+    el.rowGap = 12;
+    el.renderItem = (index) => html`<i data-i=${index}></i>`;
+    document.body.append(el);
+    await el.updateComplete;
+    const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".row")];
+    expect(rows[1]!.style.top).toBe("100px");
+    expect(rows[1]!.style.height).toBe("88px");
+    expect(el.rectOfIndex(3).height).toBe(88);
+    expect(el.shadowRoot!.querySelector<HTMLElement>(".space")!.style.height).toBe("300px");
+  });
+
+  it("owns its one observer, attached while it is in the page, and tells the parent its size", async () => {
+    const watching = new Set<object>();
+    let callback: () => void = () => undefined;
+    let width = 500;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          callback = cb;
+        }
+        observe() {
+          watching.add(this);
+        }
+        disconnect() {
+          watching.delete(this);
+        }
+      },
+    );
+    try {
+      const el = document.createElement("mc-windowed-list");
+      Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+      Object.defineProperty(el, "clientWidth", { get: () => width, configurable: true });
+      el.count = 3;
+      el.rowHeight = 100;
+      el.renderItem = (index) => html`<i data-i=${index}></i>`;
+      const told: SizeDetail[] = [];
+      el.addEventListener("mc-size", (e) => told.push(e.detail));
+      document.body.append(el);
+      await el.updateComplete;
+      expect(watching.size).toBe(1);
+      expect(told.at(-1)).toEqual({ width: 500, height: 300 });
+      width = 800;
+      callback();
+      await el.updateComplete;
+      expect(told.at(-1)).toEqual({ width: 800, height: 300 });
+      el.remove();
+      expect(watching.size).toBe(0);
+      width = 640;
+      document.body.append(el);
+      await el.updateComplete;
+      expect(watching.size).toBe(1);
+      expect(told.at(-1)).toEqual({ width: 640, height: 300 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

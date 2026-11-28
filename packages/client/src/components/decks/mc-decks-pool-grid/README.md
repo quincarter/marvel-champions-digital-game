@@ -1,8 +1,8 @@
 # mc-decks-pool-grid
 
-The card pool's cards in a natively scrolling grid that draws only the rows near its window (a spacer as tall as every row, the
-rows in view and one above and below under it). The columns come from the grid's own width (`poolGridGeometry`, with the
-settings' card size).
+The card pool's cards in a natively scrolling grid that draws only the rows near its window. The windowing, the scroller and the
+resize observer are `mc-windowed-list`'s (the deck builder's pool uses the same one); this element turns the list's width into
+columns (`poolGridGeometry`, with the settings' card size) and a card into a cell.
 
 | Property    | Type                       | Notes                                  |
 | ----------- | -------------------------- | -------------------------------------- |
