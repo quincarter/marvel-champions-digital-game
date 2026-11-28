@@ -13,6 +13,8 @@ export interface OverlayRouteHost {
   readonly typing: () => boolean;
   readonly scroller: () => { clientHeight: number; scrollBy(options: { top: number }): void } | null;
   readonly close: () => void;
+  /** The route moved to this stop (or none): the browser's real focus follows it (`overlay-focus.ts`). */
+  readonly follow?: (key: string | null) => void;
   readonly ring: NonNullable<FocusRouteOptions["ring"]>;
 }
 
@@ -26,6 +28,10 @@ export function overlayRouteOptions(own: FocusRouteOptions, host: OverlayRouteHo
       scroller?.scrollBy({ top: direction * (scroller.clientHeight || 300) * PAGE_SHARE });
     },
     ...own,
+    onFocusChange: (key) => {
+      host.follow?.(key);
+      own.onFocusChange?.(key);
+    },
     blocked: () => host.leaving() || host.typing() || (own.blocked?.() ?? false),
   };
 }

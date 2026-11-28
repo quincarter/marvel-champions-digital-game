@@ -34,7 +34,7 @@ import { bindStopFocus, collectStops, focusStopsOf } from "../../dom/element-sto
 import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
 import { OverlayClose } from "./overlay-close.js";
-import { takeFirstFocus } from "./overlay-focus.js";
+import { focusableByRoute, takeFirstFocus } from "./overlay-focus.js";
 import { overlayRouteOptions } from "./overlay-route.js";
 import { OverlaySlide } from "./overlay-slide.js";
 import { inputLocked, releaseInput, silenceInput, type SilencedInput, type SilenceSpec } from "./silenced-input.js";
@@ -193,6 +193,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
           typing: () => this.#typing,
           scroller: () => this.scroller,
           close: () => this.close(),
+          follow: (key) => this.#nativeFocus(key),
           ring: domFocusRing,
         }),
       );
@@ -321,6 +322,14 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
       options.then?.(stops);
       this.#focusFirst(element, options.focus);
     });
+  }
+
+  /** The route moved: the browser's real focus goes to the same stop (never into a text field: a field takes the caret on Enter). */
+  #nativeFocus(key: string | null): void {
+    const mounted = this.#mounted;
+    if (key === null || !mounted || this.leaving) return;
+    const stop = collectStops(mounted.element).find((entry) => entry.key === key);
+    if (stop && focusableByRoute(stop.element)) stop.element.focus({ preventScroll: true });
   }
 
   /** The pop-up's first-stop caret, once, if the scene still owns input. */

@@ -1,5 +1,6 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { takeFirstFocus } from "./overlay-focus.js";
+import { focusableByRoute, takeFirstFocus } from "./overlay-focus.js";
 
 describe("takeFirstFocus", () => {
   it("focuses the field while the scene owns input", () => {
@@ -28,5 +29,15 @@ describe("takeFirstFocus", () => {
         () => null,
       ),
     ).toBe(false);
+  });
+});
+
+describe("focusableByRoute", () => {
+  it("lets the route give real focus to a button, and never to a text field", () => {
+    expect(focusableByRoute(document.createElement("button"))).toBe(true);
+    expect(focusableByRoute(document.createElement("input"))).toBe(false);
+    expect(focusableByRoute(document.createElement("textarea"))).toBe(false);
+    const wrapped = Object.assign(document.createElement("div"), { focusInput: () => undefined });
+    expect(focusableByRoute(wrapped)).toBe(false);
   });
 });
