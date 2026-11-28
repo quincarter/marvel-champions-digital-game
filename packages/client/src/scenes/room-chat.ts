@@ -60,7 +60,10 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       if (value.length > MAX_CHAT_LINE) element.compose?.field?.restoreValue(this.#value);
       else this.#value = value;
     });
-    element.addEventListener("mc-room-chat", (event) => this.#send(event.detail));
+    element.addEventListener("mc-room-chat", (event) => {
+      // A submission is an answer like a button: once a frame, never while the pop-up is closing or covered.
+      if (this.takePress()) this.#send(event.detail);
+    });
     this.#off = onRoomState((state) => {
       const changed = chatChanged(this.#drawn, state.chat);
       this.#state = state;

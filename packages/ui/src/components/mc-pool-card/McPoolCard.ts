@@ -109,6 +109,16 @@ export class McPoolCard extends LitElement {
     );
   }
 
+  /** The card the finger went down on: a tap that lifts after the face was reused for another card presses nothing. */
+  #armed: string | null = null;
+
+  #tapped = (): void => {
+    const armed = this.#armed;
+    this.#armed = null;
+    if (armed !== null && armed !== this.cardId) return;
+    this.press();
+  };
+
   override click(): void {
     this.press();
   }
@@ -120,7 +130,12 @@ export class McPoolCard extends LitElement {
   #deck(id: string) {
     const hasCost = this.cost !== null && this.cost !== undefined;
     return html`<div class="frame">
-      <div class="face" data-key=${`open:${id}`} ${tapped(() => this.press())}>
+      <div
+        class="face"
+        data-key=${`open:${id}`}
+        ${tapped(this.#tapped)}
+        @pointerdown=${() => (this.#armed = this.cardId)}
+      >
         <div class="top">
           <div
             class="pip"
@@ -147,7 +162,12 @@ export class McPoolCard extends LitElement {
     const id = this.cardId;
     if (this.variant === "deck") return this.#deck(id);
     return html`<div class="frame">
-      <div class="face" data-key=${`open:${id}`} ${tapped(() => this.press())}>
+      <div
+        class="face"
+        data-key=${`open:${id}`}
+        ${tapped(this.#tapped)}
+        @pointerdown=${() => (this.#armed = this.cardId)}
+      >
         <div class="art" data-key=${`art:${id}`}>
           <mc-card-art
             .picture=${this.picture}

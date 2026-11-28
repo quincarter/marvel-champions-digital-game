@@ -8,7 +8,6 @@ import {
   driveToBoard,
   installWave6Helpers,
   routeStops,
-  screens,
   visibleTexts,
   waitForScene,
 } from "./wave6-helpers-a.js";
@@ -42,12 +41,9 @@ const sealedNames = (page: Page, runId: string): Promise<string[]> =>
     return cardIds.map((card) => pool.CARDS_BY_ID.get(card)?.name ?? card);
   }, runId);
 
-/** The Board's Pause menu, opened with the real MENU button; a press that lands mid-transition is pressed again. */
+/** The Board's Pause menu, opened with one press of the real MENU button. */
 async function openPause(page: Page): Promise<void> {
-  for (let attempt = 0; attempt < 10 && !(await screens(page)).includes("PauseOverlay"); attempt++) {
-    await clickText(page, "MENU", { sceneKey: "Board" }).catch(() => undefined);
-    await page.waitForTimeout(1200);
-  }
+  await clickText(page, "MENU", { sceneKey: "Board" });
   await waitForScene(page, "PauseOverlay");
 }
 

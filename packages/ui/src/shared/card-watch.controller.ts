@@ -54,6 +54,11 @@ export class CardWatchController implements ReactiveController {
     }
   }
 
+  hostConnected(): void {
+    // Lit does not update an element that is attached again with nothing changed: bind its pictures afresh.
+    if (this.#host.hasUpdated) this.hostUpdated();
+  }
+
   hostDisconnected(): void {
     for (const stop of this.#bound.values()) stop();
     this.#bound.clear();
@@ -96,8 +101,12 @@ export class HostCardWatch implements ReactiveController {
       if (this.#watch) this.#watch.refresh();
       else this.#watch = watchCard(this.#host, this.#card);
     } else if (this.#watch) {
-      this.#watch();
-      this.#watch = null;
+      // With the mouse still over it the watcher stays, so the card coming back is announced; otherwise it is let go.
+      if (this.#watch.over) this.#watch.refresh();
+      else {
+        this.#watch();
+        this.#watch = null;
+      }
     }
   }
 }

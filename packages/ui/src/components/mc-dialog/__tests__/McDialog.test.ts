@@ -298,4 +298,47 @@ describe("mc-dialog", () => {
       expect(() => vi.advanceTimersByTime(600)).not.toThrow();
     });
   });
+
+  describe("the same instance attached again", () => {
+    it("starts from rest after a detach mid-swipe, takes focus again, and asks its host about the grab handle again", async () => {
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+      const el = document.createElement("mc-dialog");
+      el.heading = "Pick";
+      document.body.append(el);
+      await el.updateComplete;
+      const box = el.shadowRoot!.querySelector<HTMLElement>(".box")!;
+      box.style.transform = "translateY(90px)";
+      el.style.setProperty("--dialog-fade", "0.4");
+      const grabs: number[] = [];
+      el.addEventListener("mc-dialog-grab", () => grabs.push(1));
+      el.remove();
+      expect(box.style.transform).toBe("");
+      expect(el.style.getPropertyValue("--dialog-fade")).toBe("");
+      outside.focus();
+      document.body.append(el);
+      await el.updateComplete;
+      await Promise.resolve();
+      expect(grabs).toHaveLength(1);
+      expect(el.shadowRoot!.querySelector(".box")!.matches(":focus") || document.activeElement === el).toBe(true);
+    });
+
+    it("lets a host that now refuses the handle remove it, and one that now allows it bring it back", async () => {
+      const el = document.createElement("mc-dialog");
+      el.heading = "Pick";
+      let refuse = true;
+      el.addEventListener("mc-dialog-grab", (event) => refuse && event.preventDefault());
+      document.body.append(el);
+      await el.updateComplete;
+      expect(el.grab).toBe(false);
+      refuse = false;
+      el.remove();
+      document.body.append(el);
+      await el.updateComplete;
+      await Promise.resolve();
+      await el.updateComplete;
+      expect(el.grab).toBe(true);
+    });
+  });
 });

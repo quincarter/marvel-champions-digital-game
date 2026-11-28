@@ -40,7 +40,7 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   expect(await findText(page, "ASPECTS", "HowToPlay"), "the section labels are in the panel").not.toHaveLength(0);
   // The closing band sits below the fold of a list this long: in the panel, not necessarily inside its box.
   await expect(page.locator(panel("HowToPlay")).getByText("Continue learning")).toHaveCount(1);
-  await expect(page.locator(`${panel("HowToPlay")} [data-key="list"]`)).toHaveCount(1);
+  await expect(page.locator(`${panel("HowToPlay")} .main`)).toHaveCount(1);
 
   // The first arrow press takes the first stop, as it did in Phaser (Back ×, then the lessons).
   await pressKey(page, "ArrowDown");
@@ -81,9 +81,9 @@ test("The Rules reference is a Lit panel: tabs by keyboard, the search filters t
   await waitForText(page, "Villain phase", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Card list", { sceneKey: "RulesOverlay" });
   // The caption beside the scope buttons draws only where there is room (not on a phone, `scenes/rules.ts`).
-  await expect(page.locator(panel("RulesOverlay")).getByText("Filtered to what's on your table")).toHaveCount(
-    info.project.name === "phone" ? 0 : 1,
-  );
+  const caption = page.locator(panel("RulesOverlay")).getByText("Filtered to what's on your table");
+  if (info.project.name === "phone") await expect(caption).toBeHidden();
+  else await expect(caption).toBeVisible();
 
   // The keyboard reaches a tab (Tab walks the route: Back, the scope toggle, then the tabs; on a phone the arrows
   // would step through the list under the tabs) and Enter opens it.
@@ -142,9 +142,9 @@ test("How to play and the Rules reference read in Spanish", async ({ page }, inf
   await waitForText(page, "Glosario", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Fase del villano", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Lista de cartas", { sceneKey: "RulesOverlay" });
-  await expect(page.locator(panel("RulesOverlay")).getByText("Filtrado a lo que hay en tu mesa")).toHaveCount(
-    info.project.name === "phone" ? 0 : 1,
-  );
+  const caption = page.locator(panel("RulesOverlay")).getByText("Filtrado a lo que hay en tu mesa");
+  if (info.project.name === "phone") await expect(caption).toBeHidden();
+  else await expect(caption).toBeVisible();
 });
 
 /** A finger drag from `from` to `to`, lifted at `to` (real touch events, as the villain review handle spec's). */
@@ -170,9 +170,9 @@ test("on a phone, the lift that ends a swipe over How to play's rows presses not
   test.setTimeout(120_000);
   await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
-  const list = page.locator(`${panel("HowToPlay")} [data-key="list"]`);
-  const first = await centerOf(page, `${panel("HowToPlay")} [data-key^="lesson:"]`);
-  const rows = page.locator(`${panel("HowToPlay")} [data-key^="aspect:"]`);
+  const list = page.locator(`${panel("HowToPlay")} .main`);
+  const first = await centerOf(page, `${panel("HowToPlay")} [data-stop^="lesson:"]`);
+  const rows = page.locator(`${panel("HowToPlay")} [data-stop^="aspect:"]`);
   const target = await rows.first().boundingBox();
   // Down the list from a lesson row, lifted over an aspect row: a scroll, and the row under the finger stays unpressed.
   await swipe(page, first, { x: first.x, y: Math.min(780, (target?.y ?? 400) + 30) });

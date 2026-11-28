@@ -251,8 +251,12 @@ describe("routeOwnsTab", () => {
     // Without a route the dialog wraps by itself, from the last control to the first.
     expect(tab().defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(dialog.querySelector("#a"));
-    routeOwnsTab(wrap);
+    // A region whose route claims nothing (none, or nothing to walk) leaves the native Tab to the dialog.
+    routeOwnsTab(wrap, () => false);
     b.focus();
+    expect(tab().defaultPrevented).toBe(true);
+    routeOwnsTab(wrap, () => true);
+    dialog.querySelector<HTMLElement>("#b")!.focus();
     const owned = tab();
     expect(owned.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(b);

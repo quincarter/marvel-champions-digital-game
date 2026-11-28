@@ -1,4 +1,4 @@
-import { defineFeature } from "../../../dom/feature-schema.js";
+import { defineFeature, oneOfAt } from "../../../dom/feature-schema.js";
 import { PAST_GAMES_EVENT, type PastGamesEventDetail } from "./past-games-events.types.js";
 
 /** The feature event name and the payload each of its types carries (the compiler checks it against PastGamesEventDetail). */
@@ -7,7 +7,7 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   "open-file": {},
   "export-tracker": {},
   filter: {
-    filter: ["string"],
+    filter: oneOfAt<PastGamesEventDetail, "filter", "filter">()(["all", "won", "lost"]),
   },
   select: {
     id: ["string"],
@@ -15,6 +15,6 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   close: {},
   action: {
     id: ["string"],
-    action: ["string"],
+    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["watch", "share", "export", "log"]),
   },
 });

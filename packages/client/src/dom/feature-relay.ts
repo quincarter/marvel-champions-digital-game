@@ -94,17 +94,20 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
     if (detail) this.say(detail);
   };
 
+  /** Only a press this screen maps to one of its own events is consumed; any other reaches whoever owns it, unread. */
   readonly #button = (event: Event): void => {
-    event.stopPropagation();
     const origin = event.composedPath()[0];
     const key = origin instanceof HTMLElement ? origin.dataset.stop : undefined;
     const detail = this.#owned(key ? (this.#options.button?.(key) ?? null) : null);
-    if (detail) this.say(detail);
+    if (!detail) return;
+    event.stopPropagation();
+    this.say(detail);
   };
 
   readonly #other = (event: Event): void => {
-    event.stopPropagation();
     const detail = this.#owned(this.#options.also?.[event.type]?.(event) ?? null);
-    if (detail) this.say(detail);
+    if (!detail) return;
+    event.stopPropagation();
+    this.say(detail);
   };
 }

@@ -118,11 +118,11 @@ test.describe("Energy Transfer asks for its host", () => {
       await tapAt(page, cx, cy);
       await waitFor(async () => ((await activeScenes(page)).includes("InspectOverlay") ? true : null), "Inspect opens");
       await settle(page, { quietMs: 300, maxMs: 1500 });
-      // Inspect is a Lit page: its Play is the button whose stop is "play".
-      const play = page.locator('#mc-ui [data-scene="InspectOverlay"] mc-inspect-page [data-stop="play"]').first();
-      await expect(play, "Inspect offers Play").toBeVisible();
-      const at = (await play.boundingBox())!;
-      await tapAt(page, at.x + at.width / 2, at.y + at.height / 2);
+      const play = (await visibleTexts(page)).find(
+        (t) => t.scene === "InspectOverlay" && /^play( it)?( [0-9]+)?$/i.test(t.text),
+      );
+      expect(play, "Inspect offers Play").toBeDefined();
+      await tapAt(page, play!.x, play!.y);
     } else {
       await pressAt(page, cx, cy);
     }
