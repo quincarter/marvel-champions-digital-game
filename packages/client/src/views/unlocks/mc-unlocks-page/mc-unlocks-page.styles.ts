@@ -41,8 +41,9 @@ export const McUnlocksPageStyles = css`
   .content > * {
     flex: none;
   }
-  mc-unlocks-list,
-  mc-unlocks-guide {
+  /* After the ".content > *" rule and as specific, or its "flex: none" wins and the list grows to its whole height. */
+  .content > mc-unlocks-list,
+  .content > mc-unlocks-guide {
     flex: 1 1 0;
   }
   @media (prefers-reduced-motion: reduce) {

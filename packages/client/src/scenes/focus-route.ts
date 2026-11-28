@@ -438,6 +438,11 @@ export class FocusRoute {
         const rect = this.#stopOf(key)!.rect;
         return { key, rect: typeof rect === "function" ? rect() : rect };
       });
+    // `window.__mcFocusReveal[sceneKey](key)` scrolls a stop into view in its scroller, as a player's wheel or swipe
+    // does, so a press aimed at its rect lands when the window is shorter than the page.
+    const reveal = window as unknown as { __mcFocusReveal?: Record<string, (key: string) => void> };
+    reveal.__mcFocusReveal ??= {};
+    reveal.__mcFocusReveal[this.#scene.sys.settings.key] = (key) => this.#stopOf(key)?.ensureVisible?.();
   }
 
   /**

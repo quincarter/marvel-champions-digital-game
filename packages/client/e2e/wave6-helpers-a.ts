@@ -92,9 +92,25 @@ export async function installWave6Helpers(page: Page): Promise<void> {
       // The Lit panels over the canvas (`src/dom/dom-region.ts`), by the scene each names in `data-scene`: an
       // element's own text, when it is inside the panel and every scrolling box it sits in (as `__mcFindText` reads it).
       const running = new Set(game.scene.scenes.filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key));
+      // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
+      // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
+      const panels: { wrap: HTMLElement; key: string }[] = [];
       for (const wrap of Array.from(document.getElementById("mc-ui")?.children ?? []) as HTMLElement[]) {
-        const key = wrap.dataset.scene;
-        if (!key || !running.has(key) || wrap.style.visibility === "hidden" || wrap.style.opacity === "0") continue;
+        if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
+        for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
+          const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";
+          const squash = (k: string): string => k.replace(/[^a-z]/gi, "").toLowerCase();
+          const scene = [...running].find((k) => squash(k) === squash(toastKey)) ?? toastKey;
+          panels.push({ wrap: toast, key: scene });
+        }
+      }
+      for (const { wrap, key } of panels) {
+        if (
+          !(running.has(key) || wrap.localName === "mc-toast") ||
+          wrap.style.visibility === "hidden" ||
+          wrap.style.opacity === "0"
+        )
+          continue;
         const view = wrap.getBoundingClientRect();
         const inside = (box: DOMRect, clip: DOMRect): boolean =>
           box.right > clip.left && box.left < clip.right && box.bottom > clip.top && box.top < clip.bottom;
@@ -127,6 +143,7 @@ export async function installWave6Helpers(page: Page): Promise<void> {
             visit(child);
           }
         };
+        if (wrap.shadowRoot) visit(wrap.shadowRoot);
         visit(wrap);
       }
       return out;
@@ -173,6 +190,23 @@ export async function routeStops(page: Page, sceneKey?: string): Promise<{ scene
   }, sceneKey ?? null);
 }
 
+/** Scrolls a control into view in its page's scroller (a Title taller than the window), as a player's wheel does. */
+export async function revealStop(page: Page, key: string, sceneKey?: string): Promise<void> {
+  await page.evaluate(
+    ([wanted, stop]) => {
+      const w = window as unknown as {
+        __mcFocusReveal?: Record<string, (key: string) => void>;
+        __mcFocusRoutes?: Record<string, () => { key: string }[]>;
+      };
+      const scene =
+        wanted ??
+        Object.keys(w.__mcFocusRoutes ?? {}).find((k) => w.__mcFocusRoutes![k]!().some((s) => s.key === stop));
+      if (scene) w.__mcFocusReveal?.[scene]?.(stop);
+    },
+    [sceneKey ?? null, key] as const,
+  );
+}
+
 export async function hasStop(page: Page, key: string, sceneKey?: string): Promise<boolean> {
   const r = await routeStops(page, sceneKey);
   return !!r?.stops.some((s) => s.key === key);
@@ -193,6 +227,7 @@ export async function clickStop(page: Page, key: string, sceneKey?: string, time
     `control "${key}" on ${sceneKey ?? "the current screen"}`,
     timeoutMs,
   );
+  await revealStop(page, key, sceneKey);
   // Let the screen finish redrawing, then aim at where the control is now: a press that straddles a redraw is lost.
   await settle(page, { quietMs: 150, maxMs: 500 });
   const now = (await routeStops(page, sceneKey))?.stops.find((s) => s.key === key) ?? stop;
