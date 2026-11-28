@@ -9,22 +9,18 @@ import { currentScenarios } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { EPIC_SCENARIO_ID, epicTableBase } from "../../view/epic-table-config.js";
 import { expertOn } from "../../view/competitive-lobby-model.js";
-import {
-  epicRetryDelay,
-  epicStartFailed,
-  shouldAttemptEpicStart,
-} from "../../view/epic-start-retry.js";
+import { epicRetryDelay, epicStartFailed, shouldAttemptEpicStart } from "../../view/epic-start-retry.js";
 import { localHeroName } from "../../view/deck-names.js";
 import { setSeatNote } from "../../view/room-seat-note.js";
-import {
-  deckKeyOf,
-  seatNameOf,
-  startResultText,
-  startResultWords,
-  wordsText,
-} from "../../view/room-lobby-model.js";
+import { deckKeyOf, seatNameOf, startResultText, startResultWords, wordsText } from "../../view/room-lobby-model.js";
 import { roomDraft } from "../../view/room-table-setup.js";
-import { startEpicGame, startEpicTableRoomGame, startCompetitive, startRoomGame, watchTable } from "../../platform/room.js";
+import {
+  startEpicGame,
+  startEpicTableRoomGame,
+  startCompetitive,
+  startRoomGame,
+  watchTable,
+} from "../../platform/room.js";
 import { enterSeatGame, playRoomGame } from "../../platform/seat-play.js";
 import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
@@ -82,7 +78,12 @@ export class LobbyFlows {
       st.starting = false;
       st.refused =
         result.reason === "decks"
-          ? result.refused.map((r) => ({ seat: r.seat, code: r.code, reason: r.reason, deckKey: keys.get(r.seat) ?? "" }))
+          ? result.refused.map((r) => ({
+              seat: r.seat,
+              code: r.code,
+              reason: r.reason,
+              deckKey: keys.get(r.seat) ?? "",
+            }))
           : [];
       st.startResult = startResultWords(result, st.room);
       if (st.startResult) st.tab = "seats";

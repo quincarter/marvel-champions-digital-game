@@ -8,12 +8,7 @@ import type {
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { t } from "../../i18n/translate.js";
 import { villainPicture } from "../../ui/campaign-chrome.js";
-import {
-  expertOn,
-  expertPatch,
-  newCompetitivePlan,
-  tieBreaksOn,
-} from "../../view/competitive-lobby-model.js";
+import { expertOn, expertPatch, newCompetitivePlan, tieBreaksOn } from "../../view/competitive-lobby-model.js";
 import { newEpicPlan } from "../../view/epic-lobby-model.js";
 import { hostSeesHandsOf, openHandsOf } from "../../view/hand-privacy.js";
 import {
@@ -32,6 +27,7 @@ import { ROOM_MODE_COPY, type RoomModeId } from "../../view/room-mode-picker.js"
 import { pacingOf } from "../../view/villain-pacing.js";
 import { button, keyed, type ModelCtx } from "./lobby-buttons.js";
 
+type SettingsPatch = NonNullable<Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]>;
 type Settings = NonNullable<ModelCtx["st"]["room"]["settings"]>;
 
 export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: boolean): LobbySettingsModel {
@@ -42,7 +38,7 @@ export function settingsModel(ctx: ModelCtx, titled: boolean, listedInHeader: bo
   const title = titled ? t("room.settings.title") : null;
   if (!settings) return { title, loading: t("room.state.connecting"), readOnly: null, groups: [] };
 
-  const set = (patch: Parameters<typeof api.setLobby>[0]["settings"]): void => api.setLobby({ settings: patch });
+  const set = (patch: SettingsPatch): void => api.setLobby({ settings: patch });
   const toggle = (
     key: string,
     name: string,
@@ -243,7 +239,7 @@ function modItems(
   settings: Settings,
   host: boolean,
   toggle: (key: string, name: string, detail: string, on: boolean, change: () => void) => LobbySettingsItem,
-  set: (patch: Parameters<ModelCtx["api"]["setLobby"]>[0]["settings"]) => void,
+  set: (patch: SettingsPatch) => void,
 ): LobbySettingsItem[] {
   if (host) {
     const rows = hostModRows(settings, ctx.installed);

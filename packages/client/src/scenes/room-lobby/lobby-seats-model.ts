@@ -87,12 +87,11 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
         )
       : null,
     play: play
-      ? button(
-          LOBBY_STOP.play(row.id),
-          t(play.labelKey),
-          "primary",
-          { type: "seat-play", seat: row.id, kind: play.kind === "giveBack" ? "giveBack" : "takeOver" },
-        )
+      ? button(LOBBY_STOP.play(row.id), t(play.labelKey), "primary", {
+          type: "seat-play",
+          seat: row.id,
+          kind: play.kind === "giveBack" ? "giveBack" : "takeOver",
+        })
       : null,
     give: canGive
       ? {
@@ -115,7 +114,11 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
         }
       : null,
     problem: row.problem
-      ? { heading: t("room.deckProblem.heading").toUpperCase(), title: t(row.problem.titleKey), reason: row.problem.reason }
+      ? {
+          heading: t("room.deckProblem.heading").toUpperCase(),
+          title: t(row.problem.titleKey),
+          reason: row.problem.reason,
+        }
       : null,
     missingMods: row.missingMods.map((mod) => ({
       text: t("room.deck.needMod", { mod: `${mod.id} v${mod.version}` }),

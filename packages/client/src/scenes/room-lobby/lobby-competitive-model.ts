@@ -19,7 +19,8 @@ import { recordCall } from "./lobby-api.js";
 import { keyed, type ModelCtx } from "./lobby-buttons.js";
 import { peopleModel, seatRowModel, startResultModel } from "./lobby-seats-model.js";
 
-const sideWord = (team: string): string => t(team === "registration" ? "comp.side.registration" : "comp.side.resistance");
+const sideWord = (team: string): string =>
+  t(team === "registration" ? "comp.side.registration" : "comp.side.resistance");
 
 function teamModel(view: TeamView, ctx: ModelCtx): LobbyTeamModel {
   const { st, ops, api } = ctx;
@@ -33,13 +34,8 @@ function teamModel(view: TeamView, ctx: ModelCtx): LobbyTeamModel {
     const to = otherTeam(view.team);
     const move: LobbyButtonModel | null =
       seat.canSwitch && !state.started
-        ? keyed(
-            ctx,
-            "competitive",
-            `team:${seat.id}`,
-            t("comp.team.moveTo", { side: sideWord(to) }),
-            "secondary",
-            () => api.setTeam(seat.id, to),
+        ? keyed(ctx, "competitive", `team:${seat.id}`, t("comp.team.moveTo", { side: sideWord(to) }), "secondary", () =>
+            api.setTeam(seat.id, to),
           )
         : null;
     return [{ row: seatRowModel(row, ctx), move }];
@@ -56,8 +52,13 @@ function teamModel(view: TeamView, ctx: ModelCtx): LobbyTeamModel {
     seats,
     speak:
       host && state.mySeats.length === 0 && !state.started
-        ? keyed(ctx, "competitive", `speak:${view.team}`, t("comp.side.speak", { side }), "secondary", () =>
-            ops.pickHostSide(view.team),
+        ? keyed(
+            ctx,
+            "competitive",
+            `speak:${view.team}`,
+            t("comp.side.speak", { side }),
+            "secondary",
+            () => ops.pickHostSide(view.team),
             { selected: view.mine },
           )
         : null,
@@ -77,9 +78,7 @@ function teamModel(view: TeamView, ctx: ModelCtx): LobbyTeamModel {
       t(view.ready ? "comp.ready.undo" : "comp.ready"),
       "secondary",
       () =>
-        st.preview
-          ? recordCall(`setTeamReady(${view.team},${!view.ready})`)
-          : api.setTeamReady(!view.ready, view.team),
+        st.preview ? recordCall(`setTeamReady(${view.team},${!view.ready})`) : api.setTeamReady(!view.ready, view.team),
       {
         enabled: view.readyBlock === null,
         ...(view.readyBlock ? { reason: t(view.readyBlock) } : {}),

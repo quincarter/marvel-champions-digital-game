@@ -62,7 +62,12 @@ export function headerModel(
 }
 
 /** The tab strip: a Chat tab only while chat is on, a count on it when there is news. */
-export function tabsModel(ctx: ModelCtx, ids: readonly LobbyPanelId[], active: LobbyPanelId, unread: number): LobbyTabsModel {
+export function tabsModel(
+  ctx: ModelCtx,
+  ids: readonly LobbyPanelId[],
+  active: LobbyPanelId,
+  unread: number,
+): LobbyTabsModel {
   const room = ctx.st.room;
   return {
     selected: active,
@@ -108,7 +113,9 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
       ...base,
       words: words ? wordsText(words) : "",
       bold: true,
-      buttons: [button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" })],
+      buttons: [
+        button(LOBBY_STOP.backTitle, t("room.backToTitle"), "primary", { type: "footer", action: "back-title" }),
+      ],
     };
   }
   const note = st.note && now < st.note.until ? st.note.text : null;
@@ -117,7 +124,8 @@ export function footerModel(ctx: ModelCtx, table: LobbyTable, now: number, hidde
     const activity = note === null && room.connection === "connected" ? hostActivityWords(room.hostActivity) : null;
     if (activity) {
       const words = wordsText(activity);
-      const dots = st.activity?.words === words ? st.activity.dots : activityDots(now, appSession().settings.reducedMotion);
+      const dots =
+        st.activity?.words === words ? st.activity.dots : activityDots(now, appSession().settings.reducedMotion);
       st.activity = { words, dots };
       return { ...base, words: words + dots, bold: true, buttons: [] };
     }

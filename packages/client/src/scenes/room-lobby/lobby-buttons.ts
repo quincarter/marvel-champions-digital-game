@@ -1,10 +1,6 @@
 /** What every model builder shares: the context it reads and the one way it makes a button. */
 import type { PackLeases } from "../../art/pack-art.js";
-import type {
-  LobbyButtonKind,
-  LobbyButtonModel,
-  LobbyEvent,
-} from "../../components/room-lobby/room-lobby.types.js";
+import type { LobbyButtonKind, LobbyButtonModel, LobbyEvent } from "../../components/room-lobby/room-lobby.types.js";
 import type { TeamId } from "../../live/room-state.js";
 import type { CompetitivePlan } from "../../view/competitive-lobby-model.js";
 import type { EpicPlan } from "../../view/epic-lobby-model.js";

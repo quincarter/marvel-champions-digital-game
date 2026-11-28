@@ -105,12 +105,22 @@ export function epicModel(ctx: ModelCtx, titled: boolean): LobbyEpicModel {
       organizer && plan && !epic.start
         ? {
             tables: [
-              keyed(ctx, "epic", "epic:fewer", t("epic.tables.fewer"), "secondary", () =>
-                ops.sendPlan(withTableCount(plan, plan.tables.length - 1)),
+              keyed(
+                ctx,
+                "epic",
+                "epic:fewer",
+                t("epic.tables.fewer"),
+                "secondary",
+                () => ops.sendPlan(withTableCount(plan, plan.tables.length - 1)),
                 { enabled: plan.tables.length > MIN_EPIC_TABLES },
               ),
-              keyed(ctx, "epic", "epic:more", t("epic.tables.more"), "secondary", () =>
-                ops.sendPlan(withTableCount(plan, plan.tables.length + 1)),
+              keyed(
+                ctx,
+                "epic",
+                "epic:more",
+                t("epic.tables.more"),
+                "secondary",
+                () => ops.sendPlan(withTableCount(plan, plan.tables.length + 1)),
                 { enabled: plan.tables.length < MAX_EPIC_TABLES },
               ),
             ],
@@ -129,7 +139,9 @@ export function epicModel(ctx: ModelCtx, titled: boolean): LobbyEpicModel {
           }
         : null,
     limitLine:
-      !(organizer && plan && !epic.start) && limit !== null ? `${t("epic.timeLimit.title")}: ${minutesText(limit)}` : null,
+      !(organizer && plan && !epic.start) && limit !== null
+        ? `${t("epic.timeLimit.title")}: ${minutesText(limit)}`
+        : null,
     tables: tables.map((view) => tableModel(view, plan, ctx)),
     people: peopleModel(ctx, true),
   };
