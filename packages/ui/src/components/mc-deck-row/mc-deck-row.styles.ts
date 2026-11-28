@@ -120,6 +120,7 @@ export const McDeckRowStyles = css`
     gap: 2px;
   }
   :host([look="seat"]) .name {
+    line-height: normal;
     white-space: normal;
     overflow: visible;
     overflow-wrap: anywhere;
