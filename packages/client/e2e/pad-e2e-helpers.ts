@@ -139,7 +139,7 @@ export async function glyphCount(page: Page, sceneKey: string, text: string, rec
         }
       };
       walk(game.scene.getScene(key as string).children.list as Node[], true);
-      // A scene drawn as a Lit panel (`mc-sheet`) wears its glyphs as `mc-glyph` elements, labelled by what they show.
+      // A scene drawn as a Lit panel (Lit elements) wears its glyphs as `mc-glyph` elements, labelled by what they show.
       const panel = document.querySelector(`#mc-ui [data-scene="${key as string}"] mc-sheet`);
       for (const glyph of panel?.shadowRoot?.querySelectorAll("mc-glyph") ?? []) {
         const labels = (glyph.getAttribute("aria-label") ?? "").split(" + ");

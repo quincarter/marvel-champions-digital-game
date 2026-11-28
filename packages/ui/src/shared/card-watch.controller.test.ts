@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { html, LitElement } from "lit";
 import { afterEach, describe, expect, it } from "vitest";
-import { CardWatchController } from "../card-watch.controller.js";
+import { CardWatchController } from "./card-watch.controller.js";
 
 class WatchHost extends LitElement {
   static override properties = { card: { type: String } };

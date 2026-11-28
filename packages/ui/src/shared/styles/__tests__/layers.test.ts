@@ -10,9 +10,7 @@ import {
   PressSurfaceStyles,
   ScrollerStyles,
   TextClipStyles,
-  TokensStyles,
   TypographyStyles,
-  adoptTokens,
 } from "../index.js";
 
 class SampleLayered extends LitElement {
@@ -68,11 +66,9 @@ describe("the shared style layers", () => {
       GroundStyles,
     ])
       expect(layer.cssText).not.toContain(":root");
-    expect(TokensStyles.cssText).toContain(":root");
   });
 
-  it("render a sample component that uses them, with the tokens adopted", async () => {
-    adoptTokens(document);
+  it("render a sample component that uses them", async () => {
     const el = document.createElement("sample-layered") as SampleLayered;
     document.body.append(el);
     await el.updateComplete;

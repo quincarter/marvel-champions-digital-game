@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { TokensStyles, adoptTokens } from "@mc/ui";
 import { describe, expect, it } from "vitest";
 import { layerVariables } from "./ui-layer.js";
+
+const TOKENS_CSS = readFileSync(join(__dirname, "../../../ui/src/shared/styles/tokens.css"), "utf8");
 
 /** The declarations of the first rule whose selector is `selector`. */
 function declarationsOf(css: string, selector: string): Record<string, string> {
@@ -28,16 +29,19 @@ describe("the tokens stylesheet", () => {
   for (const scheme of ["light", "dark"] as const) {
     for (const desktop of [false, true]) {
       it(`gives every computed layer variable its value (${scheme}, desktop ${desktop})`, () => {
-        const sheet = resolved(TokensStyles.cssText, scheme, desktop);
+        const sheet = resolved(TOKENS_CSS, scheme, desktop);
         for (const [name, value] of Object.entries(layerVariables(scheme, desktop))) expect(sheet[name]).toBe(value);
       });
     }
   }
 
-  it("is adopted on the document once", () => {
-    adoptTokens(document);
-    adoptTokens(document);
-    expect(document.adoptedStyleSheets.length + document.querySelectorAll("style[data-mc-tokens]").length).toBe(1);
+  it("is loaded once, from the client entry, through the ui package export", () => {
+    const main = readFileSync(join(__dirname, "../main.ts"), "utf8");
+    const pkg = JSON.parse(readFileSync(join(__dirname, "../../../ui/package.json"), "utf8")) as {
+      exports: Record<string, string>;
+    };
+    expect(main.split('import "@mc/ui/tokens.css";')).toHaveLength(2);
+    expect(pkg.exports["./tokens.css"]).toBe("./src/shared/styles/tokens.css");
   });
 });
 
@@ -60,7 +64,7 @@ describe("component styles", () => {
   });
 
   it("read only --mc- tokens the tokens stylesheet declares (one with a fallback may be optional)", () => {
-    const declared = new Set(Object.keys(declarationsOf(TokensStyles.cssText, ":root")));
+    const declared = new Set(Object.keys(declarationsOf(TOKENS_CSS, ":root")));
     const used = new Set<string>();
     for (const file of files) {
       const text = readFileSync(file, "utf8");

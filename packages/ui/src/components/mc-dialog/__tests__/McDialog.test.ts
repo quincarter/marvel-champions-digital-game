@@ -49,4 +49,33 @@ describe("mc-dialog", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".heading")).toBeNull();
   });
+
+  it("tones: paper by default, ink on request, drawn by the host attribute", async () => {
+    const el = await dialog();
+    expect(el.tone).toBe("paper");
+    el.tone = "ink";
+    await el.updateComplete;
+    expect(el.getAttribute("tone")).toBe("ink");
+  });
+
+  it("locked: a tap on the scrim says nothing", async () => {
+    const el = await dialog();
+    el.locked = true;
+    await el.updateComplete;
+    let dismissed = 0;
+    el.addEventListener("mc-dialog-dismiss", () => dismissed++);
+    tap(el.shadowRoot!.querySelector(".scrim")!);
+    expect(dismissed).toBe(0);
+  });
+
+  it("alert and label: an alertdialog named by the sentence when there is no heading", async () => {
+    const el = await dialog();
+    el.heading = "";
+    el.alert = true;
+    el.label = "This ends the game";
+    await el.updateComplete;
+    const box = el.shadowRoot!.querySelector(".box")!;
+    expect(box.getAttribute("role")).toBe("alertdialog");
+    expect(box.getAttribute("aria-label")).toBe("This ends the game");
+  });
 });

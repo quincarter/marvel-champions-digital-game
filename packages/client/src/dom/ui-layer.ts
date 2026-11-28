@@ -11,7 +11,6 @@
  *
  * Nothing here draws a screen: a scene mounts its panel with `DomRegion` (`dom/dom-region.ts`).
  */
-import { adoptTokens } from "@mc/ui";
 import type Phaser from "phaser";
 import { accent, font, signal, status, surface, type Token } from "../tokens.js";
 import { colorScheme, onColorSchemeChange, schemeColor, type ColorChannel } from "../view/color-scheme.js";
@@ -69,7 +68,6 @@ let desktop = false;
 
 function paint(): void {
   if (typeof document === "undefined") return;
-  adoptTokens();
   const root = document.documentElement;
   const scheme = colorScheme();
   root.dataset.theme = scheme;

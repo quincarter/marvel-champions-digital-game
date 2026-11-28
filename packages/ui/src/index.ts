@@ -13,9 +13,7 @@ export {
   PressSurfaceStyles,
   ScrollerStyles,
   TextClipStyles,
-  TokensStyles,
   TypographyStyles,
-  adoptTokens,
 } from "./shared/styles/index.js";
 export { McCreditsList } from "./components/mc-credits-list/mc-credits-list.js";
 export { McAspectChip } from "./components/mc-aspect-chip/mc-aspect-chip.js";
@@ -31,6 +29,7 @@ export { McSearchToggle } from "./components/mc-search-toggle/mc-search-toggle.j
 export type { HintGlyph } from "./components/mc-hint-button/mc-hint-button.types.js";
 export { cancelPressesWithin, onHold, onTap, HOLD_MS, HOLD_SLOP_PX, TAP_SLOP_PX } from "./shared/tap.js";
 export { watchCard } from "./shared/card-events.js";
+export { CardWatchController } from "./shared/card-watch.controller.js";
 export type { CardHoverDetail, CardHoverEndDetail, CardRef } from "./shared/card-events.js";
 export {
   McGlyph,

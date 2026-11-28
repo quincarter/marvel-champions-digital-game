@@ -4,7 +4,7 @@ import { routeStops } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Extras and its viewer draw as Lit panels over the canvas (`mc-sheet`, `src/dom/sheet-builder.ts`): the top bar, doors,
+ * Extras and its viewer draw as Lit panels over the canvas (Lit elements): the top bar, doors,
  * tab rail and the shelf of tiles are found under their scene, a locked tile's picture is a gray ghost, the keyboard walks
  * the same stops with the ring drawn in the DOM, the Music tab's Phaser player is pressable through its hole, a tile opens
  * the viewer, and on a phone the lift that ends a swipe over the shelf presses no tile.
