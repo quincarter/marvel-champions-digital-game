@@ -1,30 +1,31 @@
 /**
  * "Only one option" (#412): launched over the Board when a "choose one" took its only option without asking, listing
  * every option on the card, the one taken marked and each other one disabled with why it was not offered
- * (`view/option-notice.ts`). Nothing is decided here: it is read and dismissed. Modeled on `scenes/end-turn-confirm.ts`
- * (scrim and box, the scenes underneath take no input while it is up). A choice the same command opened (Work-Life
- * Balance's pick of which ally) waits under it.
+ * (`view/option-notice.ts`). Nothing is decided here: it is read and dismissed. The scenes underneath take no input while
+ * it is up. A choice the same command opened (Work-Life Balance's pick of which ally) waits under it.
  *
- * The box is a Lit panel over the canvas (`dom/popup-sheet.ts`); the scene keeps the press shield, the focus route (ring
- * in the panel layer) and the answers.
+ * The box is `mc-option-notice` mounted as an overlay (`dom/element-popup.ts`); the scene keeps the press shield, the
+ * focus route and the answers.
  */
 import Phaser from "phaser";
+import type { ControlGlyph, ControlGlyphs as ControlGlyphMap, PopupButton } from "@mc/ui";
+import "../components/option-notice/mc-option-notice/mc-option-notice.js";
+import { ControlGlyphs, type ControlSpecs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
-import { PopupSheet } from "../dom/popup-sheet.js";
-import { SheetGlyphs } from "../dom/sheet-glyphs.js";
+import { ElementPopup } from "../dom/element-popup.js";
+import { settleElements } from "../dom/element-settle.js";
+import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { t } from "../i18n/translate.js";
-import { hit, surface, typeRole } from "../tokens.js";
-import { destroyChildren } from "../ui/destroy-children.js";
+import { hit } from "../tokens.js";
 import { glyphsFitFormFactor } from "../view/glyph-placement.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
+import { glyphsForShortcut } from "../view/input-glyph-model.js";
+import { formFactorFor } from "../view/layout.js";
+import type { ShortcutId } from "../view/input-shortcuts.js";
 import type { OptionNotice } from "../view/option-notice.js";
-import { layoutNotice, noticeButtonKey, noticeButtonOf, noticeTextKey } from "../view/option-notice-layout.js";
 import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { anyPadButtonHeld } from "./press-guard.js";
 import { appSession } from "../session.js";
-
-const buttonType = { ...typeRole.label, size: 13 };
 
 export interface OptionNoticeData {
   readonly notices: readonly OptionNotice[];
@@ -60,16 +61,28 @@ export function giveBack(scenes: readonly Phaser.Scene[]): void {
   });
 }
 
+/** The specs of several shortcuts side by side, for a glyph that differs by input set. */
+const specsOfIds =
+  (padIds: readonly ShortcutId[], keyIds: readonly ShortcutId[]): ControlSpecs =>
+  (set, snapshot) => {
+    const out = (set === "pad" ? padIds : keyIds).flatMap(
+      (id) => glyphsForShortcut(id, snapshot.state, snapshot.settings) ?? [],
+    );
+    return out.length > 0 ? out : null;
+  };
+
 export class OptionNoticeOverlay extends Phaser.Scene {
   #notices: readonly OptionNotice[] = [];
-  /** A stable identity per notice, so a button's DOM key says which notice it belongs to. */
+  /** A stable identity per notice, so the box says which notice it belongs to. */
   readonly #ids = new WeakMap<OptionNotice, number>();
   #nextId = 1;
   /** The notice the ring was last put on OK for: a redraw of the same one (a glyph changing) keeps the ring where it is. */
   #ringedFor: OptionNotice | null = null;
   #route: FocusRoute | null = null;
-  #panel!: PopupSheet;
-  #glyphs!: SheetGlyphs;
+  #popup!: ElementPopup<"mc-option-notice">;
+  #glyphs!: ControlGlyphs;
+  #unbind: (() => void) | null = null;
+  #drawn = 0;
 
   constructor() {
     super(SCENES.optionNotice);
@@ -85,44 +98,36 @@ export class OptionNoticeOverlay extends Phaser.Scene {
     });
     const onResize = (): void => this.#draw();
     this.scale.on("resize", onResize, this);
-    this.#panel = new PopupSheet(
-      this,
-      (key) => {
-        // A key of another notice (a press begun on the one just dismissed) answers nothing.
+    const { width, height } = this.scale.gameSize;
+    this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
+    this.#popup = new ElementPopup(this, "mc-option-notice", {
+      onActivate: (key) => {
         const current = this.#notices[0];
-        const button = current ? noticeButtonOf(key, this.#idOf(current)) : null;
-        if (button === "ok") this.#dismiss();
-        else if (button === "never") {
+        if (key === "ok") this.#dismiss();
+        else if (key === "never") {
           if (current?.action) this.#runAction();
           else this.#optOut();
         }
       },
-      undefined,
-      {
-        // A swipe takes the notice away as Esc does; with more waiting, the next one is drawn in its place.
-        onDismiss: () => {
-          const more = this.#notices.length > 1;
-          this.#dismiss();
-          if (more) this.#panel.springBack();
-        },
-      },
-    );
-    this.#glyphs = new SheetGlyphs(this, () => this.#draw());
+      // The scrim takes the notice away as Esc does; with more waiting, the next one is drawn in its place.
+      onDismiss: () => this.#dismiss(),
+    });
+    this.#unbind = bindStopFocus(this.#popup.element, (key) => this.#route?.focusKey(key));
+    this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // A (or Enter) presses the focused OK, Start presses it from anywhere, B / Esc dismisses. A pad button still down
     // when it opens fires nothing here: Phaser builds a held Button as pressed.
     // X (G / H on the keyboard) presses "Don't show again" on a notice that offers it.
     this.#route = new FocusRoute(this, {
-      blocked: () => this.#panel.leaving,
+      blocked: () => this.#popup.leaving,
       ring: domFocusRing,
-      // OK's and "Don't show again"'s glyphs depend on which has the ring: the ring moved, so read them again.
-      onFocusChange: () => this.#glyphs.refresh(),
+      // The glyphs of OK and "Don't show again" depend on which has the ring: the ring moved, so read them again.
+      onFocusChange: () => this.#draw(),
       onCancel: () => this.#dismiss(),
       primary: () => "ok",
       // The right stick scrolls the text when it is taller than the screen.
       onScroll: (_dx, dy) => {
-        const current = this.#notices[0];
-        const text = current ? this.#panel.element?.elementOf(noticeTextKey(this.#idOf(current))) : undefined;
-        if (text) text.scrollTop += dy;
+        const scroller = this.#popup.element.scroller;
+        if (scroller) scroller.scrollTop += dy;
       },
       onToggle: () => {
         if (this.#notices[0]?.optOut && !this.#notices[0].action) this.#optOut();
@@ -130,6 +135,7 @@ export class OptionNoticeOverlay extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#glyphs.dispose();
+      this.#unbind?.();
       this.scale.off("resize", onResize, this);
       giveBack(paused);
     });
@@ -147,7 +153,7 @@ export class OptionNoticeOverlay extends Phaser.Scene {
 
   /** More notices, from a later command while this one is still up: shown after the ones waiting. */
   queueNotices(notices: readonly OptionNotice[]): void {
-    const pending = this.#panel.cancelExit();
+    const pending = this.#popup.cancelExit();
     this.#notices = [...this.#notices, ...notices];
     this.#draw();
     pending?.();
@@ -176,131 +182,92 @@ export class OptionNoticeOverlay extends Phaser.Scene {
     if (this.#notices.length === 0) {
       // A notice that arrives while this plays its exit takes it back (`queueNotices`), so the exit's end only
       // runs the answer.
-      this.#panel.close(() => after?.());
+      this.#popup.close(() => after?.());
       return;
     }
     this.#draw();
     after?.();
   }
 
-  #draw(): void {
-    destroyChildren(this);
-    this.#glyphs.reset();
-    const notice = this.#notices[0];
-    if (!notice) return;
-
+  #glyphsFor(notice: OptionNotice, sideLabel: string | null): ControlGlyphMap {
     const { width, height } = this.scale.gameSize;
-    this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    const b = this.#panel.begin(width, height);
-
-    const textWidth = Math.min(560, width - 32) - 40;
-    const titleSpec = typeRole.barTitle;
-    const bodySpec = typeRole.body;
-    const titleSize = b.measure(notice.title, titleSpec, { wrapWidth: textWidth });
-    const leadText = notice.lead ?? t("notice.onlyOne.lead");
-    const leadSize = b.measure(leadText, bodySpec, { wrapWidth: textWidth });
-    const rowOptions = { wrapWidth: textWidth - 24, lineSpacing: 2 };
-    const rows = notice.rows.map((row) => {
-      const text =
-        row.kind === "taken"
-          ? t("notice.row.taken", { label: row.label })
-          : t("notice.row.unavailable", { label: row.label, why: row.why });
-      return { row, text, size: b.measure(text, bodySpec, rowOptions) };
-    });
-    const buttonHeight = hit.primary;
-    // A notice with an action stacks it above OK, full width: its label is long ("Continue in single player") and a half row clips it.
-    const stacked = notice.action !== undefined;
-    const layout = layoutNotice({
-      width,
-      height,
-      titleHeight: titleSize.height,
-      leadHeight: leadSize.height,
-      rowTextHeights: rows.map(({ size }) => size.height),
-      stacked,
-      buttonHeight,
-    });
-    const { box } = layout;
-    b.box(box, { fill: surface.paper.hex, stroke: surface.ink.hex, strokeWidth: 4 });
-    // The text and the option rows scroll in a region bounded to the box; the buttons below it are always on screen.
-    b.scroll(noticeTextKey(this.#idOf(notice)), layout.scroll, layout.contentHeight, (sb) => {
-      const x = box.x + 20;
-      sb.text(x, layout.titleY, notice.title, titleSpec, { color: surface.ink.hex, wrapWidth: textWidth });
-      sb.text(x, layout.leadY, leadText, bodySpec, { color: surface.ink.hex, alpha: 0.9, wrapWidth: textWidth });
-      // Each option in a frame: the taken one drawn solid, the others faded, as the choice sheet draws a disabled row.
-      rows.forEach(({ row, text }, n) => {
-        const f = layout.rowFrames[n]!;
-        const frame: Rect = { x, y: f.y, width: textWidth, height: f.height };
-        const taken = row.kind === "taken";
-        sb.box(frame, { stroke: surface.ink.hex, strokeWidth: taken ? 3 : 2, alpha: taken ? 1 : 0.35 });
-        sb.text(frame.x + 12, frame.y + 8, text, bodySpec, {
-          ...rowOptions,
-          color: surface.ink.hex,
-          alpha: taken ? 1 : 0.55,
-        });
-      });
-    });
-
-    const buttonY = layout.buttonY;
-    const id = this.#idOf(notice);
-    const okKey = noticeButtonKey("ok", id, false);
-    const neverKey = noticeButtonKey("never", id, notice.action !== undefined);
-    // A notice that offers "Don't show again" splits the row: it on the left, OK on the right (`end-turn-confirm.ts`).
-    const half = (textWidth - 12) / 2;
-    const sideLabel = notice.action ? notice.action.label : notice.optOut ? t("notice.dontShowAgain") : null;
-    const neverRect: Rect | null = sideLabel
-      ? stacked
-        ? { x: box.x + 20, y: buttonY - buttonHeight - 10, width: textWidth, height: buttonHeight }
-        : { x: box.x + 20, y: buttonY, width: half, height: buttonHeight }
-      : null;
-    const okRect: Rect =
-      neverRect && !stacked
-        ? { x: neverRect.x + half + 12, y: buttonY, width: half, height: buttonHeight }
-        : { x: box.x + 20, y: buttonY, width: textWidth, height: buttonHeight };
+    this.#glyphs.reset();
+    const glyphs: Record<string, ControlGlyph> = {};
     // Glyphs are for desktop and tablet landscape (`glyphsFitFormFactor`), as every other pop-up.
-    const glyphsFit = glyphsFitFormFactor(formFactorFor(width, height));
-    // A on the focused OK; on a pad, Start too (it presses OK from anywhere).
-    this.#glyphs.button(b, {
-      key: okKey,
-      rect: okRect,
-      label: this.#notices.length > 1 ? t("notice.next") : (notice.okLabel ?? t("notice.ok")),
-      look: "primary",
-      type: buttonType,
-      ids: glyphsFit ? ["activate"] : [],
-      ground: "ink",
-      idsNow: (set) =>
-        !glyphsFit
-          ? null
-          : this.#route?.focused !== "ok"
-            ? set === "pad"
-              ? ["pause"]
-              : null
-            : set === "pad"
-              ? ["activate", "pause"]
-              : ["activate"],
+    if (glyphsFitFormFactor(formFactorFor(width, height))) {
+      const focused = this.#route?.focused;
+      // A on the focused OK; on a pad, Start too (it presses OK from anywhere).
+      const ok = this.#glyphs.glyph(
+        "ok",
+        [],
+        "ink",
+        hit.primary,
+        "inside",
+        focused === "ok" ? specsOfIds(["activate", "pause"], ["activate"]) : specsOfIds(["pause"], []),
+      );
+      if (ok) glyphs.ok = ok;
+      if (sideLabel) {
+        // X (G / H) presses "Don't show again" from anywhere; A when it has the ring. An action has A only.
+        const never = this.#glyphs.glyph(
+          "never",
+          [],
+          "paper",
+          hit.primary,
+          "inside",
+          focused === "never"
+            ? specsOfIds(["activate"], ["activate"])
+            : notice.action
+              ? () => null
+              : specsOfIds(["guide"], ["guide"]),
+        );
+        if (never) glyphs.never = never;
+      }
+    }
+    this.#glyphs.settled();
+    return glyphs;
+  }
+
+  #draw(): void {
+    const notice = this.#notices[0];
+    if (!this.#popup || !notice) return;
+    const sideLabel = notice.action ? notice.action.label : notice.optOut ? t("notice.dontShowAgain") : null;
+    const buttons: PopupButton[] = [
+      ...(sideLabel ? [{ key: "never", label: sideLabel, kind: "secondary" as const }] : []),
+      {
+        key: "ok",
+        label: this.#notices.length > 1 ? t("notice.next") : (notice.okLabel ?? t("notice.ok")),
+        kind: "primary",
+      },
+    ];
+    const element = this.#popup.element;
+    element.model = {
+      id: this.#idOf(notice),
+      heading: notice.title,
+      lead: notice.lead ?? t("notice.onlyOne.lead"),
+      rows: notice.rows.map((row) => ({
+        kind: row.kind,
+        text:
+          row.kind === "taken"
+            ? t("notice.row.taken", { label: row.label })
+            : t("notice.row.unavailable", { label: row.label, why: row.why }),
+      })),
+      buttons,
+      // A notice with an action stacks it above OK, full width: its label is long ("Continue in single player") and a half row clips it.
+      stacked: notice.action !== undefined,
+      glyphs: this.#glyphsFor(notice, sideLabel),
+    };
+    this.#popup.fit();
+    const draw = ++this.#drawn;
+    void settleElements(element).then(() => {
+      if (draw !== this.#drawn || !this.sys.isActive()) return;
+      const stops = focusStopsOf(element, (target) => this.#popup.region.rectOf(target));
+      this.#route?.set(sideLabel ? ["never", "ok"] : ["ok"], stops);
+      // Opening (and each next notice) puts the ring on OK, so A answers at once. A redraw of the same notice (the ring
+      // moving to "Don't show again" changes the glyphs, which redraws) must not take it back.
+      if (this.#ringedFor !== notice) {
+        this.#ringedFor = notice;
+        this.#route?.focusKey("ok");
+      }
     });
-    const stops = new Map([["ok", { rect: okRect, activate: () => this.#dismiss() }]]);
-    if (neverRect) {
-      // X (G / H) presses "Don't show again" from anywhere; A when it has the ring. An action has A only.
-      this.#glyphs.button(b, {
-        key: neverKey,
-        rect: neverRect,
-        label: sideLabel!,
-        look: "secondary",
-        type: buttonType,
-        ids: glyphsFit ? [notice.action ? "activate" : "guide"] : [],
-        ground: "paper",
-        idsNow: () =>
-          !glyphsFit ? null : this.#route?.focused === "never" ? ["activate"] : notice.action ? [] : ["guide"],
-      });
-      stops.set("never", { rect: neverRect, activate: () => (notice.action ? this.#runAction() : this.#optOut()) });
-    }
-    this.#panel.mount(b, width, height);
-    this.#route?.set(neverRect ? ["never", "ok"] : ["ok"], stops);
-    // Opening (and each next notice) puts the ring on OK, so A answers at once. A redraw of the same notice (the ring
-    // moving to "Don't show again" changes the glyphs, which redraws) must not take it back.
-    if (this.#ringedFor !== notice) {
-      this.#ringedFor = notice;
-      this.#route?.focusKey("ok");
-    }
   }
 }

@@ -18,7 +18,6 @@ import { t } from "../i18n/translate.js";
 import { couchBaseSize } from "../ui/render-resolution.js";
 import type { CouchSize } from "../view/couch-mode.js";
 import { formFactorFor } from "../view/layout.js";
-import { settingsLayout } from "../view/settings-layout.js";
 import {
   cardLanguageRowInfoOf,
   couchModeRowInfoOf,
@@ -68,6 +67,9 @@ export const controlsRowDetail = (): string => t("settings.controls.detail");
 
 /** The narrowest tab cell that still shows "Display" and "Sound" whole (#243). */
 const SOUND_TAB_MIN_CELL = 64;
+
+/** The width of the tab rail: the panel is at most 640px (`views/settings`), less its margins and its gutters. */
+const settingsTabsWidth = (screenWidth: number): number => Math.min(640, screenWidth - 32) - 32;
 
 /**
  * The size couch mode divides, from the real window (couch mode shrinks the game's own size, which must not hide the
@@ -167,7 +169,7 @@ export function settingsTabsFor(
     inspectCard: formFactorFor(width, height) === "phone",
     gameVolume: followsWindowsMixer(),
     // Sound's own tab only where six fit with their names whole; a phone keeps five, Sound under Display.
-    soundTab: settingsLayout({ x: 0, y: 0, width, height }, []).tabs.width / 6 >= SOUND_TAB_MIN_CELL,
+    soundTab: settingsTabsWidth(width) / 6 >= SOUND_TAB_MIN_CELL,
     couchMode: couchModeShown(game, settings),
     desktopWindow: hasDesktopWindow(),
     discord: hasDesktopWindow(),

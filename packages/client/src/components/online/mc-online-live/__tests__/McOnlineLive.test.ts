@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "@mc/ui";
+import "../mc-online-live.js";
+import type { McOnlineLive } from "../McOnlineLive.js";
+import type { OnlineLiveModel } from "../mc-online-live.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const model = (over: Partial<OnlineLiveModel> = {}): OnlineLiveModel => ({
+  heading: "Live now",
+  emptyTitle: "No rooms yet.",
+  emptyBody: "Rooms you host appear here.",
+  rows: [
+    {
+      key: "live:ABC123:rejoin",
+      badge: "H",
+      title: "ABC123",
+      detail: "Hosted by you",
+      actionLabel: "Rejoin",
+      target: "ABC123",
+      disabled: false,
+    },
+    {
+      key: "live:XYZ789:join",
+      badge: "G",
+      title: "Gareth's room",
+      detail: "1/2 seats",
+      actionLabel: "Join",
+      target: "XYZ789",
+      disabled: false,
+    },
+  ],
+  ...over,
+});
+
+async function mount(m: OnlineLiveModel): Promise<McOnlineLive> {
+  const el = document.createElement("mc-online-live");
+  el.model = m;
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+const chips = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll<HTMLElement>("mc-chip")];
+
+describe("mc-online-live", () => {
+  it("draws a row and a stop per room, keyed by code and action", async () => {
+    const el = await mount(model());
+    expect(el.shadowRoot!.querySelectorAll("mc-list-row")).toHaveLength(2);
+    expect(chips(el).map((c) => (c as unknown as { stop: string }).stop)).toEqual([
+      "live:ABC123:rejoin",
+      "live:XYZ789:join",
+    ]);
+  });
+
+  it("says the room to open when a row's button is pressed", async () => {
+    const el = await mount(model());
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chips(el)[1]!.click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "live", target: "XYZ789" });
+  });
+
+  it("says there are no rooms in place of the rows", async () => {
+    const el = await mount(model({ rows: [] }));
+    expect(el.shadowRoot!.querySelector("mc-list-row")).toBeNull();
+    expect(el.shadowRoot!.querySelector<HTMLElement & { message: string }>("mc-empty-state")!.message).toBe(
+      "No rooms yet.",
+    );
+  });
+
+  it("presses nothing on a disabled row", async () => {
+    const m = model();
+    const el = await mount({ ...m, rows: [{ ...m.rows[0]!, disabled: true }] });
+    const heard = vi.fn();
+    el.addEventListener("mc-online", heard);
+    chips(el)[0]!.click();
+    expect(heard).not.toHaveBeenCalled();
+  });
+});

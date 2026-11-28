@@ -18,8 +18,9 @@ export const McChipStyles = [
       background: var(--chip-fill, var(--mc-fill-card));
       color: var(--chip-color, inherit);
       border: 2px var(--chip-border, solid) var(--chip-line, var(--mc-line-ink));
-      font-family: var(--mc-font-display);
-      letter-spacing: 2px;
+      font-family: var(--chip-font, var(--mc-font-display));
+      font-weight: var(--chip-weight, 400);
+      letter-spacing: var(--chip-tracking, 2px);
       text-transform: uppercase;
       font-size: var(--chip-size, 20px);
       line-height: 1;

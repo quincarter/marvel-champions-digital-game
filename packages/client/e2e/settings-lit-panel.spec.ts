@@ -3,23 +3,21 @@ import { pressKey, trackPageErrors, waitFor } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Settings draws its body as a Lit panel over the canvas (`@mc/ui`'s `mc-settings-body`): the keyboard walks its rows
+ * Settings is one Lit element over the canvas (`mc-settings-page`): the keyboard walks its rows
  * and switches one with Enter, a tap on a switch flips it, and on a phone a swipe that lifts over a switch only
  * scrolls the list (CLAUDE.md, no tap on finger lift).
  */
 
 type States = Record<string, () => { focus: string | null; ringShown: boolean }>;
 
-const body = (page: Page) => page.locator('#mc-ui [data-scene="SettingsOverlay"] mc-settings-body');
+const body = (page: Page) => page.locator('#mc-ui [data-scene="SettingsOverlay"] mc-settings-page');
+/** A row's switch (`mc-switch-row`, the stop `row:<id>`). */
+const row = (page: Page, id: string) => body(page).locator(`[data-stop="row:${id}"]`);
 
-/** The label on a row's switch ("ON" / "OFF"), read from the panel. */
+/** The word on a row's switch ("ON" / "OFF"), read from the panel. */
 async function switchLabel(page: Page, id: string): Promise<string | null> {
-  return body(page).evaluate(
-    (element, key) =>
-      (element as unknown as { elementOf(k: string): (HTMLElement & { label?: string }) | null }).elementOf(key)
-        ?.label ?? null,
-    id,
-  );
+  const found = row(page, id);
+  return (await found.count()) > 0 ? ((await found.locator(".switch").textContent()) ?? "").trim() : null;
 }
 
 /** A finger (phone) or mouse (desktop) drag from `from` to `to`, lifted at `to`. */
@@ -70,7 +68,7 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
   const phone = info.project.name === "phone";
   await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
-  const toggle = body(page).locator('[data-key="confirm-end-turn"]');
+  const toggle = row(page, "confirm-end-turn");
   await expect(toggle).toBeVisible();
   const before = await switchLabel(page, "confirm-end-turn");
 
@@ -79,7 +77,9 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
   const box = (await toggle.boundingBox())!;
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const scrollTop = () =>
-    body(page).evaluate((element) => (element as unknown as { scroller: HTMLElement }).scroller.scrollTop);
+    body(page)
+      .locator('[data-key="settings-body"]')
+      .evaluate((element) => element.scrollTop);
   const scrolledBefore = await scrollTop();
   if (phone) await drag(page, true, start, { x: start.x, y: start.y - 150 });
   else {

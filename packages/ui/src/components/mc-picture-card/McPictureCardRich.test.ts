@@ -86,4 +86,18 @@ describe("mc-picture-card hero tile parts", () => {
     expect(card.style.getPropertyValue("--mc-card-border")).toBe("4px");
     card.remove();
   });
+
+  it("sizes the picture, its stripe and its words by a share of the card width with art-ratio, in CSS", async () => {
+    const card = document.createElement("mc-picture-card");
+    card.picture = { src: "/hero.png" };
+    card.lines = [{ text: "Spider-Man", size: 14, height: 19 }];
+    card.stripe = ["#c62828"];
+    card.artRatio = 0.66;
+    document.body.append(card);
+    await card.updateComplete;
+    const root = card.shadowRoot!;
+    expect(root.querySelector(".art")!.getAttribute("style")).toBe("height:calc(100cqw * 0.66)");
+    expect(root.querySelector(".stripe")!.getAttribute("style")).toContain("calc(calc(100cqw * 0.66) - 7px)");
+    expect(root.querySelector(".words")!.getAttribute("style")).toContain("calc(calc(100cqw * 0.66) + 6px)");
+  });
 });

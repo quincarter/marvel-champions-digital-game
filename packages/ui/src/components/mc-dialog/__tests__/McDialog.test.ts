@@ -42,4 +42,11 @@ describe("mc-dialog", () => {
     await el.updateComplete;
     expect(el.style.getPropertyValue("--dialog-width")).toBe("720px");
   });
+
+  it("draws no heading when it has none", async () => {
+    const el = await dialog();
+    el.heading = "";
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".heading")).toBeNull();
+  });
 });

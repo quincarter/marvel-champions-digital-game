@@ -30,6 +30,8 @@ import { McPictureCardStyles } from "./mc-picture-card.styles.js";
  * @prop lines - Words under the picture.
  * @prop stripe - Stripe colours across the picture foot (CSS colours), equal shares.
  * @attr art-height - The picture height in px; 0 (default) fills the card above the model caption strip.
+ * @attr art-ratio - With no `art-height`: the picture's height as a share of the card's width (0.66), in CSS, so a grid
+ *   tile needs no measuring. The card's parent must be a size container (`container-type: inline-size`: `cqw` is its width).
  * @attr heavy - The heavier frame.
  * @attr paper - A paper ground instead of parchment.
  * @attr selected - The chosen card: a 4px red frame (the screen also says so in words, in the chip).
@@ -53,6 +55,7 @@ export class McPictureCard extends LitElement {
     lines: { attribute: false },
     stripe: { attribute: false },
     artHeight: { type: Number, attribute: "art-height" },
+    artRatio: { type: Number, attribute: "art-ratio" },
     heavy: { type: Boolean, reflect: true },
     paper: { type: Boolean, reflect: true },
     selected: { type: Boolean, reflect: true },
@@ -70,6 +73,7 @@ export class McPictureCard extends LitElement {
   declare lines: readonly TextLine[];
   declare stripe: readonly string[];
   declare artHeight: number;
+  declare artRatio: number;
   declare heavy: boolean;
   declare paper: boolean;
   declare selected: boolean;
@@ -90,6 +94,7 @@ export class McPictureCard extends LitElement {
     this.lines = [];
     this.stripe = [];
     this.artHeight = 0;
+    this.artRatio = 0;
     this.heavy = false;
     this.paper = false;
     this.selected = false;
@@ -160,7 +165,9 @@ export class McPictureCard extends LitElement {
     const m = this.model;
     if (!m && !this.picture) return nothing;
     const caption = m ? (m.captionHeight ?? 52) : 0;
-    const art = this.artHeight > 0 ? `height:${this.artHeight}px` : `bottom:${caption}px`;
+    const artSize =
+      this.artHeight > 0 ? `${this.artHeight}px` : this.artRatio > 0 ? `calc(100cqw * ${this.artRatio})` : null;
+    const art = artSize !== null ? `height:${artSize}` : `bottom:${caption}px`;
     // The chosen card (the attribute or the model) wears the heavy red frame; a heavy one (in use) the heavy ink frame.
     const chosen = this.selected || m?.selected === true;
     this.style.setProperty("--mc-card-border", chosen ? "4px" : this.heavy ? "5px" : "2px");
@@ -209,7 +216,7 @@ export class McPictureCard extends LitElement {
       </div>
       ${
         this.stripe.length > 0
-          ? html`<div class="stripe" style=${`top:${Math.max(0, this.artHeight - 7)}px`}>
+          ? html`<div class="stripe" style=${`top:${artSize === null ? "0px" : `calc(${artSize} - 7px)`}`}>
               ${this.stripe.map((color) => html`<span style=${`background:${color}`}></span>`)}
             </div>`
           : nothing
@@ -226,7 +233,7 @@ export class McPictureCard extends LitElement {
             </div>`
           : nothing
       }
-      ${this.lines.length > 0 ? html`<div class="words" style=${`top:${this.artHeight + 6}px`}>${this.lines.map(lineOf)}</div>` : nothing}
+      ${this.lines.length > 0 ? html`<div class="words" style=${`top:${artSize === null ? "6px" : `calc(${artSize} + 6px)`}`}>${this.lines.map(lineOf)}</div>` : nothing}
       <div class="frame"></div>
       ${
         this.activateKey
