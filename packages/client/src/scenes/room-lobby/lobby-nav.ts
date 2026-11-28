@@ -7,7 +7,13 @@ import type Phaser from "phaser";
 import { civilWarSidesOffer } from "@mc/cards";
 import { t } from "../../i18n/translate.js";
 import type { RoomProblem, TeamId } from "../../live/room-state.js";
-import { clearRoomTable, enterRoomSetup, placeholderSeats, ROOM_SEATS_DEFAULT, roomDraft } from "../../view/room-table-setup.js";
+import {
+  clearRoomTable,
+  enterRoomSetup,
+  placeholderSeats,
+  ROOM_SEATS_DEFAULT,
+  roomDraft,
+} from "../../view/room-table-setup.js";
 import { clampSeatCount, seatSpecsOf } from "../../view/room-table-setup.js";
 import { dropTable, leaveRoom, setEpic } from "../../platform/room.js";
 import { keepClosedRoomGame } from "../../platform/room-continue.js";

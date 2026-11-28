@@ -52,7 +52,7 @@ import {
 } from "../../view/room-lobby-model.js";
 import { clampSeatCount, ROOM_SEATS_DEFAULT, seatSpecsOf } from "../../view/room-table-setup.js";
 import { setSeatNote } from "../../view/room-seat-note.js";
-import { FocusRoute } from "../focus-route.js";
+import { FocusRoute, type FocusStop } from "../focus-route.js";
 import { SCENES } from "../keys.js";
 import { bindTextFieldEscape } from "../text-field-escape.js";
 import type { ModelCtx } from "./lobby-buttons.js";
@@ -91,6 +91,7 @@ export class RoomLobbyScene extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   #cards: CardEvents | null = null;
   #model: LobbyPageModel | null = null;
+  #stops = new Map<string, FocusStop>();
   #meanings = new Map<string, string>();
   #alive = false;
   #typing = false;
@@ -143,7 +144,11 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#model = null;
     if (preview && data.startResult === "decks") {
       const refused = [
-        { seat: "s1", code: "illegal" as const, reason: "Spider-Man (Justice) needs 40 to 50 cards; this deck has 38." },
+        {
+          seat: "s1",
+          code: "illegal" as const,
+          reason: "Spider-Man (Justice) needs 40 to 50 cards; this deck has 38.",
+        },
         { seat: "s3", code: "mod-missing" as const, reason: "The host does not have the pack fan-pack." },
       ];
       this.#st.refused = refused.map((r) => ({
@@ -172,8 +177,13 @@ export class RoomLobbyScene extends Phaser.Scene {
     const { region, element } = mounted;
     element.addEventListener("mc-room-lobby", (event) => this.#alive && this.#actions.on(event.detail));
     element.addEventListener("mc-room-chat", (event) => this.#actions.send(event.detail.via === "enter"));
-    element.addEventListener("mc-input", (event) => this.#actions.typed((event as CustomEvent<{ value: string }>).detail.value));
-    element.addEventListener("mc-field-focus", (event) => (this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused));
+    element.addEventListener("mc-input", (event) =>
+      this.#actions.typed((event as CustomEvent<{ value: string }>).detail.value),
+    );
+    element.addEventListener(
+      "mc-field-focus",
+      (event) => (this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused),
+    );
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
     element.addEventListener("mc-image-error", (event) => {
       const { key, src } = (event as CustomEvent<{ key?: string; src?: string | null }>).detail;
@@ -200,7 +210,7 @@ export class RoomLobbyScene extends Phaser.Scene {
       ring: domFocusRing,
       blocked: () => this.#typing,
       onCancel: () => this.#nav.leave(),
-      primary: () => (this.#route?.has("start") ? "start" : null),
+      primary: () => (this.#stops.has("start") ? "start" : null),
       // LB / RB step through the tabs; the right stick and Page Up / Down scroll the list the focus is in.
       onTab: (direction) => this.#stepTab(direction),
       onScroll: (_dx, dy) => this.#scrollList(dy),
@@ -251,7 +261,10 @@ export class RoomLobbyScene extends Phaser.Scene {
     }
     if (st.preview && import.meta.env.DEV) {
       // Dev e2e hook: a live room update (a seat's holder changes) while a press is armed, with nothing sent.
-      (window as unknown as { __mcLobbyPatchSeat?: unknown }).__mcLobbyPatchSeat = (id: string, patch: object): void => {
+      (window as unknown as { __mcLobbyPatchSeat?: unknown }).__mcLobbyPatchSeat = (
+        id: string,
+        patch: object,
+      ): void => {
         st.room = { ...st.room, seats: st.room.seats.map((seat) => (seat.id === id ? { ...seat, ...patch } : seat)) };
         this.#draw();
       };
@@ -378,7 +391,11 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#meanings = new Map([...found].map(([stop, { meaning }]) => [stop, meaning] as const));
     const chat = mounted.element.renderRoot.querySelector<HTMLElement>(".chat");
     const floating = model.mode === "float" && model.chatOpen && chat ? mounted.region.rectOf(chat) : null;
-    const { order, stops } = lobbyStops(mounted, floating);
+    const { order, stops } = lobbyStops(
+      { element: mounted.element, rectOf: (target) => mounted.region.rectOf(target) },
+      floating,
+    );
+    this.#stops = stops;
     this.#route?.set(order, stops);
     this.#hover?.onDraw();
   }
@@ -408,7 +425,9 @@ export class RoomLobbyScene extends Phaser.Scene {
   /** The chat's text field, while the chat shows. */
   #field(): McTextField | null {
     const page = this.#mounted?.element;
-    const chat = page ? deepQuery<HTMLElement & { compose?: McChatCompose | null }>(page.renderRoot, "mc-lobby-chat") : null;
+    const chat = page
+      ? deepQuery<HTMLElement & { compose?: McChatCompose | null }>(page.renderRoot, "mc-lobby-chat")
+      : null;
     return chat?.compose?.field ?? null;
   }
 }

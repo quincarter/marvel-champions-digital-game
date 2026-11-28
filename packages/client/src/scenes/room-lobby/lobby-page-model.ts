@@ -34,7 +34,8 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
   const pill = mode === "float" && chatOn(room) && !floatOpen;
   const unread = unreadOf(ctx, showChat || st.popped);
   const titled = mode !== "tabs";
-  const listedInHeader = st.isHost() && room.settings !== null && view.width - ctx.gutter * 2 >= LISTED_HEADER_MIN_WIDTH;
+  const listedInHeader =
+    st.isHost() && room.settings !== null && view.width - ctx.gutter * 2 >= LISTED_HEADER_MIN_WIDTH;
   const tabIds: readonly LobbyPanelId[] = mode === "tabs" ? ["seats", "settings", "chat"] : ["settings", "chat"];
   return {
     mode,
