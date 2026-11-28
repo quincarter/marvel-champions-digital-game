@@ -13,6 +13,7 @@ export {
   PressSurfaceStyles,
   ScrollerStyles,
   TextClipStyles,
+  TileTypeStyles,
   TypographyStyles,
 } from "./shared/styles/index.js";
 export { McCreditsList } from "./components/mc-credits-list/mc-credits-list.js";
@@ -63,6 +64,9 @@ export type {
 } from "./components/mc-first-player-token/mc-first-player-token.types.js";
 export { flipOffset } from "./components/mc-first-player-token/token-motion.js";
 export { McSearchField } from "./components/mc-search-field/mc-search-field.js";
+export { McFact } from "./components/mc-fact/mc-fact.js";
+export { McButtonRow } from "./components/mc-button-row/mc-button-row.js";
+export { McSearchBar } from "./components/mc-search-bar/mc-search-bar.js";
 export { McArticle } from "./components/mc-article/mc-article.js";
 export { McFilterChip } from "./components/mc-filter-chip/mc-filter-chip.js";
 export { McTipChip } from "./components/mc-tip-chip/mc-tip-chip.js";
@@ -102,6 +106,12 @@ export { McOptionCard } from "./components/controls/mc-option-card/mc-option-car
 export { McSwitchRow } from "./components/controls/mc-switch-row/mc-switch-row.js";
 export { McSegmentCell } from "./components/controls/mc-segment-cell/mc-segment-cell.js";
 export { McSegments } from "./components/controls/mc-segments/mc-segments.js";
+export { McSettingsList } from "./components/controls/mc-settings-list/mc-settings-list.js";
+export type {
+  McSettingsRow,
+  McSettingsChoice,
+  McSettingsSwitch,
+} from "./components/controls/mc-settings-list/mc-settings-list.types.js";
 export type { McSegmentOption } from "./components/controls/mc-segments/mc-segments.types.js";
 export type {
   McOptionChip,
@@ -185,6 +195,12 @@ export type {
 } from "./components/mc-shelf-roster/mc-shelf-roster.types.js";
 export type { DeckDetailsAction, DeckDetailsModel } from "./components/mc-deck-details/mc-deck-details.types.js";
 export { McStatTile } from "./components/mc-stat-tile/mc-stat-tile.js";
+export type {
+  McStatTileProps,
+  StatTileFigure,
+  StatTileLayout,
+  StatTileVariant,
+} from "./components/mc-stat-tile/mc-stat-tile.types.js";
 export { McChartBar } from "./components/mc-chart-bar/mc-chart-bar.js";
 export { McPopupButton } from "./components/mc-popup-button/mc-popup-button.js";
 export { McLanguageOption } from "./components/mc-language-option/mc-language-option.js";

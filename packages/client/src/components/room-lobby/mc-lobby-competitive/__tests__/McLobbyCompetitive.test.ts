@@ -69,7 +69,7 @@ describe("mc-lobby-competitive", () => {
   it("leaves the size buttons and the result out when the model has none", async () => {
     const element = await mount({ ...COMP, sizes: null });
     const root = element.shadowRoot!;
-    expect(root.querySelector("mc-lobby-button-row")).toBeNull();
+    expect(root.querySelector("mc-button-row")).toBeNull();
     expect(root.querySelector(".result")).toBeNull();
   });
 
@@ -98,11 +98,8 @@ describe("mc-lobby-competitive", () => {
   it("raises the size choice as a competitive event", async () => {
     const element = await mount(COMP);
     const seen = heard(element);
-    const row = element.shadowRoot!.querySelector("mc-lobby-button-row")!;
-    row
-      .shadowRoot!.querySelectorAll("mc-lobby-button")[1]!
-      .shadowRoot!.querySelector<HTMLElement>("mc-button")!
-      .click();
+    const row = element.shadowRoot!.querySelector("mc-button-row")!;
+    row.querySelectorAll("mc-lobby-button")[1]!.shadowRoot!.querySelector<HTMLElement>("mc-button")!.click();
     expect(seen).toEqual([{ type: "competitive", key: "comp:size2" }]);
   });
 });

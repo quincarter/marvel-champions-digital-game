@@ -6,6 +6,8 @@ import type { McControlsSettings } from "../McControlsSettings.js";
 
 afterEach(() => document.body.replaceChildren());
 
+const listRoot = (el: McControlsSettings): ShadowRoot => el.shadowRoot!.querySelector("mc-settings-list")!.shadowRoot!;
+
 async function mount(): Promise<McControlsSettings> {
   const el = document.createElement("mc-controls-settings");
   el.rows = [
@@ -41,8 +43,9 @@ describe("mc-controls-settings", () => {
   it("renders what it is given", async () => {
     const el = await mount();
     const root = el.shadowRoot!;
-    expect(root.querySelector("mc-segments")).not.toBeNull();
-    expect(root.querySelector("mc-switch-row")!.getAttribute("data-stop")).toBe("row:hints");
+    expect(listRoot(el).querySelector("mc-segments")).not.toBeNull();
+    expect(listRoot(el).querySelector("mc-switch-row")!.getAttribute("data-stop")).toBe("row:hints");
+    expect(listRoot(el).querySelector("slot")!.getAttribute("name")).toBe("hintSize");
     const slider = root.querySelector("mc-volume-slider")!;
     expect(slider.getAttribute("data-stop")).toBe("row:hintSize");
     expect(slider.getAttribute("down-stop")).toBe("hint-size:down");
@@ -53,13 +56,15 @@ describe("mc-controls-settings", () => {
     const el = await mount();
     const heard = vi.fn();
     el.addEventListener("mc-controls", (event) => heard((event as CustomEvent).detail));
-    el.shadowRoot!.querySelector("mc-switch-row")!.dispatchEvent(
-      new CustomEvent("mc-pressed", {
-        detail: { action: { type: "toggle", row: "hints" }, hold: false },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    listRoot(el)
+      .querySelector("mc-switch-row")!
+      .dispatchEvent(
+        new CustomEvent("mc-pressed", {
+          detail: { action: { type: "toggle", row: "hints" }, hold: false },
+          bubbles: true,
+          composed: true,
+        }),
+      );
     el.shadowRoot!.querySelector("mc-volume-slider")!.dispatchEvent(
       new CustomEvent("mc-step", { detail: { key: "volume", direction: 1 }, bubbles: true, composed: true }),
     );
