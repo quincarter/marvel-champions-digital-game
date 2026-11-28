@@ -75,4 +75,28 @@ describe("mc-text-field", () => {
     await el.updateComplete;
     expect(inner(el).value).toBe("kept");
   });
+
+  it("raises mc-submit on Enter only when it submits", async () => {
+    const plain = await field();
+    const submitting = await field();
+    submitting.submits = true;
+    await submitting.updateComplete;
+    const seen: string[] = [];
+    for (const el of [plain, submitting])
+      el.addEventListener("mc-submit", (event) => seen.push((event as CustomEvent<{ value: string }>).detail.value));
+    for (const el of [plain, submitting]) {
+      inner(el).value = "abc";
+      inner(el).dispatchEvent(new Event("input"));
+      inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    }
+    expect(seen).toEqual(["abc"]);
+  });
+
+  it("limits a one-line field to maxlength when given", async () => {
+    const el = await field();
+    expect(inner(el).hasAttribute("maxlength")).toBe(false);
+    el.maxLength = 24;
+    await el.updateComplete;
+    expect(inner(el).getAttribute("maxlength")).toBe("24");
+  });
 });
