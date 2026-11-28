@@ -29,6 +29,7 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { activationTarget } from "../view/primary-activation.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
+import { claimTab } from "../dom/tab-claim.js";
 import { bindExtraInput } from "./extra-input.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import type { LanguageButtonScene } from "./language-button.js";
@@ -256,6 +257,9 @@ export class FocusRoute {
     this.#onPage = options.onPage;
     this.#onHomeEnd = options.onHomeEnd;
     this.#onFocusChange = options.onFocusChange;
+    // The route takes Tab while it has something to walk and is not blocked (`dom/tab-claim.ts`).
+    const blocked = options.blocked;
+    claimTab(scene, () => this.#order.length > 0 && !(blocked?.() ?? false));
     this.#onPause = options.onPause;
     this.#onView = options.onView;
     this.#notBelowChrome = new Set(options.notBelowChrome ?? []);
@@ -283,7 +287,8 @@ export class FocusRoute {
       if (!this.#ring || this.#focus === null) return;
       // A chrome button can leave the route (the pad toast covers the bar for a moment), or move a frame after a
       // redraw (its scene follows the slot in its own update): the ring is drawn again for either.
-      if (CHROME_STOPS.has(this.#focus)) {
+      // A screen that draws these buttons itself (the Title) has them as its own stops: those follow like any other.
+      if (CHROME_STOPS.has(this.#focus) && !this.#ownStops.has(this.#focus)) {
         // The theme button stays drawn while the row is hidden (it floats alone): it answers for itself, the bug for
         // itself, and the note for the rest of the row.
         const shown =
@@ -437,6 +442,11 @@ export class FocusRoute {
         const rect = this.#stopOf(key)!.rect;
         return { key, rect: typeof rect === "function" ? rect() : rect };
       });
+    // `window.__mcFocusReveal[sceneKey](key)` scrolls a stop into view in its scroller, as a player's wheel or swipe
+    // does, so a press aimed at its rect lands when the window is shorter than the page.
+    const reveal = window as unknown as { __mcFocusReveal?: Record<string, (key: string) => void> };
+    reveal.__mcFocusReveal ??= {};
+    reveal.__mcFocusReveal[this.#scene.sys.settings.key] = (key) => this.#stopOf(key)?.ensureVisible?.();
   }
 
   /**

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
-import type { McSearchField, McSheet, McTextField } from "@mc/ui";
-import { GUARDED_EVENTS, guardRegion, guardStops } from "./dom-region.js";
+import type { McSearchField, McTextField } from "@mc/ui";
+import { GUARDED_EVENTS, guardRegion, guardStops, hideWhenCovered, routeOwnsTab } from "./dom-region.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -13,7 +13,7 @@ afterEach(() => document.body.replaceChildren());
 function region(takes: { value: boolean }) {
   const wrap = document.createElement("div");
   document.body.append(wrap);
-  // The scene listens on the panel inside the box, as the real scene listens on its `mc-sheet`.
+  // The scene listens on the panel inside the box, as the real scene listens on its page element.
   const panel = document.createElement("div");
   wrap.append(panel);
   const accepted: { search: string | null; input: string | null } = { search: null, input: null };
@@ -154,24 +154,13 @@ describe("guardRegion: a panel field under a modal keeps its text in step with t
     expect(inputOf(field).value).toBe("from the screen");
   });
 
-  it("an mc-search-field in a real mc-sheet: the sheet's keyed mc-search is guarded and the field restored too", async () => {
+  it("an mc-search-field: its mc-search is guarded and the field restored too", async () => {
     const takes = { value: true };
     const { wrap, accepted, apply } = region(takes);
-    const sheet = document.createElement("mc-sheet") as McSheet;
-    sheet.nodes = [
-      {
-        kind: "search",
-        key: "pool-search",
-        rect: { x: 0, y: 0, width: 300, height: 44 },
-        value: "think",
-        placeholder: "Search",
-        clearLabel: "Clear",
-        debounce: 0,
-      },
-    ];
-    wrap.append(sheet);
-    await sheet.updateComplete;
-    const field = sheet.elementOf("pool-search") as McSearchField;
+    const field = document.createElement("mc-search-field") as McSearchField;
+    field.value = "think";
+    field.debounce = 0;
+    wrap.append(field);
     await field.updateComplete;
     await typeInto(field, "think fast");
     expect(accepted.search).toBe("think fast");
@@ -200,28 +189,18 @@ describe("guardRegion: a panel field under a modal keeps its text in step with t
     // The consumer (the Decks pool search): it keeps the text it accepted and hands the field exactly that on every redraw.
     let acceptedText = "";
     const results: string[] = [];
-    const sheet = document.createElement("mc-sheet") as McSheet;
+    const field = document.createElement("mc-search-field") as McSearchField;
     const draw = async (): Promise<void> => {
-      sheet.nodes = [
-        {
-          kind: "search",
-          key: "pool-search",
-          rect: { x: 0, y: 0, width: 300, height: 44 },
-          value: acceptedText,
-          placeholder: "Search",
-          clearLabel: "Clear",
-          debounce: 40,
-        },
-      ];
-      await sheet.updateComplete;
+      field.value = acceptedText;
+      field.debounce = 40;
+      await field.updateComplete;
     };
     wrap.addEventListener("mc-search", (event) => {
       acceptedText = (event as CustomEvent<{ value: string }>).detail.value;
       results.push(acceptedText);
     });
-    wrap.append(sheet);
+    wrap.append(field);
     await draw();
-    const field = sheet.elementOf("pool-search") as McSearchField;
     field.focusInput();
     // Accept A.
     await typeInto(field, "think");
@@ -250,5 +229,48 @@ describe("guardRegion: a panel field under a modal keeps its text in step with t
     await new Promise((resolve) => setTimeout(resolve, 80));
     expect(results.at(-1)).toBe("thinking");
     expect(field.text).toBe(acceptedText);
+  });
+});
+
+describe("routeOwnsTab", () => {
+  it("makes a dialog in the region stand aside on Tab, so the route reads the key once and no DOM focus moves", async () => {
+    const wrap = document.createElement("div");
+    const dialog = document.createElement("mc-dialog");
+    dialog.innerHTML = '<button id="a">A</button><button id="b">B</button>';
+    wrap.append(dialog);
+    document.body.append(wrap);
+    await dialog.updateComplete;
+    const b = dialog.querySelector<HTMLElement>("#b")!;
+    const tab = (): KeyboardEvent => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, composed: true, cancelable: true });
+      // happy-dom does not route events through slots: raised on the box, as a browser bubbles it there.
+      dialog.shadowRoot!.querySelector(".box")!.dispatchEvent(event);
+      return event;
+    };
+    b.focus();
+    // Without a route the dialog wraps by itself, from the last control to the first.
+    expect(tab().defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dialog.querySelector("#a"));
+    // A region whose route claims nothing (none, or nothing to walk) leaves the native Tab to the dialog.
+    routeOwnsTab(wrap, () => false);
+    b.focus();
+    expect(tab().defaultPrevented).toBe(true);
+    routeOwnsTab(wrap, () => true);
+    dialog.querySelector<HTMLElement>("#b")!.focus();
+    const owned = tab();
+    expect(owned.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(b);
+  });
+});
+
+describe("hideWhenCovered", () => {
+  it("hides a covered panel from assistive technology and shows it again when the modal above closes", () => {
+    const wrap = document.createElement("div");
+    hideWhenCovered(wrap, false);
+    expect(wrap.hasAttribute("aria-hidden")).toBe(false);
+    hideWhenCovered(wrap, true);
+    expect(wrap.getAttribute("aria-hidden")).toBe("true");
+    hideWhenCovered(wrap, false);
+    expect(wrap.hasAttribute("aria-hidden")).toBe(false);
   });
 });
