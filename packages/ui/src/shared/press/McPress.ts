@@ -64,7 +64,20 @@ export abstract class McPress extends LitElement {
     this.#armHold();
     // Focusable by a click or a screen reader, never by Tab: the focus route owns the keyboard.
     if (!this.hasAttribute("tabindex")) this.setAttribute("tabindex", "-1");
+    this.addEventListener("focus", this.#letGoOfPointerFocus);
   }
+
+  /**
+   * A touch or a click presses and stops there: the focus a tap leaves on a `tabindex=-1` control is let go at once, so
+   * it draws no ring and moves no route. A key or a screen reader (`:focus-visible`) keeps its focus.
+   */
+  readonly #letGoOfPointerFocus = (): void => {
+    try {
+      if (!this.matches(":focus-visible")) this.blur();
+    } catch {
+      // A browser without :focus-visible keeps the focus.
+    }
+  };
 
   /** Only a control that offers an Inspect is timed for a hold (a hold that ends is not a tap). */
   #armHold(): void {
@@ -84,6 +97,7 @@ export abstract class McPress extends LitElement {
     this.#stopTap?.();
     this.#stopHold?.();
     this.#stopHold = null;
+    this.removeEventListener("focus", this.#letGoOfPointerFocus);
     super.disconnectedCallback();
   }
 

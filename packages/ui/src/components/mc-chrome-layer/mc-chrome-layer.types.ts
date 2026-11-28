@@ -1,4 +1,5 @@
 import type { ControlGlyph } from "../../shared/popup.types.js";
+import type { ChromeToast } from "../mc-toast/mc-toast.types.js";
 
 /** A box in the panel layer's px, from its top-left corner (the same px as the game's coordinates). */
 export interface ChromeBox {
@@ -38,4 +39,6 @@ export interface McChromeLayerInput {
   readonly language: ChromeButtonInput | null;
   readonly music: ChromeButtonInput | null;
   readonly report: ChromeButtonInput | null;
+  /** The toasts up, bottom first: each is placed and slid by its own model. */
+  readonly toasts: readonly ChromeToast[];
 }

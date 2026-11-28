@@ -1,8 +1,11 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import "../controls/mc-icon-button/mc-icon-button.js";
 import "../controls/mc-theme-tab/mc-theme-tab.js";
 import { McChromeLayerStyles } from "./mc-chrome-layer.styles.js";
+import "../mc-toast/mc-toast.js";
+import type { ChromeToast } from "../mc-toast/mc-toast.types.js";
 import type { ChromeBox, ChromeButtonInput, ChromeKey, McChromeLayerInput } from "./mc-chrome-layer.types.js";
 
 const PICTURE = { language: "globe", music: "note", report: "bug" } as const;
@@ -59,6 +62,36 @@ export class McChromeLayer extends LitElement {
     ></mc-icon-button>`;
   }
 
+  /** A toast: placed by its anchor, slid and faded by its frame; its content is its model's. */
+  #toast(toast: ChromeToast) {
+    const { box, anchor = "box", dx, dy, alpha } = toast;
+    const where =
+      anchor === "box"
+        ? { ...place(box), transform: `translate(${dx}px, ${dy}px)` }
+        : anchor === "bottom"
+          ? {
+              left: `${box.x}px`,
+              width: `${box.width}px`,
+              bottom: `${toast.bottom ?? 0}px`,
+              top: "auto",
+              height: "auto",
+            }
+          : {
+              left: "50%",
+              bottom: `${toast.bottom ?? 0}px`,
+              top: "auto",
+              width: "auto",
+              height: "auto",
+              transform: `translate(calc(-50% + ${dx}px), ${dy}px)`,
+            };
+    const slid = anchor === "bottom" ? { ...where, transform: `translate(${dx}px, ${dy}px)` } : where;
+    return html`<mc-toast
+      variant=${toast.variant}
+      .model=${toast}
+      style=${styleMap({ ...slid, opacity: String(alpha) })}
+    ></mc-toast>`;
+  }
+
   override render() {
     const input = this.input;
     if (!input) return nothing;
@@ -77,6 +110,10 @@ export class McChromeLayer extends LitElement {
             .glyph=${theme.glyph ?? null}
           ></mc-theme-tab>`
         : nothing
-    }${this.#button("language", input.language)}${this.#button("music", input.music)}${this.#button("report", input.report)}`;
+    }${this.#button("language", input.language)}${this.#button("music", input.music)}${this.#button("report", input.report)}${repeat(
+      input.toasts,
+      (toast) => toast.key,
+      (toast) => this.#toast(toast),
+    )}`;
   }
 }

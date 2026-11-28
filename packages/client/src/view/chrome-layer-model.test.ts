@@ -11,7 +11,7 @@ afterEach(() => {
 
 describe("the chrome layer input", () => {
   it("draws nothing while every chrome scene hides its button", () => {
-    expect(chromeLayerInput()).toEqual({ theme: null, language: null, music: null, report: null });
+    expect(chromeLayerInput()).toEqual({ theme: null, language: null, music: null, report: null, toasts: [] });
   });
 
   it("gives the theme tab its drawn box and its touch-target press area", () => {

@@ -1,0 +1,3 @@
+kind: Changed
+body: Every toast and the Now playing pill are Lit in the chrome layer, so nothing is cut out of a panel; a tap on a Title icon presses it and never stops at focus
+time: 2026-11-28T11:53:20.7543529-05:00
