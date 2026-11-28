@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { watchCard } from "../../shared/card-events.js";
 import { onHold, onTap } from "../../shared/tap.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import "../mc-aspect-stamps/mc-aspect-stamps.js";
 import "../mc-button/mc-button.js";
 import "../mc-media-row/mc-media-row.js";
 import "../mc-picture-tile/mc-picture-tile.js";
@@ -10,12 +10,15 @@ import type {
   DeckInspectDetail,
   DeckOpenDetail,
   DeckPickDetail,
+  DeckRowLook,
   DeckRowStatus,
   McDeckRowModel,
 } from "./mc-deck-row.types.js";
 
 const MARKS: Readonly<Record<DeckRowStatus, string>> = { ok: "✓", warning: "!", blocked: "✕", locked: "" };
 const HAS_MARK = /^\s*[✓!✕]/u;
+/** A deck's picture is its hero (not the alter-ego side), for the card popover. */
+const HERO_FACE = { kind: "hero" } as const;
 
 /** The verdict as shown: with its mark in front, so a state is never only a colour. */
 export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStatus; readonly text: string } {
@@ -36,8 +39,15 @@ export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStat
  * `deck:<deck id>`): a tap anywhere on it raises `mc-deck-pick`, a hold or Inspect `mc-deck-inspect`, and the picture still
  * opens the card popover.
  *
+ * With `look="seat"` it is the deck part of a seat of a room: frameless, a 56px picture (a "?" frame when `blank`), an `eyebrow`
+ * over the hero's name, the detail and `lines` under it, and the owner's own content in two slots, `words` (after the lines:
+ * who holds it, a note) and `actions` (its buttons, at the right, in place of the action button). No verdict, no stamps.
+ *
  * @element mc-deck-row
+ * @attr look - row (default) | seat.
  * @prop model - The deck (`McDeckRowModel`).
+ * @slot words - After the words (seat look).
+ * @slot actions - At the right, in place of the action button (seat look).
  * @fires mc-deck-pick - `{ deckId }` (`DeckPickDetail`): the action button was pressed on an enabled row, or a listed row tapped.
  * @fires mc-deck-inspect - `{ deckId }` (`DeckInspectDetail`): a listed row held, or Inspect on its stop.
  * @fires mc-deck-open - `{ deckId }` (`DeckOpenDetail`): a row with `openStop` tapped anywhere but its button.
@@ -45,22 +55,24 @@ export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStat
 export class McDeckRow extends LitElement {
   static override styles = [ThemeStyles, McDeckRowStyles];
 
-  static override properties: PropertyDeclarations = { model: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    look: { type: String, reflect: true },
+  };
 
   declare model: McDeckRowModel | null;
-  #unwatch: (() => void) | null = null;
+  declare look: DeckRowLook;
   #unpress: (() => void) | null = null;
   #pressed: HTMLElement | null = null;
 
   constructor() {
     super();
     this.model = null;
+    this.look = "row";
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
     this.#unpress?.();
     this.#unpress = null;
     this.#pressed = null;
@@ -113,26 +125,6 @@ export class McDeckRow extends LitElement {
 
   protected override updated(): void {
     this.#bindListing();
-    if (this.#unwatch) return;
-    const listed = this.renderRoot.querySelector<HTMLElement & { updateComplete: Promise<boolean> }>("mc-media-row");
-    if (listed) {
-      // A listed row's picture is the media row's own tile, which draws after this element does.
-      void listed.updateComplete.then(() => {
-        const tile = listed.shadowRoot?.querySelector<HTMLElement>("mc-picture-tile");
-        if (tile && !this.#unwatch) this.#unwatch = this.#watchTile(tile);
-      });
-      return;
-    }
-    const thumb = this.renderRoot.querySelector<HTMLElement>(".thumb");
-    // Bound once: `render` keeps the same thumb element for the life of the row.
-    if (thumb) this.#unwatch = this.#watchTile(thumb);
-  }
-
-  #watchTile(tile: HTMLElement): () => void {
-    return watchCard(tile, () => {
-      const cardId = this.model?.cardId;
-      return cardId ? { cardId, face: { kind: "hero" } } : null;
-    });
   }
 
   #press = (event: Event): void => {
@@ -162,6 +154,8 @@ export class McDeckRow extends LitElement {
         .focusCentered=${media.focusCentered ?? false}
         .artWidth=${media.artWidth ?? 0}
         .stamps=${media.stamps ?? []}
+        .cardId=${row.cardId ?? ""}
+        .cardFace=${HERO_FACE}
         .group=${media.group ?? ""}
         .groupHeight=${media.groupHeight ?? 16}
         .selected=${media.selected ?? false}
@@ -177,6 +171,7 @@ export class McDeckRow extends LitElement {
     if (row.listing) return this.#listing(row);
     const verdict = verdictOf(row);
     const open = row.openStop !== undefined;
+    const seat = this.look === "seat";
     return html`<div
       class="row"
       ?data-open=${open}
@@ -185,38 +180,40 @@ export class McDeckRow extends LitElement {
       role=${open ? "button" : nothing}
       tabindex=${open ? "-1" : nothing}
     >
-      <mc-picture-tile class="thumb" .picture=${row.picture} .ground=${"parchment"}></mc-picture-tile>
+      ${
+        row.blank
+          ? html`<div class="thumb blank" aria-hidden="true">${row.blank}</div>`
+          : html`<mc-picture-tile
+              class="thumb"
+              .picture=${row.picture}
+              .ground=${seat ? "spent" : "parchment"}
+              .cardId=${row.cardId ?? ""}
+              .cardFace=${seat ? undefined : HERO_FACE}
+            ></mc-picture-tile>`
+      }
       <div class="words">
-        <span class="name">${row.name}</span>
-        ${
-          row.stamps.length > 0
-            ? html`<span class="stamps"
-                >${row.stamps.map(
-                  (stamp) =>
-                    html`<span class="stamp" style=${`--stamp-fill:${stamp.fill};--stamp-ink:${stamp.ink}`}
-                      >${stamp.label}</span
-                    >`,
-                )}</span
-              >`
-            : nothing
-        }
-        <span class="source">${row.source}</span>
-        ${
-          verdict.text === ""
-            ? nothing
-            : html`<span class="verdict" data-status=${verdict.status}>${verdict.text}</span>`
-        }
+        ${row.eyebrow ? html`<span class="eyebrow">${row.eyebrow}</span>` : nothing}
+        <span class="name" ?data-dim=${row.dim === true}>${row.name}</span>
+        ${row.stamps.length > 0 ? html`<mc-aspect-stamps .stamps=${row.stamps}></mc-aspect-stamps>` : nothing}
+        ${row.source ? html`<span class="source">${row.source}</span>` : nothing}
+        ${(row.lines ?? []).map((line) => html`<span class="source">${line}</span>`)}
+        ${verdict.text === "" ? nothing : html`<span class="verdict" data-status=${verdict.status}>${verdict.text}</span>`}
+        <slot name="words"></slot>
       </div>
-      <mc-button
-        class="act"
-        kind=${row.disabled === null ? "primary" : "secondary"}
-        label=${row.seatLabel}
-        ?disabled=${row.disabled !== null}
-        ?pressable=${row.disabled !== null && row.pickWhenDisabled === true}
-        reason=${row.disabled ?? ""}
-        data-stop=${row.pickStop ?? `deck:${row.deckId}`}
-        @mc-press=${this.#press}
-      ></mc-button>
+      ${
+        seat
+          ? html`<slot name="actions"></slot>`
+          : html`<mc-button
+              class="act"
+              kind=${row.disabled === null ? "primary" : "secondary"}
+              label=${row.seatLabel}
+              ?disabled=${row.disabled !== null}
+              ?pressable=${row.disabled !== null && row.pickWhenDisabled === true}
+              reason=${row.disabled ?? ""}
+              data-stop=${row.pickStop ?? `deck:${row.deckId}`}
+              @mc-press=${this.#press}
+            ></mc-button>`
+      }
     </div>`;
   }
 }

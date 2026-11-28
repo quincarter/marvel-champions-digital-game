@@ -71,4 +71,23 @@ describe("mc-picture-tile", () => {
     tile.shadowRoot!.querySelector("img")!.dispatchEvent(new Event("load"));
     expect(loaded).toBe(1);
   });
+
+  it("with a card id it is a card picture: hover raises the card with its face, and none once the id is cleared", async () => {
+    const tile = document.createElement("mc-picture-tile");
+    tile.src = "/a.png";
+    tile.cardId = "01001a";
+    tile.cardFace = { kind: "hero" };
+    document.body.append(tile);
+    await tile.updateComplete;
+    const seen: unknown[] = [];
+    tile.addEventListener("mc-card-hover", (event) => seen.push((event as CustomEvent).detail.face));
+    const enter = new Event("pointerenter") as Event & { pointerType?: string };
+    enter.pointerType = "mouse";
+    tile.dispatchEvent(enter);
+    expect(seen).toEqual([{ kind: "hero" }]);
+    tile.cardId = "";
+    await tile.updateComplete;
+    tile.dispatchEvent(enter);
+    expect(seen).toHaveLength(1);
+  });
 });

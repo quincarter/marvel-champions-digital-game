@@ -104,14 +104,15 @@ describe("mc-answer-row", () => {
     el.addEventListener("mc-card-hover", (event) =>
       seen.push((event as CustomEvent<{ cardId: string }>).detail.cardId),
     );
+    const tile = el.shadowRoot!.querySelector<HTMLElement>(".art mc-picture-tile")!;
     const enter = (): void => {
-      el.shadowRoot!.querySelector(".art")!.dispatchEvent(
-        new PointerEvent("pointerenter", { pointerType: "mouse", composed: true }),
-      );
+      tile.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", composed: true }));
     };
     enter();
     expect(seen).toEqual(["01090"]);
     el.cardId = "";
+    await el.updateComplete;
+    await (tile as unknown as { updateComplete: Promise<boolean> }).updateComplete;
     enter();
     expect(seen).toEqual(["01090"]);
   });

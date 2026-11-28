@@ -91,6 +91,8 @@ export { McLogLine } from "./components/mc-log-line/mc-log-line.js";
 export type { McLogLineLook } from "./components/mc-log-line/mc-log-line.types.js";
 export { McAnswerRow } from "./components/mc-answer-row/mc-answer-row.js";
 export type { McAnswerChip, McAnswerRowLook, McAnswerRowTone } from "./components/mc-answer-row/mc-answer-row.types.js";
+export { McAspectStamps } from "./components/mc-aspect-stamps/mc-aspect-stamps.js";
+export type { McAspectStamp, McAspectStampsLook } from "./components/mc-aspect-stamps/mc-aspect-stamps.types.js";
 export { McGlyphHint } from "./components/controls/mc-glyph-hint/mc-glyph-hint.js";
 export { glyphLabelShift } from "./components/controls/mc-glyph-hint/mc-glyph-hint.types.js";
 export { McChip } from "./components/controls/mc-chip/mc-chip.js";

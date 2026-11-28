@@ -1,11 +1,13 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { watchCard } from "../../shared/card-events.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../controls/mc-chip/mc-chip.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import { McAnswerRowStyles } from "./mc-answer-row.styles.js";
 import type { McAnswerChip, McAnswerRowLook, McAnswerRowProps, McAnswerRowTone } from "./mc-answer-row.types.js";
+
+/** The card's front, for the card popover. */
+const FRONT = { kind: "front" } as const;
 
 /**
  * # Answer row
@@ -17,7 +19,7 @@ import type { McAnswerChip, McAnswerRowLook, McAnswerRowProps, McAnswerRowTone }
  * - **boxed**: a parchment card with an ink frame. A name clash: the line saying which card and why, what has been
  *   answered so far in words (`tone="done"` is ticked green), and the answers side by side, equal width.
  * - **card**: a card picture (`picture`, 56x78) beside the heading and detail, the `note` under it, the chips stacked.
- *   With a `cardId` a mouse over the picture opens the card popover and a hold inspects (`watchCard`).
+ *   With a `cardId` a mouse over the picture opens the card popover and a hold inspects (the tile's `card-id`).
  *
  * Every word is passed in, already translated. Needs nothing else defined.
  *
@@ -58,8 +60,6 @@ export class McAnswerRow extends LitElement implements McAnswerRowProps {
   declare picture: PictureSource | null;
   declare cardId: string;
   declare answers: readonly McAnswerChip[];
-  #watched: HTMLElement | null = null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
@@ -73,29 +73,13 @@ export class McAnswerRow extends LitElement implements McAnswerRowProps {
     this.answers = [];
   }
 
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
-    this.#watched = null;
-  }
-
-  protected override updated(): void {
-    const art = this.renderRoot.querySelector<HTMLElement>(".art");
-    if (art === this.#watched) return;
-    this.#unwatch?.();
-    this.#watched = art;
-    // Read when the mouse arrives, so a re-render that changes the card needs no rebinding.
-    this.#unwatch = art
-      ? watchCard(art, () => (this.cardId ? { cardId: this.cardId, face: { kind: "front" } } : null))
-      : null;
-  }
-
   override render() {
     return html`<div class="head">
         ${
           this.picture
-            ? html`<div class="art"><mc-picture-tile .picture=${this.picture}></mc-picture-tile></div>`
+            ? html`<div class="art">
+                <mc-picture-tile .picture=${this.picture} .cardId=${this.cardId} .cardFace=${FRONT}></mc-picture-tile>
+              </div>`
             : nothing
         }
         <div class="words">

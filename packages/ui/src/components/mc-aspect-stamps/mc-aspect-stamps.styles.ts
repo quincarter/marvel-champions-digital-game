@@ -1,31 +1,65 @@
 import { css } from "lit";
 
-export const McPastGameAspectsStyles = css`
+export const McAspectStampsStyles = css`
   :host {
     display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+  }
+  .stamp {
+    background: var(--stamp-fill);
+    color: var(--stamp-ink);
+    font-weight: 800;
+    font-size: var(--mc-small-9);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* The tag look: small tags with an inset outline. */
+  :host([look="tag"]) .stamp {
+    padding: 2px 5px;
+    letter-spacing: 1px;
+    line-height: 1.2;
+    box-shadow: inset 0 0 0 1px var(--mc-line-ink);
+  }
+
+  /* The foot look: flush against each other along the picture's foot. */
+  :host([look="foot"]) {
+    gap: 0;
+  }
+  :host([look="foot"]) .stamp {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 2px 4px;
+    /* Tight, so a long aspect word (LEADERSHIP, PROTECTION) fits a narrow picture whole. */
+    letter-spacing: 0.3px;
+    line-height: 1.1;
+  }
+
+  /* The fit look: one chip per aspect across the width, saying as much of its name as it has room for. */
+  :host([look="fit"]) {
+    flex-wrap: nowrap;
+    gap: 0;
     height: 14px;
     pointer-events: none;
   }
-  .chip {
+  :host([look="fit"]) .stamp {
     flex: 1 1 0;
     min-width: 0;
     container-type: inline-size;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--chip-fill);
-    color: var(--chip-ink);
     outline: 1px solid var(--mc-line-ink);
     outline-offset: -0.5px;
     font-family: var(--mc-font-body);
-    font-weight: 800;
     font-size: 9px;
     letter-spacing: 0.4px;
     line-height: 1;
-    white-space: nowrap;
     overflow: hidden;
   }
-  /* The room the chip has says how much of the name it writes: its first letter, a three-letter code, or the whole word. */
   .code,
   .full {
     display: none;

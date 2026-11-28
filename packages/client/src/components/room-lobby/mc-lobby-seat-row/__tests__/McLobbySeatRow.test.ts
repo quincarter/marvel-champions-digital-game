@@ -75,6 +75,9 @@ const lobbyButtons = (root: ParentNode): LitElement[] =>
     ...(node.shadowRoot ? lobbyButtons(node.shadowRoot) : []),
   ]);
 
+/** The deck part's own shadow: the seat look of `mc-deck-row`. */
+const deckPart = (element: McLobbySeatRow): ShadowRoot => element.shadowRoot!.querySelector("mc-deck-row")!.shadowRoot!;
+
 const stops = (element: McLobbySeatRow): string[] =>
   lobbyButtons(element.shadowRoot!).map((b) => (b as unknown as { stop: string }).stop);
 
@@ -82,8 +85,8 @@ describe("mc-lobby-seat-row", () => {
   it("shows every part of a full seat, with every button on its own stop", async () => {
     const element = await mount(ROW);
     const root = element.shadowRoot!;
-    expect(root.querySelector(".tag")?.textContent).toBe("SEAT 1 · PRESET");
-    expect(root.querySelector(".hero")?.textContent).toBe("Spider-Man");
+    expect(deckPart(element).querySelector(".eyebrow")?.textContent).toBe("SEAT 1 · PRESET");
+    expect(deckPart(element).querySelector(".name")?.textContent).toBe("Spider-Man");
     expect(root.querySelector(".who")?.textContent).toBe("Ana (you)");
     expect(root.querySelector(".dot")?.hasAttribute("data-filled")).toBe(true);
     expect(root.querySelector(".mismatch")?.textContent).toBe("Different build");
@@ -117,8 +120,8 @@ describe("mc-lobby-seat-row", () => {
       requests: [],
     });
     const root = element.shadowRoot!;
-    expect(root.querySelector(".blank")?.textContent).toBe("?");
-    expect(root.querySelector(".hero")?.textContent).toBe("No deck yet");
+    expect(deckPart(element).querySelector(".blank")?.textContent).toBe("?");
+    expect(deckPart(element).querySelector(".name")?.textContent).toBe("No deck yet");
     expect(root.querySelector(".dot")?.hasAttribute("data-filled")).toBe(false);
     expect(root.querySelector(".buttons")).toBeNull();
     expect(root.querySelector("mc-lobby-button")).toBeNull();
@@ -150,7 +153,7 @@ describe("mc-lobby-seat-row", () => {
     element.addEventListener("mc-card-hover", (event) => seen.push((event as CustomEvent).detail.cardId));
     const enter = new Event("pointerenter") as Event & { pointerType?: string };
     enter.pointerType = "mouse";
-    element.shadowRoot!.querySelector("mc-picture-tile")!.dispatchEvent(enter);
+    deckPart(element).querySelector("mc-picture-tile")!.dispatchEvent(enter);
     expect(seen).toEqual(["01001a"]);
   });
 });
