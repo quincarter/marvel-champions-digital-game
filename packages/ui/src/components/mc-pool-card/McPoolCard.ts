@@ -26,7 +26,9 @@ import { McPoolCardStyles } from "./mc-pool-card.styles.js";
  * @attr show-count - Also mark the copies as "x2" on the picture (the Collection; the builder's strip says it).
  * @attr highlighted - The heavier frame with no copies (the card the stats pane shows).
  * @attr dimmed - A card the deck cannot hold (another aspect's search match): dimmed, dashed frame.
- * @attr variant - flat (default) | boxed.
+ * @attr rules - The `deck` variant's strip of rules under the scan.
+ * @attr cost-color - The `deck` variant's pip colour (a CSS colour).
+ * @attr variant - flat (default) | boxed | deck.
  * @slot controls - Under the face, outside the tap area.
  * @fires mc-pressed - `{ action: <card id>, hold: false }` (`PressDetail`).
  */
@@ -43,6 +45,8 @@ export class McPoolCard extends LitElement {
     strong: { type: Boolean },
     copies: { type: Number },
     showCount: { type: Boolean, attribute: "show-count" },
+    rules: { type: String },
+    costColor: { type: String, attribute: "cost-color" },
     highlighted: { type: Boolean },
     dimmed: { type: Boolean, reflect: true },
     held: { type: Boolean, reflect: true },
@@ -58,6 +62,8 @@ export class McPoolCard extends LitElement {
   declare strong: boolean;
   declare copies: number;
   declare showCount: boolean;
+  declare rules: string;
+  declare costColor: string;
   declare highlighted: boolean;
   declare dimmed: boolean;
   declare held: boolean;
@@ -75,10 +81,17 @@ export class McPoolCard extends LitElement {
     this.strong = false;
     this.copies = 0;
     this.showCount = false;
+    this.rules = "";
+    this.costColor = "";
     this.highlighted = false;
     this.dimmed = false;
     this.held = false;
     this.variant = "flat";
+  }
+
+  /** The scan: where a screen anchors the card popover. */
+  get artBox(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>("mc-card-art");
   }
 
   /** The tappable face: where a screen anchors what a tap opens. */
@@ -116,8 +129,35 @@ export class McPoolCard extends LitElement {
     this.#stopTap = null;
   }
 
+  #deck(id: string) {
+    const hasCost = this.cost !== null && this.cost !== undefined;
+    return html`<div class="frame">
+      <div class="face" data-key=${`open:${id}`}>
+        <div class="top">
+          <div
+            class="pip"
+            data-key=${`cost:${id}`}
+            style=${this.costColor && hasCost ? `background:${this.costColor}` : ""}
+          >
+            ${hasCost ? this.cost : ""}
+          </div>
+          <div class="who">
+            <div class="title" data-key=${`name:${id}`}>${this.titleText}</div>
+            <div class="line" data-key=${`caption:${id}`}>${this.caption}</div>
+          </div>
+        </div>
+        <div class="art" data-key=${`art:${id}`}>
+          <mc-card-art .picture=${this.picture} card-id=${id} .face=${this.face} .frame=${0}></mc-card-art>
+        </div>
+        <div class="rules">${this.rules}</div>
+        <span class="count">×${this.copies}</span>
+      </div>
+    </div>`;
+  }
+
   override render() {
     const id = this.cardId;
+    if (this.variant === "deck") return this.#deck(id);
     return html`<div class="frame">
       <div class="face" data-key=${`open:${id}`}>
         <div class="art" data-key=${`art:${id}`}>

@@ -59,8 +59,10 @@ describe("mc-card-sections", () => {
   it("draws face tiles, card cells and notes, found by key, with the scans named for a hover popover", async () => {
     const el = await mount();
     expect(el.elementOf("face:0.1")).toBeTruthy();
-    expect(el.elementOf("card:01001")?.textContent).toContain("Swinging Web Kick");
-    expect(el.elementOf("card:01001")?.textContent).toContain("×2");
+    const cell = el.elementOf("card:01001")!;
+    expect(cell.localName).toBe("mc-pool-card");
+    expect(cell.shadowRoot!.textContent).toContain("Swinging Web Kick");
+    expect(cell.shadowRoot!.textContent).toContain("×2");
     expect(el.shadowRoot!.querySelector(".note")!.textContent).toBe("No cards match.");
     expect(el.hoverFaces().map((face) => face.key)).toEqual(["face:0.0", "face:0.1", "card:01001"]);
   });
@@ -70,7 +72,7 @@ describe("mc-card-sections", () => {
     const keys: string[] = [];
     el.addEventListener("mc-activate", (event) => keys.push((event as CustomEvent<{ key: string }>).detail.key));
     press(el.elementOf("face:0.0")!);
-    press(el.elementOf("card:01001")!);
+    press(el.elementOf("card:01001")!.shadowRoot!.querySelector(".face")!);
     expect(keys).toEqual(["face:0.0", "card:01001"]);
   });
 
@@ -87,7 +89,7 @@ describe("mc-card-sections", () => {
     const el = await mount();
     const heard: string[] = [];
     el.addEventListener("mc-card-hover", (event) => heard.push(event.detail.cardId));
-    const picture = el.elementOf("card:01001")!.querySelector("mc-picture-tile")!;
+    const picture = el.elementOf("card:01001")!.shadowRoot!.querySelector("mc-card-art")!;
     picture.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
     expect(heard).toEqual(["01001"]);
   });

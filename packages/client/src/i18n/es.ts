@@ -357,6 +357,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "decks.stats.noHistory": "No hay historial de cambios de este mazo.",
   "decks.stats.duplicate": "Duplicar",
   "decks.stats.play": "Jugar este mazo ▸",
+  "decks.options.viewCards": "Ver cartas",
   "decks.stats.notLegal": "Este mazo no es legal.",
   "decks.community.from": "Mazo de la comunidad · de MarvelCDB",
   "decks.community.notOfficial": "No es un precon oficial",

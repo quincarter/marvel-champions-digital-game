@@ -20,6 +20,12 @@ export const McCopyButtonsStyles = [
       height: 44px;
       --mc-button-size: 18px;
     }
+    /* A stepper that cannot press: faded with a dashed edge, so it reads as off without colour and has no press look. */
+    mc-button[disabled] {
+      opacity: 0.45;
+      outline: 2px dashed var(--mc-line-ink);
+      outline-offset: -3px;
+    }
     .qty {
       flex: 1 1 auto;
       text-align: center;

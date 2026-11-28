@@ -137,6 +137,93 @@ export const McPoolCardStyles = css`
   :host([variant="boxed"]) .line.strong {
     opacity: 0.6;
   }
+  /* The deck variant: an ink box with a header (pip, name, type), the scan, a strip of rules and a copies badge. */
+  :host([variant="deck"]) {
+    height: 100%;
+  }
+  :host([variant="deck"]) .frame {
+    background: var(--mc-fill-card);
+    box-shadow: inset 0 0 0 2px var(--mc-line-ink);
+    overflow: hidden;
+  }
+  :host([variant="deck"]) .face {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .top {
+    display: flex;
+    height: 46px;
+    flex: none;
+    border-bottom: 2px solid var(--mc-line-ink);
+  }
+  .pip {
+    flex: none;
+    width: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 13px;
+    color: var(--mc-text-paper);
+    background: var(--mc-fill-ink);
+  }
+  .who {
+    min-width: 0;
+    padding: 2px 32px 0 6px;
+  }
+  :host([variant="deck"]) .title {
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 1.1;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  :host([variant="deck"]) .line {
+    margin-top: 0;
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    letter-spacing: 1.2px;
+    font-weight: 800;
+    opacity: 0.6;
+  }
+  :host([variant="deck"]) .art {
+    flex: 1;
+    min-height: 0;
+    margin: 2px;
+    padding: 0;
+    background: none;
+  }
+  .rules {
+    flex: none;
+    height: 34px;
+    padding: 4px 6px 0;
+    border-top: 2px solid var(--mc-line-ink);
+    font-size: var(--mc-small-9, 9px);
+    line-height: 1.25;
+    opacity: 0.75;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  :host(:not([variant="deck"])) .rules,
+  :host(:not([variant="deck"])) .top {
+    display: none;
+  }
+  :host([variant="deck"]) .count {
+    top: 0;
+    right: 0;
+    padding: 2px 5px;
+    font-size: var(--mc-small-10, 10px);
+    background: var(--mc-fill-heal);
+  }
   .count {
     position: absolute;
     top: 4px;

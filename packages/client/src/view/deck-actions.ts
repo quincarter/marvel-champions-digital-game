@@ -8,7 +8,9 @@
  *
  * Plain data, so the order and the wording are tested without Phaser (`scenes/deck-actions-sheet.ts` draws it).
  */
+import { t } from "../i18n/translate.js";
 import type { DeckOption } from "./deck-list-model.js";
+import { reasonLabelOf } from "./deck-status.js";
 
 export type DeckActionId = "play" | "add" | "edit" | "cards" | "stats" | "check" | "duplicate" | "delete";
 
@@ -30,14 +32,14 @@ export interface DeckActionsInput {
   readonly deleteArmed?: boolean;
 }
 
-const NOT_LEGAL = "This deck is not legal.";
-
 export function deckActionsOf(input: DeckActionsInput): readonly DeckAction[] {
   const { option, community } = input;
+  const notLegal = t("decks.stats.notLegal");
+  const whyNot = (reason: string | null | undefined): string => (reason ? reasonLabelOf(reason) : notLegal);
   const views: readonly DeckAction[] = [
-    { id: "cards", label: "View cards", primary: false, enabled: true },
-    ...(community ? [] : [{ id: "stats", label: "Stats", primary: false, enabled: true } as const]),
-    { id: "check", label: "Check", primary: false, enabled: true },
+    { id: "cards", label: t("decks.options.viewCards"), primary: false, enabled: true },
+    ...(community ? [] : [{ id: "stats", label: t("decks.tab.stats"), primary: false, enabled: true } as const]),
+    { id: "check", label: t("decks.stats.check"), primary: false, enabled: true },
   ];
 
   if (community) {
@@ -45,10 +47,10 @@ export function deckActionsOf(input: DeckActionsInput): readonly DeckAction[] {
     return [
       {
         id: "add",
-        label: community.added ? "Add another copy ▸" : "Add to my decks ▸",
+        label: community.added ? t("decks.community.addAnother") : t("decks.community.add"),
         primary: true,
         enabled: canAdd,
-        ...(canAdd ? {} : { reason: community.lock ?? option.blockedReason ?? NOT_LEGAL }),
+        ...(canAdd ? {} : { reason: community.lock ?? whyNot(option.blockedReason) }),
       },
       ...views,
     ];
@@ -59,19 +61,19 @@ export function deckActionsOf(input: DeckActionsInput): readonly DeckAction[] {
   return [
     {
       id: "play",
-      label: "Play this deck ▸",
+      label: t("decks.stats.play"),
       primary: true,
       enabled: option.seatable,
-      ...(option.seatable ? {} : { reason: option.blockedReason ?? NOT_LEGAL }),
+      ...(option.seatable ? {} : { reason: whyNot(option.blockedReason) }),
     },
-    { id: "edit", label: own ? "Edit" : "Edit a copy", primary: false, enabled: true },
+    { id: "edit", label: own ? t("decks.stats.edit") : t("decks.stats.editCopy"), primary: false, enabled: true },
     ...views,
-    { id: "duplicate", label: "Duplicate", primary: false, enabled: true },
+    { id: "duplicate", label: t("decks.stats.duplicate"), primary: false, enabled: true },
     ...(own
       ? [
           {
             id: "delete",
-            label: input.deleteArmed ? "Confirm delete" : "Delete",
+            label: input.deleteArmed ? t("decks.stats.confirmDelete") : t("decks.stats.delete"),
             primary: false,
             enabled: true,
           } as const,

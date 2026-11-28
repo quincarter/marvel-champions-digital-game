@@ -5,6 +5,8 @@ import { tapped } from "../../shared/tapped.js";
 import { watchCard } from "../../shared/card-events.js";
 import "../mc-empty-state/mc-empty-state.js";
 import "../mc-picture-tile/mc-picture-tile.js";
+import "../mc-pool-card/mc-pool-card.js";
+import type { McPoolCard } from "../mc-pool-card/McPoolCard.js";
 import "../mc-section-header/mc-section-header.js";
 import { SCROLL_GUTTER } from "../../shared/scroll.js";
 import type { CardCellModel, CardFaceTileModel, CardSection, CardSectionsModel } from "./mc-card-sections.types.js";
@@ -55,87 +57,9 @@ const styles = css`
     text-overflow: ellipsis;
   }
   .cell {
-    position: relative;
     flex: none;
     margin: 2px 4px;
-    background: var(--mc-fill-card);
-    box-shadow: inset 0 0 0 2px var(--mc-line-ink);
     cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .cell .top {
-    display: flex;
-    height: 46px;
-    flex: none;
-    border-bottom: 2px solid var(--mc-line-ink);
-  }
-  .pip {
-    flex: none;
-    width: 22px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 13px;
-    color: var(--mc-text-paper);
-    background: var(--mc-fill-ink);
-  }
-  .who {
-    min-width: 0;
-    padding: 2px 32px 0 6px;
-  }
-  .who .name {
-    font-family: var(--mc-font-display);
-    font-size: 12px;
-    line-height: 1.1;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-  }
-  .who .type {
-    font-weight: 800;
-    font-size: var(--mc-small-9, 9px);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-    opacity: 0.6;
-  }
-  .art {
-    position: relative;
-    flex: 1;
-    min-height: 0;
-    margin: 2px;
-  }
-  .art mc-picture-tile {
-    position: absolute;
-    inset: 0;
-  }
-  .rules {
-    flex: none;
-    height: 34px;
-    padding: 4px 6px 0;
-    border-top: 2px solid var(--mc-line-ink);
-    font-size: var(--mc-small-9, 9px);
-    line-height: 1.25;
-    opacity: 0.75;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-  }
-  .qty {
-    position: absolute;
-    right: 0;
-    top: 0;
-    padding: 2px 5px;
-    font-weight: 800;
-    font-size: var(--mc-small-10, 10px);
-    color: var(--mc-text-paper);
-    background: var(--mc-fill-heal);
   }
   .note {
     padding: 10px;
@@ -147,7 +71,7 @@ const styles = css`
 /**
  * # Card sections
  * A deck's own cards as a scrolling list of sections: a titled row of face tiles (an identity's faces, a multi-faced
- * card's), a titled grid of card cells (cost pip, name and type, the scan, a short strip of rules, a "x2" copies badge)
+ * card's), a titled grid of card cells (each an `mc-pool-card`, `deck` variant: cost pip, name and type, the scan, a short strip of rules, a "x2" copies badge)
  * and plain notes. A tap on a face (or the focus route's click) raises `mc-activate` with `face:<id>`, on a cell with `card:<id>`; there is no other
  * press (the list's one action is "look at this"). `elementOf` finds each by key and `hoverFaces()` gives the pictures a
  * card hover popover wants.
@@ -179,7 +103,7 @@ export class McCardSections extends LitElement {
 
   /** Every card picture raises the card hover and Inspect events (`watchCard`); gone pictures are let go. */
   protected override updated(): void {
-    const items = new Set(this.renderRoot.querySelectorAll<HTMLElement>("[data-card]"));
+    const items = new Set(this.renderRoot.querySelectorAll<HTMLElement>(".face[data-card]"));
     for (const [item, stop] of this.#watched) {
       if (items.has(item as HTMLElement)) continue;
       stop();
@@ -220,7 +144,7 @@ export class McCardSections extends LitElement {
   hoverFaces(): { readonly cardId: string; readonly element: HTMLElement; readonly key: string }[] {
     const found: { cardId: string; element: HTMLElement; key: string }[] = [];
     for (const item of this.renderRoot.querySelectorAll<HTMLElement>("[data-card]")) {
-      const element = item.querySelector<HTMLElement>("mc-picture-tile");
+      const element = item.querySelector<HTMLElement>("mc-picture-tile") ?? (item as McPoolCard).artBox;
       if (element) found.push({ cardId: item.dataset.card!, element, key: item.dataset.key! });
     }
     return found;
@@ -247,26 +171,26 @@ export class McCardSections extends LitElement {
   }
 
   #cell(cell: CardCellModel, width: number, height: number) {
-    return html`<div
+    return html`<mc-pool-card
       class="cell"
+      variant="deck"
       data-key=${`card:${cell.id}`}
       data-stop=${`card:${cell.id}`}
       data-card=${cell.cardId}
       style=${`width:${width}px;height:${height}px`}
-      ${tapped(() => this.#press(`card:${cell.id}`))}
-      @click=${(event: MouseEvent) => event.detail === 0 && this.#press(`card:${cell.id}`)}
-    >
-      <div class="top">
-        <div class="pip" style=${cell.cost !== null ? `background:${cell.costColor}` : nothing}>${cell.cost ?? ""}</div>
-        <div class="who">
-          <div class="name">${cell.name}</div>
-          <div class="type">${cell.typeWord}</div>
-        </div>
-      </div>
-      <div class="art"><mc-picture-tile .picture=${cell.picture} .frame=${0}></mc-picture-tile></div>
-      <div class="rules">${cell.rules}</div>
-      <div class="qty">×${cell.quantity}</div>
-    </div>`;
+      card-id=${cell.cardId}
+      .picture=${cell.picture}
+      .cost=${cell.cost}
+      cost-color=${cell.costColor}
+      .titleText=${cell.name}
+      .caption=${cell.typeWord}
+      .rules=${cell.rules}
+      .copies=${cell.quantity}
+      @mc-pressed=${(event: Event) => {
+        event.stopPropagation();
+        this.#press(`card:${cell.id}`);
+      }}
+    ></mc-pool-card>`;
   }
 
   #section(section: CardSection) {

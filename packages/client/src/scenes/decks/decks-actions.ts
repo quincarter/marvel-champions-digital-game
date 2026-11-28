@@ -26,6 +26,7 @@ import type { DeckOption } from "../../view/deck-list-model.js";
 import { villainsFacedOf } from "../../view/deck-insights.js";
 import { deckReasonText } from "../../view/deck-reason.js";
 import { deckStatusOf } from "../../view/deck-status.js";
+import { artLanguageNow } from "../../art/art-source.js";
 import { cardTitleOf, deckMetaCandidates } from "../../view/deck-title.js";
 import type { DecksTab } from "../../view/decks-layout.js";
 import type { DeckBuilderSceneData } from "../deck-builder.js";
@@ -454,7 +455,7 @@ export class DecksActions {
       current: () => {
         const latest = this.deckFor(deckId);
         if (!latest) return null;
-        const status = deckStatusOf(latest.option);
+        const status = deckStatusOf(latest.option, artLanguageNow());
         return {
           title: cardTitleOf(latest.option),
           meta:

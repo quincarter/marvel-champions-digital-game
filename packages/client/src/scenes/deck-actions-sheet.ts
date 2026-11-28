@@ -22,6 +22,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import { deckActionsOf, type DeckActionId, type DeckActionsInput } from "../view/deck-actions.js";
 import type { PictureSource } from "@mc/ui";
+import { t } from "../i18n/translate.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -140,7 +141,7 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
     if (!now) return this.close();
     const actions = deckActionsOf({ ...now.actions, deleteArmed: this.#deleteArmed });
     // The warning for as long as Delete is armed; it is never cut. The reason of the last refused press follows it.
-    const warning = this.#deleteArmed ? `Press Confirm delete to remove “${now.title}”. This can't be undone.` : null;
+    const warning = this.#deleteArmed ? t("decks.stats.confirmMessage", { name: now.title }) : null;
     this.#warning = warning;
     const model: DeckOptionsModel = {
       title: now.title,
@@ -157,7 +158,7 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
         ...(action.id === "delete" && this.#deleteArmed ? { selected: true } : {}),
       })),
       notes: [warning, this.#note].filter((text): text is string => text !== null),
-      backLabel: "Back",
+      backLabel: t("common.back"),
     };
     this.present((element) => {
       element.model = model;

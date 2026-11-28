@@ -343,6 +343,7 @@ export const en = {
   "decks.stats.noHistory": "No change history recorded for this deck.",
   "decks.stats.duplicate": "Duplicate",
   "decks.stats.play": "Play this deck ▸",
+  "decks.options.viewCards": "View cards",
   "decks.stats.notLegal": "This deck is not legal.",
   "decks.community.from": "Community deck · from MarvelCDB",
   "decks.community.notOfficial": "Not an official precon",
