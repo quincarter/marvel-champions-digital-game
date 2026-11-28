@@ -15,6 +15,8 @@ import { McSetupSetTileStyles } from "./mc-setup-set-tile.styles.js";
  * the card hover (`watchCard`), and a hold on it Inspects the card.
  *
  * @element mc-setup-set-tile
+ * With `tile.fan` of two or three cards the picture is a small overlapped fan of them (the Civil War builder's tile),
+ * first card in front, each fitted in a square; the name and count keep clear of it.
  * @prop tile - What it shows (`SetTileInput`).
  * @attr mode - wide | phone.
  * @attr stop-prefix - What the tile's focus stop key starts with (`modular:`; the Civil War builder says `civil:set:`).
@@ -71,17 +73,32 @@ export class McSetupSetTile extends LitElement {
     const id = tile.id;
     const cards = tile.picture ? ({ type: "modular-cards", id } as const) : null;
     const toggle = tile.barred ? null : ({ type: "modular-toggle", id } as const);
-    const picture = tile.picture
-      ? html`<div class="pic">
-          <mc-picture-tile .picture=${tile.picture.source} frame="1.5" ground="parchment"></mc-picture-tile>
+    const fan = tile.fan && tile.fan.length > 1 ? tile.fan : null;
+    const picture = fan
+      ? html`<div class="pic fan" style=${`--fan: ${fan.length}`}>
+          ${fan.map(
+            (card, index) =>
+              html`<div
+                class=${card.landscape ? "card landscape" : "card"}
+                style=${`--at: ${index}; z-index: ${fan.length - index}`}
+              >
+                <mc-picture-tile .picture=${card.source} frame="1.5" ground="parchment"></mc-picture-tile>
+              </div>`,
+          )}
         </div>`
-      : nothing;
+      : tile.picture
+        ? html`<div class="pic">
+            <mc-picture-tile .picture=${tile.picture.source} frame="1.5" ground="parchment"></mc-picture-tile>
+          </div>`
+        : nothing;
     const hits = tile.picture
       ? html`<mc-hit-area class="over" .action=${cards}></mc-hit-area>
           <mc-chip link class="tab" label=${t("tableSetup.cardsTab")} .action=${cards}></mc-chip>`
       : nothing;
     if (phone) {
       return html`<mc-check-row
+          class=${fan ? "fanned" : tile.picture ? "pictured" : ""}
+          style=${fan ? `--fan: ${fan.length}` : ""}
           .stop=${`${this.stopPrefix}${id}`}
           name=${tile.name}
           meta=${tile.label}
@@ -98,7 +115,10 @@ export class McSetupSetTile extends LitElement {
         .action=${toggle}
         .holdAction=${cards}
       >
-        <div class="copy" style=${tile.picture ? "" : "--pic-room:0px"}>
+        <div
+          class=${fan ? "copy fanned" : "copy"}
+          style=${`${tile.picture ? "" : "--pic-room:0px"}${fan ? `--fan: ${fan.length}` : ""}`}
+        >
           <div class="name">${tile.name}</div>
           <div class="label">${tile.label}</div>
         </div>

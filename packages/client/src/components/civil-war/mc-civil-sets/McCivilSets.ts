@@ -80,6 +80,15 @@ export class McCivilSets extends LitElement {
       dim: !tile.enabled,
       picture:
         face && this.pictures ? { source: this.pictures.face(face), cardId: face.cardId, face: face.face } : null,
+      // The old tile's fan: up to three of the set's cards, overlapped.
+      fan: this.pictures
+        ? tile.faces.slice(0, 3).map((f) => ({
+            source: this.pictures!.face(f),
+            cardId: f.cardId,
+            face: f.face,
+            landscape: f.landscape,
+          }))
+        : [],
     };
   }
 
