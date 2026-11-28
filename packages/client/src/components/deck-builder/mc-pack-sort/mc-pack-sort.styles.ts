@@ -18,7 +18,7 @@ export const McPackSortStyles = [
       height: 44px;
       min-width: 0;
     }
-    mc-value-stepper {
+    mc-stepper {
       width: 100%;
     }
   `,

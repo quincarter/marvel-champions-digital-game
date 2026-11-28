@@ -77,16 +77,11 @@ export { PressBaseStyles } from "./shared/press/press.styles.js";
 export { McGlyphHint } from "./components/controls/mc-glyph-hint/mc-glyph-hint.js";
 export { glyphLabelShift } from "./components/controls/mc-glyph-hint/mc-glyph-hint.types.js";
 export { McChip } from "./components/controls/mc-chip/mc-chip.js";
-export { McValueStepper } from "./components/controls/mc-value-stepper/mc-value-stepper.js";
 export { McCardArt } from "./components/mc-card-art/mc-card-art.js";
 export type { CardArtProps } from "./components/mc-card-art/mc-card-art.types.js";
 export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.js";
 export { windowOf } from "./components/mc-windowed-list/McWindowedList.js";
 export type { ViewportBox, WindowDetail, WindowedItem } from "./components/mc-windowed-list/mc-windowed-list.types.js";
-export type {
-  ValueStepperPart,
-  ValueStepperPressDetail,
-} from "./components/controls/mc-value-stepper/mc-value-stepper.types.js";
 export { McIconButton } from "./components/controls/mc-icon-button/mc-icon-button.js";
 export type { McIconName } from "./components/controls/mc-icon-button/mc-icon-button.types.js";
 export { McCheckRow } from "./components/controls/mc-check-row/mc-check-row.js";
@@ -243,6 +238,7 @@ export { McToast } from "./components/mc-toast/mc-toast.js";
 export { McSegmentBar } from "./components/mc-segment-bar/mc-segment-bar.js";
 export { McDonutChart } from "./components/mc-donut-chart/mc-donut-chart.js";
 export { McStepper } from "./components/controls/mc-stepper/mc-stepper.js";
+export type { McStepperVariant, StepperPart } from "./components/controls/mc-stepper/mc-stepper.types.js";
 export type { SegmentBarPart } from "./components/mc-segment-bar/mc-segment-bar.types.js";
 export type { DonutSlice } from "./components/mc-donut-chart/mc-donut-chart.types.js";
 export { McDialog } from "./components/mc-dialog/mc-dialog.js";

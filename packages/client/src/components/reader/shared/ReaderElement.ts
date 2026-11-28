@@ -1,13 +1,7 @@
-import { LitElement } from "lit";
-import { readerEvent, type ReaderEventDetail } from "./reader-events.types.js";
+import { FeatureElement } from "../../../dom/feature-element.js";
+import { READER_EVENT, type ReaderEventDetail } from "./reader-events.types.js";
 
-/**
- * The base of the Extras reader elements: one way to speak to the scene (`mc-reader`, typed). Presses go through
- * `mc-button` / the table of contents, which already answer the focus route's `click()` and ignore the lift that ends a
- * swipe.
- */
-export abstract class ReaderElement extends LitElement {
-  protected emit(detail: ReaderEventDetail): void {
-    this.dispatchEvent(readerEvent(detail));
-  }
+/** The base of the Extras reader elements: one typed way to speak to the scene (`mc-reader`). */
+export abstract class ReaderElement extends FeatureElement<ReaderEventDetail> {
+  static override featureEvent = READER_EVENT;
 }

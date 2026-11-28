@@ -26,3 +26,13 @@ export type TitleMode = "wide" | "phone";
 
 /** A key or pad glyph, or none. */
 export type TitleGlyph = ControlGlyph | null | undefined;
+
+/**
+ * How the Title page reads its controls' presses (`FeatureRelay`): a pressable element's `mc-pressed` carries its key as
+ * the `action`, and an `mc-button`'s `mc-press` is keyed by its own `data-stop`.
+ */
+export const TITLE_RELAY = {
+  detailOf: (action: unknown): TitleEventDetail | null =>
+    typeof action === "string" && action.length > 0 ? { type: "press", key: action } : null,
+  button: (key: string): TitleEventDetail => ({ type: "press", key }),
+};

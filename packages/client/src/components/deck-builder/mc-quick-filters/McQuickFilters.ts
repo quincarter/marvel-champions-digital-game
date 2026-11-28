@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles, type ValueStepperPressDetail } from "@mc/ui";
+import { ThemeStyles, type PressEvent } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McQuickFiltersStyles } from "./mc-quick-filters.styles.js";
 import type { QuickChipModel, QuickFiltersModel } from "./mc-quick-filters.types.js";
@@ -38,9 +38,9 @@ export class McQuickFilters extends BuilderElement {
     ></mc-button>`;
   }
 
-  #step = (event: CustomEvent<ValueStepperPressDetail>): void => {
+  #step = (event: PressEvent): void => {
     event.stopPropagation();
-    this.emit({ type: "trait", dir: event.detail.part === "prev" ? -1 : 1 });
+    this.emit({ type: "trait", dir: event.detail.action === "prev" ? -1 : 1 });
   };
 
   override render() {
@@ -50,14 +50,15 @@ export class McQuickFilters extends BuilderElement {
       <div class="rows">
         <div class="group costs">${model.costs.map((chip) => this.#chip(chip))}</div>
         <div class="group icons">${model.icons.map((chip) => this.#chip(chip))}</div>
-        <mc-value-stepper
+        <mc-stepper
+          variant="button"
           prev-stop="trait:prev"
           name-stop="trait:name"
           next-stop="trait:next"
           .label=${model.trait.name}
           ?selected=${model.trait.on}
-          @mc-value-stepper-press=${this.#step}
-        ></mc-value-stepper>
+          @mc-pressed=${this.#step}
+        ></mc-stepper>
       </div>`;
   }
 }

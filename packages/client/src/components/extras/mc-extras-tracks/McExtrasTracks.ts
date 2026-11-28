@@ -2,7 +2,8 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McListRowModel } from "@mc/ui";
 import { ExtrasElement } from "../shared/ExtrasElement.js";
-import { ExtrasRelay } from "../shared/extras-relay.js";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { EXTRAS_EVENT, type ExtrasEventDetail } from "../shared/extras-events.types.js";
 import "../mc-extras-track/mc-extras-track.js";
 import { McExtrasTracksStyles } from "./mc-extras-tracks.styles.js";
 import type { ExtrasTrackItem, McExtrasTracksProps } from "./mc-extras-tracks.types.js";
@@ -30,7 +31,7 @@ export class McExtrasTracks extends ExtrasElement implements McExtrasTracksProps
     super();
     this.tracks = [];
     this.empty = "";
-    new ExtrasRelay(this);
+    new FeatureRelay<ExtrasEventDetail>(this, EXTRAS_EVENT);
   }
 
   /** The scrolling element: the stick moves it, and a focused row scrolls into view in it. */

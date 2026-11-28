@@ -41,14 +41,14 @@ export class McPauseConfirm extends PauseElement {
             display
             data-stop="concede-confirm-yes"
             .label=${input.yes}
-            @mc-press=${() => this.say({ type: "menu", id: "concede-confirm-yes" })}
+            @mc-press=${() => this.emit({ type: "menu", id: "concede-confirm-yes" })}
           ></mc-button>
           <mc-button
             kind="onInk"
             display
             data-stop="concede-confirm-cancel"
             .label=${input.cancel}
-            @mc-press=${() => this.say({ type: "menu", id: "concede-confirm-cancel" })}
+            @mc-press=${() => this.emit({ type: "menu", id: "concede-confirm-cancel" })}
           ></mc-button>
         </div>
       </div>

@@ -1,4 +1,5 @@
-import { html, LitElement, nothing, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
+import { FeatureElement } from "../../../dom/feature-element.js";
 import { glyphLabelShift, type McButtonKind } from "@mc/ui";
 import {
   DECKS_EVENT,
@@ -24,12 +25,10 @@ export interface DecksButtonLook {
  * button with its pad glyph hung on it. A press goes through `mc-button` (a tap, never the lift that ends a swipe; Enter on
  * its stop is `click()`), so a control here has no pointer handling of its own.
  */
-export abstract class DecksElement extends LitElement {
-  protected emit(detail: DecksEvent): void {
-    this.dispatchEvent(new CustomEvent<DecksEvent>(DECKS_EVENT, { detail, bubbles: true, composed: true }));
-  }
+export abstract class DecksElement extends FeatureElement<DecksEvent> {
+  static override featureEvent = DECKS_EVENT;
 
-  protected act(action: DecksAction): void {
+  protected pressAction(action: DecksAction): void {
     this.emit({ type: "action", action });
   }
 
@@ -50,7 +49,7 @@ export abstract class DecksElement extends LitElement {
         ?hug=${look.hug ?? false}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          this.act(spec.action);
+          this.pressAction(spec.action);
         }}
       ></mc-button>
       ${spec.glyph ? html`<mc-glyph-hint .glyph=${spec.glyph}></mc-glyph-hint>` : nothing}

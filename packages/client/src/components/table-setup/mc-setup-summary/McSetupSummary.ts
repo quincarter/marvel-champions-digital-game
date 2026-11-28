@@ -2,7 +2,7 @@ import { watchCard, type McFieldFocusDetail, type McInputDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { t } from "../../../i18n/translate.js";
 import { setupEvent, type SetupMode } from "../shared/setup-events.types.js";
-import { SetupRelay } from "../shared/setup-relay.js";
+import { setupRelay } from "../shared/setup-relay.js";
 import type { SummaryInput } from "./mc-setup-summary.types.js";
 import { McSetupSummaryStyles } from "./mc-setup-summary.styles.js";
 
@@ -38,7 +38,7 @@ export class McSetupSummary extends LitElement {
     super();
     this.input = null;
     this.mode = "wide";
-    new SetupRelay(this);
+    setupRelay(this);
   }
 
   protected override updated(): void {

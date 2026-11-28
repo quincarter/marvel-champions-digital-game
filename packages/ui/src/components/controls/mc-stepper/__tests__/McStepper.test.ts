@@ -53,4 +53,56 @@ describe("mc-stepper", () => {
     expect(slots.map((s) => s.name)).toEqual(["prev", "next"]);
     expect(slots.map((s) => s.querySelectorAll("mc-chip").length)).toEqual([1, 1]);
   });
+
+  describe("button variant", () => {
+    const valueStepper = () =>
+      stepper((s) => {
+        s.variant = "button";
+        s.label = "All packs";
+        s.prevStop = "pack:prev";
+        s.nameStop = "pack:name";
+        s.nextStop = "pack:next";
+      });
+
+    it("draws three buttons carrying the focus stop keys it was given", async () => {
+      const el = await valueStepper();
+      const stops = [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((b) => b.dataset.stop);
+      expect(stops).toEqual(["pack:prev", "pack:name", "pack:next"]);
+    });
+
+    it("raises mc-pressed naming the part, and keeps the button's own event inside", async () => {
+      const el = await valueStepper();
+      const seen: PressDetail[] = [];
+      const leaked: Event[] = [];
+      el.addEventListener("mc-pressed", (e) => seen.push(e.detail));
+      document.body.addEventListener("mc-press", (e) => leaked.push(e));
+      const buttons = el.shadowRoot!.querySelectorAll<HTMLElement>("mc-button");
+      buttons[2]!.click();
+      buttons[1]!.click();
+      expect(seen.map((d) => d.action)).toEqual(["next", "name"]);
+      expect(leaked).toHaveLength(0);
+    });
+
+    it("raises the owner's own action for a part when it set one", async () => {
+      const el = await valueStepper();
+      el.prevAction = { dir: -1 };
+      const seen: PressDetail[] = [];
+      el.addEventListener("mc-pressed", (e) => seen.push(e.detail));
+      el.shadowRoot!.querySelectorAll<HTMLElement>("mc-button")[0]!.click();
+      expect(seen[0]!.action).toEqual({ dir: -1 });
+    });
+
+    it("marks the middle chosen only when selected, and each disabled part, with the arrows' own words", async () => {
+      const el = await valueStepper();
+      expect(el.shadowRoot!.querySelectorAll("mc-button")[1]!.hasAttribute("selected")).toBe(false);
+      el.selected = true;
+      el.nextDisabled = true;
+      el.prevLabel = "−";
+      await el.updateComplete;
+      const buttons = el.shadowRoot!.querySelectorAll("mc-button");
+      expect(buttons[1]!.hasAttribute("selected")).toBe(true);
+      expect(buttons[2]!.hasAttribute("disabled")).toBe(true);
+      expect(buttons[0]!.label).toBe("−");
+    });
+  });
 });

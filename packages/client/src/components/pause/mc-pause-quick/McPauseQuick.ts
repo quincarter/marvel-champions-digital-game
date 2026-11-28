@@ -42,7 +42,7 @@ export class McPauseQuick extends PauseElement {
           data-stop="quick-toggle"
           .label=${`${input.toggle.label} ${input.toggle.open ? "▾" : "▸"}`}
           ?selected=${false}
-          @mc-press=${() => this.say({ type: "quick-toggle" })}
+          @mc-press=${() => this.emit({ type: "quick-toggle" })}
         ></mc-button>
         ${compact.map((row) => html`<mc-pause-link-row .row=${row}></mc-pause-link-row>`)}
       </div>

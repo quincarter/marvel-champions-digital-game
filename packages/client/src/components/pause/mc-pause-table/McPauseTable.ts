@@ -55,7 +55,7 @@ export class McPauseTable extends PauseElement {
               plain
               data-stop=${button.id}
               .label=${button.label}
-              @mc-press=${() => this.say({ type: "menu", id: button.id })}
+              @mc-press=${() => this.emit({ type: "menu", id: button.id })}
             ></mc-button>
           </div>`,
       )}
