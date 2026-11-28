@@ -1,4 +1,4 @@
-import { defineFeature } from "../../dom/feature-schema.js";
+import { defineFeature, oneOfAt } from "../../dom/feature-schema.js";
 import { SEATS_EVENT, type SeatsEvent } from "./seats.types.js";
 
 /** The feature event name and the payload each of its types carries (the compiler checks it against SeatsEvent). */
@@ -12,13 +12,24 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
   },
   "clear-seat": {},
   action: {
-    action: ["string"],
+    action: oneOfAt<SeatsEvent, "action", "action">()([
+      "back",
+      "play",
+      "deck-check",
+      "random",
+      "game-art",
+      "preconstructed",
+      "rec-toggle",
+      "drill-back",
+      "hero-clear",
+      "conflict-notice",
+    ]),
   },
   search: {
     text: ["string"],
   },
   toggle: {
-    what: ["string"],
+    what: oneOfAt<SeatsEvent, "toggle", "what">()(["search", "filters", "details"]),
   },
   chip: {
     id: ["string"],
@@ -29,11 +40,11 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
   "tip-link": {},
   shelf: {
     id: ["string"],
-    change: ["string"],
+    change: oneOfAt<SeatsEvent, "shelf", "change">()(["all", "fold"]),
   },
   hero: {
     key: ["string"],
-    via: ["string"],
+    via: oneOfAt<SeatsEvent, "hero", "via">()(["press", "inspect"]),
   },
   deck: {
     deckId: ["string"],

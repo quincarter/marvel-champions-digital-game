@@ -1,4 +1,4 @@
-import { defineFeature } from "../../../dom/feature-schema.js";
+import { defineFeature, oneOfAt } from "../../../dom/feature-schema.js";
 import { DECK_CHECK_EVENT, type DeckCheckEventDetail } from "./deck-check-events.types.js";
 
 /** The feature event name and the payload each of its types carries (the compiler checks it against DeckCheckEventDetail). */
@@ -8,7 +8,7 @@ export const DECK_CHECK_FEATURE = defineFeature<DeckCheckEventDetail>(DECK_CHECK
   start: {},
   sort: {},
   tab: {
-    tab: ["string"],
+    tab: oneOfAt<DeckCheckEventDetail, "tab", "tab">()(["cards", "curve", "aspect"]),
   },
   filter: {
     filter: ["string"],
