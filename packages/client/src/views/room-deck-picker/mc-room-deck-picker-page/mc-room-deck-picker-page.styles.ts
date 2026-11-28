@@ -27,10 +27,6 @@ export const McRoomDeckPickerPageStyles = css`
   }
   .bar {
     flex: none;
-    height: 60px;
-  }
-  :host([compact]) .bar {
-    height: 52px;
   }
   .body {
     position: relative;

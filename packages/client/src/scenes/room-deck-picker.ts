@@ -1,17 +1,11 @@
 /**
- * The room's deck picker (issue #880; Quin, 2026-11-20: every player brings their own hero and deck): the decks on THIS
- * device, saved, imported and precon, as tiles or rows with the hero's picture, searched with the shared fuzzy match
- * (`view/room-deck-picker-model.ts`). A seated player picks one for their seat ("Choose your deck"); the host picks one
- * for any seat ("Set deck", sent as a preset the holder may replace). Back returns to the lobby, which is still joined.
+ * The room's deck picker (issue #880): the decks on THIS device, saved, imported and precon, as tiles or rows with the hero's
+ * picture, searched with the shared fuzzy match. A seated player picks one for their seat; the host presets one for any
+ * seat. It only chooses: whether a deck may be seated is the engine's verdict on each `DeckOption`.
  *
- * The picker only chooses: whether a deck may be seated is the engine's verdict on each `DeckOption`, and the host's
- * engine judges the deck again at Start.
- *
- * **The screen is one custom element**, `mc-room-deck-picker-page` (`views/room-deck-picker`), composing the top bar, the
- * controls, the decks (`mc-deck-grid`), the open deck's details (`mc-deck-details`) and the "Sending your deck" veil. This
- * scene mounts it, sets its `model` (`picker-page-model.ts`), handles the typed `mc-room-picker` event and the two fields'
- * `mc-search` / `mc-submit` (each hands over the accepted text, never the live draft), and keeps what is a decision: the
- * picks, the busy gate, the focus route (its ring drawn in the panel layer), the card hover popover and navigation.
+ * **The screen is one custom element**, `mc-room-deck-picker-page` (`views/room-deck-picker`). This scene mounts it, sets its
+ * model (`room-deck-picker/picker-page-model.ts`), handles the typed `mc-room-picker` event and the fields' accepted text,
+ * and keeps what is a decision: the picks, the busy gate, the focus route, the card hover popover and navigation.
  */
 import Phaser from "phaser";
 import "@mc/ui";
@@ -30,15 +24,13 @@ import {
   type PickerViewMode,
   type RoomPickerEvent,
 } from "../components/room-deck-picker/room-deck-picker.types.js";
-import { t } from "../i18n/translate.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
-import { chooseDeck, onRoomState, presetDeck, roomState, warmDeckWorker, type RoomState } from "../platform/room.js";
+import { onRoomState, roomState, warmDeckWorker, type RoomState } from "../platform/room.js";
 import { surface } from "../tokens.js";
 import { campaignFrame } from "../ui/campaign-chrome.js";
 import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import { cssOf } from "../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
-import { ImportFlight } from "../view/import-flight.js";
 import { deckDetailsOf, type DeckDetails } from "../view/room-deck-details-model.js";
 import { readPickerView, writePickerView } from "../view/room-deck-picker-layout.js";
 import type { PickerRow } from "../view/room-deck-picker-model.js";
@@ -46,29 +38,26 @@ import type { DeckBuilderSceneData } from "./deck-builder.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { PickerDecks, reducedMotion } from "./room-deck-picker/picker-decks.js";
+import {
+  installPickerDebug,
+  notUsableNote,
+  seatGone,
+  type RoomDeckPickerData,
+  type RoomDeckPickerReturn,
+} from "./room-deck-picker/picker-data.js";
+import { bindPickerFields, IMPORT_FIELD, SEARCH_FIELD } from "./room-deck-picker/picker-fields.js";
+import { PickerImport } from "./room-deck-picker/picker-import.js";
 import { pickerPageModelOf } from "./room-deck-picker/picker-page-model.js";
+import { sendDeck } from "./room-deck-picker/picker-send.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
 
 /** How long a note about what the room refused stays above the list. */
 const NOTE_MS = 6000;
 /** A page of the list, as a share of its height (PageUp / PageDown, the shoulder buttons). */
 const PAGE = 0.85;
-const SEARCH = "search";
-const IMPORT_FIELD = "import-field";
+const SEARCH = SEARCH_FIELD;
 
-export interface RoomDeckPickerData {
-  /** The seat the deck goes to. */
-  readonly seat: string;
-  /** The host presetting a deck for the seat (it may hold another's); false: my own seat. */
-  readonly preset: boolean;
-  /** Dev only: a made-up room (`view/room-lobby-fixture.ts`) instead of the live one; nothing is sent. */
-  readonly preview?: RoomState;
-  /** Open on this deck's details: back from the deck builder, on the deck just edited. */
-  readonly focusDeckId?: string;
-}
-
-/** `data` for the scene as the deck builder hands back to it (the seat, and in a dev preview the made-up room). */
-export type RoomDeckPickerReturn = Pick<RoomDeckPickerData, "seat" | "preset" | "preview" | "focusDeckId">;
+export type { RoomDeckPickerData, RoomDeckPickerReturn } from "./room-deck-picker/picker-data.js";
 
 type CaretField = HTMLElement & { readonly focused?: boolean; blurInput?: () => void };
 
@@ -78,11 +67,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   #preview = false;
   #state: RoomState = roomState();
   #query = "";
-  #importOpen = false;
-  #importText = "";
-  readonly #importFlight = new ImportFlight();
-  /** Bumped on every import and every visit: an answer for an older one is dropped. */
-  #importGen = 0;
+  readonly #imp = new PickerImport();
   #mounted: MountedElement<HTMLElementTagNameMap["mc-room-deck-picker-page"]> | null = null;
   #decks!: PickerDecks;
   readonly #leases = new PictureLeases();
@@ -122,9 +107,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#state = this.#preview ? data.preview! : roomState();
     this.#query = "";
     this.#note = null;
-    this.#importOpen = false;
-    this.#importText = "";
-    this.#importGen += 1;
+    this.#imp.reset();
     this.#leaving = false;
     this.#typing = false;
     this.#picking = false;
@@ -158,7 +141,22 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     element.addEventListener(ROOM_PICKER_EVENT, (event) =>
       this.#handle((event as CustomEvent<RoomPickerEvent>).detail),
     );
-    this.#bindFields(element);
+    bindPickerFields(element, {
+      typing: (typing) => (this.#typing = typing),
+      text: (field, text) => {
+        if (this.#picking) return;
+        if (field === SEARCH) {
+          this.#query = text;
+          this.#listFromTop = true;
+          this.#compose();
+        } else this.#imp.text = text;
+      },
+      submit: (text) => {
+        if (this.#picking) return;
+        this.#imp.text = text;
+        void this.#import();
+      },
+    });
     resetHoverCards(this);
     this.#cards = new CardEvents(region);
     this.#cards.onInspect = (cardId, face) =>
@@ -203,7 +201,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
-      this.#importGen += 1;
+      this.#imp.reset();
       this.#picking = false;
       this.#pickGen += 1;
       this.#off?.();
@@ -224,7 +222,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
         if (!this.#alive) return;
         this.#state = state;
         // The seat is no longer mine (taken back, released), or the room ended: nothing to choose for.
-        if (this.#gone()) this.#back();
+        if (seatGone(state, this.#seat, this.#preset)) this.#back();
       });
     }
     this.#compose();
@@ -264,15 +262,6 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#decks.askStatuses();
   }
 
-  /** The seat cannot take a deck from this device now. */
-  #gone(): boolean {
-    const state = this.#state;
-    if (state.role === "none" || state.connection === "ended") return true;
-    const seat = state.seats.find((s) => s.id === this.#seat);
-    if (!seat) return true;
-    return this.#preset ? state.role !== "host" : !seat.mine;
-  }
-
   #back(): void {
     if (this.#leaving) return;
     this.#leaving = true;
@@ -302,11 +291,11 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       case "view":
         return this.#setView(event.mode);
       case "build":
-        return this.#build();
+        return this.#openBuilder(null);
       case "import-toggle":
-        this.#importOpen = !this.#importOpen;
+        this.#imp.open = !this.#imp.open;
         this.#compose();
-        if (this.#importOpen) void this.#focusField(IMPORT_FIELD);
+        if (this.#imp.open) void this.#focusField(IMPORT_FIELD);
         return;
       case "import-go":
         return void this.#import();
@@ -324,32 +313,9 @@ export class RoomDeckPickerScene extends Phaser.Scene {
         const found = this.#rows.find((r) => r.id === this.#selected);
         if (event.action === "close") this.#close();
         else if (found && event.action === "use") void this.#pick(found);
-        else if (found) this.#edit(found);
+        else if (found) this.#openBuilder(found);
       }
     }
-  }
-
-  /** Listens to the two fields: each hands over the text the picker takes, never the field's live draft. */
-  #bindFields(element: HTMLElement): void {
-    const keyOf = (event: Event): string => (event.composedPath()[0] as HTMLElement | undefined)?.dataset?.stop ?? "";
-    element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = (event as CustomEvent<{ focused: boolean }>).detail.focused;
-    });
-    element.addEventListener("mc-search", (event) => {
-      const text = (event as CustomEvent<{ value: string }>).detail.value;
-      if (this.#picking) return;
-      const key = keyOf(event);
-      if (key === SEARCH) {
-        this.#query = text;
-        this.#listFromTop = true;
-        this.#compose();
-      } else if (key === IMPORT_FIELD) this.#importText = text;
-    });
-    element.addEventListener("mc-submit", (event) => {
-      if (this.#picking || keyOf(event) !== IMPORT_FIELD) return;
-      this.#importText = (event as CustomEvent<{ value: string }>).detail.value;
-      void this.#import();
-    });
   }
 
   /** Puts the caret in a field once the page has drawn it. */
@@ -390,59 +356,26 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     });
   }
 
-  /** Why Pick does nothing for a deck: still being checked (try again), or the deck's own reason. */
-  #notUsable(row: PickerRow): string {
-    return row.checking
-      ? t("room.picker.stillChecking")
-      : t("room.picker.notReady", { reason: row.blockedReason ?? "" });
-  }
-
   async #pick(row: PickerRow): Promise<void> {
     if (!row.seatable) {
-      this.#say(this.#notUsable(row));
+      this.#say(notUsableNote(row));
       this.#compose();
       return;
     }
-    if (this.#preview) {
-      // Dev e2e hook: hold the answer, as a slow send would, so the veil's input gate can be checked.
-      const hold = (globalThis as { __mcPickHold?: Promise<void> }).__mcPickHold;
-      if (hold) {
-        this.#busy(true);
-        const held = ++this.#pickGen;
-        await hold;
-        if (!this.#alive || held !== this.#pickGen) return;
-        this.#busy(false);
-      }
-      const calls = ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []);
-      calls.push(`${this.#preset ? "presetDeck" : "chooseDeck"}(${this.#seat},${row.id})`);
-      this.#back();
-      return;
-    }
-    // At once, before anything is built: the press is seen even where the deck takes a while to send.
-    this.#busy(true);
     const gen = ++this.#pickGen;
-    const result = await (this.#preset ? presetDeck : chooseDeck)(this.#seat, row.option);
-    if (!this.#alive || gen !== this.#pickGen) return;
-    this.#busy(false);
-    if (result.ok) {
-      this.#back();
-      return;
-    }
-    const seat = this.#state.seats.find((s) => s.id === this.#seat);
-    const heldDeck = this.#preset && seat?.holder != null && seat.deck != null && seat.deck.preset !== true;
-    this.#say(
-      t(
-        result.reason === "too-large"
-          ? "room.picker.tooLarge"
-          : result.reason === "not-seatable"
-            ? "room.picker.refused"
-            : result.reason === "no-worker"
-              ? "room.picker.noWorker"
-              : result.reason === "not-allowed" && heldDeck
-                ? "room.deck.takeBackFirst"
-                : "room.picker.gone",
-      ),
-    );
+    const result = await sendDeck({
+      seat: this.#seat,
+      preset: this.#preset,
+      preview: this.#preview,
+      deckId: row.id,
+      option: row.option,
+      state: this.#state,
+      busy: (on) => this.#busy(on),
+      current: () => this.#alive && gen === this.#pickGen,
+    });
+    if (result.kind === "stale") return;
+    if (result.kind === "ok") return this.#back();
+    this.#say(result.note);
     this.#compose();
   }
 
@@ -457,62 +390,34 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#compose();
   }
 
-  /** The deck builder on a new deck; Back (or a Save then Back) returns here on the deck just built, ready to Pick. */
-  #build(): void {
-    if (this.#importFlight.busy) return;
+  /**
+   * The deck builder, on a new deck or on `row`'s; Back (or a Save then Back) returns here, on the deck just built or edited.
+   * A dev preview carries its made-up room through the builder and back; a live room needs nothing: it lives in a worker.
+   */
+  #openBuilder(row: PickerRow | null): void {
+    if (row ? this.#preview : this.#imp.flight.busy) return;
     this.#leaving = true;
     this.scale.off("resize", this.#compose, this);
-    goToScreen(this, SCENES.deckBuilder, {
-      returnTo: { key: SCENES.roomDeckPicker, data: this.#returnData(null) },
-    } satisfies DeckBuilderSceneData);
-  }
-
-  #returnData(focusDeckId: string | null): RoomDeckPickerReturn {
-    return {
+    const data: RoomDeckPickerReturn = {
       seat: this.#seat,
       preset: this.#preset,
-      // A dev preview carries its made-up room through the builder and back; a live room needs nothing: it lives in a worker.
       ...(this.#preview ? { preview: this.#state } : {}),
-      ...(focusDeckId !== null ? { focusDeckId } : {}),
+      ...(row ? { focusDeckId: row.id } : {}),
     };
-  }
-
-  /** The deck builder on this deck; Back (or a Save then Back) returns here with its details open. */
-  #edit(row: PickerRow): void {
-    if (this.#preview) return;
-    this.#leaving = true;
-    this.scale.off("resize", this.#compose, this);
     goToScreen(this, SCENES.deckBuilder, {
-      deck: row.option.deck,
-      returnTo: { key: SCENES.roomDeckPicker, data: this.#returnData(row.id) },
+      ...(row ? { deck: row.option.deck } : {}),
+      returnTo: { key: SCENES.roomDeckPicker, data },
     } satisfies DeckBuilderSceneData);
   }
 
-  /** Fetches the MarvelCDB deck typed in the link row, saves it on this device and opens its details. */
   async #import(): Promise<void> {
-    if (this.#importFlight.busy || this.#leaving || this.#picking) return;
-    const gen = ++this.#importGen;
-    // Busy until the deck is saved and the list reloaded, not just until MarvelCDB answers: a second Enter during a
-    // slow write would otherwise store the deck twice (`view/import-flight.ts`).
-    await this.#importFlight.run(async () => {
-      this.#compose();
-      try {
-        const result = await this.#decks.importFrom(this.#importText);
-        if (!this.#alive || gen !== this.#importGen) return;
-        if (!result.ok) {
-          this.#say(result.message);
-          return;
-        }
-        this.#importOpen = false;
-        this.#importText = "";
-        this.#say(result.note);
-        await this.#reload(result.id);
-      } catch (cause) {
-        if (!this.#alive || gen !== this.#importGen) return;
-        this.#say(cause instanceof Error ? cause.message : String(cause));
-      }
+    if (this.#leaving || this.#picking) return;
+    await this.#imp.run(this.#decks, {
+      alive: () => this.#alive,
+      say: (text) => this.#say(text),
+      reload: (id) => this.#reload(id),
+      redraw: () => this.#compose(),
     });
-    if (this.#alive && gen === this.#importGen) this.#compose();
   }
 
   /** The page model from the current state, set on the page; the route's stops are read once it has drawn. */
@@ -537,9 +442,9 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       query: this.#query,
       view: this.#view,
       selected: this.#selected,
-      importOpen: this.#importOpen,
-      importText: this.#importText,
-      importBusy: this.#importFlight.busy,
+      importOpen: this.#imp.open,
+      importText: this.#imp.text,
+      importBusy: this.#imp.flight.busy,
       note: this.#note && this.time.now < this.#note.until ? this.#note.text : null,
       picking: this.#picking,
       reducedMotion: reducedMotion(),
@@ -584,13 +489,10 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#stops = stops;
     this.#route?.set([...stops.keys()], stops);
     this.#hover?.onDraw();
-    if (import.meta.env.DEV) {
-      // Dev e2e hook: the card the hover popover shows, and how many cards it could show right now.
-      (window as unknown as { __mcDeckPickerDebug?: unknown }).__mcDeckPickerDebug = {
-        hoverKey: () => this.#hover?.shownKey ?? null,
-        hoverCards: () => this.#cards?.hovered().size ?? 0,
-        actions: () => [...this.#stops.keys()],
-      };
-    }
+    installPickerDebug({
+      hoverKey: () => this.#hover?.shownKey ?? null,
+      hoverCards: () => this.#cards?.hovered().size ?? 0,
+      actions: () => [...this.#stops.keys()],
+    });
   }
 }

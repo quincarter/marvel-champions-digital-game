@@ -92,8 +92,6 @@ export class McRoomDeckPickerPage extends LitElement {
           .backLabel=${m.bar.backLabel}
           .backGlyph=${m.bar.backGlyph}
           .right=${m.bar.right}
-          .titleDrop=${m.bar.titleDrop}
-          .titleMaxRight=${m.bar.titleMaxRight}
           ?compact=${m.compact}
           @mc-press=${() => this.#say({ type: "back" })}
         ></mc-top-bar>

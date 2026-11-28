@@ -51,8 +51,6 @@ export interface PickerBarModel {
   readonly backGlyph: HintGlyph | null;
   /** The small label at the bar's right edge (the seat's name, or "Preset"). */
   readonly right: string;
-  readonly titleDrop: number;
-  readonly titleMaxRight: number;
 }
 
 export interface RoomDeckPickerPageModel {

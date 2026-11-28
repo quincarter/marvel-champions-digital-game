@@ -16,8 +16,6 @@ const model = (over: Partial<RoomDeckPickerPageModel> = {}): RoomDeckPickerPageM
     backLabel: "Back",
     backGlyph: null,
     right: "Seat 1",
-    titleDrop: 0,
-    titleMaxRight: 0,
   },
   controls: {
     search: "",

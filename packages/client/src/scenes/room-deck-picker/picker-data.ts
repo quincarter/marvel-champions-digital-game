@@ -1,0 +1,39 @@
+import { t } from "../../i18n/translate.js";
+import type { RoomState } from "../../platform/room.js";
+import type { PickerRow } from "../../view/room-deck-picker-model.js";
+
+/** What opens the room deck picker. */
+export interface RoomDeckPickerData {
+  /** The seat the deck goes to. */
+  readonly seat: string;
+  /** The host presetting a deck for the seat (it may hold another's); false: my own seat. */
+  readonly preset: boolean;
+  /** Dev only: a made-up room (`view/room-lobby-fixture.ts`) instead of the live one; nothing is sent. */
+  readonly preview?: RoomState;
+  /** Open on this deck's details: back from the deck builder, on the deck just edited. */
+  readonly focusDeckId?: string;
+}
+
+/** `data` for the scene as the deck builder hands back to it (the seat, and in a dev preview the made-up room). */
+export type RoomDeckPickerReturn = Pick<RoomDeckPickerData, "seat" | "preset" | "preview" | "focusDeckId">;
+
+/** Dev e2e hook: the card the hover popover shows, how many cards it could show right now, and the focus stops. */
+export function installPickerDebug(hook: {
+  readonly hoverKey: () => string | null;
+  readonly hoverCards: () => number;
+  readonly actions: () => string[];
+}): void {
+  if (import.meta.env.DEV) (window as unknown as { __mcDeckPickerDebug?: unknown }).__mcDeckPickerDebug = hook;
+}
+
+/** The seat cannot take a deck from this device now (taken back, released, or the room ended). */
+export function seatGone(state: RoomState, seatId: string, preset: boolean): boolean {
+  if (state.role === "none" || state.connection === "ended") return true;
+  const seat = state.seats.find((s) => s.id === seatId);
+  if (!seat) return true;
+  return preset ? state.role !== "host" : !seat.mine;
+}
+
+/** Why Pick does nothing for a deck: still being checked (try again), or the deck's own reason. */
+export const notUsableNote = (row: PickerRow): string =>
+  row.checking ? t("room.picker.stillChecking") : t("room.picker.notReady", { reason: row.blockedReason ?? "" });

@@ -19,7 +19,6 @@ import { detailsPresentationOf } from "../../view/room-deck-picker-layout.js";
 import { pickerRows, type PickerRow } from "../../view/room-deck-picker-model.js";
 import type { RoomState } from "../../platform/room.js";
 import { seatNameOf } from "../../view/room-lobby-model.js";
-import { barClearanceOf } from "../screen-bar.js";
 import { deckDetailsModelOf, deckGridModelOf } from "./room-picker-models.js";
 
 export interface PickerPageInput {
@@ -67,14 +66,6 @@ export function pickerPageModelOf(input: PickerPageInput): {
   const title = input.preset ? t("room.picker.titleFor", { seat: seatName }) : t("room.picker.title");
   const right = input.preset ? t("room.deck.preset") : seatName;
   const backGlyph = phone ? undefined : input.glyphs.glyph("back", ["cancel"], "ink", 44);
-  const clearance = barClearanceOf(input.scene, {
-    width: input.width,
-    phone,
-    back,
-    title,
-    endWidth: right.length * 7.5 + 16 + 12,
-    backGlyph: backGlyph !== undefined,
-  });
   return {
     open,
     rows,
@@ -84,8 +75,6 @@ export function pickerPageModelOf(input: PickerPageInput): {
         backLabel: back,
         backGlyph: hintGlyphOf(backGlyph),
         right,
-        titleDrop: clearance.drop,
-        titleMaxRight: clearance.maxRight,
       },
       controls: {
         search: input.query,
