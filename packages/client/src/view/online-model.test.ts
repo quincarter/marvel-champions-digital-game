@@ -1,55 +1,8 @@
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import { describe, expect, it } from "vitest";
-import {
-  liveRowKey,
-  liveRowsOf,
-  onlineLayout,
-  rowsThatFit,
-  LIVE_HEADING_HEIGHT,
-  LIVE_ROW_HEIGHT,
-} from "./online-model.js";
-
-describe("onlineLayout", () => {
-  it("splits on desktop and tablet landscape, live on the left and controls on the right", () => {
-    for (const [w, h] of [
-      [1440, 980],
-      [1024, 768],
-    ] as const) {
-      const layout = onlineLayout(w, h, 60, 24);
-      expect(layout.mode).toBe("split");
-      expect(layout.live!.x + layout.live!.width).toBeLessThan(layout.controls.x);
-      expect(layout.controls.x + layout.controls.width).toBeLessThanOrEqual(w);
-      expect(layout.rows).toBeGreaterThan(3);
-    }
-  });
-
-  it("stacks on phones and portrait tablets, live under the controls and inside the screen", () => {
-    for (const [w, h] of [
-      [375, 667],
-      [412, 924],
-      [768, 1024],
-    ] as const) {
-      const layout = onlineLayout(w, h, 52, 16);
-      expect(layout.mode).toBe("stacked");
-      if (layout.live) {
-        expect(layout.live.y).toBeGreaterThanOrEqual(layout.controls.y + layout.controls.height);
-        expect(layout.live.y + layout.live.height).toBeLessThanOrEqual(h);
-      }
-    }
-    expect(onlineLayout(412, 924, 52, 16).live).not.toBeNull();
-  });
-
-  it("drops the panel when not even one row fits", () => {
-    expect(onlineLayout(375, 440, 52, 16).live).toBeNull();
-  });
-});
+import { liveRowKey, liveRowsOf } from "./online-model.js";
 
 describe("rows", () => {
-  it("counts the rows under the heading", () => {
-    expect(rowsThatFit(LIVE_HEADING_HEIGHT + LIVE_ROW_HEIGHT)).toBe(1);
-    expect(rowsThatFit(LIVE_HEADING_HEIGHT + LIVE_ROW_HEIGHT - 1)).toBe(0);
-  });
-
   it("makes a rejoin row per recent room, hosted or joined", () => {
     const rows = liveRowsOf([
       { code: "ABC234", role: "host", at: 5 },
