@@ -586,17 +586,14 @@ export async function seatDeckThroughTile(
   const seatsFilled = async (): Promise<string> =>
     (await findVisibleText(page, "seat", "Seats")).map((t) => t.text).join("|");
   const before = await seatsFilled();
-  // A press can be lost when the search's answer redraws the shelf under it, so a tap that neither opened the sheet
-  // nor filled a seat is repeated.
+  // One tap, then wait for what it did (never pressed again): the sheet opens or a seat fills.
   let sheetUp = false;
-  for (let attempt = 0; attempt < 3 && !sheetUp; attempt++) {
-    await clickStop(page, tileKey, "Seats");
-    await settle(page);
-    for (const start = Date.now(); Date.now() - start < 4000 && !sheetUp;) {
-      sheetUp = await sheetOpen(page);
-      if (!sheetUp && (await seatsFilled()) !== before) return;
-      if (!sheetUp) await new Promise((r) => setTimeout(r, 100));
-    }
+  await clickStop(page, tileKey, "Seats");
+  await settle(page);
+  for (const start = Date.now(); Date.now() - start < 8000 && !sheetUp;) {
+    sheetUp = await sheetOpen(page);
+    if (!sheetUp && (await seatsFilled()) !== before) return;
+    if (!sheetUp) await new Promise((r) => setTimeout(r, 100));
   }
   if (!sheetUp) throw new Error(`tapping ${tileKey} neither opened the Pick a deck sheet nor filled a seat`);
   const rowKey = `deck:${deckId}`;

@@ -9,4 +9,10 @@ export const McOverlayPanelStyles = css`
     width: 100%;
     height: 100%;
   }
+  /* The page's own box-sizing: inherit reads through this slot: it must hand down border-box, or a full-width column with
+     padding is wider than the panel (the old frame set it on its slot too). */
+  slot {
+    display: contents;
+    box-sizing: border-box;
+  }
 `;

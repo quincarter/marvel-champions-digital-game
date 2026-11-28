@@ -5,7 +5,11 @@ export const McDialogStyles = css`
     position: absolute;
     inset: 0;
     display: grid;
+    /* Both tracks are the host's own box, never the content's: the box (max-height / max-width 100%) and its body
+       resolve against them, so a long body scrolls and a wide one shrinks instead of pushing past the screen. */
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
+    box-sizing: border-box;
     padding: var(--dialog-inset, 24px);
   }
   @media (max-width: 600px) {
@@ -61,6 +65,8 @@ export const McDialogStyles = css`
   }
   .box {
     position: relative;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -126,6 +132,7 @@ export const McDialogStyles = css`
   }
   .body {
     flex: 1 1 auto;
+    min-width: 0;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
