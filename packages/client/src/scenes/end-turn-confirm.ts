@@ -2,12 +2,12 @@
  * "End your turn? You can still: …" — launched over the Board whenever `BoardController.dispatchExample("endTurn")`
  * finds something meaningful still open and Settings ▸ "Confirm before ending turn" is on
  * (`view/end-turn-confirm.ts`'s own doc comment covers what counts). The box is `mc-confirm-prompt` (`@mc/ui`) mounted by
- * `ConfirmPromptScene` (`scenes/confirm-prompt.ts`), which also keeps the input-blocking of the scene underneath.
+ * `ConfirmScene` (`scenes/overlay/confirm-scene.ts`), which also keeps the input-blocking of the scene underneath.
  */
 import Phaser from "phaser";
-import { ElementPopup } from "../dom/element-popup.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 import { t } from "../i18n/translate.js";
-import { ConfirmPromptScene, type ConfirmContent } from "./confirm-prompt.js";
+import { ConfirmScene, type ConfirmContent } from "./overlay/confirm-scene.js";
 import { SCENES } from "./keys.js";
 
 /**
@@ -15,7 +15,7 @@ import { SCENES } from "./keys.js";
  * "already up" (a second ask in the 120 ms of an answer).
  */
 function afterExit(scene: Phaser.Scene, ask: () => void): boolean {
-  if (!scene.scene.isActive(SCENES.endTurnConfirm) || !ElementPopup.isLeaving(SCENES.endTurnConfirm)) return false;
+  if (!scene.scene.isActive(SCENES.endTurnConfirm) || !OverlayScene.isLeaving(SCENES.endTurnConfirm)) return false;
   scene.scene
     .get(SCENES.endTurnConfirm)
     .events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.time.delayedCall(0, ask));
@@ -36,7 +36,7 @@ export interface EndTurnConfirmData {
   readonly onCancel?: () => void;
 }
 
-export class EndTurnConfirmOverlay extends ConfirmPromptScene {
+export class EndTurnConfirmOverlay extends ConfirmScene {
   #data!: EndTurnConfirmData;
   protected override startConfirms = true;
   protected override confirmGlyph = true;
@@ -62,7 +62,7 @@ export class EndTurnConfirmOverlay extends ConfirmPromptScene {
 
   protected answer(confirmed: boolean): void {
     const { onConfirm, onCancel } = this.#data;
-    this.popup.close(() => {
+    this.close(() => {
       if (confirmed) onConfirm();
       else onCancel?.();
     });

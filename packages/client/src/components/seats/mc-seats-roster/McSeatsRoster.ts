@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { repeat } from "lit/directives/repeat.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroShelfModel, SeatsRosterModel } from "../seats.types.js";
@@ -54,10 +55,6 @@ export class McSeatsRoster extends SeatsElement {
     super();
     this.model = null;
     this.scroller = null;
-  }
-
-  protected override act(action: string): void {
-    if (action === "drill-back" || action === "hero-clear") this.emit({ type: "action", action });
   }
 
   protected override firstUpdated(): void {
@@ -119,9 +116,9 @@ export class McSeatsRoster extends SeatsElement {
     if (model.emptyText !== null) {
       return html`<mc-empty-state .message=${model.emptyText}></mc-empty-state> ${
           model.clearLabel
-            ? html`<button type="button" class="clear" data-action="hero-clear" data-stop="hero-clear">
-                ${model.clearLabel}
-              </button>`
+            ? html`<mc-seats-part .action=${{ type: "action", action: "hero-clear" }}
+                ><button type="button" class="clear" data-stop="hero-clear">${model.clearLabel}</button></mc-seats-part
+              >`
             : nothing
         }`;
     }
@@ -136,9 +133,9 @@ export class McSeatsRoster extends SeatsElement {
         <div slot="head" class="grid-head">
           ${
             model.drillBack
-              ? html`<button type="button" class="back" data-action="drill-back" data-stop="drill-back">
-                  ${model.drillBack}
-                </button>`
+              ? html`<mc-seats-part .action=${{ type: "action", action: "drill-back" }}
+                  ><button type="button" class="back" data-stop="drill-back">${model.drillBack}</button></mc-seats-part
+                >`
               : nothing
           }
           ${shelf ? html`<mc-section-header .label=${shelf.title} .count=${shelf.count}></mc-section-header>` : nothing}

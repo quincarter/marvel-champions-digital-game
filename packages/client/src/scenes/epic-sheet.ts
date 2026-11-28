@@ -19,10 +19,8 @@ import Phaser from "phaser";
 import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
 import { CardEvents } from "../dom/card-events.js";
-import { domFocusRing } from "../dom/dom-ring.js";
-import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { renderDeep } from "../dom/element-render.js";
-import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
+import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { EPIC_EVENT, type EpicEvent } from "../components/epic/epic.types.js";
 import { t } from "../i18n/translate.js";
@@ -43,14 +41,12 @@ import { remotePowerCommand } from "../view/epic-reach.js";
 import type { BoardScene } from "./board.js";
 import { askToConfirm } from "./end-turn-confirm.js";
 import { epicSheetModelOf, type EpicSheetBuild, type EpicSheetData } from "./epic-sheet/epic-sheet-model.js";
-import { FocusRoute } from "./focus-route.js";
 import { SCENES } from "./keys.js";
-import { bindTextFieldEscape } from "./text-field-escape.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export type { EpicSheetData } from "./epic-sheet/epic-sheet-model.js";
 
 const FIELD = "rename-field";
-const PAGE = 0.8;
 
 /** The dev preview records calls instead of sending them (the e2e specs read `__mcRoomCalls`). */
 const record = (call: string): void => {
@@ -59,11 +55,9 @@ const record = (call: string): void => {
 
 type CaretField = HTMLElement & { readonly focused?: boolean; blurInput?: () => void; focusInput?: () => void };
 
-export class EpicSheetOverlay extends Phaser.Scene {
+export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
   #data: EpicSheetData = { kind: "tables" };
   #state: RoomState = roomState();
-  #mounted: MountedElement<HTMLElementTagNameMap["mc-epic-sheet"]> | null = null;
-  #route: FocusRoute | null = null;
   #hover: HoverPreview | null = null;
   #cards: CardEvents | null = null;
   /** The pack pictures' blob URLs the list shows, held while their lazy images may still load them. */
@@ -72,7 +66,6 @@ export class EpicSheetOverlay extends Phaser.Scene {
   #value = "";
   #note: string | null = null;
   #typing = false;
-  #built = 0;
   #off: (() => void) | null = null;
 
   constructor() {
@@ -95,10 +88,21 @@ export class EpicSheetOverlay extends Phaser.Scene {
   }
 
   create(): void {
-    const { width, height } = this.scale.gameSize;
-    const mounted = mountElement(this, "mc-epic-sheet", { x: 0, y: 0, width, height }, { overlay: true });
-    this.#mounted = mounted;
-    const { region, element } = mounted;
+    // The sheet sits over the screen it opened over with its own scrim: no press shield and no input switch-off.
+    const { region, element } = this.openOverlay({
+      tag: "mc-epic-sheet",
+      shield: false,
+      redraw: () => this.#draw(),
+      field: () => {
+        const field = this.#field();
+        return field ? { focused: field.focused ?? false, blurInput: () => field.blurInput?.() } : null;
+      },
+      route: {
+        blocked: () => this.#typing,
+        onCancel: () => this.#close(),
+        primary: () => (this.#build ? "done" : null),
+      },
+    })!;
     this.#leases.watch(element);
     element.addEventListener(EPIC_EVENT, (event) => this.#handle((event as CustomEvent<EpicEvent>).detail));
     // The rename field hands over the accepted text (the region puts a covered field back to it).
@@ -121,24 +125,6 @@ export class EpicSheetOverlay extends Phaser.Scene {
       const popover = this.#hover?.shownRect;
       return popover ? [popover] : [];
     });
-    bindTextFieldEscape(this, () => {
-      const field = this.#field();
-      return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
-    });
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
-      blocked: () => this.#typing,
-      onCancel: () => this.#close(),
-      primary: () => (this.#build ? "done" : null),
-      onPage: (direction) => {
-        const scroller = this.#mounted?.element.scroller;
-        scroller?.scrollBy({ top: direction * scroller.clientHeight * PAGE });
-      },
-      onScroll: (_dx, dy) => this.#mounted?.element.scroller?.scrollBy({ top: dy }),
-    });
-    bindStopFocus(element, (key) => this.#route?.focusKey(key));
-    const redraw = (): void => this.#draw();
-    this.scale.on("resize", redraw, this);
     if (!this.#preview) {
       this.#off = onRoomState((state) => {
         this.#state = state;
@@ -150,12 +136,10 @@ export class EpicSheetOverlay extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offArt();
       this.#leases.dispose();
-      this.scale.off("resize", redraw, this);
       this.#off?.();
       this.#cards?.destroy();
       this.#hover?.destroy();
       this.#hover = null;
-      this.#mounted = null;
     });
     this.#draw();
     if (this.#data.kind === "rename") void this.#focusField();
@@ -163,14 +147,14 @@ export class EpicSheetOverlay extends Phaser.Scene {
 
   /** The rename field, found through the collected stops (never by a selector). */
   #field(): CaretField | null {
-    const page = this.#mounted?.element;
+    const page = this.overlay?.element;
     return page
       ? ((collectStops(page).find((stop) => stop.key === FIELD)?.element as CaretField | undefined) ?? null)
       : null;
   }
 
   async #focusField(): Promise<void> {
-    const page = this.#mounted?.element;
+    const page = this.overlay?.element;
     if (page) await renderDeep(page);
     this.#field()?.focusInput?.();
   }
@@ -266,11 +250,6 @@ export class EpicSheetOverlay extends Phaser.Scene {
 
   /** The model from the room and the game, set on the sheet; the route's stops are read once it has drawn. */
   #draw(): void {
-    const mounted = this.#mounted;
-    if (!mounted) return;
-    const { region, element } = mounted;
-    const { width, height } = this.scale.gameSize;
-    region.setRect({ x: 0, y: 0, width, height });
     this.#leases.begin();
     resetHoverCards(this);
     const build = epicSheetModelOf({
@@ -281,14 +260,11 @@ export class EpicSheetOverlay extends Phaser.Scene {
       value: this.#value,
     });
     this.#build = build;
-    element.model = build.model;
-    const stamp = ++this.#built;
-    void renderDeep(element).then(() => {
-      if (stamp !== this.#built || this.#mounted !== mounted) return;
-      this.#leases.end();
-      const stops = focusStopsOf(element, (target) => region.rectOf(target));
-      this.#route?.set([...stops.keys()], stops);
-      this.#hover?.onDraw();
-    });
+    this.present(
+      (element) => {
+        element.model = build.model;
+      },
+      { before: () => this.#leases.end(), then: () => this.#hover?.onDraw() },
+    );
   }
 }

@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { onHold } from "@mc/ui/tap";
 import { watchCard } from "@mc/ui";
@@ -60,11 +61,6 @@ export class McHeroTile extends SeatsElement {
     if (tile?.inspect) this.emit({ type: "hero", key: tile.key, via: "inspect" });
   }
 
-  protected override act(action: string): void {
-    const tile = this.model;
-    if (tile && action === "press") this.emit({ type: "hero", key: tile.key, via: "press" });
-  }
-
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.#unwatch?.();
@@ -92,52 +88,55 @@ export class McHeroTile extends SeatsElement {
     const name = [tile.label ?? tile.title, tile.warning ?? tile.subtitle, tile.tag ?? ""]
       .filter((part) => part !== "")
       .join(", ");
-    return html`<button
-      type="button"
-      class="press"
-      data-action="press"
-      data-stop=${tile.key}
-      ?data-selected=${tile.selected}
-      ?data-dim=${tile.dim}
-      aria-label=${name}
-      aria-pressed=${tile.selected ? "true" : "false"}
-    >
-      <span class="art">
-        ${
-          picture
-            ? html`<mc-picture-tile
-                class="pic"
-                .picture=${picture}
-                .frame=${0}
-                ground="ink"
-                @mc-image-error=${(event: CustomEvent<{ src: string }>) => (this.failedSrc = event.detail.src)}
-              ></mc-picture-tile>`
-            : nothing
-        }
-        ${gone ? html`<span class="initial">${tile.title.slice(0, 1)}</span>` : nothing}
-        ${tile.tag ? html`<span class="tag">${tile.tag}</span>` : nothing}
-        ${tile.plate ? html`<span class="plate">${tile.plate}</span>` : nothing}
-        ${
-          tile.stamps.length > 0
-            ? html`<span class="stamps"
-                >${tile.stamps.map(
-                  (stamp) =>
-                    html`<span class="stamp" style=${styleMap({ "--stamp-fill": stamp.fill, "--stamp-ink": stamp.ink })}
-                      >${stamp.label}</span
-                    >`,
-                )}</span
-              >`
-            : nothing
-        }
-      </span>
-      <span class="caption">
-        <span class="title">${tile.title}</span>
-        ${
-          tile.warning
-            ? html`<span class="line caution">${tile.warning}</span>`
-            : html`<span class="line">${tile.subtitle}</span>`
-        }
-      </span>
-    </button>`;
+    return html`<mc-seats-part .action=${{ type: "hero", key: tile.key, via: "press" }}
+      ><button
+        type="button"
+        class="press"
+        data-stop=${tile.key}
+        ?data-selected=${tile.selected}
+        ?data-dim=${tile.dim}
+        aria-label=${name}
+        aria-pressed=${tile.selected ? "true" : "false"}
+      >
+        <span class="art">
+          ${
+            picture
+              ? html`<mc-picture-tile
+                  class="pic"
+                  .picture=${picture}
+                  .frame=${0}
+                  ground="ink"
+                  @mc-image-error=${(event: CustomEvent<{ src: string }>) => (this.failedSrc = event.detail.src)}
+                ></mc-picture-tile>`
+              : nothing
+          }
+          ${gone ? html`<span class="initial">${tile.title.slice(0, 1)}</span>` : nothing}
+          ${tile.tag ? html`<span class="tag">${tile.tag}</span>` : nothing}
+          ${tile.plate ? html`<span class="plate">${tile.plate}</span>` : nothing}
+          ${
+            tile.stamps.length > 0
+              ? html`<span class="stamps"
+                  >${tile.stamps.map(
+                    (stamp) =>
+                      html`<span
+                        class="stamp"
+                        style=${styleMap({ "--stamp-fill": stamp.fill, "--stamp-ink": stamp.ink })}
+                        >${stamp.label}</span
+                      >`,
+                  )}</span
+                >`
+              : nothing
+          }
+        </span>
+        <span class="caption">
+          <span class="title">${tile.title}</span>
+          ${
+            tile.warning
+              ? html`<span class="line caution">${tile.warning}</span>`
+              : html`<span class="line">${tile.subtitle}</span>`
+          }
+        </span>
+      </button></mc-seats-part
+    >`;
   }
 }

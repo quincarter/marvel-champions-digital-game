@@ -15,7 +15,7 @@ import { t } from "../i18n/translate.js";
 import { onRoomState, roomState, say, type RoomState } from "../platform/room.js";
 import { chatChanged, chatMark, lastChatLines, markChatRead, type ChatMark } from "../view/room-chat-unread.js";
 import { SCENES } from "./keys.js";
-import { RoomDialogScene } from "./room-dialog/room-dialog-scene.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export interface RoomChatData {
   /** Text put in the field to send, when the dialog opens (the "Are you still there?" nudge). */
@@ -25,7 +25,7 @@ export interface RoomChatData {
 /** How many of the newest lines the list keeps. */
 const CHAT_LINES_SHOWN = 60;
 
-export class RoomChatOverlay extends RoomDialogScene<"mc-room-chat-dialog"> {
+export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
   #value = "";
   #state: RoomState = roomState();
   #off: (() => void) | null = null;
@@ -43,15 +43,17 @@ export class RoomChatOverlay extends RoomDialogScene<"mc-room-chat-dialog"> {
   }
 
   create(): void {
-    this.open("mc-room-chat-dialog", {
-      press: (key) => {
+    const { element } = this.openOverlay({
+      tag: "mc-room-chat-dialog",
+      glyphs: true,
+      pressEvent: "mc-room-dialog",
+      onPress: (key) => {
         if (key === "close") this.#close();
       },
-      field: () => this.dialog?.element.compose?.field ?? null,
-      primary: "send",
-      draw: () => this.#draw(),
-    });
-    const { element } = this.dialog!;
+      field: () => this.overlay?.element.compose?.field ?? null,
+      route: { primary: () => "send" },
+      redraw: () => this.#draw(),
+    })!;
     element.addEventListener("mc-input", (event) => {
       const { value } = (event as CustomEvent<{ value: string }>).detail;
       // A line past the limit is not taken: the field shows what was accepted.
@@ -86,7 +88,7 @@ export class RoomChatOverlay extends RoomDialogScene<"mc-room-chat-dialog"> {
     this.#value = "";
     this.#draw();
     // Enter keeps the caret for the next line; Send leaves it as it was.
-    if (event.via === "enter") this.dialog?.element.compose?.field?.focusInput();
+    if (event.via === "enter") this.overlay?.element.compose?.field?.focusInput();
   }
 
   #draw(): void {
@@ -114,7 +116,9 @@ export class RoomChatOverlay extends RoomDialogScene<"mc-room-chat-dialog"> {
       close: { key: "close", label: t("chat.close"), kind: "secondary" },
       glyphs: close ? { close } : {},
     };
-    this.show(model);
+    this.present((element) => {
+      element.model = model;
+    });
     glyphs.settled();
   }
 }

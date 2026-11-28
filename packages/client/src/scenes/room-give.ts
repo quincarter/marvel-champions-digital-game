@@ -11,14 +11,14 @@ import { t } from "../i18n/translate.js";
 import { assignSeat, roomState } from "../platform/room.js";
 import { assignCandidates } from "../view/room-lobby-model.js";
 import { SCENES } from "./keys.js";
-import { RoomDialogScene } from "./room-dialog/room-dialog-scene.js";
+import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export interface RoomGiveData {
   readonly seat: string;
   readonly hero: string;
 }
 
-export class RoomGiveOverlay extends RoomDialogScene<"mc-room-give-dialog"> {
+export class RoomGiveOverlay extends OverlayScene<"mc-room-give-dialog"> {
   #data: RoomGiveData = { seat: "", hero: "" };
 
   constructor() {
@@ -30,16 +30,19 @@ export class RoomGiveOverlay extends RoomDialogScene<"mc-room-give-dialog"> {
   }
 
   create(): void {
-    this.open("mc-room-give-dialog", {
-      press: (key) => {
+    this.openOverlay({
+      tag: "mc-room-give-dialog",
+      glyphs: true,
+      pressEvent: "mc-room-dialog",
+      onPress: (key) => {
         if (key === "cancel") this.close();
         else if (key.startsWith("give:")) {
           assignSeat(this.#data.seat, key.slice("give:".length));
           this.close();
         }
       },
-      primary: "cancel",
-      draw: () => this.#draw(),
+      route: { primary: () => "cancel" },
+      redraw: () => this.#draw(),
     });
     this.#draw();
   }
@@ -60,7 +63,9 @@ export class RoomGiveOverlay extends RoomDialogScene<"mc-room-give-dialog"> {
       cancel: { key: "cancel", label: t("give.cancel"), kind: "secondary" },
       glyphs: cancel ? { cancel } : {},
     };
-    this.show(model);
+    this.present((element) => {
+      element.model = model;
+    });
     glyphs.settled();
   }
 }

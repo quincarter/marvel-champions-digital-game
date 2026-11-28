@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import "../mc-seats-part/mc-seats-part.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatsFooterModel } from "../seats.types.js";
 import { McSeatsFooterStyles } from "./mc-seats-footer.styles.js";
@@ -32,50 +33,46 @@ export class McSeatsFooter extends SeatsElement {
     this.wide = false;
   }
 
-  protected override act(action: string): void {
-    if (action === "play") this.emit({ type: "action", action: "play" });
-    else if (action === "deck-check" && this.model?.deckCheckBlocked === null)
-      this.emit({ type: "action", action: "deck-check" });
-  }
-
   override render() {
     const foot = this.model;
     if (!foot) return nothing;
     const noHeroes = foot.deckCheckBlocked !== null;
     const glyph = foot.playGlyph;
     return html`<div class="foot">
-      <button
-        type="button"
-        class="deck-check"
-        data-action="deck-check"
-        data-stop=${noHeroes ? "" : "deck-check"}
-        ?disabled=${noHeroes}
-        title=${foot.deckCheckBlocked ?? ""}
+      <mc-seats-part .action=${noHeroes ? null : { type: "action", action: "deck-check" }}
+        ><button
+          type="button"
+          class="deck-check"
+          data-stop=${noHeroes ? "" : "deck-check"}
+          ?disabled=${noHeroes}
+          title=${foot.deckCheckBlocked ?? ""}
+        >
+          ${foot.deckCheckLabel}
+        </button></mc-seats-part
       >
-        ${foot.deckCheckLabel}
-      </button>
-      <button
-        type="button"
-        class="play"
-        data-action="play"
-        data-stop=${noHeroes ? "" : "play"}
-        aria-disabled=${foot.playBlocked !== null ? "true" : "false"}
-        title=${foot.playBlocked ?? ""}
+      <mc-seats-part .action=${{ type: "action", action: "play" }}
+        ><button
+          type="button"
+          class="play"
+          data-stop=${noHeroes ? "" : "play"}
+          aria-disabled=${foot.playBlocked !== null ? "true" : "false"}
+          title=${foot.playBlocked ?? ""}
+        >
+          ${
+            glyph
+              ? html`<mc-glyph
+                  class="glyph"
+                  .specs=${glyph.specs}
+                  .height=${glyph.height}
+                  .ground=${glyph.ground}
+                  .openness=${glyph.openness}
+                  ?still=${glyph.still ?? false}
+                ></mc-glyph>`
+              : nothing
+          }
+          <span class="word">${foot.playLabel}</span>
+        </button></mc-seats-part
       >
-        ${
-          glyph
-            ? html`<mc-glyph
-                class="glyph"
-                .specs=${glyph.specs}
-                .height=${glyph.height}
-                .ground=${glyph.ground}
-                .openness=${glyph.openness}
-                ?still=${glyph.still ?? false}
-              ></mc-glyph>`
-            : nothing
-        }
-        <span class="word">${foot.playLabel}</span>
-      </button>
     </div>`;
   }
 }
