@@ -26,7 +26,7 @@ export const McPastGamePicturesStyles = css`
     width: 100%;
     height: 100%;
   }
-  .pic mc-past-game-aspects {
+  .pic mc-aspect-stamps {
     position: absolute;
     left: 0;
     right: 0;

@@ -318,6 +318,16 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - cssprop --search-bar-height - The field height (44px); --search-bar-gap, --search-bar-below-gap (6px), --search-bar-align, --search-bar-field-basis.
 - `<mc-action-bar>`: The row of actions that stays at the foot of a panel while its body scrolls: its children share a row's width, and a child marked `data-wide` takes a row of its own (a primary action over the secondary ones).
   - slot - The buttons.
+- `<mc-answer-row>`: A block of words with the chips that answer it: a bold heading, a line under it, an optional note, and a row or column of `mc-chip`s; a tap on a chip raises `mc-pressed` with the `action` its model gave. The one row of the Epic sheet's tables and reach cards and the name-conflict sheet's clashes.
+  - attr heading - The bold first line.
+  - attr detail - The line under it (a clash's status in words).
+  - attr tone - pending (default) | done: the detail reports an answer given (boxed look; the words say it, the green only agrees).
+  - attr note - A line between the words and the chips.
+  - attr look - plain (default: no frame, chips stacked) | boxed (parchment frame, chips side by side, equal width) | card (a card picture at the left, chips stacked, the chosen one red).
+  - attr card-id - The card the picture stands for (card look): hover opens the popover, a hold inspects.
+  - prop picture - The card look's picture (`PictureSource`).
+  - prop answers - The chips (`McAnswerChip`: `stop`, `label`, `action`, `disabled`, `selected`, `tone: "alert"` for a red fill).
+  - cssprop --chip-size - The chips' lettering (13px).
 - `<mc-article>`: Reading text that scrolls natively: a title with its red rule, then headings, paragraphs, bullets, quotes and page pictures that wrap and grow as the browser lays them out (the Phaser reader measured every block by hand).
   - attr picture-max - A page picture max height in px (so a page fits the reading area whole).
   - attr pad - The left and right padding in px (16; 28 on a wide screen).
@@ -327,6 +337,9 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr height - The chip's height in px (18).
   - attr size - The label's font size in px (10).
   - attr pressable - Makes the chip a button.
+- `<mc-aspect-stamps>`: The aspect marks of a deck: the aspect's name on its printed frame colour, one stamp per aspect, never colour alone. One element for a deck row's tags, a picture's foot and a hero picture's chips.
+  - attr look - tag (default: wrapping tags with an inset outline) | foot (flush stamps along a picture's foot) | fit (14px chips across a picture's width that say the whole name, else the three-letter code, else the letter, by the room each has).
+  - prop stamps - The stamps (`McAspectStamp`: `label`, `fill`, `ink`, and for fit `code`, `letter`).
 - `<mc-bar-chart>`: A row of bars (`mc-chart-bar`) with a label under each, as tall as their count against the largest (never under 2px); the bars marked `highlight` are red, the rest ink with an outline.
 - `<mc-button>`: The client's `McButton` as a web component: the same kinds and states, pressed only by a tap (press and release on it, nothing scrolled between: `shared/tap.ts`), never by the lift that ends a swipe.
   - attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
@@ -353,7 +366,11 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr phone - The phone layout's smaller section titles.
 - `<mc-deck-details>`: One deck's panel: a framed body that scrolls (the hero's picture, its names and standing in words, a cost chart, boxed counts and the cards by group) over a footer of "Use this deck", "Edit deck" and "Close". Built from `mc-picture-tile`, `mc-section-header...
 - `<mc-deck-grid>`: A tile's picture is this share of its width tall; the words under it take `--mc-tile-words`.
-- `<mc-deck-row>`: The verdict as shown: with its mark in front, so a state is never only a colour.
+- `<mc-deck-row>`: One deck on a list: its hero picture (a card picture), its name, aspect stamps, where it came from, whether it is legal in words and its action button; with `model.listing` a list entry (an `mc-media-row` deck look under one press target); with `look="seat"` the deck part of a room's seat.
+  - attr look - row (default) | seat: frameless, a 56px picture (a "?" frame for `model.blank`), `eyebrow` over the name, the detail and `lines` under it.
+  - prop model - The deck (`McDeckRowModel`).
+  - slot words - After the words (seat look): who holds the seat, a note.
+  - slot actions - At the right, in place of the action button (seat look).
 - `<mc-dialog>`: A paper box with a 4px ink border over a scrim that dims the screen under it: a heading, a body that scrolls natively and a footer.
   - attr heading - The title, already translated; none draws no heading (a pop-up whose first line is its own).
   - attr width - The box's widest, px (520).
@@ -398,6 +415,9 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr display - A Bangers label.
   - attr plain - A label in its own case.
   - attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
+- `<mc-keyword-card>`: One bordered keyword or status card (the Rules reference pane, a card's Inspect): the term, its definition, and "On <card>." for the first card that carries it; a status (Stunned, Confused, Tough) is filled in its own colour. The card is the control: a tap raises `mc-pressed` with `{ type: "keyword", id }`.
+  - prop keyword - The card (`KeywordCardInput`).
+  - attr tone - plain | stunned | confused | tough (reflected from the keyword).
 - `<mc-language-menu>`: What the card language button opens: a dropdown of languages under the button, or on a native install the "Other languages" note with its links.
   - attr phone - A phone layout (reflected from the model).
 - `<mc-language-option>`: One row of the card language list: the language's name as a button, the current one marked.
@@ -407,7 +427,14 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr activate-key - The key `mc-activate` carries; with none the row takes no press of its own.
   - attr rich - Reflected: the row is a picture row.
   - slot trailing - The control at the right of a row: a picture row's Pick button, or a badge row's own control.
+- `<mc-log-line>`: One line of a log: a tag column (a beat such as "R3.2", or a round such as "2.04") and the words hanging beside it. The one line of the pause log's moments and of a card's history in Inspect; not `mc-game-log`, the table's docked log panel.
+  - attr tag - The beat or round.
+  - attr text - The words.
+  - attr look - log (default: a flat line, or with an Undo target outlined, marked ↶ and a full touch target tall) | history (a ruled line, `role="listitem"`).
+  - attr data-stop - The Undo target's focus stop key (log look); none: no target.
+  - prop action - What a tap on an Undo target raises (null: none); the line is only a stop and a press with one.
 - `<mc-media-row>`: A framed row led by a picture (an `mc-picture-tile`, or a letter on ink while it has none), in two looks: - **pack** (default): a portrait picture at the left, then a title, a meta line, a summary (two lines at most), and along the foot a small note and a s...
+  - attr card-id - The card the picture stands for: a mouse over the picture opens the card popover, a hold inspects (`cardFace` for a face other than the default).
   - attr heading - The title.
   - attr meta - The line under it.
   - attr summary - Up to two lines (pack look).
@@ -438,6 +465,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr card-id - The card the picture shows: the mouse over the card raises `mc-card-hover` and `mc-card-hover-end`
   - attr inspect-key - With an `activate-key`: a press-and-hold or a right-click raises `mc-inspect` with this key (the
 - `<mc-picture-tile>`: A picture in a frame and nothing else: the file loads when it scrolls near (`loading="lazy"`), fills the box cropped around a focal point (or fits whole with `fit="contain"`, a card scan), and says `missing` in a word when there is no picture or it fails to...
+  - attr card-id - The card the picture stands for: with one the tile is a card picture (`watchCard`): a mouse over it raises `mc-card-hover`, a hold `mc-card-inspect` (`cardFace` for a face other than the default).
   - attr src - The picture's URL; empty for none.
   - attr missing - What the box says while there is no picture, already translated.
   - attr fit - cover (default) | contain.

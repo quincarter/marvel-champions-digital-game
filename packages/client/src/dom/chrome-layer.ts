@@ -10,7 +10,7 @@
  */
 import type Phaser from "phaser";
 import "@mc/ui";
-import type { ChromeKey, McChromeLayer } from "@mc/ui";
+import type { ChromeKey, McChromeLayer, ToastActionDetail } from "@mc/ui";
 import { onLanguageChange } from "../language-change.js";
 import type { LanguageButtonScene } from "../scenes/language-button.js";
 import { SCENES } from "../scenes/keys.js";
@@ -18,6 +18,7 @@ import type { MusicButtonScene } from "../scenes/music-button.js";
 import { openReportIssue } from "../scenes/report-button.js";
 import type { ThemeButtonScene } from "../scenes/theme-button.js";
 import { onChromeChange } from "../ui/chrome-state.js";
+import { onToastsChange, pressToast } from "../ui/toast-state.js";
 import { onColorSchemeChange } from "../view/color-scheme.js";
 import { chromeLayerInput } from "../view/chrome-layer-model.js";
 import { uiLayer } from "./ui-layer.js";
@@ -45,7 +46,11 @@ export function mountChromeLayer(game: Phaser.Game): () => void {
     const action = (event as CustomEvent<{ action: ChromeKey }>).detail.action;
     press[action]?.();
   });
-  const stops = [onChromeChange(draw), onColorSchemeChange(draw), onLanguageChange(draw)];
+  element.addEventListener("mc-toast-action", (event) => {
+    const { key, action } = (event as CustomEvent<ToastActionDetail>).detail;
+    pressToast(key, action);
+  });
+  const stops = [onChromeChange(draw), onToastsChange(draw), onColorSchemeChange(draw), onLanguageChange(draw)];
   uiLayer(game).append(element);
   draw();
   mounted = () => {

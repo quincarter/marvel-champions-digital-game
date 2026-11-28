@@ -29,7 +29,7 @@ describe("mc-past-game-pictures", () => {
     const el = await mount();
     const pics = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".pic")];
     expect(pics.map((pic) => pic.dataset.role)).toEqual(["villain", "hero", "hero"]);
-    expect(pics.map((pic) => pic.querySelector("mc-past-game-aspects") !== null)).toEqual([false, true, false]);
+    expect(pics.map((pic) => pic.querySelector("mc-aspect-stamps") !== null)).toEqual([false, true, false]);
     expect(pics[1]!.querySelector<HTMLElement & { picture: unknown }>("mc-picture-tile")!.picture).toEqual(
       pictures[1]!.picture,
     );
@@ -38,13 +38,15 @@ describe("mc-past-game-pictures", () => {
   it("makes a card picture of each picture that names a card, and not of one that does not", async () => {
     const el = await mount();
     const pics = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".pic")];
-    expect(pics.map((pic) => pic.dataset.card ?? null)).toEqual(["rhino", "spider-man", null]);
+    const tiles = pics.map((pic) => pic.querySelector<HTMLElement & { cardId: string }>("mc-picture-tile")!);
+    expect(tiles.map((tile) => tile.cardId)).toEqual(["rhino", "spider-man", ""]);
+    await Promise.all(tiles.map((tile) => (tile as unknown as { updateComplete: Promise<boolean> }).updateComplete));
     const entered = vi.fn();
     el.addEventListener("mc-card-hover", (event) => entered((event as CustomEvent).detail.cardId));
     const pointer = new Event("pointerenter") as Event & { pointerType: string };
     pointer.pointerType = "mouse";
-    pics[0]!.dispatchEvent(pointer);
-    pics[2]!.dispatchEvent(pointer);
+    tiles[0]!.dispatchEvent(pointer);
+    tiles[2]!.dispatchEvent(pointer);
     expect(entered).toHaveBeenCalledTimes(1);
     expect(entered).toHaveBeenCalledWith("rhino");
   });

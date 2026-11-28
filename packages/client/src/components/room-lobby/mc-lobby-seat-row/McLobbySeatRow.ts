@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
-import { CardWatchController } from "@mc/ui";
+import type { McDeckRowModel } from "@mc/ui";
 import { McLobbySeatRowStyles } from "./mc-lobby-seat-row.styles.js";
 import type { LobbySeatRowModel } from "./mc-lobby-seat-row.types.js";
 import "../mc-lobby-button/mc-lobby-button.js";
@@ -15,14 +15,14 @@ import { lobbyButtonRow } from "../lobby-button-row.js";
  * "requested by me", a boxed "Different build", and a column of buttons (Ask / Take / Leave / Withdraw / Remove, Play,
  * Give to...). Under the row, in order: the open Give list, a deck the host turned down (boxed, headed with "!"), a Mod Store
  * link per missing mod, the deck button, and each request with Approve and Deny. My own seat has the heavier frame.
- * Every button is an `mc-lobby-button`; the hero picture is a card picture (`watchCard`).
+ * Every button is an `mc-lobby-button`; the deck part is an `mc-deck-row` in its seat look (the hero picture is a card picture).
  *
  * @element mc-lobby-seat-row
  * @prop model - The seat (`LobbySeatRowModel`); null draws nothing.
  * @fires mc-pressed - From each button (the section's relay raises the `mc-room-lobby` event).
- * @fires mc-card-hover - See `watchCard`.
- * @fires mc-card-hover-end - See `watchCard`.
- * @fires mc-card-inspect - See `watchCard`.
+ * @fires mc-card-hover - From the hero picture (`card-id` on its tile).
+ * @fires mc-card-hover-end - See `mc-card-hover`.
+ * @fires mc-card-inspect - See `mc-card-hover`.
  */
 export class McLobbySeatRow extends LitElement {
   static override styles = [McLobbySeatRowStyles];
@@ -34,7 +34,6 @@ export class McLobbySeatRow extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new CardWatchController(this);
     new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
   }
 
@@ -46,43 +45,40 @@ export class McLobbySeatRow extends LitElement {
     if (opened) this.renderRoot.querySelector<HTMLElement>(".give")?.scrollIntoView?.({ block: "nearest" });
   }
 
-  #art(row: LobbySeatRowModel) {
+  /** The deck part of the seat as an `mc-deck-row` in its seat look: the hero's picture, the tag, the hero and its detail. */
+  #deck(row: LobbySeatRowModel): McDeckRowModel {
     const deck = row.deck;
-    return deck
-      ? html`<mc-picture-tile
-          class="art"
-          .picture=${deck.picture}
-          .frame=${2}
-          data-card=${deck.cardId}
-        ></mc-picture-tile>`
-      : html`<div class="art blank" aria-hidden="true">?</div>`;
+    return {
+      deckId: row.id,
+      name: deck ? deck.hero : row.noDeck,
+      source: deck ? deck.detail : "",
+      stamps: [],
+      verdict: "",
+      legal: true,
+      picture: deck ? deck.picture : null,
+      seatLabel: "",
+      disabled: null,
+      cardId: deck?.cardId ?? null,
+      eyebrow: row.tag,
+      lines: deck?.mods ? [deck.mods] : [],
+      ...(deck ? {} : { blank: "?", dim: true }),
+    };
   }
 
-  #words(row: LobbySeatRowModel) {
-    const deck = row.deck;
+  #holder(row: LobbySeatRowModel) {
     const filled = row.holder.held && row.holder.connected;
-    return html`<div class="words">
-      <span class="tag">${row.tag}</span>
-      ${
-        deck
-          ? html`<span class="hero">${deck.hero}</span>
-              <span class="detail">${deck.detail}</span>
-              ${deck.mods ? html`<span class="detail mods">${deck.mods}</span>` : nothing}`
-          : html`<span class="hero none">${row.noDeck}</span>`
-      }
-      <span class="holder" data-held=${row.holder.held}>
+    return html`<span slot="words" class="holder" data-held=${row.holder.held}>
         <span class="dot" ?data-filled=${filled} aria-hidden="true"></span>
         <span class="who">${row.holder.text}</span>
       </span>
-      ${row.requestedByMe ? html`<span class="detail asked">${row.requestedByMe}</span>` : nothing}
-      ${row.mismatch ? html`<span class="mismatch">${row.mismatch}</span>` : nothing}
-    </div>`;
+      ${row.requestedByMe ? html`<span slot="words" class="asked">${row.requestedByMe}</span>` : nothing}
+      ${row.mismatch ? html`<span slot="words" class="mismatch">${row.mismatch}</span>` : nothing}`;
   }
 
   #buttons(row: LobbySeatRowModel) {
     const { action, play, give } = row;
     if (!action && !play && !give) return nothing;
-    return html`<div class="buttons">
+    return html`<div slot="actions" class="buttons">
       ${action ? html`<mc-lobby-button .model=${action}></mc-lobby-button>` : nothing}
       ${play ? html`<mc-lobby-button .model=${play}></mc-lobby-button>` : nothing}
       ${give ? html`<mc-lobby-button .model=${give.toggle}></mc-lobby-button>` : nothing}
@@ -146,7 +142,9 @@ export class McLobbySeatRow extends LitElement {
     const row = this.model;
     if (!row) return nothing;
     return html`<article class="row" ?data-mine=${row.mine} data-seat=${row.id}>
-      <div class="top">${this.#art(row)} ${this.#words(row)} ${this.#buttons(row)}</div>
+      <div class="top">
+        <mc-deck-row look="seat" .model=${this.#deck(row)}>${this.#holder(row)} ${this.#buttons(row)}</mc-deck-row>
+      </div>
       ${this.#giveList(row)} ${this.#problem(row)} ${this.#missing(row)}
       ${row.deckButton ? html`<mc-lobby-button .model=${row.deckButton}></mc-lobby-button>` : nothing}
       ${this.#requests(row)}

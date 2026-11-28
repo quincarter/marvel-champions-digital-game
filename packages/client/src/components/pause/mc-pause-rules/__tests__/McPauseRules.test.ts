@@ -33,7 +33,7 @@ describe("mc-pause-rules", () => {
     const root = el.shadowRoot!;
     expect(root.querySelector(".title")!.textContent).toBe("Rules reference");
     expect(root.querySelector(".filtered")!.textContent).toContain("Filtered");
-    expect(root.querySelectorAll("mc-pause-keyword").length).toBe(2);
+    expect(root.querySelectorAll("mc-keyword-card").length).toBe(2);
     expect(root.querySelector(".empty")).toBeNull();
   });
 

@@ -8,6 +8,9 @@ export interface DeckRowStamp {
   readonly ink: string;
 }
 
+/** `row`: a deck with a button. `seat`: the deck part of a seat of a room (frameless, with slots for the owner's words and buttons). */
+export type DeckRowLook = "row" | "seat";
+
 /** What a deck's verdict is: a leading mark says which, so it is never colour alone. */
 export type DeckRowStatus = "ok" | "warning" | "blocked" | "locked";
 
@@ -46,6 +49,14 @@ export interface McDeckRowModel {
    * button raises `mc-deck-open`; the picture still opens the card popover and a hold on it inspects.
    */
   readonly openStop?: string;
+  /** A small capitals line over the name (a seat's "SEAT 2 · PRESET"). */
+  readonly eyebrow?: string;
+  /** More lines under `source` (a seat's mods). */
+  readonly lines?: readonly string[];
+  /** Draws a framed mark ("?") in place of the picture (a seat with no deck yet). */
+  readonly blank?: string;
+  /** The name is a placeholder ("No deck yet"): drawn quieter. */
+  readonly dim?: boolean;
   /** The action button's focus stop key; left out, `deck:<deck id>`. */
   readonly pickStop?: string;
   /** A dimmed button still raises `mc-deck-pick` (with `disabled`), so the screen can say why it does nothing. */

@@ -34,8 +34,9 @@ describe("mc-deck-row", () => {
   it("shows the name, stamps, source and verdict, and gives the picture to its tile", async () => {
     const row = await mount(deck());
     expect(text(row, ".name")).toBe("Spider-Man (Justice)");
-    expect(text(row, ".stamp")).toBe("Justice");
-    expect(row.shadowRoot!.querySelector(".stamp")!.getAttribute("style")).toContain("--stamp-fill:#f0c040");
+    const stamp = row.shadowRoot!.querySelector("mc-aspect-stamps")!.shadowRoot!.querySelector(".stamp")!;
+    expect(stamp.textContent).toBe("Justice");
+    expect(stamp.getAttribute("style")).toContain("--stamp-fill:#f0c040");
     expect(text(row, ".source")).toBe("Precon · 40 cards");
     expect(text(row, ".verdict")).toBe("✓ Legal");
     const tile = row.shadowRoot!.querySelector("mc-picture-tile") as HTMLElement & { picture: unknown };
@@ -140,5 +141,39 @@ describe("mc-deck-row", () => {
   it("leaves out an empty verdict", async () => {
     const row = await mount(deck({ verdict: "" }));
     expect(row.shadowRoot!.querySelector(".verdict")).toBeNull();
+  });
+
+  it("seat look: the eyebrow, the name, the detail and the extra lines, the slots, and no action button", async () => {
+    const row = document.createElement("mc-deck-row") as McDeckRow;
+    row.look = "seat";
+    row.model = deck({
+      eyebrow: "SEAT 1 · PRESET",
+      source: "Justice · 40 cards",
+      lines: ["pack v1"],
+      stamps: [],
+      verdict: "",
+    });
+    const words = document.createElement("span");
+    words.slot = "words";
+    words.textContent = "Ana (you)";
+    row.append(words);
+    document.body.append(row);
+    await row.updateComplete;
+    const root = row.shadowRoot!;
+    expect(row.getAttribute("look")).toBe("seat");
+    expect(text(row, ".eyebrow")).toBe("SEAT 1 · PRESET");
+    expect(text(row, ".name")).toBe("Spider-Man (Justice)");
+    expect([...root.querySelectorAll(".source")].map((n) => n.textContent)).toEqual(["Justice · 40 cards", "pack v1"]);
+    expect(root.querySelector("slot[name='words']")).not.toBeNull();
+    expect(root.querySelector("slot[name='actions']")).not.toBeNull();
+    expect(root.querySelector("mc-button")).toBeNull();
+    expect((root.querySelector("mc-picture-tile") as HTMLElement & { ground: string }).ground).toBe("spent");
+  });
+
+  it("seat look: a blank draws a framed mark in place of the picture and quiets the name", async () => {
+    const row = await mount(deck({ blank: "?", dim: true, cardId: null, picture: null }));
+    expect(text(row, ".blank")).toBe("?");
+    expect(row.shadowRoot!.querySelector("mc-picture-tile")).toBeNull();
+    expect(row.shadowRoot!.querySelector(".name")!.hasAttribute("data-dim")).toBe(true);
   });
 });

@@ -61,9 +61,9 @@ const heard = (el: McNameConflictSheet): NameConflictEvent[] => {
 describe("mc-name-conflict-sheet", () => {
   it("lists the clashes as rows with the footer's Back and Continue, in the order the pad walks them", async () => {
     const el = await mount(model());
-    expect(el.shadowRoot!.querySelectorAll("mc-conflict-row")).toHaveLength(2);
+    expect(el.shadowRoot!.querySelectorAll("mc-answer-row")).toHaveLength(2);
     expect(el.shadowRoot!.querySelector("mc-dialog")!.hasAttribute("tall")).toBe(false);
-    const rowStops = [...el.shadowRoot!.querySelectorAll("mc-conflict-row")].flatMap((row) =>
+    const rowStops = [...el.shadowRoot!.querySelectorAll("mc-answer-row")].flatMap((row) =>
       [...row.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((n) => n.dataset.stop),
     );
     expect(rowStops).toEqual(["replace:0", "keep:0", "keep:1"]);

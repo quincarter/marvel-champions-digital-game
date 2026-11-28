@@ -46,25 +46,6 @@ export const McPauseLogStyles = [
       min-height: 0;
       padding: 10px 8px 6px 12px;
     }
-    .line {
-      display: flex;
-      gap: 6px;
-      padding: 3px 0;
-    }
-    .ref {
-      flex: none;
-      width: 40px;
-      font-family: var(--mc-font-mono);
-      font-size: var(--mc-small-9, 9px);
-      opacity: 0.6;
-    }
-    .words {
-      flex: 1;
-      min-width: 0;
-      font-size: var(--mc-small-10, 10px);
-      line-height: 1.35;
-      overflow-wrap: anywhere;
-    }
     .empty {
       margin: 0;
       font-size: var(--mc-small-10, 10px);

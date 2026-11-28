@@ -1,6 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import "../mc-pause-log-line/mc-pause-log-line.js";
 import type { PauseLogInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseLogStyles } from "./mc-pause-log.styles.js";
@@ -9,7 +8,7 @@ import { McPauseLogStyles } from "./mc-pause-log.styles.js";
  * # Pause log
  * A heading over a parchment box of log lines, newest first, scrolling natively: "Jump to a moment" beside the Rules
  * reference, or the Full game log taking the pane (with a note on how to go back). The lines Undo can get back to are
- * outlined, marked ↶ and pressable (`mc-pause-log-line`); a line under the box says which they are.
+ * outlined, marked ↶ and pressable (`mc-log-line`); a line under the box says which they are.
  *
  * @element mc-pause-log
  * @prop input - The heading, the lines and the hint (`PauseLogInput`).
@@ -50,12 +49,12 @@ export class McPauseLog extends PauseElement {
                   input.lines,
                   (line) => line.id,
                   (line) =>
-                    line.stop
-                      ? html`<mc-pause-log-line .line=${line}></mc-pause-log-line>`
-                      : html`<div class="line">
-                          <span class="ref">${line.ref}</span>
-                          <span class="words">${line.words}</span>
-                        </div>`,
+                    html`<mc-log-line
+                      .tag=${line.ref}
+                      .text=${line.words}
+                      .stop=${line.stop ?? ""}
+                      .action=${line.stop ? { type: "moment", id: line.id } : null}
+                    ></mc-log-line>`,
                 )
           }
         </div>

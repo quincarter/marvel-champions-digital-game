@@ -6,6 +6,7 @@ import type { ChromeButtonInput, McChromeLayerInput } from "@mc/ui";
 import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
 import { chromeButton, type ChromeButtonKey } from "../ui/chrome-state.js";
+import { allToasts } from "../ui/toast-state.js";
 import { colorScheme } from "./color-scheme.js";
 import { languageCodeOf } from "./language-button.js";
 import { themeHitRect, themeIconOf } from "./theme-button.js";
@@ -32,5 +33,6 @@ export function chromeLayerInput(): McChromeLayerInput {
     language: button("language", t("title.icon.language"), { label: languageCodeOf(artLanguageNow()) }),
     music: button("music", t("title.icon.music")),
     report: button("report", t("title.icon.report")),
+    toasts: allToasts(),
   };
 }
