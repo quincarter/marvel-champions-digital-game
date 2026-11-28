@@ -2,7 +2,7 @@
  * The key and pad glyphs Choose a scenario's buttons carry (`HintGlyph`, what `mc-hint-button` draws beside its word), made
  * from the input hints the scene is bound to (`ui/input-hints.ts`): nothing while only touch is in use, the keyboard's or the
  * pad's own keys otherwise, folded to a tab while the mouse moves. The DOM twin of the Phaser `GlyphHints` this screen
- * used through `SheetGlyphs`.
+ * used through the glyph layer.
  */
 import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";

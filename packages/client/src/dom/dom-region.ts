@@ -375,7 +375,7 @@ const isRestorable = (node: unknown): node is RestorableField =>
 
 /**
  * The field an `mc-input` or `mc-search` came from: the field itself (`mc-input` is raised from it), or the one the
- * panel names in `detail.key` (`mc-sheet` raises a field's `mc-search` again, keyed).
+ * panel names in `detail.key`.
  */
 function fieldOf(event: Event): RestorableField | null {
   const first = event.composedPath()[0];

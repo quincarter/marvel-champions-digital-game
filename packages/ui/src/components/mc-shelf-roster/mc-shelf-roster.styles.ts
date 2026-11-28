@@ -1,5 +1,5 @@
 import { css } from "lit";
-import { SCROLL_GUTTER } from "../mc-sheet/McSheet.js";
+import { SCROLL_GUTTER } from "../../shared/scroll.js";
 
 /** A shelf header's height: one touch target. */
 export const HEAD = 44;

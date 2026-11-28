@@ -7,7 +7,7 @@
  */
 import type { GlyphSpec as UiGlyphSpec, SvgOp } from "@mc/ui";
 import { t } from "../i18n/translate.js";
-import { sheetColor } from "../dom/sheet-builder.js";
+import { sheetColor } from "./sheet-color.js";
 import { CONTROLLER_SHAPES, type ShapeOp } from "./controller-shapes.js";
 import { LABEL_INDEX, controllerImageUrl, controllerPictureOf, labelOf } from "./controller-labels.js";
 import type { DrawingKind } from "./controls-rows.js";

@@ -47,7 +47,7 @@ import {
   type BuilderView,
   type RandomPins,
 } from "../view/civil-war-builder-model.js";
-import type { BuilderStep } from "../view/civil-war-builder-layout.js";
+import type { BuilderStep } from "../view/civil-war-builder-step.js";
 import type { FaceRef } from "../view/civil-war-builder-art.js";
 import { cardsRandomizer } from "../view/civil-war-random.js";
 import { handoffOf, lastBuilderOrigin, rememberBuild, type BuilderHandoff } from "../view/civil-war-entry.js";
