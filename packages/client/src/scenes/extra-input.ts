@@ -12,7 +12,7 @@ import { eventOnce } from "../view/event-once.js";
 import type { GamepadIntent } from "../view/gamepad.js";
 import { shortcutsFor } from "../view/input-shortcuts.js";
 import { peekExpandOf, typingInTextField } from "../view/keyboard-intent.js";
-import { bindGamepad, conflictPromptOwnsInput, currentKeyboardHand } from "./board/input.js";
+import { bindGamepad, currentKeyboardHand, inputOwnedElsewhere } from "./board/input.js";
 import { SCENES } from "./keys.js";
 
 export interface ExtraInput {
@@ -44,7 +44,7 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
     scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (blocked() || conflictPromptOwnsInput(scene) || typingInTextField(event)) return;
+      if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
       const action = keys[event.key.toLowerCase()];
       if (!action) return;
       event.preventDefault();
@@ -57,7 +57,7 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
     scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-      if (blocked() || conflictPromptOwnsInput(scene) || typingInTextField(event)) return;
+      if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
       const which = peekExpandOf(event, currentKeyboardHand());
       const action = which === null ? undefined : peekExpand[which];
       if (!action) return;
@@ -71,7 +71,7 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
     scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (blocked() || conflictPromptOwnsInput(scene) || typingInTextField(event)) return;
+      if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
       const ids = shortcutsFor(event, currentKeyboardHand());
       const action = ids.includes("zoneUp") ? zones.previous : ids.includes("zoneDown") ? zones.next : undefined;
       if (!action) return;
@@ -85,7 +85,7 @@ export function bindExtraInput(scene: Phaser.Scene, input: ExtraInput): void {
     scene.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       if (!firstDelivery(event)) return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-      if (blocked() || conflictPromptOwnsInput(scene) || typingInTextField(event)) return;
+      if (blocked() || inputOwnedElsewhere(scene) || typingInTextField(event)) return;
       if (!shortcutsFor(event, currentKeyboardHand()).includes("log")) return;
       event.preventDefault();
       log();

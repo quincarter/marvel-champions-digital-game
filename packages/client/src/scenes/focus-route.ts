@@ -29,6 +29,7 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { activationTarget } from "../view/primary-activation.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
+import { claimTab } from "../dom/tab-claim.js";
 import { bindExtraInput } from "./extra-input.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import type { LanguageButtonScene } from "./language-button.js";
@@ -256,6 +257,9 @@ export class FocusRoute {
     this.#onPage = options.onPage;
     this.#onHomeEnd = options.onHomeEnd;
     this.#onFocusChange = options.onFocusChange;
+    // The route takes Tab while it has something to walk and is not blocked (`dom/tab-claim.ts`).
+    const blocked = options.blocked;
+    claimTab(scene, () => this.#order.length > 0 && !(blocked?.() ?? false));
     this.#onPause = options.onPause;
     this.#onView = options.onView;
     this.#notBelowChrome = new Set(options.notBelowChrome ?? []);

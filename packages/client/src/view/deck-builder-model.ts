@@ -366,6 +366,36 @@ export function subtitleCutFrom(card: AnyCard, shownTitle: string): string | nul
   return "subtitle" in card && card.subtitle && !shownTitle.includes(card.subtitle) ? card.subtitle : null;
 }
 
+/**
+ * The legal list followed by the other aspects' matches, one row per card: an outside match whose id, or whose reprint (same
+ * title, type, aspect and cost), is already in `legal` is not appended again. `browsablePool` keeps a card the deck holds
+ * even after a change of aspect made it illegal, so the same card can come up in both lists; it stays once, as the legal
+ * list's (the held printing, whose "-" removes what is in the deck), and is marked as outside so adding more is refused.
+ */
+export function foldOutsideAspects(
+  legal: readonly AnyCard[],
+  outside: readonly (readonly [AnyCard, CoreAspect])[],
+): { readonly cards: readonly AnyCard[]; readonly aspects: ReadonlyMap<string, CoreAspect> } {
+  const byKey = new Map(legal.map((card) => [reprintKeyOf(card), card]));
+  const ids = new Set(legal.map((card) => card.id as string));
+  const aspects = new Map<string, CoreAspect>();
+  const extra: AnyCard[] = [];
+  for (const [card, aspect] of outside) {
+    const id = card.id as string;
+    const twin = ids.has(id) ? legal.find((c) => c.id === card.id) : byKey.get(reprintKeyOf(card));
+    if (twin) {
+      aspects.set(twin.id as string, aspect);
+      continue;
+    }
+    if (aspects.has(id)) continue;
+    ids.add(id);
+    byKey.set(reprintKeyOf(card), card);
+    aspects.set(id, aspect);
+    extra.push(card);
+  }
+  return { cards: extra.length === 0 ? legal : [...legal, ...extra], aspects };
+}
+
 /** Printings of one card share this: the title and subtitle, and what would make a player choose between them. */
 function reprintKeyOf(card: AnyCard): string {
   const aspect = "aspect" in card ? card.aspect : null;

@@ -27,7 +27,7 @@ const switchStates = (page: Page): Promise<string[]> =>
         if (found.shadowRoot) visit(found.shadowRoot);
       }
     };
-    visit(element as unknown as ParentNode);
+    visit(element.shadowRoot ?? (element as unknown as ParentNode));
     return out;
   });
 

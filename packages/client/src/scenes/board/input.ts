@@ -38,6 +38,7 @@ import type { FocusDirection } from "../../view/spatial-nav.js";
 import { notePadInput } from "../../platform/input-device.js";
 import { appSession } from "../../session.js";
 import { SCENES } from "../keys.js";
+import { sceneInputCovered } from "../../dom/dom-region.js";
 import { rendererNoticePending } from "../renderer-notice-launch.js";
 
 export interface IntentBinding {
@@ -101,7 +102,7 @@ function inspectHoldOf(scene: Phaser.Scene, binding: IntentBinding): InspectHold
   const machine = hold;
   const owns = (): boolean =>
     binding.blocked() ||
-    conflictPromptOwnsInput(scene) ||
+    inputOwnedElsewhere(scene) ||
     scene.input.enabled === false ||
     scene.input.keyboard?.enabled === false;
   // Polled each frame by the scene's own update event, for both inputs: a hold fires without another key or button event.
@@ -132,7 +133,7 @@ function inspectHoldOf(scene: Phaser.Scene, binding: IntentBinding): InspectHold
 function releaseInspect(scene: Phaser.Scene, binding: IntentBinding, source: "pad" | "key"): void {
   const result = inspectHoldOf(scene, binding).release(source, scene.time.now);
   if (result === "close") binding.onInspectZoom?.(false);
-  else if (result === "inspect" && !binding.blocked() && !conflictPromptOwnsInput(scene)) binding.onIntent("inspect");
+  else if (result === "inspect" && !binding.blocked() && !inputOwnedElsewhere(scene)) binding.onIntent("inspect");
 }
 
 /**
@@ -176,6 +177,16 @@ export function conflictPromptOwnsInput(scene: Phaser.Scene): boolean {
   );
 }
 
+/**
+ * The one answer to "does this scene take keyboard and pad input right now?", read by every binding (the Board's, every
+ * route's, the extra keys'): no when the sync prompt owns input (`conflictPromptOwnsInput`) or when a scene drawn above it
+ * takes its input away (`sceneInputCovered`, the same policy the DOM guard and `aria-hidden` read; chrome scenes are the
+ * exception). A pop-up therefore never needs to name the scenes under it, and one that omits `silence` still holds them.
+ */
+export function inputOwnedElsewhere(scene: Phaser.Scene): boolean {
+  return conflictPromptOwnsInput(scene) || sceneInputCovered(scene);
+}
+
 /** The keyboard hand in use now, read live so a change on the Controls screen applies without a restart. */
 export function currentKeyboardHand(): KeyboardHand {
   return appSession().settings.keyboardHand;
@@ -200,7 +211,7 @@ export function bindKeyboard(scene: Phaser.Scene, binding: IntentBinding): void 
   keyboard.on("keydown", (event: KeyboardEvent) => {
     // Phaser replays a frame's queue on every key event, so a chord (Shift+Tab) arrives more than once.
     if (!firstDelivery(event)) return;
-    if (binding.blocked() || conflictPromptOwnsInput(scene)) return;
+    if (binding.blocked() || inputOwnedElsewhere(scene)) return;
     // Typing in a text field (`McTextInput`'s DOM input) is never a shortcut.
     if (typingInTextField(event)) return;
     // Matched by physical key through the shortcut table (`view/keyboard-intent.ts`), for the hand in use. Shift+Enter
@@ -279,7 +290,7 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
   // keyboard disabled while the per-frame poll still runs: it must not keep repeating a frozen direction or stick.
   const held = () =>
     binding.blocked() ||
-    conflictPromptOwnsInput(scene) ||
+    inputOwnedElsewhere(scene) ||
     scene.input.enabled === false ||
     scene.input.keyboard?.enabled === false;
 
