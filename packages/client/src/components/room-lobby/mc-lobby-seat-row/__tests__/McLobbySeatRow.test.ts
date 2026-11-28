@@ -145,7 +145,8 @@ describe("mc-lobby-seat-row", () => {
       await element.updateComplete;
       expect(calls).toHaveLength(1);
     } finally {
-      proto.scrollIntoView = saved;
+      if (saved) proto.scrollIntoView = saved;
+      else delete proto.scrollIntoView;
     }
   });
 
