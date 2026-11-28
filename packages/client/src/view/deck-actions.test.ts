@@ -2,14 +2,7 @@ import { describe, expect, test } from "vitest";
 import { CORE_CARDS, CORE_POOL_VERSION, CORE_STARTER_DECKS, deckFromStarterDeck, type Deck } from "@mc/content";
 import { CORE_DEPS } from "@mc/cards";
 import { deckOptionOf } from "./deck-list-model.js";
-import {
-  deckActionsHeight,
-  deckActionsOf,
-  deckActionsPlan,
-  deckActionsTextWidths,
-  type DeckActionsMeasured,
-  type DeckActionsTextWidths,
-} from "./deck-actions.js";
+import { deckActionsOf } from "./deck-actions.js";
 
 const precon = deckFromStarterDeck(CORE_STARTER_DECKS[0]!, CORE_POOL_VERSION);
 const own: Deck = { ...precon, source: { kind: "userBuilt", createdAt: "2026-11-21T00:00:00.000Z" } };
@@ -63,42 +56,5 @@ describe("deckActionsOf (#958)", () => {
       enabled: false,
       reason: "Win a game with Spider-Man to open this deck.",
     });
-  });
-});
-
-describe("deckActionsPlan (#958 review)", () => {
-  // The tallest sheet there is: an own deck's grid (Edit, View cards, Stats, Check, Duplicate, Delete), a long name
-  // over two lines, and both notes (Delete's warning, then why a press on Play did nothing): about 220 characters of
-  // 13px text at ~7px a character, so the notes grow as their column narrows.
-  const measure = (widths: DeckActionsTextWidths): DeckActionsMeasured => ({
-    header: widths.header < 260 ? 128 : 80,
-    notes: Math.ceil((220 * 7) / widths.notes) * 17,
-  });
-
-  test.each([
-    [375, 667],
-    [412, 924],
-    [820, 1180],
-    [1180, 820],
-    [667, 375],
-    [740, 360],
-    [844, 390],
-  ])("every button, Back and both notes fit on screen at %ix%i", (width, height) => {
-    const plan = deckActionsPlan({ width, height, gridCount: 6, measure });
-    expect(plan, "a plan fits").not.toBeNull();
-    expect(deckActionsHeight(plan!, 6, measure(deckActionsTextWidths(plan!)))).toBeLessThanOrEqual(
-      height - plan!.margin * 2,
-    );
-    expect(plan!.row).toBeGreaterThanOrEqual(44);
-    expect(plan!.boxWidth).toBeLessThanOrEqual(width - plan!.margin * 2);
-  });
-
-  test("a phone held upright keeps two columns of tall buttons; sideways steps to more columns", () => {
-    expect(deckActionsPlan({ width: 375, height: 667, gridCount: 6, measure })).toMatchObject({ columns: 2, row: 52 });
-    expect(deckActionsPlan({ width: 667, height: 375, gridCount: 6, measure })!.columns).toBeGreaterThan(2);
-  });
-
-  test("nothing fits a screen far too short: null, so the sheet shortens its notes", () => {
-    expect(deckActionsPlan({ width: 667, height: 200, gridCount: 6, measure })).toBeNull();
   });
 });

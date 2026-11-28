@@ -1,0 +1,150 @@
+import { css } from "lit";
+
+/**
+ * The card's size comes from its parent: `flat` takes `--cell-width`, `--art-height` and `--caption-height`; `boxed` fills
+ * its slot (the picture takes what the caption and the controls leave). `--pool-title-size`, `--pool-line-size` and
+ * `--pool-line-clamp` size the words.
+ */
+export const McPoolCardStyles = css`
+  :host {
+    display: block;
+    min-width: 0;
+    color: var(--mc-text-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  :host([variant="flat"]) {
+    width: var(--cell-width, 150px);
+  }
+  :host([variant="boxed"]) {
+    height: 100%;
+  }
+  .frame {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  :host([variant="flat"]) .frame {
+    outline: 2px solid transparent;
+    outline-offset: -1px;
+  }
+  :host([variant="flat"][held]) .frame {
+    outline: 3px solid var(--mc-line-red);
+  }
+  :host([variant="boxed"]) .frame {
+    background: var(--mc-fill-card);
+    border: 2px solid var(--mc-line-ink);
+  }
+  :host([variant="boxed"][held]) .frame {
+    border: 4px solid var(--mc-fill-red);
+  }
+  /* Another aspect's card, found by a search: dimmed and dashed, so it reads without colour. */
+  :host([dimmed]) .frame {
+    border-style: dashed;
+  }
+  :host([dimmed]) .face {
+    opacity: 0.55;
+  }
+  .face {
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+  }
+  :host([variant="boxed"]) .face {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .art {
+    position: relative;
+    background: var(--mc-fill-parchment);
+  }
+  :host([variant="flat"]) .art {
+    flex: none;
+    height: var(--art-height, 210px);
+  }
+  :host([variant="boxed"]) .art {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 3px;
+    background: none;
+  }
+  mc-card-art {
+    width: 100%;
+    height: 100%;
+  }
+  .cost {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    min-width: 18px;
+    padding: 0 6px;
+    line-height: 18px;
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    font-size: var(--mc-small-10, 10px);
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-align: center;
+  }
+  :host([variant="flat"]) .cost {
+    padding: 2px 5px;
+    line-height: normal;
+    font-family: var(--mc-font-display);
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  .caption {
+    flex: none;
+    height: var(--caption-height, 46px);
+    padding: 4px 2px 0;
+    overflow: hidden;
+  }
+  :host([variant="boxed"]) .caption {
+    padding: 2px 6px 0;
+  }
+  .title {
+    font-weight: 800;
+    font-size: var(--pool-title-size, 12px);
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :host([variant="boxed"]) .title {
+    font-family: var(--mc-font-display);
+    font-weight: 400;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-size: var(--pool-title-size, var(--mc-small-11, 11px));
+  }
+  .line {
+    margin-top: 2px;
+    font-weight: 700;
+    font-size: var(--pool-line-size, var(--mc-small-9, 9px));
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    opacity: 0.75;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--pool-line-clamp, 2);
+    line-clamp: var(--pool-line-clamp, 2);
+  }
+  :host([variant="boxed"]) .line {
+    opacity: 0.5;
+  }
+  :host([variant="boxed"]) .line.strong {
+    opacity: 0.6;
+  }
+  .count {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 2px 6px;
+    background: var(--mc-fill-red);
+    color: var(--mc-text-paper);
+    font-weight: 800;
+    font-size: 12px;
+  }
+`;

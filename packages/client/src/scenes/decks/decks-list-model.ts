@@ -7,9 +7,7 @@ import type {
   McDeckRowModel,
   PictureSource,
 } from "../../components/decks/decks.types.js";
-import { artFor, artLanguageNow } from "../../art/art-source.js";
-import type { PictureFocus } from "../../art/focus.js";
-import { packPictureFor } from "../../art/pack-art.js";
+import { artLanguageNow } from "../../art/art-source.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import type { Picture } from "../../art/pictures.js";
 import { currentCardsById, currentPool } from "../../content/pool.js";
@@ -62,35 +60,6 @@ export function deckPicture(st: DecksState, identityId: string): ReturnType<type
     }
   }
   return heroPictureOf(currentCardsById().get(identityId), st.pictures, "tile", chosen);
-}
-
-/** A deck row picture for the options sheet, per visit, so a redraw never reshuffles a hero with several pictures. */
-export function deckArtOf(
-  st: DecksState,
-  identityId: string,
-): { url: string | null; tileUrl?: string; focus?: PictureFocus } {
-  // An installed pack hero picture arrives after the first draw, so it is not remembered here.
-  if (isCustomCard(identityId)) {
-    const identity = currentCardsById().get(identityId);
-    return {
-      url:
-        packPictureFor("hero", identityId)?.url ?? (identity ? artFor(identity, { kind: "hero" })?.url : null) ?? null,
-    };
-  }
-  let art = st.deckArt.get(identityId);
-  if (!art) {
-    const picture = heroArtForIdentity(HERO_ART, identityId, currentPool());
-    const identity = currentCardsById().get(identityId);
-    art = picture
-      ? {
-          url: picture.url,
-          ...(picture.tileUrl ? { tileUrl: picture.tileUrl } : {}),
-          ...(picture.focus ? { focus: picture.focus } : {}),
-        }
-      : { url: (identity ? artFor(identity, { kind: "hero" })?.url : null) ?? null };
-    st.deckArt.set(identityId, art);
-  }
-  return art;
 }
 
 /** S8 quick-filter chips for this list: aspect, source, the list chips, and Legal only (a deck own legality, not a seating question). */

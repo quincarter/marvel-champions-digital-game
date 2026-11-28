@@ -2,7 +2,6 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { POOL_GRID_GAP, poolGridGeometry, type PoolGridGeometry } from "../../../view/deck-pool-grid.js";
 import { gridWindow } from "./pool-window.js";
 import type { DecksPoolCard } from "../decks.types.js";
-import "../mc-decks-pool-cell/mc-decks-pool-cell.js";
 import { McDecksPoolGridStyles } from "./mc-decks-pool-grid.styles.js";
 
 /**
@@ -144,11 +143,17 @@ export class McDecksPoolGrid extends LitElement {
     for (let index = view.firstIndex; index < view.endIndex; index++) {
       const card = this.cardAt(index);
       cells.push(
-        html`<mc-decks-pool-cell
+        html`<mc-pool-card
           data-key=${`cell:${Math.floor(index / columns)}.${index % columns}`}
           data-card-id=${card.cardId}
-          .card=${card}
-          ?shown=${card.shown}
+          card-id=${card.cardId}
+          .picture=${card.picture}
+          .titleText=${card.title}
+          .cost=${card.cost}
+          .caption=${card.caption}
+          .copies=${card.quantity}
+          .highlighted=${card.shown}
+          show-count
           @mc-pressed=${(event: CustomEvent<{ action: unknown }>) => {
             event.stopPropagation();
             this.dispatchEvent(
@@ -159,7 +164,7 @@ export class McDecksPoolGrid extends LitElement {
               }),
             );
           }}
-        ></mc-decks-pool-cell>`,
+        ></mc-pool-card>`,
       );
     }
     return html`<div class="space" style=${`height:${view.totalHeight}px`}>

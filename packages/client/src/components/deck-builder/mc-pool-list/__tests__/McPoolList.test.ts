@@ -45,6 +45,16 @@ describe("gridMeasuresFor", () => {
   });
 });
 
+describe("gridMeasuresFor on a phone", () => {
+  it("is two columns at every phone width, with a taller caption", () => {
+    for (const width of [343, 375, 412]) {
+      const phone = gridMeasuresFor(width, 100, 1, false, true);
+      expect(phone.columns).toBe(2);
+      expect(phone.captionHeight).toBeGreaterThan(gridMeasuresFor(width, 100, 1, false).captionHeight);
+    }
+  });
+});
+
 describe("mc-pool-list", () => {
   it("builds only the rows near the top of a long list, each the card:<id> stop", async () => {
     const el = await mount<McPoolList>("mc-pool-list", { model: model() });

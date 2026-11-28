@@ -129,7 +129,9 @@ export class McPoolList extends BuilderElement {
     if (model.empty !== null || model.count === 0)
       return html`<div class="empty" data-key="pool-empty">${model.empty ?? ""}</div>`;
     const grid =
-      model.view === "grid" ? gridMeasuresFor(this.width || 600, model.count, model.cardScale, model.desktop, model.phone) : null;
+      model.view === "grid"
+        ? gridMeasuresFor(this.width || 600, model.count, model.cardScale, model.desktop, model.phone)
+        : null;
     return html`<mc-windowed-list
       style=${styleMap({ "--caption": `${grid?.captionHeight ?? CAPTION_HEIGHT}px` })}
       .count=${model.count}

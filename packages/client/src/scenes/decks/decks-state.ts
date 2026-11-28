@@ -1,6 +1,5 @@
 /** What Decks & Collection and its presses share: the player's choices on this screen and what its workers last answered. */
 import type { AnyCard, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
-import type { PictureFocus } from "../../art/focus.js";
 import type { Picture } from "../../art/pictures.js";
 import type { DecksTab } from "../../components/decks/decks.types.js";
 import { PictureLeases } from "../../dom/picture-leases.js";
@@ -65,8 +64,6 @@ export class DecksState {
   selectedDeckId: string | null = null;
   /** The bundled hero picture chosen per identity this visit (a hero with several keeps one). */
   readonly deckPictures = new Map<string, Picture | null>();
-  /** `deckArtOf`, per identity. */
-  readonly deckArt = new Map<string, { url: string | null; tileUrl?: string; focus?: PictureFocus }>();
   /** The leases this screen holds on its mounted card and hero pictures (`dom/picture-leases.ts`). */
   readonly pictures = new PictureLeases();
   activeTab: DecksTab = "decks";

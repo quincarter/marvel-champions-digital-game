@@ -36,7 +36,7 @@ import type { PlayerStatsData } from "../player-stats.js";
 import type { TitleSceneData } from "../title.js";
 import type { DecksBook } from "./decks-book.js";
 import { DecksImport } from "./decks-import.js";
-import { deckArtOf, pressDeckChip } from "./decks-list-model.js";
+import { deckPicture, pressDeckChip } from "./decks-list-model.js";
 import { pressPoolChip } from "./decks-pool-model.js";
 import type { DecksSceneData, DecksState } from "./decks-state.js";
 
@@ -418,7 +418,6 @@ export class DecksActions {
     const now = this.deckFor(deckId);
     if (!now) return;
     const deck = now.option.deck;
-    const art = deckArtOf(this.st, deck.identityCardId as string);
     const onAction = (id: DeckActionId): void => {
       if (!scene.sys.isActive()) return;
       switch (id) {
@@ -450,8 +449,7 @@ export class DecksActions {
     scene.scene.launch(SCENES.deckActions, {
       from: scene.scene.key,
       identityCardId: deck.identityCardId as string,
-      artUrl: art.url,
-      ...(art.focus ? { artFocus: art.focus } : {}),
+      picture: deckPicture(this.st, deck.identityCardId as string),
       // Read on every draw of the sheet: a status the worker sends, or an unlock, while it is up shows at once.
       current: () => {
         const latest = this.deckFor(deckId);

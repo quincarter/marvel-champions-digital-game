@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Phone fixes for the Lit panels: the deck builder pool is two larger columns on a phone and the Decks card pool shares its card element, a search also lists other aspects'' cards (dimmed, not addable), a deck''s options pop-up keeps the Decks list under it, and the scenario stages sheet is one column with no empty ink'
+time: 2026-11-28T12:21:58.4461763-05:00

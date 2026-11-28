@@ -31,8 +31,8 @@ export const McPoolListStyles = [
     }
     /* A phone's two columns have the room for a bigger name and type line. */
     :host([phone]) mc-pool-cell {
-      --title-size: 14px;
-      --line-size: 11px;
+      --pool-title-size: 14px;
+      --pool-line-size: 11px;
     }
   `,
 ];
