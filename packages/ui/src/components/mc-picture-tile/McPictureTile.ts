@@ -50,7 +50,7 @@ export class McPictureTile extends LitElement {
     ground: { type: String, reflect: true },
     dim: { type: Boolean, reflect: true },
     letter: { type: Boolean },
-    cardId: { type: String, attribute: "card-id" },
+    cardId: { type: String, attribute: "card-id", reflect: true },
     cardFace: { attribute: false },
     failedSrc: { state: true },
   };

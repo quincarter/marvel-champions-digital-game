@@ -104,4 +104,18 @@ describe("mc-picture-tile", () => {
     await tile.updateComplete;
     expect(seen).toEqual(["hover:01001a", "end:01001a", "hover:01002a"]);
   });
+
+  it("takes pointer events only while it stands for a card, so the hover can reach it", async () => {
+    const tile = document.createElement("mc-picture-tile");
+    document.body.append(tile);
+    await tile.updateComplete;
+    expect(tile.hasAttribute("card-id")).toBe(true);
+    expect(tile.getAttribute("card-id")).toBe("");
+    tile.cardId = "01001a";
+    await tile.updateComplete;
+    expect(tile.getAttribute("card-id")).toBe("01001a");
+    tile.cardId = "";
+    await tile.updateComplete;
+    expect(tile.getAttribute("card-id")).toBe("");
+  });
 });
