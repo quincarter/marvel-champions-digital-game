@@ -79,6 +79,44 @@ export const McSetupSetTileStyles = [
       bottom: 3px;
       padding: 0;
     }
+    /* A fan of two or three cards: each fitted in a square of the picture's height, overlapped by 46% from the left. */
+    .pic.fan {
+      --pic-h: calc(var(--tile-height, 66px) - 10px);
+      aspect-ratio: auto;
+      width: calc(var(--pic-h) * (1 + 0.46 * (var(--fan, 1) - 1)));
+    }
+    :host([mode="phone"]) .pic.fan {
+      --pic-h: calc(var(--tile-height, 66px) - 24px);
+    }
+    .fan .card {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: calc(var(--pic-h) * 0.46 * var(--at, 0));
+      width: var(--pic-h);
+      display: grid;
+      place-items: center;
+    }
+    .fan .card mc-picture-tile {
+      height: 100%;
+      width: auto;
+      aspect-ratio: 5 / 7;
+    }
+    .fan .card.landscape mc-picture-tile {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 7 / 5;
+    }
+    .copy.fanned {
+      padding-left: calc((var(--tile-height, 66px) - 10px) * (1 + 0.46 * (var(--fan, 1) - 1)) + 14px);
+    }
+    /* On a phone the picture sits at the row's end: the name and count stop short of it instead of running under it. */
+    mc-check-row.pictured {
+      --mc-check-row-end: 84px;
+    }
+    mc-check-row.fanned {
+      --mc-check-row-end: calc((var(--tile-height, 66px) - 24px) * (1 + 0.46 * (var(--fan, 1) - 1)) + 34px);
+    }
     .dimmed .pic {
       opacity: 0.6;
     }

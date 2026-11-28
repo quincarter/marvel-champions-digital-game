@@ -99,6 +99,15 @@ export const McTopBarStyles = css`
     white-space: nowrap;
     color: inherit;
   }
+  /* A tag beside the title (slot title-after): on the title's line, a gap after the last letter. */
+  .title-after {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+  }
+  .title-after ::slotted(*) {
+    margin-left: 12px;
+  }
   :host([italic]) .title {
     font-style: italic;
   }
@@ -140,6 +149,9 @@ export const McTopBarStyles = css`
   }
   :host([dropped]) .line {
     display: block;
+  }
+  :host([dropped]) .title {
+    display: inline;
   }
   :host([dropped]) .title {
     white-space: normal;

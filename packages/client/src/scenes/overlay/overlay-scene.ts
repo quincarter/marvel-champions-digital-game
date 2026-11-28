@@ -65,8 +65,8 @@ export interface OverlayOptions<K extends keyof HTMLElementTagNameMap> {
   readonly onPress?: (key: string) => void;
   /** The event `onPress` listens to, when the element speaks its own (the room dialogs' `mc-room-dialog`); both carry `detail.key`. */
   readonly pressEvent?: string;
-  /** The scrim was tapped (`mc-dialog-dismiss`): the pop-up's back-out path. Defaults to `close`. */
-  readonly onDismiss?: () => void;
+  /** The scrim was tapped (`mc-dialog-dismiss`): the pop-up's back-out path. Defaults to `close`; `null` for a pop-up with no back-out path (its dialog offers no grab handle). */
+  readonly onDismiss?: (() => void) | null;
   /** The focus route's options, laid over the shared ones; `null` for a pop-up with no focus route of its own. */
   readonly route?: FocusRouteOptions | null;
   /** The text field the pad can leave (B, A or Start takes the caret out). */
@@ -224,8 +224,12 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
         if (this.takePress()) onPress(key);
       });
     }
+    // A pop-up that must be answered has no back-out path, so its dialog offers no grab handle.
+    element.addEventListener("mc-dialog-grab", (event) => {
+      if (options.onDismiss === null) event.preventDefault();
+    });
     element.addEventListener("mc-dialog-dismiss", () => {
-      if (this.leaving) return;
+      if (this.leaving || options.onDismiss === null) return;
       if (options.onDismiss) options.onDismiss();
       else this.close();
     });

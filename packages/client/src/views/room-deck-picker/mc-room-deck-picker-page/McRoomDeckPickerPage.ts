@@ -112,6 +112,15 @@ export class McRoomDeckPickerPage extends LitElement {
         </div>
       </div>
       <mc-toast .text=${m.note}></mc-toast>
-      ${m.busy === null ? nothing : html`<mc-dialog class="veil" .heading=${m.busy} .width=${340}></mc-dialog>`}`;
+      ${
+        m.busy === null
+          ? nothing
+          : html`<mc-dialog
+              class="veil"
+              .heading=${m.busy}
+              .width=${340}
+              @mc-dialog-grab=${(e: Event) => e.preventDefault()}
+            ></mc-dialog>`
+      }`;
   }
 }

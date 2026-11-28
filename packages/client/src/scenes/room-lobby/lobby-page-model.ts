@@ -1,5 +1,6 @@
 /** Assembles the page's model from the room's state: which layout, which panels, and each section's model. */
 import type { ControlGlyph, LobbyPageModel, LobbyPanelId } from "../../components/room-lobby/room-lobby.types.js";
+import { backdropUrl } from "../../ui/art-backdrop.js";
 import { chatOn } from "../../view/room-lobby-model.js";
 import { modeOf } from "../../view/room-lobby-layout.js";
 import { chatModel, pillModel, unreadOf } from "./lobby-chat-model.js";
@@ -38,6 +39,7 @@ export function buildPage(ctx: ModelCtx, table: LobbyTable, view: PageView): Lob
     st.isHost() && room.settings !== null && view.width - ctx.gutter * 2 >= LISTED_HEADER_MIN_WIDTH;
   const tabIds: readonly LobbyPanelId[] = mode === "tabs" ? ["seats", "settings", "chat"] : ["settings", "chat"];
   return {
+    backdrop: backdropUrl(view.width, view.height),
     mode,
     phone: ctx.phone,
     active,

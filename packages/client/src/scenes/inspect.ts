@@ -119,7 +119,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       shield: false,
       route: null,
       // The page raises its own `dismiss` through `mc-inspect-page`; a scrim event of the dialog inside it is not a second route.
-      onDismiss: () => undefined,
+      onDismiss: null,
       redraw: () => this.#rebuild(),
     })!;
     element.addEventListener("mc-inspect-page", (event) => {
@@ -478,7 +478,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const holes: Rect[] = [];
     const art = this.#artState.key !== null ? this.#artRect() : null;
     if (art) holes.push(art);
-    const stamp = this.#guideStamp.shownRect(this);
+    // The stamp's own box, not the Play button it sits on: the button is the panel's, and a hole over it would erase it.
+    const stamp = this.#guideStamp.stampRect(this);
     if (stamp) holes.push(stamp);
     const strip = mounted.element.stripArea;
     if (strip) holes.push(mounted.region.rectOf(strip));

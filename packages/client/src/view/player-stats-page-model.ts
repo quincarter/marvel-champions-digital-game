@@ -11,7 +11,7 @@ import type { StatsGridCursor } from "../components/player-stats/mc-stats-matchu
 import type { StatsEventDetail } from "../components/player-stats/shared/stats-events.types.js";
 import type { StatsPageModel } from "../views/player-stats/mc-player-stats-page/mc-player-stats-page.types.js";
 import { t } from "../i18n/translate.js";
-import { globalTabViewOf, statsTabsFor, SOURCE_LABELS, type GlobalState, type StatsSource } from "./global-stats-ui.js";
+import { globalTabViewOf, statsTabsFor, type GlobalState, type StatsSource } from "./global-stats-ui.js";
 import {
   gridModelOf,
   focusTilesOf,
@@ -107,8 +107,8 @@ export function statsPageModelOf(input: StatsPageInput): StatsPageModel {
     played: phone || !stats ? "" : stats.header.played,
     showSource: stats !== null,
     source: input.source,
-    youLabel: SOURCE_LABELS.you,
-    everyoneLabel: width < NARROW_SWITCH ? "All" : SOURCE_LABELS.everyone,
+    youLabel: t("stats.source.you"),
+    everyoneLabel: width < NARROW_SWITCH ? t("stats.source.all") : t("stats.source.everyone"),
     backGlyph: input.backGlyph,
     sourceGlyph: input.sourceGlyph,
   };

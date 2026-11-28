@@ -56,6 +56,9 @@ export class McRoomLobbyPage extends LitElement {
       this.compact = this.model.compact;
     }
     this.style.setProperty("--lobby-covered", `${this.covered}px`);
+    const art = this.model?.backdrop;
+    if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);
+    else this.style.removeProperty("--lobby-backdrop");
   }
 
   #seats(panel: LobbySeatsPanelModel) {
@@ -79,6 +82,7 @@ export class McRoomLobbyPage extends LitElement {
     // Settings and chat draw their own titles; Epic and Competitive leave theirs to the frame.
     const seatsTitle = m.seats.kind === "seats" ? "" : (m.seats.title ?? "");
     return html`
+      <div class="backdrop"></div>
       <mc-lobby-header class="header" ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
       ${
