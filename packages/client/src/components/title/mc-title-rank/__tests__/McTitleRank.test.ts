@@ -32,7 +32,7 @@ describe("mc-title-rank", () => {
     expect(root.querySelector(".title")!.textContent).toBe("Compañero en prácticas");
     expect(root.querySelector(".points")!.textContent).toBe("1.250 pts");
     expect(root.querySelector(".caption")!.textContent).toBe("300 para Vigilante del barrio");
-    expect(root.querySelector(".fill")!.getAttribute("style")).toContain("* 0.4");
+    expect(root.querySelector("mc-progress-bar")!.getAttribute("fraction")).toBe("0.4");
   });
 
   it("drops the name line when compact, and the bar while announcing a rank-up", async () => {

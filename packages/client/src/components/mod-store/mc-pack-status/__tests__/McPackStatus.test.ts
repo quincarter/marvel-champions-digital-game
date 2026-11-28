@@ -27,13 +27,13 @@ describe("mc-pack-status", () => {
       status: { kind: "progress", text: "Downloading", fraction: 0.25 },
     });
     expect(el.shadowRoot!.querySelector(".words")!.textContent).toContain("25%");
-    expect(el.shadowRoot!.querySelector(".track")!.getAttribute("aria-valuenow")).toBe("25");
+    expect(el.shadowRoot!.querySelector("mc-progress-bar")!.getAttribute("aria-valuenow")).toBe("25");
     el.remove();
   });
 
   it("draws nothing when there is nothing to say, but keeps its height", async () => {
     const el = await mount<McPackStatus>("mc-pack-status", { status: { kind: "none" } });
-    expect(el.shadowRoot!.querySelector(".line, .words, .track")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".line, .words, mc-progress-bar")).toBeNull();
     el.remove();
   });
 });

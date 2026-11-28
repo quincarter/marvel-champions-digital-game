@@ -99,15 +99,11 @@ export const McStatTileStyles = css`
     letter-spacing: 1px;
     white-space: nowrap;
   }
-  .track {
-    height: 12px;
-    border: 2px solid var(--mc-text-paper);
-    padding: 1px;
-  }
-  .fill {
-    height: 100%;
-    min-width: 2px;
-    background: var(--mc-fill-red);
+  mc-progress-bar {
+    --mc-progress-height: 12px;
+    --mc-progress-border: 2px;
+    --mc-progress-inset: 1px;
+    --mc-progress-line: var(--mc-text-paper);
   }
 
   /* portrait */

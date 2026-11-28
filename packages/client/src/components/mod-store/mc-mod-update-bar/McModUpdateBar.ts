@@ -56,9 +56,7 @@ export class McModUpdateBar extends ModStoreElement implements McModUpdateBarPro
         <div class=${bar.fraction !== null ? "text running" : "text"}>${bar.text}</div>
         ${
           bar.fraction !== null
-            ? html`<div class="track" role="progressbar" aria-valuenow=${Math.round(bar.fraction * 100)}>
-                <div class="fill" style=${`width:${bar.fraction * 100}%`}></div>
-              </div>`
+            ? html`<mc-progress-bar .fraction=${bar.fraction} .label=${bar.text}></mc-progress-bar>`
             : nothing
         }
       </div>

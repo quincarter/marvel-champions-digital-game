@@ -40,7 +40,6 @@ export class McTitleRank extends McPress {
   override render() {
     const input = this.input;
     if (!input) return nothing;
-    const fill = input.fraction > 0 ? `max(2px, calc((100% - 2px) * ${input.fraction}))` : "0";
     return html`<div class="plate">
       <div class="first">
         <span class="label">${input.label}</span>
@@ -50,7 +49,7 @@ export class McTitleRank extends McPress {
       ${
         input.up || input.next === null
           ? nothing
-          : html`<div class="bar"><div class="fill" style=${`width:${fill}`}></div></div>
+          : html`<mc-progress-bar .fraction=${input.fraction} .label=${input.next}></mc-progress-bar>
               <div class="caption">${input.next}</div>`
       }
     </div>`;

@@ -10,16 +10,16 @@ export const McProgressBarStyles = css`
   .track {
     position: relative;
     height: 100%;
-    border: 1.5px solid currentColor;
+    border: var(--mc-progress-border, 1.5px) solid var(--mc-progress-line, currentColor);
   }
   .fill {
     position: absolute;
-    top: 2px;
-    bottom: 2px;
-    left: 2px;
-    width: calc((100% - 4px) * var(--mc-progress, 0));
+    top: var(--mc-progress-inset, 2px);
+    bottom: var(--mc-progress-inset, 2px);
+    left: var(--mc-progress-inset, 2px);
+    width: calc((100% - 2 * var(--mc-progress-inset, 2px)) * var(--mc-progress, 0));
     min-width: 2px;
-    background: var(--mc-fill-red);
+    background: var(--mc-progress-fill, var(--mc-fill-red));
   }
   :host([empty]) .fill {
     display: none;

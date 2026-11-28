@@ -33,7 +33,7 @@ describe("mc-mod-update-bar", () => {
         show: { id: "show-failed", label: "Show them", enabled: true },
       },
     });
-    expect(el.shadowRoot!.querySelector(".track")!.getAttribute("aria-valuenow")).toBe("50");
+    expect(el.shadowRoot!.querySelector("mc-progress-bar")!.getAttribute("aria-valuenow")).toBe("50");
     const heard = hear(el);
     press(stop(el, "update-all-show"));
     press(stop(el, "update-all"));

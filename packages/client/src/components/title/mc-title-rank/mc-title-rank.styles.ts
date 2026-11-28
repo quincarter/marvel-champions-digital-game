@@ -51,19 +51,12 @@ export const McTitleRankStyles = [
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .bar {
-      position: relative;
-      height: 6px;
+    mc-progress-bar {
+      --mc-progress-height: 6px;
+      --mc-progress-border: 1px;
+      --mc-progress-inset: 1px;
+      --mc-progress-line: var(--mc-line-paper);
       margin-top: 3px;
-      outline: 1px solid var(--mc-line-paper);
-      outline-offset: -1px;
-    }
-    .fill {
-      position: absolute;
-      left: 1px;
-      top: 1px;
-      bottom: 1px;
-      background: var(--mc-fill-red);
     }
     .caption {
       font-weight: 800;

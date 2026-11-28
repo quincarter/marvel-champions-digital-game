@@ -29,14 +29,9 @@ export const McPackStatusStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .track {
-    height: 10px;
-    padding: 2px;
-    outline: 2px solid var(--mc-line-ink);
-    outline-offset: -2px;
-  }
-  .fill {
-    height: 100%;
-    background: var(--mc-fill-ink);
+  mc-progress-bar {
+    --mc-progress-border: 2px;
+    --mc-progress-line: var(--mc-line-ink);
+    --mc-progress-fill: var(--mc-fill-ink);
   }
 `;

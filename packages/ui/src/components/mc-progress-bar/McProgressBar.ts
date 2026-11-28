@@ -12,6 +12,10 @@ import type { McProgressBarProps } from "./mc-progress-bar.types.js";
  * @attr fraction - 0 to 1.
  * @attr label - The accessible description, already translated.
  * @cssprop --mc-progress-height - The track's height.
+ * @cssprop --mc-progress-fill - The fill's colour (Hero Red; a heal green for an install, ink for a pack's status).
+ * @cssprop --mc-progress-line - The track's outline colour (the words' colour).
+ * @cssprop --mc-progress-border - The outline's width (1.5px).
+ * @cssprop --mc-progress-inset - The gap between the outline and the fill (2px).
  */
 export class McProgressBar extends LitElement implements McProgressBarProps {
   static override styles = [McProgressBarStyles];

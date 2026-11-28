@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { BaseStyles, InkTextStyles, TextClipStyles, TileTypeStyles } from "../../shared/styles/index.js";
 import "../mc-picture-tile/mc-picture-tile.js";
+import "../mc-progress-bar/mc-progress-bar.js";
 import "../mc-segment-bar/mc-segment-bar.js";
 import type { SegmentBarPart } from "../mc-segment-bar/mc-segment-bar.types.js";
 import { McStatTileStyles } from "./mc-stat-tile.styles.js";
@@ -119,13 +120,7 @@ export class McStatTile extends LitElement implements McStatTileProps {
             <span class="caption">${this.label}</span><span class="caption">${this.rate}</span>
           </div>
           <div class="record display">${this.record}</div>
-          <div class="track">
-            ${
-              this.fraction > 0
-                ? html`<div class="fill" style=${`width:${Math.max(0, Math.min(1, this.fraction)) * 100}%`}></div>`
-                : nothing
-            }
-          </div>
+          <mc-progress-bar .fraction=${this.fraction} .label=${`${this.label} ${this.rate}`}></mc-progress-bar>
           <div class="body">${this.detail}</div>`;
       case "portrait":
         return html`<mc-picture-tile

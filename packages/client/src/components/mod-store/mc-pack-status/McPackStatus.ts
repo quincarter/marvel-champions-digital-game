@@ -34,9 +34,7 @@ export class McPackStatus extends LitElement implements McPackStatusProps {
         return html`<span class="line">! ${s.text}</span>`;
       case "progress":
         return html`<span class="words">${s.text} ${Math.round(s.fraction * 100)}%</span>
-          <div class="track" role="progressbar" aria-valuenow=${Math.round(s.fraction * 100)}>
-            <div class="fill" style=${`width:${s.fraction * 100}%`}></div>
-          </div>`;
+          <mc-progress-bar .fraction=${s.fraction} .label=${s.text}></mc-progress-bar>`;
       default:
         return nothing;
     }
