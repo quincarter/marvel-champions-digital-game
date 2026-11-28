@@ -3,7 +3,7 @@
  * Standard I, II and III one after another, each under its own heading, in one popup. The columns, cell size, close
  * button and footer follow `setSheetLayout`; the body stacks each section's heading over its own rows of cards.
  */
-import { setSheetLayout, type SetSheetLayout } from "./civil-war-builder-layout.js";
+import { setSheetLayout, type SetSheetLayout } from "./set-sheet-layout.js";
 import type { Rect } from "./layout.js";
 
 /** A section's heading: the set's name and where it comes from, on one or two lines. */

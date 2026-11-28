@@ -9,7 +9,7 @@ import type { PackLeases } from "../../art/pack-art.js";
 import { currentCardsById } from "../../content/pool.js";
 import type { HeroShelfModel, HeroTileModel, SeatsRosterModel } from "../../components/seats/seats.types.js";
 import { heroTilePictureOf } from "../../dom/hero-picture.js";
-import { sheetColor } from "../../dom/sheet-builder.js";
+import { sheetColor } from "../../view/sheet-color.js";
 import { t, tPlural } from "../../i18n/translate.js";
 import { surface } from "../../tokens.js";
 import { aspectStampsOf, titleWithoutAspects } from "../../view/aspect-stamp.js";

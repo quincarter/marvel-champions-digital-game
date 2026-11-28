@@ -4,6 +4,17 @@
  * imports Phaser, the engine or the client. Importing a component's registration file defines its element once.
  */
 export { ThemeStyles } from "./shared/theme.styles.js";
+export {
+  BaseStyles,
+  BlockStyles,
+  GroundStyles,
+  InkTextStyles,
+  PressHostStyles,
+  PressSurfaceStyles,
+  ScrollerStyles,
+  TextClipStyles,
+  TypographyStyles,
+} from "./shared/styles/index.js";
 export { McCreditsList } from "./components/mc-credits-list/mc-credits-list.js";
 export { McAspectChip } from "./components/mc-aspect-chip/mc-aspect-chip.js";
 export { McButton } from "./components/mc-button/mc-button.js";
@@ -18,8 +29,8 @@ export { McSearchToggle } from "./components/mc-search-toggle/mc-search-toggle.j
 export type { HintGlyph } from "./components/mc-hint-button/mc-hint-button.types.js";
 export { cancelPressesWithin, onHold, onTap, HOLD_MS, HOLD_SLOP_PX, TAP_SLOP_PX } from "./shared/tap.js";
 export { watchCard } from "./shared/card-events.js";
+export { CardWatchController } from "./shared/card-watch.controller.js";
 export type { CardHoverDetail, CardHoverEndDetail, CardRef } from "./shared/card-events.js";
-export { McSheet } from "./components/mc-sheet/mc-sheet.js";
 export {
   McGlyph,
   GLYPH_ART_OUTLINE,
@@ -141,39 +152,7 @@ export type {
   LaidCell,
   McGlyphGround,
 } from "./shared/glyph.types.js";
-export type {
-  SheetArticle,
-  SheetBox,
-  SheetButton,
-  SheetChip,
-  SheetDots,
-  SheetEmptyState,
-  SheetFilterBar,
-  SheetStatTiles,
-  SheetBarChart,
-  SheetLineList,
-  SheetGlyph,
-  SheetHalftone,
-  SheetImage,
-  SheetListRow,
-  SheetMediaRow,
-  SheetTextField,
-  SheetNode,
-  SheetPictureCard,
-  SheetPictureTile,
-  SheetPoly,
-  SheetQr,
-  SheetRect,
-  SheetScroll,
-  SheetSearch,
-  SheetSectionHeader,
-  SheetSlider,
-  SheetSvg,
-  SheetTap,
-  SheetText,
-  SvgOp,
-  SvgStyle,
-} from "./shared/sheet.types.js";
+export type { SvgOp, SvgStyle } from "./shared/svg-op.types.js";
 export type { TapOptions } from "./shared/tap.types.js";
 export type { TabRailTab } from "./shared/tab-rail.types.js";
 export type { FilterBarModel, FilterChip, FilterSort } from "./shared/filter.types.js";

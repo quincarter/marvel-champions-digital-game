@@ -12,7 +12,7 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  *
  * - **pack** (default): a portrait picture at the left, then a title, a meta line, a summary (two lines at most), and
  *   along the foot a small note and a state badge at the right. A pack tile in the Mod Store. The row takes the press
- *   (a tap) where its owner wires one (`mc-sheet` does for a `mediaRow` node).
+ *   (a tap) where its owner wires one.
  * - **deck**: a deck with its hero. The picture carries aspect `stamps` along its foot, then a two line display title, a
  *   meta line, a record `badge` in the corner and a `foot` line; an optional `group` label sits above the card. A
  *   `selected` row inverts to ink; an `alert` row gets a heavier red outline and a red title; a `dim` row that is shown

@@ -1,0 +1,3 @@
+kind: Changed
+body: Fold the pause confirm into an ink tone of mc-dialog, one card-watch controller in @mc/ui, tokens as a plain tokens.css, and add the shared component catalog and style layers to ARCHITECTURE.md
+time: 2026-11-28T09:40:03.353842-05:00

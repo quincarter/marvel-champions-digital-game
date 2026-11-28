@@ -1,6 +1,6 @@
 /**
  * The key and button glyphs of a pop-up built from custom elements (`@mc/ui`'s `ControlGlyph`): the same shortcuts,
- * specs, hint size and input-set logic `SheetGlyphs` uses for a sheet, handed to the elements as plain data. An element
+ * specs, hint size and input-set logic the glyph layer uses, handed to the elements as plain data. An element
  * hangs the glyph under its control; nothing is drawn while no keyboard or pad is in use, and never on touch.
  *
  * A scene asks for a control's glyph while it builds its model (`glyph`), and is told to build it again (`redraw`) when

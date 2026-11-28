@@ -10,7 +10,7 @@
 import { playableScenarioOffer, type PlayableScenarioOffer } from "@mc/cards";
 import type { Scenario } from "@mc/content";
 import { openBuilderBuildYourOwn, openBuilderOn } from "./civil-war-builder-model.js";
-import type { BuilderStep } from "./civil-war-builder-layout.js";
+import type { BuilderStep } from "./civil-war-builder-step.js";
 import type { Shelf } from "./roster-shelves.js";
 import { setCivilWarBlind, setMainSchemeStage, setModularSetIds, setScenario, type SetupDraft } from "./setup-draft.js";
 

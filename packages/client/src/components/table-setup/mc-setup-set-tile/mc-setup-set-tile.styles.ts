@@ -1,8 +1,14 @@
 import { css } from "lit";
-import { SetupBaseStyles } from "../shared/setup-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
+import { SetupTypeStyles } from "../shared/setup-type.styles.js";
 
 export const McSetupSetTileStyles = [
-  SetupBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  PressSurfaceStyles,
+  ScrollerStyles,
+  SetupTypeStyles,
   css`
     :host {
       display: block;

@@ -1,8 +1,13 @@
 import { css } from "lit";
-import { PauseBaseStyles } from "../shared/pause-base.styles.js";
+import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
+import { PauseTypeStyles } from "../shared/pause-type.styles.js";
 
 export const McPauseLogLineStyles = [
-  PauseBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  PressSurfaceStyles,
+  ScrollerStyles,
+  PauseTypeStyles,
   css`
     :host {
       color: var(--mc-text-ink);

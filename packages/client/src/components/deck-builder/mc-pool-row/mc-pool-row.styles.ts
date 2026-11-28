@@ -1,8 +1,12 @@
 import { css } from "lit";
-import { BuilderBaseStyles } from "../shared/builder-base.styles.js";
+import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
+import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
 
 export const McPoolRowStyles = [
-  BuilderBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  PressSurfaceStyles,
+  BuilderTypeStyles,
   css`
     :host {
       height: 100%;

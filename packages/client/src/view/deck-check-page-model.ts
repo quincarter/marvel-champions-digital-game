@@ -36,7 +36,7 @@ import type {
 } from "../views/deck-check/mc-deck-check-page/mc-deck-check-page.types.js";
 import { surface } from "../tokens.js";
 import { costPipColor } from "../ui/deck-stats-widgets.js";
-import { sheetColor } from "../dom/sheet-builder.js";
+import { sheetColor } from "./sheet-color.js";
 import { t, type MessageKey } from "../i18n/translate.js";
 
 /** The rail's type filter: the same seven the deck builder offers. */

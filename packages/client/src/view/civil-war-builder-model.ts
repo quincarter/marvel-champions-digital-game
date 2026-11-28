@@ -26,7 +26,7 @@ import {
   type SetSheetView,
 } from "./civil-war-builder-art.js";
 import { t } from "../i18n/translate.js";
-import { BUILDER_STEP_COUNT, type BuilderStep } from "./civil-war-builder-layout.js";
+import { BUILDER_STEP_COUNT, type BuilderStep } from "./civil-war-builder-step.js";
 import { gameModeOptionsView, selectMode, type GameModeOptionRow } from "./game-mode-options.js";
 import { foeWord } from "./foe-words.js";
 import { modularAtMaxReason, cardCountForSet, descriptorForSet } from "./modular-sets.js";
@@ -281,7 +281,7 @@ export interface BuilderView {
   readonly statusLine: string | null;
   /** Every control once, in tab order: rail, the active step, then the foot. */
   readonly focusOrder: readonly string[];
-  /** The counts the layout needs (`civilWarBuilderLayout` input). */
+  /** The counts the layout needs (the builder page's input). */
   readonly layout: {
     readonly step: BuilderStep;
     readonly leaderCount: number;
