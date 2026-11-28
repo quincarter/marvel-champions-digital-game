@@ -1,5 +1,9 @@
 import type { Page } from "@playwright/test";
-import { findVisibleText } from "./wave6-helpers-b.js";
+import { findVisibleText, hook } from "./wave6-helpers-b.js";
+
+/** The Pick a deck sheet is open over Take your seats (it is part of the page, and its stops are the Seats route while it is). */
+const sheetOpen = async (page: Page): Promise<boolean> =>
+  (await hook<boolean>(page, "__mcSeatsDebug", "decksOpen")) === true;
 import {
   FOCUS_ONLY_STOP,
   activeScenes,
@@ -88,9 +92,25 @@ export async function installWave6Helpers(page: Page): Promise<void> {
       // The Lit panels over the canvas (`src/dom/dom-region.ts`), by the scene each names in `data-scene`: an
       // element's own text, when it is inside the panel and every scrolling box it sits in (as `__mcFindText` reads it).
       const running = new Set(game.scene.scenes.filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key));
+      // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
+      // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
+      const panels: { wrap: HTMLElement; key: string }[] = [];
       for (const wrap of Array.from(document.getElementById("mc-ui")?.children ?? []) as HTMLElement[]) {
-        const key = wrap.dataset.scene;
-        if (!key || !running.has(key) || wrap.style.visibility === "hidden" || wrap.style.opacity === "0") continue;
+        if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
+        for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
+          const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";
+          const squash = (k: string): string => k.replace(/[^a-z]/gi, "").toLowerCase();
+          const scene = [...running].find((k) => squash(k) === squash(toastKey)) ?? toastKey;
+          panels.push({ wrap: toast, key: scene });
+        }
+      }
+      for (const { wrap, key } of panels) {
+        if (
+          !(running.has(key) || wrap.localName === "mc-toast") ||
+          wrap.style.visibility === "hidden" ||
+          wrap.style.opacity === "0"
+        )
+          continue;
         const view = wrap.getBoundingClientRect();
         const inside = (box: DOMRect, clip: DOMRect): boolean =>
           box.right > clip.left && box.left < clip.right && box.bottom > clip.top && box.top < clip.bottom;
@@ -123,6 +143,7 @@ export async function installWave6Helpers(page: Page): Promise<void> {
             visit(child);
           }
         };
+        if (wrap.shadowRoot) visit(wrap.shadowRoot);
         visit(wrap);
       }
       return out;
@@ -169,6 +190,23 @@ export async function routeStops(page: Page, sceneKey?: string): Promise<{ scene
   }, sceneKey ?? null);
 }
 
+/** Scrolls a control into view in its page's scroller (a Title taller than the window), as a player's wheel does. */
+export async function revealStop(page: Page, key: string, sceneKey?: string): Promise<void> {
+  await page.evaluate(
+    ([wanted, stop]) => {
+      const w = window as unknown as {
+        __mcFocusReveal?: Record<string, (key: string) => void>;
+        __mcFocusRoutes?: Record<string, () => { key: string }[]>;
+      };
+      const scene =
+        wanted ??
+        Object.keys(w.__mcFocusRoutes ?? {}).find((k) => w.__mcFocusRoutes![k]!().some((s) => s.key === stop));
+      if (scene) w.__mcFocusReveal?.[scene]?.(stop);
+    },
+    [sceneKey ?? null, key] as const,
+  );
+}
+
 export async function hasStop(page: Page, key: string, sceneKey?: string): Promise<boolean> {
   const r = await routeStops(page, sceneKey);
   return !!r?.stops.some((s) => s.key === key);
@@ -189,6 +227,7 @@ export async function clickStop(page: Page, key: string, sceneKey?: string, time
     `control "${key}" on ${sceneKey ?? "the current screen"}`,
     timeoutMs,
   );
+  await revealStop(page, key, sceneKey);
   // Let the screen finish redrawing, then aim at where the control is now: a press that straddles a redraw is lost.
   await settle(page, { quietMs: 150, maxMs: 500 });
   const now = (await routeStops(page, sceneKey))?.stops.find((s) => s.key === key) ?? stop;
@@ -547,31 +586,24 @@ export async function seatDeckThroughTile(
   const seatsFilled = async (): Promise<string> =>
     (await findVisibleText(page, "seat", "Seats")).map((t) => t.text).join("|");
   const before = await seatsFilled();
-  // A press can be lost when the search's answer redraws the shelf under it, so a tap that neither opened the sheet
-  // nor filled a seat is repeated.
+  // One tap, then wait for what it did (never pressed again): the sheet opens or a seat fills.
   let sheetUp = false;
-  for (let attempt = 0; attempt < 3 && !sheetUp; attempt++) {
-    await clickStop(page, tileKey, "Seats");
-    await settle(page);
-    for (const start = Date.now(); Date.now() - start < 4000 && !sheetUp;) {
-      sheetUp = (await activeScenes(page)).includes("HeroDecksSheet");
-      if (!sheetUp && (await seatsFilled()) !== before) return;
-      if (!sheetUp) await new Promise((r) => setTimeout(r, 100));
-    }
+  await clickStop(page, tileKey, "Seats");
+  await settle(page);
+  for (const start = Date.now(); Date.now() - start < 8000 && !sheetUp;) {
+    sheetUp = await sheetOpen(page);
+    if (!sheetUp && (await seatsFilled()) !== before) return;
+    if (!sheetUp) await new Promise((r) => setTimeout(r, 100));
   }
   if (!sheetUp) throw new Error(`tapping ${tileKey} neither opened the Pick a deck sheet nor filled a seat`);
   const rowKey = `deck:${deckId}`;
   await waitFor(
-    async () => ((await routeStops(page, "HeroDecksSheet"))?.stops.some((s) => s.key === rowKey) ? true : null),
+    async () => ((await routeStops(page, "Seats"))?.stops.some((s) => s.key === rowKey) ? true : null),
     `${deckId} on the Pick a deck sheet`,
     timeoutMs,
   );
-  await scrollStopIntoView(page, rowKey, "HeroDecksSheet", 0).catch(() => undefined);
-  await clickStop(page, rowKey, "HeroDecksSheet");
-  await waitFor(
-    async () => (!(await activeScenes(page)).includes("HeroDecksSheet") ? true : null),
-    "the Pick a deck sheet closes",
-    timeoutMs,
-  );
+  await scrollStopIntoView(page, rowKey, "Seats", 0).catch(() => undefined);
+  await clickStop(page, rowKey, "Seats");
+  await waitFor(async () => (!(await sheetOpen(page)) ? true : null), "the Pick a deck sheet closes", timeoutMs);
   await settle(page);
 }

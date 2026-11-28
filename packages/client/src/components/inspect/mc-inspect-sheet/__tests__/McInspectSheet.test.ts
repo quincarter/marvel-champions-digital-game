@@ -1,0 +1,99 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import "../mc-inspect-sheet";
+import type { InspectEventDetail } from "../../shared/inspect-events.types";
+import type { InspectSectionsInput, InspectSheetInput } from "../../shared/inspect.types";
+
+afterEach(() => document.body.replaceChildren());
+
+const sections: InspectSectionsInput = {
+  ground: "paper",
+  notices: [],
+  rightNow: null,
+  perPlayer: null,
+  howItWorks: null,
+  timing: null,
+  notes: [],
+  chipRows: [],
+  keywords: null,
+  yourPlay: null,
+  history: null,
+  empty: null,
+};
+
+const input = (over: Partial<InspectSheetInput> = {}): InspectSheetInput => ({
+  card: {
+    name: "Photon Blast",
+    typeLine: "Event",
+    cost: null,
+    stats: "HP 3",
+    rulesText: "Deal 3 damage.",
+    printed: null,
+    flavor: null,
+    pips: null,
+    footerLeft: "",
+    footerRight: "",
+    artMissing: null,
+    artAspect: 1.4,
+    largeText: false,
+  },
+  stacked: true,
+  expanded: false,
+  header: sections,
+  sections,
+  actions: { stack: false, note: null, buttons: [{ id: "play", label: "Play", kind: "primary", big: true }] },
+  side: null,
+  expandLabel: "Full rules text",
+  closeLabel: "Close",
+  closeGlyph: null,
+  hidden: false,
+  ...over,
+});
+
+async function sheet(i: InspectSheetInput) {
+  const el = document.createElement("mc-inspect-sheet");
+  el.input = i;
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+describe("mc-inspect-sheet", () => {
+  it("draws the name, type line, stats, rules text and a quiet row of Full rules text and Close", async () => {
+    const el = await sheet(input());
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".name")!.textContent).toBe("Photon Blast");
+    expect(root.querySelector(".stats")!.textContent).toBe("HP 3");
+    expect(root.querySelector(".rules")!.textContent).toBe("Deal 3 damage.");
+    expect([...root.querySelectorAll(".quiet [data-stop]")].map((n) => n.getAttribute("data-stop"))).toEqual([
+      "expand",
+      "close",
+    ]);
+    expect(el.hasAttribute("stacked")).toBe(true);
+    expect(el.artArea).not.toBeNull();
+    expect(el.scroller).not.toBeNull();
+  });
+
+  it("adds the side toggle as a third quiet button, and only Close for a facedown card", async () => {
+    const side = await sheet(input({ side: { label: "Show other side", glyph: null } }));
+    expect(side.shadowRoot!.querySelectorAll(".quiet [data-stop]").length).toBe(3);
+    document.body.replaceChildren();
+    const hidden = await sheet(input({ hidden: true }));
+    expect(
+      [...hidden.shadowRoot!.querySelectorAll(".quiet [data-stop]")].map((n) => n.getAttribute("data-stop")),
+    ).toEqual(["close"]);
+  });
+
+  it("says expand and close, and reflects the expanded state", async () => {
+    const el = await sheet(input({ expanded: true }));
+    expect(el.hasAttribute("expanded")).toBe(true);
+    const seen: InspectEventDetail[] = [];
+    el.addEventListener("mc-inspect-page", (e) => seen.push(e.detail));
+    for (const stop of ["expand", "close"])
+      el.shadowRoot!.querySelector(`[data-stop="${stop}"]`)!.dispatchEvent(
+        new CustomEvent("mc-press", { bubbles: true, composed: true }),
+      );
+    expect(seen).toEqual([{ type: "expand" }, { type: "close" }]);
+  });
+});

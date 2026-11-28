@@ -270,14 +270,12 @@ test("a swipe that lifts on a stacked popup never opens it; a tap does", async (
   await settle(page, { quietMs: 300, maxMs: 1500 });
   expect((await toastState(page)).expanded, "a swipe's lift leaves it shut").toBe(false);
 
-  // A tap opens it (pressed again only while it is still shut: a busy machine can drop a frame's press).
+  // One tap opens it; the wait is for the list to show, never for another press.
+  await page.touchscreen.tap(x, y);
   const open = await waitFor(
     async () => {
       const s = await toastState(page);
-      if (s.expanded) return s;
-      if (s.showing && !s.expanded) await page.touchscreen.tap(x, y);
-      await page.waitForTimeout(400);
-      return null;
+      return s.expanded ? s : null;
     },
     "the list after a tap",
     6000,

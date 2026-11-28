@@ -1,0 +1,3 @@
+kind: Changed
+body: Rebuilt Inspect (the card panel, Rules & state and the phone sheet), the game log's close button and the End turn, Unlock, Concede and Only one option pop-ups as Lit elements, with the card picture still drawn in the canvas
+time: 2026-11-28T08:36:27.599102-05:00

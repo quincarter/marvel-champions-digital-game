@@ -118,7 +118,13 @@ test("issue #576: Y opens the search on a controller, B takes the caret out, and
   await padWake(page);
   await padTap(page, PAD.y);
   await stopRect(page, "search-field");
-  const focused = () => page.evaluate(() => document.activeElement?.tagName === "INPUT");
+  // The field is inside the panel's shadow roots: follow the focus down to the element that has it.
+  const focused = () =>
+    page.evaluate(() => {
+      let active: Element | null = document.activeElement;
+      while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+      return active?.tagName === "INPUT";
+    });
   await waitFor(async () => ((await focused()) ? true : null), "the caret in the field", 8000);
   await padTap(page, PAD.b);
   await waitFor(async () => ((await focused()) ? null : true), "the caret out of the field", 8000);

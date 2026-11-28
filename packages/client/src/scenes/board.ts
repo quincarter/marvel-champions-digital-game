@@ -202,7 +202,7 @@ import { PlayAreaScroll } from "../view/play-area-row.js";
 import {
   bindGamepad,
   bindKeyboard,
-  conflictPromptOwnsInput,
+  inputOwnedElsewhere,
   currentKeyboardHand,
   type IntentBinding,
 } from "./board/input.js";
@@ -1910,6 +1910,7 @@ export class BoardScene extends Phaser.Scene {
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
+      threatMeterStyle: this.#drawnSettings.threatMeterStyle,
       requestDraw: () => {
         this.#scrollDirty = true;
       },
@@ -2670,7 +2671,7 @@ export class BoardScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       // Phaser replays a frame's queue on every key event, so a chord (Shift+Enter) arrives more than once.
       if (!firstDelivery(event)) return;
-      if (binding.blocked() || conflictPromptOwnsInput(this) || typingInTextField(event)) return;
+      if (binding.blocked() || inputOwnedElsewhere(this) || typingInTextField(event)) return;
       const hand = currentKeyboardHand();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {

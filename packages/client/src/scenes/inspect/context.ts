@@ -1,0 +1,53 @@
+import type { AbilityId } from "@mc/content";
+import type { InstanceId } from "@mc/engine";
+import type { ControlGlyph } from "@mc/ui";
+import type { CardPlaySection } from "../../progression/card-play.js";
+import type { CardSideToggle } from "../../view/card-side-toggle.js";
+import type { InspectModel } from "../../view/inspect-model.js";
+
+/** What the choice buttons say, when the sheet was opened from an open decision. */
+export interface InspectChoice {
+  readonly optionId: string;
+  /** "Select" or "Deselect". */
+  readonly label: string;
+}
+
+/** Everything the page model words besides the `InspectModel` itself: the scene's state and what the table says. */
+export interface InspectContext {
+  readonly model: InspectModel;
+  readonly instanceId: InstanceId | null;
+  readonly choice: InspectChoice | undefined;
+  /** Why the card can be read but not chosen. */
+  readonly note: string | undefined;
+  readonly sideToggle: CardSideToggle | null;
+  readonly isHandCard: boolean;
+  /** A card tucked under a host that lets it be spent from there, and the open payment can spend it (#922). */
+  readonly spendableTucked: boolean;
+  /** The engine lists "play" for this hand card as well as its abilities (Slingshot, #634). */
+  readonly playListed: boolean;
+  readonly yourPlay: CardPlaySection | null;
+  /** Guided mode's "How this works" note shows at Full and Hints, never at Off. */
+  readonly howItWorksOn: boolean;
+  readonly largeCardText: boolean;
+  /** Cards stepped through with the arrows. */
+  readonly siblingCount: number;
+  /** A controller is the input in use: Close says Close and wears the B glyph, not Esc. */
+  readonly padWording: boolean;
+  readonly glyphs: InspectGlyphs;
+}
+
+/** The glyphs hung on Inspect's controls, each null while none shows (a mouse, a touch screen, a layout they do not fit). */
+export interface InspectGlyphs {
+  readonly close: ControlGlyph | null;
+  readonly side: ControlGlyph | null;
+  readonly hint: ControlGlyph | null;
+}
+
+/** What the buttons do, for the scene to give the model without the model reaching for the scene. */
+export interface InspectOps {
+  close(): void;
+  play(instanceId: InstanceId): void;
+  payWith(instanceId: InstanceId): void;
+  choose(optionId: string): void;
+  useAbility(source: InstanceId, abilityId: AbilityId): void;
+}

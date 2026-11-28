@@ -9,8 +9,8 @@ import {
   musicSlotBeside,
   nextShuffled,
   nowPlayingBanner,
+  nowPlayingPhonePill,
   nowPlayingPill,
-  playerPanelRect,
   shuffledQueue,
   steppedVolume,
   volumeAtTrack,
@@ -133,26 +133,6 @@ describe("where it draws", () => {
       height: 56,
     });
   });
-
-  test("a phone's player fills the screen under the bar", () => {
-    expect(playerPanelRect(icon, { width: 390, height: 844 }, true, 3)).toEqual({
-      x: 0,
-      y: 41,
-      width: 390,
-      height: 803,
-    });
-  });
-
-  test("a desktop popover hangs from the button, inside the screen", () => {
-    const rect = playerPanelRect(icon, { width: 1440, height: 900 }, false, 3);
-    expect(rect.x + rect.width).toBe(892);
-    expect(rect.y).toBe(43);
-    expect(rect.width).toBe(380);
-    const many = playerPanelRect(icon, { width: 1440, height: 600 }, false, 40);
-    expect(many.y + many.height).toBe(592);
-    const nearLeft = playerPanelRect({ x: 20, y: 5, width: 44, height: 30 }, { width: 1440, height: 900 }, false, 3);
-    expect(nearLeft.x).toBe(8);
-  });
 });
 
 describe("the music volume (#243)", () => {
@@ -179,5 +159,16 @@ describe("the music volume (#243)", () => {
     expect(steppedVolume(50, -1)).toBe(40);
     expect(steppedVolume(100, 1)).toBe(100);
     expect(steppedVolume(0, -1)).toBe(0);
+  });
+});
+
+describe("nowPlayingPhonePill", () => {
+  test("opens under the icons, flush to the right gutter, and never wider than the screen", () => {
+    const icon = { x: 262, y: 44, width: 44, height: 38 };
+    const pill = nowPlayingPhonePill(icon, 375, 120);
+    expect(pill).toEqual({ x: 375 - 8 - 182, y: 88, width: 182, height: 38 });
+    // Clear of the row the eyebrow sits on.
+    expect(pill.y).toBeGreaterThanOrEqual(icon.y + icon.height);
+    expect(nowPlayingPhonePill(icon, 375, 900).width).toBe(359);
   });
 });

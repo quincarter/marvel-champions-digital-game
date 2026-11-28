@@ -357,11 +357,13 @@ for (const size of sizes) {
       await act(page, "civil:step:4");
       const v = await view(page);
       const tile = v.modular.sections.flatMap((s) => s.tiles).find((t) => t.selected)!;
-      const stop = (
-        await debug<{ key: string; x: number; y: number; width: number; height: number }[]>(page, "stops")
-      ).find((s) => s.key === tile.action)!;
-      // The strip along the tile's foot opens the sheet; the tile itself still toggles the set.
-      await pressAt(page, stop.x + stop.width / 2, stop.y + stop.height - 12);
+      // The tile's own "Cards" tab (as on Set up the table) opens the sheet; the tile itself still toggles the set.
+      await page
+        .locator('#mc-ui [data-scene="CivilWarBuilder"] mc-setup-set-tile')
+        .filter({ hasText: tile.name })
+        .first()
+        .locator(".tab")
+        .click();
       await waitFor(async () => ((await thumbs(page)).sheet === tile.id ? true : null), "the set sheet opens", 8000);
       await waitFor(
         async () => ((await thumbs(page)).card.drawn > 0 ? true : null),

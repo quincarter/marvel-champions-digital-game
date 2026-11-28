@@ -1,5 +1,3 @@
-import type { SheetGlyph } from "../../shared/sheet.types.js";
-
 /** Whose beat a line was: the rule down its left edge. */
 export type GameLogVoice = "player" | "villain" | "scenario" | "win" | "loss";
 
@@ -17,11 +15,4 @@ export interface GameLogLine {
   readonly text: string;
   readonly voice: GameLogVoice;
   readonly tags: readonly GameLogTag[];
-}
-
-/** The close button's glyph (the key or pad button the shortcut shows) and how its word makes room, from `SheetGlyphs`. */
-export interface GameLogClose {
-  readonly labelShift?: number;
-  readonly still?: boolean;
-  readonly glyph?: SheetGlyph;
 }

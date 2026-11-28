@@ -53,7 +53,7 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
     key: ["string"],
   },
   chat: {
-    what: oneOfAt<LobbyEvent, "chat", "what">()(["open", "close", "popout", "bring-back"]),
+    what: oneOfAt<LobbyEvent, "chat", "what">()(["close", "open", "popout", "bring-back"]),
   },
   footer: {
     action: oneOfAt<LobbyEvent, "footer", "action">()(["start", "stay", "close-room", "back-title"]),

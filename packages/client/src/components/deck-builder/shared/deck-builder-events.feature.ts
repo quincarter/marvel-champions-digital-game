@@ -101,7 +101,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
     dir: oneOfAt<DeckBuilderEventDetail, "games-step", "dir">()([1, -1]),
   },
   "games-source": {
-    source: oneOfAt<DeckBuilderEventDetail, "games-source", "source">()(["yours", "everyone"]),
+    source: oneOfAt<DeckBuilderEventDetail, "games-source", "source">()(["everyone", "yours"]),
   },
   "games-share": {},
   "help-use": {

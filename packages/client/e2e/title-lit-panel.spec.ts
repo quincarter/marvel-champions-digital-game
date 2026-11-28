@@ -3,13 +3,13 @@ import { activeScenes, pressKey, trackPageErrors, waitFor, waitForText } from ".
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * The Title's menu, banners, rank plate, promo panel and footer are a Lit panel over the canvas (`@mc/ui`'s
- * `mc-title-panel`, `src/dom/dom-region.ts`); the picture, the logo and the corner buttons stay Phaser's. The panel is
- * pressed by taps, walked by the keyboard with the DOM focus ring (the same stops as before), reads in Spanish, and
- * goes with the screen.
+ * The Title is one custom element, `mc-title-page`, composed of the notice bar, the logo, the icon row, the menu, the
+ * rank card and the footer (`src/views/title/`); only the ink ground and the picture under it are Phaser's. The page is
+ * pressed by taps, walked by the keyboard with the DOM focus ring (the same stops as before), reads in Spanish, and goes
+ * with the screen.
  */
 
-const panel = (page: Page) => page.locator('#mc-ui [data-scene="Title"] mc-title-panel');
+const panel = (page: Page) => page.locator('#mc-ui [data-scene="Title"] mc-title-page');
 
 const focusOf = (page: Page) =>
   page.evaluate(() =>
@@ -19,15 +19,19 @@ const focusOf = (page: Page) =>
 
 test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, and the panel leaves with it", async ({
   page,
-}) => {
+}, info) => {
+  const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
   await openApp(page, "");
   await waitForText(page, "Decks & Collection", { sceneKey: "Title" });
   await expect(panel(page)).toBeVisible();
   for (const label of ["New game", "Decks & Collection", "Campaign", "Extras", "Settings"])
     await expect(panel(page).getByText(label, { exact: true }).first()).toBeVisible();
-  // The footer says how much of the card pool plays and which build this is.
-  await expect(panel(page).getByText(/cards live/)).toBeVisible();
+  // The footer says how much of the card pool plays and which build this is; a phone's footer drops the coverage note
+  // (it has no room for it beside the links) and keeps the build.
+  if (phone) await expect(panel(page).getByText(/cards live/)).toBeHidden();
+  else await expect(panel(page).getByText(/cards live/)).toBeVisible();
+  await expect(panel(page).locator("mc-title-footer .version")).toBeVisible();
 
   // Each row is an `mc-button` keyed by its focus stop; a tap (press and release on it) opens its screen.
   await panel(page).getByText("Decks & Collection", { exact: true }).click();
@@ -46,7 +50,7 @@ test("a release that lifts on a row without pressing it does nothing (the tap ru
   await waitForText(page, "Extras", { sceneKey: "Title" });
   const before = await activeScenes(page);
   // The lift that ends a swipe: a pointerup with no press on the button, and a press that travelled before lifting.
-  const button = panel(page).locator("mc-menu-button").filter({ hasText: "Extras" }).first();
+  const button = panel(page).locator("mc-title-menu-button").filter({ hasText: "Extras" }).first();
   await button.evaluate((element) => {
     const inner = element.shadowRoot!.querySelector("mc-button")!;
     const at = (type: string, x: number, y: number) =>
@@ -90,10 +94,10 @@ test("the keyboard walks the same stops, with the ring drawn in the DOM over the
   await waitFor(async () => ((await activeScenes(page)).includes("Decks") ? true : null), "Enter opened Decks", 15000);
 });
 
-test("the rank plate is a control of the panel and opens the Trophy Room", async ({ page }) => {
+test("the rank card is a control of the page and opens the Trophy Room", async ({ page }) => {
   await openApp(page, "");
   await waitForText(page, "Trophy Room", { sceneKey: "Title" });
-  await panel(page).locator("mc-rank-bar").click();
+  await panel(page).locator("mc-title-rank").click();
   await waitFor(
     async () => ((await activeScenes(page)).includes("TrophyRoom") ? true : null),
     "the Trophy Room opened",
@@ -101,10 +105,14 @@ test("the rank plate is a control of the panel and opens the Trophy Room", async
   );
 });
 
-test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({ page }) => {
+test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({ page }, info) => {
+  const phone = info.project.name === "phone";
   await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
   await openApp(page, "");
   await waitForText(page, "Nueva partida", { sceneKey: "Title" });
-  for (const text of ["Mazos y colección", "Campaña", "Opciones", "NUEVO", "Saber más", "RANGO 1", "cartas activas"])
-    await expect(panel(page).getByText(text).first(), text).toBeVisible();
+  // A phone's news bar shows the link as an arrow alone and its footer drops the coverage note.
+  const words = ["Mazos y colección", "Campaña", "Opciones", "NUEVO", "RANGO 1"];
+  if (!phone) words.push("Saber más", "cartas activas");
+  for (const text of words) await expect(panel(page).getByText(text).first(), text).toBeVisible();
+  if (phone) await expect(panel(page).getByText("Saber más").first()).toBeHidden();
 });

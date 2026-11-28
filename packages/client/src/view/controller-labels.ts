@@ -1,5 +1,5 @@
 /**
- * What the controller drawing says (`view/controller-shapes.ts`, drawn by `dom/controller-sheet.ts`): the button label
+ * What the controller drawing says (`view/controller-shapes.ts`, drawn by `mc-controller-diagram`): the button label
  * each `$` reference stands for on a pad family, and the drawing's own captions in the player's language.
  */
 import { t } from "../i18n/translate.js";

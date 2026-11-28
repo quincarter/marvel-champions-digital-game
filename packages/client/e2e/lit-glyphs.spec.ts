@@ -12,7 +12,7 @@ const CONFIRM = "EndTurnConfirmOverlay";
 const PAD_ID = "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)";
 const DPAD_DOWN = 13;
 
-const confirmSheet = (page: Page) => page.locator(`#mc-ui [data-scene="${CONFIRM}"] mc-sheet`);
+const confirmSheet = (page: Page) => page.locator(`#mc-ui [data-scene="${CONFIRM}"] mc-confirm-prompt`);
 const glyphs = (page: Page) => confirmSheet(page).locator("mc-glyph");
 
 async function installPad(page: Page): Promise<void> {
@@ -95,7 +95,7 @@ test("with a pad, the confirm shows B beside Keep playing and Menu beside the pr
   ).toBe(0);
   await expect(glyphs(page).first()).toHaveCSS("opacity", "1");
   // Beside the word: the glyph sits inside its button, left of the label.
-  const button = await confirmSheet(page).locator('mc-button[data-key="cancel"]').boundingBox();
+  const button = await confirmSheet(page).locator('[data-stop="cancel"]').boundingBox();
   const glyph = await glyphs(page).first().boundingBox();
   expect(glyph!.x).toBeGreaterThanOrEqual(button!.x);
   expect(glyph!.x + glyph!.width).toBeLessThanOrEqual(button!.x + button!.width);
