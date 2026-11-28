@@ -153,7 +153,7 @@ export async function playFromHand(
   await pressUntil(page, () => page.touchscreen.tap(cx, cy), inspectOpen, "Inspect opens", { minWaitMs: 3000 });
   await settle(page, { quietMs: 300, maxMs: 1500 });
   const play = (await visibleTexts(page)).find(
-    (t) => t.scene === "InspectOverlay" && /^play( it)?( [0-9]+)?$/i.test(t.text),
+    (t) => t.scene === "InspectOverlay" && /^play( it)?( \d+)?$/i.test(t.text),
   );
   expect(play, "Inspect offers Play").toBeDefined();
   await pressUntil(page, () => page.touchscreen.tap(play!.x, play!.y), reached, "Inspect's Play asks the question", {

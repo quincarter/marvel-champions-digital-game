@@ -45,7 +45,11 @@ test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks
   for (const action of ["watch", "share", "export", "log"])
     await expect(page.locator(`${panel} [data-stop="action:${action}"]`)).toHaveCount(1);
   // Every picture opens the card hover popover: the villain's and each hero's, on every row and in the details.
-  expect(await page.locator(`${panel} [data-card]`).count()).toBeGreaterThanOrEqual(10);
+  // (A card picture is an `mc-picture-tile` with a `cardId`: that is what raises the hover.)
+  const cardPictures = await page
+    .locator(`${panel} mc-picture-tile`)
+    .evaluateAll((tiles) => tiles.filter((tile) => (tile as unknown as { cardId: string }).cardId).length);
+  expect(cardPictures).toBeGreaterThanOrEqual(10);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/past-games-lit-desktop.png` });
 
   // The first arrow press takes the first stop; the ring is drawn in the DOM.

@@ -11,6 +11,7 @@ import {
   type ControlsPageModel,
   type ControlsTabId,
 } from "../../../components/controls/controls.types.js";
+import { CONTROLS_FEATURE } from "../../../components/controls/controls.feature.js";
 import { McControlsPageStyles } from "./mc-controls-page.styles.js";
 
 /**
@@ -43,7 +44,7 @@ export class McControlsPage extends LitElement {
     super();
     this.model = null;
     this.phone = false;
-    new FeatureRelay<ControlsEventDetail>(this, CONTROLS_EVENT);
+    new FeatureRelay<ControlsEventDetail>(this, CONTROLS_FEATURE);
   }
 
   protected override willUpdate(): void {
@@ -62,7 +63,7 @@ export class McControlsPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${1120}
+    return html`<mc-overlay-panel .max=${1120} .label=${m.bar.title}
       ><mc-top-bar
         class="bar"
         variant="close"

@@ -1,7 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { StageOptionView, StageRowView } from "../../../view/civil-war-builder-model.js";
-import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilStagesStyles } from "./mc-civil-stages.styles.js";
 
 /**
@@ -35,7 +36,7 @@ export class McCivilStages extends LitElement {
     this.rows = [];
     this.pictures = null;
     this.summary = "";
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   #read(option: StageOptionView): CivilWarEventDetail | null {

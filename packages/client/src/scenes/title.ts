@@ -104,6 +104,9 @@ const NEXT_ART_PRELOAD_MS = 1500;
 /** How often the icon row's place is read again (a web font arriving moves it without any redraw). */
 const CHROME_REPLACE_MS = 250;
 
+/** The notice bar spans the window: its focus stop is inset this much so the ring stays on screen. */
+const NOTICE_RING_INSET = 6;
+
 export class TitleScene extends Phaser.Scene {
   #feeds: TitleFeeds | null = null;
   /** Why the game picked to resume could not be, said above the footer. */
@@ -410,6 +413,21 @@ export class TitleScene extends Phaser.Scene {
     const feeds = this.#feeds;
     if (!page || !region || !feeds) return;
     const stops = focusStopsOf(page, (target) => region.rectOf(target));
+    // The notice bar spans the window edge to edge: its stop is inset 6 px so the ring stays on screen.
+    const notice = stops.get("release-notice");
+    if (notice)
+      stops.set("release-notice", {
+        ...notice,
+        rect: () => {
+          const r = typeof notice.rect === "function" ? notice.rect() : notice.rect;
+          return {
+            x: r.x + NOTICE_RING_INSET,
+            y: r.y + NOTICE_RING_INSET,
+            width: r.width - NOTICE_RING_INSET * 2,
+            height: r.height - NOTICE_RING_INSET * 2,
+          };
+        },
+      });
     this.#stops = stops;
     this.#route?.set(
       [

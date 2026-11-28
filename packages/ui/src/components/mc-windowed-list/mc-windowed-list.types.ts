@@ -17,3 +17,9 @@ export interface ViewportBox {
   readonly width: number;
   readonly height: number;
 }
+
+/** `mc-size`: the list's own box, in px (the content box without the scrollbar: what its items are laid out in). */
+export interface SizeDetail {
+  readonly width: number;
+  readonly height: number;
+}

@@ -105,7 +105,12 @@ export { McPoolCard } from "./components/mc-pool-card/mc-pool-card.js";
 export type { CardArtProps } from "./components/mc-card-art/mc-card-art.types.js";
 export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.js";
 export { windowOf } from "./components/mc-windowed-list/McWindowedList.js";
-export type { ViewportBox, WindowDetail, WindowedItem } from "./components/mc-windowed-list/mc-windowed-list.types.js";
+export type {
+  SizeDetail,
+  ViewportBox,
+  WindowDetail,
+  WindowedItem,
+} from "./components/mc-windowed-list/mc-windowed-list.types.js";
 export { McIconButton } from "./components/controls/mc-icon-button/mc-icon-button.js";
 export { McThemeTab } from "./components/controls/mc-theme-tab/mc-theme-tab.js";
 export type {

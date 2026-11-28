@@ -5,6 +5,7 @@ import type { SetupEventDetail } from "../../table-setup/shared/setup-events.typ
 import type { SetTileInput } from "../../table-setup/mc-setup-set-tile/mc-setup-set-tile.types.js";
 import type { ModularStepView, SetTileView } from "../../../view/civil-war-builder-model.js";
 import { CIVIL_WAR_EVENT, type CivilMode, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilSetsStyles } from "./mc-civil-sets.styles.js";
 
 /**
@@ -41,7 +42,7 @@ export class McCivilSets extends LitElement {
     this.modular = null;
     this.pictures = null;
     this.mode = "wide";
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
     this.addEventListener("mc-setup", this.#setup as EventListener);
   }
 

@@ -2,10 +2,10 @@ import { ThemeStyles, type McDialog } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import {
-  ROOM_MODE_EVENT,
   roomModeEvent,
   type RoomModeEventDetail,
 } from "../../../components/room-mode/shared/room-mode-events.types.js";
+import { ROOM_MODE_FEATURE } from "../../../components/room-mode/shared/room-mode-events.feature.js";
 import "../../../components/room-mode/mc-room-mode-tile/mc-room-mode-tile.js";
 import "../../../components/room-mode/mc-room-mode-info/mc-room-mode-info.js";
 import { McRoomModePickerStyles } from "./mc-room-mode-picker.styles.js";
@@ -36,7 +36,7 @@ export class McRoomModePicker extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new FeatureRelay<RoomModeEventDetail>(this, ROOM_MODE_EVENT);
+    new FeatureRelay<RoomModeEventDetail>(this, ROOM_MODE_FEATURE);
   }
 
   /** The dialog's native scroller, for the pad's stick. */

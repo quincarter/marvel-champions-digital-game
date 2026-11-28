@@ -14,6 +14,9 @@ function activeDeep(): HTMLElement | null {
   return active instanceof HTMLElement ? active : null;
 }
 
+/** How long a swiped dialog may take to leave before it is put back in place (the pop-up exit is 120 ms). */
+const RESTORE_AFTER_MS = 500;
+
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 
 interface Drag {
@@ -41,6 +44,16 @@ interface Drag {
  * to the control that had it when the dialog closes. The focus route's own stops (`data-stop`, pressed by `click()`)
  * are untouched: the box takes focus without one, so `bindStopFocus` ignores it.
  *
+ * Who owns Tab: the dialog's own wrap is for a host with no focus route of its own. It first raises the cancelable
+ * `mc-dialog-tab`; a host that walks its own route over the box's stops (every pop-up scene) cancels it and keeps Tab, so
+ * the key is read once, by one owner. Only when nobody cancels does the dialog wrap and take the key (it stops the event,
+ * so a key listener higher up never reads it a second time).
+ *
+ * `variant="panel"` is the same modal in a different frame, for a whole menu screen (`mc-overlay-panel`): an ink panel
+ * with a paper border, at most `width` px wide and filling the height, no heading or grab handle, its slotted content
+ * (a top bar and a body, which scroll themselves) stacking inside it. The role, the accessible name (`label`), the focus
+ * entry and restore and the Tab wrap are the dialog's, as they are for every other dialog.
+ *
  * The scrim's strength is `--mc-dialog-scrim` (a percentage number, 70 by default).
  *
  * @element mc-dialog
@@ -49,12 +62,14 @@ interface Drag {
  * @attr tall - The box fills the height (a long list) instead of sizing to its body.
  * @attr tone - paper (default) | ink: an ink box with paper words, a paper frame and a red top edge (a destructive confirm).
  * @attr locked - A tap on the scrim does nothing (a confirm that must be answered).
+ * @attr variant - dialog (default) | panel: the frame (see above).
  * @attr alert - The box is an alertdialog.
  * @attr label - The box's assistive name when it has no heading (the sentence).
  * @cssprop --dialog-width - The box's widest (set from `width`); --dialog-pad the box padding (16px); --dialog-inset the gap round the box (24px, 8px on a phone).
  * @slot - The body: scrolls when it outgrows the box.
  * @slot footer - Buttons under the body.
  * @fires mc-dialog-dismiss - A tap on the scrim, or a swipe down from the grab handle.
+ * @fires mc-dialog-tab - Cancelable, raised before the dialog wraps a Tab (`detail.shift`): preventDefault keeps Tab for the host's own focus route.
  * @fires mc-dialog-grab - Cancelable: preventDefault removes the grab handle (the dialog has no back-out path).
  */
 export class McDialog extends LitElement {
@@ -67,6 +82,7 @@ export class McDialog extends LitElement {
     grab: { state: true },
     tone: { type: String, reflect: true },
     locked: { type: Boolean, reflect: true },
+    variant: { type: String, reflect: true },
     alert: { type: Boolean },
     label: { type: String },
   };
@@ -84,6 +100,9 @@ export class McDialog extends LitElement {
   declare locked: boolean;
   declare alert: boolean;
   declare label: string;
+  declare variant: "dialog" | "panel";
+  /** The timer that puts a displaced box back when a swipe's dismissal changed nothing. */
+  #restore: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
@@ -95,6 +114,7 @@ export class McDialog extends LitElement {
     this.locked = false;
     this.alert = false;
     this.label = "";
+    this.variant = "dialog";
   }
 
   /** The body's scroller, for the pad's stick and paging. */
@@ -159,10 +179,26 @@ export class McDialog extends LitElement {
   /** Tab and Shift+Tab wrap inside the box, so the keyboard never reaches what the dialog covers. */
   #key = (event: KeyboardEvent): void => {
     if (event.key !== "Tab" || event.defaultPrevented) return;
+    // A host with its own focus route keeps Tab (and reads it once): the dialog stands aside. Not while the caret is in a
+    // text field, which no route reads a key for: the dialog's wrap is then the only thing holding Tab inside the box.
+    const active0 = activeDeep();
+    const typing = active0 instanceof HTMLInputElement || active0 instanceof HTMLTextAreaElement;
+    const hostOwnsTab =
+      !typing &&
+      !this.dispatchEvent(
+        new CustomEvent("mc-dialog-tab", {
+          detail: { shift: event.shiftKey },
+          bubbles: true,
+          composed: true,
+          cancelable: true,
+        }),
+      );
+    if (hostOwnsTab) return;
     const items = this.#tabbables();
     const box = this.#box;
     if (items.length === 0) {
       event.preventDefault();
+      event.stopPropagation();
       box?.focus({ preventScroll: true });
       return;
     }
@@ -171,15 +207,20 @@ export class McDialog extends LitElement {
     const last = items[items.length - 1]!;
     if (event.shiftKey && (active === first || active === box)) {
       event.preventDefault();
+      event.stopPropagation();
       last.focus();
     } else if (!event.shiftKey && (active === last || active === box)) {
       event.preventDefault();
+      event.stopPropagation();
       first.focus();
     }
   };
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#clearRestore();
+    this.#drag = null;
+    this.removeAttribute("dragging");
     const opener = this.#opener;
     this.#opener = null;
     const active = document.activeElement;
@@ -193,8 +234,14 @@ export class McDialog extends LitElement {
     return this.renderRoot.querySelector<HTMLElement>(".box");
   }
 
+  #clearRestore(): void {
+    if (this.#restore !== null) clearTimeout(this.#restore);
+    this.#restore = null;
+  }
+
   #down = (event: PointerEvent): void => {
     if (event.pointerType === "mouse" || this.#drag) return;
+    this.#clearRestore();
     this.#drag = {
       id: event.pointerId,
       y0: event.clientY,
@@ -239,6 +286,14 @@ export class McDialog extends LitElement {
     const velocity = dt > 0 ? (drag.last.y - drag.prev.y) / dt : 0;
     if (event.type === "pointerup" && swipeOutcome({ dy, boxHeight: box.offsetHeight, velocity }) === "dismiss") {
       this.#dismiss();
+      // The dismissal may change nothing (a host that is leaving or covered by another modal takes no answer, a locked
+      // dialog ignores it): a box still here after the exit would have run is put back, not left displaced and faded.
+      this.#clearRestore();
+      this.#restore = setTimeout(() => {
+        this.#restore = null;
+        const here = this.#box;
+        if (this.isConnected && here && !this.#drag) this.#offset(0, here);
+      }, RESTORE_AFTER_MS);
     } else this.#offset(0, box);
   };
 
@@ -258,13 +313,14 @@ export class McDialog extends LitElement {
         @keydown=${this.#key}
       >
         ${
-          this.grab && !this.locked
+          this.grab && !this.locked && this.variant !== "panel"
             ? html`<div
                 class="grab"
                 @pointerdown=${this.#down}
                 @pointermove=${this.#move}
                 @pointerup=${this.#up}
                 @pointercancel=${this.#up}
+                @lostpointercapture=${this.#up}
               >
                 <span class="grab-bar"></span>
               </div>`

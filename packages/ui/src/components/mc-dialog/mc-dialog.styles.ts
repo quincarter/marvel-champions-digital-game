@@ -83,6 +83,38 @@ export const McDialogStyles = css`
   :host([tall]) .box {
     height: 100%;
   }
+  /* The panel frame: a whole menu screen in the dialog's modal (mc-overlay-panel). */
+  :host([variant="panel"]) {
+    padding: var(--mc-overlay-margin, 16px);
+  }
+  :host([variant="panel"]) .box {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--dialog-width, 640px);
+    height: 100%;
+    margin: 0 auto;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    border: 4px solid var(--mc-fill-paper);
+  }
+  /* The slotted bar and body are flex items of the panel and scroll themselves. */
+  :host([variant="panel"]) .body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
+  :host([variant="panel"]) .footer {
+    display: none;
+  }
+  /* The page's own box-sizing: inherit reads through the slot: it must hand down border-box. */
+  :host([variant="panel"]) slot {
+    display: contents;
+    box-sizing: border-box;
+  }
   .heading {
     margin: 0;
     font-family: var(--mc-font-display);

@@ -9,6 +9,10 @@ export const McStatsMatchupShelfStyles = [
   TextClipStyles,
   StatsTypeStyles,
   css`
+    /* The picture listens for the mouse (the card hover popover): its host is pointer-events: none by default. */
+    mc-picture-tile {
+      pointer-events: auto;
+    }
     :host {
       display: block;
       background: var(--mc-fill-parchment);

@@ -39,4 +39,31 @@ describe("mc-card-art", () => {
     el.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
     expect(seen).toHaveLength(0);
   });
+
+  it("swaps the hover when the cell is reused for another card or face under a resting mouse", async () => {
+    const el = await art("01001a");
+    const seen: string[] = [];
+    document.body.addEventListener("mc-card-hover", (e) => seen.push(`hover:${(e as CustomEvent).detail.cardId}`));
+    document.body.addEventListener("mc-card-hover-end", (e) => seen.push(`end:${(e as CustomEvent).detail.cardId}`));
+    el.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    el.cardId = "01002a";
+    await el.updateComplete;
+    expect(seen).toEqual(["hover:01001a", "end:01001a", "hover:01002a"]);
+    el.face = { kind: "other" };
+    await el.updateComplete;
+    expect(seen.slice(3)).toEqual(["end:01002a", "hover:01002a"]);
+    el.cardId = "";
+    await el.updateComplete;
+    expect(seen.at(-1)).toBe("end:01002a");
+  });
+
+  it("starts watching when the card id arrives after the first render", async () => {
+    const el = await art("");
+    const seen: unknown[] = [];
+    document.body.addEventListener("mc-card-hover", (e) => seen.push((e as CustomEvent).detail.cardId));
+    el.cardId = "01003a";
+    await el.updateComplete;
+    el.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    expect(seen).toEqual(["01003a"]);
+  });
 });

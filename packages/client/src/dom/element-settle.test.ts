@@ -43,7 +43,31 @@ class Late extends LitElement {
 customElements.define("settle-nest", Nest);
 customElements.define("settle-late", Late);
 
+/** Grows one level deeper with every render: each pass finds a new element, so the tree never settles. */
+class Restless extends LitElement {
+  override render() {
+    return html`<i></i>`;
+  }
+  override updated() {
+    this.renderRoot.append(document.createElement("settle-restless"));
+  }
+}
+customElements.define("settle-restless", Restless);
+
 describe("settleElements", () => {
+  it("resolves false when the tree is still updating after the pass budget", async () => {
+    const restless = document.createElement("settle-restless");
+    document.body.append(restless);
+    await expect(settleElements(restless)).resolves.toBe(false);
+  });
+
+  it("resolves false, before any render, for a draw the scene has already replaced", async () => {
+    const top = document.createElement("settle-nest") as Nest;
+    top.depth = 2;
+    document.body.append(top);
+    await expect(settleElements(top, () => false)).resolves.toBe(false);
+  });
+
   it("settles a page composed deeper than four levels", async () => {
     const top = document.createElement("settle-nest") as Nest;
     top.depth = 8;

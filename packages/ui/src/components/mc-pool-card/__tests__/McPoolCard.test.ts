@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import { tap } from "../../../shared/test-tap.js";
 import "../mc-pool-card.js";
 import type { McPoolCard } from "../McPoolCard.js";
 
@@ -44,5 +45,45 @@ describe("mc-pool-card", () => {
     const element = await mount({ dimmed: true, variant: "boxed" });
     expect(element.hasAttribute("dimmed")).toBe(true);
     expect(element.getAttribute("variant")).toBe("boxed");
+  });
+
+  describe("the tap on the face", () => {
+    const heard = (element: McPoolCard): unknown[] => {
+      const seen: unknown[] = [];
+      element.addEventListener("mc-pressed", (event) => seen.push((event as CustomEvent).detail.action));
+      return seen;
+    };
+
+    it("keeps its binding across flat, deck and boxed: one tap on the face is one press each time", async () => {
+      const element = await mount();
+      const seen = heard(element);
+      tap(element.faceBox!);
+      for (const variant of ["deck", "boxed", "flat", "deck"] as const) {
+        element.variant = variant;
+        await element.updateComplete;
+        tap(element.faceBox!);
+      }
+      expect(seen).toEqual(["01001", "01001", "01001", "01001", "01001"]);
+    });
+
+    it("binds again after the card is detached and attached", async () => {
+      const element = await mount({ variant: "deck" });
+      const seen = heard(element);
+      element.remove();
+      document.body.append(element);
+      await element.updateComplete;
+      tap(element.faceBox!);
+      expect(seen).toEqual(["01001"]);
+    });
+
+    it("does not press for a tap on a control in the slot", async () => {
+      const element = await mount();
+      const control = document.createElement("button");
+      control.slot = "controls";
+      element.append(control);
+      const seen = heard(element);
+      tap(control);
+      expect(seen).toEqual([]);
+    });
   });
 });

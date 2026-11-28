@@ -3,10 +3,11 @@
  * redraws (a resize, a language switch, power saving, a sync, mod pack updates, the network) and returns the one function
  * that takes them all down; `titleRouteOptions` is the focus route's wiring.
  */
-import Phaser from "phaser";
+import type Phaser from "phaser";
 import { onLanguageChange } from "../language-change.js";
 import { CHECK_INTERVAL_MS, checkPackUpdates, onPackUpdateCount } from "../packs/pack-updates.js";
 import { onPowerSavingChange } from "../platform/power-saving.js";
+import { onColorSchemeChange } from "../view/color-scheme.js";
 import { onSyncApplied } from "../sync/sync-events.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import type { FocusRouteOptions } from "./focus-route.js";
@@ -22,6 +23,8 @@ export function watchTitleWorld(scene: Phaser.Scene, redraw: () => void, savesCh
     onPowerSavingChange(live),
     // A language switch (#390): the menu reads again in the new language.
     onLanguageChange(live),
+    // Dark mode: the theme icon in the top row turns from a moon to a sun.
+    onColorSchemeChange(live),
     onSyncApplied(() => {
       if (scene.sys.isActive()) savesChanged();
     }),

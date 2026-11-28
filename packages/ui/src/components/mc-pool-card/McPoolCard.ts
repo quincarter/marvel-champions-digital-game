@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { onTap } from "../../shared/tap.js";
+import { tapped } from "../../shared/tapped.js";
 import { PRESS_EVENT, type PressDetail } from "../../shared/press/press.types.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
@@ -68,7 +68,6 @@ export class McPoolCard extends LitElement {
   declare dimmed: boolean;
   declare held: boolean;
   declare variant: PoolCardVariant;
-  #stopTap: (() => void) | null = null;
 
   constructor() {
     super();
@@ -118,21 +117,10 @@ export class McPoolCard extends LitElement {
     this.held = this.copies > 0 || this.highlighted;
   }
 
-  protected override updated(): void {
-    const face = this.faceBox;
-    if (face && !this.#stopTap) this.#stopTap = onTap(face, () => this.press());
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#stopTap?.();
-    this.#stopTap = null;
-  }
-
   #deck(id: string) {
     const hasCost = this.cost !== null && this.cost !== undefined;
     return html`<div class="frame">
-      <div class="face" data-key=${`open:${id}`}>
+      <div class="face" data-key=${`open:${id}`} ${tapped(() => this.press())}>
         <div class="top">
           <div
             class="pip"
@@ -159,7 +147,7 @@ export class McPoolCard extends LitElement {
     const id = this.cardId;
     if (this.variant === "deck") return this.#deck(id);
     return html`<div class="frame">
-      <div class="face" data-key=${`open:${id}`}>
+      <div class="face" data-key=${`open:${id}`} ${tapped(() => this.press())}>
         <div class="art" data-key=${`art:${id}`}>
           <mc-card-art
             .picture=${this.picture}

@@ -2,6 +2,7 @@ import type { McSettingsRow } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { CONTROLS_EVENT, type ControlsEventDetail, type ControlsSettingRow } from "../controls.types.js";
+import { CONTROLS_FEATURE } from "../controls.feature.js";
 import { McControlsSettingsStyles } from "./mc-controls-settings.styles.js";
 
 /**
@@ -28,7 +29,7 @@ export class McControlsSettings extends LitElement {
   constructor() {
     super();
     this.rows = [];
-    new FeatureRelay<ControlsEventDetail>(this, CONTROLS_EVENT);
+    new FeatureRelay<ControlsEventDetail>(this, CONTROLS_FEATURE);
   }
 
   #say(detail: ControlsEventDetail): void {

@@ -27,15 +27,22 @@ import { bindTextFieldEscape } from "../text-field-escape.js";
 import { ActivationGate } from "../../dom/activation-gate.js";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
-import { renderNow } from "../../dom/dom-region.js";
+import { renderNow, sceneInputCovered } from "../../dom/dom-region.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
 import { settleElements } from "../../dom/element-settle.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../../dom/element-stops.js";
 import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
+import { OverlayClose } from "./overlay-close.js";
+import { takeFirstFocus } from "./overlay-focus.js";
 import { overlayRouteOptions } from "./overlay-route.js";
 import { OverlaySlide } from "./overlay-slide.js";
 import { releaseInput, silenceInput, type SilencedInput, type SilenceSpec } from "./silenced-input.js";
+
+/** What a pop-up's first stop can be: a text field that takes the caret. */
+export interface OverlayFocusable {
+  focusInput(): void;
+}
 
 /** A text field the pad can take the caret out of. */
 export interface OverlayField {
@@ -75,13 +82,19 @@ export interface OverlayOptions<K extends keyof HTMLElementTagNameMap> {
   readonly mount?: boolean;
 }
 
-export interface PresentOptions {
+export interface PresentOptions<K extends keyof HTMLElementTagNameMap = keyof HTMLElementTagNameMap> {
   /** The route's focus order: a list, or computed from the stops read; default is the order they are in the page. */
   readonly order?: readonly string[] | ((stops: ReadonlyMap<string, FocusStop>) => readonly string[]);
   /** The ring's colour on a paper ground. */
   readonly color?: number;
   /** Runs once the page has rendered, before its stops are read. */
   readonly before?: () => void;
+  /**
+   * The pop-up's first stop, for one that opens with the caret in a field: the element's field, or null. Passed on every
+   * draw is fine, the base focuses it once: after the whole tree has rendered, for the current draw, and only while the
+   * scene is still open and takes input (a pop-up opened over it, or a close under way, gets no late focus).
+   */
+  readonly focus?: (element: HTMLElementTagNameMap[K]) => OverlayFocusable | null | undefined;
   /** Runs once the route has its stops. */
   readonly then?: (stops: ReadonlyMap<string, FocusStop>) => void;
 }
@@ -97,6 +110,8 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
   #unbind: (() => void) | null = null;
   #typing = false;
   #drawn = 0;
+  #focused = false;
+  readonly #closer = new OverlayClose(this as unknown as ConstructorParameters<typeof OverlayClose>[0]);
 
   /** Whether the scene with this key is a pop-up playing its exit (it is still active, but takes no answer). */
   static isLeaving(key: string): boolean {
@@ -123,7 +138,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
 
   /** True from the moment `close` is called on a sliding pop-up: it takes no answer. */
   protected get leaving(): boolean {
-    return this.#slide?.leaving ?? false;
+    return (this.#slide?.leaving ?? false) || this.#closer.closing;
   }
 
   /** The box's slide (game px below its place) and fade, for a canvas picture shown through the panel. */
@@ -149,9 +164,12 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
     this.#options = options;
     this.#typing = false;
     this.#slide = null;
+    this.#closer.reset();
+    this.#focused = false;
     if (options.silence !== undefined) this.#silenced = silenceInput(this, options.silence);
     // The pop-up's own input is on even when the scene that opened it was the one holding it off.
     this.input.enabled = true;
+    if (this.input.keyboard) this.input.keyboard.enabled = true;
     const gate = new ActivationGate(this);
     this.#gate = gate;
     if (options.glyphs) this.#glyphs = new ControlGlyphs(this, () => options.redraw());
@@ -247,16 +265,16 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
   }
 
   /**
-   * Closes the pop-up: stops the scene, or, for a sliding box, plays the exit first with the scene's input off. `after`
-   * runs once the scene has stopped (what the answer did).
+   * Closes the pop-up: stops the scene, or, for a sliding box, plays the exit first, with the scene's input off from this
+   * call either way. A second call does nothing. `after` runs once the scene has stopped (what the answer did).
    */
   close(after?: () => void): void {
     if (this.#slide) {
       this.#slide.close(after);
       return;
     }
-    if (this.sys.isActive()) this.scene.stop();
-    after?.();
+    // Once only, with input off from this call and `after` run after the shutdown (`overlay-close.ts`).
+    this.#closer.close(after);
   }
 
   /**
@@ -271,7 +289,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
    * Draws the pop-up: sizes the region to the screen, lets `apply` put the model on the element, waits for the page to
    * render and gives the route its stops. A draw that a later draw has overtaken sets nothing.
    */
-  protected present(apply: (element: HTMLElementTagNameMap[K]) => void, options: PresentOptions = {}): void {
+  protected present(apply: (element: HTMLElementTagNameMap[K]) => void, options: PresentOptions<K> = {}): void {
     const mounted = this.#mounted;
     if (!mounted) return;
     const { region, element } = mounted;
@@ -284,14 +302,28 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
       renderNow(element);
     }
     const stamp = ++this.#drawn;
-    void settleElements(element).then(() => {
-      if (stamp !== this.#drawn || this.#mounted !== mounted) return;
+    const current = (): boolean => stamp === this.#drawn && this.#mounted === mounted;
+    void settleElements(element, current).then((settled) => {
+      if (!current()) return;
+      // A tree still updating after the budget is not read as if it were stable: its stops would be partial.
+      if (!settled) {
+        console.warn(`${this.sys.settings.key}: the pop-up kept re-rendering, so its stops were not read`);
+        return;
+      }
       options.before?.();
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       const order = typeof options.order === "function" ? options.order(stops) : (options.order ?? [...stops.keys()]);
       this.#route?.set([...order], stops, options.color);
       options.then?.(stops);
+      this.#focusFirst(element, options.focus);
     });
+  }
+
+  /** The pop-up's first-stop caret, once, if the scene still owns input. */
+  #focusFirst(element: HTMLElementTagNameMap[K], pick: PresentOptions<K>["focus"]): void {
+    if (!pick || this.#focused) return;
+    const owns = (): boolean => this.sys.isActive() && !this.leaving && this.input.enabled && !sceneInputCovered(this);
+    if (takeFirstFocus(owns, () => pick(element))) this.#focused = true;
   }
 
   /** A stop's box in game coordinates, or null while it is not drawn (the dev click-through hooks read it). */

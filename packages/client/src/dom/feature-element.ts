@@ -1,36 +1,50 @@
 import { onTap } from "@mc/ui/tap";
 import { LitElement, type PropertyValues } from "lit";
-import { FeatureRelay, type FeatureDetail, type FeatureRelayOptions } from "./feature-relay.js";
+import { FeatureRelay, type FeatureRelayOptions } from "./feature-relay.js";
+import { isFeatureDetail, type FeatureDescriptor, type FeatureDetail } from "./feature-schema.js";
 
 /**
  * The one base of a screen's elements: a way to speak to the scene (`emit` raises the screen's typed event, e.g.
  * `mc-pause`), one place that wraps the tap rule, and, where the screen asks for it, the one `FeatureRelay` that turns the
- * generic controls' `mc-pressed` into that event. A screen's own base only says which event it is:
+ * generic controls' `mc-pressed` into that event. A screen's own base only says which feature it is, by its descriptor
+ * (`pause-events.feature.ts`: the event name and the payload schema, tied to the detail union by the compiler):
  *
  * ```ts
  * export abstract class PauseElement extends FeatureElement<PauseEventDetail> {
- *   static override featureEvent = PAUSE_EVENT;
- *   static override pressRelay = { keepUnknown: true };
+ *   protected override readonly feature = PAUSE_FEATURE;
+ *   protected override readonly pressRelay = { keepUnknown: true };
  * }
  * ```
  *
  * A part marked `data-action` is pressed through `onTap` (the lift that ends a swipe is not a press), and Enter on a
  * focused stop is the part's `click()` with no pointer (`detail` 0): both run `act(action, part)`. Presses on `mc-button`,
  * `mc-chip` and other `McPress` controls already answer the route's `click()` and need none of this.
+ *
+ * Every tap binding is released with its part: a part that leaves the tree (a filtered list, a re-render) is unbound on the
+ * next update, and all of them when the element is disconnected (rebound when it renders again), so no detached node or
+ * closure stays in the tap registry.
  */
 export abstract class FeatureElement<D extends FeatureDetail> extends LitElement {
-  /** The screen's one event name (`mc-pause`), which the panel region guards. */
-  static featureEvent = "";
+  /** The screen's one event: its registered name (which the panel region guards) and its payload schema. */
+  protected abstract readonly feature: FeatureDescriptor<D>;
   /** Set to relay the generic controls' `mc-pressed` into the screen's event on every element of the screen. */
-  static pressRelay: FeatureRelayOptions<FeatureDetail> | null = null;
+  protected readonly pressRelay: FeatureRelayOptions<D> | null = null;
 
-  readonly #bound = new WeakSet<Element>();
+  /** Each bound part's undo: the `onTap` disposer and the `click()` listener's removal. */
+  readonly #bound = new Map<Element, () => void>();
+  #relay: FeatureRelay<D> | null = null;
 
-  constructor() {
-    super();
-    const screen = this.constructor as typeof FeatureElement;
-    // The one place a name is not checked against the registry: a screen's base names it as a static.
-    if (screen.pressRelay) new FeatureRelay<FeatureDetail>(this, screen.featureEvent as never, screen.pressRelay);
+  override connectedCallback(): void {
+    // Made once, here and not in the constructor, so a subclass's own `feature` and `pressRelay` are set when it reads them.
+    if (!this.#relay && this.pressRelay) this.#relay = new FeatureRelay<D>(this, this.feature, this.pressRelay);
+    super.connectedCallback();
+    // Bindings were released at the disconnect: draw again so the parts are bound afresh.
+    if (this.hasUpdated && this.#bound.size === 0) this.requestUpdate();
+  }
+
+  override disconnectedCallback(): void {
+    this.#unbindAll();
+    super.disconnectedCallback();
   }
 
   /** What a press on the part named `action` does (only elements with a `data-action` part override it). */
@@ -38,30 +52,53 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
 
   /** Raises the screen's event with `detail`. */
   protected emit(detail: D): void {
-    const name = (this.constructor as typeof FeatureElement).featureEvent;
-    this.dispatchEvent(new CustomEvent<D>(name, { detail, bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent<D>(this.feature.event, { detail, bubbles: true, composed: true }));
+  }
+
+  /**
+   * Raises the screen's event with `value` when it is one of the feature's payloads (its `type`, every field of the kind
+   * the schema says); anything else is not raised. Returns whether it was.
+   */
+  protected emitChecked(value: unknown): boolean {
+    if (!isFeatureDetail(this.feature, value)) return false;
+    this.emit(value);
+    return true;
   }
 
   /** Tells the scene the focus stops may have changed (it reads them again a frame later). */
   protected emitRendered(): void {
-    const name = (this.constructor as typeof FeatureElement).featureEvent;
-    this.dispatchEvent(new CustomEvent(`${name}-rendered`, { bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent(`${this.feature.event}-rendered`, { bubbles: true, composed: true }));
   }
 
   /**
    * Makes `part` a tap target: a pointer tap (never the lift that ends a swipe) and the route's `click()` (no pointer
-   * behind it, `detail` 0) both run `press`. Bound once per part.
+   * behind it, `detail` 0) both run `press`. Bound once per part, and released when the part leaves the tree or this
+   * element is disconnected.
    */
   protected tapPart(part: Element, press: () => void): void {
     if (this.#bound.has(part)) return;
-    this.#bound.add(part);
-    onTap(part as HTMLElement, press);
-    part.addEventListener("click", (event) => {
+    const stopTap = onTap(part as HTMLElement, press);
+    const onClick = (event: Event): void => {
       if ((event as MouseEvent).detail === 0) press();
+    };
+    part.addEventListener("click", onClick);
+    this.#bound.set(part, () => {
+      stopTap();
+      part.removeEventListener("click", onClick);
     });
   }
 
+  #unbindAll(): void {
+    for (const undo of this.#bound.values()) undo();
+    this.#bound.clear();
+  }
+
   protected override updated(_changed?: PropertyValues): void {
+    for (const [part, undo] of [...this.#bound]) {
+      if (part.isConnected) continue;
+      undo();
+      this.#bound.delete(part);
+    }
     for (const part of this.renderRoot.querySelectorAll<HTMLElement>("[data-action]")) {
       this.tapPart(part, () => this.act(part.dataset.action ?? "", part));
     }

@@ -83,11 +83,12 @@ async function search(page: Page, text: string): Promise<void> {
 }
 
 /**
- * Presses a deck row and waits for `done`. The search runs in a worker and the list redraws when its answer lands, which
- * can swallow a press made just before, so the press is repeated (every few seconds) until the screen shows the result.
+ * Presses a deck row once and waits for `done` (the press is never repeated). A desktop click opens the deck's Check
+ * (#966): Back returns to the list with the deck selected.
  */
 async function pressDeckRow(page: Page, key: string, done: () => Promise<boolean>): Promise<void> {
-  let last = 0;
+  await pressHookStop(page, "__mcDecksDebug", key);
+  await settle(page);
   await waitFor(
     async () => {
       // A desktop click opens the deck's Check (#966): Back returns to the list with the deck selected.
@@ -96,13 +97,7 @@ async function pressDeckRow(page: Page, key: string, done: () => Promise<boolean
         await settle(page);
         return null;
       }
-      if (await done()) return true;
-      if (Date.now() - last > 2500) {
-        last = Date.now();
-        await pressHookStop(page, "__mcDecksDebug", key);
-        await settle(page);
-      }
-      return null;
+      return (await done()) ? true : null;
     },
     `${key} pressed`,
     30000,
@@ -241,17 +236,11 @@ test.describe("Decks & Collection: community decks", () => {
       30000,
     );
     const pressUntilScene = async (hookName: string, key: string, ...scenes: string[]): Promise<void> => {
-      let last = 0;
+      // Pressed once, then waited for: never pressed a second time.
+      await pressHookStop(page, hookName, key);
+      await settle(page);
       await waitFor(
-        async () => {
-          if ((await activeScenes(page)).some((s) => scenes.includes(s))) return true;
-          if (Date.now() - last > 2500) {
-            last = Date.now();
-            await pressHookStop(page, hookName, key);
-            await settle(page);
-          }
-          return null;
-        },
+        async () => ((await activeScenes(page)).some((s) => scenes.includes(s)) ? true : null),
         `${scenes.join(" or ")} after "${key}"`,
         45000,
       );
