@@ -28,6 +28,8 @@ export interface ModelCtx {
   readonly leases: PackLeases;
   readonly installed: readonly { id: string; version: string; name: string }[];
   readonly phone: boolean;
+  /** The design gutter beside the page (the header strip's room is what is left of the width). */
+  readonly gutter: number;
   /** What a press on a keyed button does (settings, Epic and Competitive buttons), rebuilt every draw. */
   readonly actions: Map<string, () => void>;
   readonly ops: LobbyOps;

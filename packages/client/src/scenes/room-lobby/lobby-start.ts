@@ -9,7 +9,7 @@ import { currentScenarios } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { EPIC_SCENARIO_ID, epicTableBase } from "../../view/epic-table-config.js";
 import { expertOn } from "../../view/competitive-lobby-model.js";
-import { epicRetryDelay, epicStartFailed, shouldAttemptEpicStart } from "../../view/epic-start-retry.js";
+import { epicRetryDelay, epicRetryNow, epicStartFailed, shouldAttemptEpicStart } from "../../view/epic-start-retry.js";
 import { localHeroName } from "../../view/deck-names.js";
 import { setSeatNote } from "../../view/room-seat-note.js";
 import { deckKeyOf, seatNameOf, startResultText, startResultWords, wordsText } from "../../view/room-lobby-model.js";
@@ -266,6 +266,13 @@ export class LobbyFlows {
     }
     this.#d.stopRedraw();
     goToScreen(this.#d.scene, SCENES.setupDeal);
+  }
+
+  /** The table host's Retry: asks again now. */
+  retryTableStart(): void {
+    const { st } = this.#d;
+    if (st.epicRetry) st.epicRetry = epicRetryNow(st.epicRetry);
+    void this.maybeStartTable();
   }
 
   async watchTableFromLobby(table: string): Promise<void> {

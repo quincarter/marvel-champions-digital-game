@@ -76,7 +76,8 @@ export class McRoomLobbyPage extends LitElement {
     // A tab layout shows one panel at a time (the stacked one always shows seats above its tabs).
     const showSeats = m.mode === "stack" || !tabbed || m.active === "seats";
     const showSettings = !tabbed || m.active === "settings" || (m.mode === "stack" && m.active !== "chat");
-    const seatsTitle = m.seats.title ?? "";
+    // Settings and chat draw their own titles; Epic and Competitive leave theirs to the frame.
+    const seatsTitle = m.seats.kind === "seats" ? "" : (m.seats.title ?? "");
     return html`
       <mc-lobby-header class="header" ?compact=${m.phone} .model=${m.header}></mc-lobby-header>
       ${m.tabs ? html`<mc-lobby-tabs class="tabs" .model=${m.tabs}></mc-lobby-tabs>` : nothing}
@@ -87,14 +88,14 @@ export class McRoomLobbyPage extends LitElement {
       }
       ${
         showSettings
-          ? html`<mc-lobby-frame class="settings" heading=${m.settings.title ?? ""}>
+          ? html`<mc-lobby-frame class="settings" heading="">
               <mc-lobby-settings .model=${m.settings}></mc-lobby-settings>
             </mc-lobby-frame>`
           : nothing
       }
       ${
         m.chat
-          ? html`<mc-lobby-frame class="chat" heading=${m.chat.title ?? ""} ?floating=${m.chat.floating}>
+          ? html`<mc-lobby-frame class="chat" heading="" ?floating=${m.chat.floating}>
               <mc-lobby-chat .model=${m.chat}></mc-lobby-chat>
             </mc-lobby-frame>`
           : nothing
