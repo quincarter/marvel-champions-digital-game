@@ -19,7 +19,12 @@ export interface CardEventsRegion {
 
 export class CardEvents {
   readonly #region: CardEventsRegion;
-  #current: { readonly cardId: string; readonly face: unknown; readonly rect: HoverCardIdRect } | null = null;
+  #current: {
+    readonly cardId: string;
+    readonly face: unknown;
+    readonly rect: HoverCardIdRect;
+    readonly target: Element;
+  } | null = null;
   /** Called with the card to inspect (a press-and-hold on a picture); the scene opens Inspect. */
   onInspect: (cardId: string, face: unknown) => void = () => undefined;
   /**
@@ -48,6 +53,7 @@ export class CardEvents {
     const { cardId, face } = event.detail;
     const card = this.recordOf(cardId);
     this.#current = {
+      target,
       cardId,
       face,
       rect: {
@@ -61,13 +67,19 @@ export class CardEvents {
   };
 
   readonly #leave = (event: CustomEvent<{ cardId: string }>): void => {
-    if (this.#current?.cardId === event.detail.cardId) this.#current = null;
+    // The same card can show on two pictures: only the picture that raised the hover may end it.
+    const origin = event.composedPath()[0];
+    if (this.#current?.cardId === event.detail.cardId && (!origin || origin === this.#current.target)) {
+      this.#current = null;
+    }
   };
 
   readonly #inspect = (event: CustomEvent<CardRef>): void => this.onInspect(event.detail.cardId, event.detail.face);
 
   /** The hovered picture, for `HoverPreviewDeps.cardIds` (empty while the mouse is on no card picture). */
   hovered(): ReadonlyMap<string, HoverCardIdRect> {
+    // A picture removed from the page (a recycled or filtered row) can no longer say its mouse left.
+    if (this.#current && !this.#current.target.isConnected) this.#current = null;
     return this.#current
       ? new Map([[hoverSlotOf(this.#current.cardId, "panel"), this.enrich(this.#current.rect)]])
       : new Map();

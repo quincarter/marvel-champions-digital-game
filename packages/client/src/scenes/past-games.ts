@@ -31,7 +31,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -409,7 +409,7 @@ export class PastGamesScene extends Phaser.Scene {
     for (const [id, card] of build.records) this.#records.set(id, card);
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    await renderDeep(element);
+    await settleElements(element);
     if (stamp !== this.#stamp || !this.#alive) return;
     // The new pictures are mounted: the ones the last pass held are given back now.
     this.#leases.end();

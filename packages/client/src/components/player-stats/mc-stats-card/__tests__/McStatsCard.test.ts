@@ -48,4 +48,19 @@ describe("mc-stats-card", () => {
       { action: { type: "card", cardId: "01008" }, hold: true },
     ]);
   });
+
+  it("keeps its card hover on a picture the render recreated after the card was cleared", async () => {
+    const el = await card();
+    const model = el.card;
+    const seen: string[] = [];
+    el.addEventListener("mc-card-hover", (e) => seen.push((e as CustomEvent<{ cardId: string }>).detail.cardId));
+    el.card = null;
+    await el.updateComplete;
+    el.card = model;
+    await el.updateComplete;
+    el.shadowRoot!.querySelector("mc-picture-tile")!.dispatchEvent(
+      Object.assign(new Event("pointerenter"), { pointerType: "mouse" }),
+    );
+    expect(seen).toEqual(["01008"]);
+  });
 });

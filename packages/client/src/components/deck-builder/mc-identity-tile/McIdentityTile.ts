@@ -26,10 +26,12 @@ export class McIdentityTile extends McPress {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (!changed.has("model") || !this.model) return;
-    this.stop = `identity:${this.model.id}`;
-    this.action = { type: "pick-hero", id: this.model.id } satisfies DeckBuilderEventDetail;
-    this.holdAction = { type: "hero-inspect", id: this.model.id } satisfies DeckBuilderEventDetail;
+    if (!changed.has("model")) return;
+    // Derived from the current model only: a cleared tile keeps no stop and no action of the hero it showed.
+    const model = this.model;
+    this.stop = model ? `identity:${model.id}` : "";
+    this.action = model ? ({ type: "pick-hero", id: model.id } satisfies DeckBuilderEventDetail) : null;
+    this.holdAction = model ? ({ type: "hero-inspect", id: model.id } satisfies DeckBuilderEventDetail) : null;
   }
 
   override render() {

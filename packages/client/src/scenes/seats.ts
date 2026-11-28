@@ -20,7 +20,7 @@ import type { SeatsHintsModel, SeatsPageModel } from "../components/seats/seats.
 import { CardEvents } from "../dom/card-events.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -377,7 +377,7 @@ export class SeatsScene extends Phaser.Scene {
 
   async #renderPage(): Promise<void> {
     const mounted = this.#mounted;
-    if (mounted) await renderDeep(mounted.element);
+    if (mounted) await settleElements(mounted.element);
   }
 
   /** Full redraw: the page's model from the current state (a resize, a pick, a filter, a verdict from the search worker). */
@@ -418,7 +418,7 @@ export class SeatsScene extends Phaser.Scene {
     this.#firstTileKey = built.firstTileKey;
     element.model = built.page;
     const stamp = ++this.#built;
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#built || !this.#alive) return;
       this.#leases.end();
       // Back from Deck check (or Table setup): the roster is where it was left.

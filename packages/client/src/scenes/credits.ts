@@ -18,7 +18,7 @@ import "../views/credits/mc-credits-page/mc-credits-page.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { surface } from "../tokens.js";
@@ -117,7 +117,7 @@ export class CreditsScene extends Phaser.Scene {
       },
       rows: rows.map((row) => (row.kind === "entry" ? { kind: "entry", title: row.title, lines: row.lines } : row)),
     };
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#stamp || !this.#alive) return;
       this.#syncStops(rows);
     });

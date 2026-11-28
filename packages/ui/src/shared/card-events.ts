@@ -34,19 +34,42 @@ const raise = <T>(element: Element, name: string, detail: T): void => {
   element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
 };
 
+/** What `watchCard` returns: call it to undo; `refresh()` re-reads the card (a redraw changed it under a still mouse). */
+export interface CardWatch {
+  (): void;
+  refresh(): void;
+}
+
 /**
  * Makes `element` a card picture for `card()` (null: none now): the mouse over it raises the hover events and a hold
  * inspects. Returns the function that undoes it (call it when the element goes). A finger never raises a hover.
+ * The end event names the card announced at enter, never the one the getter reads now, so a picture that is recycled
+ * for another card (or undone while hovered) still clears the hover it raised.
  */
-export function watchCard(element: HTMLElement, card: () => CardRef | null): () => void {
-  const enter = (event: PointerEvent): void => {
+export function watchCard(element: HTMLElement, card: () => CardRef | null): CardWatch {
+  let hovered: CardRef | null = null;
+  let over = false;
+  const end = (): void => {
+    if (!hovered) return;
+    const ref = hovered;
+    hovered = null;
+    raise<CardHoverEndDetail>(element, "mc-card-hover-end", { cardId: ref.cardId });
+  };
+  const start = (): void => {
     const ref = card();
-    if (ref && event.pointerType === "mouse")
-      raise<CardHoverDetail>(element, "mc-card-hover", { ...ref, rect: element.getBoundingClientRect() });
+    if (!ref) return;
+    hovered = ref;
+    raise<CardHoverDetail>(element, "mc-card-hover", { ...ref, rect: element.getBoundingClientRect() });
+  };
+  const enter = (event: PointerEvent): void => {
+    if (event.pointerType !== "mouse") return;
+    over = true;
+    end();
+    start();
   };
   const leave = (): void => {
-    const ref = card();
-    if (ref) raise<CardHoverEndDetail>(element, "mc-card-hover-end", { cardId: ref.cardId });
+    over = false;
+    end();
   };
   element.addEventListener("pointerenter", enter);
   element.addEventListener("pointerleave", leave);
@@ -54,9 +77,19 @@ export function watchCard(element: HTMLElement, card: () => CardRef | null): () 
     const ref = card();
     if (ref) raise<CardRef>(element, "mc-card-inspect", ref);
   });
-  return () => {
+  const stop = (() => {
     element.removeEventListener("pointerenter", enter);
     element.removeEventListener("pointerleave", leave);
     stopHold();
+    over = false;
+    end();
+  }) as CardWatch;
+  stop.refresh = () => {
+    if (!hovered) return;
+    const now = card();
+    if (now && now.cardId === hovered.cardId && now.face === hovered.face) return;
+    end();
+    if (over) start();
   };
+  return stop;
 }

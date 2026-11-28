@@ -1,26 +1,7 @@
-import { glyphLabelShift } from "@mc/ui";
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
-import type { SvgOp } from "@mc/ui";
+import { glyphLabelShift, svgOpTemplate } from "@mc/ui";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { TitleMenuRow } from "./mc-title-menu-button.types.js";
 import { McTitleMenuButtonStyles } from "./mc-title-menu-button.styles.js";
-
-function drawOp(op: SvgOp) {
-  const fill = "fill" in op && op.fill !== undefined ? op.fill : "none";
-  const stroke = "stroke" in op && op.stroke !== undefined ? op.stroke : "none";
-  const sw = "sw" in op ? (op.sw ?? 1) : 1;
-  switch (op.k) {
-    case "rect":
-      return svg`<rect x=${op.x} y=${op.y} width=${op.w} height=${op.h} fill=${fill} stroke=${stroke} stroke-width=${sw}></rect>`;
-    case "circle":
-      return svg`<circle cx=${op.cx} cy=${op.cy} r=${op.r} fill=${fill} stroke=${stroke} stroke-width=${sw}></circle>`;
-    case "line":
-      return svg`<line x1=${op.x1} y1=${op.y1} x2=${op.x2} y2=${op.y2} fill=${fill} stroke=${stroke} stroke-width=${sw}></line>`;
-    case "path":
-      return svg`<path d=${op.d} fill=${fill} stroke=${stroke} stroke-width=${sw}></path>`;
-    default:
-      return nothing;
-  }
-}
 
 /**
  * # Title menu button
@@ -89,7 +70,9 @@ export class McTitleMenuButton extends LitElement {
       ${
         icon
           ? html`<div class="over icon" role="img" aria-label=${icon.label}>
-                <svg viewBox=${`0 0 ${icon.grid} ${icon.grid}`} aria-hidden="true">${icon.ops.map(drawOp)}</svg>
+                <svg viewBox=${`0 0 ${icon.grid} ${icon.grid}`} aria-hidden="true">
+                  ${icon.ops.map((op) => svgOpTemplate(op))}
+                </svg>
               </div>
               <div class="tip" aria-hidden="true">${icon.label}</div>`
           : nothing

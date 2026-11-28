@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress, watchCard } from "@mc/ui";
+import { McPress, CardWatchController } from "@mc/ui";
 import { McStatsRowStyles } from "./mc-stats-row.styles.js";
 import type { McStatsRowProps, StatsRowModel } from "./mc-stats-row.types.js";
 
@@ -29,20 +29,15 @@ export class McStatsRow extends McPress implements McStatsRowProps {
   declare highlight: boolean;
   declare linked: boolean;
   declare hasCard: boolean;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, ".thumb", () => (this.row?.cardId ? { cardId: this.row.cardId } : null));
     this.row = null;
     this.highlight = false;
     this.linked = false;
     this.hasCard = false;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -53,17 +48,6 @@ export class McStatsRow extends McPress implements McStatsRowProps {
     this.hasCard = row?.cardId != null && row.picture !== null;
     this.action = row?.gameId != null ? { type: "open-game", gameId: row.gameId } : null;
     this.holdAction = row?.cardId != null ? { type: "card", cardId: row.cardId } : null;
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    super.updated(changed);
-    const thumb = this.renderRoot.querySelector<HTMLElement>(".thumb");
-    if (!thumb || this.#unwatch) return;
-    // Bound once: the thumb is kept for the life of the row while it names a card.
-    this.#unwatch = watchCard(thumb, () => {
-      const cardId = this.row?.cardId;
-      return cardId ? { cardId } : null;
-    });
   }
 
   /** The route's Enter: what a tap does, and on a card row with no game, Inspect. */

@@ -26,7 +26,7 @@ import type { TrophyRoomEventDetail } from "../components/trophy-room/shared/tro
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { onLanguageChange } from "../language-change.js";
 import { ACHIEVEMENTS, ACHIEVEMENT_FAMILIES, type AchievementFamily } from "../progression/achievements.js";
@@ -292,7 +292,7 @@ export class TrophyRoomScene extends Phaser.Scene {
     if (!build.sheetRow) this.#open = null;
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    await renderDeep(element);
+    await settleElements(element);
     if (stamp !== this.#stamp || !this.#alive) return;
     this.#placeList(element.listScroller);
     this.#syncStops(build.sheetRow !== null);

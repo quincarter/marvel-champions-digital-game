@@ -56,4 +56,18 @@ describe("mc-title-menu-button", () => {
     el.shadowRoot!.querySelector<HTMLElement>("mc-button")!.click();
     expect(pressed).toBe(1);
   });
+
+  it("draws the mark through the shared renderer, keeping a dash, opacity and corner radius", async () => {
+    const el = await row({
+      icon: {
+        grid: 24,
+        ops: [{ k: "rect", x: 1, y: 1, w: 10, h: 10, rx: 3, stroke: "#fff", dash: [2, 1], alpha: 0.5 }],
+        label: "Mark",
+      },
+    });
+    const rect = el.shadowRoot!.querySelector("svg rect")!;
+    expect(rect.getAttribute("rx")).toBe("3");
+    expect(rect.getAttribute("stroke-dasharray")).toBe("2 1");
+    expect(rect.getAttribute("opacity")).toBe("0.5");
+  });
 });

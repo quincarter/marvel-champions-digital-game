@@ -17,7 +17,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
 import {
   ROOM_PICKER_EVENT,
@@ -321,7 +321,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   /** Puts the caret in a field once the page has drawn it. */
   async #focusField(key: string): Promise<void> {
     const page = this.#mounted?.element;
-    if (page) await renderDeep(page);
+    if (page) await settleElements(page);
     (this.#field(key) as (CaretField & { focusInput?: () => void }) | null)?.focusInput?.();
   }
 
@@ -334,7 +334,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
 
   async #focusAfterRender(key: string): Promise<void> {
     const page = this.#mounted?.element;
-    if (page) await renderDeep(page);
+    if (page) await settleElements(page);
     this.#route?.focusKey(key);
   }
 
@@ -458,7 +458,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#rows = rows;
     element.model = model;
     const stamp = ++this.#built;
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#built || !this.#alive) return;
       this.#leases.end();
       this.#glyphs.settled();

@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress, watchCard } from "@mc/ui";
+import { McPress, CardWatchController } from "@mc/ui";
 import { McStatsCardStyles } from "./mc-stats-card.styles.js";
 import type { McStatsCardProps, StatsCardModel } from "./mc-stats-card.types.js";
 
@@ -19,30 +19,18 @@ export class McStatsCard extends McPress implements McStatsCardProps {
   static override properties: PropertyDeclarations = { ...McPress.properties, card: { attribute: false } };
 
   declare card: StatsCardModel | null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, "mc-picture-tile", () => (this.card ? { cardId: this.card.cardId } : null));
     this.card = null;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("card")) return;
     this.stop = this.card?.key ?? "";
     this.holdAction = this.card ? { type: "card", cardId: this.card.cardId } : null;
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    super.updated(changed);
-    const picture = this.renderRoot.querySelector<HTMLElement>("mc-picture-tile");
-    if (!picture || this.#unwatch) return;
-    this.#unwatch = watchCard(picture, () => (this.card ? { cardId: this.card.cardId } : null));
   }
 
   /** The route's Enter: a card's one action is Inspect. */

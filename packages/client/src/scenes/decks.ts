@@ -24,7 +24,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, collectStops } from "../dom/element-stops.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -275,7 +275,7 @@ export class DecksScene extends Phaser.Scene {
   /** Focus goes to the key once the page has drawn its stops. */
   async #focusAfterRender(key: string): Promise<void> {
     const mounted = this.#mounted;
-    if (mounted) await renderDeep(mounted.element);
+    if (mounted) await settleElements(mounted.element);
     this.#route?.focusKey(key);
   }
 
@@ -294,7 +294,7 @@ export class DecksScene extends Phaser.Scene {
     this.#build = built;
     element.model = built.page;
     const stamp = ++this.#built;
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#built || !this.#alive) return;
       st.pictures.end();
       this.#routeStops(built);

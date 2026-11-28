@@ -34,6 +34,7 @@ describe("CardWatchController", () => {
     host.addEventListener("mc-card-hover", (event) => seen.push((event as CustomEvent).detail.cardId));
     const pic = host.shadowRoot!.querySelector(".pic")!;
     enter(pic);
+    pic.dispatchEvent(new Event("pointerleave"));
     host.card = "b";
     await host.updateComplete;
     enter(pic);

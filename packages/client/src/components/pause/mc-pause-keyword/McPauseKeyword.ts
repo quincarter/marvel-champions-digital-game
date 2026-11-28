@@ -36,10 +36,11 @@ export class McPauseKeyword extends McPress {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (!changed.has("keyword") || !this.keyword) return;
-    this.stop = `keyword:${this.keyword.id}`;
-    this.action = { type: "keyword", id: this.keyword.id };
-    this.tone = this.keyword.tone;
+    if (!changed.has("keyword")) return;
+    const keyword = this.keyword;
+    this.stop = keyword ? `keyword:${keyword.id}` : "";
+    this.action = keyword ? { type: "keyword", id: keyword.id } : null;
+    this.tone = keyword?.tone ?? "plain";
   }
 
   protected override updated(changed: PropertyValues): void {

@@ -27,7 +27,7 @@ describe("watchedCard", () => {
     id = "01002";
     mouse("pointerleave");
     expect(entered).toHaveBeenCalledWith("01001");
-    expect(left).toHaveBeenCalledWith("01002");
+    expect(left).toHaveBeenCalledWith("01001"); // the card announced at enter, not the one read now
   });
 
   it("raises nothing for a finger, and nothing once the element is gone", () => {

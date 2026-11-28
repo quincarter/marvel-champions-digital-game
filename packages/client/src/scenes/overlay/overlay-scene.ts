@@ -29,7 +29,7 @@ import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { renderNow } from "../../dom/dom-region.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { renderDeep } from "../../dom/element-render.js";
+import { settleElements } from "../../dom/element-settle.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../../dom/element-stops.js";
 import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
@@ -283,7 +283,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
       renderNow(element);
     }
     const stamp = ++this.#drawn;
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#drawn || this.#mounted !== mounted) return;
       options.before?.();
       const stops = focusStopsOf(element, (target) => region.rectOf(target));

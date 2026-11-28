@@ -35,4 +35,22 @@ describe("mc-identity-tile", () => {
       { action: { type: "hero-inspect", id: "01001a" }, hold: true },
     ]);
   });
+
+  it("drops its stop and actions when the model is cleared, and takes the next hero's when it is set", async () => {
+    const el = await mount<McIdentityTile>("mc-identity-tile", { model });
+    const seen = heard(el);
+    el.model = null;
+    await el.updateComplete;
+    expect(el.dataset.stop ?? "").toBe("");
+    tap(el);
+    press(el);
+    el.inspect();
+    el.click();
+    expect(seen).toEqual([]);
+    el.model = { id: "01002a", name: "Captain Marvel", picture: { src: "b.png" } };
+    await el.updateComplete;
+    expect(el.dataset.stop).toBe("identity:01002a");
+    press(el);
+    expect(seen).toEqual([{ action: { type: "pick-hero", id: "01002a" }, hold: false }]);
+  });
 });

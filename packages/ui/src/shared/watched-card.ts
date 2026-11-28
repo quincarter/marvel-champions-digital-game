@@ -1,6 +1,6 @@
 import { nothing } from "lit";
 import { AsyncDirective, directive, PartType, type ElementPart, type PartInfo } from "lit/async-directive.js";
-import { watchCard, type CardRef } from "./card-events.js";
+import { watchCard, type CardRef, type CardWatch } from "./card-events.js";
 
 /**
  * `<div ${watchedCard(() => ({ cardId, face }))}>`: `watchCard` (`shared/card-events.ts`) for a picture a template draws, so
@@ -9,7 +9,7 @@ import { watchCard, type CardRef } from "./card-events.js";
  * that changes the card needs no new directive.
  */
 class WatchedCardDirective extends AsyncDirective {
-  #stop: (() => void) | null = null;
+  #stop: CardWatch | null = null;
   #element: HTMLElement | null = null;
   #card: () => CardRef | null = () => null;
 
@@ -29,7 +29,7 @@ class WatchedCardDirective extends AsyncDirective {
       this.#stop?.();
       this.#element = element;
       this.#stop = watchCard(element, () => this.#card());
-    }
+    } else this.#stop?.refresh();
     return nothing;
   }
 

@@ -28,7 +28,7 @@ import type {
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { t } from "../i18n/translate.js";
@@ -422,7 +422,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
     this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
-    void renderDeep(element).then(() => {
+    void settleElements(element).then(() => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       const keys = ["back", ...order, ...(status?.exportLabel ? ["status-export"] : [])];

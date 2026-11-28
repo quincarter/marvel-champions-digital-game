@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { watchCard } from "@mc/ui";
+import { CardWatchController } from "@mc/ui";
 import { McStatsMatchupHeadStyles } from "./mc-stats-matchup-head.styles.js";
 import type { McStatsMatchupHeadProps, StatsGridAxisModel } from "./mc-stats-matchup-head.types.js";
 
@@ -29,26 +29,15 @@ export class McStatsMatchupHead extends LitElement implements McStatsMatchupHead
   declare kind: "heat" | "stamps";
   declare entry: StatsGridAxisModel | null;
   declare cursor: boolean;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, "mc-picture-tile", () => (this.entry?.cardId ? { cardId: this.entry.cardId } : null));
     this.axis = "row";
     this.kind = "heat";
     this.entry = null;
     this.cursor = false;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
-  }
-
-  protected override updated(): void {
-    const picture = this.renderRoot.querySelector<HTMLElement>("mc-picture-tile");
-    if (!picture || this.#unwatch) return;
-    this.#unwatch = watchCard(picture, () => (this.entry?.cardId ? { cardId: this.entry.cardId } : null));
   }
 
   override render() {

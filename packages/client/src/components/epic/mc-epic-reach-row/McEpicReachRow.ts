@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles, watchCard } from "@mc/ui";
+import { ThemeStyles, CardWatchController } from "@mc/ui";
 import type { EpicReachModel } from "../epic.types.js";
 import { McEpicReachRowStyles } from "./mc-epic-reach-row.styles.js";
 
@@ -21,28 +21,14 @@ export class McEpicReachRow extends LitElement {
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
   declare model: EpicReachModel | null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, ".art", () =>
+      this.model?.cardId ? { cardId: this.model.cardId, face: { kind: "front" } } : null,
+    );
     this.model = null;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
-  }
-
-  protected override updated(): void {
-    const art = this.renderRoot.querySelector<HTMLElement>(".art");
-    // Bound once: `render` keeps the same picture box for the life of the row.
-    if (art && !this.#unwatch) {
-      this.#unwatch = watchCard(art, () => {
-        const cardId = this.model?.cardId;
-        return cardId ? { cardId, face: { kind: "front" } } : null;
-      });
-    }
   }
 
   override render() {

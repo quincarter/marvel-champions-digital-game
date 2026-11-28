@@ -125,4 +125,20 @@ describe("mc-hero-tile", () => {
     art.dispatchEvent(new CustomEvent("mc-card-inspect", { bubbles: true, composed: true, detail: { cardId: "x" } }));
     expect(names).toEqual(["mc-card-hover", "mc-card-hover-end"]);
   });
+
+  it("keeps the hover and the hold on a picture and button the render recreated after the model was cleared", async () => {
+    const element = await mount(tile());
+    const names: string[] = [];
+    element.addEventListener("mc-card-hover", () => names.push("hover"));
+    const seen: SeatsEvent[] = [];
+    element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
+    element.model = null;
+    await element.updateComplete;
+    element.model = tile();
+    await element.updateComplete;
+    element.artElement!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    expect(names).toEqual(["hover"]);
+    element.inspect();
+    expect(seen).toEqual([{ type: "hero", key: "hero:01001a", via: "inspect" }]);
+  });
 });

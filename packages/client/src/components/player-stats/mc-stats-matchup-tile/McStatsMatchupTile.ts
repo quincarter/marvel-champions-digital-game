@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { watchCard } from "@mc/ui";
+import { CardWatchController } from "@mc/ui";
 import { StatsTileBase } from "../shared/StatsTileBase.js";
 import { McStatsMatchupTileStyles } from "./mc-stats-matchup-tile.styles.js";
 import type { McStatsMatchupTileProps, StatsMatchupTileModel } from "./mc-stats-matchup-tile.types.js";
@@ -25,30 +25,19 @@ export class McStatsMatchupTile extends StatsTileBase implements McStatsMatchupT
 
   declare tile: StatsMatchupTileModel | null;
   declare look: string;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, "mc-picture-tile", () => (this.tile?.cardId ? { cardId: this.tile.cardId } : null));
     this.tile = null;
     this.look = "unplayed";
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("tile")) return;
     this.stop = this.tile ? `tile:${this.tile.column}` : "";
     this.look = this.tile?.look ?? "unplayed";
-  }
-
-  protected override updated(): void {
-    const art = this.renderRoot.querySelector<HTMLElement>("mc-picture-tile");
-    if (!art || this.#unwatch) return;
-    this.#unwatch = watchCard(art, () => (this.tile?.cardId ? { cardId: this.tile.cardId } : null));
   }
 
   override render() {

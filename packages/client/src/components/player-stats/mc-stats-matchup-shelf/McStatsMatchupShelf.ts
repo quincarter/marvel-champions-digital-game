@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { McPress, watchCard } from "@mc/ui";
+import { McPress, CardWatchController } from "@mc/ui";
 import { McStatsMatchupShelfStyles } from "./mc-stats-matchup-shelf.styles.js";
 import type { McStatsMatchupShelfProps, StatsShelfModel } from "./mc-stats-matchup-shelf.types.js";
 
@@ -20,30 +20,18 @@ export class McStatsMatchupShelf extends McPress implements McStatsMatchupShelfP
   static override properties: PropertyDeclarations = { ...McPress.properties, shelf: { attribute: false } };
 
   declare shelf: StatsShelfModel | null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
+    new CardWatchController(this, ".thumb", () => (this.shelf?.cardId ? { cardId: this.shelf.cardId } : null));
     this.shelf = null;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (!changed.has("shelf")) return;
     this.stop = this.shelf ? `row:shelf:${this.shelf.row}` : "";
     this.action = this.shelf ? { type: "open-focus", row: this.shelf.row } : null;
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    super.updated(changed);
-    const thumb = this.renderRoot.querySelector<HTMLElement>(".thumb");
-    if (!thumb || this.#unwatch) return;
-    this.#unwatch = watchCard(thumb, () => (this.shelf?.cardId ? { cardId: this.shelf.cardId } : null));
   }
 
   override render() {

@@ -19,7 +19,7 @@ import Phaser from "phaser";
 import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
 import { CardEvents } from "../dom/card-events.js";
-import { renderDeep } from "../dom/element-render.js";
+import { settleElements } from "../dom/element-settle.js";
 import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { EPIC_EVENT, type EpicEvent } from "../components/epic/epic.types.js";
@@ -155,7 +155,7 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
 
   async #focusField(): Promise<void> {
     const page = this.overlay?.element;
-    if (page) await renderDeep(page);
+    if (page) await settleElements(page);
     this.#field()?.focusInput?.();
   }
 

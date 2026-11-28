@@ -2,7 +2,7 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import "../mc-seats-part/mc-seats-part.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { onHold } from "@mc/ui/tap";
-import { watchCard } from "@mc/ui";
+import { CardWatchController } from "@mc/ui";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroTileModel } from "../seats.types.js";
 import { McHeroTileStyles } from "./mc-hero-tile.styles.js";
@@ -40,14 +40,17 @@ export class McHeroTile extends SeatsElement {
   declare near: boolean;
   /** The URL that failed to load, so the initial stands in for it. */
   declare failedSrc: string;
-  #unwatch: (() => void) | null = null;
   #unhold: (() => void) | null = null;
+  #holdTarget: HTMLElement | null = null;
 
   constructor() {
     super();
     this.model = null;
     this.near = true;
     this.failedSrc = "";
+    // The picture is a card picture for the hover popover; its own Inspect is held back here, as the tile's is the roster's.
+    new CardWatchController(this, ".art", () => (this.model?.cardId ? { cardId: this.model.cardId } : null));
+    this.addEventListener("mc-card-inspect", (event) => event.stopImmediatePropagation());
   }
 
   /** The picture's element: where a hover popover is wanted. */
@@ -63,21 +66,19 @@ export class McHeroTile extends SeatsElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#unwatch?.();
     this.#unhold?.();
-    this.#unwatch = null;
     this.#unhold = null;
+    this.#holdTarget = null;
   }
 
   protected override updated(): void {
     super.updated();
-    const art = this.artElement;
+    // Bound by identity: a model that goes null and comes back draws a new button, which needs its own hold.
     const press = this.renderRoot.querySelector<HTMLElement>(".press");
-    if (!art || !press || this.#unwatch) return;
-    this.#unwatch = watchCard(art, () => (this.model?.cardId ? { cardId: this.model.cardId } : null));
-    // The picture's hold would open the card popover's Inspect; the tile's own inspect is the one the roster wants.
-    art.addEventListener("mc-card-inspect", (event) => event.stopPropagation());
-    this.#unhold = onHold(press, () => this.inspect());
+    if (press === this.#holdTarget) return;
+    this.#unhold?.();
+    this.#holdTarget = press;
+    this.#unhold = press ? onHold(press, () => this.inspect()) : null;
   }
 
   override render() {
