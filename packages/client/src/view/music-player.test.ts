@@ -9,6 +9,7 @@ import {
   musicSlotBeside,
   nextShuffled,
   nowPlayingBanner,
+  nowPlayingPhonePill,
   nowPlayingPill,
   shuffledQueue,
   steppedVolume,
@@ -158,5 +159,16 @@ describe("the music volume (#243)", () => {
     expect(steppedVolume(50, -1)).toBe(40);
     expect(steppedVolume(100, 1)).toBe(100);
     expect(steppedVolume(0, -1)).toBe(0);
+  });
+});
+
+describe("nowPlayingPhonePill", () => {
+  test("opens under the icons, flush to the right gutter, and never wider than the screen", () => {
+    const icon = { x: 262, y: 44, width: 44, height: 38 };
+    const pill = nowPlayingPhonePill(icon, 375, 120);
+    expect(pill).toEqual({ x: 375 - 8 - 182, y: 88, width: 182, height: 38 });
+    // Clear of the row the eyebrow sits on.
+    expect(pill.y).toBeGreaterThanOrEqual(icon.y + icon.height);
+    expect(nowPlayingPhonePill(icon, 375, 900).width).toBe(359);
   });
 });

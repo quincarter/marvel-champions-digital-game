@@ -111,6 +111,17 @@ export function nowPlayingPill(icon: Rect, textWidth: number, minX: number): Rec
   return { x: right - width, y: icon.y, width, height: icon.height };
 }
 
+/**
+ * Phone, on a screen that draws its own bar (the Title): the bar's row is full (the eyebrow runs along its left, the icons
+ * sit at its right), so the pill opens out under the icons, flush to the right gutter, over the art and clear of the logo.
+ * `icon` is the music button; the result is the pill at full width.
+ */
+export function nowPlayingPhonePill(icon: Rect, screenWidth: number, textWidth: number): Rect {
+  const gutter = 8;
+  const width = Math.min(screenWidth - gutter * 2, icon.width + textWidth + 18);
+  return { x: screenWidth - gutter - width, y: icon.y + icon.height + 6, width, height: icon.height };
+}
+
 /** Phone: a notification that slides down from the top of the screen, just under the top bar. */
 export function nowPlayingBanner(icon: Rect, screenWidth: number): Rect {
   const gutter = 8;
