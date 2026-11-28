@@ -277,7 +277,7 @@ test("the next queued notice opens at the top of its text, not at the bottom the
   await launch(page, NOTICE, { notices: [long("First long notice"), long("Second long notice")] });
   const panel = sheet(page, NOTICE);
   await expect(panel).toContainText("First long notice");
-  const scroller = panel.locator('.body');
+  const scroller = panel.locator(".body");
   const scrolled = await scroller.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
     return el.scrollTop;
@@ -285,7 +285,7 @@ test("the next queued notice opens at the top of its text, not at the bottom the
   expect(scrolled).toBeGreaterThan(0);
   await panel.locator('[data-stop="ok"]').click();
   await expect(panel).toContainText("Second long notice");
-  expect(await panel.locator('.body').evaluate((el) => el.scrollTop)).toBe(0);
+  expect(await panel.locator(".body").evaluate((el) => el.scrollTop)).toBe(0);
   expect(errors).toEqual([]);
 });
 
