@@ -8,17 +8,11 @@ export const McSeatsFiltersStyles = css`
     gap: 8px;
     min-width: 0;
   }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-  .search {
-    flex: 1 1 220px;
-    min-width: 0;
-    height: 44px;
+  mc-search-bar {
+    --search-bar-gap: 8px;
+    --search-bar-below-gap: 8px;
+    --search-bar-align: center;
+    --search-bar-field-basis: 220px;
   }
   .filters {
     flex: 0 0 auto;

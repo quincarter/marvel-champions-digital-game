@@ -1,11 +1,6 @@
 import { html, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { StatsElement } from "../shared/StatsElement.js";
-import "../mc-stats-record-tile/mc-stats-record-tile.js";
-import "../mc-stats-split-tile/mc-stats-split-tile.js";
-import "../mc-stats-figures-tile/mc-stats-figures-tile.js";
-import "../mc-stats-portrait-tile/mc-stats-portrait-tile.js";
-import "../mc-stats-small-tile/mc-stats-small-tile.js";
 import { McStatsOverviewStyles } from "./mc-stats-overview.styles.js";
 import type { McStatsOverviewProps, StatsTileModel } from "./mc-stats-overview.types.js";
 
@@ -34,49 +29,54 @@ export class McStatsOverview extends StatsElement implements McStatsOverviewProp
     const stop = `tile:${tile.id}`;
     switch (tile.kind) {
       case "record":
-        return html`<mc-stats-record-tile
+        return html`<mc-stat-tile
+          variant="record"
           data-kind="record"
           .stop=${stop}
-          .caption=${tile.caption}
+          .label=${tile.caption}
           .record=${tile.record}
           .rate=${tile.rate}
           .fraction=${tile.fraction}
           .detail=${tile.detail}
-        ></mc-stats-record-tile>`;
+        ></mc-stat-tile>`;
       case "split":
-        return html`<mc-stats-split-tile
+        return html`<mc-stat-tile
+          variant="split"
           data-kind="split"
           .stop=${stop}
           .label=${tile.label}
           .parts=${tile.parts}
           .detail=${tile.detail}
-        ></mc-stats-split-tile>`;
+        ></mc-stat-tile>`;
       case "figures":
-        return html`<mc-stats-figures-tile
+        return html`<mc-stat-tile
+          variant="figures"
           data-kind="figures"
           .stop=${stop}
           .label=${tile.label}
           .lines=${tile.lines}
-        ></mc-stats-figures-tile>`;
+        ></mc-stat-tile>`;
       case "portrait":
-        return html`<mc-stats-portrait-tile
+        return html`<mc-stat-tile
+          variant="portrait"
           data-kind="portrait"
           .stop=${stop}
-          .variant=${tile.hero ? "hero" : "stack"}
+          .layout=${tile.hero ? "hero" : "stack"}
           .label=${tile.label}
           .name=${tile.name}
           .detail=${tile.detail}
           .extra=${tile.extra}
           .picture=${tile.picture}
-        ></mc-stats-portrait-tile>`;
+        ></mc-stat-tile>`;
       case "small":
-        return html`<mc-stats-small-tile
+        return html`<mc-stat-tile
+          variant="small"
           data-kind="small"
           .stop=${stop}
           .label=${tile.label}
           .value=${tile.value}
           .detail=${tile.detail}
-        ></mc-stats-small-tile>`;
+        ></mc-stat-tile>`;
     }
   }
 

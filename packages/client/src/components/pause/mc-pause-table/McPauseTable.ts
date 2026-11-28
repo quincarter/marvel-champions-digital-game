@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import type { PauseChoiceInput, PauseTableInput } from "../pause.types.js";
+import type { McSettingsRow } from "@mc/ui";
+import type { PauseChoiceInput, PauseSwitchInput, PauseTableInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseTableStyles } from "./mc-pause-table.styles.js";
 
@@ -30,26 +31,39 @@ export class McPauseTable extends PauseElement {
     this.input = null;
   }
 
-  #choice(choice: PauseChoiceInput) {
-    return html`<mc-segments .options=${choice.options} look=${choice.look}></mc-segments>`;
+  #choice(choice: PauseChoiceInput, caption?: string): McSettingsRow {
+    return { kind: "choice", ...(caption ? { caption } : {}), look: choice.look, options: choice.options };
+  }
+
+  #switch(r: PauseSwitchInput): McSettingsRow {
+    return {
+      kind: "switch",
+      stop: r.stop,
+      title: r.title,
+      detail: r.detail,
+      state: r.state,
+      on: r.on,
+      unavailable: r.unavailable,
+      action: r.action,
+    };
   }
 
   override render() {
     const input = this.input;
     if (!input) return nothing;
-    const row = (r: PauseTableInput["rows"][number]) =>
-      html`<mc-switch-row
-        .stop=${r.stop}
-        .titleText=${r.title}
-        .detail=${r.detail}
-        .state=${r.state}
-        ?on=${r.on}
-        ?unavailable=${r.unavailable}
-        .action=${r.action}
-      ></mc-switch-row>`;
-    return html`${input.guideRun.map(
+    const rows: McSettingsRow[] = [
+      ...input.guideRun.map((button): McSettingsRow => ({ kind: "slot", name: button.id })),
+      { kind: "heading", text: input.tableHeading },
+      this.#choice(input.cardSize, input.cardSize.title),
+      ...input.rows.map((r) => this.#switch(r)),
+      { kind: "heading", text: input.guideHeading },
+      ...(input.level ? [this.#choice(input.level)] : []),
+      ...input.guideRows.map((r) => this.#switch(r)),
+    ];
+    return html`<mc-settings-list .rows=${rows}>
+      ${input.guideRun.map(
         (button) =>
-          html`<div class="run">
+          html`<div class="run" slot=${button.id}>
             <mc-button
               kind="secondary"
               plain
@@ -59,14 +73,6 @@ export class McPauseTable extends PauseElement {
             ></mc-button>
           </div>`,
       )}
-      <h3 class="heading">${input.tableHeading}</h3>
-      <div class="choice">
-        <div class="choice-title">${input.cardSize.title}</div>
-        ${this.#choice(input.cardSize)}
-      </div>
-      ${input.rows.map(row)}
-      <h3 class="heading">${input.guideHeading}</h3>
-      ${input.level ? html`<div class="choice">${this.#choice(input.level)}</div>` : nothing}
-      ${input.guideRows.map(row)}`;
+    </mc-settings-list>`;
   }
 }

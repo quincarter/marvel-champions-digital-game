@@ -1,4 +1,4 @@
-import type { McSegmentOption } from "@mc/ui";
+import type { McSettingsRow } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { CONTROLS_EVENT, type ControlsEventDetail, type ControlsSettingRow } from "../controls.types.js";
@@ -6,7 +6,7 @@ import { McControlsSettingsStyles } from "./mc-controls-settings.styles.js";
 
 /**
  * # Controls settings
- * The settings rows on the ink, straight from the generic row elements: a choice row is `mc-segments` with a heading
+ * The settings rows on the ink, an `@mc/ui` `mc-settings-list`: a choice row is `mc-segments` with a heading
  * (the pad's labels, the glyph source, the keyboard hand; stops `row:<id>:<value>`), a switch row is `mc-switch-row`
  * (the Switch layout and the hints; stop `row:<id>`, dimmed and inert when the platform sets it), and Hint size is
  * `mc-volume-slider` with a heading and a live preview (stop `row:hintSize`; its - and + are `hint-size:down` and
@@ -35,33 +35,40 @@ export class McControlsSettings extends LitElement {
     this.dispatchEvent(new CustomEvent<ControlsEventDetail>(CONTROLS_EVENT, { detail, bubbles: true, composed: true }));
   }
 
-  #row(row: ControlsSettingRow) {
+  /** The list's rows: a choice and a switch are generic, the slider is a slot this element fills. */
+  #listRow(row: ControlsSettingRow): McSettingsRow {
     if (row.kind === "choice") {
-      const options: McSegmentOption[] = row.options.map((option) => ({
-        stop: `row:${row.id}:${option.value}`,
-        label: option.label,
-        selected: option.selected,
-        action: { type: "choose", row: row.id, value: option.value } satisfies ControlsEventDetail,
-      }));
-      return html`<mc-segments
-        .heading=${row.heading}
-        .detail=${row.detail}
-        ?dimmed=${row.dimmed}
-        .options=${options}
-      ></mc-segments>`;
+      return {
+        kind: "choice",
+        heading: row.heading,
+        detail: row.detail,
+        dimmed: row.dimmed,
+        options: row.options.map((option) => ({
+          stop: `row:${row.id}:${option.value}`,
+          label: option.label,
+          selected: option.selected,
+          action: { type: "choose", row: row.id, value: option.value } satisfies ControlsEventDetail,
+        })),
+      };
     }
     if (row.kind === "toggle") {
-      return html`<mc-switch-row
-        .stop=${`row:${row.id}`}
-        .titleText=${row.title}
-        .detail=${row.detail}
-        .state=${row.state}
-        ?on=${row.on}
-        ?unavailable=${row.locked}
-        .action=${{ type: "toggle", row: row.id } satisfies ControlsEventDetail}
-      ></mc-switch-row>`;
+      return {
+        kind: "switch",
+        stop: `row:${row.id}`,
+        title: row.title,
+        detail: row.detail,
+        state: row.state,
+        on: row.on,
+        unavailable: row.locked,
+        action: { type: "toggle", row: row.id } satisfies ControlsEventDetail,
+      };
     }
+    return { kind: "slot", name: row.id };
+  }
+
+  #slider(row: Extract<ControlsSettingRow, { kind: "slider" }>) {
     return html`<mc-volume-slider
+      slot="hintSize"
       data-stop=${`row:${row.id}`}
       data-key="hint-size"
       .heading=${row.heading}
@@ -89,6 +96,9 @@ export class McControlsSettings extends LitElement {
   }
 
   override render() {
-    return this.rows.length === 0 ? nothing : html`${this.rows.map((row) => this.#row(row))}`;
+    if (this.rows.length === 0) return nothing;
+    return html`<mc-settings-list .rows=${this.rows.map((row) => this.#listRow(row))}>
+      ${this.rows.map((row) => (row.kind === "slider" ? this.#slider(row) : nothing))}
+    </mc-settings-list>`;
   }
 }

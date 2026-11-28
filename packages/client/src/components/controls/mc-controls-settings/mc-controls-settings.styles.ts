@@ -2,12 +2,10 @@ import { css } from "lit";
 
 export const McControlsSettingsStyles = css`
   :host {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    color: var(--mc-text-paper);
+    display: block;
   }
-  mc-segments {
+  mc-settings-list {
+    --settings-gap: 14px;
     --segments-width: 440px;
   }
   .preview {

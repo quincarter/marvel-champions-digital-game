@@ -34,12 +34,8 @@ describe("mc-stats-overview", () => {
   it("draws each tile as its own element, a focus stop under tile:<id>", async () => {
     const el = await overview(tiles);
     const drawn = [...el.shadowRoot!.querySelectorAll(".grid > *")];
-    expect(drawn.map((d) => d.localName)).toEqual([
-      "mc-stats-record-tile",
-      "mc-stats-portrait-tile",
-      "mc-stats-figures-tile",
-      "mc-stats-small-tile",
-    ]);
+    expect(drawn.map((d) => d.localName)).toEqual(["mc-stat-tile", "mc-stat-tile", "mc-stat-tile", "mc-stat-tile"]);
+    expect(drawn.map((d) => d.getAttribute("variant"))).toEqual(["record", "portrait", "figures", "small"]);
     expect(drawn.map((d) => d.getAttribute("data-stop"))).toEqual([
       "tile:record",
       "tile:hero",
@@ -61,7 +57,7 @@ describe("mc-stats-overview", () => {
       ...tiles,
       { kind: "portrait", id: "villain", hero: false, label: "v", name: "Rhino", detail: "", extra: "", picture: null },
     ]);
-    const portraits = [...el.shadowRoot!.querySelectorAll("mc-stats-portrait-tile")];
-    expect(portraits.map((p) => p.getAttribute("variant"))).toEqual(["hero", "stack"]);
+    const portraits = [...el.shadowRoot!.querySelectorAll('mc-stat-tile[variant="portrait"]')];
+    expect(portraits.map((p) => p.getAttribute("layout"))).toEqual(["hero", "stack"]);
   });
 });

@@ -1,6 +1,6 @@
 # mc-pause-page
 
-The in-game Pause screen as one page element that only composes sections: `mc-pause-header`, `mc-pause-menu`, the search field, `mc-pause-rules`, `mc-pause-log`, `mc-pause-results`, `mc-pause-quick`, `mc-pause-table` and `mc-pause-confirm` (all in `components/pause/`).
+The in-game Pause screen as one page element that only composes sections: `mc-pause-header`, `mc-pause-menu`, the search field, `mc-pause-rules`, `mc-pause-log`, `mc-pause-results`, `mc-pause-quick`, and `mc-pause-table` (all in `components/pause/`), with Concede's confirm the `@mc/ui` `mc-confirm-prompt` in its ink tone.
 
 Wide: the ink panel (header over the menu column) beside the pane (the search field over the Rules reference and "Jump to a moment", the Full game log, or the search results on an ink ground). Phone: one ink sheet (header, search, a scrolling body, footer). On a short screen the ink column scrolls and compacts, so no button draws over another.
 

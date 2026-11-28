@@ -9,6 +9,6 @@ export const McPopupButtonStyles = css`
   }
   mc-button {
     height: 100%;
-    --mc-button-size: 12px;
+    --mc-button-size: var(--popup-button-size, 12px);
   }
 `;

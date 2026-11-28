@@ -35,7 +35,7 @@ export const McDetailHeroStyles = css`
     background: currentcolor;
     opacity: 0.3;
   }
-  mc-detail-fact + mc-detail-fact {
+  mc-fact + mc-fact {
     margin-top: 6px;
   }
 `;

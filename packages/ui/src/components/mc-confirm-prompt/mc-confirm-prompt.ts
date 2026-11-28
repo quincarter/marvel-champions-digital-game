@@ -1,3 +1,4 @@
+import "../mc-button-row/mc-button-row.js";
 import "../mc-dialog/mc-dialog.js";
 import "../mc-popup-button/mc-popup-button.js";
 import { McConfirmPrompt } from "./McConfirmPrompt.js";

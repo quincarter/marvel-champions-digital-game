@@ -42,14 +42,14 @@ export class McOptionNotice extends LitElement {
       html`<mc-dialog .heading=${model.heading} .width=${560}>
         <p class="lead">${model.lead}</p>
         ${model.rows.map((row) => html`<div class="row" data-kind=${row.kind}>${row.text}</div>`)}
-        <div slot="footer" class="buttons" ?data-stacked=${model.stacked}>
+        <mc-button-row slot="footer" class="buttons" ?stacked=${model.stacked}>
           ${model.buttons.map(
             (button) =>
               html`<div class="button">
                 <mc-popup-button .button=${button} .glyph=${model.glyphs[button.key] ?? null}></mc-popup-button>
               </div>`,
           )}
-        </div>
+        </mc-button-row>
       </mc-dialog>`,
     );
   }
