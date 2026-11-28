@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../mc-dialog";
 
 afterEach(() => document.body.replaceChildren());
@@ -198,5 +198,104 @@ describe("mc-dialog", () => {
     // In the middle the browser's own Tab order is left alone.
     a.focus();
     expect(tab(false)).toBe(false);
+  });
+
+  describe("Tab ownership", () => {
+    async function dialogWith(buttons: string) {
+      const el = document.createElement("mc-dialog");
+      el.heading = "Pick";
+      el.innerHTML = buttons;
+      document.body.append(el);
+      await el.updateComplete;
+      return el;
+    }
+    const tabOn = (el: HTMLElement, shiftKey = false) => {
+      const event = new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      });
+      el.shadowRoot!.querySelector(".box")!.dispatchEvent(event);
+      return event;
+    };
+
+    it("asks its host first, and stands aside (no wrap, key left for the host's route) when the host cancels", async () => {
+      const el = await dialogWith('<button id="a">A</button><button id="b">B</button>');
+      const asked: boolean[] = [];
+      el.addEventListener("mc-dialog-tab", (event) => {
+        asked.push((event as CustomEvent<{ shift: boolean }>).detail.shift);
+        event.preventDefault();
+      });
+      el.querySelector<HTMLElement>("#b")!.focus();
+      const event = tabOn(el);
+      expect(asked).toEqual([false]);
+      expect(event.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(el.querySelector("#b"));
+    });
+
+    it("holds Tab inside itself while the caret is in a text field, even if the host owns Tab (no route reads it then)", async () => {
+      const el = await dialogWith('<input id="a" /><input id="b" />');
+      el.addEventListener("mc-dialog-tab", (event) => event.preventDefault());
+      el.querySelector<HTMLElement>("#b")!.focus();
+      const event = tabOn(el);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(el.querySelector("#a"));
+    });
+
+    it("takes the key itself when nobody owns it, and keeps it from any listener above (read once)", async () => {
+      const el = await dialogWith('<button id="a">A</button><button id="b">B</button>');
+      let above = 0;
+      document.body.addEventListener("keydown", () => above++);
+      el.querySelector<HTMLElement>("#b")!.focus();
+      const event = tabOn(el);
+      expect(event.defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(el.querySelector("#a"));
+      expect(above).toBe(0);
+    });
+  });
+
+  describe("a swipe whose dismissal changes nothing", () => {
+    afterEach(() => vi.useRealTimers());
+
+    function swipe(el: HTMLElement) {
+      const grab = el.shadowRoot!.querySelector(".grab")!;
+      const at = (type: string, y: number) =>
+        Object.assign(new PointerEvent(type, { pointerId: 1, pointerType: "touch", clientY: y, bubbles: true }), {});
+      Object.defineProperty(el.shadowRoot!.querySelector(".box")!, "offsetHeight", { value: 200 });
+      grab.dispatchEvent(at("pointerdown", 0));
+      grab.dispatchEvent(at("pointermove", 120));
+      grab.dispatchEvent(at("pointerup", 120));
+    }
+
+    it("puts the box and the scrim back once the exit would have run, when the dialog is still there", async () => {
+      vi.useFakeTimers();
+      const el = document.createElement("mc-dialog");
+      el.heading = "Pick";
+      document.body.append(el);
+      await el.updateComplete;
+      let dismissed = 0;
+      // A host that takes no answer (covered by another modal, or leaving): nothing closes.
+      el.addEventListener("mc-dialog-dismiss", () => dismissed++);
+      swipe(el);
+      const box = el.shadowRoot!.querySelector<HTMLElement>(".box")!;
+      expect(dismissed).toBe(1);
+      expect(box.style.transform).toContain("translateY(120px)");
+      vi.advanceTimersByTime(600);
+      expect(box.style.transform).toBe("");
+      expect(el.style.getPropertyValue("--dialog-fade")).toBe("1");
+    });
+
+    it("does nothing to a dialog that has closed meanwhile", async () => {
+      vi.useFakeTimers();
+      const el = document.createElement("mc-dialog");
+      el.heading = "Pick";
+      document.body.append(el);
+      await el.updateComplete;
+      swipe(el);
+      el.remove();
+      expect(() => vi.advanceTimersByTime(600)).not.toThrow();
+    });
   });
 });

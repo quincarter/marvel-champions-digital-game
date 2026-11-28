@@ -80,7 +80,7 @@ export class McUnlocksPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${640}
+    return html`<mc-overlay-panel .max=${640} .label=${m.bar.title}
       ><mc-top-bar
         class="bar"
         variant="close"

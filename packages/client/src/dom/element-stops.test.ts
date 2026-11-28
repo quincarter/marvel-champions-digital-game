@@ -108,7 +108,8 @@ describe("scrollerOf through a slot", () => {
     const stop = focusStopsOf(row.parentElement!, toGame).get("row-9")!;
     stop.ensureVisible!();
     expect(scrollIntoView).toHaveBeenCalledOnce();
-    expect(stop.view!().y).toBe(5);
+    const view = stop.view;
+    expect((typeof view === "function" ? view() : view)!.y).toBe(5);
   });
 
   it("still walks a plain light-tree child up through its parents and shadow hosts", () => {
