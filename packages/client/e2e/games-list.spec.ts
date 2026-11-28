@@ -162,7 +162,7 @@ test("two games in progress are both listed; each resumes on its own board; Remo
   await page.setViewportSize(phone ? { width: 375, height: 812 } : { width: 1280, height: 800 });
   const errors = trackPageErrors(page);
   const [rhino, klaw] = await twoGames(page);
-  // The page's clock reads noon today, so "2 h ago" is still today at any hour the suite runs (just after midnight it
+  // The page's clock reads noon today, so "2 hr. ago" is still today at any hour the suite runs (just after midnight it
   // would read "yesterday"). The clock carries over the reload `toTitle` does.
   const noon = new Date();
   noon.setHours(12, 0, 0, 0);
@@ -180,14 +180,14 @@ test("two games in progress are both listed; each resumes on its own board; Remo
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/games-list-phone-375x812-menu.png` });
   }
   await openList(page, phone);
-  // Newest first: Klaw (2 h ago) above Rhino (yesterday).
+  // Newest first: Klaw (2 hr. ago) above Rhino (yesterday).
   const stops = (await routeStops(page, scene))!.stops.map((s) => s.key);
   expect(stops).toContain(`game:${klaw.id}`);
   expect(stops).toContain(`game:${rhino.id}`);
   expect(stops.indexOf(`game:${klaw.id}`)).toBeLessThan(stops.indexOf(`game:${rhino.id}`));
   expect(stops).toContain(`game-remove:${rhino.id}`);
   expect(await hasText(page, "Resume", scene)).toBe(true);
-  expect(await hasText(page, "2 h ago", scene)).toBe(true);
+  expect(await hasText(page, "2 hr. ago", scene)).toBe(true);
   expect(await hasText(page, "yesterday", scene)).toBe(true);
   if (!phone) expect(stops).toContain("continue");
   if (SHOTS) {

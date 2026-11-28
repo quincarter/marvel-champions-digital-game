@@ -82,6 +82,8 @@ export const McStatsOverviewStyles = [
         grid-column: 1;
         grid-row: 1 / span 3;
         min-height: 0;
+        /* Stands tall as a card does: its rows grow to hold it, and the tiles beside it share them. */
+        aspect-ratio: 63 / 88;
       }
       .grid.showcase > [data-kind="record"] {
         grid-column: span 2;

@@ -32,7 +32,9 @@ test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape
   const before = await word();
   await hints.click();
   await expect.poll(word).not.toBe(before);
-  const label = page_(page).locator("mc-volume-slider .label");
+  const label = page_(page)
+    .locator("mc-volume-slider")
+    .getByText(/^\d+%$/);
   const size = parseInt((await label.textContent()) ?? "0", 10);
   await key(page, "hint-size:up").click();
   await expect(label).toHaveText(`${size + 5}%`);
