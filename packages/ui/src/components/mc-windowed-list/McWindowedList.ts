@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { McWindowedListStyles } from "./mc-windowed-list.styles.js";
-import type { ViewportBox, WindowDetail, WindowedItem } from "./mc-windowed-list.types.js";
+import type { SizeDetail, ViewportBox, WindowDetail, WindowedItem } from "./mc-windowed-list.types.js";
 
 /** The rows built above and below the viewport, so a scroll shows items already in place. */
 export const WINDOW_OVERSCAN_ROWS = 2;
@@ -31,6 +31,15 @@ export function windowOf(
  * draws one item and is asked only for the items in the window. The list scrolls natively: a swipe over it presses
  * nothing, since its items take presses through `onTap`.
  *
+ * The list owns the one measurement of itself: its own resize observer, attached for as long as it is in the page, so a
+ * parent that swaps it for a placeholder and back, or detaches and reattaches it, never has a stale observer to
+ * reconcile. `mc-size` tells the parent the list's width and height (a parent that lays items out by width, such as a grid
+ * whose columns follow it, listens to that instead of observing the list again).
+ *
+ * `renderItem` is asked again whenever `version` changes, and whenever the window moves: a parent whose items read its own
+ * state (a model replaced with the same count, art loaded, a language switched) bumps `version` (any value; a new object
+ * is enough). Without it the list would keep the items it built until a scroll or resize rebuilt them.
+ *
  * Every item keeps its place in the layout whether or not it is built, so `rectOfIndex` can say where any item is (a
  * focus stop for a card that is scrolled away) and `scrollToIndex` brings it into view.
  *
@@ -39,7 +48,11 @@ export function windowOf(
  * @attr row-height - One row's height in px (items in the same row share it).
  * @attr columns - Items per row (1).
  * @attr column-gap - The gap between items of a row, px.
+ * @attr row-gap - The empty space under each row, px, inside `row-height` (a row's items are `row-height - row-gap` tall;
+ *   rows are `row-height` apart).
  * @prop renderItem - `(index) => TemplateResult`.
+ * @prop version - Any value; a changed one draws every built item again.
+ * @fires mc-size - `SizeDetail`: the list's width or height changed (also once when it first measures).
  * @fires mc-window - `WindowDetail`: the rows built changed.
  */
 export class McWindowedList extends LitElement {
@@ -50,20 +63,27 @@ export class McWindowedList extends LitElement {
     rowHeight: { type: Number, attribute: "row-height" },
     columns: { type: Number },
     columnGap: { type: Number, attribute: "column-gap" },
+    rowGap: { type: Number, attribute: "row-gap" },
     renderItem: { attribute: false },
+    version: { attribute: false },
     scrolled: { state: true },
     viewHeight: { state: true },
+    viewWidth: { state: true },
   };
 
   declare count: number;
   declare rowHeight: number;
   declare columns: number;
   declare columnGap: number;
+  declare rowGap: number;
   declare renderItem: WindowedItem | null;
+  declare version: unknown;
   declare scrolled: number;
   declare viewHeight: number;
+  declare viewWidth: number;
   #resize: ResizeObserver | null = null;
   #told = "";
+  #toldSize = "";
 
   constructor() {
     super();
@@ -71,9 +91,12 @@ export class McWindowedList extends LitElement {
     this.rowHeight = 0;
     this.columns = 1;
     this.columnGap = 0;
+    this.rowGap = 0;
     this.renderItem = null;
+    this.version = undefined;
     this.scrolled = 0;
     this.viewHeight = 0;
+    this.viewWidth = 0;
   }
 
   /** How many rows the items fill. */
@@ -90,12 +113,10 @@ export class McWindowedList extends LitElement {
     super.connectedCallback();
     this.addEventListener("scroll", this.#onScroll, { passive: true });
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => {
-        this.viewHeight = this.clientHeight;
-      });
+      this.#resize = new ResizeObserver(() => this.#measure());
       this.#resize.observe(this);
     }
-    this.viewHeight = this.clientHeight;
+    this.#measure();
   }
 
   override disconnectedCallback(): void {
@@ -103,6 +124,11 @@ export class McWindowedList extends LitElement {
     this.removeEventListener("scroll", this.#onScroll);
     this.#resize?.disconnect();
     this.#resize = null;
+  }
+
+  #measure(): void {
+    this.viewHeight = this.clientHeight;
+    this.viewWidth = this.clientWidth;
   }
 
   readonly #onScroll = (): void => {
@@ -127,7 +153,7 @@ export class McWindowedList extends LitElement {
       x: box.x + column * (cell + this.columnGap),
       y: box.y + row * this.rowHeight - this.scrollTop,
       width: cell,
-      height: this.rowHeight,
+      height: Math.max(0, this.rowHeight - this.rowGap),
     };
   }
 
@@ -141,6 +167,17 @@ export class McWindowedList extends LitElement {
   }
 
   protected override updated(): void {
+    const size = `${this.viewWidth}x${this.viewHeight}`;
+    if (size !== this.#toldSize) {
+      this.#toldSize = size;
+      this.dispatchEvent(
+        new CustomEvent<SizeDetail>("mc-size", {
+          detail: { width: this.viewWidth, height: this.viewHeight },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
     const { start, end } = this.window;
     const key = `${start}-${end}-${this.rows}`;
     if (key === this.#told) return;
@@ -167,7 +204,7 @@ export class McWindowedList extends LitElement {
             class="row"
             style=${styleMap({
               top: `${row * this.rowHeight}px`,
-              height: `${this.rowHeight}px`,
+              height: `${Math.max(0, this.rowHeight - this.rowGap)}px`,
               "--columns": String(columns),
               "--column-gap": `${this.columnGap}px`,
             })}
@@ -185,6 +222,7 @@ declare global {
     "mc-windowed-list": McWindowedList;
   }
   interface HTMLElementEventMap {
+    "mc-size": CustomEvent<SizeDetail>;
     "mc-window": CustomEvent<WindowDetail>;
   }
 }
