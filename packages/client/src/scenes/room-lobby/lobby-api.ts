@@ -1,0 +1,56 @@
+/**
+ * The calls a seat, setting or chat press makes. The dev preview (`?screen=room-lobby`) swaps in a recorder: nothing is sent,
+ * and each call is appended to `globalThis.__mcRoomCalls` for the e2e specs to read.
+ */
+import {
+  assignSeat,
+  denySeat,
+  giveBackSeat,
+  releaseSeat,
+  requestSeat,
+  say,
+  setCompetitive,
+  setLobby,
+  setTeam,
+  setTeamReady,
+  takeOverSeat,
+} from "../../platform/room.js";
+
+export interface RoomApi {
+  readonly requestSeat: (seat: string) => void;
+  readonly releaseSeat: (seat: string) => void;
+  readonly assignSeat: (seat: string, participant: string) => void;
+  readonly denySeat: (seat: string, participant: string) => void;
+  readonly takeOverSeat: (seat: string) => void;
+  readonly giveBackSeat: (seat: string) => void;
+  readonly say: (text: string) => void;
+  readonly setLobby: typeof setLobby;
+  readonly setCompetitive: typeof setCompetitive;
+  readonly setTeam: typeof setTeam;
+  readonly setTeamReady: typeof setTeamReady;
+}
+
+export const REAL_API: RoomApi = {
+  requestSeat,
+  releaseSeat,
+  assignSeat,
+  denySeat,
+  takeOverSeat,
+  giveBackSeat,
+  say,
+  setLobby,
+  setCompetitive,
+  setTeam,
+  setTeamReady,
+};
+
+/** Appends one call to the list the e2e specs read. */
+export function recordCall(call: string): void {
+  ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
+}
+
+export const PREVIEW_API: RoomApi | null = import.meta.env.DEV
+  ? (Object.fromEntries(
+      Object.keys(REAL_API).map((name) => [name, (...args: unknown[]) => recordCall(`${name}(${args.join(",")})`)]),
+    ) as unknown as RoomApi)
+  : null;

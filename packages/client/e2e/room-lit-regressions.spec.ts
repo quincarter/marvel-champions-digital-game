@@ -17,7 +17,7 @@ test("a live update during an armed lobby press: the lift presses nothing for th
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, "screen=room-lobby&as=host", { landing: "RoomLobby" });
-  const button = page.locator('#mc-ui [data-scene="RoomLobby"] mc-sheet [data-key="seat:s1"]').first();
+  const button = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="seat:s1"]').first();
   await expect(button).toBeVisible();
   const box = (await button.boundingBox())!;
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -42,7 +42,7 @@ test("the Epic rename field is a real input inside the sheet's box, and moves wi
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
   await openApp(page, "screen=room-lobby&epic=organizer", { landing: "RoomLobby" });
-  const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-sheet [data-key="rename:t1"]').first();
+  const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="rename:t1"]').first();
   await rename.scrollIntoViewIfNeeded();
   await rename.click();
   const sheet = page.locator('#mc-ui [data-scene="EpicSheetOverlay"] mc-epic-sheet');

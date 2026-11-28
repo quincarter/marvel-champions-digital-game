@@ -3,15 +3,17 @@ import { activeScenes, pressKey, trackPageErrors, waitFor, waitForText } from ".
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * A room's lobby is a Lit panel over the canvas (`scenes/room-lobby.ts`): the code header, the tab strip, the seat list,
- * the table settings, the chat and the Start strip are parts of one `mc-sheet`, built at the lobby layout's rects. The
- * three lists scroll natively and keep their place across a redraw, every press is a tap, the chat field stays a Phaser
- * text field seen through a hole, and the keyboard walks the same stops as before with the DOM focus ring. Run against
- * the dev preview (`?screen=room-lobby`, `view/room-lobby-fixture.ts`): presses are recorded in `__mcRoomCalls`.
+ * A room's lobby is one custom element over the canvas (`scenes/room-lobby/lobby-scene.ts`, `views/room-lobby`): the code
+ * header, the tab strip, the seat list, the table settings, the chat and the Start strip are its sections
+ * (`components/room-lobby/`), laid out by the page's CSS grid. The three lists scroll natively and keep their place across
+ * a redraw, every press is a tap, the chat field is a real text field in the chat panel, and the keyboard walks the same
+ * stops as before with the DOM focus ring. Run against the dev preview (`?screen=room-lobby`,
+ * `view/room-lobby-fixture.ts`): presses are recorded in `__mcRoomCalls`. Playwright's CSS selectors pierce the open
+ * shadow roots, so the stop keys (`data-key`) are found inside the sections.
  */
 
 const SCENE = "RoomLobby";
-const sheet = (page: Page) => page.locator(`#mc-ui [data-scene="${SCENE}"] mc-sheet`);
+const sheet = (page: Page) => page.locator(`#mc-ui [data-scene="${SCENE}"] mc-room-lobby-page`);
 const key = (page: Page, name: string) => sheet(page).locator(`[data-key="${name}"]`).first();
 
 const calls = (page: Page): Promise<string[]> =>
@@ -110,7 +112,7 @@ test("a redraw keeps each list where the reader scrolled it, and a toggle sends 
   expect(errors).toEqual([]);
 });
 
-test("the chat sends a typed line from the Phaser field seen through the panel", async ({ page }) => {
+test("the chat sends a typed line from its text field", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openLobby(page, "as=guest&v=decks");
   // A phone and a portrait tablet have the Chat tab; a desktop has the Chat pill that opens the floating chat.
@@ -215,9 +217,19 @@ test("on a small phone the host's Seats controls sit whole inside the seats list
   await openLobby(page, "as=host");
   for (const id of ["seats:less", "seats:more"]) {
     const box = await page.evaluate((name) => {
-      const root = document.querySelector(`#mc-ui [data-scene="RoomLobby"] mc-sheet`)!.shadowRoot!;
-      const button = root.querySelector(`[data-key="${name}"]`)!.getBoundingClientRect();
-      const list = root.querySelector('[data-key="list:seats"]')!.getBoundingClientRect();
+      // The stop and the list sit inside the sections' shadow roots: walk down to them.
+      const deep = (root: ParentNode, selector: string): Element | null => {
+        const own = root.querySelector(selector);
+        if (own) return own;
+        for (const node of Array.from(root.querySelectorAll("*"))) {
+          const inside = node.shadowRoot ? deep(node.shadowRoot, selector) : null;
+          if (inside) return inside;
+        }
+        return null;
+      };
+      const page = document.querySelector(`#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page`)!;
+      const button = deep(page.shadowRoot!, `[data-key="${name}"]`)!.getBoundingClientRect();
+      const list = deep(page.shadowRoot!, '[data-key="list:seats"]')!.getBoundingClientRect();
       return {
         top: button.top,
         bottom: button.bottom,
