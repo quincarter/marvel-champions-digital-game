@@ -1,22 +1,23 @@
-import { McPress, watchCard } from "@mc/ui";
+import { watchCard } from "../../shared/card-events.js";
+import { McPress } from "../../shared/press/McPress.js";
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import type { PauseKeywordInput, PauseKeywordTone } from "../pause.types.js";
-import { McPauseKeywordStyles } from "./mc-pause-keyword.styles.js";
+import type { KeywordCardInput, KeywordCardTone } from "./mc-keyword-card.types.js";
+import { McKeywordCardStyles } from "./mc-keyword-card.styles.js";
 
 /**
- * # Pause keyword card
- * One bordered keyword or status card of the Rules reference pane: the term, its definition, and "On <card>." for the first
+ * # Keyword card
+ * One bordered keyword or status card (the Rules reference pane, a card's Inspect): the term, its definition, and "On <card>." for the first
  * card that carries it. A status (Stunned, Confused, Tough) is a filled card in its own colour with paper text, the term
  * always the plain word, never colour alone. The card is the control: a tap opens Rules reference on this term. A mouse
  * over the card's name raises the card hover (`watchCard`), and a hold on it Inspects the card.
  *
- * @element mc-pause-keyword
- * @prop keyword - The card (`PauseKeywordInput`).
+ * @element mc-keyword-card
+ * @prop keyword - The card (`KeywordCardInput`).
  * @attr tone - plain | stunned | confused | tough (reflected from the keyword).
  * @fires mc-pressed - `PressDetail`, with `{ type: "keyword", id }` as its action.
  */
-export class McPauseKeyword extends McPress {
-  static override styles = McPauseKeywordStyles;
+export class McKeywordCard extends McPress {
+  static override styles = McKeywordCardStyles;
 
   static override properties: PropertyDeclarations = {
     ...McPress.properties,
@@ -24,8 +25,8 @@ export class McPauseKeyword extends McPress {
     tone: { type: String, reflect: true },
   };
 
-  declare keyword: PauseKeywordInput | null;
-  declare tone: PauseKeywordTone;
+  declare keyword: KeywordCardInput | null;
+  declare tone: KeywordCardTone;
   #watched: HTMLElement | null = null;
   #unwatch: (() => void) | null = null;
 

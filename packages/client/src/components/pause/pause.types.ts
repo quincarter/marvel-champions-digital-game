@@ -1,4 +1,4 @@
-import type { ControlGlyph, McSegmentOption } from "@mc/ui";
+import type { ControlGlyph, KeywordCardInput, KeywordCardTone, McSegmentOption } from "@mc/ui";
 import type { TextRange } from "../../view/settings-search-line.js";
 import type { PauseEventDetail, PauseMenuId } from "./shared/pause-events.types.js";
 
@@ -92,16 +92,8 @@ export interface PauseResultsInput {
   readonly groups: readonly { readonly title: string; readonly rows: readonly PauseResultRow[] }[];
 }
 
-export type PauseKeywordTone = "plain" | "stunned" | "confused" | "tough";
-
-export interface PauseKeywordInput {
-  readonly id: string;
-  readonly term: string;
-  readonly definition: string;
-  readonly tone: PauseKeywordTone;
-  /** "On Spider-Man." and the card it names, for the hover. */
-  readonly tail: { readonly text: string; readonly cardId: string } | null;
-}
+export type PauseKeywordTone = KeywordCardTone;
+export type PauseKeywordInput = KeywordCardInput;
 
 export interface PauseRulesInput {
   readonly title: string;

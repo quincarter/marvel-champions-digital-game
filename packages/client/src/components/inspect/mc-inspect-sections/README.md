@@ -1,7 +1,7 @@
 # mc-inspect-sections
 
 The sections Rules & state and the phone sheet's body list under a card's own words: callouts, Right now, the per player
-cost, How this works, timing, notes, chip rows, keyword definitions (`mc-pause-keyword`), Your play, history, or a line saying
+cost, How this works, timing, notes, chip rows, keyword definitions (`mc-keyword-card`), Your play, history, or a line saying
 there is nothing. Presses inside are relayed as the one `mc-inspect-page` event (`dom/feature-relay.ts`).
 
 ## Properties

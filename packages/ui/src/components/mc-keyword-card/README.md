@@ -1,18 +1,18 @@
-# mc-pause-keyword
+# mc-keyword-card
 
 One keyword or status card of Pause's Rules reference pane. A status is a filled card in its own colour; its term is always the plain word. A tap opens Rules reference on the term; a mouse over the card's name opens the card hover.
 
 ## Usage
 
 ```ts
-html`<mc-pause-keyword .keyword=${entry}></mc-pause-keyword>`;
+html`<mc-keyword-card .keyword=${entry}></mc-keyword-card>`;
 ```
 
 ## Properties
 
 | Name      | Type                                       | Meaning                                     |
 | --------- | ------------------------------------------ | ------------------------------------------- |
-| `keyword` | `PauseKeywordInput`                        | The card; its stop and action come from it. |
+| `keyword` | `KeywordCardInput`                         | The card; its stop and action come from it. |
 | `tone`    | `plain` / `stunned` / `confused` / `tough` | Reflected from the keyword.                 |
 
 ## Events

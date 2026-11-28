@@ -1,5 +1,4 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import "../mc-pause-keyword/mc-pause-keyword.js";
 import type { PauseRulesInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseRulesStyles } from "./mc-pause-rules.styles.js";
@@ -40,7 +39,7 @@ export class McPauseRules extends PauseElement {
         input.entries.length === 0
           ? html`<p class="empty">${input.empty}</p>`
           : html`<div class="grid scroller">
-              ${input.entries.map((entry) => html`<mc-pause-keyword .keyword=${entry}></mc-pause-keyword>`)}
+              ${input.entries.map((entry) => html`<mc-keyword-card .keyword=${entry}></mc-keyword-card>`)}
             </div>`
       }`;
   }

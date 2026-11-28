@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import "@mc/ui";
-import "../mc-pause-keyword";
-import type { PauseKeywordInput } from "../../pause.types";
+import "../mc-keyword-card";
+import type { KeywordCardInput } from "../mc-keyword-card.types";
 
 afterEach(() => document.body.replaceChildren());
 
-const keyword = (over: Partial<PauseKeywordInput> = {}): PauseKeywordInput => ({
+const keyword = (over: Partial<KeywordCardInput> = {}): KeywordCardInput => ({
   id: "stunned",
   term: "Stunned",
   definition: "Cannot attack.",
@@ -15,15 +14,15 @@ const keyword = (over: Partial<PauseKeywordInput> = {}): PauseKeywordInput => ({
   ...over,
 });
 
-async function card(k: PauseKeywordInput) {
-  const el = document.createElement("mc-pause-keyword");
+async function card(k: KeywordCardInput) {
+  const el = document.createElement("mc-keyword-card");
   el.keyword = k;
   document.body.append(el);
   await el.updateComplete;
   return el;
 }
 
-describe("mc-pause-keyword", () => {
+describe("mc-keyword-card", () => {
   it("is a focus stop for its term, with the term, the definition and the card it is on", async () => {
     const el = await card(keyword());
     expect(el.getAttribute("data-stop")).toBe("keyword:stunned");

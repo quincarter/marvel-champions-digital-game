@@ -1,8 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import "../../../components/epic/mc-epic-reach-row/mc-epic-reach-row.js";
-import "../../../components/epic/mc-epic-table-row/mc-epic-table-row.js";
+import { epicAnswers } from "../../../components/epic/epic-answers.js";
 import {
   EPIC_EVENT,
   type EpicButtonModel,
@@ -14,8 +13,8 @@ import { McEpicSheetStyles } from "./mc-epic-sheet.styles.js";
 /**
  * # Epic Multiplayer's sheet
  * One overlay with the pickers the lobby and the board need, as an `mc-dialog` over whichever screen opened it (which stays
- * shown under its scrim): `tables` (the cards in other tables my table may attack or thwart, `mc-epic-reach-row`, then every
- * table with its status, `mc-epic-table-row`), `rename` (a table's name, in a real field) and `host` (who hosts a table). The
+ * shown under its scrim): `tables` (the cards in other tables my table may attack or thwart, `mc-answer-row` in its card look, then every
+ * table with its status, `mc-answer-row`), `rename` (a table's name, in a real field) and `host` (who hosts a table). The
  * list scrolls natively and every control is a tap (a swipe never presses one: issue #227). Nothing is decided here: each press
  * is the one `mc-epic` event. A tap on the scrim leaves without applying a rename.
  *
@@ -64,10 +63,28 @@ export class McEpicSheet extends LitElement {
       m.reach
         ? html`<h3 class="heading">${m.reach.heading}</h3>
             ${m.reach.none === null ? nothing : html`<p class="none">${m.reach.none}</p>`}
-            ${m.reach.rows.map((row) => html`<mc-epic-reach-row .model=${row}></mc-epic-reach-row>`)}`
+            ${m.reach.rows.map(
+              (row) =>
+                html`<mc-answer-row
+                  look="card"
+                  .heading=${row.name}
+                  .detail=${row.tableName}
+                  .note=${row.noHero ?? ""}
+                  .picture=${row.picture}
+                  .cardId=${row.cardId}
+                  .answers=${epicAnswers(row.actions, true)}
+                ></mc-answer-row>`,
+            )}`
         : nothing
     }
-    ${m.tables.map((table) => html`<mc-epic-table-row .model=${table}></mc-epic-table-row>`)}
+    ${m.tables.map(
+      (table) =>
+        html`<mc-answer-row
+          .heading=${table.status}
+          .detail=${table.info}
+          .answers=${epicAnswers(table.buttons, false)}
+        ></mc-answer-row>`,
+    )}
     ${m.note === null ? nothing : html`<p class="note">${m.note}</p>`}`;
   }
 

@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import "../../../components/name-conflict/mc-conflict-row/mc-conflict-row.js";
+import { conflictAnswers } from "../../../components/name-conflict/conflict-answers.js";
 import "../../../components/name-conflict/mc-replacement-row/mc-replacement-row.js";
 import {
   NAME_CONFLICT_EVENT,
@@ -13,7 +13,7 @@ import { McNameConflictSheetStyles } from "./mc-name-conflict-sheet.styles.js";
 /**
  * # Cards that can't be played (sheet)
  * The overlay both seat screens open when Play or Sign finds a card that cannot enter play beside another seat's hero: an
- * `mc-dialog` over a scrim with a short sheet of the clashes (`mc-conflict-row`: Replace, or Keep as a resource) and, once
+ * `mc-dialog` over a scrim with a short sheet of the clashes (`mc-answer-row` in its boxed look: Replace, or Keep as a resource) and, once
  * Replace is chosen, the picker of legal replacements (`mc-replacement-row`, the recommended one chosen). The footer has Back
  * and the forward button (Continue in the list, Replace in the picker; dimmed with its reason until it can be pressed), each
  * with its pad glyph. The list scrolls natively. A tap on the scrim presses nothing: this is a decision, left by Back.
@@ -67,7 +67,16 @@ export class McNameConflictSheet extends LitElement {
             ? m.noLegal !== null
               ? html`<p class="none">${m.noLegal}</p>`
               : m.candidates.map((card) => html`<mc-replacement-row .model=${card}></mc-replacement-row>`)
-            : m.rows.map((row) => html`<mc-conflict-row .model=${row}></mc-conflict-row>`)
+            : m.rows.map(
+                (row) =>
+                  html`<mc-answer-row
+                    look="boxed"
+                    .heading=${row.line}
+                    .detail=${row.statusText}
+                    tone=${row.status === "pending" ? "pending" : "done"}
+                    .answers=${conflictAnswers(row)}
+                  ></mc-answer-row>`,
+              )
         }
       </div>
       <div slot="footer" class="foot">

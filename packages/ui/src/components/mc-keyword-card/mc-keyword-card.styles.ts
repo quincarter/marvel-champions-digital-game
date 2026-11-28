@@ -1,13 +1,10 @@
 import { css } from "lit";
-import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
-import { PauseTypeStyles } from "../shared/pause-type.styles.js";
-
-export const McPauseKeywordStyles = [
+import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "../../shared/styles/index.js";
+export const McKeywordCardStyles = [
   BaseStyles,
   BlockStyles,
   PressSurfaceStyles,
   ScrollerStyles,
-  PauseTypeStyles,
   css`
     :host {
       min-width: 0;
