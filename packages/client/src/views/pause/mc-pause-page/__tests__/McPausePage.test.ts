@@ -68,7 +68,7 @@ describe("mc-pause-page", () => {
   it("covers the sheet with the confirm and makes it inert while it is up", async () => {
     const el = await page(pauseModel({ confirm: { sentence: "Concede?", yes: "Yes", cancel: "Cancel" } }));
     expect(el.shadowRoot!.querySelector(".stage")!.hasAttribute("inert")).toBe(true);
-    expect(el.shadowRoot!.querySelector("mc-pause-confirm")!.shadowRoot!.querySelector(".dialog")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-pause-confirm")!.shadowRoot!.querySelector("mc-dialog")).not.toBeNull();
   });
 
   it("lets a section's event bubble out of the page", async () => {

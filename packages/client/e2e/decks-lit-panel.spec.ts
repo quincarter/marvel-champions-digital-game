@@ -4,7 +4,7 @@ import { routeStops } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Decks & Collection: the chrome and the deck list pane draw as a Lit panel over the canvas (`mc-sheet`: the top bar,
+ * Decks & Collection: the chrome and the deck list pane draw as a Lit panel over the canvas (Lit elements: the top bar,
  * the tab rail, the real `<input>` search, the filter bar and the picture rows), while the card pool, the stats rail and
  * the Import/Export box stay Phaser, seen through holes in the panel. The keys of every stop are the ones the Phaser
  * screen had.

@@ -58,7 +58,7 @@ export class McPauseHeader extends PauseElement {
                 plain
                 data-stop="close"
                 .label=${close.label}
-                @mc-press=${() => this.say({ type: "menu", id: "close" })}
+                @mc-press=${() => this.emit({ type: "menu", id: "close" })}
               ></mc-button>
               <mc-glyph-hint .glyph=${close.glyph}></mc-glyph-hint>
             </div>`

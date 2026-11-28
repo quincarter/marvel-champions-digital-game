@@ -28,7 +28,7 @@ import type { RulesTab } from "../view/rules-layout.js";
 import type { ScenarioSelectData } from "./scenario-select.js";
 import type { CivilWarBuilderData } from "./civil-war-builder.js";
 import { enterBuilder } from "../view/civil-war-entry.js";
-import type { BuilderStep } from "../view/civil-war-builder-layout.js";
+import type { BuilderStep } from "../view/civil-war-builder-step.js";
 import type { SeatsData } from "./seats.js";
 import type { TableSetupData } from "./table-setup.js";
 import type { ExtrasTab } from "../progression/extras.js";

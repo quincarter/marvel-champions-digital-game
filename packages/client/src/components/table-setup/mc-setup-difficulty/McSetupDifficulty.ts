@@ -4,7 +4,7 @@ import { difficultySetLine } from "../../../view/difficulty-sets.js";
 import type { SetupOptionRow } from "../../../view/setup-options.js";
 import { lt } from "../../../scenes/table-setup/text/lt.js";
 import type { SetupMode } from "../shared/setup-events.types.js";
-import { SetupRelay } from "../shared/setup-relay.js";
+import { setupRelay } from "../shared/setup-relay.js";
 import type { DifficultyInput } from "./mc-setup-difficulty.types.js";
 import { McSetupDifficultyStyles } from "./mc-setup-difficulty.styles.js";
 
@@ -39,7 +39,7 @@ export class McSetupDifficulty extends LitElement {
     this.input = null;
     this.mode = "wide";
     this.onink = false;
-    new SetupRelay(this);
+    setupRelay(this);
   }
 
   #setsCard(rows: readonly SetupOptionRow[]) {

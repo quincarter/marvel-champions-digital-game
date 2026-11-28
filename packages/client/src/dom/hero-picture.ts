@@ -18,7 +18,7 @@ const SCAN_FOCUS_Y = 0.3;
 
 export interface HeroPicture {
   readonly src: string | null;
-  /** The cover crop (`SheetImage.cover`). */
+  /** The cover crop (the picture tile's cover crop). */
   readonly cover: { readonly x: number; readonly y: number; readonly centered?: boolean };
   /** The pack picture's key, for a URL that went stale under a lazy image (`mc-image-error`). */
   readonly retry?: string;

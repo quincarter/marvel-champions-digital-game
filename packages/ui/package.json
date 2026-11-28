@@ -11,7 +11,8 @@
     ".": "./src/index.ts",
     "./title": "./src/entries/title.ts",
     "./tap": "./src/entries/tap.ts",
-    "./glyph": "./src/entries/glyph.ts"
+    "./glyph": "./src/entries/glyph.ts",
+    "./tokens.css": "./src/shared/styles/tokens.css"
   },
   "scripts": {
     "test": "vitest run",

@@ -67,7 +67,7 @@ export class McDecksListFilters extends DecksElement {
           ?selected=${model.filtersOpen}
           @mc-press=${(event: Event) => {
             event.stopPropagation();
-            this.act("filters-toggle");
+            this.pressAction("filters-toggle");
           }}
         ></mc-button>
       </div>

@@ -4,7 +4,7 @@ import { openApp } from "./wave6-helpers-b.js";
 import { clickStop, hasStop } from "./wave6-helpers-a.js";
 
 /**
- * Deck check draws as Lit panels over the canvas (`mc-sheet` for the header, rail, panel, tabs and footer with the kit's
+ * Deck check draws as Lit panels over the canvas (Lit elements for the header, rail, panel, tabs and footer with the kit's
  * stat tiles, bar chart and line list; `mc-card-sections` for the deck's cards): its words are found under its scene, a
  * tap on a card opens Inspect, the type filter narrows the cards, the keyboard walks the same stops with the ring in the
  * DOM, Escape goes back, a phone's tabs switch, and the screen reads in Spanish.

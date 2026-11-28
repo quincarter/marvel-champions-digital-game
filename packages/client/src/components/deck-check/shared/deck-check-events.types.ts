@@ -26,6 +26,8 @@ export type DeckCheckEventDetail =
   /** A tap on a card cell (`card:<id>`) or a face tile (`face:<id>`): the scene opens Inspect. */
   | { readonly type: "card"; readonly key: string };
 
+export const DECK_CHECK_EVENT = "mc-deck-check";
+
 /** Not a press, so not guarded: the page or its card list finished drawing, and the focus stops may have changed. */
 export const DECK_CHECK_RENDERED = "mc-deck-check-rendered";
 

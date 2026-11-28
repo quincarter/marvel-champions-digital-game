@@ -1,9 +1,14 @@
 import { css } from "lit";
-import { StatsBaseStyles } from "./stats-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, TextClipStyles } from "@mc/ui";
+import { StatsTypeStyles } from "./stats-type.styles.js";
 
 /** What every Overview tile shares: a framed box, parchment (or ink for the headline tiles), laid out by its parent grid. */
 export const StatsTileStyles = [
-  StatsBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  TextClipStyles,
+  StatsTypeStyles,
   css`
     :host {
       position: relative;

@@ -29,6 +29,11 @@ interface Drag {
  * @attr heading - The title, already translated; none draws no heading (a pop-up whose first line is its own).
  * @attr width - The box's widest, px (520).
  * @attr tall - The box fills the height (a long list) instead of sizing to its body.
+ * @attr tone - paper (default) | ink: an ink box with paper words, a paper frame and a red top edge (a destructive confirm).
+ * @attr locked - A tap on the scrim does nothing (a confirm that must be answered).
+ * @attr alert - The box is an alertdialog.
+ * @attr label - The box's assistive name when it has no heading (the sentence).
+ * @cssprop --dialog-width - The box's widest (set from `width`); --dialog-pad the box padding (16px); --dialog-inset the gap round the box (24px, 8px on a phone).
  * @slot - The body: scrolls when it outgrows the box.
  * @slot footer - Buttons under the body.
  * @fires mc-dialog-dismiss - A tap on the scrim, or a swipe down from the grab handle.
@@ -42,6 +47,10 @@ export class McDialog extends LitElement {
     width: { type: Number },
     tall: { type: Boolean, reflect: true },
     grab: { state: true },
+    tone: { type: String, reflect: true },
+    locked: { type: Boolean, reflect: true },
+    alert: { type: Boolean },
+    label: { type: String },
   };
 
   declare heading: string;
@@ -51,6 +60,10 @@ export class McDialog extends LitElement {
   declare grab: boolean;
 
   #drag: Drag | null = null;
+  declare tone: "paper" | "ink";
+  declare locked: boolean;
+  declare alert: boolean;
+  declare label: string;
 
   constructor() {
     super();
@@ -58,6 +71,10 @@ export class McDialog extends LitElement {
     this.width = 520;
     this.tall = false;
     this.grab = true;
+    this.tone = "paper";
+    this.locked = false;
+    this.alert = false;
+    this.label = "";
   }
 
   /** The body's scroller, for the pad's stick and paging. */
@@ -66,6 +83,7 @@ export class McDialog extends LitElement {
   }
 
   #dismiss = (): void => {
+    if (this.locked) return;
     this.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
   };
 
@@ -135,9 +153,9 @@ export class McDialog extends LitElement {
 
   override render() {
     return html`<div class="scrim" ${tapped(this.#dismiss)}></div>
-      <div class="box" role="dialog" aria-label=${this.heading}>
+      <div class="box" role=${this.alert ? "alertdialog" : "dialog"} aria-label=${this.label || this.heading}>
         ${
-          this.grab
+          this.grab && !this.locked
             ? html`<div
                 class="grab"
                 @pointerdown=${this.#down}

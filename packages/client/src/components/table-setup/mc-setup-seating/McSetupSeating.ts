@@ -5,7 +5,7 @@ import { appSession } from "../../../session.js";
 import { flightFrom } from "../../../view/first-player-token-flip.js";
 import { effectiveTokenMotion } from "../../../view/first-player-token-motion.js";
 import type { SetupMode } from "../shared/setup-events.types.js";
-import { SetupRelay } from "../shared/setup-relay.js";
+import { setupRelay } from "../shared/setup-relay.js";
 import type { SeatingInput, TokenProbe } from "./mc-setup-seating.types.js";
 import { McSetupSeatingStyles } from "./mc-setup-seating.styles.js";
 
@@ -51,7 +51,7 @@ export class McSetupSeating extends LitElement {
     this.input = null;
     this.mode = "wide";
     this.onink = false;
-    new SetupRelay(this);
+    setupRelay(this);
   }
 
   protected override willUpdate(): void {

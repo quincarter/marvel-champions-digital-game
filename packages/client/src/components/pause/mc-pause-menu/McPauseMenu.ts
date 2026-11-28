@@ -47,7 +47,7 @@ export class McPauseMenu extends PauseElement {
         ?selected=${item.selected ?? false}
         data-stop=${item.id}
         .label=${item.label}
-        @mc-press=${() => this.say({ type: "menu", id: item.id })}
+        @mc-press=${() => this.emit({ type: "menu", id: item.id })}
       ></mc-button>
       ${item.glyph ? html`<mc-glyph-hint .glyph=${item.glyph}></mc-glyph-hint>` : nothing}
     </div>`;

@@ -6,7 +6,7 @@
 import type { CoreAspect } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import type { FilterChip, SeatsFiltersModel } from "../../components/seats/seats.types.js";
-import { sheetColor } from "../../dom/sheet-builder.js";
+import { sheetColor } from "../../view/sheet-color.js";
 import { t } from "../../i18n/translate.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";

@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles, type ValueStepperPressDetail } from "@mc/ui";
+import { ThemeStyles, type PressEvent } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McPackSortStyles } from "./mc-pack-sort.styles.js";
 import type { PackSortModel } from "./mc-pack-sort.types.js";
@@ -29,9 +29,9 @@ export class McPackSort extends BuilderElement {
     this.model = null;
   }
 
-  #step = (event: CustomEvent<ValueStepperPressDetail>): void => {
+  #step = (event: PressEvent): void => {
     event.stopPropagation();
-    const { part } = event.detail;
+    const part = event.detail.action;
     this.emit(part === "name" ? { type: "pack-pick" } : { type: "pack-step", dir: part === "prev" ? -1 : 1 });
   };
 
@@ -40,14 +40,15 @@ export class McPackSort extends BuilderElement {
     if (!model) return nothing;
     return html`<div class="label">${model.label}</div>
       <div class="stack">
-        <mc-value-stepper
+        <mc-stepper
+          variant="button"
           prev-stop="pack:prev"
           name-stop="pack:name"
           next-stop="pack:next"
           .label=${model.pack.label}
           ?selected=${model.pack.on}
-          @mc-value-stepper-press=${this.#step}
-        ></mc-value-stepper>
+          @mc-pressed=${this.#step}
+        ></mc-stepper>
         <mc-button
           kind="secondary"
           data-stop="pack:cycle"

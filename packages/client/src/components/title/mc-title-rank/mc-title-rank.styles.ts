@@ -1,12 +1,15 @@
 import { css } from "lit";
-import { TitlePressStyles } from "../shared/title-press.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, PressHostStyles } from "@mc/ui";
 
 /**
  * An ink card (red while a rank-up is announced) with a paper edge: the rank and the points on one line, the rank name,
  * a 6px bar with a Hero Red fill and the caption under it. A compact card drops the name line.
  */
 export const McTitleRankStyles = [
-  TitlePressStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  PressHostStyles,
   css`
     :host {
       color: var(--mc-text-paper);

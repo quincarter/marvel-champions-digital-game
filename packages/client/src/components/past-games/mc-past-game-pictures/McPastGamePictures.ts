@@ -1,4 +1,4 @@
-import { watchCard } from "@mc/ui";
+import { CardWatchController } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { McPastGamePicturesStyles } from "./mc-past-game-pictures.styles.js";
 import type { McPastGamePicturesProps, PastGamePicture, PastGamePicturesSize } from "./mc-past-game-pictures.types.js";
@@ -28,35 +28,12 @@ export class McPastGamePictures extends LitElement implements McPastGamePictures
 
   declare pictures: readonly PastGamePicture[];
   declare size: PastGamePicturesSize;
-  readonly #watched = new Map<Element, () => void>();
 
   constructor() {
     super();
     this.pictures = [];
     this.size = "row";
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    for (const stop of this.#watched.values()) stop();
-    this.#watched.clear();
-  }
-
-  protected override updated(): void {
-    const present = new Set<Element>();
-    for (const pic of this.renderRoot.querySelectorAll<HTMLElement>(".pic[data-card]")) {
-      present.add(pic);
-      if (this.#watched.has(pic)) continue;
-      this.#watched.set(
-        pic,
-        watchCard(pic, () => (pic.dataset.card ? { cardId: pic.dataset.card } : null)),
-      );
-    }
-    for (const [pic, stop] of this.#watched) {
-      if (present.has(pic)) continue;
-      stop();
-      this.#watched.delete(pic);
-    }
+    new CardWatchController(this, ".pic[data-card]");
   }
 
   override render() {

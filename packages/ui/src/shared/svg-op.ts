@@ -1,8 +1,8 @@
 import { svg, type SVGTemplateResult } from "lit";
-import type { SvgOp } from "./sheet.types.js";
+import type { SvgOp } from "./svg-op.types.js";
 
 /**
- * One drawn shape of a drawing (`SvgOp`) as an SVG template: the one renderer `mc-sheet` and `mc-controller-diagram`
+ * One drawn shape of a drawing (`SvgOp`) as an SVG template: the renderer `mc-controller-diagram` and the Title and lobby icons
  * share. `onImageError` hears an `image` op whose picture failed to load (the part says it is missing).
  */
 export function svgOpTemplate(op: SvgOp, onImageError?: (href: string) => void): SVGTemplateResult {

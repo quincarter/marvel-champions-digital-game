@@ -6,7 +6,7 @@ import { watchCard } from "../../shared/card-events.js";
 import "../mc-empty-state/mc-empty-state.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import "../mc-section-header/mc-section-header.js";
-import { SCROLL_GUTTER } from "../mc-sheet/McSheet.js";
+import { SCROLL_GUTTER } from "../../shared/scroll.js";
 import type { CardCellModel, CardFaceTileModel, CardSection, CardSectionsModel } from "./mc-card-sections.types.js";
 
 const styles = css`

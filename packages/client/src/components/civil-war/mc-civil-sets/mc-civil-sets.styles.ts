@@ -34,5 +34,7 @@ export const McCivilSetsStyles = css`
   }
   mc-setup-set-tile {
     --tile-height: 84px;
+    /* The picture is 5:7 and 74px tall: the words clear it. */
+    --pic-room: 64px;
   }
 `;

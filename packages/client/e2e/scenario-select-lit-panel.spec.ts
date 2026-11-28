@@ -4,7 +4,7 @@ import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { clickStop } from "./wave6-helpers-a.js";
 
 /**
- * Scenario select draws as Lit panels over the canvas (`mc-sheet` for the bar, search, chips, Random buttons and the
+ * Scenario select draws as Lit panels over the canvas (Lit elements for the bar, search, chips, Random buttons and the
  * stages panel; `mc-shelf-roster` for the shelves): text is found under its scene, the tiles draw the build-time
  * roster-size WebP copy of a villain's picture (never the original), a tap picks, a hold or a right-click inspects, a
  * swipe of a shelf row that lifts over a tile picks nothing (#227), the keyboard walks the same stops with the ring drawn

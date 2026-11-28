@@ -16,7 +16,7 @@ import type {
   SeatsFooterModel,
   SeatSummaryModel,
 } from "../../components/seats/seats.types.js";
-import { sheetColor } from "../../dom/sheet-builder.js";
+import { sheetColor } from "../../view/sheet-color.js";
 import { listAnd, t, tPlural } from "../../i18n/translate.js";
 import { surface } from "../../tokens.js";
 import { testedSubtitleOf } from "../../view/community-decks-model.js";

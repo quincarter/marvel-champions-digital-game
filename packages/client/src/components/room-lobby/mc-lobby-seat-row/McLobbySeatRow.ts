@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
-import { CardWatchController } from "../card-watch.controller.js";
+import { CardWatchController } from "@mc/ui";
 import { McLobbySeatRowStyles } from "./mc-lobby-seat-row.styles.js";
 import type { LobbySeatRowModel } from "./mc-lobby-seat-row.types.js";
 import "../mc-lobby-button/mc-lobby-button.js";

@@ -13,7 +13,7 @@ import {
   type ModularSetOption,
 } from "../../../view/modular-sets.js";
 import type { SetupMode } from "../shared/setup-events.types.js";
-import { SetupRelay } from "../shared/setup-relay.js";
+import { setupRelay } from "../shared/setup-relay.js";
 import type { SetTileInput } from "../mc-setup-set-tile/mc-setup-set-tile.types.js";
 import type { ModularsInput } from "./mc-setup-modulars.types.js";
 import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
@@ -50,7 +50,7 @@ export class McSetupModulars extends LitElement {
     this.input = null;
     this.mode = "wide";
     this.onink = false;
-    new SetupRelay(this);
+    setupRelay(this);
   }
 
   #tileOf(input: ModularsInput, option: ModularSetOption): SetTileInput {

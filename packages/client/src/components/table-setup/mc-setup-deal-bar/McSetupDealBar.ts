@@ -2,7 +2,7 @@ import { glyphLabelShift } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { t } from "../../../i18n/translate.js";
 import type { SetupMode } from "../shared/setup-events.types.js";
-import { SetupRelay } from "../shared/setup-relay.js";
+import { setupRelay } from "../shared/setup-relay.js";
 import type { DealBarInput } from "./mc-setup-deal-bar.types.js";
 import { McSetupDealBarStyles } from "./mc-setup-deal-bar.styles.js";
 
@@ -32,7 +32,7 @@ export class McSetupDealBar extends LitElement {
     super();
     this.input = null;
     this.mode = "wide";
-    new SetupRelay(this);
+    setupRelay(this);
   }
 
   override render() {

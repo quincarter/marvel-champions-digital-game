@@ -32,7 +32,7 @@ export function ringStyle(rect: Rect, color: number = selectionRing.color.hex): 
   };
 }
 
-/** A pop-up's slide and fade (`dom/popup-sheet.ts`), which its focus ring moves and fades with. */
+/** A pop-up's slide and fade (the Lit pop-up), which its focus ring moves and fades with. */
 export const ringMotion = new WeakMap<Phaser.Scene, { readonly y: number; readonly alpha: number }>();
 
 const STATE_EVENTS = ["postupdate", "sleep", "pause", "wake", "resume"] as const;

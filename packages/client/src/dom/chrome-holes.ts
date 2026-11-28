@@ -12,9 +12,9 @@ export interface DrawnObject {
 }
 
 /**
- * The hole a chrome object (a corner button, a toast) cuts in a panel, or null when it is not actually drawn: hidden,
+ * The hole a chrome object (a toast, the "Now playing" notice) cuts in a panel, or null when it is not actually drawn: hidden,
  * fully transparent, under a hidden or transparent container, empty, or off the camera. A hole for an object nobody can
- * see would show the canvas through the panel (the phone's hidden music/language/report buttons did exactly that).
+ * see would show the canvas through the panel. The four corner buttons are no longer here: the Lit chrome layer draws them.
  */
 export function drawnChromeBox(object: DrawnObject, camera: Rect): Rect | null {
   if (!object.getBounds) return null;

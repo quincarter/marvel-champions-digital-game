@@ -3,7 +3,7 @@ import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * How to play and the Rules reference draw as Lit panels over the canvas (`mc-sheet`, `src/dom/sheet-builder.ts`):
+ * How to play and the Rules reference draw as Lit panels over the canvas (Lit elements):
  * their text is found under their scenes, the keyboard walks the same stops in the same order with the ring drawn in
  * the DOM, Enter opens an entry, the Rules search filters the glossary, Escape leaves, and on a phone the lift that ends
  * a swipe over a list presses nothing.

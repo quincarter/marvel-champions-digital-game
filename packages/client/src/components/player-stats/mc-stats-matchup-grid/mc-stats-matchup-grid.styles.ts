@@ -1,12 +1,17 @@
 import { css } from "lit";
-import { StatsBaseStyles } from "../shared/stats-base.styles.js";
+import { BaseStyles, BlockStyles, InkTextStyles, TextClipStyles } from "@mc/ui";
+import { StatsTypeStyles } from "../shared/stats-type.styles.js";
 
 /**
  * The heat and stamp grids: a CSS grid in a native scroll container, the headers sticky at the top and the left so a cell
  * is always read back to its two names. A swipe or the wheel pans it; the row and column names stay put.
  */
 export const McStatsMatchupGridStyles = [
-  StatsBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  InkTextStyles,
+  TextClipStyles,
+  StatsTypeStyles,
   css`
     :host {
       display: flex;

@@ -3,8 +3,8 @@ import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * The first-run chooser ("New to the fight?") draws as a Lit panel over the canvas (`mc-sheet`,
- * `src/dom/sheet-builder.ts`): its text is found under its scene, the title picture is the small display copy (a WebP,
+ * The first-run chooser ("New to the fight?") draws as a Lit panel over the canvas (Lit elements):
+ * its text is found under its scene, the title picture is the small display copy (a WebP,
  * not the original), a card press selects, the keyboard walks the same stops with the ring drawn in the DOM, Escape
  * leaves for Title and Enter on Suit up goes on.
  */

@@ -9,7 +9,7 @@ import "../mc-picture-card/mc-picture-card.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import "../mc-section-header/mc-section-header.js";
 import type { McPictureCard } from "../mc-picture-card/McPictureCard.js";
-import { SCROLL_GUTTER } from "../mc-sheet/McSheet.js";
+import { SCROLL_GUTTER } from "../../shared/scroll.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { McShelfRosterStyles } from "./mc-shelf-roster.styles.js";
 import type { ShelfRosterHint, ShelfRosterItem, ShelfRosterModel, ShelfRosterShelf } from "./mc-shelf-roster.types.js";

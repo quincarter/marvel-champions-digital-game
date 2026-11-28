@@ -1,15 +1,19 @@
 import { css } from "lit";
-import { BuilderBaseStyles } from "../shared/builder-base.styles.js";
+import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
+import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
 
 export const McOddsPanelStyles = [
-  BuilderBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  PressSurfaceStyles,
+  BuilderTypeStyles,
   css`
     :host {
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
-    mc-value-stepper {
+    mc-stepper {
       width: 100%;
       --stepper-height: var(--odds-height, 44px);
       --stepper-arrow: var(--odds-height, 44px);

@@ -1,8 +1,12 @@
 import { css } from "lit";
-import { BuilderBaseStyles } from "../shared/builder-base.styles.js";
+import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
+import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
 
 export const McPackSortStyles = [
-  BuilderBaseStyles,
+  BaseStyles,
+  BlockStyles,
+  PressSurfaceStyles,
+  BuilderTypeStyles,
   css`
     .stack {
       display: flex;
@@ -18,7 +22,7 @@ export const McPackSortStyles = [
       height: 44px;
       min-width: 0;
     }
-    mc-value-stepper {
+    mc-stepper {
       width: 100%;
     }
   `,

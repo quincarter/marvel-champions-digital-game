@@ -4,6 +4,17 @@
  * imports Phaser, the engine or the client. Importing a component's registration file defines its element once.
  */
 export { ThemeStyles } from "./shared/theme.styles.js";
+export {
+  BaseStyles,
+  BlockStyles,
+  GroundStyles,
+  InkTextStyles,
+  PressHostStyles,
+  PressSurfaceStyles,
+  ScrollerStyles,
+  TextClipStyles,
+  TypographyStyles,
+} from "./shared/styles/index.js";
 export { McCreditsList } from "./components/mc-credits-list/mc-credits-list.js";
 export { McAspectChip } from "./components/mc-aspect-chip/mc-aspect-chip.js";
 export { McButton } from "./components/mc-button/mc-button.js";
@@ -18,8 +29,8 @@ export { McSearchToggle } from "./components/mc-search-toggle/mc-search-toggle.j
 export type { HintGlyph } from "./components/mc-hint-button/mc-hint-button.types.js";
 export { cancelPressesWithin, onHold, onTap, HOLD_MS, HOLD_SLOP_PX, TAP_SLOP_PX } from "./shared/tap.js";
 export { watchCard } from "./shared/card-events.js";
+export { CardWatchController } from "./shared/card-watch.controller.js";
 export type { CardHoverDetail, CardHoverEndDetail, CardRef } from "./shared/card-events.js";
-export { McSheet } from "./components/mc-sheet/mc-sheet.js";
 export {
   McGlyph,
   GLYPH_ART_OUTLINE,
@@ -77,17 +88,21 @@ export { PressBaseStyles } from "./shared/press/press.styles.js";
 export { McGlyphHint } from "./components/controls/mc-glyph-hint/mc-glyph-hint.js";
 export { glyphLabelShift } from "./components/controls/mc-glyph-hint/mc-glyph-hint.types.js";
 export { McChip } from "./components/controls/mc-chip/mc-chip.js";
-export { McValueStepper } from "./components/controls/mc-value-stepper/mc-value-stepper.js";
 export { McCardArt } from "./components/mc-card-art/mc-card-art.js";
 export type { CardArtProps } from "./components/mc-card-art/mc-card-art.types.js";
 export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.js";
 export { windowOf } from "./components/mc-windowed-list/McWindowedList.js";
 export type { ViewportBox, WindowDetail, WindowedItem } from "./components/mc-windowed-list/mc-windowed-list.types.js";
-export type {
-  ValueStepperPart,
-  ValueStepperPressDetail,
-} from "./components/controls/mc-value-stepper/mc-value-stepper.types.js";
 export { McIconButton } from "./components/controls/mc-icon-button/mc-icon-button.js";
+export { McThemeTab } from "./components/controls/mc-theme-tab/mc-theme-tab.js";
+export { McChromeLayer } from "./components/mc-chrome-layer/mc-chrome-layer.js";
+export type {
+  ChromeBox,
+  ChromeButtonInput,
+  ChromeKey,
+  ChromeThemeInput,
+  McChromeLayerInput,
+} from "./components/mc-chrome-layer/mc-chrome-layer.types.js";
 export type { McIconName } from "./components/controls/mc-icon-button/mc-icon-button.types.js";
 export { McCheckRow } from "./components/controls/mc-check-row/mc-check-row.js";
 export { McPressCard } from "./components/controls/mc-press-card/mc-press-card.js";
@@ -137,39 +152,7 @@ export type {
   LaidCell,
   McGlyphGround,
 } from "./shared/glyph.types.js";
-export type {
-  SheetArticle,
-  SheetBox,
-  SheetButton,
-  SheetChip,
-  SheetDots,
-  SheetEmptyState,
-  SheetFilterBar,
-  SheetStatTiles,
-  SheetBarChart,
-  SheetLineList,
-  SheetGlyph,
-  SheetHalftone,
-  SheetImage,
-  SheetListRow,
-  SheetMediaRow,
-  SheetTextField,
-  SheetNode,
-  SheetPictureCard,
-  SheetPictureTile,
-  SheetPoly,
-  SheetQr,
-  SheetRect,
-  SheetScroll,
-  SheetSearch,
-  SheetSectionHeader,
-  SheetSlider,
-  SheetSvg,
-  SheetTap,
-  SheetText,
-  SvgOp,
-  SvgStyle,
-} from "./shared/sheet.types.js";
+export type { SvgOp, SvgStyle } from "./shared/svg-op.types.js";
 export type { TapOptions } from "./shared/tap.types.js";
 export type { TabRailTab } from "./shared/tab-rail.types.js";
 export type { FilterBarModel, FilterChip, FilterSort } from "./shared/filter.types.js";
@@ -243,6 +226,7 @@ export { McToast } from "./components/mc-toast/mc-toast.js";
 export { McSegmentBar } from "./components/mc-segment-bar/mc-segment-bar.js";
 export { McDonutChart } from "./components/mc-donut-chart/mc-donut-chart.js";
 export { McStepper } from "./components/controls/mc-stepper/mc-stepper.js";
+export type { McStepperVariant, StepperPart } from "./components/controls/mc-stepper/mc-stepper.types.js";
 export type { SegmentBarPart } from "./components/mc-segment-bar/mc-segment-bar.types.js";
 export type { DonutSlice } from "./components/mc-donut-chart/mc-donut-chart.types.js";
 export { McDialog } from "./components/mc-dialog/mc-dialog.js";

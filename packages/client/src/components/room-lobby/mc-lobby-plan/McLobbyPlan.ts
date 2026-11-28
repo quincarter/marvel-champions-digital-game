@@ -1,6 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { CardWatchController } from "../card-watch.controller.js";
+import { CardWatchController } from "@mc/ui";
 import { McLobbyPlanStyles } from "./mc-lobby-plan.styles.js";
 import type { LobbyPlanModel } from "./mc-lobby-plan.types.js";
 
