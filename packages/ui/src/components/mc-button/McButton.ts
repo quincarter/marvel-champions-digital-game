@@ -56,6 +56,7 @@ export class McButton extends LitElement {
   declare reason: string;
   #stopTap: (() => void) | null = null;
   #resize: ResizeObserver | null = null;
+  #frame = 0;
 
   constructor() {
     super();
@@ -89,7 +90,14 @@ export class McButton extends LitElement {
     this.addEventListener("click", this.#onClick);
     // The label is fitted to the button's own width, so a button sized after the fact (by its sheet) refits.
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => this.#fit());
+      // Fitting the label can change the button's own size: refit a frame later, never inside the observer's delivery
+      // (that is the "ResizeObserver loop completed with undelivered notifications" error).
+      this.#resize = new ResizeObserver(() => {
+        cancelAnimationFrame(this.#frame);
+        this.#frame = requestAnimationFrame(() => {
+          if (this.isConnected) this.#fit();
+        });
+      });
       // Fitted against the fallback font until the web fonts are in: fit again then.
       void document.fonts?.ready.then(() => {
         if (this.isConnected) this.#fit();
@@ -102,6 +110,7 @@ export class McButton extends LitElement {
     super.disconnectedCallback();
     this.#stopTap?.();
     this.#stopTap = null;
+    cancelAnimationFrame(this.#frame);
     this.#resize?.disconnect();
     this.#resize = null;
   }

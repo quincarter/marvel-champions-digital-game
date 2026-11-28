@@ -82,6 +82,7 @@ export class McTopBar extends LitElement {
   declare tone: "ink" | "paper";
   declare backGlyph: HintGlyph | ControlGlyph | null;
   #resize: ResizeObserver | null = null;
+  #frame = 0;
   #offTab: (() => void) | null = null;
   readonly #measure = (): void => this.#place();
 
@@ -104,7 +105,12 @@ export class McTopBar extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(this.#measure);
+      // Placing the title can change the bar's own height: do it a frame later, never inside the observer's delivery
+      // (that is the "ResizeObserver loop completed with undelivered notifications" error).
+      this.#resize = new ResizeObserver(() => {
+        cancelAnimationFrame(this.#frame);
+        this.#frame = requestAnimationFrame(this.#measure);
+      });
       this.#resize.observe(this);
     }
     this.#offTab = onThemeTabChange(this.#measure);
@@ -114,6 +120,7 @@ export class McTopBar extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    cancelAnimationFrame(this.#frame);
     this.#resize?.disconnect();
     this.#resize = null;
     this.#offTab?.();
