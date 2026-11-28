@@ -454,6 +454,11 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr selected - The chosen row (deck look).
   - attr alert - A problem row (deck look).
   - attr dim - A faded row (deck look).
+- `<mc-pool-card>`: One card of a card pool, as the Collection's grid and the deck builder's Card view both draw it: the scan, a cost pip, the name and a caption, a heavier red frame while the deck holds a copy, and a `controls` slot under the face.
+  - attr variant - flat (default, the Collection) | boxed (an ink box with a controls strip, the builder).
+  - attr dimmed - A card the deck cannot hold (another aspect's search match): dimmed, dashed frame.
+  - attr show-count - Also mark the copies as "x2" on the picture.
+  - slot controls - Under the face, outside the tap area.
 - `<mc-picture-card>`: A shelf card: an `mc-picture-tile` over its words, in one ink frame.
   - attr art-height - The picture height in px; 0 (default) fills the card above the model caption strip.
   - attr art-ratio - With no `art-height`: the picture's height as a share of the card's width (0.66), in CSS, so a grid

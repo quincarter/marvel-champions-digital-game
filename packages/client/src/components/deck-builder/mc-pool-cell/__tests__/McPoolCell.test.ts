@@ -28,9 +28,9 @@ describe("mc-pool-cell", () => {
   it("is the card:<id> stop and draws the name, cost and caption", async () => {
     const el = await mount<McPoolCell>("mc-pool-cell", { model: card() });
     expect(el.dataset.stop).toBe("card:01022");
-    expect(inner(el, ".title")!.textContent).toBe("Web-Swing");
-    expect(inner(el, ".cost")!.textContent).toBe("1");
-    expect(inner(el, ".line")!.textContent!.trim()).toBe("Event");
+    expect(inner(inner(el, "mc-pool-card")!, ".title")!.textContent).toBe("Web-Swing");
+    expect(inner(inner(el, "mc-pool-card")!, ".cost")!.textContent).toBe("1");
+    expect(inner(inner(el, "mc-pool-card")!, ".line")!.textContent!.trim()).toBe("Event");
   });
 
   it("adds a copy on the route's Enter and opens the card on its Inspect and on a tap", async () => {
@@ -38,7 +38,7 @@ describe("mc-pool-cell", () => {
     const seen = builderEvents(el);
     el.click();
     el.inspect();
-    tap(inner(el, ".face")!);
+    tap(inner(inner(el, "mc-pool-card")!, ".face")!);
     expect(seen).toEqual([
       { type: "add", cardId: "01022" },
       { type: "open", cardId: "01022", face: "Enhanced" },

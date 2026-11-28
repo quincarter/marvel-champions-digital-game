@@ -53,14 +53,16 @@ export const McScenarioSelectPageStyles = css`
     flex: none;
     min-height: 0;
   }
+  /* Narrow, the stages sheet open: the ink column is as tall as its content and scrolls when the screen is shorter. */
   .side[data-open] {
     flex: 1 1 0;
+    justify-content: space-between;
   }
   mc-scenario-picked {
     flex: none;
   }
   .side[data-open] mc-scenario-picked {
-    flex: 1 1 0;
+    flex: 0 1 auto;
   }
   mc-scenario-actions {
     flex: none;

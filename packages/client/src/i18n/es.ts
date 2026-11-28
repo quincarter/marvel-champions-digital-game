@@ -1889,6 +1889,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.cardView": "Cartas",
   "deckBuilder.noMatch": "Ninguna carta coincide con este filtro.",
   "deckBuilder.noMatchSearch": "Ninguna carta coincide con «{text}».",
+  "deckBuilder.outsideAspect": "{aspect}: no es del aspecto de este mazo",
   "deckBuilder.campaignGrant": "concedida por la campaña",
   "deckBuilder.removedFromCampaign": "retirada de la campaña",
   "deckBuilder.pickHero": "elige un héroe",

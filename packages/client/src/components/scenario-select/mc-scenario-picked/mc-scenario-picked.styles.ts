@@ -21,8 +21,10 @@ export const McScenarioPickedStyles = css`
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  /* The narrow sheet is as tall as its content (it scrolls only when the screen is shorter), so no ink is left empty. */
   .sheet {
-    padding: 12px;
+    flex: 0 1 auto;
+    padding: 12px 16px 16px;
     border-top: 1px solid color-mix(in srgb, var(--mc-line-paper) 40%, transparent);
   }
   .heading {

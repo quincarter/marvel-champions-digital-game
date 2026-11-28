@@ -16,15 +16,24 @@ export const POOL_GRID_CONTROLS_HEIGHT = hit.target + 8;
 const GRID_GAP = 12;
 const CAPTION_HEIGHT = 46;
 const DESKTOP_CAPTION_HEIGHT = 58;
+/** A phone's Card view: two columns, with the name and type line drawn a size up in a taller caption. */
+export const PHONE_POOL_COLUMNS = 2;
+const PHONE_CAPTION_HEIGHT = 58;
 
 /** Card view's columns and row height for a list `width` px wide holding `count` cards. */
-export function gridMeasuresFor(width: number, count: number, cardScale: number, desktop: boolean): PoolGridMeasures {
-  const geometry = poolGridGeometry(width, count, desktop, cardScale, POOL_MAX_COLUMNS);
+export function gridMeasuresFor(
+  width: number,
+  count: number,
+  cardScale: number,
+  desktop: boolean,
+  phone = false,
+): PoolGridMeasures {
+  const geometry = poolGridGeometry(width, count, desktop, cardScale, phone ? PHONE_POOL_COLUMNS : POOL_MAX_COLUMNS);
   return {
     columns: geometry.columns,
     rowHeight: geometry.cellHeight + POOL_GRID_CONTROLS_HEIGHT,
     gap: GRID_GAP,
-    captionHeight: desktop ? DESKTOP_CAPTION_HEIGHT : CAPTION_HEIGHT,
+    captionHeight: phone ? PHONE_CAPTION_HEIGHT : desktop ? DESKTOP_CAPTION_HEIGHT : CAPTION_HEIGHT,
   };
 }
 
@@ -50,11 +59,13 @@ export class McPoolList extends BuilderElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     view: { type: String, reflect: true },
+    phone: { type: Boolean, reflect: true },
     width: { state: true },
   };
 
   declare model: PoolListModel | null;
   declare view: string;
+  declare phone: boolean;
   declare width: number;
   #resize: ResizeObserver | null = null;
 
@@ -62,6 +73,7 @@ export class McPoolList extends BuilderElement {
     super();
     this.model = null;
     this.view = "grid";
+    this.phone = false;
     this.width = 0;
   }
 
@@ -84,6 +96,7 @@ export class McPoolList extends BuilderElement {
 
   protected override willUpdate(): void {
     this.view = this.model?.view ?? "grid";
+    this.phone = this.model?.phone ?? false;
   }
 
   protected override firstUpdated(): void {
@@ -116,7 +129,9 @@ export class McPoolList extends BuilderElement {
     if (model.empty !== null || model.count === 0)
       return html`<div class="empty" data-key="pool-empty">${model.empty ?? ""}</div>`;
     const grid =
-      model.view === "grid" ? gridMeasuresFor(this.width || 600, model.count, model.cardScale, model.desktop) : null;
+      model.view === "grid"
+        ? gridMeasuresFor(this.width || 600, model.count, model.cardScale, model.desktop, model.phone)
+        : null;
     return html`<mc-windowed-list
       style=${styleMap({ "--caption": `${grid?.captionHeight ?? CAPTION_HEIGHT}px` })}
       .count=${model.count}

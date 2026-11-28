@@ -101,6 +101,7 @@ export { McGlyphHint } from "./components/controls/mc-glyph-hint/mc-glyph-hint.j
 export { glyphLabelShift } from "./components/controls/mc-glyph-hint/mc-glyph-hint.types.js";
 export { McChip } from "./components/controls/mc-chip/mc-chip.js";
 export { McCardArt } from "./components/mc-card-art/mc-card-art.js";
+export { McPoolCard } from "./components/mc-pool-card/mc-pool-card.js";
 export type { CardArtProps } from "./components/mc-card-art/mc-card-art.types.js";
 export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.js";
 export { windowOf } from "./components/mc-windowed-list/McWindowedList.js";

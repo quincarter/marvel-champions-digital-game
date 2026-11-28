@@ -111,15 +111,9 @@ export class McScenarioPicked extends LitElement {
         ${this.#details(m)}
       </div>`;
     }
+    // One ink column: the bar is its header (it reads "Scenario stages", with the arrow to close it), and the sheet's
+    // stats, stage rows and details follow it at the panel's full width.
     return html`
-      ${
-        m.open
-          ? html`<div class="sheet scroller">
-              <mc-scenario-stats .cells=${m.stats}></mc-scenario-stats>
-              ${this.#details(m)}
-            </div>`
-          : nothing
-      }
       <button
         type="button"
         class="bar"
@@ -133,6 +127,14 @@ export class McScenarioPicked extends LitElement {
         ${m.open ? nothing : html`<span class="summary">${m.summary}</span>`}
         <span class="arrow" aria-hidden="true">${m.open ? "▾" : "▴"}</span>
       </button>
+      ${
+        m.open
+          ? html`<div class="sheet scroller">
+              <mc-scenario-stats .cells=${m.stats}></mc-scenario-stats>
+              ${this.#details(m)}
+            </div>`
+          : nothing
+      }
     `;
   }
 }

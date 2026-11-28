@@ -39,7 +39,7 @@ describe("mc-decks-pool-grid", () => {
     Object.defineProperty(grid, "clientHeight", { value: 500, configurable: true });
     document.body.append(grid);
     await grid.updateComplete;
-    const cells = grid.shadowRoot!.querySelectorAll("mc-decks-pool-cell");
+    const cells = grid.shadowRoot!.querySelectorAll("mc-pool-card");
     expect(cells.length).toBeGreaterThan(0);
     expect(cells.length).toBeLessThan(100);
     expect(grid.geometry!.columns).toBeGreaterThan(1);
@@ -55,7 +55,7 @@ describe("mc-decks-pool-grid", () => {
     await grid.updateComplete;
     const seen: unknown[] = [];
     grid.addEventListener("mc-decks", (event) => seen.push((event as CustomEvent).detail));
-    const cell = grid.shadowRoot!.querySelector("mc-decks-pool-cell")!;
+    const cell = grid.shadowRoot!.querySelector("mc-pool-card")!;
     cell.dispatchEvent(new CustomEvent("mc-pressed", { detail: { action: "c0" }, bubbles: true, composed: true }));
     expect(seen).toEqual([{ type: "card", cardId: "c0", via: "press" }]);
   });

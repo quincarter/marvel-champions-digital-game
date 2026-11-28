@@ -16,6 +16,8 @@ export interface PoolListModel {
   readonly thumbWidth: number;
   /** Card view's caption band is taller on desktop (a wrapped caption needs the room). */
   readonly desktop: boolean;
+  /** A phone's Card view: two larger columns (name and type line a size up, a taller caption) instead of as many as fit. */
+  readonly phone?: boolean;
   /** What to say with no card to list (a search with no match, the search still being ranked); null with cards. */
   readonly empty: string | null;
 }

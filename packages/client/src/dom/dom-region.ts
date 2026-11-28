@@ -304,6 +304,7 @@ export const GUARDED_EVENTS = [
   "mc-pause",
   "mc-title",
   "mc-decks",
+  "mc-deck-options",
   "mc-learn",
   "mc-room-dialog",
   "mc-room-chat",

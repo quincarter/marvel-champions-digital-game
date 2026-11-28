@@ -13,6 +13,7 @@ import {
   addCard,
   aspectCountFor,
   browsablePool,
+  outsideAspectMatches,
   packFilterChoices,
   sortPool,
   stepChoice,
@@ -107,6 +108,27 @@ describe("newDeck / setAspects / setName", () => {
 
     const withAspect = setAspects(deck, ["justice"]);
     expect(legalityOf(withAspect, CORE_CARDS).ok).toBe(false); // still too few cards
+  });
+});
+
+describe("outsideAspectMatches", () => {
+  test("a justice deck's search for an aggression card finds it, tagged with its aspect", () => {
+    const outside = outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" });
+    expect([...outside.keys()].map((c) => c.name)).toEqual(["Get Ready"]);
+    expect([...outside.values()]).toEqual([(outside.keys().next().value as { aspect: string }).aspect]);
+    expect([...outside.values()]).not.toContain("justice");
+    // The legal list still leaves it out: the pool lists it only after the legal matches.
+    expect(browsablePool(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" })).toEqual([]);
+  });
+
+  test("leaves out what the deck can hold, and what no deck of this hero could", () => {
+    // Basic and chosen-aspect cards are the legal list's; Spider-Man's own cards are offered, not outside.
+    const names = (text: string) =>
+      [...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text }).keys()].map((c) => c.name);
+    expect(names("energy")).not.toContain("Energy");
+    expect(names("web-shooter")).not.toContain("Web-Shooter");
+    // An encounter card is nobody's deck card.
+    expect(outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "rhino" }).size).toBe(0);
   });
 });
 

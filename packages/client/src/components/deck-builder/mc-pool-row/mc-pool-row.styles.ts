@@ -19,6 +19,13 @@ export const McPoolRowStyles = [
       background: var(--mc-fill-card);
       border: 2px solid var(--mc-line-ink);
     }
+    /* Another aspect's card, found by a search: dimmed and dashed, so it reads without colour. */
+    :host([dimmed]) .frame {
+      border-style: dashed;
+    }
+    :host([dimmed]) .face {
+      opacity: 0.55;
+    }
     .face {
       flex: 1 1 auto;
       min-width: 0;

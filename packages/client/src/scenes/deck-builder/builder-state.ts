@@ -12,6 +12,7 @@ import {
   DEFAULT_POOL_SORT,
   browsablePool,
   deckRuleRefusals,
+  outsideAspectMatches,
   hasUnsavedChanges,
   type DeckBuildingRules,
   type PoolFilter,
@@ -71,6 +72,11 @@ export class BuilderState {
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;
+  /**
+   * The cards of other aspects a search turned up, listed after the legal matches and not addable (card id -> its
+   * aspect); set by `browsable` and empty with no search text.
+   */
+  outsideAspects: ReadonlyMap<string, CoreAspect> = new Map();
   heroSearch: DeckSearchClient | null = null;
   heroRanking: ReadonlyMap<string, number> | null = null;
   returnTo: CampaignReturn | null = null;
@@ -151,6 +157,33 @@ export class BuilderState {
   }
 
   /**
+   * With search text, the matches of aspects the deck did not choose follow the legal ones (so an Aggression card
+   * searched for in a Justice deck is found, marked, not missing); the unfiltered pool stays as it is.
+   */
+  #withOutsideAspects(
+    legal: readonly AnyCard[],
+    identity: HeroIdentityCard,
+    deck: Deck,
+    filter: PoolFilter,
+    ranking: ReadonlyMap<string, number> | null,
+  ): readonly AnyCard[] {
+    if (this.filterText.trim() === "") return legal;
+    const found = outsideAspectMatches(
+      this.pool(),
+      identity,
+      deck.aspects,
+      filter,
+      this.sort,
+      packInfos(),
+      ranking ?? undefined,
+    );
+    const outside = [...found].filter(([card]) => !ranking || ranking.has(card.id as string));
+    if (outside.length === 0) return legal;
+    this.outsideAspects = new Map(outside.map(([card, aspect]) => [card.id as string, aspect]));
+    return [...legal, ...outside.map(([card]) => card)];
+  }
+
+  /**
    * `browsablePool`, narrowed for the rules and for campaign mode: a removed card the deck does not currently hold is left
    * out of what browsing turns up; one it still holds stays, so its row's own "-" can fix the deck.
    */
@@ -158,14 +191,16 @@ export class BuilderState {
     // A card the deck already holds stays listed even if its rules now refuse it (so its "-" can remove it); campaign
     // mode keeps its own marks for that (`campaignModel`), and its granted lines are never browsable.
     const held = this.campaign ? new Set<string>() : new Set(deck.cards.map((line) => line.cardId as string));
+    this.outsideAspects = new Map();
     // The text's words are still being ranked: nothing is listed, never the previous text's matches.
     if (this.poolSearch?.pending) return [];
     const ranking = this.poolSearch?.ranking ?? null;
+    const filter = this.poolSearch?.filterFor(this.filter) ?? this.filter;
     const listed = browsablePool(
       this.pool(),
       identity,
       deck.aspects,
-      this.poolSearch?.filterFor(this.filter) ?? this.filter,
+      filter,
       this.sort,
       packInfos(),
       held,
@@ -183,7 +218,8 @@ export class BuilderState {
               .map((line) => line.cardId as string),
           )
         : null;
-    const pool = hidden ? searched.filter((card) => !hidden.has(card.id as string)) : searched;
+    const legal = hidden ? searched.filter((card) => !hidden.has(card.id as string)) : searched;
+    const pool = this.#withOutsideAspects(legal, identity, deck, filter, ranking);
     const removed = this.removedFromCampaignIds();
     const prohibited = this.prohibitedCampaignIds();
     if (!removed && !prohibited) return pool;

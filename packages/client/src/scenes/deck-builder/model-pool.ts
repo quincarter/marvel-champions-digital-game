@@ -8,7 +8,7 @@ import { poolRowNote, poolTypeLine, subtitleCutFrom } from "../../view/deck-buil
 import { poolGridGeometry } from "../../view/deck-pool-grid.js";
 import { t } from "../../i18n/translate.js";
 import type { PoolCardModel } from "../../components/deck-builder/mc-pool-cell/mc-pool-cell.types.js";
-import { POOL_MAX_COLUMNS } from "../../components/deck-builder/mc-pool-list/McPoolList.js";
+import { PHONE_POOL_COLUMNS, POOL_MAX_COLUMNS } from "../../components/deck-builder/mc-pool-list/McPoolList.js";
 import type { PoolListModel } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { BuilderState } from "./builder-state.js";
 import type { ModelEnv } from "./model-env.js";
@@ -23,10 +23,11 @@ function titleOf(
   card: AnyCard,
   width: number,
   desktop: boolean,
+  size = 11,
 ): { readonly shown: string; readonly cut: string | null } {
   const full = localizedLabelOf(card, artLanguageNow());
   const subtitle = "subtitle" in card ? card.subtitle : null;
-  const fits = full.length * px(11, desktop) * 0.58 <= width;
+  const fits = full.length * px(size, desktop) * 0.58 <= width;
   const short =
     subtitle && full.endsWith(`(${subtitle})`) ? full.slice(0, full.length - subtitle.length - 2).trim() : full;
   const shown = fits ? full : short;
@@ -41,19 +42,23 @@ function cardModel(
   card: AnyCard,
   width: number,
   grid: boolean,
+  titleSize = 11,
 ): PoolCardModel {
   const cardId = card.id as string;
   const quantity = deck.cards.find((line) => line.cardId === card.id)?.quantity ?? 0;
   const campaignRow = state.campaignRowFor(cardId);
   const lang = artLanguageNow();
-  const { shown, cut } = titleOf(card, width, env.desktop);
-  const note = state.campaign ? null : poolRowNote(card, state.identity!, deck.aspects);
+  const { shown, cut } = titleOf(card, width, env.desktop, titleSize);
+  const outsideAspect = state.outsideAspects.get(cardId) ?? null;
+  // A search match of another aspect says so instead of "not allowed in this deck".
+  const outsideNote = outsideAspect ? t("deckBuilder.outsideAspect", { aspect: t(`aspect.${outsideAspect}`) }) : null;
+  const note = outsideNote ?? (state.campaign ? null : poolRowNote(card, state.identity!, deck.aspects));
   // Card view's caption: why a card is offered, or what the campaign says of it, else its type line.
   const caption = campaignRow?.locked
     ? t("deckBuilder.campaignGrant")
     : campaignRow?.refused
       ? t("deckBuilder.removedFromCampaign")
-      : cut && note
+      : cut && note && !outsideNote
         ? `${cut} · ${note}`
         : (note ?? cut ?? poolTypeLine(card));
   // List view's lines.
@@ -82,8 +87,8 @@ function cardModel(
   const saving = state.busy;
   const minusOff = saving || !(quantity > 0 && !(campaignRow?.locked ?? false) && !frozen && minusRefused === null);
   const minusReason = frozen ? frozenReason : (campaignRow?.lockedReason ?? minusRefused ?? undefined);
-  const plusOff = saving || (campaignRow?.refused ?? false) || frozen || plusRefused !== null;
-  const plusReason = frozen ? frozenReason : (campaignRow?.refusedReason ?? plusRefused ?? undefined);
+  const plusOff = saving || (campaignRow?.refused ?? false) || frozen || plusRefused !== null || outsideNote !== null;
+  const plusReason = frozen ? frozenReason : (campaignRow?.refusedReason ?? plusRefused ?? outsideNote ?? undefined);
   return {
     cardId,
     picture: env.scan(artFor(card, { kind: "front" }), localizedLabelOf(card, lang)),
@@ -91,6 +96,7 @@ function cardModel(
     cost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
     caption,
     captionStrong: Boolean(note || campaignRow),
+    outside: outsideNote !== null,
     typeLine,
     note,
     rules,
@@ -110,9 +116,13 @@ export function poolListModel(
   listWidth: number,
 ): PoolListModel {
   const grid = state.poolView === "grid";
-  // A phone's column takes three smaller cards across rather than two big ones, so a screen shows more than one row.
-  const cardScale = env.cardScale * (env.layout === "phone" ? 0.8 : 1);
-  const geometry = grid ? poolGridGeometry(listWidth, pool.length, false, cardScale, POOL_MAX_COLUMNS) : null;
+  // A phone's Card view is two larger columns (name and type line legible, steppers a proper tap size), not as many
+  // small ones as fit.
+  const phone = env.layout === "phone";
+  const cardScale = env.cardScale;
+  const geometry = grid
+    ? poolGridGeometry(listWidth, pool.length, false, cardScale, phone ? PHONE_POOL_COLUMNS : POOL_MAX_COLUMNS)
+    : null;
   const width = geometry
     ? geometry.cellWidth - 8 - 12
     : listWidth - 8 - ROW_CONTROLS_WIDTH - 16 - env.rows.cardThumbWidth;
@@ -120,11 +130,12 @@ export function poolListModel(
   return {
     view: state.poolView,
     count: pool.length,
-    cardAt: (index) => cardModel(state, env, deck, pool[index]!, width, grid),
+    cardAt: (index) => cardModel(state, env, deck, pool[index]!, width, grid, phone ? 14 : 11),
     cardScale,
     rowHeight: env.rows.cardRowHeight,
     thumbWidth: env.rows.cardThumbWidth,
     desktop: false,
+    phone: phone && grid,
     empty:
       pool.length > 0
         ? null

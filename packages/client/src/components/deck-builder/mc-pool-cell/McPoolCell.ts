@@ -7,9 +7,11 @@ import type { PoolCardModel } from "./mc-pool-cell.types.js";
 
 /**
  * # Pool cell
- * One card of Card view: its scan with a cost pip, its name and caption, and a -, copies, + strip. A tap on the picture or
- * the caption opens Inspect (a hold or a right-click does too, and a mouse over the picture opens the card popover); a card
- * with copies in the deck wears a heavier red frame, so the state is the frame and the count, never colour alone.
+ * One card of Card view: the shared `mc-pool-card` (the scan with a cost pip, its name and caption) with a -, copies, +
+ * strip under it. A tap on the picture or the caption opens Inspect (a hold or a right-click does too, and a mouse over
+ * the picture opens the card popover); a card with copies in the deck wears a heavier red frame, so the state is the
+ * frame and the count, never colour alone. A search match of an aspect the deck did not choose is dimmed with a dashed
+ * frame.
  *
  * The cell is the `card:<id>` stop: Enter adds a copy (as its "+" does, and the scene refuses what the "+" refuses), Inspect
  * opens the card. The cell's box is the whole grid slot.
@@ -24,23 +26,27 @@ export class McPoolCell extends BuilderElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     framed: { type: Boolean, reflect: true },
+    dimmed: { type: Boolean, reflect: true },
     stop: { type: String, reflect: true, attribute: "data-stop" },
   };
 
   declare model: PoolCardModel | null;
   declare framed: boolean;
+  declare dimmed: boolean;
   declare stop: string;
 
   constructor() {
     super();
     this.model = null;
     this.framed = false;
+    this.dimmed = false;
     this.stop = "";
   }
 
   protected override willUpdate(): void {
     this.stop = this.model ? `card:${this.model.cardId}` : "";
     this.framed = (this.model?.quantity ?? 0) > 0;
+    this.dimmed = this.model?.outside ?? false;
   }
 
   /** The route's Enter: one more copy. */
@@ -53,35 +59,33 @@ export class McPoolCell extends BuilderElement {
     if (this.model) this.emit({ type: "open", cardId: this.model.cardId, face: this.model.face });
   }
 
-  protected override updated(): void {
-    const face = this.renderRoot.querySelector(".face");
-    if (face) this.tapPart(face, () => this.inspect());
-  }
+  /** A tap on the card's face (the shared card raises `mc-pressed`): opens Inspect. */
+  readonly #pressed = (event: Event): void => {
+    event.stopPropagation();
+    this.inspect();
+  };
 
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    return html`<div class="frame">
-      <div class="face" data-key=${`open:${model.cardId}`}>
-        <div class="art" data-key=${`art:${model.cardId}`}>
-          <mc-card-art
-            .picture=${model.picture}
-            card-id=${model.cardId}
-            .face=${model.face ? { kind: "flipSide" } : undefined}
-          ></mc-card-art>
-          ${model.cost !== null ? html`<span class="cost" data-key=${`cost:${model.cardId}`}>${model.cost}</span>` : nothing}
-        </div>
-        <div class="caption">
-          <div class="title" data-key=${`name:${model.cardId}`}>${model.title}</div>
-          <div class="line ${model.captionStrong ? "strong" : ""}" data-key=${`caption:${model.cardId}`}>
-            ${model.caption}
-          </div>
-        </div>
-      </div>
+    return html`<mc-pool-card
+      variant="boxed"
+      card-id=${model.cardId}
+      .picture=${model.picture}
+      .face=${model.face ? { kind: "flipSide" } : undefined}
+      .cost=${model.cost}
+      .titleText=${model.title}
+      .caption=${model.caption}
+      .strong=${model.captionStrong}
+      .copies=${model.quantity}
+      .dimmed=${model.outside ?? false}
+      @mc-pressed=${this.#pressed}
+    >
       <mc-copy-buttons
+        slot="controls"
         .model=${{ cardId: model.cardId, minus: model.minus, plus: model.plus }}
         .quantity=${model.quantity}
       ></mc-copy-buttons>
-    </div>`;
+    </mc-pool-card>`;
   }
 }

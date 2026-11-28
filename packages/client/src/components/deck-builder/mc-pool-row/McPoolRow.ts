@@ -26,21 +26,25 @@ export class McPoolRow extends BuilderElement {
     model: { attribute: false },
     thumbWidth: { type: Number, attribute: "thumb-width" },
     stop: { type: String, reflect: true, attribute: "data-stop" },
+    dimmed: { type: Boolean, reflect: true },
   };
 
   declare model: PoolCardModel | null;
   declare thumbWidth: number;
   declare stop: string;
+  declare dimmed: boolean;
 
   constructor() {
     super();
     this.model = null;
     this.thumbWidth = 60;
     this.stop = "";
+    this.dimmed = false;
   }
 
   protected override willUpdate(): void {
     this.stop = this.model ? `card:${this.model.cardId}` : "";
+    this.dimmed = this.model?.outside ?? false;
   }
 
   /** The route's Enter: one more copy. */
