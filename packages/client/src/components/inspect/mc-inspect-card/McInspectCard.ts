@@ -1,0 +1,89 @@
+import { tapped } from "@mc/ui";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { sayInspect } from "../shared/inspect-events.types.js";
+import type { InspectCardInput } from "../shared/inspect.types.js";
+import { McInspectCardStyles } from "./mc-inspect-card.styles.js";
+
+/**
+ * # Inspect card
+ * The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the name in Bangers
+ * and the type line, the picture, the live stats, the rules text, the printed text an erratum superseded, the flavor, the
+ * resource pips ("generates 2 energy when spent") and the set and collector line. The picture is the canvas's: its box
+ * (`artArea`) is left empty for the scene to draw the scan through the region's hole, and says "no scan" or "facedown"
+ * itself only when there is none. The text scrolls natively when it outgrows the panel. The panel carries no controls, so
+ * a tap on it dismisses like the scrim does.
+ *
+ * @element mc-inspect-card
+ * @prop card - `InspectCardInput`.
+ * @fires mc-inspect-page - `{ type: "dismiss" }`.
+ */
+export class McInspectCard extends LitElement {
+  static override styles = McInspectCardStyles;
+
+  static override properties: PropertyDeclarations = { card: { attribute: false } };
+
+  declare card: InspectCardInput | null;
+
+  constructor() {
+    super();
+    this.card = null;
+  }
+
+  /** The picture's box, for the scene to draw the scan in. */
+  get artArea(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".art");
+  }
+
+  override willUpdate(): void {
+    if (this.card) {
+      this.style.setProperty("--art-aspect", String(this.card.artAspect));
+      this.style.setProperty("--card-body", this.card.largeText ? "17px" : "14px");
+    }
+  }
+
+  override render() {
+    const card = this.card;
+    if (!card) return nothing;
+    return html`<article class="card" ${tapped(() => sayInspect(this, { type: "dismiss" }))}>
+      <header class="head">
+        ${
+          card.cost
+            ? html`<div class="cost" data-per-player=${card.cost.caption !== null}>
+                <span class="value">${card.cost.value}</span>
+                ${card.cost.caption ? html`<span class="caption">${card.cost.caption}</span>` : nothing}
+              </div>`
+            : nothing
+        }
+        <div class="who">
+          <h2 class="name"><span>${card.name}</span></h2>
+          <p class="type">${card.typeLine}</p>
+        </div>
+      </header>
+      <div class="art" role="img" aria-label=${card.name}>
+        ${card.artMissing ? html`<span class="missing">${card.artMissing}</span>` : nothing}
+      </div>
+      ${card.stats ? html`<p class="stats">${card.stats}</p>` : nothing}
+      <div class="text scroller">
+        <p class="rules">${card.rulesText}</p>
+        ${
+          card.printed
+            ? html`<div class="printed">
+                <h4>${card.printed.label}</h4>
+                <p>${card.printed.text}</p>
+              </div>`
+            : nothing
+        }
+        ${card.flavor ? html`<p class="flavor">${card.flavor}</p>` : nothing}
+        ${
+          card.pips
+            ? html`<div class="pips">
+                ${card.pips.icons.map((icon) => html`<span class="pip">${icon}</span>`)}
+                <span class="pips-label">${card.pips.label}</span>
+              </div>`
+            : nothing
+        }
+      </div>
+      <footer class="foot"><span>${card.footerLeft}</span><span>${card.footerRight}</span></footer>
+    </article>`;
+  }
+}

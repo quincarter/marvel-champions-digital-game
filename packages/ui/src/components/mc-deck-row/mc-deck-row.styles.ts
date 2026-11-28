@@ -25,6 +25,14 @@ export const McDeckRowStyles = css`
     color: var(--mc-text-ink);
     border: 2px solid var(--mc-line-ink);
   }
+  .row[data-open] {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .row[data-heavy] {
+    border-width: 5px;
+    padding: 7px;
+  }
   .thumb {
     flex: none;
     align-self: stretch;

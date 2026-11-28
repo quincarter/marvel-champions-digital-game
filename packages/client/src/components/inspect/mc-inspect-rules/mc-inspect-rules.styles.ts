@@ -1,0 +1,76 @@
+import { css } from "lit";
+import { ThemeStyles } from "@mc/ui";
+
+export const McInspectRulesStyles = [
+  ThemeStyles,
+  css`
+    :host {
+      display: block;
+      min-height: 0;
+      color: var(--mc-text-paper);
+    }
+    .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      height: 100%;
+      min-height: 0;
+      padding: 22px;
+      background: var(--mc-fill-ink);
+      border: 5px solid var(--mc-line-paper);
+      box-shadow: 14px 14px 0 rgb(0 0 0 / 0.5);
+    }
+    :host([compact]) .panel {
+      padding: 22px;
+    }
+    .head {
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title {
+      margin: 0;
+      font-family: var(--mc-font-display);
+      font-weight: 400;
+      font-size: 24px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+    .close-wrap {
+      position: relative;
+      flex: none;
+      min-width: 50px;
+      height: 44px;
+      --mc-button-size: 11px;
+    }
+    .close {
+      width: 100%;
+      height: 100%;
+      padding: 0 6px;
+    }
+    .body {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-right: 6px;
+      --mc-scrollbar-width: 6px;
+    }
+    .side {
+      position: relative;
+      flex: none;
+      height: 44px;
+      --mc-button-size: 12px;
+    }
+    .side mc-button {
+      width: 100%;
+      height: 100%;
+    }
+    .foot {
+      flex: none;
+    }
+  `,
+];

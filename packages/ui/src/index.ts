@@ -187,17 +187,12 @@ export type {
 } from "./components/mc-search-field/mc-search-field.types.js";
 export type { McArticleBlock, McArticleModel } from "./components/mc-article/mc-article.types.js";
 export type { CreditsListRow } from "./components/mc-credits-list/mc-credits-list.types.js";
-export type {
-  GameLogClose,
-  GameLogLine,
-  GameLogTag,
-  GameLogVoice,
-} from "./components/mc-game-log/mc-game-log.types.js";
+export type { GameLogLine, GameLogTag, GameLogVoice } from "./components/mc-game-log/mc-game-log.types.js";
 export type { TextLine } from "./shared/text-line.types.js";
 export type { BarChartBar } from "./components/mc-bar-chart/mc-bar-chart.types.js";
 export type { StatTile } from "./components/mc-stat-tiles/mc-stat-tiles.types.js";
 export type { LineListEntry, LineListGroup } from "./components/mc-line-list/mc-line-list.types.js";
-export type { DeckGridItem, DeckGridModel, DeckGridPick } from "./components/mc-deck-grid/mc-deck-grid.types.js";
+export type { DeckGridItem, DeckGridModel } from "./components/mc-deck-grid/mc-deck-grid.types.js";
 export type {
   CardCellModel,
   CardFaceTileModel,
@@ -248,3 +243,5 @@ export type { SegmentBarPart } from "./components/mc-segment-bar/mc-segment-bar.
 export type { DonutSlice } from "./components/mc-donut-chart/mc-donut-chart.types.js";
 export { McDialog } from "./components/mc-dialog/mc-dialog.js";
 export type { McDialogProps } from "./components/mc-dialog/mc-dialog.types.js";
+export { McConfirmPrompt } from "./components/mc-confirm-prompt/mc-confirm-prompt.js";
+export type { McConfirmPromptProps } from "./components/mc-confirm-prompt/mc-confirm-prompt.types.js";

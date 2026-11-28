@@ -3,9 +3,9 @@ import { activeScenes, pressKey, trackPageErrors, waitFor, waitForText } from ".
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * The room deck picker draws as Lit panels over the canvas (`mc-sheet`, `src/dom/sheet-builder.ts`): the controls and the
- * grid or list of decks are one panel, the deck's details (a slide-out on a wide screen, a sheet on a phone) another
- * over it. Run against the dev preview of the picker (`?screen=room-deck-picker&as=guest`, `view/room-lobby-fixture.ts`),
+ * The room deck picker is one Lit element over the canvas (`mc-room-deck-picker-page`): the controls and the
+ * grid or list of decks, and the deck details (a slide-out on a wide screen, a sheet on a phone) beside or over them, are
+ * its sections. Run against the dev preview of the picker (`?screen=room-deck-picker&as=guest`, `view/room-lobby-fixture.ts`),
  * whose Pick is recorded in `__mcRoomCalls` rather than sent. The keyboard walks the same stops with the DOM focus ring,
  * Escape closes the details and then leaves, a desktop mouse over a hero picture shows the card hover popover, and the
  * words follow the card language.
@@ -16,7 +16,7 @@ const OPEN = "screen=room-deck-picker&as=guest";
 
 const region = (page: Page, tag: string) => page.locator(`#mc-ui [data-scene="${SCENE}"] ${tag}`);
 /** The controls: search, views, makers (made first). */
-const main = (page: Page) => region(page, "mc-sheet").first();
+const main = (page: Page) => region(page, "mc-room-deck-picker-page");
 /** The decks (tiles or rows). */
 const grid = (page: Page) => region(page, "mc-deck-grid");
 /** The details panel. */
@@ -46,35 +46,35 @@ test("the deck picker is a panel: a grid of decks, List switches the view, a dec
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, OPEN, { landing: SCENE });
-  const tiles = grid(page).locator('[data-key^="deck:"]');
+  const tiles = grid(page).locator('[data-stop^="deck:"]');
   await waitFor(async () => ((await tiles.count()) > 5 ? true : null), "the grid lists the device's decks", 30_000);
-  await expect(main(page).locator('[data-key="build"]')).toBeVisible();
-  await expect(main(page).locator('[data-key="import"]')).toBeVisible();
+  await expect(main(page).locator('[data-stop="build"]')).toBeVisible();
+  await expect(main(page).locator('[data-stop="import"]')).toBeVisible();
   await expect(grid(page)).toContainText("Spider-Man");
   // Each tile says its deck's words, never a colour alone.
   await expect(grid(page)).toContainText("40 cards");
 
   // List: one row a deck with its own Pick button, and the choice is remembered.
-  await main(page).locator('[data-key="view:list"]').click();
-  await expect(grid(page).locator('[data-key^="pick:"]').first()).toBeVisible();
+  await main(page).locator('[data-stop="view:list"]').click();
+  await expect(grid(page).locator('[data-stop^="pick:"]').first()).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("mc-room-deck-view"))).toBe("list");
-  await main(page).locator('[data-key="view:grid"]').click();
-  await expect(grid(page).locator('[data-key^="pick:"]')).toHaveCount(0);
+  await main(page).locator('[data-stop="view:grid"]').click();
+  await expect(grid(page).locator('[data-stop^="pick:"]')).toHaveCount(0);
 
   // A deck opens its details: the hero's words, the stats and the footer.
-  await grid(page).locator('[data-key^="deck:"]').first().click();
+  await grid(page).locator('[data-stop^="deck:"]').first().click();
   const panel = details(page);
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("Deck stats");
   await expect(panel).toContainText("Average cost");
-  await expect(panel.locator('[data-key="panel:close"]')).toBeVisible();
+  await expect(panel.locator('[data-stop="panel:close"]')).toBeVisible();
   // Closing leaves the list as it was.
-  await panel.locator('[data-key="panel:close"]').click();
+  await panel.locator('[data-stop="panel:close"]').click();
   await expect(details(page)).toHaveCount(0);
 
   // Open again; once the deck is judged, Use this deck chooses it.
-  await grid(page).locator('[data-key^="deck:"]').first().click();
-  const use = details(page).locator('[data-key="panel:use"]');
+  await grid(page).locator('[data-stop^="deck:"]').first().click();
+  const use = details(page).locator('[data-stop="panel:use"]');
   await expect(use).not.toHaveAttribute("disabled", "", { timeout: 30_000 });
   await use.click();
   await waitFor(async () => ((await calls(page)).length > 0 ? true : null), "the choice is recorded", 10_000);
@@ -89,7 +89,7 @@ test("the keyboard walks the picker with the DOM ring, Enter opens a deck, Escap
   const errors = trackPageErrors(page);
   await openApp(page, OPEN, { landing: SCENE });
   await waitFor(
-    async () => ((await grid(page).locator('[data-key^="deck:"]').count()) > 5 ? true : null),
+    async () => ((await grid(page).locator('[data-stop^="deck:"]').count()) > 5 ? true : null),
     "the decks",
     30_000,
   );
@@ -119,7 +119,7 @@ test("the keyboard walks the picker with the DOM ring, Enter opens a deck, Escap
   await pressKey(page, "Escape");
   // The lobby is the way back (with no live room behind the dev preview it sends the player on again).
   await waitFor(async () => (!(await activeScenes(page)).includes(SCENE) ? true : null), "the picker is left", 15_000);
-  await expect(region(page, "mc-sheet")).toHaveCount(0);
+  await expect(region(page, "mc-room-deck-picker-page")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -128,7 +128,7 @@ test("in Spanish every precon's title and hero are Spanish, not only the chrome"
   await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
   const errors = trackPageErrors(page);
   await openApp(page, OPEN, { landing: SCENE });
-  const tiles = grid(page).locator('[data-key^="deck:"]');
+  const tiles = grid(page).locator('[data-stop^="deck:"]');
   await waitFor(async () => ((await tiles.count()) > 5 ? true : null), "the grid lists the device's decks", 30_000);
   // The names come from the Spanish card text, which loads after the screen: they show once it is in.
   await expect(grid(page)).toContainText("Capitana Marvel", { timeout: 30_000 });
@@ -146,7 +146,7 @@ test("the search narrows the decks, and says so when none match", async ({ page 
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, OPEN, { landing: SCENE });
-  const tiles = grid(page).locator('[data-key^="deck:"]');
+  const tiles = grid(page).locator('[data-stop^="deck:"]');
   await waitFor(async () => ((await tiles.count()) > 5 ? true : null), "the decks", 30_000);
   const all = await tiles.count();
   const search = page.locator('input[placeholder^="Search your decks"]');
@@ -174,7 +174,7 @@ test("on a desktop, a hero picture shows the card hover popover, and so does a c
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
   await openApp(page, OPEN, { landing: SCENE });
-  const tile = grid(page).locator('[data-key^="deck:"]').first();
+  const tile = grid(page).locator('[data-stop^="deck:"]').first();
   await expect(tile).toBeVisible({ timeout: 30_000 });
   const hoverKey = (): Promise<string | null> =>
     page.evaluate(
@@ -204,7 +204,7 @@ test("the picker and its details read in Spanish", async ({ page }) => {
   await openApp(page, OPEN, { landing: SCENE });
   await waitForText(page, "Crear un mazo", { sceneKey: SCENE });
   await expect(grid(page)).toContainText("40 cartas");
-  await grid(page).locator('[data-key^="deck:"]').first().click();
+  await grid(page).locator('[data-stop^="deck:"]').first().click();
   await expect(details(page)).toContainText("Estadísticas del mazo");
   await expect(details(page)).toContainText("Coste medio");
   await expect(details(page)).toContainText("Usar este mazo");

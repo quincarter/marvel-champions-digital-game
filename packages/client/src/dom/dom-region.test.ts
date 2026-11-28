@@ -65,6 +65,10 @@ describe("regionTakesEvents", () => {
       "mc-controls",
       "mc-civil-war",
       "mc-settings",
+      "mc-inspect-page",
+      "mc-room-picker",
+      "mc-name-conflict",
+      "mc-epic",
     ]);
   });
 });

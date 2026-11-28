@@ -102,4 +102,43 @@ describe("mc-deck-row", () => {
     tile.shadowRoot!.querySelector("img")!.dispatchEvent(new Event("error"));
     expect(seen).toEqual([{ src: "/spider.png", key: "pack:spider" }]);
   });
+
+  it("with openStop is itself a press: a tap raises mc-deck-open, the button keeps its own press and its own stop", async () => {
+    const row = await mount(deck({ openStop: "deck:a", pickStop: "pick:a", heavy: true }));
+    const opened: string[] = [];
+    const picked: DeckPickDetail[] = [];
+    row.addEventListener("mc-deck-open", (event) =>
+      opened.push((event as CustomEvent<{ deckId: string }>).detail.deckId),
+    );
+    row.addEventListener("mc-deck-pick", (event) => picked.push((event as CustomEvent<DeckPickDetail>).detail));
+    const surface = row.shadowRoot!.querySelector<HTMLElement>('.row[data-stop="deck:a"]')!;
+    expect(surface.hasAttribute("data-heavy")).toBe(true);
+    expect(row.shadowRoot!.querySelector('mc-button[data-stop="pick:a"]')).toBeTruthy();
+    surface.click();
+    expect(opened).toEqual(["precon:core-spider-man-justice"]);
+    row.shadowRoot!.querySelector<HTMLElement>("mc-button")!.click();
+    expect(picked).toEqual([{ deckId: "precon:core-spider-man-justice" }]);
+    expect(opened).toHaveLength(1);
+  });
+
+  it("with pickWhenDisabled a dimmed button still raises mc-deck-pick, marked disabled; without it nothing", async () => {
+    const row = await mount(deck({ disabled: "Not legal", pickWhenDisabled: true }));
+    const picked: DeckPickDetail[] = [];
+    row.addEventListener("mc-deck-pick", (event) => picked.push((event as CustomEvent<DeckPickDetail>).detail));
+    const button = row.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
+    expect(button.hasAttribute("pressable")).toBe(true);
+    button.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(picked).toEqual([{ deckId: "precon:core-spider-man-justice", disabled: true }]);
+    row.model = deck({ disabled: "Not legal" });
+    await row.updateComplete;
+    row
+      .shadowRoot!.querySelector("mc-button")!
+      .dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(picked).toHaveLength(1);
+  });
+
+  it("leaves out an empty verdict", async () => {
+    const row = await mount(deck({ verdict: "" }));
+    expect(row.shadowRoot!.querySelector(".verdict")).toBeNull();
+  });
 });
