@@ -47,11 +47,21 @@ function focusVisible(element: HTMLElement): boolean {
   }
 }
 
-/** The scroll container `element` sits in (vertical or sideways), through shadow roots, or null. */
+/**
+ * The next node up the composed tree: a slotted element goes to the `<slot>` it is drawn in (so a control slotted into a
+ * dialog reaches the dialog's own scrolling body, which is in the dialog's shadow root, not above the control in the light
+ * tree), a shadow root to its host, anything else to its parent.
+ */
+export function composedParentOf(node: Node): Node | null {
+  if (node instanceof Element && node.assignedSlot) return node.assignedSlot;
+  if (node instanceof ShadowRoot) return node.host;
+  return node.parentNode;
+}
+
+/** The scroll container `element` sits in (vertical or sideways), through slots and shadow roots, or null. */
 export function scrollerOf(element: Element): HTMLElement | null {
-  let node: Node | null = element.parentNode ?? (element.getRootNode() as ShadowRoot | undefined)?.host ?? null;
+  let node: Node | null = composedParentOf(element);
   while (node) {
-    if (node instanceof ShadowRoot) node = node.host;
     if (node instanceof HTMLElement) {
       const style = getComputedStyle(node);
       const scrolls = (overflow: string): boolean => overflow === "auto" || overflow === "scroll";
@@ -59,7 +69,7 @@ export function scrollerOf(element: Element): HTMLElement | null {
       // A sideways rail (the filter chips) is a scroller too: its chips scroll into view along it.
       if (scrolls(style.overflowX) && node.scrollWidth > node.clientWidth + 1) return node;
     }
-    node = node.parentNode;
+    node = composedParentOf(node);
   }
   return null;
 }
