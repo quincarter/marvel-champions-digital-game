@@ -178,7 +178,7 @@ test("a seat's button on the panel sends its call, and a kept table changes what
   expect(errors).toEqual([]);
 });
 
-const epicSheet = (page: Page) => page.locator('#mc-ui [data-scene="EpicSheetOverlay"] mc-sheet');
+const epicSheet = (page: Page) => page.locator('#mc-ui [data-scene="EpicSheetOverlay"] mc-epic-sheet');
 
 test("the Epic lobby's Rename and Host pickers are pop-up panels over the lobby, which stays shown under them", async ({
   page,
@@ -192,14 +192,14 @@ test("the Epic lobby's Rename and Host pickers are pop-up panels over the lobby,
   const field = page.locator("input").filter({ visible: true }).first();
   await expect(field).toBeVisible();
   await field.fill("Zed Table");
-  await epicSheet(page).locator('[data-key="done"]').click();
+  await epicSheet(page).locator('[data-stop="done"]').click();
   await expect(epicSheet(page)).toHaveCount(0, { timeout: 10000 });
   await expect.poll(() => calls(page)).toContainEqual(expect.stringMatching(/^setEpic\(/));
   // The host picker lists who may host; the first row presses and the pop-up leaves.
   await key(page, "host:t1").scrollIntoViewIfNeeded();
   await key(page, "host:t1").click();
   await expect(epicSheet(page)).toBeVisible();
-  await epicSheet(page).locator('[data-key^="row:host:t1:"]').first().click();
+  await epicSheet(page).locator('[data-stop^="row:host:t1:"]').first().click();
   await expect.poll(() => calls(page)).toContainEqual(expect.stringMatching(/^assignTableHost\(t1,/));
   await expect(epicSheet(page)).toHaveCount(0, { timeout: 10000 });
   expect(errors).toEqual([]);
