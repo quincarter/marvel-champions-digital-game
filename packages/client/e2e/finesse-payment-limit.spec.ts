@@ -109,7 +109,7 @@ for (const size of SIZES) {
       );
       await settle(page, { quietMs: 400, maxMs: 2000 });
       // The notice sits below the card's rules text in the sheet's scrolling body: read down to it, as a player does.
-      await page.mouse.move(size.width / 2, size.height / 2);
+      await page.mouse.move(size.width / 2, size.height - 150);
       await page.mouse.wheel(0, 1500);
       await settle(page, { quietMs: 300, maxMs: 1500 });
       expect(await hasText(page, "It pays only for an aspect card", "InspectOverlay")).toBe(true);
