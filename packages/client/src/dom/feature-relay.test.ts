@@ -2,21 +2,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
 import { FeatureRelay } from "./feature-relay.js";
+import { defineFeature, isFeatureDetail } from "./feature-schema.js";
+
+type Thing = { type: "go"; id: string } | { type: "back" };
+type Outer = { type: "outer-go" } | { type: "outer-stop" };
+type Inner = { type: "inner-go" };
+// Two features that share a discriminator (`open`) with different fields.
+type Shelf = { type: "open"; id: string };
+type Reader = { type: "open"; slug: string; page: number };
 
 declare global {
   interface FeatureEvents {
-    "mc-thing": { type: string };
-    "mc-outer": { type: "outer-go" | "outer-stop" };
-    "mc-inner": { type: "inner-go" };
+    "mc-thing": Thing;
+    "mc-outer": Outer;
+    "mc-inner": Inner;
+    "mc-test-shelf": Shelf;
+    "mc-test-reader": Reader;
   }
 }
 
+const THING = defineFeature<Thing>("mc-thing", { go: { id: ["string"] }, back: {} });
+const OUTER = defineFeature<Outer>("mc-outer", { "outer-go": {}, "outer-stop": {} });
+const INNER = defineFeature<Inner>("mc-inner", { "inner-go": {} });
+const SHELF = defineFeature<Shelf>("mc-test-shelf", { open: { id: ["string"] } });
+const READER = defineFeature<Reader>("mc-test-reader", { open: { slug: ["string"], page: ["number"] } });
+
 class RelayHost extends LitElement {
-  readonly relay = new FeatureRelay<{ type: string }>(this, "mc-thing");
+  readonly relay = new FeatureRelay<Thing>(this, THING);
 }
 if (!customElements.get("relay-host-test")) customElements.define("relay-host-test", RelayHost);
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
 
 const press = (action: unknown): CustomEvent =>
   new CustomEvent("mc-pressed", { detail: { action, hold: false }, bubbles: true, composed: true });
@@ -54,28 +73,93 @@ describe("FeatureRelay", () => {
   });
 
   it("checks the event name against the registry: a name registered for another detail does not compile", () => {
-    class Wrong extends LitElement {
-      // @ts-expect-error "mc-inner" carries { type: "inner-go" }, not { type: string }
-      readonly relay = new FeatureRelay<{ type: string }>(this, "mc-inner");
-    }
-    expect(Wrong).toBeDefined();
+    // @ts-expect-error "mc-inner" carries Inner, not Thing
+    const wrong = defineFeature<Thing>("mc-inner", { go: { id: ["string"] }, back: {} });
+    expect(wrong).toBeDefined();
+  });
+
+  it("requires the schema to name every type of the detail and every field of each", () => {
+    // @ts-expect-error `back` has no schema entry
+    const missingType = defineFeature<Thing>("mc-thing", { go: { id: ["string"] } });
+    // @ts-expect-error `go` has an `id` field the schema does not name
+    const missingField = defineFeature<Thing>("mc-thing", { go: {}, back: {} });
+    expect([missingType, missingField]).toBeDefined();
   });
 });
 
-class Inner extends LitElement {
+describe("FeatureRelay payload ownership", () => {
+  class ShelfHost extends LitElement {
+    readonly relay = new FeatureRelay<Shelf>(this, SHELF);
+  }
+  customElements.define("relay-shelf-test", ShelfHost);
+
+  function mount() {
+    const host = document.createElement("relay-shelf-test");
+    document.body.append(host);
+    const heard: unknown[] = [];
+    const bubbled = vi.fn();
+    host.addEventListener("mc-test-shelf", (event) => heard.push(event.detail));
+    document.body.addEventListener("mc-pressed", bubbled);
+    return { host, heard, bubbled };
+  }
+
+  it("takes an `open` whose fields are the feature's own", () => {
+    const { host, heard } = mount();
+    host.dispatchEvent(press({ type: "open", id: "x" }));
+    expect(heard).toEqual([{ type: "open", id: "x" }]);
+  });
+
+  it("leaves another feature's `open` alone, though the discriminator is the same", () => {
+    const { host, heard, bubbled } = mount();
+    const reader: Reader = { type: "open", slug: "rules", page: 3 };
+    expect(isFeatureDetail(READER, reader)).toBe(true);
+    expect(isFeatureDetail(SHELF, reader)).toBe(false);
+    host.dispatchEvent(press(reader));
+    expect(heard).toEqual([]);
+    expect(bubbled).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a malformed payload of its own `type` alone, and says so", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { host, heard, bubbled } = mount();
+    host.dispatchEvent(press({ type: "open" }));
+    host.dispatchEvent(press({ type: "open", id: 7 }));
+    expect(heard).toEqual([]);
+    expect(bubbled).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take a payload from a mapper that builds a malformed one", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    class Mapped extends LitElement {
+      readonly relay = new FeatureRelay<Shelf>(this, SHELF, {
+        detailOf: () => ({ type: "open" }) as unknown as Shelf,
+      });
+    }
+    customElements.define("relay-mapped-test", Mapped);
+    const host = document.createElement("relay-mapped-test");
+    document.body.append(host);
+    const heard = vi.fn();
+    host.addEventListener("mc-test-shelf", heard);
+    host.dispatchEvent(press("anything"));
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+class InnerHost extends LitElement {
   constructor() {
     super();
-    new FeatureRelay<{ type: "inner-go" }>(this, "mc-inner", { accepts: ["inner-go"] });
+    new FeatureRelay<Inner>(this, INNER);
   }
 }
-class Outer extends LitElement {
+class OuterHost extends LitElement {
   constructor() {
     super();
-    new FeatureRelay<{ type: "outer-go" | "outer-stop" }>(this, "mc-outer", { accepts: ["outer-go", "outer-stop"] });
+    new FeatureRelay<Outer>(this, OUTER);
   }
 }
-customElements.define("relay-inner-test", Inner);
-customElements.define("relay-outer-test", Outer);
+customElements.define("relay-inner-test", InnerHost);
+customElements.define("relay-outer-test", OuterHost);
 
 describe("FeatureRelay composition", () => {
   function compose() {
@@ -104,9 +188,10 @@ describe("FeatureRelay composition", () => {
     const foreign = document.createElement("div");
     outer.append(foreign);
     foreign.dispatchEvent(press({ type: "somebody-elses" }));
+    // An action that is not typed at all is the relay's own to stop (the default).
     foreign.dispatchEvent(press("plain"));
     expect(heardOuter).toEqual([]);
-    expect(seen).toHaveBeenCalledTimes(2);
+    expect(seen).toHaveBeenCalledTimes(1);
     foreign.dispatchEvent(press({ type: "outer-go" }));
     expect(heardOuter).toEqual([{ type: "outer-go" }]);
   });

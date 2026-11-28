@@ -12,6 +12,7 @@ import {
   type UnlocksEventDetail,
   type UnlocksPageModel,
 } from "../../../components/unlocks/unlocks.types.js";
+import { UNLOCKS_FEATURE } from "../../../components/unlocks/unlocks.feature.js";
 import { McUnlocksPageStyles } from "./mc-unlocks-page.styles.js";
 
 /**
@@ -42,7 +43,7 @@ export class McUnlocksPage extends LitElement {
     super();
     this.model = null;
     this.phone = false;
-    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_EVENT);
+    new FeatureRelay<UnlocksEventDetail>(this, UNLOCKS_FEATURE);
   }
 
   protected override willUpdate(): void {

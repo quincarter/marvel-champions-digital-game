@@ -4,7 +4,8 @@ import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { lobbyButtonRow } from "../lobby-button-row.js";
 import "../mc-lobby-seat-row/mc-lobby-seat-row.js";
-import { LOBBY_EVENT, type LobbyEpicTableModel, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEpicTableModel, type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyEpicTableStyles } from "./mc-lobby-epic-table.styles.js";
 
 /**
@@ -34,7 +35,7 @@ export class McLobbyEpicTable extends LitElement {
     super();
     this.model = null;
     this.mine = false;
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
   }
 
   protected override willUpdate(_changed: PropertyValues): void {

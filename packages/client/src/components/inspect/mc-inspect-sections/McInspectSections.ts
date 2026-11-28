@@ -3,7 +3,8 @@ import "../mc-inspect-notice/mc-inspect-notice.js";
 import "../mc-inspect-chips/mc-inspect-chips.js";
 import "../mc-inspect-history/mc-inspect-history.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { INSPECT_EVENT, type InspectEventDetail } from "../shared/inspect-events.types.js";
+import { type InspectEventDetail } from "../shared/inspect-events.types.js";
+import { INSPECT_FEATURE } from "../shared/inspect-events.feature.js";
 import type { InspectSectionsInput } from "../shared/inspect.types.js";
 import { McInspectSectionsStyles } from "./mc-inspect-sections.styles.js";
 
@@ -31,7 +32,7 @@ export class McInspectSections extends LitElement {
 
   declare input: InspectSectionsInput | null;
   declare ground: "ink" | "paper";
-  readonly #relay = new FeatureRelay<InspectEventDetail>(this, INSPECT_EVENT);
+  readonly #relay = new FeatureRelay<InspectEventDetail>(this, INSPECT_FEATURE);
 
   constructor() {
     super();

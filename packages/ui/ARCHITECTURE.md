@@ -211,12 +211,19 @@ shared ones. A rule that repeats across screens belongs in a layer here; a rule 
 
 One relay and one base serve every screen (`client/src/dom/`):
 
-- `FeatureRelay` turns what the generic controls raise (`mc-pressed` from a chip, card or row, an `mc-button`'s `mc-press`
-  keyed by its `data-stop`, a named event such as `mc-term-glossary`) into the screen's one typed event, and stops the
-  original. Its options are the ways screens differ: `detailOf` (how an action reads), `keepUnknown`, `button`, `also`.
-- `FeatureElement<D>` is the base of a screen's elements: `emit(detail)`, `emitRendered()` (`<event>-rendered`), `tapPart` and a
-  `data-action` binding through `onTap` plus the route's `click()`, and the relay when the screen sets `pressRelay`. A screen's
-  own base only names its event: `static featureEvent = PAUSE_EVENT;`.
+- A feature is one descriptor, `<feature>.feature.ts` beside its types (`defineFeature<D>(EVENT, schema)`, `dom/feature-schema.ts`):
+  the registered event name and, for every `type` of the detail union, the kind of each field. The compiler ties the name
+  to `D` (no cast) and fails a union variant or field the schema does not name; at run time `isFeatureDetail` checks a
+  payload before anything raises it.
+- `FeatureRelay<D>(host, FEATURE, options)` turns what the generic controls raise (`mc-pressed` from a chip, card or row,
+  an `mc-button`'s `mc-press` keyed by its `data-stop`, a named event such as `mc-term-glossary`) into the screen's one
+  typed event, and stops the original. It takes an action only when its `type` belongs to the feature and its fields match
+  the schema: another feature's action (even with the same `type`, such as `open`) or a malformed one bubbles on
+  unread. Its options are the ways screens differ: `detailOf` (how an action reads), `keepUnknown`, `button`, `also`.
+- `FeatureElement<D>` is the base of a screen's elements: `emit(detail)`, `emitChecked(unknown)`, `emitRendered()`
+  (`<event>-rendered`), `tapPart` and a `data-action` binding through `onTap` plus the route's `click()` (released with the
+  part, and on disconnect), and the relay when the screen sets `pressRelay`. A screen's own base only names its feature:
+  `protected override readonly feature = PAUSE_FEATURE;`.
 
 ## Shared component catalog
 

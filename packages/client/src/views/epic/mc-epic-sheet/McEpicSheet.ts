@@ -2,12 +2,8 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { epicAnswers } from "../../../components/epic/epic-answers.js";
-import {
-  EPIC_EVENT,
-  type EpicButtonModel,
-  type EpicEvent,
-  type EpicSheetModel,
-} from "../../../components/epic/epic.types.js";
+import { type EpicButtonModel, type EpicEvent, type EpicSheetModel } from "../../../components/epic/epic.types.js";
+import { EPIC_FEATURE } from "../../../components/epic/epic.feature.js";
 import { McEpicSheetStyles } from "./mc-epic-sheet.styles.js";
 
 /**
@@ -30,7 +26,7 @@ export class McEpicSheet extends LitElement {
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
   declare model: EpicSheetModel | null;
-  readonly #relay = new FeatureRelay<EpicEvent>(this, EPIC_EVENT);
+  readonly #relay = new FeatureRelay<EpicEvent>(this, EPIC_FEATURE);
 
   constructor() {
     super();

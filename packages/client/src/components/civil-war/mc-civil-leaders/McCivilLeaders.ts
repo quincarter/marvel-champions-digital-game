@@ -1,7 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { LeaderChoice } from "../../../view/civil-war-builder-model.js";
-import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
+import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilLeadersStyles } from "./mc-civil-leaders.styles.js";
 
 /**
@@ -35,7 +36,7 @@ export class McCivilLeaders extends LitElement {
     this.leaders = [];
     this.pictures = null;
     this.expertNote = "";
-    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_EVENT);
+    new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
   #read(leader: LeaderChoice, index: number): CivilWarEventDetail | null {

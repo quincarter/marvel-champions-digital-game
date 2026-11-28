@@ -2,7 +2,8 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
-import { LOBBY_EVENT, type LobbyEvent } from "../room-lobby.types.js";
+import { type LobbyEvent } from "../room-lobby.types.js";
+import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyChatPillStyles } from "./mc-lobby-chat-pill.styles.js";
 import { unreadLabel, type LobbyChatPillModel } from "./mc-lobby-chat-pill.types.js";
 
@@ -26,7 +27,7 @@ export class McLobbyChatPill extends LitElement {
 
   constructor() {
     super();
-    new FeatureRelay<LobbyEvent>(this, LOBBY_EVENT);
+    new FeatureRelay<LobbyEvent>(this, LOBBY_FEATURE);
     this.model = null;
   }
 

@@ -3,7 +3,8 @@ import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { ExtrasElement } from "../shared/ExtrasElement.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { EXTRAS_EVENT, type ExtrasEventDetail } from "../shared/extras-events.types.js";
+import { type ExtrasEventDetail } from "../shared/extras-events.types.js";
+import { EXTRAS_FEATURE } from "../shared/extras-events.feature.js";
 import { McExtrasTracksStyles } from "./mc-extras-tracks.styles.js";
 import type { ExtrasTrackItem, McExtrasTracksProps } from "./mc-extras-tracks.types.js";
 
@@ -30,7 +31,7 @@ export class McExtrasTracks extends ExtrasElement implements McExtrasTracksProps
     super();
     this.tracks = [];
     this.empty = "";
-    new FeatureRelay<ExtrasEventDetail>(this, EXTRAS_EVENT);
+    new FeatureRelay<ExtrasEventDetail>(this, EXTRAS_FEATURE);
   }
 
   /** The scrolling element: the stick moves it, and a focused row scrolls into view in it. */

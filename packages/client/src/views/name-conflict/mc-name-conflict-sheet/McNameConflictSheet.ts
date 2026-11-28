@@ -4,10 +4,10 @@ import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { conflictAnswers } from "../../../components/name-conflict/conflict-answers.js";
 import "../../../components/name-conflict/mc-replacement-row/mc-replacement-row.js";
 import {
-  NAME_CONFLICT_EVENT,
   type NameConflictEvent,
   type NameConflictSheetModel,
 } from "../../../components/name-conflict/name-conflict.types.js";
+import { NAME_CONFLICT_FEATURE } from "../../../components/name-conflict/name-conflict.feature.js";
 import { McNameConflictSheetStyles } from "./mc-name-conflict-sheet.styles.js";
 
 /**
@@ -31,7 +31,7 @@ export class McNameConflictSheet extends LitElement {
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
   declare model: NameConflictSheetModel | null;
-  readonly #relay = new FeatureRelay<NameConflictEvent>(this, NAME_CONFLICT_EVENT);
+  readonly #relay = new FeatureRelay<NameConflictEvent>(this, NAME_CONFLICT_FEATURE);
 
   constructor() {
     super();

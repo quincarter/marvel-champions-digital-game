@@ -11,12 +11,8 @@ import "../../../components/title/mc-title-promo/mc-title-promo.js";
 import "../../../components/title/mc-title-rank/mc-title-rank.js";
 import "../../../components/title/mc-title-status/mc-title-status.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import {
-  TITLE_EVENT,
-  TITLE_RELAY,
-  type TitleEventDetail,
-  type TitleMode,
-} from "../../../components/title/shared/title.types.js";
+import { TITLE_RELAY, type TitleEventDetail, type TitleMode } from "../../../components/title/shared/title.types.js";
+import { TITLE_FEATURE } from "../../../components/title/shared/title.feature.js";
 import type { TitlePageInput } from "./mc-title-page.types.js";
 import { TitlePageStyles } from "./mc-title-page.styles.js";
 
@@ -53,7 +49,7 @@ export class McTitlePage extends LitElement {
     this.input = null;
     this.mode = "wide";
     this.placement = "none";
-    new FeatureRelay<TitleEventDetail>(this, TITLE_EVENT, TITLE_RELAY);
+    new FeatureRelay<TitleEventDetail>(this, TITLE_FEATURE, TITLE_RELAY);
   }
 
   protected override willUpdate(): void {
