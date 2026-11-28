@@ -25,21 +25,25 @@ export class McPoolCell extends BuilderElement {
     model: { attribute: false },
     framed: { type: Boolean, reflect: true },
     stop: { type: String, reflect: true, attribute: "data-stop" },
+    dimmed: { type: Boolean, reflect: true },
   };
 
   declare model: PoolCardModel | null;
   declare framed: boolean;
   declare stop: string;
+  declare dimmed: boolean;
 
   constructor() {
     super();
     this.model = null;
     this.framed = false;
     this.stop = "";
+    this.dimmed = false;
   }
 
   protected override willUpdate(): void {
     this.stop = this.model ? `card:${this.model.cardId}` : "";
+    this.dimmed = this.model?.outside ?? false;
     this.framed = (this.model?.quantity ?? 0) > 0;
   }
 
@@ -73,7 +77,7 @@ export class McPoolCell extends BuilderElement {
         </div>
         <div class="caption">
           <div class="title" data-key=${`name:${model.cardId}`}>${model.title}</div>
-          <div class="line ${model.captionStrong ? "strong" : ""}" data-key=${`caption:${model.cardId}`}>
+          <div class="line ${model.captionStrong ? "strong" : ""} ${model.outside ? "wrap" : ""}" data-key=${`caption:${model.cardId}`}>
             ${model.caption}
           </div>
         </div>

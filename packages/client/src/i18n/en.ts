@@ -1861,6 +1861,7 @@ export const en = {
   "deckBuilder.cardView": "Card view",
   "deckBuilder.noMatch": "No cards match this filter.",
   "deckBuilder.noMatchSearch": "No cards match “{text}”.",
+  "deckBuilder.outsideAspect": "{aspect} – not in this deck's aspect",
   "deckBuilder.campaignGrant": "campaign grant",
   "deckBuilder.removedFromCampaign": "removed from campaign",
   "deckBuilder.pickHero": "pick a hero",

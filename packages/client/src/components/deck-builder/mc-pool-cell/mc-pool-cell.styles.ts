@@ -23,6 +23,13 @@ export const McPoolCellStyles = [
     :host([framed]) .frame {
       border: 4px solid var(--mc-fill-red);
     }
+    /* Another aspect's card, found by a search: dimmed and dashed, so it reads without colour. */
+    :host([dimmed]) .frame {
+      border-style: dashed;
+    }
+    :host([dimmed]) .face {
+      opacity: 0.55;
+    }
     .face {
       flex: 1 1 auto;
       min-height: 0;
@@ -63,7 +70,7 @@ export const McPoolCellStyles = [
       font-family: var(--mc-font-display);
       letter-spacing: 1px;
       text-transform: uppercase;
-      font-size: var(--mc-small-11, 11px);
+      font-size: var(--title-size, var(--mc-small-11, 11px));
       line-height: 1.25;
       white-space: nowrap;
       overflow: hidden;
@@ -71,7 +78,7 @@ export const McPoolCellStyles = [
     }
     .line {
       margin-top: 2px;
-      font-size: var(--mc-small-9, 9px);
+      font-size: var(--line-size, var(--mc-small-9, 9px));
       font-weight: 700;
       letter-spacing: 0.1em;
       text-transform: uppercase;
@@ -83,6 +90,13 @@ export const McPoolCellStyles = [
     }
     .line.strong {
       opacity: 0.6;
+    }
+    .line.wrap {
+      white-space: normal;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
     }
     mc-copy-buttons {
       flex: none;

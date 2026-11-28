@@ -299,6 +299,8 @@ export class BuilderActions {
     const frozen = state.campaignModel?.editingDisabled ?? false;
     if (campaignRefusesAdd(state.campaignRowFor(cardId as string), frozen)) return;
     if (state.ruleRefusal(deck, cardId, 1)) return;
+    // A search match of an aspect the deck did not choose is shown, never added.
+    if (state.outsideAspects.has(cardId as string)) return;
     this.#host.setDeck(addCard(deck, cardId));
   }
 

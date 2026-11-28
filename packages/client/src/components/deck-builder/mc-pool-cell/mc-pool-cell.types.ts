@@ -22,6 +22,11 @@ export interface PoolCardModel {
   readonly quantity: number;
   readonly minus: CopyButtonModel;
   readonly plus: CopyButtonModel;
+  /**
+   * A search match of an aspect the deck did not choose: drawn dimmed with a dashed frame (never colour alone), its
+   * `caption` / `note` says which aspect, and its "+" is disabled; hover and Inspect still work.
+   */
+  readonly outside?: boolean;
   /** The card's granted face in a campaign (MC27 p. 22's Enhanced side): what Inspect and the popover open on. */
   readonly face: string | null;
 }

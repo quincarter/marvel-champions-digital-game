@@ -29,5 +29,10 @@ export const McPoolListStyles = [
     mc-pool-cell {
       --caption-height: var(--caption, 46px);
     }
+    /* A phone's two columns have the room for a bigger name and type line. */
+    :host([phone]) mc-pool-cell {
+      --title-size: 14px;
+      --line-size: 11px;
+    }
   `,
 ];
