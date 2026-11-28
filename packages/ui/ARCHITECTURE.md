@@ -152,3 +152,7 @@ truncated, so a bar is as tall as its rows: size it by `min-height` (`--mc-top-b
 give it an `auto` row. The tab's box comes from one place, `shared/theme-tab.ts`: the client's theme button publishes its press
 area with `setThemeTab` whenever it moves. A screen does not measure its title, ask the theme button for a slot or pass a drop
 or a limit to the bar.
+
+The tab and the music, language and report buttons are drawn once, by `<mc-chrome-layer>` (`dom/chrome-layer.ts` mounts it in
+the panel layer above every page), never by a screen and never as canvas objects a panel has to be cut around. The chrome scenes
+only place them (`ui/chrome-state.ts`); a button's press goes back to its scene.

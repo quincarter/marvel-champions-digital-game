@@ -33,6 +33,7 @@ import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
 import { needed } from "./scene-order.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
+import { mountChromeLayer } from "../dom/chrome-layer.js";
 
 /** How long Boot waits on the progress read before going on to Title without it (#871). */
 const BOOT_PROGRESS_WAIT_MS = 6000;
@@ -99,6 +100,8 @@ export class BootScene extends Phaser.Scene {
       .then(() => devScreenJump())
       .then((jump) => {
         // The Report button (#176), from here on: it draws in the top bar of each screen that leaves it a slot.
+        // The one chrome layer (`dom/chrome-layer.ts`) draws the four shared buttons the scenes below place.
+        mountChromeLayer(this.game);
         this.scene.launch(SCENES.reportButton);
         // The music button (#191), beside it.
         this.scene.launch(SCENES.musicButton);
