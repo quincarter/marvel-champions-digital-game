@@ -42,6 +42,10 @@ export const McPlayerStatsPageStyles = css`
   .sync {
     align-self: flex-end;
     margin-bottom: -4px;
+    /* Opaque like the tiles: the words sit over the backdrop picture. */
+    padding-left: 10px;
+    background: var(--mc-fill-paper);
+    --sync-chip-text: var(--mc-text-ink);
   }
   .content {
     flex: 1;
