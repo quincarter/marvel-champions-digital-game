@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-trophy-list.js";
+import { ScrollMemory } from "../../../../dom/scroll-memory.js";
+import { scrollRegionBy } from "../../../../dom/scroll-region.controller.js";
 import type { McTrophyList } from "../McTrophyList.js";
 import type { TrophyRow } from "../../../../view/trophy-room-model.js";
 import { trophyKeyOf } from "../mc-trophy-list.types.js";
@@ -61,5 +63,23 @@ describe("mc-trophy-list", () => {
 
   it("keys a row by what it shows", () => {
     expect(rows.map(trophyKeyOf)).toEqual(["sec:wins", "row:wins-1", "sec:mods", "grp:silly"]);
+  });
+
+  it("keeps its place in the scene's memory: a scroll through the shared helper, then leaving at once, returns to it", async () => {
+    const memory = new ScrollMemory();
+    const first = document.createElement("mc-trophy-list");
+    first.model = { rows, groupLabels: {} };
+    first.memory = memory;
+    document.body.append(first);
+    await first.updateComplete;
+    scrollRegionBy(first.scroller!, { top: 66 });
+    // Opening Stats: the page goes away before any scroll event; Phaser later mounts a new page with the same memory.
+    first.remove();
+    const second = document.createElement("mc-trophy-list");
+    second.model = { rows, groupLabels: {} };
+    second.memory = memory;
+    document.body.append(second);
+    await second.updateComplete;
+    expect(second.scroller!.scrollTop).toBe(66);
   });
 });

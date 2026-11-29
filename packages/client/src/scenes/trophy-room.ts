@@ -23,6 +23,8 @@ import Phaser from "phaser";
 import "@mc/ui";
 import "../views/trophy-room/mc-trophy-room-page/mc-trophy-room-page.js";
 import type { TrophyRoomEventDetail } from "../components/trophy-room/shared/trophy-room-events.types.js";
+import { ScrollMemory } from "../dom/scroll-memory.js";
+import { scrollRegionBy } from "../dom/scroll-region.controller.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
@@ -59,13 +61,12 @@ export class TrophyRoomScene extends Phaser.Scene {
   #lastRow: string | null = null;
   /** The sheet was opened from the route (its row had focus), so closing it gives focus back; a tap leaves none. */
   #focusOnClose = false;
-  /** Kept across redraws and visits (Phaser reuses this scene instance): where the list was left. */
-  #listTop = 0;
+  /** Kept across redraws and visits (Phaser reuses this scene instance): where the list was left, in the shared scroll memory. */
+  readonly #scrollMemory = new ScrollMemory();
   /** The sort and the open families, read at each visit and saved on each change. */
   #view: TrophyView = trophyRoomView();
   /** The sort chips are showing; folded at each visit. */
   #filtersOpen = false;
-  readonly #listened = new WeakSet<HTMLElement>();
 
   constructor() {
     super(SCENES.trophyRoom);
@@ -94,7 +95,10 @@ export class TrophyRoomScene extends Phaser.Scene {
         const all = this.#rowIndexes();
         this.#focusRow(edge === "home" ? all[0] : all.at(-1));
       },
-      onScroll: (_dx, dy) => (this.#open === null ? this.#scroller()?.scrollBy({ top: dy }) : undefined),
+      onScroll: (_dx, dy) => {
+        const list = this.#open === null ? this.#scroller() : null;
+        if (list) scrollRegionBy(list, { top: dy });
+      },
       onFocusChange: (key) => {
         if (key?.startsWith("row:")) this.#lastRow = key;
       },
@@ -298,33 +302,19 @@ export class TrophyRoomScene extends Phaser.Scene {
     this.#rows = build.rows;
     if (!build.sheetRow) this.#open = null;
     region.setRect({ x: 0, y: 0, width, height });
+    element.scrollMemory = this.#scrollMemory;
     element.model = build.model;
     // Resolves once the page settled and its stops were read (or the turn failed): `#drawn()` callers set the focus after it.
     await new Promise<void>((resolve) => {
       this.#turns.render(
         element,
         () => {
-          this.#placeList(element.listScroller);
           this.#syncStops(build.sheetRow !== null);
           resolve();
         },
         resolve,
       );
     });
-  }
-
-  /** The list comes back to where it was left (a redraw, or a visit's return from Stats). */
-  #placeList(scroller: HTMLElement | null): void {
-    if (!scroller || this.#listened.has(scroller)) return;
-    this.#listened.add(scroller);
-    scroller.scrollTop = this.#listTop;
-    scroller.addEventListener(
-      "scroll",
-      () => {
-        this.#listTop = scroller.scrollTop;
-      },
-      { passive: true },
-    );
   }
 
   /** The route's stops, read from the rendered page: the bar, the filters, the rows (or, with a sheet up, only its Close). */
