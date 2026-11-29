@@ -185,4 +185,10 @@ export const McTopBarStyles = css`
   .right + .end {
     margin-left: 0;
   }
+  /* A control in the end slot (a door, a search toggle, a back) is never squashed by the bar's row to its content's
+     height: its own box keeps a 44px tap height, centred on the bar. */
+  .end ::slotted(:is(mc-button, mc-hint-button, mc-menu-button, mc-popup-button, mc-icon-button, mc-search-toggle)) {
+    min-block-size: 44px;
+    align-self: center;
+  }
 `;
