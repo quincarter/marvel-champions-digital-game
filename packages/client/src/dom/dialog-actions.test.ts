@@ -26,7 +26,7 @@ describe("ownedDialogKey", () => {
   function host(owned: readonly string[]): { own: HTMLElement; seen: (string | null)[]; above: Event[] } {
     const outer = document.createElement("div");
     const root = outer.attachShadow({ mode: "open" });
-    const wrap = document.createElement("div");
+    const wrap = document.createElement("mc-dialog");
     root.append(wrap);
     const own = popup("cancel");
     wrap.append(own);
@@ -63,6 +63,39 @@ describe("ownedDialogKey", () => {
     own.dispatchEvent(activate(own, undefined));
     expect(seen).toEqual([null, null, null, null, null]);
     expect(above).toHaveLength(5);
+  });
+
+  it("a nested dialog authored in the same root with identical keys is the nested dialog's, not the outer's", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const outer = document.createElement("mc-dialog");
+    const inner = document.createElement("mc-dialog");
+    const outerButton = popup("cancel");
+    const innerButton = popup("cancel");
+    inner.append(innerButton);
+    outer.append(inner, outerButton);
+    root.append(outer);
+    const seen: string[] = [];
+    for (const [name, dialog] of [
+      ["outer", outer],
+      ["inner", inner],
+    ] as const) {
+      dialog.addEventListener("mc-activate", (event) => {
+        if (ownedDialogKey(event, ["cancel"])) seen.push(name);
+      });
+    }
+    innerButton.dispatchEvent(activate(innerButton, "cancel"));
+    expect(seen).toEqual(["inner"]);
+    // A nested dialog that does not take the press (no listener, other keys) must not hand it to the outer dialog.
+    seen.length = 0;
+    const bare = document.createElement("mc-dialog");
+    const bareButton = popup("cancel");
+    bare.append(bareButton);
+    outer.append(bare);
+    bareButton.dispatchEvent(activate(bareButton, "cancel"));
+    expect(seen).toEqual([]);
+    outerButton.dispatchEvent(activate(outerButton, "cancel"));
+    expect(seen).toEqual(["outer"]);
   });
 
   it("lists the keys of the buttons that are there", () => {

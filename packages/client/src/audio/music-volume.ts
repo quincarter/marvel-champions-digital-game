@@ -10,6 +10,11 @@
  * (what was heard goes back to what was saved) end it. Closing the owner's handle mid-drag cancels the drag even while other
  * surfaces stay subscribed, so a screen closing never leaves an unsaved volume playing or the store stuck dragging. A step or
  * a tap-to-set (`step`, `slide(share, true)`) is a one-shot commit and is refused only while another handle is mid-drag.
+ *
+ * In the Windows app a drag writes the mixer on every move, so the volume from when the drag began is kept and a cancel (or
+ * the owner closing) writes it back through the same write queue. A mixer change from outside during a drag is ignored, and
+ * the cancel puts the begin volume back over it. Every asynchronous mixer read is fenced by a version that a write, a mixer
+ * event, a drag claim and the last surface closing all bump, so a read that resolves after any of them is dropped.
  */
 import { appSession } from "../session.js";
 import { clampMusicVolume } from "../settings.js";
@@ -89,6 +94,10 @@ export class MusicVolumeStore {
   #volume = 100;
   #changedAt = 0;
   #owner: VolumeSurface | null = null;
+  /** The volume when the current drag was claimed: what a cancel goes back to in the Windows app. */
+  #beginVolume = 100;
+  /** Bumped by anything that makes a pending mixer read stale. */
+  #version = 0;
   #off: (() => void) | null = null;
 
   /** The volume shown, 0 to 100. */
@@ -118,7 +127,11 @@ export class MusicVolumeStore {
   claim(surface: VolumeSurface): boolean {
     if (!this.#surfaces.has(surface)) return false;
     if (this.#owner !== null && this.#owner !== surface) return false;
-    this.#owner = surface;
+    if (this.#owner === null) {
+      this.#owner = surface;
+      this.#beginVolume = this.#volume;
+      this.#version++;
+    }
     return true;
   }
 
@@ -144,7 +157,11 @@ export class MusicVolumeStore {
     this.#owner = null;
     const session = appSession();
     if (followsWindowsMixer()) {
-      this.#volume = clampMusicVolume(knownMixerVolume() ?? this.#volume);
+      // The drag wrote every move to the mixer, so the mixer must be written back too, not merely read.
+      this.#volume = this.#beginVolume;
+      this.#changedAt = Date.now();
+      this.#version++;
+      writeMixerVolume(this.#volume);
     } else {
       this.#volume = clampMusicVolume(session.settings.musicVolume);
       session.music?.syncSettings(session.settings);
@@ -159,6 +176,7 @@ export class MusicVolumeStore {
     if (this.#surfaces.size === 0) {
       this.#off?.();
       this.#off = null;
+      this.#version++;
     }
   }
 
@@ -172,8 +190,14 @@ export class MusicVolumeStore {
       this.#volume = read;
       this.#notify();
     };
-    void readMixerVolume().then(show);
-    this.#off = onMixerChange(({ volume }) => show(volume));
+    const token = ++this.#version;
+    void readMixerVolume().then((read) => {
+      if (token === this.#version) show(read);
+    });
+    this.#off = onMixerChange(({ volume }) => {
+      this.#version++;
+      show(volume);
+    });
   }
 
   /** Heard now; saved only when `save`. The mixer is the Windows app's own slider. */
@@ -182,6 +206,7 @@ export class MusicVolumeStore {
     this.#volume = clampMusicVolume(volume);
     if (followsWindowsMixer()) {
       this.#changedAt = Date.now();
+      this.#version++;
       writeMixerVolume(this.#volume);
     } else {
       const next = { ...session.settings, musicVolume: this.#volume };
