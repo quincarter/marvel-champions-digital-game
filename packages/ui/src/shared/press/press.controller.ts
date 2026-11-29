@@ -1,6 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { bindActivation, type Activation, type ActivationOptions } from "./activation.js";
-import { syncSemantics, type PressSemantics } from "./press-semantics.js";
+import { newOwnership, syncSemantics, type PressSemantics } from "./press-semantics.js";
 
 export interface PressControllerOptions extends ActivationOptions {
   /** What the host says to assistive technology (role, checked / pressed, disabled), applied after every update. */
@@ -16,7 +16,7 @@ export class PressController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
   readonly #options: PressControllerOptions;
   #activation: Activation | null = null;
-  readonly #role = { applied: null as string | null };
+  readonly #written = newOwnership();
 
   constructor(host: ReactiveControllerHost & HTMLElement, options: PressControllerOptions) {
     this.#host = host;
@@ -40,6 +40,6 @@ export class PressController implements ReactiveController {
   }
 
   #semantics(): void {
-    if (this.#options.semantics) syncSemantics(this.#host, this.#options.semantics(), this.#role);
+    if (this.#options.semantics) syncSemantics(this.#host, this.#options.semantics(), this.#written);
   }
 }

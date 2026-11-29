@@ -288,6 +288,31 @@ describe("accessible state", () => {
     expect(link.hasAttribute("aria-pressed")).toBe(false);
   });
 
+  it("keeps an aria state the owner set by hand, and removes only what it wrote itself", async () => {
+    const chip = await mount<HTMLElementTagNameMap["mc-chip"]>("mc-chip", (c) =>
+      c.setAttribute("aria-pressed", "true"),
+    );
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    chip.selected = false;
+    chip.requestUpdate();
+    await chip.updateComplete;
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    // What it wrote itself follows the state and goes when the state does.
+    const mine = await mount<HTMLElementTagNameMap["mc-chip"]>("mc-chip", () => undefined);
+    expect(mine.getAttribute("aria-pressed")).toBe("false");
+    mine.selected = true;
+    await mine.updateComplete;
+    expect(mine.getAttribute("aria-pressed")).toBe("true");
+    mine.link = true;
+    await mine.updateComplete;
+    expect(mine.hasAttribute("aria-pressed")).toBe(false);
+    // An attribute the owner set on a control whose semantics do not name it stays.
+    const row = await mount<HTMLElementTagNameMap["mc-check-row"]>("mc-check-row", (r) =>
+      r.setAttribute("aria-pressed", "mixed"),
+    );
+    expect(row.getAttribute("aria-pressed")).toBe("mixed");
+  });
+
   it("keeps a role the owner set by hand", async () => {
     const row = await mount<HTMLElementTagNameMap["mc-check-row"]>("mc-check-row", (r) =>
       r.setAttribute("role", "menuitemcheckbox"),
