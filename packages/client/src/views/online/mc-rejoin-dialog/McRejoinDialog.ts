@@ -1,6 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
+import { dialogButton, ownedDialogDismiss, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McRejoinDialogStyles } from "./mc-rejoin-dialog.styles.js";
 import { rejoinEvent, type RejoinDialogModel } from "./mc-rejoin-dialog.types.js";
 
@@ -28,8 +28,7 @@ export class McRejoinDialog extends LitElement {
   }
 
   #dismiss = (event: Event): void => {
-    event.stopPropagation();
-    this.dispatchEvent(rejoinEvent({ type: "cancel" }));
+    if (ownedDialogDismiss(event)) this.dispatchEvent(rejoinEvent({ type: "cancel" }));
   };
 
   #activate = (event: Event): void => {
