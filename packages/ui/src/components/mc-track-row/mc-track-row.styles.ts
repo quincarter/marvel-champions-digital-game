@@ -38,7 +38,7 @@ export const McTrackRowStyles = css`
     background: color-mix(in srgb, var(--mc-fill-ink) 25%, transparent);
   }
   :host([locked]) .heading {
-    opacity: 0.45;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
   .where.alert {
     color: var(--mc-text-red);

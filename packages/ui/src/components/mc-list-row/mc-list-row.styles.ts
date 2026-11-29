@@ -54,7 +54,7 @@ export const McListRowStyles = css`
     text-overflow: ellipsis;
   }
   :host(.closed) .title {
-    opacity: 0.45;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
   .detail {
     font-size: var(--mc-small-10);
