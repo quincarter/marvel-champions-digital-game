@@ -132,6 +132,11 @@ describe("titlePageInputOf", () => {
     expect(phone.footer.links.map((link) => link.key)).toEqual(["discord", "release-notes"]);
     expect(phone.notice!.message).toContain("v1.2.3");
   });
+
+  it("carries the footer's badge only when the facts give one", () => {
+    expect(titlePageInputOf(facts()).footer.badge).toBeNull();
+    expect(titlePageInputOf(facts({ footer: { ...facts().footer, badge: "Beta" } })).footer.badge).toBe("Beta");
+  });
 });
 
 describe("rankInputOf", () => {
