@@ -34,7 +34,7 @@ import { extras, refreshUnlocks } from "../progression/progression.js";
 import { formFactorFor } from "../view/layout.js";
 import type { ExtrasTileView } from "../view/extras-model.js";
 import { appSession } from "../session.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
@@ -43,7 +43,7 @@ import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import type { HoverCardIdRect } from "../view/card-hover.js";
 import { PROMO_SETS, promoFaceArt } from "../art/promo-art.js";
 import type { CampaignOpenerData } from "./campaign/routes.js";
@@ -84,7 +84,7 @@ export class ExtrasScene extends Phaser.Scene {
   #leaving = false;
   #unsubscribe: (() => void) | null = null;
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   /** The promo set whose tile the mouse is over: the hover popover shows that set's own picture. */
   #promoUnder: string | null = null;
   #page: Page | null = null;
@@ -134,10 +134,9 @@ export class ExtrasScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
       this.#scrolls.set(this.#tab, this.#page?.element.scroller?.scrollTop ?? this.#scrolls.get(this.#tab) ?? 0);
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
       this.#unbind?.();
       this.#unbind = null;
       this.events.off(PROMO_CHANGED, this.#requestRedraw, this);
@@ -178,28 +177,23 @@ export class ExtrasScene extends Phaser.Scene {
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     element.progress = () => appSession().music?.progress() ?? null;
     // The promo tiles are card pictures: the mouse over one opens the card hover popover, with that set's own picture.
-    this.#cards = new CardEvents(region);
     element.addEventListener("mc-card-hover", (event) => {
       const target = event.composedPath()[0];
       this.#promoUnder = target instanceof HTMLElement ? target.dataset.promoSet || null : null;
     });
     element.addEventListener("mc-card-hover-end", () => (this.#promoUnder = null));
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#hoverCards(),
+    this.#cardUi = bindRegionCards(this, region, {
       area: (pointer) => (this.scene.isActive(SCENES.extrasViewer) ? null : screenHoverArea(this, pointer)),
+      cardIds: (hovered) => this.#hoverCards(hovered),
     });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#hover = this.#cardUi.hover;
   }
 
   /** The hovered promo tile, with that promo set's own picture. */
-  #hoverCards(): ReadonlyMap<string, HoverCardIdRect> {
+  #hoverCards(hovered: ReadonlyMap<string, HoverCardIdRect>): ReadonlyMap<string, HoverCardIdRect> {
     const found = new Map<string, HoverCardIdRect>();
     const set = this.#promoUnder ? PROMO_SETS.find((one) => one.id === this.#promoUnder) : undefined;
-    for (const [slot, rect] of this.#cards?.hovered() ?? []) {
+    for (const [slot, rect] of hovered) {
       found.set(slot, set ? { ...rect, art: promoFaceArt(set, set.faces[0]!) } : rect);
     }
     return found;

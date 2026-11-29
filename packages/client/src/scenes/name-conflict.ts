@@ -19,11 +19,11 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/name-conflict/mc-name-conflict-sheet/mc-name-conflict-sheet.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { NAME_CONFLICT_EVENT, type NameConflictEvent } from "../components/name-conflict/name-conflict.types.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import { ConflictAnswers, type NameConflictSheetData } from "./name-conflict/conflict-answers.js";
 import { conflictSheetModelOf } from "./name-conflict/conflict-sheet-model.js";
 import { SCENES } from "./keys.js";
@@ -35,7 +35,7 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
   #data!: NameConflictSheetData;
   #answers!: ConflictAnswers;
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   readonly #leases = new PictureLeases();
   /** The list reads from its top when the picker opens or closes. */
   #fromTop = false;
@@ -62,17 +62,11 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
     this.#leases.watch(element);
     element.addEventListener(NAME_CONFLICT_EVENT, (event) => this.#handle(event.detail));
     resetHoverCards(this);
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId) => this.#inspect(cardId);
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
+    this.#cardUi = bindRegionCards(this, region, {
+      onInspect: (cardId) => this.#inspect(cardId),
       area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.scene.isActive(SCENES.inspect) }),
     });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#hover = this.#cardUi.hover;
     // A language switch (#390): the sheet reads again in the new language.
     const languageOff = onLanguageChange(() => this.sys.isActive() && this.#draw());
     const artOff = onArtChange(() => this.sys.isActive() && this.#draw());
@@ -80,8 +74,8 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
       languageOff();
       artOff();
       this.#leases.dispose();
-      this.#cards?.destroy();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
     });
     this.#draw();

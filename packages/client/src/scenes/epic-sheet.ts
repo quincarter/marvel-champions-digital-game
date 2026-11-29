@@ -18,7 +18,7 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { settleElements } from "../dom/element-settle.js";
 import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
@@ -35,7 +35,7 @@ import {
   type RoomState,
 } from "../platform/room.js";
 import { appSession } from "../session.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { planOf, withTableName, type EpicPlan } from "../view/epic-lobby-model.js";
 import { remotePowerCommand } from "../view/epic-reach.js";
 import type { BoardScene } from "./board.js";
@@ -59,7 +59,7 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
   #data: EpicSheetData = { kind: "tables" };
   #state: RoomState = roomState();
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   /** The pack pictures' blob URLs the list shows, held while their lazy images may still load them. */
   readonly #leases = new PictureLeases();
   #build: EpicSheetBuild | null = null;
@@ -113,18 +113,8 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
       this.#typing = event.detail.focused;
     });
     resetHoverCards(this);
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "front" }, blocked: () => this.#typing });
+    this.#hover = this.#cardUi.hover;
     if (!this.#preview) {
       this.#off = onRoomState((state) => {
         this.#state = state;
@@ -137,8 +127,8 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
       offArt();
       this.#leases.dispose();
       this.#off?.();
-      this.#cards?.destroy();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
     });
     this.#draw();
