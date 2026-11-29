@@ -44,4 +44,37 @@ describe("mc-segment-bar", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector(".part")!.textContent!.trim()).toBe("Scheme 1");
   });
+
+  it("names the bar by its summary, or by its parts' words and counts, labels shown or not", async () => {
+    const parts = [
+      { count: 3, color: "red", label: "Wins" },
+      { count: 1, color: "blue", label: "Losses" },
+    ];
+    const told = await bar((b) => {
+      b.parts = parts;
+      b.summary = "Resultados: 3 victorias, 1 derrota";
+    });
+    const toldBar = told.shadowRoot!.querySelector(".bar")!;
+    expect(toldBar.getAttribute("role")).toBe("img");
+    expect(toldBar.getAttribute("aria-label")).toBe("Resultados: 3 victorias, 1 derrota");
+    const unlabeled = await bar((b) => {
+      b.parts = parts;
+    });
+    expect(unlabeled.shadowRoot!.querySelector(".part")!.textContent!.trim()).toBe("");
+    expect(unlabeled.shadowRoot!.querySelector(".bar")!.getAttribute("aria-label")).toBe("Wins 3, Losses 1");
+    const labeled = await bar((b) => {
+      b.parts = parts;
+      b.labels = true;
+    });
+    expect(labeled.shadowRoot!.querySelector(".bar")!.getAttribute("aria-label")).toBe("Wins 3, Losses 1");
+  });
+
+  it("leaves a bar with nothing to say out of the accessibility tree", async () => {
+    const el = await bar((b) => {
+      b.parts = [{ count: 2, color: "red" }];
+    });
+    const inner = el.shadowRoot!.querySelector(".bar")!;
+    expect(inner.getAttribute("role")).toBe("presentation");
+    expect(inner.hasAttribute("aria-label")).toBe(false);
+  });
 });

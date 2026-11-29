@@ -98,6 +98,50 @@ describe("SceneRender", () => {
     expect(late).not.toHaveBeenCalled();
   });
 
+  it("ends a pending after() at once on a newer turn and on close, not at the settle timeout", async () => {
+    vi.useFakeTimers();
+    const errors = vi.fn();
+    const turns = new SceneRender(() => true, { timeoutMs: 60_000, onError: errors });
+    turns.render(plainPage(), () => undefined);
+    const ran = vi.fn();
+    const superseded = turns.after(stuckPage(), ran);
+    turns.render(plainPage(), () => undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await superseded).toBe(false);
+    const closing = turns.after(stuckPage(), ran);
+    turns.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await closing).toBe(false);
+    expect(ran).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports a wiring callback that throws to one policy, and never rejects a promise nobody handles", async () => {
+    const wiring = vi.fn();
+    const turns = new SceneRender(() => true, { onWiringError: wiring });
+    const boom = new Error("wire");
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    turns.render(plainPage(), () => {
+      throw boom;
+    });
+    await vi.waitFor(() => expect(wiring).toHaveBeenCalledWith(boom));
+    expect(
+      await turns.after(plainPage(), () => {
+        throw boom;
+      }),
+    ).toBe(false);
+    expect(wiring).toHaveBeenCalledTimes(2);
+    await flush();
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    // A later turn still works after a throwing one.
+    const done = vi.fn();
+    turns.render(plainPage(), done);
+    await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  });
+
   it("guards a later step the same way: not for a failed settle, a superseded turn or a closed scene", async () => {
     vi.useFakeTimers();
     const turns = new SceneRender(() => true, { timeoutMs: 100, onError: () => undefined });

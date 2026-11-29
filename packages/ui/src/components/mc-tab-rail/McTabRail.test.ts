@@ -70,6 +70,29 @@ describe("mc-tab-rail", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("checks a press against the tabs as they are now, not as last drawn", async () => {
+    const rail = await mount({
+      tabs: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+        { id: "c", label: "C" },
+      ],
+    });
+    const seen: unknown[] = [];
+    rail.addEventListener("mc-activate", (event) => seen.push((event as CustomEvent).detail));
+    const cells = rail.shadowRoot!.querySelectorAll("mc-button");
+    // Removed and disabled in the model, before the rail has drawn again.
+    rail.tabs = [
+      { id: "a", label: "A", disabled: "Not now" },
+      { id: "c", label: "C" },
+    ];
+    cells[1]!.dispatchEvent(new CustomEvent("mc-press"));
+    cells[0]!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(seen).toEqual([]);
+    cells[2]!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(seen).toEqual([{ key: "tab:c", id: "c" }]);
+  });
+
   it("sizes the labels when asked and leaves the button size alone otherwise", async () => {
     const rail = await mount({ tabs: [{ id: "a", label: "A" }], size: 11 });
     expect(rail.shadowRoot!.querySelector("mc-button")!.getAttribute("style")).toContain("--mc-button-size:11px");
