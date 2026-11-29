@@ -9,7 +9,7 @@ import "../views/room-mode/mc-room-mode-picker/mc-room-mode-picker.js";
 import type { McRoomAskDialog } from "../components/room-dialogs/mc-room-ask-dialog/McRoomAskDialog.js";
 import type { McRoomGiveDialog } from "../components/room-dialogs/mc-room-give-dialog/McRoomGiveDialog.js";
 import type { McOnlineNameDialog } from "../views/online/mc-online-name-dialog/McOnlineNameDialog.js";
-import { dialogKeys, ownedDialogKey } from "./dialog-actions.js";
+import { dialogKeys, ownedDialogDismiss, ownedDialogKey } from "./dialog-actions.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -100,6 +100,28 @@ describe("ownedDialogKey", () => {
 
   it("lists the keys of the buttons that are there", () => {
     expect(dialogKeys([{ key: "a", label: "A", kind: "primary" }, null, undefined])).toEqual(["a"]);
+  });
+});
+
+describe("ownedDialogDismiss", () => {
+  it("takes a dialog's own dismissal but leaves a nested dialog's, which has no handler, to its own owner", () => {
+    const outer = document.createElement("mc-dialog");
+    const inner = document.createElement("mc-dialog");
+    outer.append(inner);
+    document.body.append(outer);
+    const taken: string[] = [];
+    const above: Event[] = [];
+    document.body.addEventListener("mc-dialog-dismiss", (event) => above.push(event));
+    outer.addEventListener("mc-dialog-dismiss", (event) => {
+      if (ownedDialogDismiss(event)) taken.push("outer");
+    });
+    const dismiss = (): CustomEvent => new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true });
+    inner.dispatchEvent(dismiss());
+    expect(taken).toEqual([]);
+    expect(above).toHaveLength(1);
+    outer.dispatchEvent(dismiss());
+    expect(taken).toEqual(["outer"]);
+    expect(above).toHaveLength(1);
   });
 });
 
