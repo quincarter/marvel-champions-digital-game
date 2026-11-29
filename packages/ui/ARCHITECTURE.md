@@ -163,8 +163,8 @@ listener of its own, and never writes `@click=${(e) => e.detail === 0 && ...}`.
   `FeatureElement` registers its `data-action` parts on it. `mc-button` keeps its `mc-press` event as the compatibility
   adapter (a `McPress` control raises `mc-pressed` with an `action`); both come from the same path.
 - **Accessible state, once.** `McPress.semantics()` says `{ role, checked, pressed, disabled, readonly }` and the controller
-  applies `role` / `aria-checked` / `aria-pressed` / `aria-disabled` / `aria-readonly` after every update (a role the owner
-  set by hand is kept). `mc-check-row` is a `checkbox`, `mc-switch-row` a `switch`; `McSelectable` (`mc-chip`,
+  applies `role` / `aria-checked` / `aria-pressed` / `aria-disabled` / `aria-readonly` after every update (an attribute the owner
+  set by hand is kept, and it removes only what it wrote itself). `mc-check-row` is a `checkbox`, `mc-switch-row` a `switch`; `McSelectable` (`mc-chip`,
   `mc-segment-cell`: the visual variants only draw it) is a toggle button with `aria-pressed`. State is never colour or CSS alone.
 - **Tests.** `shared/press/__tests__/press-contract.test.ts` runs every primitive through real dispatched events (tap, click,
   Enter / Space, hold, disabled, nesting, remove and re-attach); a new press control joins its list.
