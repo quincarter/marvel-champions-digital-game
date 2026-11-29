@@ -2,7 +2,7 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScrollMemory } from "./scroll-memory.js";
-import { ScrollRegionController } from "./scroll-region.controller.js";
+import { ScrollRegionController, scrollRegionBy } from "./scroll-region.controller.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -278,5 +278,30 @@ describe("ScrollRegionController", () => {
     // The scroller still belongs to list a: its offset is a's, and b (never drawn) is untouched.
     expect(el.memory.get("b")).toBe(0);
     expect(el.memory.get("a")).toBe(77);
+  });
+
+  it("records a programmatic scroll at once, so removal before any scroll event keeps it, in a browser too", async () => {
+    const el = await mount({ listId: "a" });
+    scrollRegionBy(el.scroller!, { top: 52 });
+    // A detached scroller reads 0 in a browser: the offset must already be in memory, no event and no disconnect read needed.
+    expect(el.memory.get("a")).toBe(52);
+    Object.defineProperty(el.scroller!, "isConnected", { value: false, configurable: true });
+    el.remove();
+    expect(el.memory.get("a")).toBe(52);
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(52);
+  });
+
+  it("scrolls a scroller no region follows without a controller, and stops following a replaced one", async () => {
+    const loose = document.createElement("div");
+    scrollRegionBy(loose, { top: 9 });
+    expect(loose.scrollTop).toBe(9);
+    const el = await mount({ listId: "a" });
+    const first = el.scroller!;
+    el.items = [];
+    await el.updateComplete;
+    scrollRegionBy(first, { top: 5 });
+    expect(el.memory.get("a")).toBe(0);
   });
 });

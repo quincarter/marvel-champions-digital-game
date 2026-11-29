@@ -49,6 +49,7 @@ import { StatsBackdrop } from "./player-stats-backdrop.js";
 import { StatsEveryone } from "./player-stats-everyone.js";
 import { statsInputOf } from "./player-stats-input.js";
 import { mountStatsPage, type StatsPage } from "./player-stats-mount.js";
+import { scrollRegionBy } from "../dom/scroll-region.controller.js";
 import { installStatsDebug } from "./player-stats-debug.js";
 import { listKeysOf, pagedKeyOf, readStops } from "./player-stats-stops.js";
 import { cursorOf, mem, nextFilterOf, setCursor, type PlayerStatsData } from "./player-stats-state.js";
@@ -134,7 +135,8 @@ export class PlayerStatsScene extends Phaser.Scene {
       onScroll: (dx, dy) => {
         const page = this.#page?.element;
         page?.grid?.scroller?.scrollBy({ left: dx, top: dy });
-        page?.list?.scroller?.scrollBy({ top: dy });
+        const column = page?.list?.scroller;
+        if (column) scrollRegionBy(column, { top: dy });
       },
       // X (G / H): to the filter chips, opening them on a phone (on Everyone, which has none, to the You / Everyone
       // chips); the chip it lands on wears the glyph.

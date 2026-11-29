@@ -22,6 +22,7 @@
  */
 import Phaser from "phaser";
 import "@mc/ui";
+import { scrollRegionBy } from "../dom/scroll-region.controller.js";
 import { ScrollMemory } from "../dom/scroll-memory.js";
 import "../views/mod-store/mc-mod-store-page/mc-mod-store-page.js";
 import { currentCardsById } from "../content/pool.js";
@@ -367,7 +368,8 @@ export class ModStoreScene extends Phaser.Scene {
   // ---- Drawing ----------------------------------------------------------------------------------------------------------
 
   #scrollList(pixels: number): void {
-    this.#page?.element.scrollers[0]?.scrollBy({ top: pixels });
+    const scroller = this.#page?.element.scrollers[0];
+    if (scroller) scrollRegionBy(scroller, { top: pixels });
   }
 
   /** A picture or a progress report arriving redraws once per frame, however many arrive. */

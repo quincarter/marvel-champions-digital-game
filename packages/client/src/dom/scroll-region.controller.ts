@@ -14,6 +14,21 @@ export interface ScrollRegionOptions {
   readonly rendered?: () => void;
 }
 
+/** The controller each attached scroller belongs to, so code that moves a scroller can say so through it (`scrollRegionBy`). */
+const REGIONS = new WeakMap<HTMLElement, ScrollRegionController>();
+
+/**
+ * Moves `scroller` by `top` pixels from code (a pad stick, paging, a reveal). A scroller a `ScrollRegionController` follows
+ * is moved through it, so the new offset is in its memory the same instant (not when a `scroll` event is eventually
+ * delivered, which a removal right after never sees); any other scroller is just scrolled.
+ */
+export function scrollRegionBy(scroller: HTMLElement, delta: { readonly left?: number; readonly top?: number }): void {
+  const region = REGIONS.get(scroller);
+  if (region) region.scrollBy(delta.top ?? 0);
+  if (!region && delta.top) scroller.scrollTop += delta.top;
+  if (delta.left) scroller.scrollLeft += delta.left;
+}
+
 /**
  * A natively scrolling list's remembered place, as one reactive controller (feature-neutral: the Mod Store's lists and the
  * Stats tabs compose it, each with its own `ScrollMemory` and key policy; `KeyedScroll` is its sibling for a keyed reset or
@@ -114,6 +129,19 @@ export class ScrollRegionController implements ReactiveController {
     options.rendered?.();
   }
 
+  /** Moves the attached scroller to `top` and records the offset it really took under its captured key, synchronously. */
+  scrollTo(top: number): void {
+    const element = this.#element;
+    if (!element) return;
+    element.scrollTop = top;
+    this.#memory?.keep(this.#key, element.scrollTop);
+  }
+
+  /** Moves the attached scroller by `pixels` (see `scrollTo`). */
+  scrollBy(pixels: number): void {
+    if (this.#element) this.scrollTo(this.#element.scrollTop + pixels);
+  }
+
   /**
    * Sends the list to its top and remembers it there. The attached scroller is moved only while it still belongs to the key
    * and memory asked for: when either has changed since the last update it is still the previous list's, and moving it would
@@ -140,7 +168,9 @@ export class ScrollRegionController implements ReactiveController {
   #attach(scroller: HTMLElement | null): void {
     if (scroller === this.#element) return;
     this.#element?.removeEventListener("scroll", this.#scrolled);
+    if (this.#element && REGIONS.get(this.#element) === this) REGIONS.delete(this.#element);
     this.#element = scroller;
+    if (scroller) REGIONS.set(scroller, this);
     scroller?.addEventListener("scroll", this.#scrolled, { passive: true });
   }
 }
