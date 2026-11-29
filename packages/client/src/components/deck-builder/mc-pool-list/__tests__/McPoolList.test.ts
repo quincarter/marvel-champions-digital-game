@@ -87,10 +87,9 @@ describe("mc-pool-list", () => {
 
   it("lists cards as a grid when the model says so, and passes a cell's events on", async () => {
     const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "grid", count: 6 }) });
-    el.width = 600;
     await settle(el);
     const seen = builderEvents(el);
-    inner(el, "mc-windowed-list")!.shadowRoot!.querySelector<HTMLElement>("mc-pool-cell")!.click();
+    el.scroller!.shadowRoot!.querySelector<HTMLElement>("mc-pool-cell")!.click();
     expect(seen).toEqual([{ type: "add", cardId: "c0" }]);
     expect(el.getAttribute("view")).toBe("grid");
   });
@@ -98,13 +97,12 @@ describe("mc-pool-list", () => {
 
 describe("mc-pool-list after its model is replaced", () => {
   const cellOf = (el: McPoolList) =>
-    inner(el, "mc-windowed-list")!.shadowRoot!.querySelector<HTMLElement>("mc-pool-cell")! as HTMLElement & {
+    el.scroller!.shadowRoot!.querySelector<HTMLElement>("mc-pool-cell")! as HTMLElement & {
       model: PoolCardModel;
     };
 
   it("draws the built cards again for a replaced model of the same count, with no scroll", async () => {
     const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "grid", count: 6 }) });
-    el.width = 600;
     await settle(el);
     expect(cellOf(el).model.quantity).toBe(0);
     // A copy was added: same count, same ids, new model.
@@ -131,7 +129,6 @@ describe("mc-pool-list after its model is replaced", () => {
 
   it("aims the next action at the card the new model has at that place, not the old one", async () => {
     const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "grid", count: 6 }) });
-    el.width = 600;
     await settle(el);
     // A filter leaves the same count with other cards.
     el.model = model({ view: "grid", count: 6, cardAt: (i) => card(i + 100) });
@@ -144,7 +141,7 @@ describe("mc-pool-list after its model is replaced", () => {
   it("redraws the rows of the list view the same way", async () => {
     const el = await mount<McPoolList>("mc-pool-list", { model: model({ count: 6 }) });
     const rowOf = () =>
-      inner(el, "mc-windowed-list")!.shadowRoot!.querySelector("mc-pool-row")! as HTMLElement & {
+      el.scroller!.shadowRoot!.querySelector("mc-pool-row")! as HTMLElement & {
         model: PoolCardModel;
       };
     expect(rowOf().model.cardId).toBe("c0");
@@ -181,7 +178,7 @@ describe("mc-pool-list's measurement of its list", () => {
     vi.stubGlobal("ResizeObserver", Observer);
     return { live, state };
   }
-  const columnsOf = (el: McPoolList): number => inner<McWindowedListLike>(el, "mc-windowed-list")!.columns;
+  const columnsOf = (el: McPoolList): number => (el.scroller as unknown as McWindowedListLike).columns;
   type McWindowedListLike = HTMLElement & { columns: number };
 
   it("measures a list that appears after the pool was empty", async () => {
@@ -189,7 +186,7 @@ describe("mc-pool-list's measurement of its list", () => {
     const el = await mount<McPoolList>("mc-pool-list", {
       model: model({ view: "grid", count: 0, empty: "Nothing." }),
     });
-    expect(inner(el, "mc-windowed-list")).toBeNull();
+    expect(el.scroller).toBeNull();
     seen.state.width = 1200;
     el.model = model({ view: "grid", count: 100 });
     await settle(el);
@@ -232,5 +229,105 @@ describe("mc-pool-list's measurement of its list", () => {
     await settle(el);
     expect(seen.live.size).toBe(1);
     expect(columnsOf(el)).toBe(gridMeasuresFor(700, 100, 1, false).columns);
+  });
+});
+
+describe("mc-pool-list over the shared measured list", () => {
+  /** Each windowed list gets the width and height the test says. */
+  function sized(width = 1200, height = 500) {
+    const state = { width, height, callbacks: [] as (() => void)[] };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: () => void) {
+          state.callbacks.push(cb);
+        }
+        observe(target: Element): void {
+          if (target.localName !== "mc-windowed-list") return;
+          Object.defineProperty(target, "clientWidth", { get: () => state.width, configurable: true });
+          Object.defineProperty(target, "clientHeight", { get: () => state.height, configurable: true });
+        }
+        disconnect(): void {}
+      },
+    );
+    return {
+      resize(w: number) {
+        state.width = w;
+        for (const cb of state.callbacks) cb();
+      },
+    };
+  }
+  const cells = (el: McPoolList) => [
+    ...el.scroller!.shadowRoot!.querySelectorAll<HTMLElement & { model: PoolCardModel }>("mc-pool-cell"),
+  ];
+  const rows = (el: McPoolList) => [
+    ...el.scroller!.shadowRoot!.querySelectorAll<HTMLElement & { model: PoolCardModel }>("mc-pool-row"),
+  ];
+  const after = async (el: McPoolList) => {
+    await settle(el);
+    await settle(el);
+  };
+
+  it("keeps a card's own cell through a model update between pointerdown and pointerup, so the press adds that card", async () => {
+    sized();
+    let order = [0, 1, 2, 3, 4, 5];
+    const make = () => model({ view: "grid", count: 6, cardAt: (i) => card(order[i]!) });
+    const el = await mount<McPoolList>("mc-pool-list", { model: make() });
+    await after(el);
+    const c1 = cells(el).find((cell) => cell.model.cardId === "c1")!;
+    const seen = builderEvents(el);
+    order = [1, 0, 3, 2, 5, 4];
+    el.model = make();
+    await after(el);
+    expect(cells(el).find((cell) => cell.model.cardId === "c1")).toBe(c1);
+    c1.click();
+    expect(seen).toEqual([{ type: "add", cardId: "c1" }]);
+  });
+
+  it("follows a resize across column counts, and a view switch, with the right cards", async () => {
+    const view = sized(1200);
+    const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "grid", count: 40 }) });
+    await after(el);
+    const wide = gridMeasuresFor(1200, 40, 1, false).columns;
+    expect(el.scroller!.columns).toBe(wide);
+    view.resize(420);
+    await after(el);
+    expect(el.scroller!.columns).toBe(gridMeasuresFor(420, 40, 1, false).columns);
+    expect(cells(el)[0]!.model.cardId).toBe("c0");
+    el.model = model({ view: "list", count: 40 });
+    await after(el);
+    expect(el.scroller!.columns).toBe(1);
+    expect(cells(el)).toHaveLength(0);
+    expect(rows(el)[0]!.model.cardId).toBe("c0");
+    el.model = model({ view: "grid", count: 40 });
+    await after(el);
+    expect(rows(el)).toHaveLength(0);
+    expect(cells(el)[0]!.model.cardId).toBe("c0");
+  });
+
+  it("keeps a valid window when a filter shrinks a pool that is scrolled deep", async () => {
+    sized(1200);
+    const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "list", count: 3000 }) });
+    await after(el);
+    el.scroller!.scrollTop = 100000;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    await after(el);
+    expect(rows(el)[0]!.model.cardId).not.toBe("c0");
+    el.model = model({ view: "list", count: 4, cardAt: (i) => card(i + 7) });
+    await after(el);
+    expect(rows(el).map((row) => row.model.cardId)).toEqual(["c7", "c8", "c9", "c10"]);
+  });
+
+  it("answers for a card that is not built, and brings it into view for the pad", async () => {
+    sized(1200);
+    const el = await mount<McPoolList>("mc-pool-list", { model: model({ view: "list", count: 3000 }) });
+    await after(el);
+    expect(rows(el).some((row) => row.model.cardId === "c2000")).toBe(false);
+    const rect = el.rectOfIndex(2000)!;
+    expect(rect.y).toBeGreaterThan(1000);
+    el.scrollToIndex(2000);
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    await after(el);
+    expect(rows(el).some((row) => row.model.cardId === "c2000")).toBe(true);
   });
 });

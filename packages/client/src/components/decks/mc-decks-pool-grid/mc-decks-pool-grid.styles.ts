@@ -1,6 +1,6 @@
 import { css } from "lit";
 
-/** The scrolling and the windowing are `mc-windowed-list`'s: this only gives it the pane's height. */
+/** The scrolling, measuring and windowing are `mc-measured-list`'s: this only gives it the pane's height. */
 export const McDecksPoolGridStyles = css`
   :host {
     display: flex;
@@ -9,7 +9,7 @@ export const McDecksPoolGridStyles = css`
     height: 100%;
     min-height: 0;
   }
-  mc-windowed-list {
+  mc-measured-list {
     flex: 1 1 auto;
     min-height: 0;
   }

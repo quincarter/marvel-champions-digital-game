@@ -1,8 +1,8 @@
 # mc-decks-pool-grid
 
-The card pool's cards in a natively scrolling grid that draws only the rows near its window. The windowing, the scroller and the
-resize observer are `mc-windowed-list`'s (the deck builder's pool uses the same one); this element turns the list's width into
-columns (`poolGridGeometry`, with the settings' card size) and a card into a cell.
+The card pool's cards in a natively scrolling grid that draws only the rows near its window. The measuring, windowing and scroller are
+`mc-measured-list`'s (@mc/ui; the deck builder's pool uses the same one); this element turns the list's width into columns
+(`poolGridGeometry`, with the settings' card size) and a card into a cell keyed by its card id (`data-key="cell:<card id>"`).
 
 | Property    | Type                       | Notes                                  |
 | ----------- | -------------------------- | -------------------------------------- |

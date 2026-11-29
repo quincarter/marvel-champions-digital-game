@@ -1,6 +1,6 @@
 # mc-pool-list
 
-The card pool as one native scroller of cards (Card view) or rows (List view), windowed so a pool of thousands costs what a screen of them does. Columns follow the list own width. rectOfIndex and scrollToIndex answer for cards that are not built.
+The card pool as one native scroller of cards (Card view) or rows (List view), windowed so a pool of thousands costs what a screen of them does. It is a thin consumer of `mc-measured-list` (@mc/ui, shared with the Decks pool): the columns follow the list's own width, each card is keyed by its id, and a filter that shrinks the pool under a deep scroll keeps a valid window. rectOfIndex and scrollToIndex answer for cards that are not built.
 
 ```html
 <mc-pool-list></mc-pool-list>
@@ -17,6 +17,6 @@ The card pool as one native scroller of cards (Card view) or rows (List view), w
 
 Focus stops: card:<id> (built cards)
 
-Uses: mc-windowed-list (@mc/ui), mc-pool-cell, mc-pool-row
+Uses: mc-measured-list (@mc/ui), mc-pool-cell, mc-pool-row
 
 The parent imports `mc-pool-list/mc-pool-list` once; shared `@mc/ui` elements are defined by the ui entry.
