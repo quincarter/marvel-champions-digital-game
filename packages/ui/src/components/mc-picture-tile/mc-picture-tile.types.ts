@@ -3,3 +3,9 @@ export interface PictureErrorDetail {
   readonly src: string;
   readonly key?: string;
 }
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-image-error": CustomEvent<PictureErrorDetail>;
+  }
+}

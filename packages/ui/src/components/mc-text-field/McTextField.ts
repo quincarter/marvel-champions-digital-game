@@ -1,6 +1,6 @@
-import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import type { McFieldFocusDetail, McInputDetail } from "./mc-text-field.types.js";
+import type { McFieldFocusDetail, McInputDetail, McTextSubmitDetail } from "./mc-text-field.types.js";
 import { McTextFieldStyles } from "./mc-text-field.styles.js";
 
 /**
@@ -19,7 +19,10 @@ import { McTextFieldStyles } from "./mc-text-field.styles.js";
  * @attr placeholder - What it says while empty, already translated.
  * @attr multiline - A textarea.
  * @attr size - The typed text px size (16: a phone browser zooms in on anything smaller).
+ * @attr maxlength - The longest text in characters (0: no limit).
+ * @attr submits - Enter in a one-line field also raises `mc-submit` (a name or a code the screen acts on).
  * @fires mc-input - `McInputDetail`.
+ * @fires mc-submit - `McTextSubmitDetail`: Enter in a `submits` field.
  * @fires mc-field-focus - `McFieldFocusDetail`.
  */
 export class McTextField extends LitElement {
@@ -30,6 +33,8 @@ export class McTextField extends LitElement {
     placeholder: { type: String },
     multiline: { type: Boolean, reflect: true },
     size: { type: Number },
+    submits: { type: Boolean },
+    maxLength: { type: Number, attribute: "maxlength" },
     focused: { state: true },
   };
 
@@ -37,6 +42,8 @@ export class McTextField extends LitElement {
   declare placeholder: string;
   declare multiline: boolean;
   declare size: number;
+  declare submits: boolean;
+  declare maxLength: number;
   declare focused: boolean;
   #text = "";
   #composing = false;
@@ -47,6 +54,8 @@ export class McTextField extends LitElement {
     this.placeholder = "";
     this.multiline = false;
     this.size = 16;
+    this.submits = false;
+    this.maxLength = 0;
     this.focused = false;
   }
 
@@ -95,6 +104,10 @@ export class McTextField extends LitElement {
     if (event.key === "Escape" || (event.key === "Enter" && !this.multiline)) {
       // Stops here: the same key must not also press whatever the screen route has focused or back out of the screen.
       event.stopPropagation();
+      if (event.key === "Enter" && this.submits) {
+        const detail: McTextSubmitDetail = { value: this.#text };
+        this.dispatchEvent(new CustomEvent("mc-submit", { detail, bubbles: true, composed: true }));
+      }
       this.blurInput();
     }
   };
@@ -128,12 +141,13 @@ export class McTextField extends LitElement {
         ></textarea>`
       : html`<input
           type="text"
-          enterkeyhint="done"
+          enterkeyhint=${this.submits ? "go" : "done"}
           autocomplete="off"
           autocapitalize="off"
           autocorrect="off"
           spellcheck="false"
           aria-label=${this.placeholder}
+          maxlength=${this.maxLength > 0 ? this.maxLength : nothing}
           placeholder=${this.placeholder}
           .value=${this.#text}
           @input=${this.#onInput}

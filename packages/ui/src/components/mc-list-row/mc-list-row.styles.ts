@@ -27,8 +27,8 @@ export const McListRowStyles = css`
     justify-content: center;
     height: calc(100% - 16px);
     aspect-ratio: 1;
-    border-radius: 50%;
-    background: var(--mc-fill-red);
+    border-radius: var(--mc-badge-radius, 50%);
+    background: var(--mc-badge-fill, var(--mc-fill-red));
     color: var(--mc-text-paper);
     font-weight: 800;
     font-size: 14px;
@@ -54,7 +54,7 @@ export const McListRowStyles = css`
     text-overflow: ellipsis;
   }
   :host(.closed) .title {
-    opacity: 0.45;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
   .detail {
     font-size: var(--mc-small-10);
@@ -119,6 +119,13 @@ export const McListRowStyles = css`
     top: 16px;
     width: 92px;
     height: 44px;
+  }
+  /* A badge row's own control (the trailing slot) keeps its size and takes its presses. */
+  :host(:not([rich])) ::slotted(*) {
+    flex: none;
+    width: auto;
+    height: auto;
+    pointer-events: auto;
   }
   ::slotted(*) {
     display: block;

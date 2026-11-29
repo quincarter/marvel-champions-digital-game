@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { HostCardWatch } from "../../shared/card-watch.controller.js";
 import { objectPositionFor } from "../../shared/crop.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { PictureFit, PictureFocus, PictureGround, PictureSource } from "../../shared/picture.types.js";
@@ -26,6 +27,12 @@ import { McPictureTileStyles } from "./mc-picture-tile.styles.js";
  * @attr ground - spent (default) | ink | parchment: what shows behind and round the picture.
  * @attr dim - A gray, faded ghost of the picture on its ground (a locked tile).
  * @attr letter - `missing` is one letter drawn big and faint (a pack initial) rather than a small caption.
+ * @attr card-id - The card the picture stands for: with one it is a card picture (`watchCard`), a mouse over it raises
+ *   `mc-card-hover` and a hold `mc-card-inspect`. Read when the mouse arrives, so a re-render needs no rebinding.
+ * @prop cardFace - Which face, when not the card default (a villain stage, a hero side); sent with the card.
+ * @fires mc-card-hover - See `watchCard` (with a `card-id`).
+ * @fires mc-card-hover-end - See `watchCard`.
+ * @fires mc-card-inspect - See `watchCard`.
  * @fires mc-image-load - The picture loaded.
  * @fires mc-image-error - The picture failed to load; `detail.src` (`PictureErrorDetail`), and `detail.key` (the
  *   `picture.retry`, once per key until one loads) when the picture names where its URL came from.
@@ -43,6 +50,8 @@ export class McPictureTile extends LitElement {
     ground: { type: String, reflect: true },
     dim: { type: Boolean, reflect: true },
     letter: { type: Boolean },
+    cardId: { type: String, attribute: "card-id", reflect: true },
+    cardFace: { attribute: false },
     failedSrc: { state: true },
   };
 
@@ -55,6 +64,8 @@ export class McPictureTile extends LitElement {
   declare ground: PictureGround;
   declare dim: boolean;
   declare letter: boolean;
+  declare cardId: string;
+  declare cardFace: unknown;
   /** The URL that failed to load, so the box says `missing` for it and tries again for a new one. */
   declare failedSrc: string;
   /** Retry keys already asked about; cleared when one of their pictures loads. */
@@ -73,7 +84,19 @@ export class McPictureTile extends LitElement {
     this.ground = "spent";
     this.dim = false;
     this.letter = false;
+    this.cardId = "";
+    this.cardFace = undefined;
     this.failedSrc = "";
+    // Only a tile that stands for a card listens for the mouse (a shelf has hundreds that do not); the one watcher
+    // (`HostCardWatch`) binds while a card is named and re-reads it after every update, so a tile recycled for another
+    // card under a resting mouse swaps the hover instead of keeping the old card's popover.
+    new HostCardWatch(this, () =>
+      this.cardId
+        ? this.cardFace === undefined
+          ? { cardId: this.cardId }
+          : { cardId: this.cardId, face: this.cardFace }
+        : null,
+    );
   }
 
   override render() {

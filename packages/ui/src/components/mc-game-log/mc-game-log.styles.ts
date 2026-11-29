@@ -53,6 +53,7 @@ export const McGameLogStyles = css`
     top: 6px;
     width: 150px;
     height: 38px;
+    --mc-button-min-height: 0px;
   }
   /* The close is 38px tall: a transparent 44px press area over it (the 50px header leaves room), same width and place. */
   .close-hit {

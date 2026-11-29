@@ -1,56 +1,41 @@
-import { css, html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import "../mc-stat-tile/mc-stat-tile.js";
+import { McStatTilesStyles } from "./mc-stat-tiles.styles.js";
 import type { StatTile } from "./mc-stat-tiles.types.js";
-
-const styles = css`
-  :host {
-    display: block;
-  }
-  .row {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-  .tile {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--mc-fill-card);
-    box-shadow: inset 0 0 0 3px var(--mc-line-ink);
-    font-weight: 800;
-    font-size: var(--mc-small-11, 11px);
-    white-space: nowrap;
-    overflow: hidden;
-  }
-`;
 
 /**
  * # Stat tiles
- * Boxed counts in rows of equal-width cells. The caller decides how they wrap (`rows`), since that depends on how
- * much of each label has to fit.
+ * Boxed counts (`mc-stat-tile`) in rows of equal-width cells. The caller decides how they wrap (`rows`), since that
+ * depends on how much of each label has to fit. Or, with `tiles`, one flat list that wraps by CSS (flex-wrap, each tile
+ * at least `--mc-stat-tile-min` wide, 96px): nothing is measured, whatever the width.
  *
  * @element mc-stat-tiles
  */
 export class McStatTiles extends LitElement {
-  static override styles = [ThemeStyles, styles];
+  static override styles = [ThemeStyles, McStatTilesStyles];
 
-  static override properties: PropertyDeclarations = { rows: { attribute: false } };
+  static override properties: PropertyDeclarations = { rows: { attribute: false }, tiles: { attribute: false } };
 
   declare rows: readonly (readonly StatTile[])[];
+  /** A flat list that wraps by CSS, instead of `rows`. */
+  declare tiles: readonly StatTile[];
 
   constructor() {
     super();
     this.rows = [];
+    this.tiles = [];
   }
 
   override render() {
+    if (this.tiles.length > 0)
+      return html`<div class="row wrap">
+        ${this.tiles.map((tile) => html`<mc-stat-tile data-key=${tile.id} .text=${tile.text}></mc-stat-tile>`)}
+      </div>`;
     return html`${this.rows.map(
       (row) =>
         html`<div class="row">
-          ${row.map((tile) => html`<div class="tile" data-key=${tile.id}>${tile.text}</div>`)}
+          ${row.map((tile) => html`<mc-stat-tile data-key=${tile.id} .text=${tile.text}></mc-stat-tile>`)}
         </div>`,
     )}`;
   }

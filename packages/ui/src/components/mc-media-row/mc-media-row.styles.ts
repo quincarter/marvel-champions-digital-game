@@ -16,6 +16,10 @@ export const McMediaRowStyles = css`
     cursor: default;
     pointer-events: none;
   }
+  /* The picture takes the pointer again, so a mouse over it can open the card popover (its taps still reach the row's own press target). */
+  :host([look="deck"]) .art mc-picture-tile {
+    pointer-events: auto;
+  }
   .row {
     position: relative;
     display: flex;
@@ -168,26 +172,11 @@ export const McMediaRowStyles = css`
     overflow: hidden;
     background: var(--mc-fill-parchment);
   }
-  .stamps {
+  .art mc-aspect-stamps {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    display: flex;
-    flex-wrap: wrap;
-  }
-  .stamp {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding: 2px 4px;
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    /* Tight, so a long aspect word (LEADERSHIP, PROTECTION) fits a narrow picture whole. */
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
-    line-height: 1.1;
-    white-space: nowrap;
   }
   .row.deck .text {
     position: absolute;
