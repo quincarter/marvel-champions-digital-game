@@ -108,8 +108,5 @@ export const McSetupSummaryStyles = [
     :host([mode="phone"]) .seedcard {
       margin-top: 0;
     }
-    mc-check-row[onink] {
-      min-height: 44px;
-    }
   `,
 ];

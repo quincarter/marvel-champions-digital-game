@@ -12,14 +12,13 @@ const SUMMARY_ROWS = 7;
 /**
  * # Setup summary section
  * The "game you'll get" section: the engine's own summary of the game being set up (label over value, paper on ink), the
- * shuffle seed with Reroll, the watch toggle and the villain's picture. On a phone it is the seed card and the watch row
- * in the page's flow. The one red action, Deal it out, is the deal bar's (`mc-setup-deal-bar`). The seed field's text and
- * caret are the scene's: it raises `seed-input` and `seed-focus` and is handed the text back.
+ * shuffle seed with Reroll and the villain's picture. On a phone it is the seed card. The watch toggle and the one red
+ * action, Deal it out, are the deal bar's (`mc-setup-deal-bar`), pinned together. The seed field's text and caret are the scene's: it raises `seed-input` and `seed-focus` and is handed the text back.
  *
  * @element mc-setup-summary
  * @prop input - What it shows (`SummaryInput`).
  * @attr mode - wide (the ink sidebar) | phone (paper, in the page's flow).
- * @fires mc-setup - `seed-input`, `seed-focus`, `reroll`, `watch`.
+ * @fires mc-setup - `seed-input`, `seed-focus`, `reroll`.
  */
 export class McSetupSummary extends LitElement {
   static override styles = McSetupSummaryStyles;
@@ -76,18 +75,6 @@ export class McSetupSummary extends LitElement {
     </div>`;
   }
 
-  #watch(input: SummaryInput, wide: boolean) {
-    if (input.room) return nothing;
-    return html`<mc-check-row
-      ?onink=${wide}
-      .stop=${"watch"}
-      name=${t("tableSetup.watch")}
-      meta=${wide ? "" : t(input.watchable ? "live.setup.on" : "live.setup.off")}
-      ?checked=${input.watchable}
-      .action=${{ type: "watch" } as const}
-    ></mc-check-row>`;
-  }
-
   #villain(input: SummaryInput) {
     const villain = input.villain;
     if (!villain) return nothing;
@@ -106,8 +93,7 @@ export class McSetupSummary extends LitElement {
           <div class="name">${t("tableSetup.seed")}</div>
           <div class="label">${t("tableSetup.seedCaption")}</div>
           ${this.#seed(input)}
-        </div>
-        ${this.#watch(input, false)}`;
+        </div>`;
     return html`<mc-section-heading label=${t("tableSetup.summary")} onink></mc-section-heading>
       <div class="rows">
         ${input.rows
@@ -122,6 +108,6 @@ export class McSetupSummary extends LitElement {
       <hr />
       ${this.#seed(input)}
       <div class="help">${t("tableSetup.seedHelp")}</div>
-      ${this.#villain(input)} ${this.#watch(input, true)}`;
+      ${this.#villain(input)}`;
   }
 }
