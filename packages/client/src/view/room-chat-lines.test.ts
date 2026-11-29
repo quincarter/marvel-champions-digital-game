@@ -25,4 +25,21 @@ describe("chatLineModels", () => {
     expect(after[after.length - 1]!.text).toBe("newest");
     expect(before.map((line) => line.id)).not.toContain(after[after.length - 1]!.id);
   });
+
+  test("a reconnect's overlapping backlog keeps the old ids, and only the new lines get new ones", () => {
+    const model = new RoomModel({
+      role: "guest",
+      name: "Me",
+      build: { appVersion: "1", contentVersion: "1" },
+      linkBase: "https://example.test/",
+    });
+    const raw = (n: number) => ({ from: "p", name: "Ava", text: `line ${n}`, at: n });
+    model.onMessage({ v: 1, ch: "chat", kind: "backlog", lines: [raw(1), raw(2), raw(2)] } as never);
+    const before = chatLineModels(model.state().chat).map((line) => line.id);
+    model.onMessage({ v: 1, ch: "chat", kind: "backlog", lines: [raw(1), raw(2), raw(2), raw(3)] } as never);
+    const after = chatLineModels(model.state().chat).map((line) => line.id);
+    expect(after.slice(0, 3)).toEqual(before);
+    expect(after).toHaveLength(4);
+    expect(before).not.toContain(after[3]);
+  });
 });
