@@ -21,6 +21,7 @@ import { bindRegionCards, type RegionCards } from "../../ui/region-card-interact
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
+import { acceptSend } from "../../components/room-chat/room-chat.types.js";
 import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { bindStopFocus, collectStops, scrollerOf } from "../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
@@ -184,9 +185,9 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#mounted = mounted;
     const { region, element } = mounted;
     element.addEventListener("mc-room-lobby", (event) => this.#alive && this.#actions.on(event.detail));
-    element.addEventListener("mc-room-chat", (event) =>
-      this.#actions.send(event.detail.text, event.detail.via === "enter"),
-    );
+    element.addEventListener("mc-room-chat", (event) => {
+      if (this.#actions.send(event.detail.text, event.detail.via === "enter")) acceptSend(event);
+    });
     element.addEventListener("mc-input", (event) => this.#actions.typed(event.detail.value));
     element.addEventListener("mc-field-focus", (event) => (this.#typing = event.detail.focused));
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.

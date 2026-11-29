@@ -2,6 +2,7 @@
 import "@mc/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-chat-compose.js";
+import { acceptSend } from "../../room-chat.types.js";
 import type { McChatCompose } from "../McChatCompose.js";
 import type { RoomChatEvent } from "../mc-chat-compose.types.js";
 
@@ -134,6 +135,7 @@ describe("mc-chat-compose", () => {
   it("sends two lines in a row with no parent redraw: each is exactly what showed, and the field is empty after each", async () => {
     const el = await mount({ value: "" });
     const events = seen(el);
+    el.addEventListener("mc-room-chat", (event) => acceptSend(event));
     const field = input(el);
     for (const text of ["first", "second"]) {
       field.value = text;
@@ -155,5 +157,47 @@ describe("mc-chat-compose", () => {
     el.clear();
     expect(input(el).value).toBe("");
     expect(el.draft).toBe("");
+  });
+
+  it("keeps the draft when the consumer turns a send away, and clears it exactly once when a retry is accepted", async () => {
+    const el = await mount({ value: "" });
+    const events = seen(el);
+    let accept = false;
+    el.addEventListener("mc-room-chat", (event) => {
+      if (accept) acceptSend(event);
+    });
+    const field = input(el);
+    field.value = "hello";
+    field.dispatchEvent(new Event("input"));
+    // A gate or a guard refused it: nothing was said, so nothing is cleared.
+    enter(el);
+    expect(field.value).toBe("hello");
+    expect(el.draft).toBe("hello");
+    // (an accept that does arrive later is for the ask still pending: it clears that line)
+    el.accepted();
+    expect(field.value).toBe("");
+    field.value = "hello";
+    field.dispatchEvent(new Event("input"));
+    accept = true;
+    enter(el);
+    expect(field.value).toBe("");
+    el.accepted();
+    expect(events.map((e) => e.text)).toEqual(["hello", "hello"]);
+    field.value = "next";
+    field.dispatchEvent(new Event("input"));
+    el.accepted();
+    expect(field.value, "an accept with no send pending clears nothing").toBe("next");
+  });
+
+  it("does not clear a draft that was edited after the send was asked", async () => {
+    const el = await mount({ value: "" });
+    const field = input(el);
+    field.value = "one";
+    field.dispatchEvent(new Event("input"));
+    enter(el);
+    field.value = "one more";
+    field.dispatchEvent(new Event("input"));
+    el.accepted();
+    expect(el.draft).toBe("one more");
   });
 });

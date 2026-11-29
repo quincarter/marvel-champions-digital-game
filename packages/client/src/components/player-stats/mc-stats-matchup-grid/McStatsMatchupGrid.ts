@@ -1,6 +1,8 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { onTap } from "@mc/ui";
+import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
+import { pageRows, revealDeltas } from "../../../dom/scroll-geometry.js";
+import { TapTarget } from "../../../dom/tap-target.controller.js";
 import { StatsElement } from "../shared/StatsElement.js";
 import type { StatsMode } from "../shared/stats-events.types.js";
 import "../mc-stats-matchup-head/mc-stats-matchup-head.js";
@@ -40,7 +42,6 @@ export class McStatsMatchupGrid extends StatsElement implements McStatsMatchupGr
   declare cursor: StatsGridCursor;
   declare mode: StatsMode;
   declare kind: "heat" | "stamps";
-  #unTap: (() => void) | null = null;
 
   constructor() {
     super();
@@ -48,6 +49,17 @@ export class McStatsMatchupGrid extends StatsElement implements McStatsMatchupGr
     this.cursor = { row: 0, column: 0 };
     this.mode = "wide";
     this.kind = "heat";
+    // A tap (never the lift that ends a swipe) on a cell puts the cursor there; one listener on whichever scroller is drawn.
+    new TapTarget(
+      this,
+      () => this.scroller,
+      (event) => {
+        const cell = event
+          .composedPath()
+          .find((node): node is HTMLElement => node instanceof HTMLElement && node.dataset.row !== undefined);
+        if (cell) this.#move({ row: Number(cell.dataset.row), column: Number(cell.dataset.column) });
+      },
+    );
   }
 
   /** The scrolling body: a swipe or the wheel pans it. */
@@ -97,9 +109,15 @@ export class McStatsMatchupGrid extends StatsElement implements McStatsMatchupGr
   /** A page of rows up or down. */
   page(direction: 1 | -1): void {
     const scroller = this.scroller;
-    const cell = this.cursorCell?.getBoundingClientRect().height || 40;
-    const pageRows = Math.max(1, Math.floor((scroller?.clientHeight ?? 0) / cell) - 1);
-    this.#move(this.#clamp(this.cursor.row + direction * pageRows, this.cursor.column));
+    // Layout pixels throughout: the viewport, a cell and the pinned names are all measured in the scroller's own units.
+    const rows = scroller
+      ? pageRows(
+          scroller,
+          this.cursorCell?.offsetHeight || 40,
+          this.renderRoot.querySelector<HTMLElement>(".corner")?.offsetHeight ?? 0,
+        )
+      : 1;
+    this.#move(this.#clamp(this.cursor.row + direction * rows, this.cursor.column));
     this.#reveal();
   }
 
@@ -120,34 +138,9 @@ export class McStatsMatchupGrid extends StatsElement implements McStatsMatchupGr
       const cell = this.cursorCell;
       const corner = this.renderRoot.querySelector<HTMLElement>(".corner");
       if (!scroller || !cell || !corner) return;
-      const box = scroller.getBoundingClientRect();
-      const at = cell.getBoundingClientRect();
-      const pinned = corner.getBoundingClientRect();
-      const left = box.left + pinned.width;
-      const top = box.top + pinned.height;
-      if (at.left < left) scroller.scrollLeft -= left - at.left;
-      else if (at.right > box.right) scroller.scrollLeft += at.right - box.right;
-      if (at.top < top) scroller.scrollTop -= top - at.top;
-      else if (at.bottom > box.bottom) scroller.scrollTop += at.bottom - box.bottom;
+      const { left, top } = revealDeltas(scroller, cell, corner.getBoundingClientRect());
+      scrollRegionBy(scroller, { left, top });
     });
-  }
-
-  protected override firstUpdated(): void {
-    const scroller = this.scroller;
-    if (!scroller) return;
-    // A tap (never the lift that ends a swipe) on a cell puts the cursor there.
-    this.#unTap = onTap(scroller, (event) => {
-      const cell = event
-        .composedPath()
-        .find((node): node is HTMLElement => node instanceof HTMLElement && node.dataset.row !== undefined);
-      if (cell) this.#move({ row: Number(cell.dataset.row), column: Number(cell.dataset.column) });
-    });
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unTap?.();
-    this.#unTap = null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {

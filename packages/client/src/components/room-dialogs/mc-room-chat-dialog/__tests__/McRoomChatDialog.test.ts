@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-room-chat-dialog.js";
+import { acceptSend } from "../../../room-chat/room-chat.types.js";
 import type { McRoomChatDialog } from "../McRoomChatDialog.js";
 import type { RoomChatDialogModel, RoomChatEvent, RoomDialogEvent } from "../mc-room-chat-dialog.types.js";
 
@@ -67,7 +68,10 @@ describe("mc-room-chat-dialog", () => {
     await compose.updateComplete;
     const field = compose.field!.shadowRoot!.querySelector("input")!;
     const sent: string[] = [];
-    el.addEventListener("mc-room-chat", (event) => sent.push((event as CustomEvent<{ text: string }>).detail.text));
+    el.addEventListener("mc-room-chat", (event) => {
+      sent.push((event as CustomEvent<{ text: string }>).detail.text);
+      acceptSend(event);
+    });
     for (const text of ["one", "two"]) {
       field.value = text;
       field.dispatchEvent(new Event("input"));

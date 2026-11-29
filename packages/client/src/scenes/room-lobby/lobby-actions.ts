@@ -144,15 +144,16 @@ export class LobbyActions {
    * Says what the compose row sent (it clears itself) and drops the copy kept to seed a remount. `refocus`: the player was
    * typing (Enter), so the field keeps focus for the next line.
    */
-  send(sent: string, refocus: boolean): void {
+  send(sent: string, refocus: boolean): boolean {
     const { st, api } = this.#d;
     const text = sent.trim();
-    // A room that has ended hears nothing: Send is off and Enter does nothing.
-    if (text === "" || st.room.connection === "ended") return;
+    // A room that has ended hears nothing: Send is off and Enter does nothing (false: the row keeps its draft).
+    if (text === "" || st.room.connection === "ended") return false;
     api.say(text);
     st.draft = "";
     this.#d.redraw();
     if (refocus) this.#d.later(0, () => this.#d.field()?.focusInput());
+    return true;
   }
 
   /** The field's text changed: kept as the draft (`mc-chat-compose` has already refused one past the limit). */

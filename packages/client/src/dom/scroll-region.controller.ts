@@ -1,3 +1,4 @@
+import { revealDeltas } from "./scroll-geometry.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { ScrollMemory } from "./scroll-memory.js";
 
@@ -42,13 +43,10 @@ export function scrollRegionBy(scroller: HTMLElement, delta: { readonly left?: n
 export function revealInRegion(scroller: HTMLElement, item: HTMLElement): boolean {
   const region = REGIONS.get(scroller);
   if (!region) return false;
-  const box = scroller.getBoundingClientRect();
-  const at = item.getBoundingClientRect();
-  // Rects are in screen px, scrollTop in the scroller's own layout px: under a scale (Phaser fits the DOM layer to the game's
-  // canvas) one layout px is `scale` screen px, found from the box's drawn height over its layout height.
-  const scale = scroller.offsetHeight > 0 && box.height > 0 ? box.height / scroller.offsetHeight : 1;
-  if (at.top < box.top || at.height > box.height) region.scrollBy((at.top - box.top) / scale);
-  else if (at.bottom > box.bottom) region.scrollBy((at.bottom - box.bottom) / scale);
+  // Scale-aware (`scroll-geometry.ts`): vertical moves are recorded in the region at once, a sideways one just scrolls.
+  const { left, top } = revealDeltas(scroller, item);
+  if (top !== 0) region.scrollBy(top);
+  if (left !== 0) scroller.scrollLeft += left;
   return true;
 }
 
