@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { styleMap } from "lit/directives/style-map.js";
 import "../mc-windowed-list/mc-windowed-list.js";
 import type { McWindowedList } from "../mc-windowed-list/McWindowedList.js";
-import type { SizeDetail, ViewportBox } from "../mc-windowed-list/mc-windowed-list.types.js";
+import type { SizeDetail, ViewportBox, WindowDetail } from "../mc-windowed-list/mc-windowed-list.types.js";
 import { McMeasuredListStyles } from "./mc-measured-list.styles.js";
 import type { MeasuredItem, MeasuredItemAt, MeasuredLayout, MeasuredLayoutFor } from "./mc-measured-list.types.js";
 
@@ -57,7 +57,11 @@ export class McMeasuredList extends LitElement {
   /** The list's own width, from `mc-size`: 0 until it has measured itself. */
   declare width: number;
   #seenTop: unknown = undefined;
-  /** The items asked for since this list last drew: a card is asked for once, for its key and for its look. */
+  /**
+   * The items asked for since this list last drew, for the rows the list builds now: a card is asked for once, for its key
+   * and for its look. It is pruned as the window moves (`mc-window`), so it holds the window and its overscan, never every
+   * card a long scroll has passed.
+   */
   #drawn = new Map<number, MeasuredItem>();
 
   constructor() {
@@ -100,6 +104,19 @@ export class McMeasuredList extends LitElement {
   resetScroll(): void {
     this.scroller?.resetScroll();
   }
+
+  /** How many items the cache holds (the window and its overscan at most). */
+  get cachedItems(): number {
+    return this.#drawn.size;
+  }
+
+  /** The window moved: forget the items outside the rows it builds. */
+  readonly #windowed = (event: CustomEvent<WindowDetail>): void => {
+    const columns = Math.max(1, this.scroller?.columns ?? 1);
+    const first = event.detail.start * columns;
+    const last = event.detail.end * columns;
+    for (const index of this.#drawn.keys()) if (index < first || index >= last) this.#drawn.delete(index);
+  };
 
   readonly #sized = (event: CustomEvent<SizeDetail>): void => {
     this.width = event.detail.width;
@@ -144,6 +161,7 @@ export class McMeasuredList extends LitElement {
       .itemKey=${this.#keyOf}
       .version=${[this.version, this.itemAt, this.count, this.layout]}
       @mc-size=${this.#sized}
+      @mc-window=${this.#windowed}
     ></mc-windowed-list>`;
   }
 }
