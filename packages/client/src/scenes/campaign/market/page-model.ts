@@ -202,6 +202,7 @@ function shelfOf(
       { icon: "→", tone: "cost", title: t("market.note.carry"), detail: t("market.note.carryDetail") },
     ],
     bar: barOf(view, state, layout, glyph),
+    notice: state.notice,
     sheet: state.receiptOpen
       ? { label: t("market.thisVisit"), receipt: receiptOf(view), close: t("market.close") }
       : null,

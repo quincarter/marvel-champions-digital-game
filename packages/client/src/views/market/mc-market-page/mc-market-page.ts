@@ -191,6 +191,7 @@ export class McMarketPage extends LitElement {
                   <mc-market-notes .model=${shelf.notes}></mc-market-notes>
                 </aside>
               </div>
+              ${shelf.notice ? html`<p class="notice" role="alert">${shelf.notice}</p>` : nothing}
               <mc-market-bar layout=${m.layout} ?inert=${sheetOpen} .model=${shelf.bar}></mc-market-bar>
               ${shelf.sheet ? html`<mc-market-sheet .model=${shelf.sheet}></mc-market-sheet>` : nothing}`
           : html`<div class="status" role="status">

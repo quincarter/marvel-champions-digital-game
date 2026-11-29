@@ -36,7 +36,7 @@ const model = (layout: MarketLayout, open = false): MarketPageModel => ({
   stamp: { label: "Issue #2 · Won" },
   status: null,
   retry: null,
-  shelf: { header, stall, prompt, receipt, notes, bar, sheet: open ? sheet : null },
+  shelf: { header, stall, prompt, receipt, notes, bar, notice: null, sheet: open ? sheet : null },
 });
 
 const stops = (el: Element): string[] =>

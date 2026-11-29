@@ -3666,4 +3666,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.aspect.pool": "RESERVA",
   "aftermath.aspect.basic": "BÁSICA",
   "aftermath.aspect.identity": "HÉROE",
+  "market.checkoutFailed":
+    "La compra no se completó. No se gastó nada más y tu carrito está como lo dejaste. Pulsa Terminar las compras para intentarlo de nuevo.",
 };

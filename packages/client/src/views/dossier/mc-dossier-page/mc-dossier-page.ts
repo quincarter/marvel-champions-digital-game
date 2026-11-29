@@ -51,12 +51,7 @@ export class McDossierPage extends LitElement {
   /** The scroller that holds `control` (the Heroes tab's columns scroll on their own), else the page's one. */
   scrollerFor(control: Element | null): HTMLElement | null {
     const heroes = this.renderRoot.querySelector<McDossierHeroes>("mc-dossier-heroes");
-    const own = heroes?.renderRoot.querySelectorAll<HTMLElement>(".panel, .art, .side, .switch");
-    if (control && own) {
-      for (const scroller of own)
-        if (scroller.contains(control) && scroller.scrollHeight > scroller.clientHeight) return scroller;
-    }
-    return this.scroller;
+    return heroes?.scrollerFor(control) ?? this.scroller;
   }
 
   protected override willUpdate(): void {

@@ -23,6 +23,8 @@ export interface MarketState {
   /** "Only what I can afford": the shelf keeps the cards the active seat can add or has in its cart. */
   onlyAffordable: boolean;
   receiptOpen: boolean;
+  /** Why the last checkout did not go through (nothing was spent past what it says); null otherwise. */
+  notice: string | null;
   /** "loading" until the first compose answers; "error" after a failed load or compose, with Retry. */
   status: "loading" | "ready" | "error";
   /** The shelf view for the inputs it was built from, so a resize or a language change does not build it again. */
@@ -41,6 +43,7 @@ export function newMarketState(data: CampaignMarketData): MarketState {
     cartSeatNumber: null,
     onlyAffordable: false,
     receiptOpen: false,
+    notice: null,
     status: "loading",
     view: null,
   };

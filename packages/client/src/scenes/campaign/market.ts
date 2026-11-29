@@ -121,8 +121,10 @@ export class CampaignMarketScene extends Phaser.Scene {
 
   /** Hands the flow back to Briefing with whatever this visit has decided so far (`market/flow.ts`), or to the shelf if the run is gone. */
   #leaveTo(to: "briefing" | "saga"): void {
-    const record = this.#state.record;
-    const { answers, data } = this.#state;
+    const state = this.#state;
+    const { signal } = this.#host;
+    const record = state.record;
+    const { answers, data } = state;
     void this.#host
       .navigate(() =>
         to === "saga" || !record
@@ -135,8 +137,9 @@ export class CampaignMarketScene extends Phaser.Scene {
       )
       .then((went) => {
         // A refused hand-over gives the screen back, with Retry rather than a screen that waits for nothing.
-        if (went) return;
-        this.#state.status = "error";
+        // Only this visit's own refusal counts: a reopened scene is a new visit with its own state.
+        if (went || signal.aborted || state !== this.#state) return;
+        state.status = "error";
         this.#host.draw();
       });
   }
@@ -144,7 +147,12 @@ export class CampaignMarketScene extends Phaser.Scene {
   /** Back to the issue whose victory paid for this visit. Not while a compose or a checkout is under way. */
   #back(): void {
     const record = this.#state.record;
-    if (!record || this.#state.busy) return;
+    // Nothing loaded (a failed or slow first load): Back goes to the shelf, never nowhere.
+    if (!record) {
+      void this.#host.navigate(() => requestScreen(this, SCENES.campaignSaga));
+      return;
+    }
+    if (this.#state.busy) return;
     const { previousNodeId } = afterIssueOf(this.#state);
     void this.#host.navigate(() =>
       previousNodeId
