@@ -191,7 +191,7 @@ describe("settleElements over the rendered tree", () => {
   it("does not wait for a light-DOM child no slot draws, but does for one a slot assigns", async () => {
     const host = document.createElement("div");
     host.attachShadow({ mode: "open" }).innerHTML = `<slot name="shown"></slot>`;
-    const never = document.createElement("div") as HTMLElement & { updateComplete: Promise<unknown> };
+    const never = document.createElement("div") as unknown as HTMLElement & { updateComplete: Promise<unknown> };
     never.updateComplete = new Promise(() => undefined);
     never.slot = "nowhere";
     host.append(never);
