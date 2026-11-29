@@ -12,16 +12,15 @@
  */
 import "@mc/ui";
 import Phaser from "phaser";
-import type { CardId } from "@mc/content";
 import { cancelPressesWithin, type McTextField } from "@mc/ui";
 import { PackLeases, refreshPackArt } from "../../art/pack-art.js";
 import { lobbyMeanings, staleLobbyButtons } from "../../components/room-lobby/room-lobby.meanings.js";
 import type { LobbyEvent, LobbyPageModel } from "../../components/room-lobby/room-lobby.types.js";
-import { CardEvents } from "../../dom/card-events.js";
+import { RenderBinding } from "../../dom/render-binding.js";
+import { bindRegionCards, type RegionCards } from "../../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { settleElements } from "../../dom/element-settle.js";
 import { bindStopFocus, collectStops, scrollerOf } from "../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
@@ -35,7 +34,6 @@ import {
 } from "../../platform/room.js";
 import { appSession } from "../../session.js";
 import { surface } from "../../tokens.js";
-import { HoverPreview, screenHoverArea } from "../../ui/card-hover-preview.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
@@ -86,15 +84,14 @@ export class RoomLobbyScene extends Phaser.Scene {
   #mounted: MountedElement<PageElement> | null = null;
   #route: FocusRoute | null = null;
   #glyphs: ControlGlyphs | null = null;
-  #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
   #model: LobbyPageModel | null = null;
   #stops = new Map<string, FocusStop>();
   #meanings = new Map<string, string>();
   #alive = false;
   #typing = false;
   #openModes = false;
-  #built = 0;
   #off: (() => void) | null = null;
   #flows!: LobbyFlows;
   #nav!: LobbyNav;
@@ -193,18 +190,8 @@ export class RoomLobbyScene extends Phaser.Scene {
       const { key, src } = event.detail;
       if (key !== undefined) refreshPackArt(key, src ?? undefined);
     });
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId: cardId as CardId, face: face ?? { kind: "hero" } } });
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    // The card events, hover popover, forwarding, hole and Inspect launch are the shared region binding (one teardown).
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "hero" }, blocked: () => this.#typing });
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     bindTextFieldEscape(this, () => {
       const field = this.#field();
@@ -248,9 +235,9 @@ export class RoomLobbyScene extends Phaser.Scene {
       this.#alive = false;
       if (this.scene.isActive(SCENES.roomModePicker)) this.scene.stop(SCENES.roomModePicker);
       this.scale.off("resize", this.#redraw);
-      this.#cards?.destroy();
-      this.#hover?.destroy();
-      this.#hover = null;
+      this.#render.cancel();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#glyphs?.dispose();
       this.#leases.dispose();
       this.#mounted = null;
@@ -351,7 +338,7 @@ export class RoomLobbyScene extends Phaser.Scene {
   /** Each tab's list keeps where it was scrolled: the page draws one list at a time, so a tab's list is rebuilt on return. */
   readonly #listScroll = new Map<"seats" | "settings" | "chat", number>();
 
-  #chooseTab(tab: "seats" | "settings" | "chat"): void {
+  #chooseTab(tab: "seats" | "settings" | "chat", focusKey?: string): void {
     const page = this.#mounted?.element;
     const from = this.#st.tab;
     const left = page?.scroller(from);
@@ -359,11 +346,19 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#st.tab = tab;
     this.#draw();
     if (!page) return;
-    void settleElements(page).then(() => {
-      const list = page.scroller(tab);
-      const top = this.#listScroll.get(tab);
-      if (list && top !== undefined) list.scrollTop = top;
-    });
+    // Only the latest tab asked for, on the page still mounted, once it really rendered: a rapid second switch (or a failed
+    // settle) never restores a scroll or moves the focus for the wrong tab.
+    void this.#render.after(
+      "tab",
+      page,
+      () => {
+        const list = page.scroller(tab);
+        const top = this.#listScroll.get(tab);
+        if (list && top !== undefined) list.scrollTop = top;
+        if (focusKey) this.#route?.focusKey(focusKey);
+      },
+      () => this.#st.tab === tab && this.#mounted?.element === page,
+    );
   }
 
   #draw(): void {
@@ -393,12 +388,15 @@ export class RoomLobbyScene extends Phaser.Scene {
     mounted.region.setRect({ x: 0, y: 0, width, height });
     mounted.element.covered = st.covered;
     mounted.element.model = model;
-    const built = ++this.#built;
-    void settleElements(mounted.element).then(() => {
-      if (built !== this.#built || !this.#alive) return;
-      this.#leases.end();
-      this.#afterRender(mounted, model);
-    });
+    void this.#render.after(
+      "draw",
+      mounted.element,
+      () => {
+        this.#leases.end();
+        this.#afterRender(mounted, model);
+      },
+      () => this.#mounted === mounted,
+    );
   }
 
   /** After the page has rendered: drop presses armed for another meaning, hand the route its stops, refresh the hover. */
@@ -414,7 +412,7 @@ export class RoomLobbyScene extends Phaser.Scene {
     );
     this.#stops = stops;
     this.#route?.set(order, stops);
-    this.#hover?.onDraw();
+    this.#cardUi?.hover.onDraw();
   }
 
   /** LB / RB: the next or previous tab of a layout that has tabs. */
@@ -424,8 +422,7 @@ export class RoomLobbyScene extends Phaser.Scene {
     if (!model || ids.length === 0) return;
     const next = ids[Math.min(ids.length - 1, Math.max(0, ids.indexOf(model.active) + direction))]!;
     if (next === model.active) return;
-    this.#chooseTab(next);
-    void settleElements(this.#mounted!.element).then(() => this.#route?.focusKey(`tab:${next}`));
+    this.#chooseTab(next, `tab:${next}`);
   }
 
   /** The right stick and Page Up / Down: the list the focused control is in, else the first list on screen. */
