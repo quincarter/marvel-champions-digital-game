@@ -430,7 +430,7 @@ export class CivilWarBuilderScene extends Phaser.Scene {
       const visit = (node: ParentNode): void => {
         for (const child of node.querySelectorAll<HTMLElement & { picture?: PictureSource | null }>("*")) {
           // A set tile's pictures (its card, or a fan of them) are card faces, not the leader's picture.
-          const inSet = (child.getRootNode() as ShadowRoot).host?.tagName === "MC-SETUP-SET-TILE";
+          const inSet = (child.getRootNode() as ShadowRoot).host?.tagName === "MC-SET-TILE";
           if (child.matches(selector) && (within === "any" || (within === "set") === inSet)) found.push(child);
           if (child.shadowRoot) visit(child.shadowRoot);
         }
