@@ -2023,7 +2023,15 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
 }
 
 /** What the hints last drew for, per Board scene: the team rail is laid out for it (#1079). */
-const railLooks = new WeakMap<Phaser.Scene, { readonly key: string; readonly snapshot: InputHintsSnapshot }>();
+const railLooks = new WeakMap<
+  Phaser.Scene,
+  {
+    readonly key: string;
+    readonly snapshot: InputHintsSnapshot;
+    /** Measured glyph widths for this look, kept across redraws until the look changes. */
+    readonly widths: Map<string, number>;
+  }
+>();
 
 /**
  * The drawn width of a seat chip's glyph (`seatRailGlyphSpecs`) at a base height, measured from an `McInputGlyph` at
@@ -2045,13 +2053,14 @@ function seatGlyphMeasure(
       snapshot.state.pad?.family ?? "",
     ].join("|");
     const was = railLooks.get(scene);
-    railLooks.set(scene, { key, snapshot });
-    if (was?.key !== key) ctx.requestDraw();
+    if (was?.key === key) return;
+    railLooks.set(scene, { key, snapshot, widths: new Map() });
+    ctx.requestDraw();
   });
   const look = railLooks.get(scene);
   if (!look) return null;
   const { state, settings } = look.snapshot;
-  const widths = new Map<string, number>();
+  const { widths } = look;
   return (button, seatIndex, base) => {
     const at = `${button}|${seatIndex}|${base}`;
     const known = widths.get(at);

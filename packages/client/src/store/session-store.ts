@@ -425,14 +425,16 @@ export class SessionStore {
    * board belongs to (`perspectiveId`) is the way back: peeking at it ends the peek.
    */
   peekAtSeat(playerId: PlayerId): boolean {
-    this.#seatRequest++;
     const { game, perspectiveId } = this.#state;
     if (!game || !game.players.some((player) => player.playerId === playerId)) return false;
     if (playerId === perspectiveId) {
       this.endSeatPeek();
       return true;
     }
-    if (this.#state.peekSeat !== playerId) this.#set({ ...this.#state, peekSeat: playerId });
+    if (this.#state.peekSeat !== playerId) {
+      this.#seatRequest++;
+      this.#set({ ...this.#state, peekSeat: playerId });
+    }
     return true;
   }
 
@@ -446,8 +448,8 @@ export class SessionStore {
 
   /** Back to the seat the board belongs to, from any looked-at seat. */
   endSeatPeek(): void {
-    this.#seatRequest++;
     if (this.#state.peekSeat === null) return;
+    this.#seatRequest++;
     this.#set({ ...this.#state, peekSeat: null });
   }
 
@@ -466,9 +468,9 @@ export class SessionStore {
 
   /** Back to whoever must act, with the legal actions the host prefetched for them. */
   leaveOffTurnSeat(): void {
-    this.#seatRequest++;
     const { game, offTurnSeat } = this.#state;
     if (!game || offTurnSeat === null) return;
+    this.#seatRequest++;
     this.#set({
       ...this.#state,
       offTurnSeat: null,

@@ -160,6 +160,15 @@ test("with Act on the rail, RB keeps its other jobs on a pad: LT + RB, RT + RB, 
   await untouched("RB + X with no third hero");
   expect(await focused(), "no zone jump after a used RB").toBe(before);
 
+  // RB held long and let go with no face button is no zone jump either: only a quick tap, or a direct pick, jumps.
+  before = await focused();
+  await padHold(page, PAD.rb);
+  await page.waitForTimeout(900);
+  await padRelease(page, PAD.rb);
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  await untouched("RB held alone");
+  expect(await focused(), "a long unused RB is no zone jump").toBe(before);
+
   // RT + RB pages the abilities layer: no Act, no zone jump.
   before = await focused();
   await padHold(page, PAD.rt);
