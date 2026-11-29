@@ -18,7 +18,7 @@ export interface DecksDebugSource {
 }
 
 export function installDecksDebug(source: DecksDebugSource): void {
-  if (!import.meta.env.DEV) return;
+  if (!__MC_TEST_HOOKS__) return;
   (window as unknown as { __mcDecksDebug?: unknown }).__mcDecksDebug = {
     stops: () =>
       [...source.stops()].map(([key, stop]) => ({
