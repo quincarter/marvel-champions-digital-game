@@ -25,6 +25,8 @@ export const McFilterChipsStyles = css`
   mc-button {
     flex: var(--chip-grow, 1) 1 var(--chip-min, 64px);
     height: var(--chip-height, 44px);
+    /* A chip is as tall as its row says (a compact rail's 26px included): its floor is its own height, not the 44px of a lone button. */
+    --mc-button-min-height: var(--chip-height, 44px);
     min-width: 0;
     --mc-button-size: var(--chip-size, var(--mc-small-9, 9px));
   }
