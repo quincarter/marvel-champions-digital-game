@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, pressKey, trackPageErrors, waitFor } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Play online is one custom element, `mc-online-page`, over the canvas (`scenes/online.ts`), and its name prompt is a
@@ -19,10 +19,10 @@ const focusOf = (page: Page, scene: string) =>
   );
 
 test("Play online is a page the keyboard walks, the name prompt stacks above it, and Escape backs out", async ({
-  livePage: page,
+  page,
 }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=online", { landing: "Online" });
+  await openApp(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   await expect(online).toBeVisible();
   await expect(online.locator('[data-stop="host"]')).toBeVisible();
@@ -65,9 +65,9 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   expect(errors).toEqual([]);
 });
 
-test("the name prompt's Continue needs a name", async ({ livePage: page }) => {
+test("the name prompt's Continue needs a name", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=online", { landing: "Online" });
+  await openApp(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   await expect(online.locator('[data-stop="name"]')).toContainText(/set a name/i);
   await online.locator('[data-stop="name"]').click();
@@ -80,9 +80,9 @@ test("the name prompt's Continue needs a name", async ({ livePage: page }) => {
   expect(errors).toEqual([]);
 });
 
-test("a pasted join link is tidied in the code field and Enter in it tries the join", async ({ livePage: page }) => {
+test("a pasted join link is tidied in the code field and Enter in it tries the join", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=online", { landing: "Online" });
+  await openApp(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   const code = online.locator('[data-stop="code"] input');
   await code.fill("ab c-d2");

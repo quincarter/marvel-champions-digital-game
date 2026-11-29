@@ -14,8 +14,6 @@ export const E2E_MODULES_MANIFEST = "e2e-modules.json";
  * has shipped a test hook.
  */
 export const TEST_HOOK_MARKERS: readonly string[] = [
-  "__mcResetForTest",
-  "__mcBuildFlags",
   "__mcGame",
   "__mcCampaign",
   "__mcFocusState",

@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors, waitFor } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Settings is one Lit element over the canvas (`mc-settings-page`): the keyboard walks its rows
@@ -39,9 +39,9 @@ async function drag(page: Page, phone: boolean, from: { x: number; y: number }, 
   await cdp.detach();
 }
 
-test("the Settings body is a Lit panel the keyboard walks and switches", async ({ livePage: page }) => {
+test("the Settings body is a Lit panel the keyboard walks and switches", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=settings", { landing: "SettingsOverlay" });
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
   await waitFor(async () => ((await switchLabel(page, "confirm-end-turn")) ? true : null), "rows drawn", 10000);
 
@@ -64,9 +64,9 @@ test("the Settings body is a Lit panel the keyboard walks and switches", async (
   expect(errors).toEqual([]);
 });
 
-test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ livePage: page }, info) => {
+test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ page }, info) => {
   const phone = info.project.name === "phone";
-  await openLive(page, "screen=settings", { landing: "SettingsOverlay" });
+  await openApp(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
   const toggle = row(page, "confirm-end-turn");
   await expect(toggle).toBeVisible();

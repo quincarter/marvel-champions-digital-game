@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The Title is one custom element, `mc-title-page`, composed of the notice bar, the logo, the icon row, the menu, the
@@ -18,11 +18,11 @@ const focusOf = (page: Page) =>
   );
 
 test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, and the panel leaves with it", async ({
-  livePage: page,
+  page,
 }, info) => {
   const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
-  await openLive(page, "");
+  await openApp(page, "");
   await waitForText(page, "Decks & Collection", { sceneKey: "Title" });
   await expect(panel(page)).toBeVisible();
   for (const label of ["New game", "Decks & Collection", "Campaign", "Extras", "Settings"])
@@ -45,8 +45,8 @@ test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, a
   expect(errors).toEqual([]);
 });
 
-test("a release that lifts on a row without pressing it does nothing (the tap rule)", async ({ livePage: page }) => {
-  await openLive(page, "");
+test("a release that lifts on a row without pressing it does nothing (the tap rule)", async ({ page }) => {
+  await openApp(page, "");
   await waitForText(page, "Extras", { sceneKey: "Title" });
   const before = await activeScenes(page);
   // The lift that ends a swipe: a pointerup with no press on the button, and a press that travelled before lifting.
@@ -67,9 +67,9 @@ test("a release that lifts on a row without pressing it does nothing (the tap ru
 });
 
 test("the keyboard walks the same stops, with the ring drawn in the DOM over the panel, and Enter presses one", async ({
-  livePage: page,
+  page,
 }) => {
-  await openLive(page, "");
+  await openApp(page, "");
   await waitForText(page, "New game", { sceneKey: "Title" });
   const seen: string[] = [];
   for (let i = 0; i < 12; i++) {
@@ -94,8 +94,8 @@ test("the keyboard walks the same stops, with the ring drawn in the DOM over the
   await waitFor(async () => ((await activeScenes(page)).includes("Decks") ? true : null), "Enter opened Decks", 15000);
 });
 
-test("the rank card is a control of the page and opens the Trophy Room", async ({ livePage: page }) => {
-  await openLive(page, "");
+test("the rank card is a control of the page and opens the Trophy Room", async ({ page }) => {
+  await openApp(page, "");
   await waitForText(page, "Trophy Room", { sceneKey: "Title" });
   await panel(page).locator("mc-title-rank").click();
   await waitFor(
@@ -105,11 +105,10 @@ test("the rank card is a control of the page and opens the Trophy Room", async (
   );
 });
 
-test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({
-  livePage: page,
-}, info) => {
+test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({ page }, info) => {
   const phone = info.project.name === "phone";
-  await openLive(page, "", { storage: { "mc-settings": '{"cardLanguage":"es"}' } });
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "");
   await waitForText(page, "Nueva partida", { sceneKey: "Title" });
   // A phone's news bar shows the link as an arrow alone and its footer drops the coverage note.
   const words = ["Mazos y colección", "Campaña", "Opciones", "NUEVO", "RANGO 1"];

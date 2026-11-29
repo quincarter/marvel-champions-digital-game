@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The Extras reader and the side-story reader draw as Lit panels over the canvas. The reader's contents has a real
@@ -20,13 +20,13 @@ const STORY = `#mc-ui [data-scene="SideStoryReader"]`;
 const search = (page: Page) => page.locator(`${READER} [data-stop="search"] input`);
 const rows = (page: Page) => page.locator(`${READER} [data-stop^="toc:"]`);
 
-async function openReader(page: Page, storage?: Record<string, string>): Promise<void> {
-  await openLive(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader", storage });
+async function openReader(page: Page): Promise<void> {
+  await openApp(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader" });
   await waitFor(async () => ((await rows(page).count()) > 5 ? true : null), "the contents list", 30_000);
 }
 
 test("the reader searches the book with a real input: typing filters, clear empties, Escape leaves the field then the screen", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -71,7 +71,7 @@ test("the reader searches the book with a real input: typing filters, clear empt
 });
 
 test("the keyboard reaches the search stop, Enter puts the caret in, and a section opens as a scrolling article", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   await openReader(page);
@@ -118,7 +118,7 @@ test("the keyboard reaches the search stop, Enter puts the caret in, and a secti
 });
 
 test("on a phone the contents and a section are separate panes, and a swipe over the contents opens no section", async ({
-  livePage: page,
+  page,
 }, info) => {
   test.skip(info.project.name !== "phone", "a touch layout");
   test.setTimeout(120_000);
@@ -144,22 +144,20 @@ test("on a phone the contents and a section are separate panes, and a swipe over
   await expect(page.locator(`${READER} mc-reader-text`)).toHaveCount(0);
 });
 
-test("the reader reads in Spanish", async ({ livePage: page }) => {
-  await openLive(page, "screen=extras-reader&book=book:rrg", {
-    landing: "ExtrasReader",
-    storage: { "mc-settings": '{"cardLanguage":"es"}' },
-  });
+test("the reader reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader" });
   await expect(search(page)).toHaveAttribute("placeholder", "Buscar en este libro…");
   await search(page).fill("zzzzqqqq");
   await waitForText(page, "Ninguna sección menciona eso.", { sceneKey: "ExtrasReader" });
 });
 
 test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and Escape go back to Extras", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=side-story", { landing: "SideStoryReader" });
+  await openApp(page, "screen=side-story", { landing: "SideStoryReader" });
   await waitForText(page, "SIDE STORY", { sceneKey: "SideStoryReader" });
   expect(await findText(page, "PAGE 1", "SideStoryReader")).not.toHaveLength(0);
   const beat = (): Promise<number> =>
@@ -175,11 +173,9 @@ test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and
   expect(errors).toEqual([]);
 });
 
-test("a side story reads in Spanish", async ({ livePage: page }) => {
-  await openLive(page, "screen=side-story", {
-    landing: "SideStoryReader",
-    storage: { "mc-settings": '{"cardLanguage":"es"}' },
-  });
+test("a side story reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "screen=side-story", { landing: "SideStoryReader" });
   await waitForText(page, "HISTORIA APARTE", { sceneKey: "SideStoryReader" });
   await waitForText(page, "PÁGINA 1", { sceneKey: "SideStoryReader" });
   await expect(page.locator(STORY).getByText("SIGUIENTE")).toHaveCount(1);

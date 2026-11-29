@@ -1,7 +1,7 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { routeStops } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Decks & Collection: the chrome and the deck list pane draw as a Lit panel over the canvas (Lit elements: the top bar,
@@ -19,13 +19,13 @@ const PANEL = `#mc-ui [data-scene="Decks"]`;
 const search = (page: Page) => page.locator(`${PANEL} [data-stop="deck-search"] input`);
 const rows = (page: Page) => page.locator(`${PANEL} [data-stop^="deck:"]`);
 
-async function openDecks(page: Page, query = "screen=decks", storage?: Record<string, string>): Promise<void> {
-  await openLive(page, query, { landing: "Decks", storage });
+async function openDecks(page: Page, query = "screen=decks"): Promise<void> {
+  await openApp(page, query, { landing: "Decks" });
   await waitFor(async () => ((await rows(page).count()) > 3 ? true : null), "the deck rows", 30_000);
 }
 
 test("Decks draws its chrome and deck list as a Lit panel: rows, search through the worker, filters, Escape", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);
@@ -78,7 +78,7 @@ test("Decks draws its chrome and deck list as a Lit panel: rows, search through 
 });
 
 test("the keyboard walks the same stops with the ring in the DOM, and Enter on the search puts the caret in", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(150_000);
   await openDecks(page);
@@ -99,7 +99,7 @@ test("the keyboard walks the same stops with the ring in the DOM, and Enter on t
 });
 
 test("a deck row selects its deck, the stats rail follows, and a thumbnail shows the hero hover on a mouse", async ({
-  livePage: page,
+  page,
 }, info) => {
   test.setTimeout(150_000);
   await openDecks(page);
@@ -129,16 +129,18 @@ test("a deck row selects its deck, the stats rail follows, and a thumbnail shows
   }
 });
 
-test("Decks reads in Spanish", async ({ livePage: page }) => {
-  await openDecks(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
+test("Decks reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openDecks(page);
   await waitForText(page, "MAZOS Y COLECCIÓN", { sceneKey: "Decks" });
   await expect(search(page)).toHaveAttribute("placeholder", "buscar mazos…");
   await expect(page.locator(PANEL).getByText("Tus mazos").first()).toBeVisible();
 });
 
-test("Decks names the precons and their heroes in Spanish", async ({ livePage: page }, info) => {
+test("Decks names the precons and their heroes in Spanish", async ({ page }, info) => {
   test.setTimeout(120_000);
-  await openDecks(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openDecks(page);
   await waitForText(page, "MAZOS Y COLECCIÓN", { sceneKey: "Decks" });
   const panel = page.locator(PANEL);
   // The names come from the Spanish card text, which loads after the screen: they show once it is in.
@@ -152,9 +154,7 @@ test("Decks names the precons and their heroes in Spanish", async ({ livePage: p
   }
 });
 
-test("on a phone, the tab rail switches panes and a swipe over the deck list opens nothing", async ({
-  livePage: page,
-}, info) => {
+test("on a phone, the tab rail switches panes and a swipe over the deck list opens nothing", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch layout");
   test.setTimeout(150_000);
   await openDecks(page);
@@ -181,9 +181,7 @@ test("on a phone, the tab rail switches panes and a swipe over the deck list ope
   );
 });
 
-test("the card pool's free-word search still narrows the pool on a second visit to Decks", async ({
-  livePage: page,
-}, info) => {
+test("the card pool's free-word search still narrows the pool on a second visit to Decks", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "the wide layout shows the pool beside the list");
   test.setTimeout(150_000);
   const errors = trackPageErrors(page);

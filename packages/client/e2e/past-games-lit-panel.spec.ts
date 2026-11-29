@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors, waitFor } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Past games is one custom element, `mc-past-games-page`, over the canvas (`scenes/past-games.ts`):
@@ -33,12 +33,12 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
 }
 
 test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks the rows, Escape leaves", async ({
-  livePage: page,
+  page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "the side panel is the desktop's case");
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=past-games&fixture=demo&unlock=all", { landing: "PastGames" });
+  await openApp(page, "screen=past-games&fixture=demo&unlock=all", { landing: "PastGames" });
   await expect(page.locator(`${panel} [data-key="list"]`)).toHaveCount(1);
   await expect(page.locator(`${panel} [data-stop^="game:"]`)).toHaveCount(5);
   // The side panel shows the newest game with its four actions.
@@ -77,13 +77,13 @@ test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks
 });
 
 test("on a phone a tap opens the details popup in the panel, a swipe over a row opens nothing, Escape closes it", async ({
-  livePage: page,
+  page,
 }, info) => {
   test.skip(info.project.name !== "phone", "the popup is the phone's case");
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 375, height: 667 });
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=past-games&fixture=demo&unlock=all", { landing: "PastGames" });
+  await openApp(page, "screen=past-games&fixture=demo&unlock=all", { landing: "PastGames" });
   const rows = page.locator(`${panel} [data-stop^="game:"]`);
   await expect(rows.first()).toBeAttached();
   await expect(page.locator(`${panel} [data-stop="close"]`)).toHaveCount(0);

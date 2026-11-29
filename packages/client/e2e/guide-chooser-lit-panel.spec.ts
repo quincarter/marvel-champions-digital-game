@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The first-run chooser ("New to the fight?") draws as a Lit panel over the canvas (Lit elements):
@@ -17,11 +17,11 @@ const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; rin
 const panel = `#mc-ui [data-scene="GuideChooser"]`;
 
 test("the chooser is a Lit panel: three cards, a small picture, the keyboard picks one and Suit up goes on", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
+  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "NEW TO THE FIGHT?", { sceneKey: "GuideChooser" });
   await waitForText(page, "Learn as you play", { sceneKey: "GuideChooser" });
   expect(await findText(page, "Hints only", "GuideChooser")).not.toHaveLength(0);
@@ -65,16 +65,16 @@ test("the chooser is a Lit panel: three cards, a small picture, the keyboard pic
 });
 
 test("Escape on the chooser goes back to Title, and Learn as you play with Suit up opens How to win", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
-  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
+  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "Learn as you play", { sceneKey: "GuideChooser" });
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel)).toHaveCount(0);
 
-  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
+  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "Suit up", { sceneKey: "GuideChooser" });
   await page.locator(`${panel} [data-stop="suit-up"]`).click();
   await waitFor(
@@ -84,11 +84,9 @@ test("Escape on the chooser goes back to Title, and Learn as you play with Suit 
   );
 });
 
-test("the chooser reads in Spanish", async ({ livePage: page }) => {
-  await openLive(page, "screen=chooser", {
-    landing: "GuideChooser",
-    storage: { "mc-settings": '{"cardLanguage":"es"}' },
-  });
+test("the chooser reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "¿NUEVO EN LA LUCHA?", { sceneKey: "GuideChooser" });
   await waitForText(page, "Aprende jugando", { sceneKey: "GuideChooser" });
   await waitForText(page, "RECOMENDADO", { sceneKey: "GuideChooser" });

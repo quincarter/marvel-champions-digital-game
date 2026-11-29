@@ -1,7 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { hook } from "./wave6-helpers-b.js";
+import { hook, openApp } from "./wave6-helpers-b.js";
 
 /**
  * Take your seats as one page element over the canvas (`mc-seats-page`, its sections in `components/seats/`),
@@ -21,14 +20,14 @@ interface HeroPicture {
 const pictures = async (page: Page): Promise<HeroPicture[]> =>
   (await hook<HeroPicture[]>(page, "__mcSeatsDebug", "heroPictures")) ?? [];
 
-async function open(page: Page, storage?: Record<string, string>): Promise<void> {
-  await openLive(page, "screen=seats&players=1", { landing: "Seats", storage });
+async function open(page: Page): Promise<void> {
+  await openApp(page, "screen=seats&players=1", { landing: "Seats" });
   await waitFor(async () => ((await pictures(page)).length > 0 ? true : null), "the hero tiles", 30_000);
   await settle(page);
 }
 
 test.describe("Take your seats panels", () => {
-  test("the screen is panels, and the tiles load the small copy of each hero picture", async ({ livePage: page }) => {
+  test("the screen is panels, and the tiles load the small copy of each hero picture", async ({ page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -46,7 +45,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a hero tile seats it, and a drag that ends over a tile seats nothing", async ({ livePage: page }) => {
+  test("a tap on a hero tile seats it, and a drag that ends over a tile seats nothing", async ({ page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -89,7 +88,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the search field narrows the tiles", async ({ livePage: page }, info) => {
+  test("the search field narrows the tiles", async ({ page }, info) => {
     test.setTimeout(120_000);
     test.skip(
       info.project.name === "phone",
@@ -107,7 +106,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("See all opens a pack as a grid, and Back to all packs returns", async ({ livePage: page }) => {
+  test("See all opens a pack as a grid, and Back to all packs returns", async ({ page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -128,13 +127,11 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the first press on a hero tile after a search, and on Play, is never lost", async ({
-    livePage: page,
-  }, info) => {
+  test("the first press on a hero tile after a search, and on Play, is never lost", async ({ page }, info) => {
     test.setTimeout(120_000);
     test.skip(info.project.name === "phone", "mouse presses");
     const errors = trackPageErrors(page);
-    await openLive(page, "screen=seats&unlock=all", { landing: "Seats" });
+    await openApp(page, "screen=seats&unlock=all", { landing: "Seats" });
     await waitFor(async () => ((await pictures(page)).length > 0 ? true : null), "the hero tiles", 30_000);
     const field = page.locator('#mc-ui [data-scene="Seats"] mc-search-field input').first();
     await field.click();
@@ -168,7 +165,7 @@ test.describe("Take your seats panels", () => {
   });
 
   test("a tile's native button and the screen's keyboard route are one: Enter acts on the focused tile only", async ({
-    livePage: page,
+    page,
   }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);

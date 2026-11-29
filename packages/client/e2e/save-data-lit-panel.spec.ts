@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Settings ▸ Save data is one Lit element over the canvas (`mc-save-data-page`): the six action rows are DOM buttons,
@@ -12,9 +12,9 @@ const sheet = (page: Page) => page.locator('#mc-ui [data-scene="SaveDataOverlay"
 /** A focus stop (`data-stop`). */
 const key = (page: Page, id: string) => sheet(page).locator(`[data-stop="${id}"]`);
 
-test("Save data is a panel: Receive opens the code step, Back and Escape step out", async ({ livePage: page }) => {
+test("Save data is a panel: Receive opens the code step, Back and Escape step out", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
+  await openApp(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await expect(sheet(page)).toBeVisible();
   for (const id of ["export", "import", "send", "receive", "sync", "global"]) {
     await expect(key(page, `row:${id}`)).toBeVisible();
@@ -35,8 +35,8 @@ test("Save data is a panel: Receive opens the code step, Back and Escape step ou
   expect(errors).toEqual([]);
 });
 
-test("Send without a sync service says so and offers Export", async ({ livePage: page }) => {
-  await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
+test("Send without a sync service says so and offers Export", async ({ page }) => {
+  await openApp(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await key(page, "row:send").click();
   await expect(key(page, "status-export")).toBeVisible();
 });

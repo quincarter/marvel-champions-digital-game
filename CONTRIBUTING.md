@@ -66,7 +66,7 @@ true, `DEV` false) with one switch on, `__MC_TEST_HOOKS__` (`src/build-info.d.ts
 and Vitest and off in every shipped build. `DEV` keeps meaning a development build. The switch turns on, exactly:
 
 - the test and debug hooks: every `window.__mc*` object (`__mcGame`, `__mcCampaign`, `__mcFocusState`, the screens'
-  `__mc*Debug` hooks, `__mcResetForTest`), the `?screen=` dev jumps and their fixtures (`scenes/boot-dev-jump.ts`,
+  `__mc*Debug` hooks), the `?screen=` dev jumps and their fixtures (`scenes/boot-dev-jump.ts`,
   `src/store/dev-*.ts`, `campaign/dev-fixtures.ts`), the dev demo scenes (`scenes/scene-table.ts`), and the dev-only
   address switches (`?padfake`, `?padhold`, `?nativelang`, the room previews);
 - the Mod Store's local catalog (`public/packs/index.json` in place of the live one, `packs/catalog.ts`), so the Mod
@@ -96,16 +96,7 @@ E2E_PREBUILT=1 pnpm e2e <spec> ...
 E2E_DEV_SERVER=1 pnpm e2e <spec>
 ```
 
-Specs that only visit screens (Settings, Title, Rules, Extras and other panels) can share one **live page** per
-worker: they import `test`, `expect` and `openLive` from `e2e/live-page.ts`, ask for the `livePage` fixture (`page`
-and `context` throw there) and open their screen with `openLive` in place of `openApp`. The page boots the game once
-with `?unlock=all`, and `window.__mcResetForTest()` (`src/dev/reset-for-test.ts`) waits for every running screen to
-shut down and for the timers (up to 5 s), fetches and IndexedDB transactions they left in flight, then puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage, IndexedDB, settings,
-language and theme before each test; the routes and listeners a test added are removed after it. A test that does not
-pass, or a page that crashes or closes, gets a fresh context for the next test, and a test that changes a context
-option (`test.use({ locale })`, a viewport...) fails rather than run on the live page's. `live-page-isolation.spec.ts`
-proves all of that. A spec that plays a game, needs things locked, reloads, adds init scripts or has a screen that writes more than 5 s after it closes stays on a fresh page;
-so does a converted spec that turns flaky. Add `--trace off` when you are not debugging: traces slow every test down.
+Every test gets a fresh browser context and page, as Playwright gives it. Add `--trace off` when you are not debugging: traces slow every test down.
 
 It does not run in CI. The pre-push hook runs it on what you are about to push whenever the push changes `packages/`
 or `pnpm-lock.yaml`, refuses the push if it fails or if the working tree differs from the commit, and remembers a pass

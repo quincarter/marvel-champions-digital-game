@@ -1,7 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { hook, type Rect } from "./wave6-helpers-b.js";
+import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { clickStop } from "./wave6-helpers-a.js";
 
 /**
@@ -25,13 +24,13 @@ const stopOf = async (page: Page, key: string): Promise<Stop | undefined> =>
   (await stops(page)).find((stop) => stop.key === key);
 const selected = (page: Page): Promise<string | null> => hook<string | null>(page, DEBUG, "selectedId");
 
-async function openScreen(page: Page, query = URL, storage?: Record<string, string>): Promise<void> {
-  await openLive(page, query, { landing: "ScenarioSelect", storage });
+async function openScreen(page: Page, query = URL): Promise<void> {
+  await openApp(page, query, { landing: "ScenarioSelect" });
   await waitFor(async () => ((await stopOf(page, "scenario:rhino")) ? true : null), "the Rhino tile is up", 20_000);
 }
 
 test("the screen is Lit panels: its words are found, and a tile draws the small WebP copy of its picture, lazily", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -55,9 +54,7 @@ test("the screen is Lit panels: its words are found, and a tile draws the small 
   expect(errors).toEqual([]);
 });
 
-test("a tap picks a villain, SELECTED says so, and Choose heroes goes on to Take your seats", async ({
-  livePage: page,
-}) => {
+test("a tap picks a villain, SELECTED says so, and Choose heroes goes on to Take your seats", async ({ page }) => {
   test.setTimeout(120_000);
   await openScreen(page);
   expect(await selected(page)).not.toBe("klaw");
@@ -70,9 +67,7 @@ test("a tap picks a villain, SELECTED says so, and Choose heroes goes on to Take
   await waitFor(async () => ((await activeScenes(page)).includes("Seats") ? true : null), "on Take your seats", 20_000);
 });
 
-test("a shelf header folds its shelf, See all opens the box as a grid and All packs returns", async ({
-  livePage: page,
-}) => {
+test("a shelf header folds its shelf, See all opens the box as a grid and All packs returns", async ({ page }) => {
   test.setTimeout(120_000);
   await openScreen(page);
   await clickStop(page, "scenario-shelf:core", "ScenarioSelect");
@@ -102,7 +97,7 @@ test("a shelf header folds its shelf, See all opens the box as a grid and All pa
   );
 });
 
-test("a search narrows the shelves, and Clear brings them back", async ({ livePage: page }) => {
+test("a search narrows the shelves, and Clear brings them back", async ({ page }) => {
   test.setTimeout(120_000);
   await openScreen(page);
   const all = (await stops(page)).filter((stop) => stop.key.startsWith("scenario:")).length;
@@ -129,9 +124,7 @@ test("a search narrows the shelves, and Clear brings them back", async ({ livePa
   );
 });
 
-test("the keyboard walks the stops with the ring in the DOM, and Escape goes back to Title", async ({
-  livePage: page,
-}) => {
+test("the keyboard walks the stops with the ring in the DOM, and Escape goes back to Title", async ({ page }) => {
   test.setTimeout(120_000);
   await openScreen(page);
   await pressKey(page, "ArrowDown");
@@ -144,7 +137,7 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 15_000);
 });
 
-test("a right-click inspects a tile and a hover shows the card popover (desktop)", async ({ livePage: page }, info) => {
+test("a right-click inspects a tile and a hover shows the card popover (desktop)", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "a mouse feature");
   test.setTimeout(120_000);
   await openScreen(page);
@@ -166,7 +159,7 @@ test("a right-click inspects a tile and a hover shows the card popover (desktop)
   );
 });
 
-test("a swipe along a shelf that lifts over a tile picks nothing (phone)", async ({ livePage: page }, info) => {
+test("a swipe along a shelf that lifts over a tile picks nothing (phone)", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch feature");
   test.setTimeout(120_000);
   await openScreen(page);
@@ -189,8 +182,9 @@ test("a swipe along a shelf that lifts over a tile picks nothing (phone)", async
   expect(await activeScenes(page)).not.toContain("InspectOverlay");
 });
 
-test("the screen reads in Spanish", async ({ livePage: page }) => {
-  await openScreen(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
+test("the screen reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openScreen(page);
   await waitForText(page, "Elige un escenario", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "VER TODO", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "Elegir Héroes", { sceneKey: "ScenarioSelect" });

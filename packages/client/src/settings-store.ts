@@ -215,12 +215,6 @@ export class SettingsStore {
     /** The device's defaults, given what the player has set (couch mode moves the default text resolution). */
     private readonly defaults: (overrides: SettingsOverrides) => Settings = () => defaultSettings(),
   ) {
-    this.#overrides = {};
-    this.#current = this.reload();
-  }
-
-  /** Reads what the player set from storage again, dropping what this store held (the e2e reset hook's path). */
-  reload(): Settings {
     let raw: string | null = null;
     try {
       raw = this.storage?.getItem(SETTINGS_KEY) ?? null;
@@ -229,7 +223,6 @@ export class SettingsStore {
     }
     this.#overrides = parseSettingsOverrides(raw);
     this.#current = resolveSettings(this.#overrides, this.defaults(this.#overrides));
-    return this.#current;
   }
 
   get current(): Settings {

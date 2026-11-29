@@ -1,5 +1,4 @@
-import { test as freshTest, type Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, settle, trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { routeStops } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
@@ -30,11 +29,11 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
 }
 
 test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab press switches the shelf", async ({
-  livePage: page,
+  page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=extras&unlock=all", { landing: "Extras" });
+  await openApp(page, "screen=extras&unlock=all", { landing: "Extras" });
   await waitForText(page, "EXTRAS", { sceneKey: "Extras" });
   expect(await findText(page, "OPEN", "Extras"), "the summary is in the top bar").not.toHaveLength(0);
   await expect(page.locator(`${panel("Extras")} [data-stop^="tab:"]`)).toHaveCount(8);
@@ -66,51 +65,49 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   expect(errors).toEqual([]);
 });
 
-// Locked tiles need a page without `?unlock=all`, which the live page always has (`live-page.ts`): a fresh page.
-freshTest(
-  "a locked tile says LOCKED over a gray ghost of its picture and opens nothing; an open one opens the viewer",
-  async ({ page }) => {
-    freshTest.setTimeout(120_000);
-    await openApp(page, "screen=extras&tab=heroes", { landing: "Extras" });
-    await waitForText(page, "LOCKED", { sceneKey: "Extras" });
-    const ghost = page.locator(`${panel("Extras")} mc-picture-card img`).first();
-    await expect(ghost).toHaveCount(1);
-    expect(await ghost.evaluate((img) => getComputedStyle(img).filter)).toContain("grayscale");
-    const tile = page.locator(`${panel("Extras")} [data-stop^="tile:"]`).first();
-    await tile.click();
-    await page.waitForTimeout(600);
-    expect(await activeScenes(page)).not.toContain("ExtrasViewerOverlay");
-
-    await openApp(page, "screen=extras&tab=heroes&unlock=all", { landing: "Extras" });
-    await waitForText(page, "VIEW", { sceneKey: "Extras" });
-    await page
-      .locator(`${panel("Extras")} [data-stop^="tile:"]`)
-      .first()
-      .click();
-    await waitFor(
-      async () => ((await activeScenes(page)).includes("ExtrasViewerOverlay") ? true : null),
-      "the viewer opens",
-      10_000,
-    );
-    const viewer = panel("ExtrasViewerOverlay");
-    await expect(page.locator(`${viewer} mc-viewer-slide img`)).toHaveCount(1);
-    await expect(page.locator(`${viewer} [data-stop="close"]`)).toHaveCount(1);
-    // Escape closes the viewer and the shelf is still up.
-    await pressKey(page, "Escape");
-    await waitFor(
-      async () => (!(await activeScenes(page)).includes("ExtrasViewerOverlay") ? true : null),
-      "the viewer closes",
-      10_000,
-    );
-    expect(await activeScenes(page)).toContain("Extras");
-  },
-);
-
-test("the Music tab's player is the Phaser widget seen through its hole: Shuffle is pressable, and a song row plays", async ({
-  livePage: page,
+test("a locked tile says LOCKED over a gray ghost of its picture and opens nothing; an open one opens the viewer", async ({
+  page,
 }) => {
   test.setTimeout(120_000);
-  await openLive(page, "screen=extras&tab=music&unlock=all", { landing: "Extras" });
+  await openApp(page, "screen=extras&tab=heroes", { landing: "Extras" });
+  await waitForText(page, "LOCKED", { sceneKey: "Extras" });
+  const ghost = page.locator(`${panel("Extras")} mc-picture-card img`).first();
+  await expect(ghost).toHaveCount(1);
+  expect(await ghost.evaluate((img) => getComputedStyle(img).filter)).toContain("grayscale");
+  const tile = page.locator(`${panel("Extras")} [data-stop^="tile:"]`).first();
+  await tile.click();
+  await page.waitForTimeout(600);
+  expect(await activeScenes(page)).not.toContain("ExtrasViewerOverlay");
+
+  await openApp(page, "screen=extras&tab=heroes&unlock=all", { landing: "Extras" });
+  await waitForText(page, "VIEW", { sceneKey: "Extras" });
+  await page
+    .locator(`${panel("Extras")} [data-stop^="tile:"]`)
+    .first()
+    .click();
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("ExtrasViewerOverlay") ? true : null),
+    "the viewer opens",
+    10_000,
+  );
+  const viewer = panel("ExtrasViewerOverlay");
+  await expect(page.locator(`${viewer} mc-viewer-slide img`)).toHaveCount(1);
+  await expect(page.locator(`${viewer} [data-stop="close"]`)).toHaveCount(1);
+  // Escape closes the viewer and the shelf is still up.
+  await pressKey(page, "Escape");
+  await waitFor(
+    async () => (!(await activeScenes(page)).includes("ExtrasViewerOverlay") ? true : null),
+    "the viewer closes",
+    10_000,
+  );
+  expect(await activeScenes(page)).toContain("Extras");
+});
+
+test("the Music tab's player is the Phaser widget seen through its hole: Shuffle is pressable, and a song row plays", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openApp(page, "screen=extras&tab=music&unlock=all", { landing: "Extras" });
   await expect(page.locator(`${panel("Extras")} [data-stop="tab:music"]`)).toHaveAttribute("selected", "");
   const stops = await waitFor(
     async () => {
@@ -138,7 +135,7 @@ test("the Music tab's player is the Phaser widget seen through its hole: Shuffle
   await waitForText(page, "Now playing", { sceneKey: "Extras" });
 });
 
-freshTest("Extras reads in Spanish", async ({ page }) => {
+test("Extras reads in Spanish", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
   await openApp(page, "screen=extras&unlock=all", { landing: "Extras" });
   await waitForText(page, "ABIERTOS", { sceneKey: "Extras" });
@@ -155,10 +152,10 @@ freshTest("Extras reads in Spanish", async ({ page }) => {
   await expect(page.locator(panel("Extras")).getByText("Termina una partida como").first()).toHaveCount(1);
 });
 
-test("on a phone, the lift that ends a swipe over the shelf presses no tile", async ({ livePage: page }, info) => {
+test("on a phone, the lift that ends a swipe over the shelf presses no tile", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch swipe");
   test.setTimeout(120_000);
-  await openLive(page, "screen=extras&unlock=all", { landing: "Extras" });
+  await openApp(page, "screen=extras&unlock=all", { landing: "Extras" });
   await waitForText(page, "EXTRAS", { sceneKey: "Extras" });
   await settle(page);
   const tiles = page.locator(`${panel("Extras")} [data-stop^="tile:"]`);
