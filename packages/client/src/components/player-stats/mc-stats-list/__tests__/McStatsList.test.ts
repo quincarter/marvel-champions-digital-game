@@ -21,6 +21,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   linkLabel: "",
   losses: [],
   lossLegend: "",
+  lossSummary: "",
   ...over,
 });
 
@@ -78,19 +79,50 @@ describe("mc-stats-list", () => {
     expect(seen).toEqual([{ type: "open-game", gameId: "g1" }]);
   });
 
+  // A browser raises `scroll` for a move of the column; the list's place is remembered from those.
+  const scrollTo = (el: HTMLElementTagNameMap["mc-stats-list"], top: number): void => {
+    el.scroller!.scrollTop = top;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+  };
+
   it("gives each tab back its own place in the list", async () => {
     const el = await list();
-    const scroller = el.scroller!;
-    scroller.scrollTop = 40;
+    scrollTo(el, 40);
     el.scrollKey = "villains";
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(0);
-    el.scroller!.scrollTop = 15;
+    scrollTo(el, 15);
     el.scrollKey = "heroes";
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(40);
     el.scrollKey = "villains";
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(15);
+  });
+
+  it("leaves the place alone when the blocks change under the same key, and says rendered each update", async () => {
+    const el = await list();
+    const rendered: unknown[] = [];
+    el.addEventListener("mc-player-stats-rendered", () => rendered.push(1));
+    scrollTo(el, 33);
+    el.blocks = [...blocks];
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(33);
+    expect(rendered.length).toBeGreaterThan(0);
+  });
+
+  it("keeps its places across a reconnect and restores the current tab's", async () => {
+    const el = await list();
+    scrollTo(el, 28);
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(28);
+    scrollTo(el, 29);
+    el.scrollKey = "villains";
+    await el.updateComplete;
+    el.scrollKey = "heroes";
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(29);
   });
 });

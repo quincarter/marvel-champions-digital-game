@@ -1,7 +1,7 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
 import { PauseTypeStyles } from "../../pause/shared/pause-type.styles.js";
-import { PauseLinkRowStyles } from "../../pause/shared/pause-link-row.styles.js";
+import { SearchLinkRowStyles } from "../search-link-row.styles.js";
 
 export const McSearchResultsStyles = [
   BaseStyles,
@@ -9,7 +9,7 @@ export const McSearchResultsStyles = [
   PressSurfaceStyles,
   ScrollerStyles,
   PauseTypeStyles,
-  PauseLinkRowStyles,
+  SearchLinkRowStyles,
   css`
     :host {
       color: var(--mc-text-paper);

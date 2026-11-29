@@ -155,6 +155,7 @@ function resultsOf(c: PauseContext): { readonly input: PauseResultsInput; readon
     if (setting && setting.control.kind === "choice") {
       const control = setting.control;
       const choice: PauseChoiceInput = {
+        id: setting.id as string,
         title: setting.title,
         detail: setting.detail,
         look: "cell",
@@ -203,7 +204,7 @@ function resultsOf(c: PauseContext): { readonly input: PauseResultsInput; readon
           detailRanges: [],
         }),
       );
-    return { title: group.title, rows };
+    return { id: group.id, title: group.title, rows };
   });
   return { input: { note: c.results.length === 0 ? t("pause.noMatch") : "", groups }, stops };
 }
@@ -262,6 +263,7 @@ export function composePause(c: PauseContext): ComposedPause {
         : [],
       tableHeading: t("pause.table"),
       cardSize: {
+        id: "card-size",
         title: c.cardSize.title,
         detail: "",
         look: "cell",
@@ -285,6 +287,7 @@ export function composePause(c: PauseContext): ComposedPause {
       level:
         levelRow && levelRow.kind === "segmented"
           ? {
+              id: "guide-level",
               title: "",
               detail: "",
               look: "tile",

@@ -117,6 +117,20 @@ describe("mc-title-footer", () => {
     expect(seen).toEqual(["store"]);
   });
 
+  it("finishes a press on the link it began on across a removal and a reorder", async () => {
+    const el = await footer();
+    const seen = press(el);
+    const notes = part(el, "release-notes");
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+    notes.dispatchEvent(new PointerEvent("pointerdown", at));
+    // The first link goes away and a new one comes in before the lift.
+    el.input = { ...el.input!, links: links("store", "release-notes") };
+    await el.updateComplete;
+    expect(part(el, "release-notes")).toBe(notes);
+    notes.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual(["release-notes"]);
+  });
+
   it("presses once, not twice, after it is removed and attached again", async () => {
     const el = await footer();
     const seen = press(el);

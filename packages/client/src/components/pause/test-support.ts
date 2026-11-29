@@ -31,7 +31,7 @@ export function pauseModel(over: Partial<PausePageModel> = {}): PausePageModel {
     table: {
       guideRun: [],
       tableHeading: "Table",
-      cardSize: { title: "Card size", detail: "", look: "cell", options: [] },
+      cardSize: { id: "card-size", title: "Card size", detail: "", look: "cell", options: [] },
       rows: [],
       guideHeading: "Guide",
       level: null,

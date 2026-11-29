@@ -21,6 +21,7 @@ export function resultsInputOf(results: readonly SettingsSearchResult[]): Search
   return {
     note: results.length === 0 ? t("settings.noResults") : "",
     groups: groupPauseResults(results).map((group) => ({
+      id: group.id,
       title: group.title,
       rows: group.results.map((result) => ({
         kind: "link" as const,

@@ -110,6 +110,17 @@ const heard = (element: HTMLElement): LobbyEvent[] => {
 };
 
 describe("mc-lobby-settings", () => {
+  it("keeps a row element through a reorder of its group's items", async () => {
+    const m = model();
+    const element = await mount(m);
+    const root = element.shadowRoot!;
+    const rows = [...root.querySelectorAll("mc-switch-row")];
+    const [lead, ...rest] = m.groups;
+    element.model = { ...m, groups: [{ ...lead!, items: [...lead!.items].reverse() }, ...rest] };
+    await element.updateComplete;
+    expect([...root.querySelectorAll("mc-switch-row")]).toEqual([rows[1], rows[0]]);
+  });
+
   it("draws every kind of row under its group's heading, in a list:settings scroller", async () => {
     const element = await mount(model());
     const root = element.shadowRoot!;

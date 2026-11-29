@@ -16,6 +16,8 @@ export interface StatsShelfModel {
   readonly short: string;
   /** Wins by tier as a bar, over `total` columns. */
   readonly bar: readonly SegmentBarPart[];
+  /** The bar's accessible name, already translated. */
+  readonly barSummary: string;
   readonly total: number;
   readonly pips: readonly StatsShelfPip[];
   /** The hardest tier beaten, as a badge ("Expert"), or empty. */

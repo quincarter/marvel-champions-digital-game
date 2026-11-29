@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../mc-popup-button/mc-popup-button.js";
 import { McReportStepStyles } from "./mc-report-step.styles.js";
@@ -34,6 +35,17 @@ export class McReportStep extends LitElement {
     if (!step) return nothing;
     return html`<h3>${step.title}</h3>
       <p>${step.body}</p>
-      ${step.rows.map((row) => html`<div class="row">${row.map((button) => html`<mc-popup-button .button=${button}></mc-popup-button>`)}</div>`)}`;
+      ${repeat(
+        step.rows,
+        (row) => row.map((button) => button.key).join("|"),
+        (row) =>
+          html`<div class="row">
+            ${repeat(
+              row,
+              (button) => button.key,
+              (button) => html`<mc-popup-button .button=${button}></mc-popup-button>`,
+            )}
+          </div>`,
+      )}`;
   }
 }

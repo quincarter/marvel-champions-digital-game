@@ -1,6 +1,6 @@
 /**
- * Where each of the store's lists was scrolled to, by what it shows (a tab's grid under its filter, a pack's gallery): kept
- * across the redraws a tab or a pack page makes, and across visits to the store.
+ * Where each of a screen's lists was scrolled to, by what it shows (a store tab's grid under its filter, a pack's gallery, a
+ * stats tab or hero): kept across the redraws a tab or a page makes, and across visits.
  *
  * One `ScrollMemory` belongs to one owner (the Mod Store scene, handed down through the page), never to the module, so two
  * stores, or a store and a test, cannot reuse each other's offsets. It is bounded (the oldest list is forgotten first) and

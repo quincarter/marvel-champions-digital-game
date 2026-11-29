@@ -1,7 +1,7 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
 import { PauseTypeStyles } from "../shared/pause-type.styles.js";
-import { PauseLinkRowStyles } from "../shared/pause-link-row.styles.js";
+import { SearchLinkRowStyles } from "../../search-results/search-link-row.styles.js";
 
 export const McPauseQuickStyles = [
   BaseStyles,
@@ -9,7 +9,7 @@ export const McPauseQuickStyles = [
   PressSurfaceStyles,
   ScrollerStyles,
   PauseTypeStyles,
-  PauseLinkRowStyles,
+  SearchLinkRowStyles,
   css`
     .line {
       display: flex;

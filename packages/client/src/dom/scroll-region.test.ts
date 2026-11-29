@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ScrollMemory } from "../scroll-memory.js";
-import { ScrollRegionController } from "../scroll-region.controller.js";
+import { ScrollMemory } from "./scroll-memory.js";
+import { ScrollRegionController } from "./scroll-region.controller.js";
 
 afterEach(() => document.body.replaceChildren());
 

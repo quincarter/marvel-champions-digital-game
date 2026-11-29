@@ -1,8 +1,8 @@
 import { html, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { ScrollMemory } from "../shared/scroll-memory.js";
-import { ScrollRegionController } from "../shared/scroll-region.controller.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
+import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
 import { McPackTextStyles } from "./mc-pack-text.styles.js";
 import type { McPackTextProps } from "./mc-pack-text.types.js";
 

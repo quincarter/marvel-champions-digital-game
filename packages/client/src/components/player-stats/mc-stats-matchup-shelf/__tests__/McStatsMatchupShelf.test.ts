@@ -13,6 +13,7 @@ const shelf: StatsShelfModel = {
   name: "Klaw",
   summary: "9 of 63 beaten · 3 tried",
   short: "9 · 3 tried",
+  barSummary: "Wins by difficulty: 9 beaten",
   bar: [{ count: 9, color: "#6b3fa0" }],
   total: 63,
   pips: [
@@ -45,6 +46,7 @@ describe("mc-stats-matchup-shelf", () => {
     expect(root.querySelectorAll(".pip")).toHaveLength(3);
     expect(root.querySelector(".badge")!.textContent!.trim()).toBe("Expert");
     expect(root.querySelector(".thumb")!.getAttribute("card-id")).toBe("01095");
+    expect(root.querySelector("mc-segment-bar")!.summary).toBe("Wins by difficulty: 9 beaten");
   });
 
   it("opens the Focus view on a tap, and has no badge before anything is beaten", async () => {

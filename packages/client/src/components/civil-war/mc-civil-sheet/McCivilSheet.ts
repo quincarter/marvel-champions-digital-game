@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ownedDialogDismiss } from "../../../dom/dialog-actions.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { SetSheetView } from "../../../view/civil-war-builder-art.js";
@@ -79,7 +80,9 @@ export class McCivilSheet extends LitElement {
     return html`<mc-dialog .heading=${sheet.name} tall @mc-dialog-dismiss=${dismiss}>
       <p slot="intro" class="intro">${copy.intro}</p>
       <div class="cells">
-        ${sheet.cards.map(
+        ${repeat(
+          sheet.cards,
+          (card) => `${card.face.cardId}:${card.face.face}`,
           (card, index) =>
             html`<div class="cell">
               <mc-press-card

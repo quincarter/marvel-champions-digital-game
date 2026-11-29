@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
@@ -33,7 +34,9 @@ export class McStartFrom extends BuilderElement {
     if (!model) return nothing;
     return html`<div class="label">${model.label}</div>
       <mc-card-art .picture=${model.picture} card-id=${model.cardId} .frame=${2}></mc-card-art>
-      ${model.options.map(
+      ${repeat(
+        model.options,
+        (option) => option.id ?? "empty",
         (option) =>
           html`<mc-button
             kind="secondary"

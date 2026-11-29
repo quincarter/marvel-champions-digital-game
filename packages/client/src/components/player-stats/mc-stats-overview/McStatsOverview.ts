@@ -46,6 +46,7 @@ export class McStatsOverview extends StatsElement implements McStatsOverviewProp
           .stop=${stop}
           .label=${tile.label}
           .parts=${tile.parts}
+          .summary=${tile.summary}
           .detail=${tile.detail}
         ></mc-stat-tile>`;
       case "figures":
