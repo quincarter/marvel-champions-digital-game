@@ -31,8 +31,8 @@ export class BriefingFlow {
   readonly #state: BriefingState;
   readonly #redraw: () => void;
   readonly #leaveScene: () => void;
-  /** This visit is over (the scene shut down or handed over): nothing started in it may touch the scene or the state again. */
-  #over = false;
+  /** The visit's lifetime (`CampaignHost.signal`): once it aborts nothing started in it may touch the scene or the state again. */
+  readonly #signal: AbortSignal;
   /** What a rejected compose puts back: the offer the answer cleared, and the answers before it. */
   #undo: { pending: BriefingState["pending"]; answers: BriefingState["answers"] } | null = null;
 
@@ -40,26 +40,21 @@ export class BriefingFlow {
    * `redraw` draws the screen again; `leave` is called just before the scene hands over to another (it stops listening to
    * the screen's size, so nothing redraws under the fade).
    */
-  constructor(scene: Phaser.Scene, state: BriefingState, redraw: () => void, leave: () => void) {
+  constructor(scene: Phaser.Scene, state: BriefingState, redraw: () => void, leave: () => void, signal: AbortSignal) {
+    this.#signal = signal;
     this.#scene = scene;
     this.#state = state;
     this.#redraw = redraw;
     this.#leaveScene = leave;
   }
 
-  /** The scene shut down: a delayed load, compose or edit of this visit does nothing when it comes back. */
-  dispose(): void {
-    this.#over = true;
-  }
-
   /** Hands over to another scene: this visit is done, so anything still in flight is cancelled. */
   #leave(): void {
-    this.#over = true;
     this.#leaveScene();
   }
 
   get #alive(): boolean {
-    return !this.#over && this.#scene.sys.isActive();
+    return !this.#signal.aborted && this.#scene.sys.isActive();
   }
 
   async load(): Promise<void> {

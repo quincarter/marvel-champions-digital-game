@@ -30,8 +30,9 @@ function setup(over: Partial<BriefingState> = {}) {
   const redraw = vi.fn();
   const leave = vi.fn();
   const scene = { sys: { isActive: () => true } } as unknown as Phaser.Scene;
-  const flow = new BriefingFlow(scene, state, redraw, leave);
-  return { state, flow, redraw, leave };
+  const visit = new AbortController();
+  const flow = new BriefingFlow(scene, state, redraw, leave, visit.signal);
+  return { state, flow, redraw, leave, visit };
 }
 
 const deferred = <T>() => {
@@ -81,11 +82,11 @@ describe("composing the issue", () => {
 
 describe("a visit that ends", () => {
   it("does nothing when a delayed compose comes back after dispose", async () => {
-    const { state, flow, redraw } = setup();
+    const { state, flow, redraw, visit } = setup();
     const late = deferred<unknown>();
     service.compose.mockReturnValueOnce(late.promise);
     const composing = flow.compose();
-    flow.dispose();
+    visit.abort();
     redraw.mockClear();
     late.resolve({ kind: "done", record: record(true) });
     await composing;
@@ -95,12 +96,12 @@ describe("a visit that ends", () => {
   });
 
   it("does not navigate to the deck editor when the visit ended while the attempt was being discarded", async () => {
-    const { flow, leave } = setup({ record: record(true) });
+    const { flow, leave, visit } = setup({ record: record(true) });
     const slow = deferred<void>();
     service.discardAttempt.mockReturnValueOnce(slow.promise);
     const editing = flow.editDecks(1);
     // Back, or a reopen on another run: this visit's flow is disposed.
-    flow.dispose();
+    visit.abort();
     slow.resolve();
     await editing;
     expect(goToScreen).not.toHaveBeenCalled();
