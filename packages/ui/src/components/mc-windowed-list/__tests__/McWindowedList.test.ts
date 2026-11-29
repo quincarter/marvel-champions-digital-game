@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../mc-windowed-list";
+import "../../mc-button/mc-button";
 import { clampScroll, windowOf } from "../McWindowedList";
 import type { SizeDetail, WindowDetail } from "../mc-windowed-list.types";
 
@@ -220,5 +221,80 @@ describe("mc-windowed-list", () => {
     expect(cellOf("d").style.top).toBe("300px");
     d.click();
     expect(pressed).toEqual(["d"]);
+  });
+});
+
+describe("a press through the real activation path while the list changes under it", () => {
+  const at = { bubbles: true, composed: true, clientX: 10, clientY: 10, pointerId: 1, button: 0 };
+  const down = (el: Element) => el.dispatchEvent(new PointerEvent("pointerdown", at));
+  const up = (el: Element) => el.dispatchEvent(new PointerEvent("pointerup", at));
+
+  async function pressList(ids: string[], columns = 3) {
+    const el = document.createElement("mc-windowed-list");
+    Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+    Object.defineProperty(el, "clientWidth", { value: 400, configurable: true });
+    const state = { ids };
+    const pressed: string[] = [];
+    el.count = ids.length;
+    el.rowHeight = 100;
+    el.columns = columns;
+    el.itemKey = (index) => state.ids[index];
+    el.renderItem = (index) => {
+      const id = state.ids[index]!;
+      return html`<mc-button data-id=${id} label=${id} @mc-press=${() => pressed.push(id)}></mc-button>`;
+    };
+    el.version = state.ids;
+    document.body.append(el);
+    await el.updateComplete;
+    const button = (id: string) => el.shadowRoot!.querySelector<HTMLElement>(`[data-id="${id}"]`);
+    const set = async (next: string[]) => {
+      state.ids = next;
+      el.count = next.length;
+      el.version = next;
+      await el.updateComplete;
+    };
+    return { el, pressed, button, set };
+  }
+
+  it("fires the pressed card's action once when a column-count change moves it to another row between down and up", async () => {
+    const list = await pressList(["a", "b", "c", "d", "e", "f"]);
+    const d = list.button("d")!;
+    down(d);
+    list.el.columns = 1;
+    await list.el.updateComplete;
+    expect(list.button("d")).toBe(d);
+    up(d);
+    expect(list.pressed).toEqual(["d"]);
+  });
+
+  it("fires the pressed card's action once, not another card's, when a reorder moves it across rows", async () => {
+    const list = await pressList(["a", "b", "c", "d", "e", "f"]);
+    const b = list.button("b")!;
+    down(b);
+    await list.set(["d", "e", "f", "a", "b", "c"]);
+    expect(list.button("b")).toBe(b);
+    up(b);
+    expect(list.pressed).toEqual(["b"]);
+  });
+
+  it("cancels a press whose card was removed mid-press: the lift over whatever is there now fires nothing", async () => {
+    const list = await pressList(["a", "b", "c", "d", "e", "f"]);
+    down(list.button("d")!);
+    await list.set(["a", "b", "c", "e", "f"]);
+    expect(list.button("d")).toBeNull();
+    // The finger lifts over the card now under it.
+    up(list.button("e")!);
+    expect(list.pressed).toEqual([]);
+  });
+
+  it("still takes the next valid press after a cancelled one", async () => {
+    const list = await pressList(["a", "b", "c", "d", "e", "f"]);
+    down(list.button("d")!);
+    await list.set(["a", "b", "c", "e", "f"]);
+    up(list.button("e")!);
+    const e = list.button("e")!;
+    down(e);
+    up(e);
+    expect(list.pressed).toEqual(["e"]);
   });
 });
