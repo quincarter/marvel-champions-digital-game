@@ -1,4 +1,5 @@
 import { html, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatsButtonModel } from "../seats.types.js";
 import { McSeatsButtonsStyles } from "./mc-seats-buttons.styles.js";
@@ -34,7 +35,9 @@ export class McSeatsButtons extends SeatsElement {
   }
 
   override render() {
-    return this.buttons.map(
+    return repeat(
+      this.buttons,
+      (button) => button.action,
       (button) =>
         html`<mc-button
           wrap
