@@ -45,6 +45,25 @@ describe("SceneRender", () => {
     expect(done).not.toHaveBeenCalled();
   });
 
+  it("tells a scene whose latest turn did not settle, so it can clear what it held while waiting", async () => {
+    vi.useFakeTimers();
+    const turns = new SceneRender(() => true, { timeoutMs: 100, onError: () => undefined });
+    const done = vi.fn();
+    const failed = vi.fn();
+    turns.render(stuckPage(), done, failed);
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(done).not.toHaveBeenCalled();
+    // A superseded turn says neither.
+    const old = vi.fn();
+    turns.render(stuckPage(), done, old);
+    turns.render(plainPage(), () => undefined);
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    expect(old).not.toHaveBeenCalled();
+  });
+
   it("ends the previous wait at once when a newer render starts, and only the newer one finishes", async () => {
     vi.useFakeTimers();
     const errors = vi.fn();
