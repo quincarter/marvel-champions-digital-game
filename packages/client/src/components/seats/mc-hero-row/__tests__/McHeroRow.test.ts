@@ -139,4 +139,65 @@ describe("mc-hero-row", () => {
     await row.updateComplete;
     expect(tiles(row).map((element) => element.near)).toEqual([false, false, false]);
   });
+
+  /** The observers still watching something: the row's own (it observes the row) and the tiles'. */
+  const live = (row: McHeroRow) => {
+    const alive = FakeObserver.all.filter((o) => o.targets.size > 0);
+    return { self: alive.find((o) => o.targets.has(row)), tiles: alive.find((o) => !o.targets.has(row)) };
+  };
+
+  it("restores its observers and forgets what was in view when it is reattached with no property change", async () => {
+    FakeObserver.all = [];
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const row = await mount();
+    live(row).self!.report(() => true);
+    live(row).tiles!.report(() => true);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([true, true, true]);
+    row.remove();
+    expect(live(row).self).toBeUndefined();
+    expect(live(row).tiles).toBeUndefined();
+    document.body.append(row);
+    await row.updateComplete;
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([false, false, false]);
+    const { self, tiles: watcher } = live(row);
+    expect(self).toBeDefined();
+    expect(watcher!.targets.size).toBe(3);
+    self!.report(() => true);
+    watcher!.report((target) => (target as HTMLElement).dataset.key === "hero:b");
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([false, true, false]);
+  });
+
+  it("rebuilds the row's observer when it goes wrapped and back, and ignores a report from the superseded one", async () => {
+    FakeObserver.all = [];
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const row = await mount();
+    const first = live(row).self!;
+    row.wrap = true;
+    await row.updateComplete;
+    expect(first.targets.size).toBe(0);
+    expect(live(row).self).toBeUndefined();
+    live(row).tiles!.report(() => true);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([true, true, true]);
+    // A late callback from the unwrapped observer must not take the wrapped row out of view.
+    first.callback([{ target: row, isIntersecting: false }]);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([true, true, true]);
+    row.wrap = false;
+    await row.updateComplete;
+    await row.updateComplete; // the observer rebuild asks for one more draw
+    const second = live(row).self!;
+    expect(second).not.toBe(first);
+    expect(tiles(row).map((element) => element.near)).toEqual([false, false, false]);
+    live(row).tiles!.report(() => true);
+    second.report(() => false);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([false, false, false]);
+    second.report(() => true);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([true, true, true]);
+  });
 });
