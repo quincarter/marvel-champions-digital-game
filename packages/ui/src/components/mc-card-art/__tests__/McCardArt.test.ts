@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HOLD_MS } from "../../../shared/tap.js";
 import "../mc-card-art";
 
 afterEach(() => document.body.replaceChildren());
@@ -65,5 +66,31 @@ describe("mc-card-art", () => {
     await el.updateComplete;
     el.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
     expect(seen).toEqual(["01003a"]);
+  });
+
+  it("with hover-only raises the hover but no Inspect for a hold or a right-click", async () => {
+    vi.useFakeTimers();
+    const el = await art("01001a");
+    el.hoverOnly = true;
+    await el.updateComplete;
+    const seen: string[] = [];
+    for (const name of ["mc-card-hover", "mc-card-inspect"]) {
+      document.body.addEventListener(name, () => seen.push(name));
+    }
+    const at = { bubbles: true, clientX: 5, clientY: 5, pointerId: 1, button: 0, pointerType: "mouse" };
+    el.dispatchEvent(new PointerEvent("pointerenter", at));
+    el.dispatchEvent(new PointerEvent("pointerdown", at));
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    el.dispatchEvent(new PointerEvent("pointerup", at));
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(seen).toEqual(["mc-card-hover"]);
+    // Off again: the same gestures inspect.
+    el.hoverOnly = false;
+    await el.updateComplete;
+    el.dispatchEvent(new PointerEvent("pointerdown", at));
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    el.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual(["mc-card-hover", "mc-card-inspect"]);
+    vi.useRealTimers();
   });
 });

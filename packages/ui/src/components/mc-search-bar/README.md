@@ -19,6 +19,7 @@ bar serves the room deck picker, the Decks list and Take your seats.
 | `clear-label`       | string  | The clear button name, translated                    |
 | `max-length`        | number  | Longest text (80)                                    |
 | `debounce`          | number  | Typing pause in ms (140)                             |
+| `clear-stop`        | string  | The clear button's focus stop key                    |
 | `escape-clears`     | boolean | Escape empties a filled field first                  |
 | `keep-focus`        | boolean | Enter keeps the caret in (a field that submits)      |
 | `search-stop`       | string  | The field focus stop key (`data-stop`)               |
