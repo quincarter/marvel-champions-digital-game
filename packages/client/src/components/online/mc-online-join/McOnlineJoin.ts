@@ -64,9 +64,22 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
     this.dispatchEvent(onlineEvent({ type: "code", text: event.detail.value }));
   };
 
+  /** The one join: Enter and the Join chip both come here, and both are refused the moment `disabled` is set (before a redraw). */
+  join(): boolean {
+    if (this.disabled) return false;
+    this.dispatchEvent(onlineEvent({ type: "join" }));
+    return true;
+  }
+
   #submitted = (event: CustomEvent<McTextSubmitDetail>): void => {
     event.stopPropagation();
-    if (!this.disabled) this.dispatchEvent(onlineEvent({ type: "join" }));
+    this.join();
+  };
+
+  // The chip's own press is taken here (never relayed by the section), so it meets the same guard as Enter.
+  #pressed = (event: Event): void => {
+    event.stopPropagation();
+    this.join();
   };
 
   override render() {
@@ -87,6 +100,7 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
           .label=${this.goLabel}
           .action=${{ type: "join" } satisfies OnlineEventDetail}
           ?disabled=${this.disabled}
+          @mc-pressed=${this.#pressed}
         ></mc-chip>
       </div>`;
   }
