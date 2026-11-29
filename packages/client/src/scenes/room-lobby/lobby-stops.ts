@@ -15,13 +15,13 @@ export interface StopSource {
 
 /**
  * The stops in reading order, with the covered ones dropped (the chat's own `chat-*` stops stay). `focusKey` moves the
- * route's focus: Down from the seat count's minus or plus goes to the first seat's Take (or its first action), not to
- * the wide Set deck button that lies straight below the narrow minus.
+ * route's focus: Down from the seat count's minus or plus goes to the topmost seat control below it (the first seat's
+ * Take, or its next action when it has none), not to the wide Set deck button that lies straight below the narrow minus.
  */
 export function lobbyStops(
   source: StopSource,
   floatingChat: Rect | null,
-  focusKey: (key: string) => void = () => {},
+  focusKey: (key: string) => void,
 ): { readonly order: string[]; readonly stops: Map<string, FocusStop> } {
   const stops = focusStopsOf(source.element, (target) => source.rectOf(target));
   const order = [...stops.keys()];
@@ -32,9 +32,10 @@ export function lobbyStops(
     stops.set(key, {
       ...stop,
       steer: (direction) => {
-        const first = direction === "down" ? firstSeatAction(order) : null;
-        if (first === null) return stop.steer?.(direction) ?? false;
-        focusKey(first);
+        if (direction !== "down") return stop.steer?.(direction) ?? false;
+        const target = seatControlBelow(order, stops, stop);
+        if (target === null) return false;
+        focusKey(target);
         return true;
       },
     });
@@ -42,10 +43,37 @@ export function lobbyStops(
   return { order, stops };
 }
 
-/** The first seat control after the seat count's buttons, in reading order: the first seat's Take (`seat:`), else its next action. */
-export function firstSeatAction(order: readonly string[]): string | null {
-  const after = order.slice(order.indexOf(LOBBY_STOP.seatsMore) + 1);
-  return after.find((key) => /^(seat|play|give|deck):/.test(key)) ?? null;
+const rectOfStop = (stop: FocusStop): Rect => (typeof stop.rect === "function" ? stop.rect() : stop.rect);
+
+/** The key families a seat card draws, from the shared builders (not literals): its Take / Leave, take over, give, deck. */
+const SEAT_FAMILIES: readonly string[] = [LOBBY_STOP.seat, LOBBY_STOP.play, LOBBY_STOP.give, LOBBY_STOP.deck].map(
+  (family) => family(""),
+);
+
+export const isSeatControl = (key: string): boolean => SEAT_FAMILIES.some((prefix) => key.startsWith(prefix));
+
+/**
+ * The seat control a Down from `from` reaches: among the seat cards' stops that are still reachable (a covered one was
+ * dropped from `order`) and lie below `from`, the topmost, the leftmost on a tie, then reading order. Null when no seat
+ * card has a control below it, and the route's own step runs.
+ */
+export function seatControlBelow(
+  order: readonly string[],
+  stops: ReadonlyMap<string, FocusStop>,
+  from: FocusStop,
+): string | null {
+  const bottom = rectOfStop(from).y + rectOfStop(from).height;
+  let best: { key: string; rect: Rect } | null = null;
+  for (const key of order) {
+    if (!isSeatControl(key)) continue;
+    const stop = stops.get(key);
+    if (!stop) continue;
+    const rect = rectOfStop(stop);
+    if (rect.y < bottom - 1) continue;
+    if (!best || rect.y < best.rect.y - 1 || (Math.abs(rect.y - best.rect.y) <= 1 && rect.x < best.rect.x))
+      best = { key, rect };
+  }
+  return best?.key ?? null;
 }
 
 export function dropStopsUnder(order: string[], stops: Map<string, FocusStop>, panel: Rect): void {

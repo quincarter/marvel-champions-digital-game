@@ -1,25 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { firstSeatAction } from "./lobby-stops.js";
+import type { FocusStop } from "../focus-route.js";
+import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
+import { seatControlBelow } from "./lobby-stops.js";
 
-describe("firstSeatAction", () => {
-  it("is the first seat's Take, after the seat count's buttons", () => {
-    expect(
-      firstSeatAction([
-        "back",
-        "setup",
-        "seats:less",
-        "seats:more",
-        "seat:s1",
-        "give:s1",
-        "deck:s1",
-        "seat:s2",
-        "deck:s2",
-      ]),
-    ).toBe("seat:s1");
+const stop = (x: number, y: number, width = 60, height = 30): FocusStop => ({
+  rect: { x, y, width, height },
+  activate: () => {},
+});
+
+/** The host's lobby as the screenshot drew it: the count's buttons, then seat 1 (Take, Give to, Set deck), then seat 2. */
+function lobby(without: readonly string[] = []): { order: string[]; stops: Map<string, FocusStop> } {
+  const all: [string, FocusStop][] = [
+    [LOBBY_STOP.setup, stop(20, 130, 700, 28)],
+    [LOBBY_STOP.seatsLess, stop(20, 162, 34, 30)],
+    [LOBBY_STOP.seatsMore, stop(675, 162, 34, 30)],
+    [LOBBY_STOP.seat("s1"), stop(640, 210, 62, 28)],
+    [LOBBY_STOP.give("s1"), stop(640, 240, 62, 28)],
+    [LOBBY_STOP.deck("s1"), stop(28, 271, 672, 26)],
+    [LOBBY_STOP.seat("s2"), stop(640, 315, 62, 28)],
+    [LOBBY_STOP.deck("s2"), stop(28, 375, 672, 26)],
+  ];
+  const kept = all.filter(([key]) => !without.includes(key));
+  return { order: kept.map(([key]) => key), stops: new Map(kept) };
+}
+
+describe("seatControlBelow", () => {
+  it("is the first seat's Take for either count button", () => {
+    const { order, stops } = lobby();
+    for (const from of [LOBBY_STOP.seatsLess, LOBBY_STOP.seatsMore])
+      expect(seatControlBelow(order, stops, stops.get(from)!)).toBe("seat:s1");
   });
 
-  it("falls to the seat's next action when it has no Take, and to nothing with no seats", () => {
-    expect(firstSeatAction(["seats:less", "seats:more", "give:s1", "deck:s1"])).toBe("give:s1");
-    expect(firstSeatAction(["seats:less", "seats:more", "start"])).toBeNull();
+  it("falls to the first seat's next control when it has no Take, and skips a covered (dropped) one", () => {
+    const noTake = lobby([LOBBY_STOP.seat("s1")]);
+    expect(seatControlBelow(noTake.order, noTake.stops, noTake.stops.get(LOBBY_STOP.seatsLess)!)).toBe("give:s1");
+    const firstGone = lobby([LOBBY_STOP.seat("s1"), LOBBY_STOP.give("s1"), LOBBY_STOP.deck("s1")]);
+    expect(seatControlBelow(firstGone.order, firstGone.stops, firstGone.stops.get(LOBBY_STOP.seatsLess)!)).toBe(
+      "seat:s2",
+    );
+  });
+
+  it("is null with no seat control below, even with the count buttons dropped from the order", () => {
+    const none = lobby([
+      LOBBY_STOP.seat("s1"),
+      LOBBY_STOP.give("s1"),
+      LOBBY_STOP.deck("s1"),
+      LOBBY_STOP.seat("s2"),
+      LOBBY_STOP.deck("s2"),
+    ]);
+    expect(seatControlBelow(none.order, none.stops, none.stops.get(LOBBY_STOP.seatsLess)!)).toBeNull();
+    const dropped = lobby([LOBBY_STOP.seatsMore]);
+    expect(seatControlBelow(dropped.order, dropped.stops, dropped.stops.get(LOBBY_STOP.seatsLess)!)).toBe("seat:s1");
   });
 });

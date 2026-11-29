@@ -245,3 +245,30 @@ test("on a small phone the host's Seats controls sit whole inside the seats list
   }
   expect(errors).toEqual([]);
 });
+
+for (const button of ["seats:less", "seats:more"]) {
+  test(`Down from the seat count's ${button} reaches the first seat's Take, then Give to, then Set deck`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "phone", "a wide screen's seat column");
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const errors = trackPageErrors(page);
+    await openLobby(page, "as=host&v=open");
+    await waitForText(page, "Copy link", { sceneKey: SCENE });
+    // Walk to the count's buttons as a pad would: Down to the minus, Right on to the plus.
+    for (let i = 0; i < 12 && (await focusOf(page)).focus !== "seats:less"; i += 1) await pressKey(page, "ArrowDown");
+    expect((await focusOf(page)).focus).toBe("seats:less");
+    if (button === "seats:more") {
+      await pressKey(page, "ArrowRight");
+      expect((await focusOf(page)).focus).toBe("seats:more");
+    }
+    await pressKey(page, "ArrowDown");
+    expect((await focusOf(page)).focus).toMatch(/^seat:/);
+    await pressKey(page, "ArrowDown");
+    expect((await focusOf(page)).focus).toMatch(/^give:/);
+    await pressKey(page, "ArrowDown");
+    expect((await focusOf(page)).focus).toMatch(/^deck:/);
+    expect(errors).toEqual([]);
+  });
+}
