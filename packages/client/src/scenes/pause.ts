@@ -21,7 +21,7 @@ import { renderNow } from "../dom/dom-region.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
-import { sceneOpen } from "./scene-open.js";
+import { sceneOpen } from "../dom/scene-open.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
