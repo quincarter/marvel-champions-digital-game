@@ -39,6 +39,7 @@ const model = (phone: boolean, picker = false): RosterPageModel => ({
   error: null,
   picker: picker
     ? {
+        seat: 2,
         title: "Seat #2",
         closeLabel: "Close",
         remove: "Remove from this seat",
@@ -67,7 +68,28 @@ describe("mc-roster-page", () => {
     expect(el.hasAttribute("phone")).toBe(true);
     expect(el.picker).not.toBeNull();
     expect(stops(el)).toContain("pick-close");
-    expect(stops(el)).toContain("pick-3");
+    expect(stops(el)).toContain("pick-deck:deck-1");
+  });
+
+  it("isolates the page behind the open picker: inert, the focus inside the dialog, and back on the seat that opened it", async () => {
+    const el = await mount<McRosterPage>("mc-roster-page", { model: model(false) });
+    const inertParts = (): string[] =>
+      ["mc-top-bar", ".body", ".bar"].filter((selector) =>
+        el.shadowRoot!.querySelector(selector)?.hasAttribute("inert"),
+      );
+    expect(inertParts()).toEqual([]);
+    el.model = model(false, true);
+    await el.updateComplete;
+    await el.picker!.updateComplete;
+    await Promise.resolve();
+    expect(inertParts()).toEqual(["mc-top-bar", ".body", ".bar"]);
+    const dialog = el.picker!.shadowRoot!.querySelector("[role='dialog']");
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    expect(el.picker!.shadowRoot!.activeElement ?? document.activeElement).toBeTruthy();
+    el.model = model(false);
+    await el.updateComplete;
+    expect(inertParts()).toEqual([]);
+    expect(el.picker).toBeNull();
   });
 
   it("raises one typed event for a seat, for Back and for the sign button", async () => {

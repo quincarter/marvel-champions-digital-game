@@ -49,6 +49,11 @@ export class McRosterPicker extends FeatureElement<RosterEvent> {
     return this.renderRoot.querySelector<HTMLElement>(".panel");
   }
 
+  /** Puts the real focus inside the dialog (its close button), as it opens. */
+  focusFirst(): void {
+    this.renderRoot.querySelector<HTMLElement>("[data-stop='pick-close']")?.focus();
+  }
+
   /** The row of a deck, for the specs' debug hook. */
   rowOf(deckId: string): HTMLElement | null {
     return (

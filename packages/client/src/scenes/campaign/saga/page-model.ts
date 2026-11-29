@@ -26,6 +26,8 @@ export interface SagaState {
   confirmAbandon: boolean;
   /** What the player chose on this visit; until then the kept choice, or the screen's own default. */
   volumesChosen: SagaVolumesView | null;
+  /** What went wrong the last time (an archive that failed), in the player's words; null for none. */
+  error: string | null;
 }
 
 export interface SagaPageInput {
@@ -82,5 +84,6 @@ export function sagaPageModelOf(input: SagaPageInput): SagaPageModel | null {
     toggle: stacked && chooses ? { label: t(tiles ? "saga.viewList" : "saga.viewGrid") } : null,
     allVolumes: t("saga.allVolumes"),
     note: t("saga.note"),
+    error: state.error,
   };
 }

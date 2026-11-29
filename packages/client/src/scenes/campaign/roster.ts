@@ -6,22 +6,19 @@
  * `view/campaign-roster-model.ts` owns every rule this screen enforces (1-4 seats, unique identities, deck
  * legality); this scene only turns a tap into a seat edit or the sign action.
  *
- * The whole screen is one page element over the canvas (`views/roster/mc-roster-page`, mounted with `dom/element-region.ts`): it
- * composes the Roster's elements (`components/roster/`), takes one typed model and raises one typed event, `mc-roster`
- * (`components/roster/roster.types.ts`). This scene is the thin owner: the focus route, the key and pad glyphs, the search
- * worker, the card hover popover, Inspect, signing and navigation.
+ * The whole screen is one page element over the canvas (`views/roster/mc-roster-page`): it composes the Roster's elements
+ * (`components/roster/`), takes one typed model and raises one typed event, `mc-roster` (`components/roster/roster.types.ts`). This
+ * scene is the thin owner: the shared campaign host (`shared/campaign-host.ts`: mount, render turns, art leases, focus route, card
+ * hover, visit lifetime), the search worker, Inspect, signing and navigation.
  */
 import Phaser from "phaser";
 import "@mc/ui";
 import "../../views/roster/mc-roster-page/mc-roster-page.js";
-import type { McRosterPage } from "../../views/roster/mc-roster-page/mc-roster-page.js";
 import { ROSTER_EVENT, type RosterEvent } from "../../components/roster/roster.types.js";
 import type { CardId, Deck } from "@mc/content";
 import { POOL_VERSION, currentCardsById, currentPool, currentPoolKey } from "../../content/pool.js";
 import { surface } from "../../tokens.js";
-import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../../ui/card-hover-preview.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
 import { campaignService, deckStorage, appSession } from "../../session.js";
@@ -34,36 +31,28 @@ import {
   type RosterDeckOption,
 } from "../../view/campaign-roster-model.js";
 import { storyFor } from "../../campaign/story.js";
-import { FocusRoute, type FocusStop } from "../focus-route.js";
 import { SCENES } from "../keys.js";
 import { bindTextFieldEscape } from "../text-field-escape.js";
 import { tableRulesOf } from "../../settings.js";
 import { applyDeckSwaps, nameConflictsOf, unresolvedConflicts, type NameConflict } from "../../view/name-conflicts.js";
 import { openNameConflictSheet } from "../name-conflict.js";
 import { rebuildOnPackChange } from "../../ui/pack-redraw.js";
+import { gatePanels } from "../../dom/busy-gate.js";
 import { t } from "../../i18n/translate.js";
-import { onArtChange, onLanguageChange } from "../../language-change.js";
-import { CardEvents } from "../../dom/card-events.js";
-import { domFocusRing } from "../../dom/dom-ring.js";
-import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { settleElements } from "../../dom/element-settle.js";
-import { bindStopFocus, focusStopsOf } from "../../dom/element-stops.js";
-import { PictureLeases } from "../../dom/picture-leases.js";
 import type { Rect } from "../../view/layout.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { rosterPageModelOf, type RosterPageBuild } from "./roster/page-model.js";
+import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
+import { CampaignHost } from "./shared/campaign-host.js";
+import { guarded } from "./visit-guard.js";
 import type { CampaignRosterData } from "./routes.js";
 
+/** The keys of the picker's own controls, in the order the focus walks them ahead of the deck rows. */
+const PICKER_HEAD = ["pick-close", "pick-remove", "pick-search"];
+
 export class CampaignRosterScene extends Phaser.Scene {
-  #route: FocusRoute | null = null;
   #hints: BriefingHints | null = null;
-  #page: MountedElement<McRosterPage> | null = null;
-  #cards: CardEvents | null = null;
-  #hover: HoverPreview | null = null;
-  #unbind: (() => void) | null = null;
-  #leases = new PictureLeases();
-  #stops = new Map<string, FocusStop>();
   #build: RosterPageBuild | null = null;
   #typing = false;
   readonly #state: RosterState = {
@@ -85,73 +74,85 @@ export class CampaignRosterScene extends Phaser.Scene {
   /** Ranks the picker's decks for the query off the main thread. */
   readonly #search = new DeckSearchClient();
   #searchDocsKey = "";
-  #alive = false;
-  /** Bumped on every compose: a page that finished rendering for an older one does not hand the route its stops. */
-  #version = 0;
+  readonly #host: CampaignHost<"mc-roster-page"> = new CampaignHost(this, {
+    tag: "mc-roster-page",
+    paint: (page, leases) => {
+      const state = this.#state;
+      state.model = rosterModelOf(state.seats, currentPool());
+      this.#build = rosterPageModelOf({
+        scene: this,
+        state,
+        leases,
+        glyphs: { back: this.#hints!.glyph("back"), sign: this.#hints!.glyph("open") },
+        syncSearch: (options) => this.#syncSearchDocuments(options),
+      });
+      page.model = this.#build.model;
+      if (__MC_TEST_HOOKS__) this.#publishDebug();
+    },
+    ready: () => this.#hints !== null,
+    // With the deck picker open it is the whole route: nothing behind it can be reached.
+    arrange: (keys) =>
+      this.#state.pickerSeat !== null
+        ? [
+            ...PICKER_HEAD.filter((key) => keys.includes(key)),
+            ...keys.filter((key) => key.startsWith("pick-") && !PICKER_HEAD.includes(key)),
+          ]
+        : ["back", ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`), "cta"].filter((key) =>
+            keys.includes(key),
+          ),
+    hoverBlocked: () => this.#typing,
+    route: () => ({
+      blocked: () => this.#covered() || this.#typing || this.#state.signing,
+      // Start and A with nothing focused: Sign & open issue #1 (never behind the open deck picker).
+      primary: () => (this.#state.pickerSeat === null ? "cta" : null),
+      onCancel: () => this.#onCancel(),
+      onPage: (direction) => this.#scrollBy(direction * (this.#host.element.scroller?.clientHeight ?? 0) * 0.9),
+      onScroll: (_dx, dy) => this.#scrollBy(dy),
+      onHomeEnd: (edge) => {
+        const scroller = this.#host.element.scroller;
+        if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
+      },
+    }),
+  });
 
   constructor() {
     super(SCENES.campaignRoster);
   }
 
+  #covered(): boolean {
+    return this.scene.isActive(SCENES.nameConflict) || this.scene.isActive(SCENES.inspect);
+  }
+
   create(data: CampaignRosterData): void {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    this.#alive = true;
-    this.#leases = new PictureLeases();
-    this.#stops = new Map();
+    const host = this.#host;
     this.#build = null;
     this.#typing = false;
-    resetHoverCards(this);
-    this.scale.on("resize", this.#compose, this);
-    this.#hints = new BriefingHints(this, () => this.#compose());
-    const offArt = onArtChange(() => {
-      if (this.sys.isActive()) this.#compose();
-    });
-    const offLanguage = onLanguageChange(() => {
-      if (this.sys.isActive()) this.#compose();
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#alive = false;
-      this.scale.off("resize", this.#compose, this);
-      offArt();
-      offLanguage();
-      this.#search.destroy();
-      this.#hover?.destroy();
-      this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
-      this.#unbind?.();
-      this.#unbind = null;
+    this.#searchDocsKey = "";
+    host.open();
+    this.#hints = new BriefingHints(this, () => host.draw());
+    host.own(() => {
       this.#hints?.dispose();
       this.#hints = null;
-      this.#leases.dispose();
-      this.#page = null;
-      this.#route = null;
+      this.#search.destroy();
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcRosterPickerDebug?: unknown }).__mcRosterPickerDebug;
     });
-    this.#mount();
-    const covered = (): boolean => this.scene.isActive(SCENES.nameConflict) || this.scene.isActive(SCENES.inspect);
-    // Before the route, so the press that puts the caret in the field is not also the one that takes it out.
+    const element = host.element;
+    element.addEventListener(ROSTER_EVENT, (event) => this.#heard(event.detail));
+    // The caret in the picker's field: the route stands aside while someone types.
+    element.addEventListener("mc-search-focus", (event) => {
+      this.#typing = event.detail.focused;
+    });
+    // Before the route is used, so the press that puts the caret in the field is not also the one that takes it out.
     bindTextFieldEscape(
       this,
       () => {
-        const field = this.#page?.element.picker?.field;
+        const field = host.element.picker?.field;
         return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
       },
-      covered,
+      () => this.#covered(),
     );
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
-      blocked: () => covered() || this.#typing,
-      // Start and A with nothing focused: Sign & open issue #1 (never behind the open deck picker).
-      primary: () => (this.#state.pickerSeat === null ? "cta" : null),
-      onCancel: () => this.#onCancel(),
-      onPage: (direction) => this.#scrollBy(direction * (this.#page?.element.scroller?.clientHeight ?? 0) * 0.9),
-      onScroll: (_dx, dy) => this.#scrollBy(dy),
-      onHomeEnd: (edge) => {
-        const scroller = this.#page?.element.scroller;
-        if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
-      },
-    });
+    // Inspect: a hold on a seat or a row opens the hero's identity card in full.
     const state = this.#state;
     state.campaignId = data.campaignId;
     state.expertCampaign = data.expertCampaign ?? false;
@@ -173,58 +174,19 @@ export class CampaignRosterScene extends Phaser.Scene {
     void this.#loadSavedDecks();
     // Installed packs load a moment after boot, and again after an install or removal: a pack hero joins the picker (and
     // its seat's legality is checked again) when they do (#978).
-    rebuildOnPackChange(this, () => this.#compose());
-    this.#compose();
+    rebuildOnPackChange(this, () => host.draw());
+    host.draw();
     fadeScreenIn(this);
   }
 
-  /** Mounts the page and wires what it says and what hovers over it. */
-  #mount(): void {
-    const { width, height } = this.scale.gameSize;
-    const mounted = mountElement(this, "mc-roster-page", { x: 0, y: 0, width, height });
-    this.#page = mounted;
-    const { element, region } = mounted;
-    // A pack picture blob URL went stale before its lazy image loaded: the leases read it again, once (mc-image-error).
-    this.#leases.watch(element);
-    element.addEventListener(ROSTER_EVENT, (event) => this.#heard(event.detail));
-    // The caret in the picker's field: the route stands aside while someone types.
-    element.addEventListener("mc-search-focus", (event) => {
-      this.#typing = event.detail.focused;
-    });
-    // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen's own tap.
-    let pressing = false;
-    element.addEventListener(
-      "pointerdown",
-      () => {
-        pressing = true;
-        setTimeout(() => (pressing = false), 0);
-      },
-      true,
-    );
-    this.#unbind = bindStopFocus(element, (key) => {
-      if (!pressing) this.#route?.focusKey(key);
-    });
-    // The hover popover is drawn in the canvas, so its box is left out of the page; a picture raises the events.
-    this.#cards = new CardEvents(region);
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
-  }
-
   #scrollBy(top: number): void {
-    this.#page?.element.scroller?.scrollBy({ top });
+    if (this.#host.alive) this.#host.element.scroller?.scrollBy({ top });
   }
 
   /** What the page said (a tap, or the focus route's click on a stop). */
   #heard(detail: RosterEvent): void {
-    // Signing: a second tap must not act.
-    if (this.#state.signing && detail.type !== "inspect") return;
+    // Signing: nothing else may act (the page is held, and a leave or a second sign would run beside the write).
+    if (this.#state.signing) return;
     switch (detail.type) {
       case "back":
         return this.#onCancel(true);
@@ -254,15 +216,21 @@ export class CampaignRosterScene extends Phaser.Scene {
     }
   }
 
-  /** Hands the worker the picker's decks when the list changes, and re-asks the open query of the new list. */
+  /**
+   * Hands the worker the picker's decks when any word it ranks by changes (a language switch, a deck renamed under the same id, a pack),
+   * and asks the open query of the new words: the ranking it held is dropped, so a stale one never filters the list.
+   */
   #syncSearchDocuments(options: readonly RosterDeckOption[]): void {
-    const key = currentPoolKey() + ":" + options.map((option) => option.deck.id as string).join("|");
+    const documents = pickerSearchDocumentsOf(options, currentCardsById());
+    const key = searchKeyOf(currentPoolKey(), documents);
     if (key === this.#searchDocsKey) return;
     this.#searchDocsKey = key;
-    this.#search.setDocuments(pickerSearchDocumentsOf(options, currentCardsById()), key);
+    this.#search.setDocuments(documents, key);
     const text = this.#state.pickerQuery;
+    if (text.trim() === "") return;
+    this.#state.pickerRanking = null;
     // After this draw, not inside it: the answer draws again.
-    if (text.trim() !== "") queueMicrotask(() => this.sys.isActive() && this.#requestSearch(text));
+    queueMicrotask(() => this.#host.alive && this.#requestSearch(text));
   }
 
   /** Asks the worker to rank the decks for the text; the picker draws again when the newest answer arrives. An empty text clears at once. */
@@ -270,21 +238,28 @@ export class CampaignRosterScene extends Phaser.Scene {
     if (text.trim() === "") {
       this.#search.cancel();
       this.#state.pickerRanking = null;
-      this.#compose();
+      this.#host.draw();
       return;
     }
+    const signal = this.#host.signal;
     this.#search.search(text, (ranked) => {
-      if (!this.sys.isActive()) return;
+      if (signal.aborted || !this.#host.alive) return;
       this.#state.pickerRanking = new Map(ranked.map((r) => [r.id, r.score]));
-      this.#compose();
+      this.#host.draw();
     });
   }
 
   async #loadSavedDecks(): Promise<void> {
-    const decks = await deckStorage().list();
-    if (!this.sys.isActive()) return;
+    const signal = this.#host.signal;
+    let decks: readonly Deck[];
+    try {
+      decks = await deckStorage().list();
+    } catch {
+      return;
+    }
+    if (signal.aborted || !this.#host.alive) return;
     this.#state.savedDecks = decks;
-    if (this.#state.pickerSeat !== null) this.#compose();
+    if (this.#state.pickerSeat !== null) this.#host.draw();
   }
 
   #resetPickerSearch(): void {
@@ -298,14 +273,14 @@ export class CampaignRosterScene extends Phaser.Scene {
   #openPicker(seatNumber: number): void {
     this.#state.pickerSeat = seatNumber;
     this.#resetPickerSearch();
-    this.#compose();
+    this.#host.draw();
   }
 
   #closePicker(): void {
     this.#state.pickerSeat = null;
     this.#typing = false;
     this.#resetPickerSearch();
-    this.#compose();
+    this.#host.draw();
   }
 
   #pickDeck(option: RosterDeckOption): void {
@@ -323,12 +298,14 @@ export class CampaignRosterScene extends Phaser.Scene {
     this.#closePicker();
   }
 
-  /** B or Back: the open picker closes first (Back leaves), else the Cover. */
+  /** B or Back: the open picker closes first (Back leaves), else the Cover. Nothing leaves while the run is being signed. */
   #onCancel(fromBack = false): void {
+    if (this.#state.signing) return;
     if (this.#state.pickerSeat !== null && !fromBack) {
       this.#closePicker();
       return;
     }
+    this.#host.leave();
     goToScreen(this, SCENES.campaignCover, { campaignId: this.#state.campaignId });
   }
 
@@ -365,9 +342,9 @@ export class CampaignRosterScene extends Phaser.Scene {
       onChange: (swaps, kept) => {
         this.#state.swaps = swaps;
         this.#state.kept = kept;
-        this.#compose();
+        this.#host.draw();
       },
-      onContinue: () => void this.#sign(),
+      onContinue: () => this.#sign(),
     });
   }
 
@@ -378,67 +355,17 @@ export class CampaignRosterScene extends Phaser.Scene {
       this.#openConflictSheet();
       return;
     }
-    void this.#sign();
-  }
-
-  /** Builds the page model from the state and hands it to the page; then reads its stops once it has rendered. */
-  #compose(): void {
-    const page = this.#page;
-    if (!this.#alive || !page || !this.#hints) return;
-    const state = this.#state;
-    state.model = rosterModelOf(state.seats, currentPool());
-    const version = ++this.#version;
-    this.#leases.begin();
-    resetHoverCards(this);
-    this.#build = rosterPageModelOf({
-      scene: this,
-      state,
-      leases: this.#leases,
-      glyphs: { back: this.#hints.glyph("back"), sign: this.#hints.glyph("open") },
-      syncSearch: (options) => this.#syncSearchDocuments(options),
-    });
-    const { width, height } = campaignFrame(this);
-    page.region.setRect({ x: 0, y: 0, width, height });
-    page.element.model = this.#build.model;
-    void settleElements(page.element).then(() => {
-      this.#leases.end();
-      if (this.#alive && version === this.#version) this.#syncStops();
-    });
-    this.#hover?.onDraw();
-    if (__MC_TEST_HOOKS__) this.#publishDebug();
-  }
-
-  /** Hands the route the page's stops; with the deck picker open it is the whole route: nothing behind it can be reached. */
-  #syncStops(): void {
-    const page = this.#page;
-    if (!page) return;
-    const all = focusStopsOf(page.element, (target) => page.region.rectOf(target));
-    const keys = [...all.keys()];
-    const open = this.#state.pickerSeat !== null;
-    const order = open
-      ? [
-          ...keys.filter((key) => key === "pick-close"),
-          ...keys.filter((key) => key === "pick-remove"),
-          ...keys.filter((key) => key === "pick-search"),
-          ...keys.filter(
-            (key) => key.startsWith("pick-") && !["pick-close", "pick-remove", "pick-search"].includes(key),
-          ),
-        ]
-      : ["back", ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`), "cta"].filter((key) =>
-          all.has(key),
-        );
-    this.#stops = new Map(order.map((key) => [key, all.get(key)!]));
-    this.#route?.set(order, this.#stops);
+    this.#sign();
   }
 
   #rectOf(element: HTMLElement | null): Rect | null {
-    return element && this.#page ? this.#page.region.rectOf(element) : null;
+    return element && this.#host.alive ? this.#host.region.rectOf(element) : null;
   }
 
   /** Dev e2e hook (never referenced by product code): the picker's rows and whether it is open, and where its panel sits. */
   #publishDebug(): void {
     const rows = () => {
-      const picker = this.#page?.element.picker;
+      const picker = this.#host.alive ? this.#host.element.picker : null;
       const entries = this.#build?.model.picker?.entries ?? [];
       return entries.flatMap((entry) =>
         entry.kind === "row"
@@ -457,39 +384,52 @@ export class CampaignRosterScene extends Phaser.Scene {
       rows: () => rows().map(({ name, picture, badges }) => ({ name, picture, badges })),
       rowTexts: () => rows().flatMap(({ name, rect }) => (rect ? [{ name, rect }] : [])),
       open: () => this.#state.pickerSeat !== null,
-      panel: () => {
-        return this.#rectOf(this.#page?.element.picker?.panel ?? null);
-      },
+      panel: () => this.#rectOf(this.#host.alive ? (this.#host.element.picker?.panel ?? null) : null),
     };
   }
 
-  async #sign(): Promise<void> {
+  /**
+   * Writes the run. While it is pending the page is held (nothing on it takes a press, a key or a touch, and the route is blocked), so
+   * the screen cannot be left under the write; the answer belongs to this visit, and one that comes back after a leave or a reopen is
+   * dropped. A failure lifts the hold and says why.
+   */
+  #sign(): void {
     const state = this.#state;
     if (state.signing) return;
     const model = state.model;
     if (!model || !model.canSign) return;
     state.signing = true;
     state.error = null;
-    this.#compose();
-    try {
-      // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
-      const seats = this.#effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
-      const tableRules = tableRulesOf(appSession().settings);
-      const record = await campaignService().start({
-        campaignId: state.campaignId,
-        seats,
-        ...(state.expertCampaign ? { expertCampaign: true } : {}),
-        ...(state.balanced ? { balanced: state.balanced } : {}),
-        poolVersion: POOL_VERSION,
-        seed: rollSeed(),
-        ...(tableRules ? { tableRules } : {}),
-      });
-      if (!this.sys.isActive()) return;
-      goToScreen(this, SCENES.campaignOpener, { runId: record.id });
-    } catch (error) {
-      state.signing = false;
-      state.error = error instanceof Error ? error.message : t("roster.error.fallback");
-      this.#compose();
-    }
+    const page = this.#host.element;
+    gatePanels([page], true);
+    this.#host.draw();
+    // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
+    const seats = this.#effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
+    const tableRules = tableRulesOf(appSession().settings);
+    void guarded(
+      this.#host.signal,
+      () =>
+        campaignService().start({
+          campaignId: state.campaignId,
+          seats,
+          ...(state.expertCampaign ? { expertCampaign: true } : {}),
+          ...(state.balanced ? { balanced: state.balanced } : {}),
+          poolVersion: POOL_VERSION,
+          seed: rollSeed(),
+          ...(tableRules ? { tableRules } : {}),
+        }),
+      {
+        onDone: (record) => {
+          this.#host.leave();
+          goToScreen(this, SCENES.campaignOpener, { runId: record.id });
+        },
+        onError: (error) => {
+          state.signing = false;
+          state.error = error instanceof Error ? error.message : t("roster.error.fallback");
+          gatePanels([page], false);
+          this.#host.draw();
+        },
+      },
+    );
   }
 }

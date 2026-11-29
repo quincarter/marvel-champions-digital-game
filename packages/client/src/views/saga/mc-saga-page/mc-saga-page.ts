@@ -58,8 +58,9 @@ export class McSagaPage extends LitElement {
   declare fallback: boolean;
   readonly #relay = new FeatureRelay<SagaEvent>(this, SAGA_FEATURE);
   #frame = 0;
+  /** What the pinned-card observer watches now: it is rebuilt only when that part changes. */
+  #pinned: HTMLElement | null = null;
   #pinnedWatch: ResizeObserver | null = null;
-  #watched: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -79,9 +80,7 @@ export class McSagaPage extends LitElement {
   }
 
   override disconnectedCallback(): void {
-    cancelAnimationFrame(this.#frame);
-    this.#pinnedWatch?.disconnect();
-    this.#pinnedWatch = null;
+    this.#stopWatching();
     super.disconnectedCallback();
   }
 
@@ -93,40 +92,51 @@ export class McSagaPage extends LitElement {
     // A focused row scrolls into view below the pinned card, not under it.
     const page = this.renderRoot.querySelector<HTMLElement>(".page");
     const pinned = this.renderRoot.querySelector<HTMLElement>(".pinned");
-    this.#pinnedWatch?.disconnect();
-    this.#pinnedWatch = null;
-    if (page && pinned && typeof ResizeObserver !== "undefined") {
-      const place = (): void => void (page.style.scrollPaddingTop = `${pinned.offsetHeight}px`);
-      place();
+    if (!page || !pinned) {
+      this.#stopWatching();
+      return;
+    }
+    const place = (): void => void (page.style.scrollPaddingTop = `${pinned.offsetHeight}px`);
+    place();
+    if (pinned !== this.#pinned && typeof ResizeObserver !== "undefined") {
+      this.#pinnedWatch?.disconnect();
       this.#pinnedWatch = new ResizeObserver(place);
       this.#pinnedWatch.observe(pinned);
+      this.#pinned = pinned;
     }
-    if (page !== this.#watched) {
-      this.#watched = page;
-      if (page) this.#scrolled(page);
-    }
+    // Where the browser cannot link animations to scroll, the art takes its place from the page's scroll event (bound in the
+    // template, so Lit removes it with the page); the first frame is painted here.
+    if (this.fallback) this.#paintArt(page);
   }
 
-  #scrolled(page: HTMLElement): void {
+  /** Drops the observer and the frame still waiting: the page is gone, or this element left the document. */
+  #stopWatching(): void {
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#pinnedWatch?.disconnect();
+    this.#pinnedWatch = null;
+    this.#pinned = null;
+  }
+
+  /** The scroll event of the stacked page, where animations are not linked to scroll: one paint a frame. */
+  readonly #onScroll = (event: Event): void => {
     if (!this.fallback) return;
-    const paint = (): void => {
-      const art = this.renderRoot.querySelector<HTMLElement>(".art-wrap");
-      if (!art) return;
-      const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const frame = artFrameOf(page.scrollTop, art.offsetHeight, reduced);
-      art.style.opacity = frame.opacity;
-      art.style.scale = frame.scale;
-      art.style.translate = frame.translate;
-    };
-    page.addEventListener(
-      "scroll",
-      () => {
-        cancelAnimationFrame(this.#frame);
-        this.#frame = requestAnimationFrame(paint);
-      },
-      { passive: true },
-    );
-    paint();
+    const page = event.currentTarget as HTMLElement;
+    cancelAnimationFrame(this.#frame);
+    this.#frame = requestAnimationFrame(() => {
+      // The page this frame was asked for may have gone (a layout change): paint only the current one.
+      if (page.isConnected && page === this.renderRoot.querySelector(".page")) this.#paintArt(page);
+    });
+  };
+
+  #paintArt(page: HTMLElement): void {
+    const art = this.renderRoot.querySelector<HTMLElement>(".art-wrap");
+    if (!art) return;
+    const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = artFrameOf(page.scrollTop, art.offsetHeight, reduced);
+    art.style.opacity = frame.opacity;
+    art.style.scale = frame.scale;
+    art.style.translate = frame.translate;
   }
 
   #toggle(m: SagaPageModel) {
@@ -147,7 +157,7 @@ export class McSagaPage extends LitElement {
   #stacked(m: SagaPageModel) {
     const f = m.featured;
     return html`<div class="body">
-        <div class="page" data-part="saga-volumes">
+        <div class="page" data-part="saga-volumes" @scroll=${this.#onScroll}>
           <div class="art-wrap" data-part="saga-art"><mc-saga-art compact .model=${f.art}></mc-saga-art></div>
           <div class="pinned" data-part="saga-pinned">
             <mc-saga-head compact .model=${f.head}></mc-saga-head>
@@ -170,6 +180,7 @@ export class McSagaPage extends LitElement {
           </section>
         </div>
       </div>
+      ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
       <div class="bar"><mc-saga-cta .model=${f.cta} .size=${18}></mc-saga-cta></div>`;
   }
 
@@ -200,7 +211,12 @@ export class McSagaPage extends LitElement {
           this.#relay.say({ type: "back" });
         }}
       ></mc-top-bar>
-      ${m.stacked ? this.#stacked(m) : html`<div class="body">${this.#wide(m)}</div>`}`;
+      ${
+        m.stacked
+          ? this.#stacked(m)
+          : html`<div class="body">${this.#wide(m)}</div>
+              ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}`
+      }`;
   }
 }
 

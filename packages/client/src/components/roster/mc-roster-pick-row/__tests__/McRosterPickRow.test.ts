@@ -16,7 +16,7 @@ describe("mc-roster-pick-row", () => {
 
   it("seats the deck on a press and inspects the hero on a hold", async () => {
     const el = await mount<HTMLElement & { press(): void; inspect(): void }>("mc-roster-pick-row", { model: row });
-    expect(el.getAttribute("data-stop")).toBe("pick-3");
+    expect(el.getAttribute("data-stop")).toBe("pick-deck:deck-1");
     const seen: unknown[] = [];
     el.addEventListener("mc-pressed", (event) => seen.push((event as CustomEvent<{ action: unknown }>).detail.action));
     el.press();

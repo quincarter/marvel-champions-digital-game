@@ -1,6 +1,6 @@
-import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress, ThemeStyles } from "@mc/ui";
-import type { SagaEvent, SagaVolumeModel } from "../saga.types.js";
+import { html, nothing } from "lit";
+import { ThemeStyles } from "@mc/ui";
+import { SagaVolumePress } from "../shared/SagaVolumePress.js";
 import { McSagaTileStyles } from "./mc-saga-tile.styles.js";
 
 /**
@@ -11,37 +11,15 @@ import { McSagaTileStyles } from "./mc-saga-tile.styles.js";
  * up for a bare tick. A tap, or the focus route's Enter on its stop, raises its `volume` action.
  *
  * @element mc-saga-tile
- * @prop model - `SagaVolumeModel`.
+ * @prop model - `SagaVolumeModel` (the shared press contract: `SagaVolumePress`).
  * @fires mc-pressed - `PressDetail` whose `action` is `{ type: "volume", number }`.
  */
-export class McSagaTile extends McPress {
+export class McSagaTile extends SagaVolumePress {
   static override styles = [ThemeStyles, McSagaTileStyles];
-
-  static override properties: PropertyDeclarations = {
-    ...McPress.properties,
-    model: { attribute: false },
-  };
-
-  declare model: SagaVolumeModel | null;
-
-  constructor() {
-    super();
-    this.model = null;
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (!changed.has("model")) return;
-    const m = this.model;
-    this.stop = m?.stop ?? "";
-    this.action = m ? ({ type: "volume", number: m.number } satisfies SagaEvent) : null;
-    this.setAttribute("aria-label", m?.label ?? "");
-  }
 
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    this.toggleAttribute("selected", m.selected);
-    this.toggleAttribute("sealed", m.sealed);
     return html`${m.picture ? html`<mc-picture-tile class="art" .picture=${{ ...m.picture, cover: { x: 0.5, y: 0.15 } }} .frame=${0}></mc-picture-tile><span class="dim"></span>` : nothing}
       <span class="code">${m.code.toLocaleUpperCase()}</span>
       <span class="title">${m.tag}</span>
