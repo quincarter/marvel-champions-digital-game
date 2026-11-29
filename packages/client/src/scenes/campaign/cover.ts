@@ -30,6 +30,7 @@ import { routeUnfoldedGame } from "./unfolded-game-route.js";
 import { onLanguageChange } from "../../language-change.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { targetOf, type CoverTarget } from "./cover/actions.js";
+import { coverLoadStateOf } from "./cover/load-state.js";
 import { coverPageModelOf } from "./cover/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignCoverData } from "./routes.js";
@@ -54,7 +55,7 @@ export class CampaignCoverScene extends Phaser.Scene {
   /** A request counter: only the newest load may build the model. */
   #request = 0;
   /** The save would not open: the page offers a retry. */
-  #failed = false;
+  #problem: "error" | "missing" | null = null;
   readonly #host: CampaignHost<"mc-cover-page"> = new CampaignHost(this, {
     tag: "mc-cover-page",
     ready: () => this.#model !== null && this.#hints !== null,
@@ -64,14 +65,14 @@ export class CampaignCoverScene extends Phaser.Scene {
         campaignFrame(this),
         leases,
         { back: this.#hints!.glyph("back"), cta: this.#hints!.glyph("open") },
-        this.#failed,
+        this.#problem,
       );
     },
     arrange: (keys) => ORDER.filter((key) => keys.includes(key)),
     route: () => ({
       onCancel: () => this.#back(),
       // Start and A with nothing focused: the cover's one big button (Sign the roster, Read issue #N).
-      primary: () => (this.#failed ? "retry" : "cta"),
+      primary: () => (this.#problem ? "retry" : "cta"),
       onScroll: (_dx, dy) => this.#host.element.scroller.scrollBy({ top: dy }),
     }),
   });
@@ -86,7 +87,7 @@ export class CampaignCoverScene extends Phaser.Scene {
     this.#campaignId = data.campaignId;
     this.#runId = data.runId ?? null;
     this.#model = null;
-    this.#failed = false;
+    this.#problem = null;
     this.#marketOpenNow = false;
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
@@ -116,7 +117,7 @@ export class CampaignCoverScene extends Phaser.Scene {
   #heard(event: CoverEvent): void {
     if (event.type === "retry") return void this.#load();
     const model = this.#model;
-    if (!model || this.#failed) return;
+    if (!model || this.#problem) return;
     const target = targetOf(event, model, this.#runId, this.#marketOpenNow);
     if (target) this.#go(target);
   }
@@ -155,6 +156,8 @@ export class CampaignCoverScene extends Phaser.Scene {
       failed = true;
       record = null;
     }
+    // A run that was asked for and has no save is a missing save, never a fresh campaign.
+    const loadState = coverLoadStateOf(runId, record, failed);
     const content = campaignRecordOf(campaignId, record ?? undefined);
     const definition = campaignDefinitionIn(campaignId, record ?? undefined);
     const model = coverModelOf({
@@ -180,7 +183,7 @@ export class CampaignCoverScene extends Phaser.Scene {
     }
     this.#model = model;
     this.#marketOpenNow = marketOpenNow;
-    this.#failed = failed;
+    this.#problem = loadState === "ready" ? null : loadState;
     this.#host.draw();
   }
 }

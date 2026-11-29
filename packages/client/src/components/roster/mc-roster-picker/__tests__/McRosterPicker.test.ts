@@ -14,6 +14,7 @@ const model: RosterPickerModel = {
   remove: "Remove from this seat",
   search: { value: "", placeholder: "Search heroes", clearLabel: "Clear" },
   note: null,
+  decks: null,
   entries: [
     { kind: "heading", text: "Available heroes" },
     row,
@@ -81,6 +82,24 @@ describe("mc-roster-picker", () => {
     await el.updateComplete;
     expect(stopOf("deck-2")).toBe("pick-deck:deck-2");
     expect(stopOf("deck-1")).toBeNull();
+  });
+
+  it("says the saved decks are being read, or could not be, and offers Try again only for the failure", async () => {
+    const reading = await mount("mc-roster-picker", {
+      model: { ...model, decks: { status: "loading", message: "Reading your saved decks…", retryLabel: "Try again" } },
+    });
+    expect(wordsOf(reading)).toContain("Reading your saved decks…");
+    expect(find(reading, "[data-stop='pick-retry']")).toBeNull();
+    const failed = await mount("mc-roster-picker", {
+      model: {
+        ...model,
+        decks: { status: "failed", message: "Could not read your saved decks.", retryLabel: "Try again" },
+      },
+    });
+    const seen = events(failed);
+    expect(find(failed, "[role='alert']")).not.toBeNull();
+    press(find(failed, "[data-stop='pick-retry']")!);
+    expect(seen).toEqual([{ type: "retry-decks" }]);
   });
 
   it("closes on a tap on the scrim", async () => {

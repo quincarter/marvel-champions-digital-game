@@ -66,7 +66,12 @@ export class McRosterPage extends LitElement {
     if (open && this.#openSeat === null) {
       // The picker is a modal: the real focus goes into it, and the page behind is inert (see render).
       this.#openSeat = open.seat;
-      void this.picker?.updateComplete.then(() => this.picker?.focusFirst());
+      // This dialog instance, and only while it is still the open one for this seat (a quick close and reopen makes another).
+      const picker = this.picker;
+      const seat = open.seat;
+      void picker?.updateComplete.then(() => {
+        if (picker.isConnected && this.picker === picker && this.#openSeat === seat) picker.focusFirst();
+      });
     } else if (!open && this.#openSeat !== null) {
       // It closed: the focus goes back to the seat that opened it.
       const seat = this.#openSeat;

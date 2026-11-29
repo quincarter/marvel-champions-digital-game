@@ -125,6 +125,26 @@ export class McRosterPicker extends FeatureElement<RosterEvent> {
               ></mc-search-field>`
             : nothing
         }
+        ${
+          m.decks
+            ? html`<div class="decks" role=${m.decks.status === "failed" ? "alert" : "status"}>
+                <p>${m.decks.message}</p>
+                ${
+                  m.decks.status === "failed"
+                    ? html`<mc-button
+                        kind="secondary"
+                        data-stop="pick-retry"
+                        .label=${m.decks.retryLabel.toLocaleUpperCase()}
+                        @mc-press=${(event: Event) => {
+                          event.stopPropagation();
+                          this.emit({ type: "retry-decks" });
+                        }}
+                      ></mc-button>`
+                    : nothing
+                }
+              </div>`
+            : nothing
+        }
         ${m.note ? html`<p class="note">${m.note}</p>` : nothing}
         <div class="list">
           ${repeat(

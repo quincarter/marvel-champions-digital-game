@@ -47,10 +47,11 @@ import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { guarded } from "./visit-guard.js";
 import { PickerSearch } from "./roster/picker-search.js";
+import { SavedDecks } from "./roster/saved-decks.js";
 import type { CampaignRosterData } from "./routes.js";
 
 /** The keys of the picker's own controls, in the order the focus walks them ahead of the deck rows. */
-const PICKER_HEAD = ["pick-close", "pick-remove", "pick-search"];
+const PICKER_HEAD = ["pick-close", "pick-remove", "pick-retry", "pick-search"];
 
 export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
@@ -60,7 +61,7 @@ export class CampaignRosterScene extends Phaser.Scene {
   readonly #worker = new DeckSearchClient();
   readonly #state: RosterState = {
     seats: Array.from({ length: ROSTER_SEAT_COUNT }, () => null),
-    savedDecks: [],
+    saved: new SavedDecks(),
     model: null,
     balanced: null,
     campaignId: "",
@@ -168,6 +169,7 @@ export class CampaignRosterScene extends Phaser.Scene {
     state.swaps = [];
     state.kept = [];
     state.model = rosterModelOf(state.seats, currentPool());
+    state.saved.reset();
     void this.#loadSavedDecks();
     // Installed packs load a moment after boot, and again after an install or removal: a pack hero joins the picker (and
     // its seat's legality is checked again) when they do (#978).
@@ -207,6 +209,8 @@ export class CampaignRosterScene extends Phaser.Scene {
       case "search":
         this.#state.search.setQuery(detail.value);
         return;
+      case "retry-decks":
+        return void this.#loadSavedDecks();
       case "inspect":
         return this.#inspectIdentity(detail.cardId);
     }
@@ -221,17 +225,14 @@ export class CampaignRosterScene extends Phaser.Scene {
     this.#state.search.documents(documents, searchKeyOf(currentPoolKey(), documents));
   }
 
-  async #loadSavedDecks(): Promise<void> {
+  /** Reads the saved decks for this visit (`SavedDecks`: reset per visit, the state said, a retry on failure). */
+  #loadSavedDecks(): Promise<void> {
     const signal = this.#host.signal;
-    let decks: readonly Deck[];
-    try {
-      decks = await deckStorage().list();
-    } catch {
-      return;
-    }
-    if (signal.aborted || !this.#host.alive) return;
-    this.#state.savedDecks = decks;
-    if (this.#state.pickerSeat !== null) this.#host.draw();
+    return this.#state.saved.load(
+      () => deckStorage().list(),
+      () => !signal.aborted && this.#host.alive,
+      () => this.#host.alive && this.#host.draw(),
+    );
   }
 
   #resetPickerSearch(): void {

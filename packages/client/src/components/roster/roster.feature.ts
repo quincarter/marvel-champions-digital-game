@@ -17,6 +17,7 @@ export const ROSTER_FEATURE = defineFeature<RosterEvent>(ROSTER_EVENT, {
   search: {
     value: ["string"],
   },
+  "retry-decks": {},
   inspect: {
     cardId: ["string"],
   },

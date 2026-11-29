@@ -70,7 +70,7 @@ export function coverPageModelOf(
   leases: PictureLeases,
   glyphs: { readonly back: HintGlyph | null; readonly cta: HintGlyph | null },
   /** The save would not open: the foot says so and offers a retry instead of the buttons. */
-  failed = false,
+  problem: "error" | "missing" | null = null,
 ): CoverPageModel {
   // A box's own cover art (`art/campaigns/<id>/cover.*`) is its key art, made for this exact spot; the final scenario's villain
   // picture is only ever the fallback for a box that hasn't shipped one yet.
@@ -88,7 +88,9 @@ export function coverPageModelOf(
     blurb: model.blurb,
     backLabel: t("cover.back"),
     backGlyph: glyphs.back,
-    actions: failed ? null : actionsModelOf(model, glyphs.cta),
-    error: failed ? { message: t("cover.loadFailed"), retryLabel: t("cover.retry") } : null,
+    actions: problem ? null : actionsModelOf(model, glyphs.cta),
+    error: problem
+      ? { message: t(problem === "missing" ? "cover.missing" : "cover.loadFailed"), retryLabel: t("cover.retry") }
+      : null,
   };
 }

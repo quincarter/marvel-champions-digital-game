@@ -45,6 +45,7 @@ const model = (phone: boolean, picker = false): RosterPageModel => ({
         remove: "Remove from this seat",
         search: { value: "", placeholder: "Search", clearLabel: "Clear" },
         note: null,
+        decks: null,
         entries: [row],
       }
     : null,
@@ -90,6 +91,25 @@ describe("mc-roster-page", () => {
     await el.updateComplete;
     expect(inertParts()).toEqual([]);
     expect(el.picker).toBeNull();
+  });
+
+  it("does not move the focus into a dialog that was closed and reopened while it was waiting to render", async () => {
+    const el = await mount<McRosterPage>("mc-roster-page", { model: model(false) });
+    el.model = model(false, true);
+    await el.updateComplete;
+    const first = el.picker!;
+    // Closed and reopened before the first dialog's focus callback ran.
+    el.model = model(false);
+    await el.updateComplete;
+    el.model = model(false, true);
+    await el.updateComplete;
+    const second = el.picker!;
+    let focusedFirst = 0;
+    first.focusFirst = () => void focusedFirst++;
+    await Promise.resolve();
+    await second.updateComplete;
+    await Promise.resolve();
+    expect(focusedFirst).toBe(0);
   });
 
   it("raises one typed event for a seat, for Back and for the sign button", async () => {
