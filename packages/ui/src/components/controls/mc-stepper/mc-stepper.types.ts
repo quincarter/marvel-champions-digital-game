@@ -24,6 +24,11 @@ export interface McStepperProps {
   nextGlyph: ControlGlyph | undefined;
   /** Chip variant: whether there is anywhere to step to; with one choice the arrows go and the chip stands alone. */
   several: boolean;
+  /** Chip variant: the middle is words, not a chip. */
+  plain: boolean;
+  /** What a screen reader says for each arrow, already translated (empty: the visible words). */
+  prevAria: string;
+  nextAria: string;
   /** The middle is chosen: always in the chip variant unless set false, only when set in the button variant. */
   selected: boolean | undefined;
   /** Button variant: the arrows' words ("<" and ">" by default). */

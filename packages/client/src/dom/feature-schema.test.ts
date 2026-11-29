@@ -79,6 +79,7 @@ describe("FeatureRelay leaves what is not its own to its owner", () => {
     constructor() {
       super();
       new FeatureRelay<Chart>(this, CHART, {
+        lightDom: true,
         button: (key) => (key === "tab-odds" ? { type: "tab", tab: "odds" } : null),
         also: {
           "mc-test-glossary": (event) =>

@@ -1,42 +1,66 @@
 /**
- * Which feature authored a control. Ownership is explicit, not read off the payload's shape: two features may both have a
- * `{ type: "back" }`, so "the nearest relay whose schema accepts it" can take a press that was authored for another
- * feature (a parent's control slotted into a child feature's element). A feature host (a `FeatureElement`, or any element
- * a `FeatureRelay` is attached to) registers itself with its feature's event name; a control is authored by the nearest
- * feature host whose shadow tree it sits in, which is a fact of where the template put it and does not change when the
- * control is slotted somewhere else. A relay takes a press only when its own feature authored the control.
+ * Which feature host authored a control. Ownership is explicit, not read off the payload's shape: two features may both
+ * have a `{ type: "back" }`, so "the nearest relay whose schema accepts it" can take a press that was authored for
+ * another feature (a parent's control slotted into a child feature's element), and a payload that merely validates is not
+ * proof of origin. A feature host (a `FeatureElement`, or any element a `FeatureRelay` is attached to) registers itself
+ * with its feature's event name. A control is authored by one host INSTANCE:
+ *
+ * - the control that is itself a host (an element raising its own press);
+ * - else the nearest host up the chain of shadow roots the control sits in (through components that are not hosts, such as
+ *   an `@mc/ui` filter bar's own tree). That is a fact of where the template put it and does not change when the control
+ *   is slotted somewhere else, so a parent's control slotted into a child feature is the parent's;
+ * - else, only for a host that registered with `lightDom: true`, the nearest such host above it in its light tree (a page
+ *   that authors its own slotted children). A host that did not opt in never owns a light-DOM control.
+ *
+ * Nested hosts of the same feature are separate instances: the nearer one owns what is in its tree, and the outer one
+ * owns nothing the inner one authored, whatever the event name. A control nobody authored (a page's own tree with no
+ * opted-in host above it, a foreign element) is unknown, and no relay takes it: it bubbles to whoever does own it.
  */
-const hosts = new WeakMap<Element, string>();
+interface HostEntry {
+  readonly event: string;
+  readonly lightDom: boolean;
+}
+const hosts = new WeakMap<Element, HostEntry>();
+
+export interface FeatureHostOptions {
+  /** The host authors the controls in its own light DOM (slotted children it put there itself). Default: false. */
+  readonly lightDom?: boolean | undefined;
+}
 
 /** Marks `host` as a screen element of the feature whose event is `event` (idempotent). */
-export function registerFeatureHost(host: Element, event: string): void {
-  hosts.set(host, event);
+export function registerFeatureHost(host: Element, event: string, options: FeatureHostOptions = {}): void {
+  hosts.set(host, { event, lightDom: options.lightDom === true });
 }
 
 /** The feature host `host` is, or null. */
 export function featureOfHost(host: Element): string | null {
-  return hosts.get(host) ?? null;
+  return hosts.get(host)?.event ?? null;
 }
 
-/**
- * The event name of the feature that authored `control`: the nearest feature host up the chain of shadow roots the control
- * sits in (through components that are not feature hosts, such as an `@mc/ui` filter bar's own tree). Null when the
- * control is in light DOM with no feature host above it (a page's own tree, a test): nobody authored it, so the nearest
- * relay on its path keeps it, as before.
- */
-export function authoringFeature(control: Element): string | null {
-  let root: Node = control.getRootNode();
-  while (root instanceof ShadowRoot) {
-    const feature = hosts.get(root.host);
-    if (feature !== undefined) return feature;
-    root = root.host.getRootNode();
+/** The host instance that authored `control` and its feature's event name, or null when nobody did. */
+export function authoringHost(control: Element): { readonly host: Element; readonly feature: string } | null {
+  const self = hosts.get(control);
+  if (self) return { host: control, feature: self.event };
+  let node: Element = control;
+  for (;;) {
+    for (let up = node.parentElement; up; up = up.parentElement) {
+      const entry = hosts.get(up);
+      if (entry?.lightDom) return { host: up, feature: entry.event };
+    }
+    const root = node.getRootNode();
+    if (!(root instanceof ShadowRoot)) return null;
+    const entry = hosts.get(root.host);
+    if (entry) return { host: root.host, feature: entry.event };
+    node = root.host;
   }
-  return null;
 }
 
-/** Whether a press raised by `control` is the feature `event`'s to take. */
-export function isAuthoredBy(control: EventTarget | undefined, event: string): boolean {
-  if (!(control instanceof Element)) return true;
-  const feature = authoringFeature(control);
-  return feature === null || feature === event;
+/** The event name of the feature that authored `control`, or null when nobody did. */
+export function authoringFeature(control: Element): string | null {
+  return authoringHost(control)?.feature ?? null;
+}
+
+/** Whether a press raised by `control` is `host`'s to take: `host` itself authored it, not a feature of the same name. */
+export function isAuthoredBy(control: EventTarget | undefined, host: Element): boolean {
+  return control instanceof Element && authoringHost(control)?.host === host;
 }
