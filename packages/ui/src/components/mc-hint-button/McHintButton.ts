@@ -86,6 +86,11 @@ export class McHintButton extends LitElement {
     this.style.setProperty("--mc-label-inset", `${this.glyph ? this.#inset(this.glyph) : 0}px`);
   }
 
+  /** The host is not focusable itself: real focus goes to the inner `mc-button` (see `McButton.focus`). */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLElement>("mc-button")?.focus(options);
+  }
+
   override render() {
     const glyph = this.glyph;
     return html`<mc-button
