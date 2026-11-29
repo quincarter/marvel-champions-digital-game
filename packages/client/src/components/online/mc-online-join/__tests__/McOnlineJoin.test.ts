@@ -69,4 +69,17 @@ describe("mc-online-join", () => {
     expect(inputOf(el).value).toBe("ABC123");
     expect(el.field).toBe(field(el));
   });
+
+  it("refuses a press of Join and Enter the moment the section is disabled, before either child has redrawn", async () => {
+    const el = await mount();
+    const seen = heard(el);
+    await (field(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    el.disabled = true;
+    // Lit has not flushed: the chip still shows the enabled state.
+    expect((chip(el) as unknown as { disabled: boolean }).disabled).toBe(false);
+    chip(el).click();
+    inputOf(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(seen).toEqual([]);
+    expect(el.join()).toBe(false);
+  });
 });

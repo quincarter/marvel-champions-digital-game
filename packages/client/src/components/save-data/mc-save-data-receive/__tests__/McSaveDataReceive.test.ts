@@ -23,6 +23,8 @@ async function mount(): Promise<McSaveDataReceive> {
   return el;
 }
 
+const inner = (el: McSaveDataReceive) => el.field!.shadowRoot!.querySelector("input")!;
+
 describe("mc-save-data-receive", () => {
   it("renders what it is given", async () => {
     const el = await mount();
@@ -37,10 +39,46 @@ describe("mc-save-data-receive", () => {
     const el = await mount();
     const heard = vi.fn();
     el.addEventListener("mc-save-data", (event) => heard((event as CustomEvent).detail));
-    el.field!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    await el.field!.updateComplete;
+    inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(heard).toHaveBeenCalledWith({ type: "receive" });
     el.input = { ...el.input!, fetching: true };
     await el.updateComplete;
     expect(el.field).toBeNull();
+  });
+
+  it("takes Enter from a submits field only, never mid-composition", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-save-data", (event) => heard((event as CustomEvent).detail));
+    expect(el.field!.submits).toBe(true);
+    await el.field!.updateComplete;
+    inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true }));
+    expect(heard).not.toHaveBeenCalled();
+    inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for nothing once the model says the service is answering, though the old field and button are still drawn", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-save-data", (event) => heard((event as CustomEvent).detail));
+    await el.field!.updateComplete;
+    el.input = { ...el.input!, fetching: true };
+    // Not flushed: the field and the Receive button are still in the page.
+    expect(el.field).not.toBeNull();
+    inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    el.shadowRoot!.querySelector<HTMLElement>("[data-stop='receive']")!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(heard).not.toHaveBeenCalled();
+    expect(el.receive()).toBe(false);
+  });
+
+  it("asks once for a press of Receive and says Back through its own event", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-save-data", (event) => heard((event as CustomEvent).detail));
+    el.shadowRoot!.querySelector<HTMLElement>("[data-stop='receive']")!.dispatchEvent(new CustomEvent("mc-press"));
+    el.shadowRoot!.querySelector<HTMLElement>("[data-stop='back-menu']")!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(heard.mock.calls.map((c) => c[0])).toEqual([{ type: "receive" }, { type: "menu" }]);
   });
 });
