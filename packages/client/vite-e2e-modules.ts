@@ -1,7 +1,16 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import {
+  E2E_MODULES_MANIFEST as MANIFEST,
+  e2eModulePaths as pathsIn,
+  posix,
+  requestedSource as sourceOf,
+  testHookMarkersIn,
+} from "./src/dev/e2e-modules.js";
+
+export { TEST_HOOK_MARKERS } from "./src/dev/e2e-modules.js";
 
 /**
  * The source modules the e2e specs import inside the page, made importable from the e2e build (`vite build --mode
@@ -23,54 +32,6 @@ import type { Plugin } from "vite";
 
 const CLIENT = dirname(fileURLToPath(import.meta.url));
 const E2E = join(CLIENT, "e2e");
-const MANIFEST = "e2e-modules.json";
-
-/**
- * Names only the dev and test hooks put in a bundle, all behind `import.meta.env.DEV`: a shipped build that has one
- * has shipped a test hook.
- */
-export const TEST_HOOK_MARKERS: readonly string[] = [
-  "__mcResetForTest",
-  "__mcGame",
-  "__mcCampaign",
-  "__mcFocusState",
-  "__mcTableSetupDebug",
-  MANIFEST,
-];
-
-const posix = (path: string): string => path.replaceAll("\\", "/");
-
-export interface E2eModulePaths {
-  /** Absolute source paths, forward slashes, sorted. */
-  readonly found: readonly string[];
-  /** `<spec>: <path>` for each named module that is not on disk. */
-  readonly missing: readonly string[];
-}
-
-/** The source paths the specs import, from the text of the e2e files. */
-export function e2eModulePaths(
-  files: readonly { readonly path: string; readonly text: string }[],
-  devStoreFiles: readonly string[],
-  exists: (path: string) => boolean = existsSync,
-): E2eModulePaths {
-  const named = new Map<string, string>();
-  for (const { path, text } of files) {
-    const where = posix(relative(CLIENT, path));
-    for (const match of text.matchAll(/["'`](\/src\/[\w./-]+\.ts)["'`]/g))
-      named.set(posix(join(CLIENT, match[1]!)), where);
-    for (const match of text.matchAll(/resolve\(\s*import\.meta\.dirname\s*,\s*["'`]([^"'`]+\.ts)["'`]\s*\)/g)) {
-      named.set(posix(resolve(dirname(path), match[1]!)), where);
-    }
-  }
-  for (const file of devStoreFiles) named.set(posix(file), "src/store");
-  const found: string[] = [];
-  const missing: string[] = [];
-  for (const [path, where] of named) {
-    if (exists(path)) found.push(path);
-    else missing.push(`${where}: ${path}`);
-  }
-  return { found: found.sort(), missing: missing.sort() };
-}
 
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -89,19 +50,6 @@ function devStoreFiles(): string[] {
     .map((name) => join(store, name));
 }
 
-/** The source file a `/src/...` or `/@fs/...` request names, or null for any other URL. */
-export function requestedSource(url: string): string | null {
-  const path = decodeURIComponent(url.split("?")[0] ?? "");
-  if (path.startsWith("/src/")) return posix(join(CLIENT, path));
-  if (path.startsWith("/@fs/")) return posix(path.slice("/@fs/".length)).replace(/^\/(?=[A-Za-z]:\/)/, "");
-  return null;
-}
-
-/** The markers `code` carries: empty for a shipped chunk. */
-export function testHookMarkersIn(code: string): string[] {
-  return TEST_HOOK_MARKERS.filter((marker) => code.includes(marker));
-}
-
 /**
  * In `--mode e2e`: the extra entries on `vite build`, and the `/src/` and `/@fs/` answers on `vite preview`. In any
  * other build: the check that no chunk carries a test hook.
@@ -115,7 +63,7 @@ export function e2eModulesPlugin(): Plugin {
     name: "mc-e2e-modules",
     config(_config, { command, mode }) {
       if (mode !== "e2e" || command !== "build") return;
-      const { found, missing } = e2eModulePaths(specFiles(), devStoreFiles());
+      const { found, missing } = pathsIn(CLIENT, specFiles(), devStoreFiles());
       if (missing.length > 0) {
         throw new Error(`e2e build: the specs import modules that do not exist:\n  ${missing.join("\n  ")}`);
       }
@@ -163,7 +111,7 @@ export function e2eModulesPlugin(): Plugin {
       if (!e2e) return;
       let modules: Record<string, { file: string; exports: string[] }> | null = null;
       server.middlewares.use((req, res, next) => {
-        const source = requestedSource(req.url ?? "");
+        const source = sourceOf(CLIENT, req.url ?? "");
         if (!source) return next();
         modules ??= JSON.parse(readFileSync(join(outDir, MANIFEST), "utf8")) as typeof modules;
         const found = modules![source];

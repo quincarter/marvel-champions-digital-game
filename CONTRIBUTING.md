@@ -78,7 +78,7 @@ once into `packages/client/dist-e2e/`, and `vite preview` serves it. It is the p
 
 Nothing else differs: minification, chunking, the workers and every production code path are the shipped build's. The
 other way round is checked on every build: a `vite build` that is not the e2e one fails if any chunk names a test hook
-(`TEST_HOOK_MARKERS` in `vite-e2e-modules.ts`).
+(`TEST_HOOK_MARKERS` in `packages/client/src/dev/e2e-modules.ts`, checked by `vite-e2e-modules.ts`).
 
 ```bash
 # Install Chromium once
