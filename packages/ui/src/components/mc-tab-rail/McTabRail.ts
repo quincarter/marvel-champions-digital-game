@@ -77,8 +77,10 @@ export class McTabRail extends LitElement {
     return scroller.scrollLeft !== before;
   }
 
-  #press(tab: TabRailTab): void {
-    if (this.#unavailable(tab)) return;
+  /** Resolves the id against the tabs as they are now: a tab removed or disabled since the last render takes no press. */
+  #press(id: string): void {
+    const tab = this.tabs.find((candidate) => candidate.id === id);
+    if (!tab || this.#unavailable(tab)) return;
     this.dispatchEvent(
       new CustomEvent("mc-activate", {
         detail: { key: this.prefix + tab.id, id: tab.id },
@@ -110,7 +112,7 @@ export class McTabRail extends LitElement {
             ?selected=${chosen}
             ?disabled=${this.#unavailable(tab)}
             .reason=${typeof tab.disabled === "string" ? tab.disabled : ""}
-            @mc-press=${() => this.#press(tab)}
+            @mc-press=${() => this.#press(tab.id)}
           ></mc-button>
           ${
             tab.badge && tab.badge > 0 && !chosen
