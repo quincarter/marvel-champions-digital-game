@@ -35,4 +35,25 @@ describe("mc-decks-thumb", () => {
     thumb.dispatchEvent(enter);
     expect(seen).toEqual([]);
   });
+
+  it("moves the hover to the new card when it is reused for another under a resting mouse, and binds again on reattach", async () => {
+    const thumb = document.createElement("mc-decks-thumb") as McDecksThumb;
+    thumb.cardId = "01001";
+    document.body.append(thumb);
+    await thumb.updateComplete;
+    const seen: string[] = [];
+    thumb.addEventListener("mc-card-hover", (event) => seen.push(`hover:${(event as CustomEvent).detail.cardId}`));
+    thumb.addEventListener("mc-card-hover-end", (event) => seen.push(`end:${(event as CustomEvent).detail.cardId}`));
+    const enter = () => thumb.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+    enter();
+    thumb.cardId = "01002";
+    await thumb.updateComplete;
+    expect(seen).toEqual(["hover:01001", "end:01001", "hover:01002"]);
+    thumb.remove();
+    document.body.append(thumb);
+    await thumb.updateComplete;
+    seen.length = 0;
+    enter();
+    expect(seen).toEqual(["hover:01002"]);
+  });
 });

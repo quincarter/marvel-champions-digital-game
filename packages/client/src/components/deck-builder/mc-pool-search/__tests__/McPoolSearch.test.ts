@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { builderEvents, inner, mount, press, stop, stopKeys } from "../../shared/test-support.js";
+import { builderEvents, mount, press, stop, stopKeys } from "../../shared/test-support.js";
 import "../mc-pool-search.js";
 import type { McPoolSearch } from "../McPoolSearch.js";
 import type { PoolSearchModel } from "../mc-pool-search.types.js";
@@ -27,7 +27,7 @@ describe("mc-pool-search", () => {
   it("says the accepted text, and an empty one from the clear button", async () => {
     const el = await mount<McPoolSearch>("mc-pool-search", { model: model("spider") });
     const seen = builderEvents(el);
-    inner<HTMLElement>(el, "mc-search-field")!.dispatchEvent(
+    (el as McPoolSearch).field!.dispatchEvent(
       new CustomEvent("mc-search", { detail: { value: "web", immediate: false }, bubbles: true, composed: true }),
     );
     press(stop(el, "filter-clear"));
