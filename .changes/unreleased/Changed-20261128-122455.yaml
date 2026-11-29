@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Panel review fixes: one render-settle helper, shared track, link and progress rows, typed screen events, dialogs that hold focus and carry an accessible name, and no stale card hover or actions left on a recycled element.'
+time: 2026-11-28T12:24:55.1598796-05:00

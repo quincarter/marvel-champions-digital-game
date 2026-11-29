@@ -1,0 +1,3 @@
+kind: Fixed
+body: The online Join and Host buttons, the Save data Receive field and button, and the past games filter tabs now decide from the current state before acting (a second press while a room opens or a save is fetching does nothing, and a foreign tab press is left alone), and the stats tab row brings the chosen tab into view through the tab rail itself
+time: 2026-11-29T14:30:00.0000000-05:00

@@ -91,7 +91,7 @@ const tryListen = (server: Server, port: number): Promise<boolean> =>
 export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 240_000): Promise<RoomServer> {
   const rooms = new Map<string, { logic: GameRoomLogic; token: string }>();
   const sent: Sent[] = [];
-  const clients = new Set<{ close(code?: number, reason?: string): void }>();
+  const clients = new Set<{ terminate(): void }>();
   let creates = 0;
   let sockets = 0;
   let newest: string | null = null;
@@ -258,7 +258,9 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
     },
     stop: () =>
       new Promise((resolve) => {
-        for (const client of clients) client.close();
+        // `terminate`, not `close`: a close handshake waits on a peer that may already be gone, and one socket left
+        // open keeps the port bound for the next spec.
+        for (const client of clients) client.terminate();
         server.closeAllConnections();
         server.close(() => resolve());
       }),

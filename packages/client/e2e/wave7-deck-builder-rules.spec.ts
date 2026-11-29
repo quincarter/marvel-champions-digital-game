@@ -4,6 +4,7 @@ import {
   PHONE,
   add,
   deckPanel,
+  dimmedIds,
   fillPoolDeck,
   legalityLine,
   openDecks,
@@ -70,7 +71,9 @@ test.describe("Flow 4: illegal states and their messages (Deadpool, 'Pool)", () 
         for (let n = 44037; n <= 44042; n++) expect(found, `${query}: ${why}`).not.toContain(String(n));
       } else expect(found, `${query}: ${why}`).toEqual([]);
     }
-    expect(await texts(page, "DeckBuilder")).toContain("No cards match “Butler”."); // a typed search names itself
+    // A typed search names itself when nothing at all matches; a dimmed off-aspect match (shown, never addable) is a match.
+    if ((await dimmedIds(page)).length === 0)
+      expect(await texts(page, "DeckBuilder")).toContain("No cards match “Butler”.");
     await search(page, "");
 
     // Fill to 40, then 51, then 39.
@@ -255,7 +258,7 @@ test.describe("Flow 6: collection search and Inspect in the builder", () => {
     await press(page, "DeckBuilder", "aspect:pool");
     const builder = await texts(page, "DeckBuilder");
     expect(builder).toEqual(
-      expect.arrayContaining(["'POOL", "ALL PACKS ▾", "ALL WAVES ▾", "SORT: MATCH", "THEN: NONE"]),
+      expect.arrayContaining(["✓ 'POOL", "ALL PACKS ▾", "ALL WAVES ▾", "SORT: MATCH", "THEN: NONE"]),
     );
 
     // Pack stepper: "<" from ALL PACKS wraps to the newest pack, and every card then listed is from it.

@@ -41,7 +41,7 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
   "tip-link": {},
   shelf: {
     id: ["string"],
-    change: oneOfAt<SeatsEvent, "shelf", "change">()(["fold", "all"]),
+    change: oneOfAt<SeatsEvent, "shelf", "change">()(["all", "fold"]),
   },
   hero: {
     key: ["string"],

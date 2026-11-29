@@ -10,15 +10,14 @@
  * without the movement.
  *
  * Like the Report button it runs for the whole session from Boot as chrome: kept just under the Report button, above
- * every screen and the music player, never covering a search field (`CHROME_SCENES`).
+ * every screen and the music player, never covering a search field (`CHROME_SCENES`). The note itself is drawn by the
+ * Lit chrome layer (`dom/chrome-layer.ts`), which calls `togglePlayer()`; this scene places it, anchors the player to
+ * it and times the "Now playing" announcement, published for `mc-toast` in the chrome layer (`ui/toast-state.ts`).
  */
 import Phaser from "phaser";
 import type { Track } from "../audio/music-catalog.js";
-import { signal, surface, typeRole } from "../tokens.js";
-import { textStyle } from "../ui/theme.js";
-import { fitText } from "../ui/widgets.js";
+import { font } from "../tokens.js";
 import { musicSlots, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
-import { drawMusicIcon } from "../ui/music-icon.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import { languageSlotBeside } from "../view/language-button.js";
 import { themeSlotBeside } from "../view/theme-button.js";
@@ -29,6 +28,7 @@ import {
   NOW_PLAYING_LATE_MS,
   NOW_PLAYING_OPEN_MS,
   nowPlayingBanner,
+  nowPlayingPhonePill,
   nowPlayingPill,
   nowPlayingTitleOf,
 } from "../view/music-player.js";
@@ -37,6 +37,9 @@ import { earnedAchievementIds, extras } from "../progression/progression.js";
 import type { Extras } from "../progression/extras.js";
 import { extrasNewsHeadline, newExtrasOf, openExtrasOf } from "../view/extras-news.js";
 import type { AchievementToastScene } from "./achievement-toast.js";
+import { setChromeButton } from "../ui/chrome-state.js";
+import { setToasts } from "../ui/toast-state.js";
+import { chromeDrawnByDom } from "../ui/dom-chrome.js";
 import { SCENES } from "./keys.js";
 
 /** The scenes that sort themselves above the screens: this one, its player, the Report button and panel, and Music. */
@@ -58,6 +61,7 @@ const ABOVE_SCREENS: ReadonlySet<string> = new Set([
 const EXTRAS_CHECK_MS = 1000;
 /** The widest the pill opens out on a tablet or desktop, so it never runs the length of the bar. */
 const PILL_MAX_WIDTH = 360;
+const SOURCE = "now-playing";
 
 interface Announcement {
   readonly track: Track;
@@ -65,56 +69,39 @@ interface Announcement {
 }
 
 export class MusicButtonScene extends Phaser.Scene {
-  #graphics: Phaser.GameObjects.Graphics | null = null;
-  #zone: Phaser.GameObjects.Zone | null = null;
   #rect: Rect | null = null;
-  #hovered = false;
-  #pressed = false;
+  /** The screen under draws this button itself in the DOM (`ui/dom-chrome.ts`): placed, but not drawn by the layer. */
+  #dom = false;
   /** A song that started and has not been announced yet. */
   #pending: Announcement | null = null;
   /** The announcement on screen: its pieces, and how far it has opened (0 folded, 1 open). */
-  #shown: {
-    container: Phaser.GameObjects.Container;
-    redraw: (p: number) => void;
-  } | null = null;
+  #shown: { redraw: (p: number) => void } | null = null;
   #progress = 0;
   #tween: Phaser.Tweens.Tween | null = null;
   #holdTimer: Phaser.Time.TimerEvent | null = null;
   #unsubscribe: (() => void) | null = null;
-  #playerUp = false;
 
   constructor() {
     super(SCENES.musicButton);
   }
 
   create(): void {
-    this.#graphics = this.add.graphics().setDepth(2);
-    this.#zone = this.add.zone(0, 0, 1, 1).setOrigin(0, 0).setDepth(2).setInteractive({ useHandCursor: true });
-    this.#zone.on("pointerover", () => this.#setHovered(true));
-    this.#zone.on("pointerout", () => {
-      this.#pressed = false;
-      this.#setHovered(false);
-    });
-    this.#zone.on("pointerdown", () => {
-      this.#pressed = true;
-    });
-    this.#zone.on("pointerup", () => {
-      if (!this.#pressed) return;
-      this.#pressed = false;
-      this.#setHovered(false);
-      this.togglePlayer();
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       setShownMusicButton(null);
+      setChromeButton("music", { rect: null, lit: false });
+      setToasts(SOURCE, []);
     });
     this.#place(null);
     // Headless click-through hook only: where the button is drawn now, for the e2e specs.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcMusicButtonDebug?: unknown }).__mcMusicButtonDebug = {
         rect: () => shownMusicButton(),
       };
+      // Dev hook: `window.__mcNowPlaying()` shows the "Now playing" notice for a made-up song (screenshots use it with --eval).
+      (window as unknown as Record<string, unknown>)["__mcNowPlaying"] = (): void =>
+        this.#announce({ key: "music/title/main-title", url: "" });
     }
   }
 
@@ -146,10 +133,6 @@ export class MusicButtonScene extends Phaser.Scene {
       this.#pending = null;
       this.#dismiss(true);
     }
-    if (playerUp !== this.#playerUp) {
-      this.#playerUp = playerUp;
-      this.#draw();
-    }
     if (!this.#unsubscribe) {
       const music = appSession().music;
       if (music) {
@@ -163,6 +146,11 @@ export class MusicButtonScene extends Phaser.Scene {
       .map((scene) => ({ key: scene.scene.key, visible: scene.sys.settings.visible }));
     const slot = reportButtonSlot(running, musicSlots());
     this.#place(slot?.rect ?? null);
+    this.#dom = chromeDrawnByDom(slot?.key);
+    setChromeButton("music", {
+      rect: this.#dom || !this.sys.settings.visible ? null : this.#rect,
+      lit: playerUp,
+    });
 
     const pending = this.#pending;
     if (pending && this.#rect) {
@@ -240,41 +228,6 @@ export class MusicButtonScene extends Phaser.Scene {
     setShownMusicButton(rect);
     // The bar moved or went away: an announcement drawn against the old one would hang in the air.
     this.#dismiss(true);
-    this.#draw();
-  }
-
-  #setHovered(hovered: boolean): void {
-    if (this.#hovered === hovered) return;
-    this.#hovered = hovered;
-    this.#draw();
-  }
-
-  #draw(): void {
-    const graphics = this.#graphics;
-    const zone = this.#zone;
-    if (!graphics || !zone) return;
-    graphics.clear();
-    const rect = this.#rect;
-    if (!rect) {
-      zone.disableInteractive();
-      return;
-    }
-    // The same ink chrome button as MENU and Report; filled paper while hovered or while its player is open.
-    const lit = this.#hovered || this.scene.isActive(SCENES.musicPlayer);
-    const ground = lit ? surface.paper.hex : surface.ink.hex;
-    const ink = lit ? surface.ink.hex : surface.paper.hex;
-    graphics.fillStyle(ground, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-    graphics.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    drawMusicIcon(
-      graphics,
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-      Math.min(rect.width, rect.height) * 0.62,
-      ink,
-    );
-    zone.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-    zone.setInteractive({ useHandCursor: true });
-    zone.input?.hitArea.setTo(0, 0, rect.width, rect.height);
   }
 
   /** "Now playing": the pill on a tablet or desktop, the notification on a phone. */
@@ -285,70 +238,70 @@ export class MusicButtonScene extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     const formFactor = formFactorFor(width, height);
     const phone = formFactor === "phone" || formFactor === "phoneLandscape";
-    const title = nowPlayingTitleOf(track);
-    const container = this.add.container(0, 0).setDepth(1);
-    const ground = this.add.graphics();
-    const label = this.add.text(0, 0, "NOW PLAYING", textStyle(typeRole.label, signal.caution.hex));
-    const name = this.add
-      .text(0, 0, title, textStyle(typeRole.rowTitle, surface.paper.hex))
-      .setFontSize(phone ? 15 : 13);
-    container.add([ground, label, name]);
+    // A phone's notification slides down under the bar, which on the Title lands on the logo: there the Title's own
+    // row keeps the pill, which opens out to the left of the icons on the same line.
+    const asBanner = phone && !this.#dom;
+    const name = nowPlayingTitleOf(track);
+    const label = "NOW PLAYING";
+    const toast = (
+      box: Rect,
+      progress: number,
+      extra: { dy: number; alpha: number; oneLine: boolean; finalWidth: number },
+    ): void =>
+      setToasts(SOURCE, [
+        {
+          key: SOURCE,
+          variant: "now-playing",
+          box,
+          alpha: extra.alpha,
+          dx: 0,
+          dy: extra.dy,
+          phone: asBanner,
+          progress,
+          label,
+          name,
+          oneLine: extra.oneLine,
+          finalWidth: extra.finalWidth,
+        },
+      ]);
 
-    let redraw: (p: number) => void;
-    if (phone) {
-      const banner = nowPlayingBanner(icon, width);
-      const noteSize = 22;
-      label.setPosition(banner.x + 14 + noteSize + 14, banner.y + 10);
-      name.setPosition(label.x, banner.y + 27);
-      fitText(name, banner.x + banner.width - 14 - name.x, 15);
-      const note = this.add.graphics();
-      container.add(note);
-      redraw = (p) => {
+    let publish: (p: number) => void;
+    if (asBanner) {
+      const strip = nowPlayingBanner(icon, width);
+      publish = (p) =>
         // Slides down from above the screen into place under the bar.
-        container.setY(lerp(-(banner.y + banner.height + 8), 0, p));
-        container.setAlpha(Math.min(1, p * 1.5));
-        ground.clear();
-        ground.fillStyle(surface.ink.hex, 0.96).fillRect(banner.x, banner.y, banner.width, banner.height);
-        ground
-          .lineStyle(2, surface.paper.hex, 1)
-          .strokeRect(banner.x + 1, banner.y + 1, banner.width - 2, banner.height - 2);
-        note.clear();
-        drawMusicIcon(note, banner.x + 14 + noteSize / 2, banner.y + banner.height / 2, noteSize, surface.paper.hex);
-      };
+        toast(strip, p, {
+          dy: lerp(-(strip.y + strip.height + 8), 0, p),
+          alpha: Math.min(1, p * 1.5),
+          oneLine: false,
+          finalWidth: strip.width,
+        });
     } else {
-      const textWidth = Math.max(label.width, name.width);
+      const textWidth = Math.max(textWidthOf(label, 9, 800, 1.2), textWidthOf(name, 13, 800, 0));
       // The pill opens out to the left of the card language button (#337) and the dark mode toggle (#459), which stay
       // visible beside the note: its right edge is the toggle's left edge, so it grows from zero width there.
       const theme = themeSlotBeside(languageSlotBeside(icon));
       const edge: Rect = { x: theme.x - 4, y: icon.y, width: 0, height: icon.height };
       const minX = Math.max(8, edge.x - PILL_MAX_WIDTH);
-      const pill = nowPlayingPill(edge, textWidth, minX);
-      const textX = pill.x + 12;
-      const textRoom = pill.width - 18;
-      label.setPosition(textX, pill.y + pill.height / 2 - label.height + 1);
-      name.setPosition(textX, pill.y + pill.height / 2 - 1);
-      if (pill.height < 34) {
-        // A short bar has room for one line: "NOW PLAYING  Song".
-        label.setY(pill.y + (pill.height - label.height) / 2);
-        name.setPosition(textX + label.width + 8, pill.y + (pill.height - name.height) / 2);
-        fitText(name, Math.max(20, textRoom - label.width - 8), 13);
-      } else {
-        fitText(name, Math.max(20, textRoom), 13);
-      }
-      const right = edge.x;
-      redraw = (p) => {
+      // On a phone the row is full (the Title's eyebrow runs along its left): the pill opens under the icons instead.
+      const pill = phone ? nowPlayingPhonePill(icon, width, textWidth) : nowPlayingPill(edge, textWidth, minX);
+      const right = phone ? pill.x + pill.width : edge.x;
+      publish = (p) => {
         // Opens out of the note to its left; the words come up once there is room for them.
         const w = lerp(0, pill.width, p);
-        ground.clear();
-        if (w < 4) return;
-        ground.fillStyle(surface.ink.hex, 1).fillRect(right - w, pill.y, w, pill.height);
-        ground.lineStyle(2, surface.paper.hex, 1).strokeRect(right - w + 1, pill.y + 1, w - 2, pill.height - 2);
-        const words = Phaser.Math.Clamp((p - 0.55) / 0.45, 0, 1);
-        label.setAlpha(words);
-        name.setAlpha(words);
+        if (w < 4) {
+          setToasts(SOURCE, []);
+          return;
+        }
+        toast({ x: right - w, y: pill.y, width: w, height: pill.height }, p, {
+          dy: 0,
+          alpha: 1,
+          oneLine: pill.height < 34,
+          finalWidth: pill.width,
+        });
       };
     }
-    this.#shown = { container, redraw };
+    this.#shown = { redraw: publish };
     this.#animateTo(1, () => {
       this.#holdTimer = this.time.delayedCall(NOW_PLAYING_HOLD_MS, () => {
         this.#holdTimer = null;
@@ -398,8 +351,16 @@ export class MusicButtonScene extends Phaser.Scene {
     }
     this.#tween?.stop();
     this.#tween = null;
-    this.#shown.container.destroy();
+    setToasts(SOURCE, []);
     this.#shown = null;
     this.#progress = 0;
   }
+}
+
+/** How wide `text` runs at `size` px and `weight` in the body font, with `tracking` px between letters. */
+function textWidthOf(text: string, size: number, weight: number, tracking: number): number {
+  const context = document.createElement("canvas").getContext("2d");
+  if (!context) return text.length * size * 0.6;
+  context.font = `${weight} ${size}px ${font.body}`;
+  return context.measureText(text).width + tracking * text.length;
 }

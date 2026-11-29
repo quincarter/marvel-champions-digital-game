@@ -1,0 +1,135 @@
+/**
+ * The doors out of Settings: Unlocks, Your stats, Save data, Controls, Rules, the Steam update and Add to Steam, and the
+ * tutorial. Each opens its own screen over Settings (turning this one's input off while it is up, so a tap on its blank
+ * space cannot reach a row underneath) and, when it closes, has Settings read what it may have changed.
+ */
+import Phaser from "phaser";
+import type { TransferCode } from "@mc/sync-worker/protocol";
+import type { SyncLinkAddress } from "../../sync/sync-link.js";
+import type { ControlsTab } from "../../view/controls-rows.js";
+import type { StatsTab } from "../../view/player-stats-tabs.js";
+import { DOWNLOADS_URL } from "../../view/language-button.js";
+import { STEAM_UPDATE_CLOSED } from "../../view/steam-update.js";
+import type { ControlsSceneData } from "../controls.js";
+import { SCENES } from "../keys.js";
+import type { PlayerStatsData } from "../player-stats.js";
+import type { RulesSceneData } from "../rules.js";
+import type { SaveDataSceneData } from "../save-data.js";
+import type { SteamUpdateSceneData } from "../steam-update.js";
+import type { UnlocksSceneData } from "../unlocks.js";
+
+/** What the doors ask of the scene that owns them. */
+export interface SettingsDoorHooks {
+  /** Draws again if the scene is still open. */
+  readonly redraw: () => void;
+  /** Reads the pages under Settings again for the search. */
+  readonly refreshSearch: () => void;
+  /** Plays the exit, then `done`. */
+  readonly exit: (done: () => void) => void;
+}
+
+export class SettingsDoors {
+  readonly #scene: Phaser.Scene;
+  readonly #hooks: SettingsDoorHooks;
+
+  constructor(scene: Phaser.Scene, hooks: SettingsDoorHooks) {
+    this.#scene = scene;
+    this.#hooks = hooks;
+  }
+
+  /**
+   * "Play the tutorial" (guided mode G6c): leaves whatever's running (Settings can be reached standalone from Title or
+   * launched over a live game from Pause) and opens the "How to play" hub, mirroring `scenes/pause.ts#saveAndQuit`'s own
+   * "fully leave what's running" shape rather than a bare `scene.start`.
+   */
+  openHowToPlay(): void {
+    this.#hooks.exit(() => {
+      for (const overlay of [SCENES.pause, SCENES.rules, SCENES.choice, SCENES.inspect, SCENES.villainPhase]) {
+        if (this.#scene.scene.isActive(overlay) || this.#scene.scene.isSleeping(overlay))
+          this.#scene.scene.stop(overlay);
+      }
+      if (this.#scene.scene.isActive(SCENES.board)) this.#scene.scene.stop(SCENES.board);
+      this.#scene.scene.start(SCENES.howToPlay, {});
+    });
+  }
+
+  openUnlocks(data: UnlocksSceneData = {}): void {
+    if (this.#scene.scene.isActive(SCENES.unlocks)) return;
+    // Unlocks' panel sits exactly over this one, so a tap on its blank space must not reach a row underneath.
+    this.#scene.input.enabled = false;
+    this.#scene.scene.launch(SCENES.unlocks, data);
+    // Back from Unlocks: redraw so the summary line reads what was just changed.
+    this.#scene.scene.get(SCENES.unlocks).events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#scene.input.enabled = true;
+      this.#hooks.redraw();
+      this.#hooks.refreshSearch();
+    });
+  }
+
+  /** Your stats, over this overlay: Back there closes it and gives this one its input again. */
+  openStats(tab?: StatsTab): void {
+    if (this.#scene.scene.isActive(SCENES.playerStats)) return;
+    this.#scene.scene.launch(SCENES.playerStats, {
+      from: SCENES.settings,
+      overlay: true,
+      ...(tab ? { tab } : {}),
+    } satisfies PlayerStatsData);
+  }
+
+  openSaveData(receive?: TransferCode, syncLink?: SyncLinkAddress, row?: string): void {
+    if (this.#scene.scene.isActive(SCENES.saveData)) return;
+    this.#scene.input.enabled = false;
+    this.#scene.scene.launch(SCENES.saveData, {
+      ...(receive ? { receive } : {}),
+      ...(syncLink ? { syncLink } : {}),
+      ...(row ? { row } : {}),
+    } satisfies SaveDataSceneData);
+    this.#scene.scene.get(SCENES.saveData).events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#scene.input.enabled = true;
+      this.#hooks.redraw();
+      this.#hooks.refreshSearch();
+    });
+  }
+
+  openControls(tab?: ControlsTab): void {
+    if (this.#scene.scene.isActive(SCENES.controls)) return;
+    this.#scene.input.enabled = false;
+    this.#scene.scene.launch(SCENES.controls, (tab ? { tab } : {}) satisfies ControlsSceneData);
+    this.#scene.scene.get(SCENES.controls).events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#scene.input.enabled = true;
+      this.#hooks.refreshSearch();
+    });
+  }
+
+  openRules(data: RulesSceneData = { initialTab: "glossary" }): void {
+    if (this.#scene.scene.isActive(SCENES.rules)) return;
+    this.#scene.input.enabled = false;
+    this.#scene.scene.launch(SCENES.rules, data);
+    // Rules is registered before Settings, so a plain launch renders it underneath this panel.
+    this.#scene.scene.bringToTop(SCENES.rules);
+    this.#scene.scene.get(SCENES.rules).events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#scene.input.enabled = true;
+    });
+  }
+
+  openSteamUpdate(): void {
+    if (this.#scene.scene.isActive(SCENES.steamUpdate)) return;
+    // Asks the script itself rather than the update check: this is also how to look again after closing the banner.
+    this.#scene.scene.launch(SCENES.steamUpdate, {
+      version: null,
+      fallbackUrl: DOWNLOADS_URL,
+    } satisfies SteamUpdateSceneData);
+  }
+
+  /** Add to Steam (#844): the same panel, running the Steam script on this game as it is. */
+  openSteamAdd(): void {
+    if (this.#scene.scene.isActive(SCENES.steamUpdate)) return;
+    this.#scene.scene.launch(SCENES.steamUpdate, {
+      version: null,
+      fallbackUrl: DOWNLOADS_URL,
+      mode: "add-steam",
+    } satisfies SteamUpdateSceneData);
+    // Back from it: redraw, so a game just added to Steam loses the row (and gains the Steam install row) at once.
+    this.#scene.game.events.once(STEAM_UPDATE_CLOSED, () => this.#hooks.redraw());
+  }
+}

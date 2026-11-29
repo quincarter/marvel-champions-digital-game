@@ -1,0 +1,108 @@
+/**
+ * What Inspect is looking at, and the engine's answers about it: the view model for a card in a game, for a card from the
+ * content alone (the Title screen's pickers), or for a scenario's printed rules card; the side toggle; and which card
+ * "Your play" is about. Nothing here draws: the scene asks and the page model words the answer.
+ */
+import { cardOf, getInstance, type InstanceId } from "@mc/engine";
+import type { CardId } from "@mc/content";
+import type { AnyCard } from "@mc/content";
+import type { CardFace } from "../../art/art-source.js";
+import { currentCardsById } from "../../content/pool.js";
+import { gameDeps } from "../../content/game-deps.js";
+import { appSession } from "../../session.js";
+import { emptyCardHistoryLog, type CardHistoryLog } from "../../view/card-history.js";
+import { faceOf } from "../../view/board-model.js";
+import { cardSideToggle, printedIdentitySide, type CardSideToggle } from "../../view/card-side-toggle.js";
+import {
+  cardInspectModel,
+  inspectModel,
+  referenceInspectModel,
+  type InspectModel,
+  type InspectPayment,
+} from "../../view/inspect-model.js";
+import { sourceCardsOf, type PaymentView } from "../../view/payment-model.js";
+import { tableGame } from "../../view/table-game.js";
+import type { ArtSource } from "../../art/art-source.js";
+
+/** Every card by id (the installed packs' included), for the sheets opened before a game exists. */
+export const cardById = (id: string): AnyCard | undefined => currentCardsById().get(id);
+
+/** What the scene was opened on, and how far its side toggle has been pressed. */
+export interface Subject {
+  readonly instanceId: InstanceId | null;
+  readonly card: { readonly cardId: CardId; readonly face: CardFace } | undefined;
+  readonly reference: { readonly title: string; readonly text: string; readonly art: ArtSource | null } | undefined;
+  readonly sideStep: number;
+}
+
+/** The slice of the Board scene the model reads: the open payment and the accumulated card history. */
+export interface BoardReads {
+  paymentView(): PaymentView | null;
+  cardHistory(): CardHistoryLog;
+}
+
+/** The side toggle for this subject (a main scheme stage, a hero identity), or null when it has none. */
+export function sideToggleOf(subject: Subject): CardSideToggle | null {
+  if (subject.reference) return null;
+  if (subject.card) return cardSideToggle(cardById(subject.card.cardId as string), subject.card.face, subject.sideStep);
+  const game = tableGame(appSession().store.state.game);
+  if (!game || !subject.instanceId) return null;
+  return cardSideToggle(cardOf(game, subject.instanceId), faceOf(game, subject.instanceId), subject.sideStep);
+}
+
+/** The payment the open payment mode says about this card, or null when none is open. */
+function paymentOf(view: PaymentView | null): InspectPayment | null {
+  if (!view) return null;
+  return {
+    subjectInstanceId: view.subject,
+    paid: view.paid,
+    required: view.required,
+    // By instance, not by option (`spendable` is keyed by option id: several options can share one instance): "is this
+    // card usable at all", which every one of its options being spendable still answers the same way.
+    spendableInstanceIds: new Set(
+      [...view.spendable.values()].flatMap((source) => sourceCardsOf(source, view.sources)),
+    ),
+    notForInstanceIds: new Set(view.tableSources.filter((source) => source.notFor).map((source) => source.instanceId)),
+  };
+}
+
+/** The sheet's subject: a card in a game, or a card from the content alone. Null when there is neither. */
+export function modelOf(subject: Subject, board: BoardReads | null): InspectModel | null {
+  if (subject.reference) return referenceInspectModel(subject.reference);
+  if (subject.card) {
+    const face = sideToggleOf(subject)?.face ?? subject.card.face;
+    return cardInspectModel(cardById(subject.card.cardId as string), face);
+  }
+  const { store } = appSession();
+  const state = store.state;
+  if (!state.game || state.perspectiveId === null || !subject.instanceId) return null;
+  const game = tableGame(state.game)!;
+  // An identity stepped to a side it is not on reads that side as printed (issue #532): the live sheet's stats,
+  // traits and "Use" buttons are the side in play's, and would read as the other side's.
+  const card = cardOf(game, subject.instanceId);
+  const printedSide = printedIdentitySide(card, faceOf(game, subject.instanceId), subject.sideStep);
+  if (printedSide) return cardInspectModel(card, printedSide);
+  const toggle = subject.sideStep > 0 ? sideToggleOf(subject) : null;
+  return inspectModel(game, subject.instanceId, state.legal?.actions ?? null, state.perspectiveId, gameDeps(), {
+    history: board?.cardHistory() ?? emptyCardHistoryLog(),
+    payment: paymentOf(board?.paymentView() ?? null),
+    ...(toggle ? { face: toggle.face } : {}),
+  });
+}
+
+/** The card and hero "Your play" is about: a player card, with its owner's hero in a game. Null for anything else. */
+export function playSubjectOf(
+  subject: Subject,
+): { readonly cardId: string; readonly identityCardId: string | null } | null {
+  if (subject.reference) return null;
+  if (subject.card) return { cardId: subject.card.cardId as string, identityCardId: null };
+  const game = tableGame(appSession().store.state.game);
+  if (!game || !subject.instanceId) return null;
+  const instance = getInstance(game, subject.instanceId);
+  if (!instance?.ownerId) return null;
+  const owner = game.players.find((player) => player.playerId === instance.ownerId);
+  return {
+    cardId: instance.cardId as string,
+    identityCardId: (owner?.identity.cardId as string | undefined) ?? null,
+  };
+}

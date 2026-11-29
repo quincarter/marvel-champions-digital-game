@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Dark mode: the replay bar''s arrows and the top bar''s step arrows are drawn bright again instead of dark on dark, and a disabled control''s label and icon keep 3:1 against its fill in both themes'
+time: 2026-11-28T21:21:59.1833994-05:00

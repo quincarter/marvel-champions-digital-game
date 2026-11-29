@@ -131,7 +131,8 @@ export const ink = {
   secondary: 0.75,
   label: 0.6,
   meta: 0.5,
-  disabled: 0.4,
+  /** 0.5, not 0.4: a disabled label or icon keeps 3:1 against its fill in both schemes (WCAG non-text contrast). */
+  disabled: 0.5,
   /** "Dim, don't hide": present but illegal this instant. */
   illegal: 0.38,
 } as const;

@@ -1,0 +1,101 @@
+import type { HintGlyph, TabRailTab } from "@mc/ui";
+import type { SearchResultsInput } from "../search-results/mc-search-results/mc-search-results.types.js";
+
+/**
+ * Everything Settings' elements say to the scene: one `mc-settings` event (bubbles and composed), listed in
+ * `GUARDED_EVENTS`. A row's control raises `mc-pressed` with `{ type: "press", key }` as its action; `FeatureRelay` turns
+ * that into the event. (The search field's own `mc-search` and `mc-search-focus` pass through as they are.)
+ */
+export const SETTINGS_EVENT = "mc-settings";
+
+export type SettingsEventDetail =
+  | { readonly type: "back" }
+  /** The search toggle in the bar. */
+  | { readonly type: "search" }
+  | { readonly type: "tab"; readonly id: string }
+  /**
+   * A row's control, by its key: a switch or door `<id>`, a choice cell `<id>:<value>`, the resolution row's
+   * `resolution:field`, `resolution:apply`, `list:<i>` and `list:close`.
+   */
+  | { readonly type: "press"; readonly key: string }
+  /** A search result that opens its page or its setting, by the search entry's id. */
+  | { readonly type: "result"; readonly id: string };
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-settings": CustomEvent<SettingsEventDetail>;
+  }
+}
+
+/** One row of a section, already worded. */
+export type SettingsRowInput =
+  /** A switch (ON, OFF, "—" when unavailable) or a door (Open, Use). */
+  | {
+      readonly kind: "switch";
+      readonly id: string;
+      readonly title: string;
+      readonly detail: string;
+      readonly state: string;
+      readonly on: boolean;
+      readonly unavailable: boolean;
+    }
+  /** A title, a detail and one choice: its cells are the stops `row:<id>:<value>`. */
+  | {
+      readonly kind: "choice";
+      readonly id: string;
+      readonly title: string;
+      readonly detail: string;
+      readonly options: readonly { readonly value: string; readonly label: string; readonly detail?: string }[];
+      readonly selected: string;
+      /** Tiles with a second line each (the guide level, the villain's auto advance), or plain cells. */
+      readonly tiles: boolean;
+    }
+  | { readonly kind: "resolution"; readonly resolution: SettingsResolutionInput };
+
+/** The Resolution row: a dropdown field showing the pick, Apply, and the open list. */
+export interface SettingsResolutionInput {
+  readonly title: string;
+  readonly detail: string;
+  /** The size picked (pending until applied). */
+  readonly picked: string;
+  readonly applyLabel: string;
+  /** The pick differs from what is in effect: Apply is live. */
+  readonly pending: boolean;
+  readonly open: boolean;
+  readonly options: readonly { readonly label: string; readonly selected: boolean }[];
+}
+
+export interface SettingsSectionInput {
+  readonly id: string;
+  /** The heading, or "" (a tab's only section is already named by the tab). */
+  readonly title: string;
+  readonly rows: readonly SettingsRowInput[];
+}
+
+export interface SettingsPageModel {
+  readonly phone: boolean;
+  readonly bar: {
+    readonly title: string;
+    readonly backLabel: string;
+    readonly backGlyph: HintGlyph | null;
+    /** The search toggle's name and its Y glyph (a pad only). */
+    readonly searchLabel: string;
+    readonly searchGlyph: HintGlyph | null;
+  };
+  /** The search is open: the field stands where the tabs were. */
+  readonly searchOpen: boolean;
+  readonly search: { readonly value: string; readonly placeholder: string; readonly clearLabel: string };
+  readonly tabs: readonly TabRailTab[];
+  readonly tab: string;
+  /** LB / RB over the tab rail's end (a pad only). */
+  readonly tabGlyph: HintGlyph | null;
+  readonly sections: readonly SettingsSectionInput[];
+  /** What the search found, while something is typed; null shows the tab's rows. */
+  readonly results: SearchResultsInput | null;
+}
+
+declare global {
+  interface FeatureEvents {
+    [SETTINGS_EVENT]: SettingsEventDetail;
+  }
+}

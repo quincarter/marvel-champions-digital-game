@@ -1,0 +1,3 @@
+kind: Fixed
+body: The lobby footer and chat buttons share one keyed button sequence, search results and pack actions key their rows by stable ids and resolve presses against the current list, the stats list and the Mod Store share one scroll region controller, and the stats bars carry translated summaries for screen readers
+time: 2026-11-29T16:00:00.0000000-05:00

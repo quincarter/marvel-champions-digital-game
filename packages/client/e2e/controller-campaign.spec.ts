@@ -310,11 +310,9 @@ test("the Replace sheet: A on the chosen row and Start both confirm, without wal
   expect(other, "the focus reached another candidate").toBeTruthy();
   await press(page, A, async () => `pick:${await selected()}` === other);
   expect(`pick:${await selected()}`, "A chose the focused row").toBe(other);
-  // A second press right on the first can be read as one: let it settle, and press again if it did not land.
-  for (let presses = 0; presses < 3 && (await statusOf(1)) !== "replaced"; presses += 1) {
-    await page.waitForTimeout(800);
-    await press(page, A, async () => (await statusOf(1)) === "replaced");
-  }
+  // A second A on the same row confirms it.
+  await page.waitForTimeout(800);
+  await press(page, A, async () => (await statusOf(1)) === "replaced");
   expect(await statusOf(1), "A on the chosen row confirmed it").toBe("replaced");
   expect(errors).toEqual([]);
 });

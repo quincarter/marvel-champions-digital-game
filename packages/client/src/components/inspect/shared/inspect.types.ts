@@ -1,0 +1,163 @@
+import type { ControlGlyph, PopupButton } from "@mc/ui";
+
+/** Which of Inspect's two shapes the page draws: the card beside Rules & state, or the phone's bottom sheet. */
+export type InspectMode = "panels" | "sheet";
+
+/** The colour of a callout; the heading (and its star) says what it is, never the colour alone. */
+export type InspectNoticeTone = "red" | "blue" | "caution" | "team" | "team-quiet";
+
+export interface InspectNoticeInput {
+  readonly tone: InspectNoticeTone;
+  /** A heading in capitals over the words, or none. */
+  readonly heading: string | null;
+  readonly text: string;
+  /** Bold lines under the text (the Team-Up pair's names). */
+  readonly lines: readonly string[];
+  /** A link under the words that opens Rules reference on `query`. */
+  readonly link: { readonly label: string; readonly query: string } | null;
+}
+
+/** One chip: a keyword or trait, or a card that opens in place. */
+export interface InspectChipInput {
+  readonly text: string;
+  /** What a tap raises, or null for a plain trait. */
+  readonly action: { readonly type: "keyword" | "card"; readonly id: string } | null;
+}
+
+export interface InspectChipRowInput {
+  readonly heading: string;
+  readonly chips: readonly InspectChipInput[];
+}
+
+export interface InspectHistoryInput {
+  readonly heading: string;
+  readonly rows: readonly { readonly tag: string; readonly text: string }[];
+}
+
+/** A labelled value ("3/5 damage", a Your play line, a note's sentence). */
+export interface InspectNoteInput {
+  readonly title: string;
+  readonly text: string;
+}
+
+export interface InspectKeywordInput {
+  readonly id: string;
+  readonly term: string;
+  readonly definition: string;
+}
+
+/** The sections both Rules & state and the sheet's body list, in the order they read. */
+export interface InspectSectionsInput {
+  readonly ground: "ink" | "paper";
+  readonly notices: readonly InspectNoticeInput[];
+  /** "Right now" (panels) or the sheet's callout: the engine's own sentence. */
+  readonly rightNow: { readonly heading: string; readonly text: string } | null;
+  readonly perPlayer: {
+    readonly heading: string;
+    readonly badge: string;
+    readonly rate: string;
+    readonly count: string | null;
+  } | null;
+  readonly howItWorks: { readonly heading: string; readonly text: string } | null;
+  readonly timing: { readonly heading: string; readonly entries: readonly InspectNoteInput[] } | null;
+  readonly notes: readonly InspectNoteInput[];
+  readonly chipRows: readonly InspectChipRowInput[];
+  readonly keywords: { readonly heading: string; readonly entries: readonly InspectKeywordInput[] } | null;
+  readonly yourPlay: {
+    readonly heading: string;
+    readonly lines: readonly { readonly label: string; readonly value: string }[];
+  } | null;
+  readonly history: InspectHistoryInput | null;
+  /** Said when there is nothing else ("No traits, keywords or rules notes on this card."). */
+  readonly empty: string | null;
+}
+
+/** One action button, by the id the scene knows what to run for. */
+export interface InspectActionInput {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: PopupButton["kind"];
+  /** The cost beside Play ("Play 3"). */
+  readonly value?: string;
+  readonly disabled?: string;
+  /** A bigger label (a lone button), as the Bangers one. */
+  readonly big: boolean;
+}
+
+export interface InspectActionsInput {
+  readonly buttons: readonly InspectActionInput[];
+  /** One above the other (several abilities on the panel) rather than side by side. */
+  readonly stack: boolean;
+  /** Why the card cannot be chosen, in place of the buttons. */
+  readonly note: string | null;
+}
+
+export interface InspectGlyphedLabel {
+  readonly label: string;
+  readonly glyph: ControlGlyph | null;
+}
+
+/** The card face: everything the content prints on it. */
+export interface InspectCardInput {
+  readonly name: string;
+  readonly typeLine: string;
+  /** The cost badge: the number and, for a per player cost, its "2 per player" caption. */
+  readonly cost: { readonly value: string; readonly caption: string | null } | null;
+  readonly stats: string | null;
+  readonly rulesText: string;
+  readonly printed: { readonly label: string; readonly text: string } | null;
+  readonly flavor: string | null;
+  readonly pips: { readonly icons: readonly string[]; readonly label: string } | null;
+  readonly footerLeft: string;
+  readonly footerRight: string;
+  /** Said where the picture would be when the scene has none ("no scan", "facedown"); null while a picture shows. */
+  readonly artMissing: string | null;
+  /** The picture box's height over its width. */
+  readonly artAspect: number;
+  /** Settings' large card text. */
+  readonly largeText: boolean;
+}
+
+/** The ink "Rules & state" panel. */
+export interface InspectRulesInput {
+  /** Only the action strip, with no heading or sections (a printed card with nothing to add beside an open choice). */
+  readonly compact: boolean;
+  readonly title: string;
+  readonly closeLabel: string;
+  readonly closeGlyph: ControlGlyph | null;
+  /** A scheme's other side, an identity's other forms: never the Enter default. */
+  readonly side: InspectGlyphedLabel | null;
+  readonly sections: InspectSectionsInput;
+  readonly actions: InspectActionsInput;
+}
+
+/** The phone's bottom sheet. */
+export interface InspectSheetInput {
+  readonly card: InspectCardInput;
+  /** The portrait phone stacks a full-width scan over the text; a sideways phone keeps the thumbnail beside it. */
+  readonly stacked: boolean;
+  readonly expanded: boolean;
+  /** Notes, chip rows and the rest of the header column, under the type line and above the card's words. */
+  readonly header: InspectSectionsInput;
+  /** Team-Up, campaign, Right now, keyword definitions, Your play and history, after the card's words. */
+  readonly sections: InspectSectionsInput;
+  readonly actions: InspectActionsInput;
+  readonly side: InspectGlyphedLabel | null;
+  readonly expandLabel: string;
+  readonly closeLabel: string;
+  readonly closeGlyph: ControlGlyph | null;
+  /** A facedown card has no text to expand: Close is the only quiet button. */
+  readonly hidden: boolean;
+}
+
+/** What the page draws. */
+export interface InspectPageInput {
+  readonly mode: InspectMode;
+  readonly card: InspectCardInput;
+  readonly rules: InspectRulesInput | null;
+  readonly sheet: InspectSheetInput | null;
+  /** The hint row under the panels: the stepper and "click anywhere to dismiss", or the controller's close. */
+  readonly hint: { readonly lead: string; readonly close: string; readonly glyph: ControlGlyph | null };
+  /** Height reserved at the foot for the guide strip the canvas draws (0: none). */
+  readonly stripHeight: number;
+}

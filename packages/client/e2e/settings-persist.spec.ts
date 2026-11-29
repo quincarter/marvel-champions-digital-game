@@ -25,7 +25,7 @@ const TAB_OF: Record<string, string> = { "confirm-end-turn": "gameplay", "large-
 /**
  * Clicks a Settings row's own control, found by its focus stop (`row:<id>`) rather than a screen position, so the
  * spec doesn't depend on where the row sits. Opens the row's tab when another tab is showing, wheels the body while
- * the row is scrolled out of view, then clicks until `done` reads true.
+ * the row is scrolled out of view, then clicks it once and waits for `done` to read true.
  */
 async function pressRow(page: Page, id: string, done: () => Promise<boolean>): Promise<void> {
   const view = page.viewportSize()!;
@@ -44,13 +44,10 @@ async function pressRow(page: Page, id: string, done: () => Promise<boolean>): P
         await settle(page, { quietMs: 150, maxMs: 600 });
         continue;
       }
+      // One click, then wait for what it did: a row that does not take its press fails here, it is not clicked again.
       await page.mouse.click(rect.x + rect.width - 44, middle);
-      try {
-        await waitFor(async () => ((await done()) ? true : null), `row:${id} took the press`, 3000);
-        return;
-      } catch {
-        // The press landed mid-scroll or before the row could take it; look again and retry.
-      }
+      await waitFor(async () => ((await done()) ? true : null), `row:${id} took the press`, 5000);
+      return;
     }
     await settle(page, { quietMs: 150, maxMs: 600 });
   }

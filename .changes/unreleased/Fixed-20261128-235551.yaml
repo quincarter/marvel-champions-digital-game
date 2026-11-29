@@ -1,0 +1,3 @@
+kind: Fixed
+body: The Windows volume slider now shows a change you make in the Windows mixer right after moving the slider, instead of ignoring it for a second
+time: 2026-11-28T23:55:51.0235739-05:00

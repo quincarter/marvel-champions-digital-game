@@ -9,6 +9,7 @@
  */
 import type { FocusStop } from "../scenes/focus-route.js";
 import { composedSelfAndElements } from "./composed-tree.js";
+import { revealInRegion } from "./scroll-region.controller.js";
 import type { Rect } from "../view/layout.js";
 
 export interface ElementStop {
@@ -155,7 +156,10 @@ export function focusStopsOf(
         return scroller ? toGame(scroller) : toGame(element);
       },
       ensureVisible: () => {
-        if (scrollerOf(element)) element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const scroller = scrollerOf(element);
+        // A scroller a region controller follows is revealed (and remembered) through it, in itself alone.
+        if (scroller && !revealInRegion(scroller, element))
+          element.scrollIntoView({ block: "nearest", inline: "nearest" });
       },
     });
   }
