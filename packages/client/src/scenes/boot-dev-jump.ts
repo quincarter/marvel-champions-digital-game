@@ -521,7 +521,10 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       const now = roomState();
       previewRoomState({
         ...now,
-        chat: [...now.chat, { from: "p2", name: "Ava", text, at: now.chat.length, mine: false }],
+        chat: [
+          ...now.chat,
+          { from: "p2", name: "Ava", text, at: now.chat.length, mine: false, seq: (now.chat.at(-1)?.seq ?? -1) + 1 },
+        ],
         chatLive: now.chatLive + 1,
       });
     };

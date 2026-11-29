@@ -24,7 +24,7 @@ const person = (id: string, name: string, me = false): RoomParticipant => ({
   seats: [],
 });
 
-const line = (text: string, mine = false): RoomChatLine => ({ from: mine ? "me" : "x", text, at: 1, mine });
+const line = (text: string, mine = false): RoomChatLine => ({ from: mine ? "me" : "x", text, at: 1, mine, seq: 0 });
 
 function room(overrides: Partial<RoomState> = {}): RoomState {
   return {
