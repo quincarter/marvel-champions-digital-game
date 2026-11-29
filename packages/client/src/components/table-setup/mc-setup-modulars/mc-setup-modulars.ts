@@ -1,4 +1,4 @@
-import "../mc-setup-set-tile/mc-setup-set-tile.js";
+import "../../set-tile/mc-set-tile/mc-set-tile.js";
 import { McSetupModulars } from "./McSetupModulars.js";
 
 if (!customElements.get("mc-setup-modulars")) {
