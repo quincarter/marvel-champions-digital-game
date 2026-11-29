@@ -26,8 +26,8 @@ export function samePlacement(a: unknown, b: unknown): boolean {
  * when it is replaced, and everything is released when the host disconnects and set up again when it is re-attached.
  *
  * What the controller does not decide is where the plate goes: the component's `measure()` does, in the coordinates it
- * names (`mc-term-tip` in the viewport, `mc-tip-plate` in its own box), and compares with `samePlacement` before it sets
- * state. The dismissal policy is the component's too (`mc-term-tip` has no backdrop: the text that holds it closes it;
+ * names (`mc-term-tip` in the viewport, `mc-tip-plate` in its own box), and compares with `samePlacement` before it writes
+ * the plate's style (never reactive state, which would cost a second render). The dismissal policy is the component's too (`mc-term-tip` has no backdrop: the text that holds it closes it;
  * `mc-tip-plate` covers the screen so a tap elsewhere closes it).
  */
 export class AnchoredPlateController implements ReactiveController {
