@@ -1,6 +1,6 @@
 # mc-civil-sets
 
-Step 4: the counter line and the candidate modular sets in sections, each the Set up the table `mc-setup-set-tile` (stops civil:set:<id>), with a fold for the other side.
+Step 4: the counter line and the candidate modular sets in sections, each the shared `mc-set-tile` (stops civil:set:<id>), with a fold for the other side.
 
 | Property   | Type              | Meaning                 |
 | ---------- | ----------------- | ----------------------- |
