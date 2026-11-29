@@ -11,7 +11,7 @@ import { selectionRing } from "../tokens.js";
 import type { FocusRing } from "../scenes/focus-route.js";
 import type { Rect } from "../view/layout.js";
 import { uiLayer } from "./ui-layer.js";
-import { ringZIndex, sceneLayerState } from "./dom-region.js";
+import { ringZIndex, sceneInputCovered, sceneLayerState } from "./dom-region.js";
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
 
@@ -74,7 +74,9 @@ class DomFocusRing implements FocusRing {
 
   #sync(): void {
     const { shown, opacity } = sceneLayerState(this.#scene, this.#passes);
-    this.#element.style.display = this.#wanted && shown ? "block" : "none";
+    // A panel left drawn under a pop-up (a dimmed overlay) takes no input, so its ring must not show through the pop-up.
+    const covered = sceneInputCovered(this.#scene, this.#passes);
+    this.#element.style.display = this.#wanted && shown && !covered ? "block" : "none";
     const moving = ringMotion.get(this.#scene);
     this.#element.style.opacity = String(opacity * (moving?.alpha ?? 1));
     this.#element.style.transform = moving && moving.y !== 0 ? `translateY(${moving.y}px)` : "";
