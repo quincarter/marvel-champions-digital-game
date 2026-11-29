@@ -60,7 +60,7 @@ export interface TitleFacts {
   readonly footer: {
     readonly cards: string;
     readonly version: string;
-    /** The stamp before the version on a build that isn't the release (the beta site's "Beta"); absent on the release. */
+    /** The stamp before the version on a build that isn't the release (the beta site's "Beta"); else absent. */
     readonly badge?: string | null;
     readonly discordLink: boolean;
     readonly aside: string | null;
