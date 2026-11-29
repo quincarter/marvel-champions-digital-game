@@ -45,7 +45,6 @@ export class McStatsChipRow extends StatsElement implements McStatsChipRowProps 
             ?selected=${chip.selected}
             .stop=${chip.key}
             .action=${chip.action}
-            aria-pressed=${chip.selected ? "true" : "false"}
           ></mc-chip>
           <mc-glyph-hint .glyph=${chip.glyph}></mc-glyph-hint>
         </div>`,
