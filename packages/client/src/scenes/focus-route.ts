@@ -416,7 +416,7 @@ export class FocusRoute {
     this.#chromeFrame = -1;
     this.#ringColor = ringColor;
     this.#drawRing();
-    if (import.meta.env.DEV) this.#publishForE2e();
+    if (__MC_TEST_HOOKS__) this.#publishForE2e();
   }
 
   /**

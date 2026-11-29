@@ -106,7 +106,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   init(data: RoomDeckPickerData): void {
     this.#seat = data.seat;
     this.#preset = data.preset;
-    this.#preview = import.meta.env.DEV && data.preview !== undefined;
+    this.#preview = __MC_TEST_HOOKS__ && data.preview !== undefined;
     this.#state = this.#preview ? data.preview! : roomState();
     this.#query = "";
     this.#note = null;

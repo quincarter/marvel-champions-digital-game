@@ -2,7 +2,7 @@
  * The `?screen=board&fixture=mission` dev jump (`scenes/boot.ts`): a real one-seat game with a mission area, for
  * checking the board's wave 8 interactions before the Age of Apocalypse campaign is registered in the client (it is
  * not; there is no menu path to a mission). Dev builds only: `boot.ts` reaches this through a dynamic import behind
- * `import.meta.env.DEV`, so a production build never bundles it, nor the cards package's test builder it loads.
+ * `__MC_TEST_HOOKS__`, so a production build never bundles it, nor the cards package's test builder it loads.
  *
  * The state is the cards package's own `campaignGame` (`wave8/aoa/campaign/testing.ts`, test-only and not exported):
  * Spider-Man (Justice) against Rhino, the mission area created at setup with the mission, its Overseer and, with

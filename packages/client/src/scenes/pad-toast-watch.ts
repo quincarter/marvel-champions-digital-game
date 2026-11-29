@@ -37,7 +37,7 @@ export function startPadToastWatch(game: Phaser.Game): () => void {
   window.addEventListener("gamepaddisconnected", onDisconnect);
   const timer = window.setInterval(poll, POLL_MS);
   poll();
-  if (import.meta.env.DEV) {
+  if (__MC_TEST_HOOKS__) {
     // Dev hook: `window.__mcPadToast()` (or `__mcPadToast("disconnected")`) shows the toast.
     (window as unknown as Record<string, unknown>)["__mcPadToast"] = (kind?: string): void =>
       show(

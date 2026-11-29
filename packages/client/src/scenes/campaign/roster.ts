@@ -689,7 +689,7 @@ export class CampaignRosterScene extends Phaser.Scene {
     // Dev e2e hook (never referenced by product code): each picker row's name, whether its hero picture is drawn,
     // and the aspect badges it carries (label and fill: a badge is never color alone); whether the picker is open, and
     // where its panel sits.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       this.#pickerRowsDebug.clear();
       this.#pickerRowTextDebug.clear();
       (window as unknown as { __mcRosterPickerDebug?: unknown }).__mcRosterPickerDebug = {
@@ -949,7 +949,7 @@ export class CampaignRosterScene extends Phaser.Scene {
       parts.push(
         this.add.graphics().lineStyle(1.5, surface.ink.hex, 1).strokeRect(thumb.x, thumb.y, thumb.width, thumb.height),
       );
-      if (import.meta.env.DEV) {
+      if (__MC_TEST_HOOKS__) {
         this.#pickerRowsDebug.set(index, {
           name: identityName,
           picture: image !== null && image !== undefined,
@@ -1025,7 +1025,7 @@ export class CampaignRosterScene extends Phaser.Scene {
         reasonText?.setColor(cssOf(buttonSkin.text, buttonSkin.textAlpha * ink.secondary));
       };
       applyState(enabled ? "rest" : "unavailable");
-      if (import.meta.env.DEV)
+      if (__MC_TEST_HOOKS__)
         this.#pickerRowTextDebug.set(index, {
           name: identityName,
           rect: rowRect,

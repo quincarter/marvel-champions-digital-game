@@ -215,7 +215,7 @@ function spawn(): boolean {
 }
 
 /** Dev builds only: `__mcLiveStatus({ watchUrl, watchers, connected })` fakes the room's status for screenshots. */
-if (import.meta.env.DEV && typeof window !== "undefined") {
+if (__MC_TEST_HOOKS__ && typeof window !== "undefined") {
   (window as unknown as { __mcLiveStatus: (next: LiveStatus) => void }).__mcLiveStatus = (next) => {
     status = next;
     for (const listener of listeners) listener(status);

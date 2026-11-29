@@ -33,7 +33,7 @@ function pictureTiles(root: ParentNode): HTMLElement[] {
 }
 
 export function installSeatsDebug(_scene: Phaser.Scene, source: SeatsDebugSource): void {
-  if (!import.meta.env.DEV) return;
+  if (!__MC_TEST_HOOKS__) return;
   (window as unknown as { __mcSeatsDebug?: unknown }).__mcSeatsDebug = {
     folded: () => [...source.folded()],
     seats: () => [...source.draft().seats],

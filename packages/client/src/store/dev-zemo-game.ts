@@ -3,7 +3,7 @@
  * at the first player turn, with the Chief Tactical Officer's two Setup secret counters taken off so the end-of-phase
  * Response (MC50 p. 18) can be taken at once: it needs a Board Member environment with none. Everything after that is
  * played by hand through the real prompts (gain evidence, advance to stage 2A, the accusation). Dev builds only:
- * `boot.ts` reaches this through a dynamic import behind `import.meta.env.DEV`.
+ * `boot.ts` reaches this through a dynamic import behind `__MC_TEST_HOOKS__`.
  *
  * The counters come off by state surgery on a game the app's own host built, as the Four Horsemen jump does
  * (`dev-mission-game.ts`); the game then goes on in a `DevStateHost`, so it keeps no storage and cannot be resumed.
