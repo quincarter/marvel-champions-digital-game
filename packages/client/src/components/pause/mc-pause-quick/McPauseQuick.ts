@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { pauseLinkRow } from "../shared/pause-link-row.js";
 import type { PauseQuickInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
@@ -44,8 +45,22 @@ export class McPauseQuick extends PauseElement {
           ?selected=${false}
           @mc-press=${() => this.emit({ type: "quick-toggle" })}
         ></mc-button>
-        ${compact.map((row) => pauseLinkRow(row))}
+        ${repeat(
+          compact,
+          (row) => row.stop,
+          (row) => pauseLinkRow(row),
+        )}
       </div>
-      ${full.length > 0 ? html`<div class="rows">${full.map((row) => pauseLinkRow(row))}</div>` : nothing}`;
+      ${
+        full.length > 0
+          ? html`<div class="rows">
+              ${repeat(
+                full,
+                (row) => row.stop,
+                (row) => pauseLinkRow(row),
+              )}
+            </div>`
+          : nothing
+      }`;
   }
 }

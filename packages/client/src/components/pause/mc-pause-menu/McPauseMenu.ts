@@ -1,5 +1,6 @@
 import { glyphLabelShift } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
 import { styleMap } from "lit/directives/style-map.js";
 import type { PauseMenuItem, PauseMode } from "../pause.types.js";
@@ -56,7 +57,23 @@ export class McPauseMenu extends PauseElement {
   override render() {
     const main = this.items.filter((item) => !item.foot);
     const foot = this.items.filter((item) => item.foot);
-    return html`<div class="grid">${main.map((item) => this.#button(item))}</div>
-      ${foot.length > 0 ? html`<div class="grid foot">${foot.map((item) => this.#button(item))}</div>` : nothing}`;
+    return html`<div class="grid">
+        ${repeat(
+          main,
+          (item) => item.id,
+          (item) => this.#button(item),
+        )}
+      </div>
+      ${
+        foot.length > 0
+          ? html`<div class="grid foot">
+              ${repeat(
+                foot,
+                (item) => item.id,
+                (item) => this.#button(item),
+              )}
+            </div>`
+          : nothing
+      }`;
   }
 }

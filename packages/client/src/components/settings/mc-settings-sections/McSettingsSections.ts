@@ -1,5 +1,6 @@
 import type { McSegmentOption } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
 import { switchRow } from "../../../dom/switch-row.js";
@@ -79,11 +80,17 @@ export class McSettingsSections extends LitElement {
   }
 
   override render() {
-    return html`${this.sections.map(
+    return html`${repeat(
+      this.sections,
+      (section) => section.id,
       (section) =>
         html`<section data-section=${section.id}>
           ${section.title ? html`<mc-section-heading onink .label=${section.title}></mc-section-heading>` : nothing}
-          ${section.rows.map((row) => this.#row(row))}
+          ${repeat(
+            section.rows,
+            (row) => ("id" in row ? row.id : "resolution"),
+            (row) => this.#row(row),
+          )}
         </section>`,
     )}`;
   }

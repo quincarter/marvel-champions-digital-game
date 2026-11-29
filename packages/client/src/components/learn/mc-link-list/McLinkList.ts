@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { LearnElement } from "../shared/LearnElement.js";
 import { McLinkListStyles } from "./mc-link-list.styles.js";
 import type { LinkListProps, LinkListRow } from "./mc-link-list.types.js";
@@ -39,7 +40,9 @@ export class McLinkList extends LearnElement implements LinkListProps {
     if (this.rows.length === 0) return nothing;
     return html`<div class="label">${this.heading}</div>
       <div class="rows">
-        ${this.rows.map(
+        ${repeat(
+          this.rows,
+          (row) => row.stop,
           (row) =>
             html`<mc-link-row
               heading=${row.heading}

@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import type { McSettingsRow } from "@mc/ui";
 import type { PauseChoiceInput, PauseSwitchInput, PauseTableInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
@@ -61,7 +62,9 @@ export class McPauseTable extends PauseElement {
       ...input.guideRows.map((r) => this.#switch(r)),
     ];
     return html`<mc-settings-list .rows=${rows}>
-      ${input.guideRun.map(
+      ${repeat(
+        input.guideRun,
+        (button) => button.id,
         (button) =>
           html`<div class="run" slot=${button.id}>
             <mc-button

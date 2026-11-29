@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { switchRow } from "../../../dom/switch-row.js";
 import { type UnlocksEventDetail, type UnlocksListRow } from "../unlocks.types.js";
@@ -62,6 +63,12 @@ export class McUnlocksList extends LitElement {
   override render() {
     return this.rows.length === 0
       ? nothing
-      : html`<div class="scroller" data-key="list">${this.rows.map((row) => this.#row(row))}</div>`;
+      : html`<div class="scroller" data-key="list">
+          ${repeat(
+            this.rows,
+            (row) => row.id,
+            (row) => this.#row(row),
+          )}
+        </div>`;
   }
 }

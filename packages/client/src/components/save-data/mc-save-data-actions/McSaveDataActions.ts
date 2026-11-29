@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { saveDataEvent, type SaveDataActionsInput } from "../save-data.types.js";
 import { McSaveDataActionsStyles } from "./mc-save-data-actions.styles.js";
 
@@ -29,7 +30,9 @@ export class McSaveDataActions extends LitElement {
   override render() {
     const input = this.input;
     if (!input) return nothing;
-    return html`${input.rows.map(
+    return html`${repeat(
+      input.rows,
+      (row) => row.id,
       (row) =>
         html`<section class="row">
           <h3 class="title">

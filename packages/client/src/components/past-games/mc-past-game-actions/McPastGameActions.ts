@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { PastGamesElement } from "../shared/PastGamesElement.js";
 import { McPastGameActionsStyles } from "./mc-past-game-actions.styles.js";
 import type { McPastGameActionsProps, PastGameActionButton } from "./mc-past-game-actions.types.js";
@@ -57,6 +58,12 @@ export class McPastGameActions extends PastGamesElement implements McPastGameAct
     const [first, ...rest] = this.actions;
     if (!first) return nothing;
     return html`${this.#button(first, true)}
-      <div class="rest">${rest.map((button) => this.#button(button, false))}</div>`;
+      <div class="rest">
+        ${repeat(
+          rest,
+          (button) => button.action,
+          (button) => this.#button(button, false),
+        )}
+      </div>`;
   }
 }
