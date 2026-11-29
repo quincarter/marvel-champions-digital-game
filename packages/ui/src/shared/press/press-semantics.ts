@@ -12,23 +12,37 @@ export interface PressSemantics {
   readonly readonly?: boolean;
 }
 
-function setFlag(host: HTMLElement, name: string, value: boolean | undefined): void {
-  if (value === undefined) host.removeAttribute(name);
-  else host.setAttribute(name, value ? "true" : "false");
+/** What `syncSemantics` wrote on a host, so it only ever replaces or removes its own attributes. */
+export interface SemanticsOwnership {
+  readonly written: Map<string, string>;
 }
 
+export const newOwnership = (): SemanticsOwnership => ({ written: new Map() });
+
 /**
- * Applies `semantics` to `host`. A `role` the owner set by hand is kept (only a role this function wrote is replaced).
- * `own.applied` remembers what it wrote.
+ * Sets (or, for `null`, removes) one attribute, unless the owner of the element put a different value there by hand
+ * (`<mc-chip aria-pressed="true">`, a role set in `connectedCallback`): a hand-set attribute is the owner's and is kept.
  */
-export function syncSemantics(host: HTMLElement, semantics: PressSemantics, own: { applied: string | null }): void {
-  const current = host.getAttribute("role");
-  if (current === null || current === own.applied) {
-    host.setAttribute("role", semantics.role);
-    own.applied = semantics.role;
+function sync(host: HTMLElement, own: SemanticsOwnership, name: string, value: string | null): void {
+  const current = host.getAttribute(name);
+  const mine = own.written.get(name) ?? null;
+  if (current !== null && current !== mine) return;
+  if (value === null) {
+    if (current !== null) host.removeAttribute(name);
+    own.written.delete(name);
+  } else {
+    host.setAttribute(name, value);
+    own.written.set(name, value);
   }
-  setFlag(host, "aria-checked", semantics.checked);
-  setFlag(host, "aria-pressed", semantics.pressed);
-  setFlag(host, "aria-disabled", semantics.disabled ? true : undefined);
-  setFlag(host, "aria-readonly", semantics.readonly ? true : undefined);
+}
+
+const flag = (value: boolean | undefined): string | null => (value === undefined ? null : value ? "true" : "false");
+
+/** Applies `semantics` to `host`; `own` remembers what it wrote (one per host). */
+export function syncSemantics(host: HTMLElement, semantics: PressSemantics, own: SemanticsOwnership): void {
+  sync(host, own, "role", semantics.role);
+  sync(host, own, "aria-checked", flag(semantics.checked));
+  sync(host, own, "aria-pressed", flag(semantics.pressed));
+  sync(host, own, "aria-disabled", semantics.disabled ? "true" : null);
+  sync(host, own, "aria-readonly", semantics.readonly ? "true" : null);
 }
