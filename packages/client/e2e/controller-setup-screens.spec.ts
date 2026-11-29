@@ -144,24 +144,34 @@ test.describe("inside the fade", () => {
     for (let i = 0; i < 20 && (await focusOf(page, "Setup")) === null; i += 1) await press(page, 13);
     await page.waitForTimeout(300);
     await setButton(page, B, true);
-    // Start goes in while the screen is fading out, not before or after.
-    await waitFor(
-      () =>
-        page.evaluate(
-          () =>
-            (
-              window as unknown as {
-                __mcGame: {
-                  scene: { getScene(k: string): { cameras: { main: { fadeEffect: { isRunning: boolean } } } } };
-                };
-              }
-            ).__mcGame.scene.getScene("Setup").cameras.main.fadeEffect.isRunning || null,
-        ),
-      "Back starts the fade",
-      10_000,
+    // Start goes in while the screen is fading out, not before or after. The page itself watches for the fade out
+    // (direction true: the entrance fade-in is not it) and sets Start in the same frame, so a loaded runner's round
+    // trips cannot land Start on Take your seats once the fade is over, where it is a real press.
+    await page.evaluate(
+      ([back, index]) =>
+        new Promise<void>((resolve, reject) => {
+          const w = window as unknown as {
+            __fakePad: { buttons: unknown[] };
+            __mcGame: {
+              scene: {
+                getScene(k: string): { cameras: { main: { fadeEffect: { isRunning: boolean; direction: boolean } } } };
+              };
+            };
+          };
+          const started = performance.now();
+          const watch = (): void => {
+            const fade = w.__mcGame.scene.getScene("Setup").cameras.main.fadeEffect;
+            if (fade.isRunning && fade.direction) {
+              w.__fakePad.buttons[back] = { pressed: false, touched: false, value: 0 };
+              w.__fakePad.buttons[index] = { pressed: true, touched: true, value: 1 };
+              resolve();
+            } else if (performance.now() - started > 10_000) reject(new Error("Back never started the fade out"));
+            else requestAnimationFrame(watch);
+          };
+          watch();
+        }),
+      [B, START] as const,
     );
-    await setButton(page, B, false);
-    await setButton(page, START, true);
     await page.waitForTimeout(120);
     await setButton(page, START, false);
     await waitFor(sceneIs(page, "Seats"), "Back wins the race", 15_000);
