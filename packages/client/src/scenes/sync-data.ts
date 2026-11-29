@@ -56,6 +56,8 @@ import {
 import type { SaveDataStatus } from "../view/save-data-model.js";
 import type { SyncLinkAddress } from "../sync/sync-link.js";
 import { syncService } from "../sync/sync-wiring.js";
+import { lastSyncNowPress, pressSyncNow } from "../sync/sync-chip-watch.js";
+import { syncNowAvailableAt } from "../view/sync-chip-model.js";
 import { drawBetaTagBeside } from "../ui/beta-tag.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
@@ -228,9 +230,24 @@ export class SyncDataOverlay extends Phaser.Scene {
     } else this.#set({ kind: "home" }, syncFailureStatusOf(result.failure));
   }
 
-  async #syncNow(): Promise<void> {
-    if (this.#step.kind !== "home" || syncService().status.get().state === "syncing") return;
-    await syncService().syncNow();
+  #syncNowRelease: Phaser.Time.TimerEvent | null = null;
+
+  /** Draws the home screen again when Sync now's cooldown ends, so its button comes back by itself. */
+  #releaseSyncNowAt(availableAt: number): void {
+    this.#syncNowRelease?.remove();
+    this.#syncNowRelease = null;
+    const wait = availableAt - Date.now();
+    if (wait <= 0) return;
+    this.#syncNowRelease = this.time.delayedCall(wait + 50, () => {
+      this.#syncNowRelease = null;
+      if (this.sys.isActive() && this.#step.kind === "home") this.#draw();
+    });
+  }
+
+  /** The same Sync now as the Title's and Your stats' chip, with its cooldown (`sync/sync-chip-watch.ts`). */
+  #syncNow(): void {
+    if (this.#step.kind !== "home") return;
+    pressSyncNow(syncService());
   }
 
   async #unlink(): Promise<void> {
@@ -591,13 +608,17 @@ export class SyncDataOverlay extends Phaser.Scene {
     const intro = this.#paragraph(syncOnIntro(), x, this.#statusLine.y + this.#statusLine.height + 10, width);
     this.#startTicker();
     const code = syncService().recoveryCode();
+    const status = syncService().status.get();
+    const availableAt = syncNowAvailableAt(status, lastSyncNowPress());
+    this.#releaseSyncNowAt(availableAt);
     return this.#drawButtons(
       [
         {
           id: "sync:now",
           label: t("sync.now"),
-          enabled: syncService().status.get().state !== "syncing",
-          onClick: () => void this.#syncNow(),
+          // Unavailable while a sync runs and for two minutes after one (the owner, 2026-11-29).
+          enabled: status.state !== "syncing" && Date.now() >= availableAt,
+          onClick: () => this.#syncNow(),
         },
         { id: "sync:link", label: t("sync.linkDevice"), onClick: () => void this.#link() },
         {
