@@ -22,7 +22,7 @@ export const McCopyButtonsStyles = [
     }
     /* A stepper that cannot press: faded with a dashed edge, so it reads as off without colour and has no press look. */
     mc-button[disabled] {
-      opacity: 0.45;
+      opacity: var(--mc-disabled-alpha, 0.5);
       outline: 2px dashed var(--mc-line-ink);
       outline-offset: -3px;
     }
