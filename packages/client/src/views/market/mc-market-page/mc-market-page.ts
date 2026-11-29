@@ -1,0 +1,224 @@
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { ThemeStyles } from "@mc/ui";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/market/mc-market-bar/mc-market-bar.js";
+import "../../../components/market/mc-market-header/mc-market-header.js";
+import "../../../components/market/mc-market-notes/mc-market-notes.js";
+import "../../../components/market/mc-market-prompt/mc-market-prompt.js";
+import "../../../components/market/mc-market-receipt/mc-market-receipt.js";
+import "../../../components/market/mc-market-sheet/mc-market-sheet.js";
+import "../../../components/market/mc-market-stall/mc-market-stall.js";
+import { MARKET_FEATURE } from "../../../components/market/market.feature.js";
+import type { McMarketStall } from "../../../components/market/mc-market-stall/McMarketStall.js";
+import type { MarketEvent } from "../../../components/market/market.types.js";
+import { McMarketPageStyles } from "./mc-market-page.styles.js";
+import type { MarketPageModel } from "./mc-market-page.types.js";
+
+/**
+ * # Campaign Market (page)
+ * The whole screen as one element that only composes: the faded box art, the ink top bar, then by layout either art | wallets, chips
+ * and the stall | This visit (wide), or the pinned wallets and chips over the one scrolling stall (a phone, an upright tablet), and the
+ * ink bar with the cart and Done. The tier at the top of the list lights its price chip (the page's own view state); a chip, the
+ * shoulder buttons and the page keys scroll the stall through `jumpTo`, `stepTier` and `scroller`. The receipt is a modal sheet.
+ *
+ * @element mc-market-page
+ * @prop model - `MarketPageModel`.
+ * @attr layout - Set from the model.
+ * @attr desktop - Set from the model.
+ * @fires mc-market - `MarketEvent`, from any part.
+ */
+export class McMarketPage extends LitElement {
+  static override styles = [ThemeStyles, McMarketPageStyles];
+
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    layout: { type: String, reflect: true },
+    desktop: { type: Boolean, reflect: true },
+    activePrice: { state: true },
+  };
+
+  declare model: MarketPageModel | null;
+  declare layout: string;
+  declare desktop: boolean;
+  /** The tier at the top of the list. */
+  declare activePrice: number | null;
+  /** The tier the shoulder buttons last jumped to; cleared by a scroll of the player's own. */
+  #stepped: number | null = null;
+  #programmatic = false;
+  readonly #relay = new FeatureRelay<MarketEvent>(this, MARKET_FEATURE);
+
+  constructor() {
+    super();
+    this.model = null;
+    this.layout = "wide";
+    this.desktop = false;
+    this.activePrice = null;
+  }
+
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".shelf");
+  }
+
+  /** The scroller that holds `control`: the stall's, the receipt column's or the sideways phone's left pane. */
+  scrollerFor(control: Element | null): HTMLElement | null {
+    if (control) {
+      for (const own of this.renderRoot.querySelectorAll<HTMLElement>(".right, .shelf, mc-market-header")) {
+        if (own.contains(control) && own.scrollHeight > own.clientHeight) return own;
+      }
+    }
+    return this.scroller;
+  }
+
+  get #stall(): McMarketStall | null {
+    return this.renderRoot.querySelector<McMarketStall>("mc-market-stall");
+  }
+
+  /** Scrolls the stall so `price`'s tier heading sits at the top. Returns the tier's first card, or null. */
+  jumpTo(price: number): string | null {
+    const stall = this.#stall;
+    const shelf = this.scroller;
+    const heading = stall?.tierHeading(price);
+    if (!stall || !shelf || !heading) return null;
+    this.#programmatic = true;
+    shelf.scrollTop += heading.getBoundingClientRect().top - shelf.getBoundingClientRect().top - 12;
+    this.activePrice = price;
+    setTimeout(() => (this.#programmatic = false), 80);
+    return heading.dataset.first || null;
+  }
+
+  /** LB / RB: the previous or next price tier. Returns the focus key of its first card (`cart:<id>`), or null. */
+  stepTier(direction: 1 | -1, fresh: boolean): string | null {
+    const tiers = this.#stall?.tierOffsets() ?? [];
+    if (tiers.length === 0) return null;
+    const from = this.#stepped ?? this.activePrice ?? tiers[0]!.price;
+    const at = Math.max(
+      0,
+      tiers.findIndex((tier) => tier.price === from),
+    );
+    const next = fresh ? tiers[0]! : tiers[Math.min(tiers.length - 1, Math.max(0, at + direction))]!;
+    this.jumpTo(next.price);
+    this.#stepped = next.price;
+    return next.first ? `cart:${next.first}` : null;
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (!changed.has("model")) return;
+    this.layout = this.model?.layout ?? "wide";
+    this.desktop = this.model?.desktop ?? false;
+    const prices = this.model?.shelf?.header.chips.filter((chip) => chip.enabled).map((chip) => chip.price) ?? [];
+    if (this.activePrice === null || !prices.includes(this.activePrice)) this.activePrice = prices[0] ?? null;
+  }
+
+  /** Lights the chip of the tier at the top of the list (the last heading at or above the list's top). */
+  readonly #onScroll = (): void => {
+    if (!this.#programmatic) this.#stepped = null;
+    const stall = this.#stall;
+    const shelf = this.scroller;
+    if (!stall || !shelf) return;
+    const line = shelf.getBoundingClientRect().top + 40;
+    const base = stall.getBoundingClientRect().top;
+    let active: number | null = null;
+    for (const tier of stall.tierOffsets()) {
+      if (base + tier.top <= line) active = tier.price;
+      else break;
+    }
+    active ??= stall.tierOffsets()[0]?.price ?? null;
+    if (active !== this.activePrice) this.activePrice = active;
+  };
+
+  #art(model: MarketPageModel, note: boolean) {
+    return model.stallArt
+      ? html`<mc-picture-tile
+          .picture=${{ ...model.stallArt, cover: { x: 0.5, y: 0.2, centered: true } }}
+          .frame=${2}
+        ></mc-picture-tile>`
+      : note
+        ? html`<div class="art-note">${model.stallArtNote}</div>`
+        : nothing;
+  }
+
+  override render() {
+    const m = this.model;
+    if (!m) return nothing;
+    const bar = m.topBar;
+    const shelf = m.shelf;
+    const sheetOpen = shelf?.sheet != null;
+    const header = shelf
+      ? {
+          ...shelf.header,
+          chips: shelf.header.chips.map((chip) => ({ ...chip, active: chip.price === this.activePrice })),
+        }
+      : null;
+    return html`${m.art ? html`<mc-picture-tile class="page-art" .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }} .frame=${0}></mc-picture-tile>` : nothing}
+      <mc-top-bar
+        .heading=${bar.title}
+        .right=${bar.right}
+        .backLabel=${bar.backLabel}
+        .backName=${bar.backName}
+        .backGlyph=${bar.backGlyph}
+        ?compact=${m.layout === "phone" || m.layout === "phoneLandscape"}
+        ?inert=${sheetOpen}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.#relay.say({ type: "back" });
+        }}
+      >
+        ${m.layout === "phoneLandscape" ? html`<mc-stamp slot="end" tone="heal" .label=${m.stamp.label}></mc-stamp>` : nothing}
+      </mc-top-bar>
+      ${
+        shelf && header
+          ? html`<div class="main" ?inert=${sheetOpen}>
+                <aside class="left">
+                  <mc-stamp class="stamp" tone="heal" .label=${m.stamp.label}></mc-stamp>
+                  <div class="art">${this.#art(m, true)}</div>
+                  <mc-market-prompt class="prompt" .model=${shelf.prompt}></mc-market-prompt>
+                </aside>
+                <div class="mid">
+                  <mc-market-header layout=${m.layout} .model=${header}></mc-market-header>
+                  <div class="shelf" @scroll=${this.#onScroll}>
+                    <div class="intro">
+                      <div class="art small">${this.#art(m, false)}</div>
+                      <div class="intro-text">
+                        <mc-stamp tone="heal" .label=${m.stamp.label}></mc-stamp>
+                        <mc-market-prompt intro .model=${shelf.prompt}></mc-market-prompt>
+                      </div>
+                    </div>
+                    <mc-market-stall layout=${m.layout} .columns=${m.columns} .model=${shelf.stall}></mc-market-stall>
+                  </div>
+                </div>
+                <aside class="right">
+                  <mc-market-receipt .model=${shelf.receipt}></mc-market-receipt>
+                  <mc-market-notes .model=${shelf.notes}></mc-market-notes>
+                </aside>
+              </div>
+              <mc-market-bar layout=${m.layout} ?inert=${sheetOpen} .model=${shelf.bar}></mc-market-bar>
+              ${shelf.sheet ? html`<mc-market-sheet .model=${shelf.sheet}></mc-market-sheet>` : nothing}`
+          : html`<div class="status" role="status">
+              <p>${m.status ?? ""}</p>
+              ${
+                m.retry
+                  ? html`<mc-button
+                      kind="primary"
+                      data-stop="retry"
+                      .label=${m.retry}
+                      @mc-press=${(event: Event) => {
+                        event.stopPropagation();
+                        this.#relay.say({ type: "retry" });
+                      }}
+                    ></mc-button>`
+                  : nothing
+              }
+            </div>`
+      }`;
+  }
+}
+
+if (!customElements.get("mc-market-page")) {
+  customElements.define("mc-market-page", McMarketPage);
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "mc-market-page": McMarketPage;
+  }
+}

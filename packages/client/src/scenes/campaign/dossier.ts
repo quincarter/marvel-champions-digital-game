@@ -18,7 +18,7 @@ import { storyFor } from "../../campaign/story.js";
 import { appSession, campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignDossierLog, campaignDossierOverview } from "../../view/campaign-dossier-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../view/campaign-run-model.js";
 import { SCENES } from "../keys.js";
@@ -124,7 +124,14 @@ export class CampaignDossierScene extends Phaser.Scene {
       this.#host.draw();
       return;
     }
-    if (await routeUnfoldedGame(this, record)) return;
+    const host = this.#host;
+    if (
+      await routeUnfoldedGame(this, record, {
+        alive: () => host.alive && !host.signal.aborted,
+        navigate: host.navigate.bind(host),
+      })
+    )
+      return;
     if (stale()) return;
     appSession().music?.playInterlude(record.campaignId as string);
     const definition = service.definitionFor(record);
@@ -200,10 +207,9 @@ export class CampaignDossierScene extends Phaser.Scene {
     else this.#go(SCENES.campaignCover, { campaignId, runId: this.#state.data.runId });
   }
 
-  /** The one way out of this screen (the host's requested-then-committed navigation replaces the body when it lands). */
+  /** The one way out of this screen: the host's requested-then-committed hand-over (a refused one gives the screen back). */
   #go(key: (typeof SCENES)[keyof typeof SCENES], data?: object): void {
-    this.#host.leave();
-    goToScreen(this, key, data);
+    void this.#host.navigate(() => requestScreen(this, key, data));
   }
 
   #setTab(tab: DossierTab): void {

@@ -1,0 +1,267 @@
+/**
+ * The Market page model: everything `views/market/mc-market-page` shows, from the scene's state and the Market view model
+ * (`view/campaign-market-model.ts`, which owns what the shelf holds and whether each card can be bought). The page and its elements
+ * render this and decide nothing: a card's state is the model's own word for it.
+ */
+import type Phaser from "phaser";
+import type { HintGlyph } from "@mc/ui";
+import type {
+  MarketBarModel,
+  MarketCellModel,
+  MarketHeaderModel,
+  MarketLayout,
+  MarketReceiptModel,
+  MarketStallModel,
+} from "../../../components/market/market.types.js";
+import { storyFor } from "../../../campaign/story.js";
+import { campaignCardsById } from "../../../content/campaign-pool.js";
+import type { PictureLeases } from "../../../dom/picture-leases.js";
+import { t, tPlural } from "../../../i18n/translate.js";
+import { cardDisplayName } from "../../../view/hero-names.js";
+import { appSession } from "../../../session.js";
+import { artboardPicture, campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
+import {
+  cartTotalOf,
+  marketTiersOf,
+  marketViewOf,
+  type MarketCartItem,
+  type MarketShelfCard,
+  type MarketView,
+} from "../../../view/campaign-market-model.js";
+import type { MarketPageModel, MarketShelfModel } from "../../../views/market/mc-market-page/mc-market-page.types.js";
+import { cardPicture, sourcePicture } from "../briefing/pictures.js";
+import { cardOf, layoutOf, marketCatalog } from "./catalog.js";
+import type { MarketState } from "./state.js";
+
+/** The seat whose cart this is: the runner's own pending ask names it. */
+export const heroNameOf = (state: MarketState, seatNumber: number): string => {
+  const seat = state.record?.seats.find((candidate) => candidate.seatNumber === seatNumber);
+  const identity = seat ? campaignCardsById().get(seat.identityCardId as string) : undefined;
+  return identity ? cardDisplayName(identity) : t("market.seatFallback", { number: seatNumber });
+};
+
+/** The shelf view for the inputs it is built from (not built again for a resize or a language change). */
+export function viewOf(state: MarketState): MarketView | null {
+  const { record, pending } = state;
+  if (!record || !pending) return null;
+  const key = [
+    pending.seatNumber,
+    pending.slot,
+    state.answers.length,
+    state.cart.map((item) => item.cardId).join(","),
+    marketCatalog().cards.length,
+  ].join("|");
+  if (state.view?.key === key) return state.view.value;
+  const value = marketViewOf(
+    record.seats,
+    pending,
+    state.answers,
+    state.cart,
+    marketCatalog().cards,
+    cardOf,
+    (seatNumber) => heroNameOf(state, seatNumber),
+    marketCatalog().cards.length,
+  );
+  state.view = { key, value };
+  return value;
+}
+
+/** The issue whose victory paid for this visit: the Market is composed as the *next* issue's first setup instruction, so it is one behind. */
+export function afterIssueOf(state: MarketState): { readonly number: number; readonly previousNodeId: string | null } {
+  const composing = state.nodeIds.indexOf(state.record?.position.nextNodeId ?? "");
+  const number = Math.max(1, composing);
+  return { number, previousNodeId: state.nodeIds[number - 1] ?? null };
+}
+
+function cellOf(card: MarketShelfCard, leases: PictureLeases, stop: string): MarketCellModel {
+  const { state } = card;
+  const tag =
+    state.kind === "inCart"
+      ? t("market.tag.inCart")
+      : state.kind === "taken"
+        ? t("market.tag.taken", { hero: state.heroName })
+        : state.kind === "capped"
+          ? t("market.tag.capped")
+          : state.kind === "unaffordable"
+            ? t("market.tag.need", { need: state.need })
+            : null;
+  return {
+    cardId: card.cardId as string,
+    stop,
+    picture: cardPicture(leases, card.cardId as string, t("inspect.noScan")),
+    price: card.price,
+    priceLabel: `${card.price}U`,
+    kind: card.kindLabel,
+    name: card.name,
+    detail: card.detail,
+    tag,
+    state: state.kind === "live" ? "live" : state.kind === "inCart" ? "inCart" : "dim",
+  };
+}
+
+function stallOf(view: MarketView, state: MarketState, leases: PictureLeases, layout: MarketLayout): MarketStallModel {
+  const tiers = marketTiersOf(view.shelf, state.onlyAffordable);
+  return {
+    tiers: tiers.map((tier) => ({
+      price: tier.price,
+      heading: tPlural("market.units", tier.price).toLocaleUpperCase(),
+      count: tPlural("market.cards", tier.cards.length).toLocaleUpperCase(),
+      cards: tier.cards.map((card) => cellOf(card, leases, `cart:${card.cardId as string}`)),
+    })),
+    empty: tiers.length === 0 ? t("market.nothingAffordable") : null,
+    end: {
+      title: t("market.end", { count: view.shelf.length }).toLocaleUpperCase(),
+      // Where no column has it, the carry-over line rides here.
+      note: layout === "wide" ? null : t("market.carryOver"),
+    },
+  };
+}
+
+function headerOf(view: MarketView, state: MarketState, layout: MarketLayout): MarketHeaderModel {
+  const tiers = marketTiersOf(view.shelf, state.onlyAffordable);
+  return {
+    wallets: view.wallets.map((wallet) => ({
+      name: wallet.heroName,
+      balance: `${wallet.before} → ${wallet.after}U`,
+      active: wallet.active,
+    })),
+    chips: marketCatalog().prices.map((price) => ({
+      price,
+      label: `${price}U`,
+      stop: `price:${price}`,
+      enabled: tiers.some((tier) => tier.price === price),
+      active: false,
+    })),
+    afford: { label: t("market.afford"), checked: state.onlyAffordable },
+    lead: layout === "phone" ? t("market.price") : t("market.onShelf"),
+    hint: t("market.scrollHint"),
+    jumpLabel: t("market.jump"),
+  };
+}
+
+function receiptOf(view: MarketView): MarketReceiptModel {
+  return {
+    heading: t("market.thisVisit"),
+    title: t("market.receipt"),
+    none: view.receipt.length === 0 ? t("market.nothingInCart") : null,
+    lines: view.receipt.map((line) => ({
+      text: `${line.heroName} · ${line.cardName}`,
+      amount: `−${line.price}U`,
+      inCart: line.inCart ? t("market.inCartParen") : null,
+    })),
+    keptLabel: t("market.kept"),
+    kept: view.leftoverBySeat.map((seat) => `${seat.units}U`).join(" · "),
+  };
+}
+
+function barOf(view: MarketView, state: MarketState, layout: MarketLayout, glyph: HintGlyph | null): MarketBarModel {
+  const cart: readonly MarketCartItem[] = state.cart;
+  const total = cartTotalOf(cart);
+  const small = layout === "phone" || layout === "phoneLandscape";
+  const activeName = view.wallets.find((wallet) => wallet.active)?.heroName ?? "";
+  const kept = view.leftoverBySeat.map((seat) => `${seat.units}U`).join(" · ");
+  return {
+    cartLabel: small ? t("market.cart") : t("market.cartOf", { hero: activeName }).toLocaleUpperCase(),
+    summary: (cart.length === 0
+      ? t("market.empty")
+      : tPlural("market.cartSummary", cart.length, { total })
+    ).toLocaleUpperCase(),
+    spelled:
+      layout === "tabletPortrait"
+        ? {
+            lines:
+              cart.length === 0
+                ? t("market.nothingYet")
+                : cart.map((item) => `${cardOf(item.cardId)?.name ?? item.cardId} −${item.price}U`).join(" · "),
+            keptLabel: t("market.keptForLater"),
+            kept,
+          }
+        : null,
+    done: t("market.done"),
+    receipt: t("market.receiptButton"),
+    busy: state.busy,
+    glyph,
+  };
+}
+
+function shelfOf(
+  state: MarketState,
+  view: MarketView,
+  leases: PictureLeases,
+  layout: MarketLayout,
+  glyph: HintGlyph | null,
+): MarketShelfModel {
+  return {
+    header: headerOf(view, state, layout),
+    stall: stallOf(view, state, leases, layout),
+    prompt: { citation: `${t("market.theMarket")} · ${view.citation}`, text: view.promptText },
+    receipt: receiptOf(view),
+    notes: [
+      { icon: "✓", tone: "heal", title: t("market.note.recorded"), detail: t("market.note.recordedDetail") },
+      { icon: "→", tone: "cost", title: t("market.note.carry"), detail: t("market.note.carryDetail") },
+    ],
+    bar: barOf(view, state, layout, glyph),
+    sheet: state.receiptOpen
+      ? { label: t("market.thisVisit"), receipt: receiptOf(view), close: t("market.close") }
+      : null,
+  };
+}
+
+export interface MarketPageInput {
+  readonly scene: Phaser.Scene;
+  readonly state: MarketState;
+  readonly leases: PictureLeases;
+  readonly glyphs: { readonly back: HintGlyph | null; readonly done: HintGlyph | null };
+}
+
+export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
+  const { scene, state, leases, glyphs } = input;
+  const frame = campaignFrame(scene);
+  const layout = layoutOf(frame.formFactor);
+  const desktop = frame.formFactor === "desktop";
+  const { number } = afterIssueOf(state);
+  const record = state.record;
+  const view = viewOf(state);
+  const art = record ? storyFor(record.campaignId as string)?.marketArt : undefined;
+  const finale = record
+    ? (CAMPAIGN_RECORDS[record.campaignId as string]?.scenarioIds.at(-1) as string | undefined)
+    : undefined;
+  // The stall's card columns by what room the list has.
+  const inner = frame.width - frame.gutter * 2 - 64;
+  const columns = layout === "phone" ? 1 : layout === "wide" && desktop && inner * 0.53 >= 640 ? 3 : 2;
+  const error = state.status === "error";
+  return {
+    layout,
+    desktop,
+    columns,
+    topBar: {
+      backLabel: frame.phone ? "◂" : t("market.back", { number }),
+      backName: t("market.back", { number }).replace(/^◂\s*/, ""),
+      title: t("market.title"),
+      right: layout === "phoneLandscape" ? "" : t("market.after", { number }),
+      backGlyph: glyphs.back,
+    },
+    art:
+      record && appSession().settings.fadedCampaignArt
+        ? sourcePicture(
+            leases,
+            campaignCoverPicture(record.campaignId as string) ?? (finale ? villainPicture(finale) : null),
+            { x: 0.5, y: 0.2 },
+          )
+        : null,
+    stallArt:
+      record && art
+        ? sourcePicture(leases, artboardPicture(record.campaignId as string, art.name), {
+            x: 0.5,
+            y: 0.2,
+            centered: true,
+          })
+        : null,
+    stallArtNote: t("market.panelArt"),
+    stamp: { label: t("market.won", { number }) },
+    status: view && !error ? null : error ? t("market.error") : t("market.composing"),
+    retry: error ? t("market.retry") : null,
+    shelf: view && !error ? shelfOf(state, view, leases, layout, glyphs.done) : null,
+  };
+}
