@@ -339,3 +339,59 @@ describe("FeatureRelay does not take a press nobody authored", () => {
     expect(leaked).toEqual([{ type: "go", id: 7 }]);
   });
 });
+
+// A generic event a section cannot translate is never consumed by it: validate first, then stop, for every source.
+describe("FeatureRelay also-events are validated before they are consumed", () => {
+  class AlsoInner extends LitElement {
+    readonly relay = new FeatureRelay<Inner>(this, INNER, {
+      also: {
+        "mc-test-generic": (event) =>
+          (event as CustomEvent<{ n: number }>).detail.n > 0 ? { type: "inner-go" } : null,
+      },
+    });
+    override render() {
+      return html`<slot></slot>
+        <div id="own"></div>`;
+    }
+  }
+  class AlsoOuter extends LitElement {
+    readonly relay = new FeatureRelay<Outer>(this, OUTER, {
+      also: {
+        "mc-test-generic": (event) =>
+          (event as CustomEvent<{ n: number }>).detail.n < 0 ? { type: "outer-go" } : null,
+      },
+    });
+    override render() {
+      return html`<test-also-inner><div id="slotted"></div></test-also-inner>`;
+    }
+  }
+  if (!customElements.get("test-also-inner")) customElements.define("test-also-inner", AlsoInner);
+  if (!customElements.get("test-also-outer")) customElements.define("test-also-outer", AlsoOuter);
+
+  const generic = (n: number) => new CustomEvent("mc-test-generic", { detail: { n }, bubbles: true, composed: true });
+
+  it("leaves an event its mapper returns null for to bubble on, and a nested owner still gets its own", async () => {
+    const outer = document.createElement("test-also-outer") as AlsoOuter;
+    document.body.append(outer);
+    await outer.updateComplete;
+    const inner = outer.shadowRoot!.querySelector("test-also-inner") as AlsoInner;
+    await inner.updateComplete;
+    const heard: string[] = [];
+    document.body.addEventListener("mc-inner", () => heard.push("inner"));
+    document.body.addEventListener("mc-outer", () => heard.push("outer"));
+    const above = vi.fn();
+    document.body.addEventListener("mc-test-generic", above);
+    // The inner control, an event it cannot translate (n = 0): not consumed, it reaches the page.
+    inner.shadowRoot!.querySelector("#own")!.dispatchEvent(generic(0));
+    expect(heard).toEqual([]);
+    expect(above).toHaveBeenCalledTimes(1);
+    // The inner control, one it can translate: said once, consumed.
+    inner.shadowRoot!.querySelector("#own")!.dispatchEvent(generic(1));
+    expect(heard).toEqual(["inner"]);
+    expect(above).toHaveBeenCalledTimes(1);
+    // The outer control slotted into the inner: the inner did not author it, so the outer reads it.
+    outer.shadowRoot!.querySelector("#slotted")!.dispatchEvent(generic(-1));
+    expect(heard).toEqual(["inner", "outer"]);
+    expect(above).toHaveBeenCalledTimes(1);
+  });
+});

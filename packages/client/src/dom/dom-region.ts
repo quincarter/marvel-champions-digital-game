@@ -554,35 +554,48 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
   /**
    * Leaves `rects` (game coordinates) out of the panel, seen and pressed through it: a Phaser DOM element the scene
    * keeps under the panel (a search field, `McTextInput`), which would otherwise be covered.
+   *
+   * Returns the undo: it clears these holes, and only these (a later `setHoles` is left alone). Safe to call twice, or
+   * after the region is destroyed.
    */
-  setHoles(rects: readonly Rect[] | (() => readonly Rect[])): void {
+  setHoles(rects: readonly Rect[] | (() => readonly Rect[])): () => void {
     this.#holes = rects;
     if (this.#overlay) {
       overlayHoles.set(this.#scene.sys.settings.key, rects);
       for (const region of liveRegions) region.resync();
     }
     this.#sync();
+    return () => {
+      if (this.#destroyed || this.#holes !== rects) return;
+      this.setHoles([]);
+    };
   }
 
   /**
    * Passes the mouse moving over the panel on to Phaser, as if it moved over the canvas: Phaser hears a mouse move on
    * the canvas only, which the panel covers. For a scene that shows a card hover popover over its panel
    * (`ui/card-hover-preview.ts`, which follows Phaser's pointer); a finger or pen is left alone.
+   *
+   * Returns the undo: it stops the forwarding and the press callback. Safe to call twice; the scene's shutdown does the same.
    */
-  forwardMouseMoves(onPress?: () => void): void {
+  forwardMouseMoves(onPress?: () => void): () => void {
     const off = forwardMouseMoves(this.#wrap, this.#scene.game.canvas);
     this.#scene.events.once("shutdown", off);
+    let onDown: ((event: PointerEvent) => void) | null = null;
     // A tap on the panel never reaches Phaser's own pointer-down, so the card hover popover is told here that a press
     // began (it takes itself down and stays down for the card pressed).
     if (onPress) {
-      this.#wrap.addEventListener(
-        "pointerdown",
-        (event) => {
-          if (event.pointerType === "mouse") onPress();
-        },
-        true,
-      );
+      onDown = (event: PointerEvent) => {
+        if (event.pointerType === "mouse") onPress();
+      };
+      this.#wrap.addEventListener("pointerdown", onDown, true);
     }
+    return () => {
+      off();
+      this.#scene.events.off("shutdown", off);
+      if (onDown) this.#wrap.removeEventListener("pointerdown", onDown, true);
+      onDown = null;
+    };
   }
 
   /** Hides the region whatever its scene does (the scene shows something else in its place for now). */

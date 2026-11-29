@@ -126,14 +126,16 @@ describe("watchCard", () => {
         document.body.addEventListener("mc-card-inspect", (e) => inspected.push((e as CustomEvent).detail.cardId));
         let card = { cardId: "A" };
         const watch = watchCard(el, () => card);
-        const down = Object.assign(new Event("pointerdown", { bubbles: true }), {
-          pointerId: 1,
-          button: 0,
-          clientX: 5,
-          clientY: 5,
-          pointerType: "touch",
-        });
-        el.dispatchEvent(down);
+        // A press is a fresh event each time (the activation path claims an event once).
+        const down = () =>
+          Object.assign(new Event("pointerdown", { bubbles: true }), {
+            pointerId: 1,
+            button: 0,
+            clientX: 5,
+            clientY: 5,
+            pointerType: "touch",
+          });
+        el.dispatchEvent(down());
         // The cell is reused for another card with no pointer movement.
         card = { cardId: "B" };
         watch.refresh();
@@ -143,7 +145,7 @@ describe("watchCard", () => {
         el.dispatchEvent(
           Object.assign(new Event("pointerup", { bubbles: true }), { pointerId: 1, button: 0, clientX: 5, clientY: 5 }),
         );
-        el.dispatchEvent(down);
+        el.dispatchEvent(down());
         vi.advanceTimersByTime(600);
         expect(inspected).toEqual(["B"]);
       } finally {
