@@ -13,7 +13,9 @@
  *   never resolves (not yet connected, an overridden update) is let go as soon as the guard fails or the signal aborts.
  * - **Timeout.** `timeoutMs` (default 5 s) bounds the whole wait; the tree is reported as not settled.
  * - **Errors.** An element whose update rejects is reported to `onError` (default: `console.error`), once, and the wait
- *   resolves false. A timeout is reported the same way. Plain cancellation is not an error and is not reported.
+ *   resolves false. It fails fast: a child that rejects ends the wait at once, even while a sibling's update never
+ *   resolves, so a hang can never hide another child's real failure. Every child that rejected by then is reported, each
+ *   once. A timeout is reported the same way. Plain cancellation is not an error and is not reported.
  */
 import { composedSelfAndElements } from "./composed-tree.js";
 
@@ -63,6 +65,17 @@ export async function settleElements(
   } = options;
   let cleanup: Array<() => void> = [];
   let stopNow: (stop: Stop) => void = () => undefined;
+  /** Every rejection seen so far, in order: a handler is attached to each update as it is awaited. */
+  const failures: unknown[] = [];
+  let failNow: () => void = () => undefined;
+  const failed = new Promise<"failed">((resolve) => {
+    failNow = () => resolve("failed");
+  });
+  /** Reports every rejection collected (after a tick, so siblings that rejected alongside the first are in), each once. */
+  const reportFailures = async (): Promise<void> => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    for (const reason of failures.splice(0)) onError(reason);
+  };
   /** Resolves when the wait must end early; one promise for the whole run. */
   const stopped = new Promise<Stop>((resolve) => {
     stopNow = resolve;
@@ -89,14 +102,31 @@ export async function settleElements(
       const pending = now.filter((element) => element.isUpdatePending);
       if (fresh.length === 0 && pending.length === 0 && pass > 0) return true;
       seen = new Set(now);
-      const results = await Promise.race([Promise.allSettled(now.map((element) => element.updateComplete)), stopped]);
-      if (!Array.isArray(results)) {
-        if ((results as Stop).kind === "timeout") onError(new Error(`the page did not settle within ${timeoutMs} ms`));
+      const updates = now.map((element) => {
+        const update = element.updateComplete;
+        update.then(undefined, (reason: unknown) => {
+          failures.push(reason);
+          failNow();
+        });
+        return update.then(
+          () => undefined,
+          () => undefined,
+        );
+      });
+      const outcome = await Promise.race([Promise.all(updates), failed, stopped]);
+      if (outcome === "failed") {
+        await reportFailures();
         return false;
       }
-      const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-      if (failed) {
-        onError(failed.reason);
+      if (outcome !== undefined && !Array.isArray(outcome)) {
+        if ((outcome as Stop).kind === "timeout") {
+          await reportFailures();
+          onError(new Error(`the page did not settle within ${timeoutMs} ms`));
+        }
+        return false;
+      }
+      if (failures.length > 0) {
+        await reportFailures();
         return false;
       }
     }
