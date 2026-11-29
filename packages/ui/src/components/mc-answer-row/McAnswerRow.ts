@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../controls/mc-chip/mc-chip.js";
@@ -91,7 +92,9 @@ export class McAnswerRow extends LitElement implements McAnswerRowProps {
       ${
         this.answers.length > 0
           ? html`<div class="answers">
-              ${this.answers.map(
+              ${repeat(
+                this.answers,
+                (chip) => chip.stop,
                 (chip) =>
                   html`<mc-chip
                     class=${chip.tone ?? nothing}

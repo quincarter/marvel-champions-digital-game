@@ -1,0 +1,3 @@
+kind: Fixed
+body: Interactive lists in the shared panels (settings rows, confirm buttons, answer chips, footer links, language menu, report steps) are keyed by a stable id, so a press follows its item through a reorder
+time: 2026-11-29T14:40:00.0000000-05:00
