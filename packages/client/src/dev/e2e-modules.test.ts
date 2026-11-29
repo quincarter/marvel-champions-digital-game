@@ -58,10 +58,7 @@ describe("requestedSource", () => {
 
 describe("testHookMarkersIn", () => {
   it("names each test hook a chunk carries, and none in plain code", () => {
-    expect(testHookMarkersIn("globalThis.__mcGame=e;window.__mcResetForTest=r")).toEqual([
-      "__mcResetForTest",
-      "__mcGame",
-    ]);
+    expect(testHookMarkersIn("globalThis.__mcGame=e;window.__mcFocusState=f")).toEqual(["__mcGame", "__mcFocusState"]);
     expect(testHookMarkersIn("const game = new Phaser.Game(config);")).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Settings ▸ Unlocks is one Lit element over the canvas (`mc-unlocks-page`): the bar buttons and the rows are DOM, the
@@ -12,11 +12,9 @@ const sheet = (page: Page) => page.locator('#mc-ui [data-scene="UnlocksOverlay"]
 /** A focus stop (`data-stop`) or, for the scrolling regions, a `data-key`. */
 const key = (page: Page, id: string) => sheet(page).locator(`[data-stop="${id}"], [data-key="${id}"]`);
 
-test("Unlocks is a panel: the switches press, How it works swaps the view, Escape closes", async ({
-  livePage: page,
-}) => {
+test("Unlocks is a panel: the switches press, How it works swaps the view, Escape closes", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=unlocks", { landing: "UnlocksOverlay" });
+  await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   await expect(sheet(page)).toBeVisible();
   await expect(key(page, "row:all")).toBeVisible();
 
@@ -37,9 +35,9 @@ test("Unlocks is a panel: the switches press, How it works swaps the view, Escap
   expect(errors).toEqual([]);
 });
 
-test("a swipe that lifts over a campaign's switch only scrolls the list", async ({ livePage: page }, info) => {
+test("a swipe that lifts over a campaign's switch only scrolls the list", async ({ page }, info) => {
   const phone = info.project.name === "phone";
-  await openLive(page, "screen=unlocks", { landing: "UnlocksOverlay" });
+  await openApp(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   const list = sheet(page).locator('[data-key="list"]');
   await expect(list).toBeVisible();
   const box = (await list.boundingBox())!;

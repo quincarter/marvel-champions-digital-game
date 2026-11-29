@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 import { clickStop, hasStop } from "./wave6-helpers-a.js";
 
 /**
@@ -13,8 +13,8 @@ import { clickStop, hasStop } from "./wave6-helpers-a.js";
 const panel = `#mc-ui [data-scene="DeckCheck"]`;
 const URL = "screen=deck-check&unlock=all";
 
-async function open(page: Page, query = URL, storage?: Record<string, string>): Promise<void> {
-  await openLive(page, query, { landing: "DeckCheck", storage });
+async function open(page: Page, query = URL): Promise<void> {
+  await openApp(page, query, { landing: "DeckCheck" });
   await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "Deck check is up", 20_000);
 }
 
@@ -29,9 +29,7 @@ async function showCards(page: Page): Promise<void> {
   );
 }
 
-test("the screen is Lit panels: the legality badge, the cards and Edit deck are found under it", async ({
-  livePage: page,
-}) => {
+test("the screen is Lit panels: the legality badge, the cards and Edit deck are found under it", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await open(page);
@@ -42,7 +40,7 @@ test("the screen is Lit panels: the legality badge, the cards and Edit deck are 
   expect(errors).toEqual([]);
 });
 
-test("a tap on a card opens Inspect", async ({ livePage: page }) => {
+test("a tap on a card opens Inspect", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
   await showCards(page);
@@ -54,7 +52,7 @@ test("a tap on a card opens Inspect", async ({ livePage: page }) => {
   );
 });
 
-test("the type filter narrows the cards to that type (wide)", async ({ livePage: page }, info) => {
+test("the type filter narrows the cards to that type (wide)", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "the filter chips are in the wide rail");
   test.setTimeout(120_000);
   await open(page);
@@ -73,7 +71,7 @@ test("the type filter narrows the cards to that type (wide)", async ({ livePage:
   expect(await page.locator(`${panel} mc-card-sections [data-key^="face:"]`).count()).toBe(0);
 });
 
-test("a phone's tabs switch between Curve, Cards and Aspect", async ({ livePage: page }, info) => {
+test("a phone's tabs switch between Curve, Cards and Aspect", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "the tabs are the narrow layout");
   test.setTimeout(120_000);
   await open(page);
@@ -89,7 +87,7 @@ test("a phone's tabs switch between Curve, Cards and Aspect", async ({ livePage:
   expect(await hasStop(page, "deck-sort", "DeckCheck")).toBe(true);
 });
 
-test("the keyboard walks the stops with the ring in the DOM, and Escape goes back", async ({ livePage: page }) => {
+test("the keyboard walks the stops with the ring in the DOM, and Escape goes back", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page);
   await pressKey(page, "ArrowDown");
@@ -106,13 +104,14 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   );
 });
 
-test("the screen reads in Spanish", async ({ livePage: page }) => {
-  await open(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
+test("the screen reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await open(page);
   await waitForText(page, "Editar mazo", { sceneKey: "DeckCheck" });
 });
 
 test("an open aspect tip sits over the filter chips, inside the screen, and a tap on it presses nothing beneath", async ({
-  livePage: page,
+  page,
 }, info) => {
   test.skip(info.project.name === "phone", "the aspect tiles and their tips are in the wide rail");
   test.setTimeout(120_000);

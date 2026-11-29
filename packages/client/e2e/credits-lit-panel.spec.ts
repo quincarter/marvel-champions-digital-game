@@ -1,5 +1,6 @@
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Art & Credits draws its list as a Lit panel over the canvas (`@mc/ui`'s `mc-credits-list`, `src/dom/dom-region.ts`):
@@ -9,11 +10,9 @@ import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText
 
 type States = Record<string, () => { focus: string | null; ringShown: boolean }>;
 
-test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its screen", async ({
-  livePage: page,
-}) => {
+test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its screen", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=credits", { landing: "Credits" });
+  await openApp(page, "screen=credits", { landing: "Credits" });
   await waitForText(page, "The Watchers", { sceneKey: "Credits" });
 
   // Native scrolling: the wheel moves the list under the pointer. `findText` only finds text inside the panel's box,
@@ -53,8 +52,9 @@ test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its
   expect(errors).toEqual([]);
 });
 
-test("Art & Credits reads in Spanish", async ({ livePage: page }) => {
-  await openLive(page, "screen=credits", { landing: "Credits", storage: { "mc-settings": '{"cardLanguage":"es"}' } });
+test("Art & Credits reads in Spanish", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "screen=credits", { landing: "Credits" });
   await waitForText(page, "Arte y créditos", { sceneKey: "Credits" });
   await waitForText(page, "Este es un proyecto hecho por fans", { sceneKey: "Credits" });
   // A group heading far down the list is in the panel but outside its box: found in the DOM, not as on-screen text.

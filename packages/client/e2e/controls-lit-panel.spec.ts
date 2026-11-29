@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { pressKey, trackPageErrors } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Settings ▸ Controls is one Lit element over the canvas (`mc-controls-page`): the tab rail, the choice cells, the
@@ -12,11 +12,9 @@ const page_ = (page: Page) => page.locator('#mc-ui [data-scene="ControlsOverlay"
 /** A focus stop (`data-stop`) or, for the scrolling body and the slider's row, a `data-key`. */
 const key = (page: Page, id: string) => page_(page).locator(`[data-stop="${id}"], [data-key="${id}"]`);
 
-test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape closes", async ({
-  livePage: page,
-}) => {
+test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape closes", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=controls&pad=xbox", { landing: "ControlsOverlay" });
+  await openApp(page, "screen=controls&pad=xbox", { landing: "ControlsOverlay" });
   await expect(page_(page)).toBeVisible();
 
   // The controller tab draws the drawing as an SVG with its captions as text.
