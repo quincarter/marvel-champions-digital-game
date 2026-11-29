@@ -50,4 +50,17 @@ describe("mc-civil-sheet", () => {
       );
     expect(heard.mock.calls).toEqual([[{ type: "act", action: "civil:set:bomb" }], [{ type: "sheet", id: null }]]);
   });
+
+  it("closes on its own dialog's dismissal but not on one from a dialog nested in it", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-civil-war", (event) => heard((event as CustomEvent).detail));
+    const dialog = el.shadowRoot!.querySelector("mc-dialog")!;
+    const nested = document.createElement("mc-dialog");
+    dialog.append(nested);
+    nested.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
+    expect(heard).not.toHaveBeenCalled();
+    dialog.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
+    expect(heard).toHaveBeenCalledWith({ type: "sheet", id: null });
+  });
 });
