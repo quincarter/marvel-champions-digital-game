@@ -2,6 +2,7 @@ import { flipOffset, type McFirstPlayerToken } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { t, tPlural } from "../../../i18n/translate.js";
+import { ReconnectUpdate } from "../../../dom/reconnect-update.js";
 import { appSession } from "../../../session.js";
 import { flightFrom } from "../../../view/first-player-token-flip.js";
 import { effectiveTokenMotion } from "../../../view/first-player-token-motion.js";
@@ -55,6 +56,8 @@ export class McSetupSeating extends LitElement {
     this.mode = "wide";
     this.onink = false;
     setupRelay(this);
+    // A reattached section with unchanged input gets no update of its own: ask for one, so the token returns to its seat.
+    new ReconnectUpdate(this);
   }
 
   protected override willUpdate(): void {
