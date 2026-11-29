@@ -244,8 +244,8 @@ export default defineConfig({
         : `pnpm build:e2e && ${SERVE_BUILD}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    // The e2e build takes a minute or two before the server starts.
-    timeout: DEV_SERVER ? 60_000 : 300_000,
+    // The e2e build takes a minute or two before the server starts; a dev server on a cold cache also pre-bundles.
+    timeout: DEV_SERVER ? 180_000 : 300_000,
     stdout: "pipe",
     stderr: "pipe",
   },

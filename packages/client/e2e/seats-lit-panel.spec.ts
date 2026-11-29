@@ -28,7 +28,7 @@ async function open(page: Page, storage?: Record<string, string>): Promise<void>
 }
 
 test.describe("Take your seats panels", () => {
-  test("the screen is panels, and the tiles load the small copy of each hero picture", async ({ page }) => {
+  test("the screen is panels, and the tiles load the small copy of each hero picture", async ({ livePage: page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -46,7 +46,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a tap on a hero tile seats it, and a drag that ends over a tile seats nothing", async ({ page }) => {
+  test("a tap on a hero tile seats it, and a drag that ends over a tile seats nothing", async ({ livePage: page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -89,7 +89,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the search field narrows the tiles", async ({ page }, info) => {
+  test("the search field narrows the tiles", async ({ livePage: page }, info) => {
     test.setTimeout(120_000);
     test.skip(
       info.project.name === "phone",
@@ -107,7 +107,7 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("See all opens a pack as a grid, and Back to all packs returns", async ({ page }) => {
+  test("See all opens a pack as a grid, and Back to all packs returns", async ({ livePage: page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
@@ -128,7 +128,9 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the first press on a hero tile after a search, and on Play, is never lost", async ({ page }, info) => {
+  test("the first press on a hero tile after a search, and on Play, is never lost", async ({
+    livePage: page,
+  }, info) => {
     test.setTimeout(120_000);
     test.skip(info.project.name === "phone", "mouse presses");
     const errors = trackPageErrors(page);
@@ -166,7 +168,7 @@ test.describe("Take your seats panels", () => {
   });
 
   test("a tile's native button and the screen's keyboard route are one: Enter acts on the focused tile only", async ({
-    page,
+    livePage: page,
   }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);

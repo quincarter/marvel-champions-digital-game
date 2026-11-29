@@ -1,0 +1,187 @@
+import type { Page } from "@playwright/test";
+import { findText } from "./helpers.js";
+import { expect, openLive, test } from "./live-page.js";
+
+/**
+ * The live page (`live-page.ts`) is only worth its speed if a test on it starts as a test on a fresh page would. These
+ * tests run in order on one worker: the first leaves every kind of state behind, including writes an old screen makes
+ * as it shuts down, and the second checks none of it reached it; then a failed test, a crashed page and a closed page
+ * each give the next test a fresh context.
+ */
+
+test.describe.configure({ mode: "serial" });
+
+type Window_ = {
+  __mcLiveMark?: string;
+  __mcGame: { scene: { getScene(key: string): { events: { once(e: string, f: () => void): void } } } };
+};
+
+/** What a fresh page starts with, read inside the page through the app's own modules. */
+async function pageState(page: Page) {
+  return page.evaluate(async () => {
+    const { appSession, campaignService } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { settings: { darkMode: boolean; cardLanguage: string } };
+      campaignService: () => unknown;
+    };
+    const { colorScheme } = (await import("/src/view/color-scheme.ts")) as unknown as { colorScheme: () => string };
+    const { artLanguageNow } = (await import("/src/art/art-source.ts")) as unknown as { artLanguageNow: () => string };
+    const rows = await new Promise<number>((resolve) => {
+      const open = indexedDB.open("mc-live-isolation");
+      open.onupgradeneeded = () => open.result.createObjectStore("rows");
+      open.onsuccess = () => {
+        const count = open.result.transaction("rows").objectStore("rows").count();
+        count.onsuccess = () => {
+          open.result.close();
+          resolve(count.result);
+        };
+      };
+    });
+    return {
+      mark: (window as unknown as Window_).__mcLiveMark ?? null,
+      keys: Object.keys(localStorage).sort(),
+      session: Object.keys(sessionStorage),
+      rows,
+      darkMode: appSession().settings.darkMode,
+      cardLanguage: appSession().settings.cardLanguage,
+      scheme: colorScheme(),
+      language: artLanguageNow(),
+      // The module a spec imports is the one the game runs on: one session, not a copy.
+      oneSession:
+        campaignService() === (window as unknown as { __mcCampaign?: { service: unknown } }).__mcCampaign?.service,
+    };
+  });
+}
+
+/**
+ * The local storage keys once Title has written its own (it notes what it has shown a moment after it opens, as on any
+ * fresh page): the keys stop changing for a second.
+ */
+async function settledKeys(page: Page): Promise<string[]> {
+  let last = "";
+  let still = 0;
+  for (let i = 0; i < 80 && still < 4; i++) {
+    const now = JSON.stringify(await page.evaluate(() => Object.keys(localStorage).sort()));
+    still = now === last ? still + 1 : 0;
+    last = now;
+    await page.waitForTimeout(250);
+  }
+  return JSON.parse(last) as string[];
+}
+
+let cleanKeys: string[] = [];
+let listenersAtStart = 0;
+let consoleSeen = 0;
+
+test("a test leaves storage, IndexedDB, settings, language, theme, listeners and late writes behind", async ({
+  livePage: page,
+}) => {
+  await openLive(page);
+  cleanKeys = await settledKeys(page);
+  const clean = await pageState(page);
+  expect(clean).toMatchObject({ rows: 0, darkMode: false, cardLanguage: "en", scheme: "light", language: "en" });
+  expect(clean.oneSession).toBe(true);
+  listenersAtStart = (page as unknown as { listenerCount(e: string): number }).listenerCount("console");
+
+  page.on("console", () => consoleSeen++);
+  await page.route("**/live-isolation-probe", (route) => route.fulfill({ body: "routed" }));
+  await page.evaluate(async () => {
+    const w = window as unknown as Window_;
+    w.__mcLiveMark = "the live page";
+    localStorage.setItem("mc-left-behind", "1");
+    sessionStorage.setItem("mc-left-behind", "1");
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open("mc-live-isolation");
+      open.onupgradeneeded = () => open.result.createObjectStore("rows");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("rows", "readwrite");
+        tx.objectStore("rows").put({ left: true }, "behind");
+        tx.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { settings: Record<string, unknown> };
+    };
+    appSession().settings = { ...appSession().settings, darkMode: true, cardLanguage: "es" };
+    // Title writes as it shuts down, in a microtask, a timeout and a frame: the reset's stop must outwait all three.
+    w.__mcGame.scene.getScene("Title").events.once("shutdown", () => {
+      queueMicrotask(() => localStorage.setItem("mc-late-microtask", "1"));
+      setTimeout(() => localStorage.setItem("mc-late-timeout", "1"), 0);
+      requestAnimationFrame(() => localStorage.setItem("mc-late-frame", "1"));
+    });
+  });
+  const dirty = await pageState(page);
+  expect(dirty).toMatchObject({ rows: 1, darkMode: true, cardLanguage: "es", scheme: "dark", language: "es" });
+  expect(await page.evaluate(() => fetch("/live-isolation-probe").then((r) => r.text()))).toBe("routed");
+});
+
+test("the next test on the same page starts as a fresh page does", async ({ livePage: page }) => {
+  await openLive(page);
+  const state = await pageState(page);
+  expect(state.mark, "the same page: the game was not booted again").toBe("the live page");
+  expect(await settledKeys(page)).toEqual(cleanKeys);
+  expect(state).toMatchObject({
+    session: [],
+    rows: 0,
+    darkMode: false,
+    cardLanguage: "en",
+    scheme: "light",
+    language: "en",
+    oneSession: true,
+  });
+  expect(await findText(page, "NEW GAME", "Title")).not.toHaveLength(0);
+  // The last test's listener and route are gone; the fixture's own are not.
+  expect((page as unknown as { listenerCount(e: string): number }).listenerCount("console")).toBe(listenersAtStart);
+  const seen = consoleSeen;
+  await page.evaluate(() => console.log("after the reset"));
+  expect(consoleSeen).toBe(seen);
+  expect(await page.evaluate(() => fetch("/live-isolation-probe").then((r) => r.text()))).not.toBe("routed");
+});
+
+test("a test that fails leaves its page behind", async ({ livePage: page }) => {
+  test.fail();
+  await openLive(page);
+  await page.evaluate(() => localStorage.setItem("mc-left-by-a-failure", "1"));
+  expect("this test", "fails on purpose").toBe("a pass");
+});
+
+test("after a failed test the next one gets a fresh context, booted again", async ({ livePage: page }) => {
+  await openLive(page);
+  const state = await pageState(page);
+  expect(state.mark, "a new page, not the one the failed test had").toBeNull();
+  expect(await settledKeys(page)).toEqual(cleanKeys);
+  await page.evaluate(() => ((window as unknown as Window_).__mcLiveMark = "before the crash"));
+  // The renderer dies, as a page can mid-test.
+  const cdp = await page.context().newCDPSession(page);
+  const crashed = page.waitForEvent("crash");
+  void cdp.send("Page.crash").catch(() => undefined);
+  await crashed;
+});
+
+test("after a crash the next one gets a fresh context", async ({ livePage: page }) => {
+  await openLive(page);
+  expect((await pageState(page)).mark).toBeNull();
+  await page.evaluate(() => ((window as unknown as Window_).__mcLiveMark = "before the close"));
+  await page.close();
+});
+
+test("after a closed page the next one gets a fresh context", async ({ livePage: page }) => {
+  await openLive(page);
+  const state = await pageState(page);
+  expect(state.mark).toBeNull();
+  expect(await settledKeys(page)).toEqual(cleanKeys);
+});
+
+test.describe("with another locale", () => {
+  test.use({ locale: "es-ES" });
+
+  // Expected to fail: the fixture refuses the locale before the body runs ("this test changes locale").
+  test.fail(
+    "a test that changes a context option fails in the fixture, not on the live page's options",
+    async ({ livePage }) => {
+      expect(livePage, "never reached").toBeNull();
+    },
+  );
+});

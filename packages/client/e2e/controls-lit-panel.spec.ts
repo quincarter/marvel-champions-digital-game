@@ -12,7 +12,9 @@ const page_ = (page: Page) => page.locator('#mc-ui [data-scene="ControlsOverlay"
 /** A focus stop (`data-stop`) or, for the scrolling body and the slider's row, a `data-key`. */
 const key = (page: Page, id: string) => page_(page).locator(`[data-stop="${id}"], [data-key="${id}"]`);
 
-test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape closes", async ({ page }) => {
+test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape closes", async ({
+  livePage: page,
+}) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=controls&pad=xbox", { landing: "ControlsOverlay" });
   await expect(page_(page)).toBeVisible();

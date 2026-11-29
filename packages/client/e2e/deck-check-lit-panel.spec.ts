@@ -29,7 +29,9 @@ async function showCards(page: Page): Promise<void> {
   );
 }
 
-test("the screen is Lit panels: the legality badge, the cards and Edit deck are found under it", async ({ page }) => {
+test("the screen is Lit panels: the legality badge, the cards and Edit deck are found under it", async ({
+  livePage: page,
+}) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await open(page);
@@ -40,7 +42,7 @@ test("the screen is Lit panels: the legality badge, the cards and Edit deck are 
   expect(errors).toEqual([]);
 });
 
-test("a tap on a card opens Inspect", async ({ page }) => {
+test("a tap on a card opens Inspect", async ({ livePage: page }) => {
   test.setTimeout(120_000);
   await open(page);
   await showCards(page);
@@ -52,7 +54,7 @@ test("a tap on a card opens Inspect", async ({ page }) => {
   );
 });
 
-test("the type filter narrows the cards to that type (wide)", async ({ page }, info) => {
+test("the type filter narrows the cards to that type (wide)", async ({ livePage: page }, info) => {
   test.skip(info.project.name === "phone", "the filter chips are in the wide rail");
   test.setTimeout(120_000);
   await open(page);
@@ -71,7 +73,7 @@ test("the type filter narrows the cards to that type (wide)", async ({ page }, i
   expect(await page.locator(`${panel} mc-card-sections [data-key^="face:"]`).count()).toBe(0);
 });
 
-test("a phone's tabs switch between Curve, Cards and Aspect", async ({ page }, info) => {
+test("a phone's tabs switch between Curve, Cards and Aspect", async ({ livePage: page }, info) => {
   test.skip(info.project.name !== "phone", "the tabs are the narrow layout");
   test.setTimeout(120_000);
   await open(page);
@@ -87,7 +89,7 @@ test("a phone's tabs switch between Curve, Cards and Aspect", async ({ page }, i
   expect(await hasStop(page, "deck-sort", "DeckCheck")).toBe(true);
 });
 
-test("the keyboard walks the stops with the ring in the DOM, and Escape goes back", async ({ page }) => {
+test("the keyboard walks the stops with the ring in the DOM, and Escape goes back", async ({ livePage: page }) => {
   test.setTimeout(120_000);
   await open(page);
   await pressKey(page, "ArrowDown");
@@ -104,13 +106,13 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   );
 });
 
-test("the screen reads in Spanish", async ({ page }) => {
+test("the screen reads in Spanish", async ({ livePage: page }) => {
   await open(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
   await waitForText(page, "Editar mazo", { sceneKey: "DeckCheck" });
 });
 
 test("an open aspect tip sits over the filter chips, inside the screen, and a tap on it presses nothing beneath", async ({
-  page,
+  livePage: page,
 }, info) => {
   test.skip(info.project.name === "phone", "the aspect tiles and their tips are in the wide rail");
   test.setTimeout(120_000);

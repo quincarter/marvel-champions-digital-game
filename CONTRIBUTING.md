@@ -61,9 +61,24 @@ pnpm test
 
 `packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser.
 It runs against the **e2e build**: `pnpm --filter @mc/client build:e2e` (`vite build --mode e2e`) builds the client
-once into `packages/client/dist-e2e/`, and `vite preview` serves it. That build is production code that keeps the dev
-and test hooks the specs use (`window.__mc*`, the `?screen=` jumps, the dev fixtures, the `/src/...` modules specs
-import in the page; `vite-e2e-modules.ts`). The shipped build (`pnpm build`) keeps none of them.
+once into `packages/client/dist-e2e/`, and `vite preview` serves it. It is the production build of the same code with
+`import.meta.env.DEV` defined true, so it keeps what the dev server gave the specs and the shipped build (`pnpm build`,
+`dist/`) leaves out. That is, exactly:
+
+- the test and debug hooks: every `window.__mc*` object (`__mcGame`, `__mcCampaign`, `__mcFocusState`, the screens'
+  `__mc*Debug` hooks, `__mcResetForTest`), the `?screen=` dev jumps and their fixtures (`scenes/boot-dev-jump.ts`,
+  `src/store/dev-*.ts`, `campaign/dev-fixtures.ts`), the dev demo scenes (`scenes/scene-table.ts`), and the dev-only
+  address switches (`?padfake`, `?padhold`, `?nativelang`, the room previews);
+- the `/src/...` and `/@fs/...` modules specs import in the page, as extra entries the preview server answers
+  (`vite-e2e-modules.ts`; the build fails if a module a spec names is missing or gets no entry);
+- three dev behaviours the specs were written against: the Mod Store reads the local `public/packs/index.json` rather
+  than the live catalog (`packs/catalog.ts`), an unknown glossary id is flagged as in development
+  (`view/term-text-model.ts`), and Discord presence pictures do not trust unrecorded packs
+  (`platform/discord-presence.ts`).
+
+Nothing else differs: minification, chunking, the workers and every production code path are the shipped build's. The
+other way round is checked on every build: a `vite build` that is not the e2e one fails if any chunk names a test hook
+(`TEST_HOOK_MARKERS` in `vite-e2e-modules.ts`).
 
 ```bash
 # Install Chromium once
@@ -80,12 +95,15 @@ E2E_DEV_SERVER=1 pnpm e2e <spec>
 ```
 
 Specs that only visit screens (Settings, Title, Rules, Extras and other panels) can share one **live page** per
-worker: they import `test`, `expect` and `openLive` from `e2e/live-page.ts` in place of `@playwright/test` and
-`openApp`. The page boots the game once with `?unlock=all`, and `window.__mcResetForTest()`
-(`src/dev/reset-for-test.ts`) puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage,
-settings, language and theme before each test. A spec that plays a game, needs things locked, reloads, routes requests
-or sets `test.use(...)` options stays on a fresh page; so does a converted spec that turns flaky. Add `--trace off`
-when you are not debugging: traces slow every test down.
+worker: they import `test`, `expect` and `openLive` from `e2e/live-page.ts`, ask for the `livePage` fixture (`page`
+and `context` throw there) and open their screen with `openLive` in place of `openApp`. The page boots the game once
+with `?unlock=all`, and `window.__mcResetForTest()` (`src/dev/reset-for-test.ts`) waits for every running screen to
+shut down, then puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage, IndexedDB, settings,
+language and theme before each test; the routes and listeners a test added are removed after it. A test that does not
+pass, or a page that crashes or closes, gets a fresh context for the next test, and a test that changes a context
+option (`test.use({ locale })`, a viewport...) fails rather than run on the live page's. `live-page-isolation.spec.ts`
+proves all of that. A spec that plays a game, needs things locked, reloads or adds init scripts stays on a fresh page;
+so does a converted spec that turns flaky. Add `--trace off` when you are not debugging: traces slow every test down.
 
 It does not run in CI. The pre-push hook runs it on what you are about to push whenever the push changes `packages/`
 or `pnpm-lock.yaml`, refuses the push if it fails or if the working tree differs from the commit, and remembers a pass

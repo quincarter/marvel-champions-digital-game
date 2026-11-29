@@ -1,18 +1,33 @@
-import { test as base, type BrowserContextOptions, type Page } from "@playwright/test";
+import {
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import { activeScenes, installPageHelpers, waitFor } from "./helpers.js";
 
 /**
- * The live page: one game per Playwright worker, booted once and put back to a fresh start before each spec by the
- * `__mcResetForTest` dev hook (`src/dev/reset-for-test.ts`), instead of a new page that boots the whole game again.
+ * The live page: one game per Playwright worker, booted once and put back to a fresh start before each test by the
+ * `__mcResetForTest` dev hook (`src/dev/reset-for-test.ts`), instead of a new context and page that boot the whole game
+ * again for every test.
  *
- * A spec opts in by importing `test` (and `expect`) from here instead of `@playwright/test`, and opening its screen
- * with `openLive` instead of `openApp` / `page.goto`. Its `page` is then the worker's live page.
+ * A spec opts in by importing `test` (and `expect`) from here, asking for the `livePage` fixture, and opening its
+ * screen with `openLive` instead of `openApp` / `page.goto`. `live-page-isolation.spec.ts` proves the reset.
  *
- * Only for specs that start on a screen and stay on screens: Title, Settings, Stats, Decks, Rules, Extras, the lobby
- * panels. The live page always has `?unlock=all` (`progression.ts` reads it once, at load), knows nothing of a spec's
- * `test.use(...)` options, and keeps what a module caches for the life of the page. A spec that plays a game, reloads,
- * routes requests, needs things locked or sets its own context options stays on a fresh page (`openApp`). A converted
- * spec that turns flaky goes back to a fresh page.
+ * What it guarantees, and what it refuses:
+ * - Before each test: Title (or the `?screen=` jump `openLive` names) with local and session storage, IndexedDB,
+ *   settings, language and theme as a fresh page has them (`__mcResetForTest`). The project's viewport is put back.
+ * - After each test: the routes, listeners and media emulation the test added are removed; nothing else is touched.
+ * - A test that fails, or a page that crashes or closes, gets its context thrown away: the next test gets a fresh one,
+ *   booted again. A failed test keeps its screenshot (and its trace when the run records traces).
+ * - `page` and `context` are not available in a live spec (use `livePage` and `livePage.context()`), and a context
+ *   option the test changes (`test.use({ locale })`, a viewport, a storage state file...) fails the test: the live
+ *   context was made with the project's options and cannot change them.
+ * - The live page always has `?unlock=all` (`progression.ts` reads it once, at load), and keeps what a module caches
+ *   for the life of the page. So a spec that plays a game, reloads, needs things locked or adds init scripts stays on
+ *   a fresh page (`openApp`). A converted spec that turns flaky goes back to a fresh page.
  */
 
 /** Every live page boots with this, and keeps it. */
@@ -20,98 +35,340 @@ const LIVE_QUERY = "unlock=all";
 /** The guide off and its chooser seen, as `quietGuide` (`wave6-helpers-b.ts`) sets for a fresh page. */
 const QUIET_GUIDE = JSON.stringify({ version: 1, level: "off", chooserSeen: true });
 
+/** The context options the live context is made with, read from the project; a test may not change any of them. */
+const CONTEXT_OPTIONS = [
+  "baseURL",
+  "viewport",
+  "screen",
+  "deviceScaleFactor",
+  "hasTouch",
+  "isMobile",
+  "userAgent",
+  "locale",
+  "timezoneId",
+  "geolocation",
+  "permissions",
+  "colorScheme",
+  "reducedMotion",
+  "forcedColors",
+  "javaScriptEnabled",
+  "offline",
+  "extraHTTPHeaders",
+  "httpCredentials",
+  "ignoreHTTPSErrors",
+  "bypassCSP",
+  "acceptDownloads",
+  "serviceWorkers",
+  "storageState",
+  "contextOptions",
+] as const;
+type ContextOption = (typeof CONTEXT_OPTIONS)[number];
+
 type ResetOptions = { readonly query?: string; readonly storage?: Readonly<Record<string, string>> };
 
-/** The local storage the project's `storageState` gives a fresh page (`playwright.config.ts`: the suite's settings). */
-function projectStorage(storageState: BrowserContextOptions["storageState"]): Record<string, string> {
-  if (!storageState || typeof storageState === "string") return {};
-  return Object.fromEntries(
-    storageState.origins.flatMap((origin) => origin.localStorage.map(({ name, value }) => [name, value])),
-  );
+/**
+ * The local storage a fresh page of the project starts with: the `storageState` entries for the app's own origin.
+ * Anything this cannot reproduce (a storage state file, cookies, another origin's storage) is refused.
+ */
+export function projectStorage(
+  storageState: BrowserContextOptions["storageState"],
+  baseURL: string | undefined,
+): Record<string, string> {
+  if (storageState === undefined) return {};
+  if (typeof storageState === "string") throw new Error("live page: a storageState file is not supported");
+  if (storageState.cookies.length > 0) throw new Error("live page: storageState cookies are not supported");
+  const origin = baseURL ? new URL(baseURL).origin : null;
+  const entries: Record<string, string> = {};
+  for (const state of storageState.origins) {
+    if (state.origin !== origin) throw new Error(`live page: storageState for ${state.origin} is not the app's origin`);
+    for (const { name, value } of state.localStorage) entries[name] = value;
+  }
+  return entries;
 }
 
-const boots = new WeakMap<Page, Record<string, string>>();
+/** The worker's live page and its context, which this owner alone makes, replaces and closes. */
+class LiveSession {
+  #context: BrowserContext | null = null;
+  #page: Page | null = null;
+  #broken = false;
+  #tracing = false;
+  #options: Readonly<Record<ContextOption, unknown>> | null = null;
+  #storage: Readonly<Record<string, string>> = {};
+  /** How many contexts were made: 1 unless a test failed or the page crashed or closed. */
+  boots = 0;
 
-async function bootLivePage(page: Page): Promise<void> {
-  await page.goto(`/?${LIVE_QUERY}`);
-  await waitFor(
-    async () =>
-      (await page.evaluate(() => typeof (window as { __mcResetForTest?: unknown }).__mcResetForTest === "function")) &&
-      (await activeScenes(page)).includes("Title"),
-    "the live page boots to Title",
-    30000,
-  );
+  constructor(
+    private readonly browser: Browser,
+    private readonly traced: boolean,
+  ) {}
+
+  get options(): Readonly<Record<ContextOption, unknown>> | null {
+    return this.#options;
+  }
+
+  get storage(): Readonly<Record<string, string>> {
+    return this.#storage;
+  }
+
+  /**
+   * The live page, made (or made again) and booted to Title. The first test's context options make the context, and
+   * every later test must ask for the same ones: a context cannot change them, so a test that does fails here.
+   */
+  async page(asked: Readonly<Record<ContextOption, unknown>>): Promise<Page> {
+    if (this.#options) {
+      const changed = CONTEXT_OPTIONS.filter((key) => !sameOption(asked[key], this.#options![key]));
+      if (changed.length > 0) {
+        throw new Error(`live page: this test changes ${changed.join(", ")}; give it a fresh page (@playwright/test)`);
+      }
+    } else {
+      this.#storage = projectStorage(
+        asked.storageState as BrowserContextOptions["storageState"],
+        asked.baseURL as string | undefined,
+      );
+      this.#options = asked;
+    }
+    if (this.#page && (this.#broken || this.#page.isClosed())) await this.discard();
+    if (this.#page) return this.#page;
+    const { contextOptions, ...direct } = this.#options;
+    const defined = Object.fromEntries(Object.entries(direct).filter(([, value]) => value !== undefined));
+    const context = await this.browser.newContext({
+      ...(contextOptions as BrowserContextOptions | undefined),
+      ...(defined as BrowserContextOptions),
+    });
+    if (this.traced) {
+      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+      this.#tracing = true;
+    }
+    const page = await context.newPage();
+    page.on("crash", () => {
+      this.#broken = true;
+    });
+    context.on("close", () => {
+      this.#broken = true;
+    });
+    this.#context = context;
+    this.#page = page;
+    this.#broken = false;
+    this.boots++;
+    await installPageHelpers(page);
+    await page.goto(`/?${LIVE_QUERY}`);
+    await waitFor(
+      async () =>
+        (await page.evaluate(
+          () => typeof (window as { __mcResetForTest?: unknown }).__mcResetForTest === "function",
+        )) && (await activeScenes(page)).includes("Title"),
+      "the live page boots to Title",
+      30000,
+    );
+    return page;
+  }
+
+  async startTrace(): Promise<void> {
+    if (this.#tracing) await this.#context!.tracing.startChunk();
+  }
+
+  /** Ends the test's trace chunk: kept at `path` when given, dropped otherwise. */
+  async stopTrace(path: string | null): Promise<void> {
+    if (!this.#tracing || this.#broken || !this.#context) return;
+    await this.#context.tracing.stopChunk(path ? { path } : {}).catch(() => undefined);
+  }
+
+  /** The page crashed or its context closed: it is replaced before the next test. */
+  get broken(): boolean {
+    return this.#broken || !this.#page || this.#page.isClosed();
+  }
+
+  /** Marks the page for replacement: the next test gets a fresh context. */
+  breakPage(): void {
+    this.#broken = true;
+  }
+
+  async discard(): Promise<void> {
+    const context = this.#context;
+    this.#context = null;
+    this.#page = null;
+    this.#tracing = false;
+    await context?.close().catch(() => undefined);
+  }
 }
 
-export const test = base.extend<object, { livePage: Page }>({
-  livePage: [
+type Listener = (...args: never[]) => unknown;
+
+/** Records each listener added to `page` until `stop`, so the fixture removes those and leaves its own. */
+function recordListeners(page: Page): { readonly listeners: [string, Listener][]; stop(): void } {
+  const listeners: [string, Listener][] = [];
+  const target = page as unknown as Record<string, (event: string, listener: Listener) => unknown>;
+  const names = ["on", "addListener", "once", "prependListener", "prependOnceListener"] as const;
+  const originals = names.map((name) => [name, target[name]] as const);
+  for (const [name, original] of originals) {
+    if (typeof original !== "function") continue;
+    target[name] = function (this: unknown, event: string, listener: Listener) {
+      listeners.push([event, listener]);
+      return original.call(this, event, listener);
+    };
+  }
+  return {
+    listeners,
+    stop: () => {
+      for (const [name, original] of originals) if (typeof original === "function") target[name] = original;
+    },
+  };
+}
+
+function sameOption(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+function traceMode(testInfo: TestInfo): string {
+  const trace = testInfo.project.use.trace;
+  return typeof trace === "string" ? trace : (trace?.mode ?? "off");
+}
+
+export const test = base.extend<{ livePage: Page }, { liveSession: LiveSession }>({
+  liveSession: [
     async ({ browser }, use, workerInfo) => {
-      const options = workerInfo.project.use;
-      const context = await browser.newContext({
-        baseURL: options.baseURL,
-        viewport: options.viewport,
-        screen: options.screen,
-        deviceScaleFactor: options.deviceScaleFactor,
-        hasTouch: options.hasTouch,
-        isMobile: options.isMobile,
-        userAgent: options.userAgent,
-        locale: options.locale,
-        reducedMotion: options.reducedMotion,
-        storageState: options.storageState,
-      });
-      const page = await context.newPage();
-      boots.set(page, projectStorage(options.storageState));
-      await installPageHelpers(page);
-      await bootLivePage(page);
-      await use(page);
-      await context.close();
+      const trace = workerInfo.project.use.trace;
+      const session = new LiveSession(browser, (typeof trace === "string" ? trace : (trace?.mode ?? "off")) !== "off");
+      await use(session);
+      await session.discard();
     },
     { scope: "worker" },
   ],
 
-  // A spec's `page` is the worker's live page, at the project's own size, with nothing left from the spec before.
-  page: async ({ livePage }, use, testInfo) => {
-    const viewport = testInfo.project.use.viewport;
-    if (viewport) await livePage.setViewportSize(viewport);
-    await use(livePage);
-    await livePage.unrouteAll({ behavior: "ignoreErrors" });
-    for (const event of ["pageerror", "console", "dialog", "request", "response", "requestfailed"] as const) {
-      livePage.removeAllListeners(event);
+  livePage: async (
+    {
+      liveSession,
+      baseURL,
+      viewport,
+      screen,
+      deviceScaleFactor,
+      hasTouch,
+      isMobile,
+      userAgent,
+      locale,
+      timezoneId,
+      geolocation,
+      permissions,
+      colorScheme,
+      reducedMotion,
+      forcedColors,
+      javaScriptEnabled,
+      offline,
+      extraHTTPHeaders,
+      httpCredentials,
+      ignoreHTTPSErrors,
+      bypassCSP,
+      acceptDownloads,
+      serviceWorkers,
+      storageState,
+      contextOptions,
+    },
+    use,
+    testInfo,
+  ) => {
+    // Fail closed: a context option this test sets that the live context was not made with (`LiveSession.page`).
+    const asked: Record<ContextOption, unknown> = {
+      baseURL,
+      viewport,
+      screen,
+      deviceScaleFactor,
+      hasTouch,
+      isMobile,
+      userAgent,
+      locale,
+      timezoneId,
+      geolocation,
+      permissions,
+      colorScheme,
+      reducedMotion,
+      forcedColors,
+      javaScriptEnabled,
+      offline,
+      extraHTTPHeaders,
+      httpCredentials,
+      ignoreHTTPSErrors,
+      bypassCSP,
+      acceptDownloads,
+      serviceWorkers,
+      storageState,
+      contextOptions,
+    };
+    const page = await liveSession.page(asked);
+    await liveSession.startTrace();
+    if (viewport) await page.setViewportSize(viewport);
+    const added = recordListeners(page);
+    storages.set(page, liveSession.storage);
+
+    await use(page);
+    added.stop();
+
+    // Any test that did not pass (an expected failure too) may have left the page anywhere: it is replaced.
+    const failed = testInfo.status !== "passed";
+    const unexpected = testInfo.status !== testInfo.expectedStatus;
+    if (unexpected && !liveSession.broken) {
+      const shot = await page.screenshot().catch(() => null);
+      if (shot) await testInfo.attach("screenshot", { body: shot, contentType: "image/png" });
     }
-    await livePage.emulateMedia({ colorScheme: null, reducedMotion: testInfo.project.use.reducedMotion ?? null });
+    const keep =
+      unexpected &&
+      ["on", "retain-on-failure", "on-first-retry", "retain-on-first-failure"].includes(traceMode(testInfo));
+    const tracePath = keep ? testInfo.outputPath("trace.zip") : null;
+    await liveSession.stopTrace(tracePath);
+    if (tracePath)
+      await testInfo.attach("trace", { path: tracePath, contentType: "application/zip" }).catch(() => undefined);
+    if (failed || liveSession.broken) {
+      // Whatever the test left behind, the next one starts on a fresh context.
+      liveSession.breakPage();
+      return;
+    }
+    for (const [event, listener] of added.listeners) page.removeListener(event as "load", listener as () => void);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.context().unrouteAll({ behavior: "ignoreErrors" });
+    await page.emulateMedia({
+      colorScheme: colorScheme ?? null,
+      reducedMotion: reducedMotion ?? null,
+    });
+  },
+
+  // A live spec has no fresh page or context to hand out: asking for one is a mistake, so it fails.
+  page: async ({ browserName }, use) => {
+    void [browserName, use];
+    throw new Error("live page: use the livePage fixture, not page");
+  },
+  context: async ({ browserName }, use) => {
+    void [browserName, use];
+    throw new Error("live page: use livePage.context(), not context");
   },
 });
 
 export { expect } from "@playwright/test";
 
+/** The storage each live page's reset starts from (the project's `storageState`), set by the `livePage` fixture. */
+const storages = new WeakMap<Page, Readonly<Record<string, string>>>();
+
 /**
  * `openApp` for the live page: resets it (fresh storage with the suite's settings, the guide quiet unless `quiet` is
  * false, Title or the `query`'s `?screen=` jump) and waits for `landing` (Title by default). `query` is the address
- * query without the `?`; the live page's `unlock=all` is always part of it.
+ * query without the `?`; the live page's `unlock=all` is always part of it. A reset that fails fails the test (and the
+ * fixture replaces the page for the next one).
  */
 export async function openLive(
   page: Page,
   query = "",
-  options: { quiet?: boolean; landing?: string; storage?: Readonly<Record<string, string>> } = {},
+  options: { quiet?: boolean; landing?: string; storage?: Readonly<Record<string, string>> | undefined } = {},
 ): Promise<void> {
+  const base = storages.get(page);
+  if (!base) throw new Error("openLive: not a live page (ask for the livePage fixture)");
   const storage = {
-    ...boots.get(page),
+    ...base,
     ...(options.quiet === false ? {} : { "mc-guide": QUIET_GUIDE }),
     ...options.storage,
   };
   const reset: ResetOptions = { query: [LIVE_QUERY, query.replace(/^\?/, "")].filter(Boolean).join("&"), storage };
-  const run = () =>
-    page.evaluate(
-      (o) => (window as unknown as { __mcResetForTest: (o: ResetOptions) => Promise<string> }).__mcResetForTest(o),
-      reset,
-    );
-  try {
-    await run();
-  } catch {
-    // The spec before left the page unusable (closed a context, crashed the tab): boot it again, then reset.
-    await bootLivePage(page);
-    await run();
-  }
+  await page.evaluate(
+    (o) => (window as unknown as { __mcResetForTest: (o: ResetOptions) => Promise<string> }).__mcResetForTest(o),
+    reset,
+  );
   const landing = options.landing ?? "Title";
   await waitFor(
     async () => ((await activeScenes(page)).includes(landing) ? true : null),

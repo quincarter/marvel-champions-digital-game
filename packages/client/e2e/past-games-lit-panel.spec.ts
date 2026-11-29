@@ -33,7 +33,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
 }
 
 test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks the rows, Escape leaves", async ({
-  page,
+  livePage: page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "the side panel is the desktop's case");
   test.setTimeout(120_000);
@@ -77,7 +77,7 @@ test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks
 });
 
 test("on a phone a tap opens the details popup in the panel, a swipe over a row opens nothing, Escape closes it", async ({
-  page,
+  livePage: page,
 }, info) => {
   test.skip(info.project.name !== "phone", "the popup is the phone's case");
   test.setTimeout(120_000);

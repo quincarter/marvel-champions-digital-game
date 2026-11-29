@@ -19,7 +19,7 @@ const focusOf = (page: Page, scene: string) =>
   );
 
 test("Play online is a page the keyboard walks, the name prompt stacks above it, and Escape backs out", async ({
-  page,
+  livePage: page,
 }) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=online", { landing: "Online" });
@@ -65,7 +65,7 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   expect(errors).toEqual([]);
 });
 
-test("the name prompt's Continue needs a name", async ({ page }) => {
+test("the name prompt's Continue needs a name", async ({ livePage: page }) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
@@ -80,7 +80,7 @@ test("the name prompt's Continue needs a name", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("a pasted join link is tidied in the code field and Enter in it tries the join", async ({ page }) => {
+test("a pasted join link is tidied in the code field and Enter in it tries the join", async ({ livePage: page }) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");

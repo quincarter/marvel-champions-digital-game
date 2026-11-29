@@ -24,7 +24,7 @@ const debug = <T>(page: Page, name: DebugName): Promise<T> =>
   ) as Promise<T>;
 
 test("How to win is a Lit panel: three card scans, the keyboard walks to the term and Escape closes its tooltip then leaves", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -79,7 +79,7 @@ test("How to win is a Lit panel: three card scans, the keyboard walks to the ter
 });
 
 test("on a desktop a mouse over the term opens its tooltip and over a card scan shows the card hover popover", async ({
-  page,
+  livePage: page,
 }, info) => {
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
@@ -110,7 +110,9 @@ test("on a desktop a mouse over the term opens its tooltip and over a card scan 
   await waitFor(async () => (await debug<string | null>(page, "hoverKey")) ?? null, "the hover popover shows", 10_000);
 });
 
-test("on a phone, a tap on the term opens the tooltip and a tap on it again closes it", async ({ page }, info) => {
+test("on a phone, a tap on the term opens the tooltip and a tap on it again closes it", async ({
+  livePage: page,
+}, info) => {
   test.skip(info.project.name !== "phone", "a touch");
   test.setTimeout(120_000);
   await openLive(page, "screen=howtowin", { landing: "HowToWin" });
@@ -131,7 +133,7 @@ test("on a phone, a tap on the term opens the tooltip and a tap on it again clos
   );
 });
 
-test("How to win reads in Spanish", async ({ page }) => {
+test("How to win reads in Spanish", async ({ livePage: page }) => {
   await openLive(page, "screen=howtowin", { landing: "HowToWin", storage: { "mc-settings": '{"cardLanguage":"es"}' } });
   await waitForText(page, "UNA FORMA DE GANAR.", { sceneKey: "HowToWin" });
   await waitForText(page, "DOS FORMAS DE PERDER.", { sceneKey: "HowToWin" });

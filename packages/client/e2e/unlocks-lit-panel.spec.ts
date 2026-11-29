@@ -12,7 +12,9 @@ const sheet = (page: Page) => page.locator('#mc-ui [data-scene="UnlocksOverlay"]
 /** A focus stop (`data-stop`) or, for the scrolling regions, a `data-key`. */
 const key = (page: Page, id: string) => sheet(page).locator(`[data-stop="${id}"], [data-key="${id}"]`);
 
-test("Unlocks is a panel: the switches press, How it works swaps the view, Escape closes", async ({ page }) => {
+test("Unlocks is a panel: the switches press, How it works swaps the view, Escape closes", async ({
+  livePage: page,
+}) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   await expect(sheet(page)).toBeVisible();
@@ -35,7 +37,7 @@ test("Unlocks is a panel: the switches press, How it works swaps the view, Escap
   expect(errors).toEqual([]);
 });
 
-test("a swipe that lifts over a campaign's switch only scrolls the list", async ({ page }, info) => {
+test("a swipe that lifts over a campaign's switch only scrolls the list", async ({ livePage: page }, info) => {
   const phone = info.project.name === "phone";
   await openLive(page, "screen=unlocks", { landing: "UnlocksOverlay" });
   const list = sheet(page).locator('[data-key="list"]');

@@ -26,7 +26,7 @@ async function openReader(page: Page, storage?: Record<string, string>): Promise
 }
 
 test("the reader searches the book with a real input: typing filters, clear empties, Escape leaves the field then the screen", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -71,7 +71,7 @@ test("the reader searches the book with a real input: typing filters, clear empt
 });
 
 test("the keyboard reaches the search stop, Enter puts the caret in, and a section opens as a scrolling article", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   await openReader(page);
@@ -118,7 +118,7 @@ test("the keyboard reaches the search stop, Enter puts the caret in, and a secti
 });
 
 test("on a phone the contents and a section are separate panes, and a swipe over the contents opens no section", async ({
-  page,
+  livePage: page,
 }, info) => {
   test.skip(info.project.name !== "phone", "a touch layout");
   test.setTimeout(120_000);
@@ -144,7 +144,7 @@ test("on a phone the contents and a section are separate panes, and a swipe over
   await expect(page.locator(`${READER} mc-reader-text`)).toHaveCount(0);
 });
 
-test("the reader reads in Spanish", async ({ page }) => {
+test("the reader reads in Spanish", async ({ livePage: page }) => {
   await openLive(page, "screen=extras-reader&book=book:rrg", {
     landing: "ExtrasReader",
     storage: { "mc-settings": '{"cardLanguage":"es"}' },
@@ -155,7 +155,7 @@ test("the reader reads in Spanish", async ({ page }) => {
 });
 
 test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and Escape go back to Extras", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -175,7 +175,7 @@ test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and
   expect(errors).toEqual([]);
 });
 
-test("a side story reads in Spanish", async ({ page }) => {
+test("a side story reads in Spanish", async ({ livePage: page }) => {
   await openLive(page, "screen=side-story", {
     landing: "SideStoryReader",
     storage: { "mc-settings": '{"cardLanguage":"es"}' },

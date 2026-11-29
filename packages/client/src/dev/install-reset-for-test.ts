@@ -1,10 +1,15 @@
-import type Phaser from "phaser";
+import Phaser from "phaser";
 import { refreshUnlocks } from "../progression/progression.js";
 import { devScreenJump } from "../scenes/boot-dev-jump.js";
 import { enterDevJump } from "../scenes/boot.js";
 import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
 import { reloadSettingsForTest } from "../session.js";
 import { clearAllDatabases, resetForTest, type ResetForTestOptions } from "./reset-for-test.js";
+
+/** How long the reset waits for the screens it stopped to shut down before it fails. */
+const SHUTDOWN_WAIT_MS = 5000;
+
+const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
  * Puts `window.__mcResetForTest(options)` on the page (dev and e2e builds only, `main.ts`), over the running `game`.
@@ -21,13 +26,33 @@ export function installResetForTest(game: Phaser.Game): void {
     const plugin = (): Phaser.Scenes.ScenePlugin => game.scene.getScene(SCENES.music)!.scene;
     return resetForTest(
       {
-        stopScreens: () => {
+        stopScreens: async () => {
+          const stopping: Phaser.Scene[] = [];
           for (const scene of game.scene.getScenes(false)) {
             const key = scene.sys.settings.key;
             if (alwaysOn.has(key)) continue;
-            if (scene.sys.isActive() || scene.sys.isPaused() || scene.sys.isSleeping()) game.scene.stop(key);
+            if (scene.sys.isActive() || scene.sys.isPaused() || scene.sys.isSleeping()) {
+              game.scene.stop(key);
+              stopping.push(scene);
+            }
           }
           (document.activeElement as HTMLElement | null)?.blur?.();
+          // A stop made while the scene manager is processing is queued: wait until every one has shut down, so no
+          // screen is still running when its storage goes.
+          const running = (): Phaser.Scene[] =>
+            stopping.filter((scene) => scene.sys.settings.status < Phaser.Scenes.SHUTDOWN);
+          const deadline = performance.now() + SHUTDOWN_WAIT_MS;
+          while (running().length > 0) {
+            if (performance.now() > deadline) {
+              const keys = running().map((scene) => scene.sys.settings.key);
+              throw new Error(`__mcResetForTest: ${keys.join(", ")} did not shut down`);
+            }
+            await nextFrame();
+          }
+          // What the old screens scheduled as they shut down (a microtask, a timeout, a frame) runs before the clear.
+          await nextFrame();
+          await nextFrame();
+          await new Promise((resolve) => setTimeout(resolve, 0));
         },
         localStorage,
         sessionStorage,

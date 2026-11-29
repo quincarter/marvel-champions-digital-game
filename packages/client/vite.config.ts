@@ -103,6 +103,7 @@ export default defineConfig(({ command, mode }) => ({
     // Never watch the Tauri build tree: cargo rewrites executables under
     // src-tauri/target while a desktop build runs, and a watch handle on one
     // of them fails with EBUSY on Windows and takes the whole dev server down.
-    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**"] },
+    // Nor the e2e build's output (`pnpm build:e2e`), which a dev server beside it would otherwise reload on.
+    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**", "**/dist-e2e/**"] },
   },
 }));

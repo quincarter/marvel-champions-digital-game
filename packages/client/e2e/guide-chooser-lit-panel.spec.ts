@@ -17,7 +17,7 @@ const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; rin
 const panel = `#mc-ui [data-scene="GuideChooser"]`;
 
 test("the chooser is a Lit panel: three cards, a small picture, the keyboard picks one and Suit up goes on", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -65,7 +65,7 @@ test("the chooser is a Lit panel: three cards, a small picture, the keyboard pic
 });
 
 test("Escape on the chooser goes back to Title, and Learn as you play with Suit up opens How to win", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   await openLive(page, "screen=chooser", { landing: "GuideChooser" });
@@ -84,7 +84,7 @@ test("Escape on the chooser goes back to Title, and Learn as you play with Suit 
   );
 });
 
-test("the chooser reads in Spanish", async ({ page }) => {
+test("the chooser reads in Spanish", async ({ livePage: page }) => {
   await openLive(page, "screen=chooser", {
     landing: "GuideChooser",
     storage: { "mc-settings": '{"cardLanguage":"es"}' },

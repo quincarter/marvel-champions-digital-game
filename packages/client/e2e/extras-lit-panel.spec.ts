@@ -30,7 +30,7 @@ async function swipe(page: Page, from: { x: number; y: number }, to: { x: number
 }
 
 test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab press switches the shelf", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
@@ -107,7 +107,7 @@ freshTest(
 );
 
 test("the Music tab's player is the Phaser widget seen through its hole: Shuffle is pressable, and a song row plays", async ({
-  page,
+  livePage: page,
 }) => {
   test.setTimeout(120_000);
   await openLive(page, "screen=extras&tab=music&unlock=all", { landing: "Extras" });
@@ -155,7 +155,7 @@ freshTest("Extras reads in Spanish", async ({ page }) => {
   await expect(page.locator(panel("Extras")).getByText("Termina una partida como").first()).toHaveCount(1);
 });
 
-test("on a phone, the lift that ends a swipe over the shelf presses no tile", async ({ page }, info) => {
+test("on a phone, the lift that ends a swipe over the shelf presses no tile", async ({ livePage: page }, info) => {
   test.skip(info.project.name !== "phone", "a touch swipe");
   test.setTimeout(120_000);
   await openLive(page, "screen=extras&unlock=all", { landing: "Extras" });
