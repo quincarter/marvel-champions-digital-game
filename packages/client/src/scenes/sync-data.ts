@@ -231,6 +231,13 @@ export class SyncDataOverlay extends Phaser.Scene {
   }
 
   #syncNowRelease: Phaser.Time.TimerEvent | null = null;
+  /** Whether Sync now was drawn enabled on the last home screen (null: not drawn). */
+  #syncNowDrawn: boolean | null = null;
+
+  #syncNowEnabled(): boolean {
+    const status = syncService().status.get();
+    return status.state !== "syncing" && Date.now() >= syncNowAvailableAt(status, lastSyncNowPress());
+  }
 
   /** Draws the home screen again when Sync now's cooldown ends, so its button comes back by itself. */
   #releaseSyncNowAt(availableAt: number): void {
@@ -297,6 +304,8 @@ export class SyncDataOverlay extends Phaser.Scene {
       } else this.#countdown?.setText(left.text);
     } else if (step.kind === "home") {
       this.#statusLine?.setText(this.#statusText());
+      // Sync now's cooldown ends by the clock, which a sleeping device or a hidden tab moves past the timer: draw it again.
+      if (this.#syncNowDrawn !== null && this.#syncNowEnabled() !== this.#syncNowDrawn) this.#draw();
     }
   }
 
@@ -319,6 +328,7 @@ export class SyncDataOverlay extends Phaser.Scene {
     this.#ticker = null;
     this.#countdown = null;
     this.#statusLine = null;
+    this.#syncNowDrawn = null;
   }
 
   #draw(): void {
@@ -611,13 +621,14 @@ export class SyncDataOverlay extends Phaser.Scene {
     const status = syncService().status.get();
     const availableAt = syncNowAvailableAt(status, lastSyncNowPress());
     this.#releaseSyncNowAt(availableAt);
+    this.#syncNowDrawn = this.#syncNowEnabled();
     return this.#drawButtons(
       [
         {
           id: "sync:now",
           label: t("sync.now"),
           // Unavailable while a sync runs and for two minutes after one (the owner, 2026-11-29).
-          enabled: status.state !== "syncing" && Date.now() >= availableAt,
+          enabled: this.#syncNowEnabled(),
           onClick: () => this.#syncNow(),
         },
         { id: "sync:link", label: t("sync.linkDevice"), onClick: () => void this.#link() },
