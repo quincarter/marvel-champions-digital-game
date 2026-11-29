@@ -4,7 +4,6 @@
  * canvas that fills the layout viewport, so the keyboard covers its bottom; the chat panel is lifted by the covered
  * height instead (the panel's bottom edge never sits below the visible bottom).
  */
-import type { Rect } from "./layout.js";
 
 /** What the browser reports: `visualViewport.height` / `offsetTop` and the layout viewport's height. */
 export interface VisibleViewport {
@@ -44,20 +43,4 @@ export function coveredHeight(sources: {
   const fromViewport = viewport ? coveredBottom(viewport) : 0;
   const fromVirtual = virtual !== null && virtual >= KEYBOARD_MIN_PX ? Math.round(virtual) : 0;
   return Math.max(fromViewport, fromVirtual);
-}
-
-/**
- * The chat panel while the keyboard is up: the code header and the Start strip give way, and the panel runs from `top`
- * (just under the tab strip) down to the last visible pixel, so the field and the newest lines sit right above the
- * keyboard.
- */
-export function chatRectAboveKeyboard(args: {
-  readonly top: number;
-  readonly x: number;
-  readonly width: number;
-  readonly layoutHeight: number;
-  readonly covered: number;
-}): Rect {
-  const { top, x, width, layoutHeight, covered } = args;
-  return { x, y: top, width, height: Math.max(0, layoutHeight - covered - 4 - top) };
 }

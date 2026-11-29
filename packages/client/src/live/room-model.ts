@@ -110,6 +110,8 @@ export class RoomModel {
   #lobby: LobbyState | null = null;
   #chat: RoomChatLine[] = [];
   #chatLive = 0;
+  /** The next line's `seq`: only rises, whatever is evicted or replaced. */
+  #chatSeq = 0;
   #hostActivity: RoomHostActivity | null = null;
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
@@ -342,11 +344,23 @@ export class RoomModel {
   onMessage(message: ServerMessage): boolean {
     if (message.ch === "chat") {
       if (message.kind === "backlog") {
-        this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => ({ ...line, mine: line.from === this.meId }));
+        // A reconnect re-sends history: a line already held (same sender, time and words) keeps its `seq`, so only the
+        // truly new lines are new to the screen (and to a screen reader's log). Each held line is matched once.
+        const held = new Map<string, number[]>();
+        for (const line of this.#chat) {
+          const key = `${line.from}|${line.at}|${line.text}`;
+          held.set(key, [...(held.get(key) ?? []), line.seq]);
+        }
+        this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => {
+          const seq = held.get(`${line.from}|${line.at}|${line.text}`)?.shift() ?? this.#chatSeq++;
+          return { ...line, mine: line.from === this.meId, seq };
+        });
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;
-      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId }].slice(-MAX_CHAT_KEPT);
+      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId, seq: this.#chatSeq++ }].slice(
+        -MAX_CHAT_KEPT,
+      );
       this.#chatLive += 1;
       return true;
     }

@@ -810,6 +810,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.seat.theirOther": "Tienen otra versión. Usen la misma versión para jugar.",
   "room.seat.theirNewer": "Tienen una versión más reciente. Actualiza el juego para jugar.",
   "room.seat.theirBuild": "Tienen otra compilación de la misma versión. Usen la misma compilación para jugar.",
+  "room.seat.buildAppHost":
+    "El anfitrión usa la app de {platform} ({version}) y tú la versión web, que ejecuta otro código. Abran la sala en la misma versión que el anfitrión: la app, o el navegador los dos.",
+  "room.seat.buildWebHost":
+    "El anfitrión usa la versión web y tú la app de {platform} ({version}), que ejecuta otro código. Abran la sala en la misma versión que el anfitrión: el navegador, o la app los dos.",
+  "room.seat.theirBuildWeb":
+    "Usan la versión web y tú la app, que ejecuta otro código. Abran la sala en la misma versión: la app, o el navegador los dos.",
+  "room.seat.theirBuildApp":
+    "Usan la app y tú la versión web, que ejecuta otro código. Abran la sala en la misma versión: el navegador, o la app los dos.",
   "room.seat.alreadyHeld": "El asiento está ocupado.",
   "room.seat.theyHoldOne": "Ya tienen un asiento.",
   "room.seats.none": "El anfitrión aún no ha preparado la mesa.",
@@ -839,6 +847,14 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.start.holderNewer": "{name} tiene una versión más reciente que la tuya. Actualiza el juego para jugar.",
   "room.start.differentBuild":
     "{name} tiene otra compilación de la misma versión. Usen la misma compilación para jugar.",
+  "room.start.buildWeb":
+    "{name} usa la versión web y tú la app, que ejecuta otro código. Abran la sala en la misma versión: la app, o el navegador los dos.",
+  "room.start.buildApp":
+    "{name} usa la app y tú la versión web, que ejecuta otro código. Abran la sala en la misma versión: el navegador, o la app los dos.",
+  "join.link.heading": "Unirse a una sala",
+  "join.link.body":
+    "Puede que esta sala esté abierta en la app de escritorio. Usen la misma versión que el anfitrión: la app y la versión web pueden ejecutar otro código.",
+  "join.link.continue": "Continuar en el navegador",
   "room.start.holderAway": "{name} está ausente.",
   "room.start.modNotAllowed": "Esta mesa usa un paquete que la sala no permite: {name}.",
   "room.start.guestWait": "Esperando a que el anfitrión empiece.",
@@ -925,6 +941,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.off": "No",
   "room.chat.placeholder": "Escribe algo",
   "room.chat.send": "Enviar",
+  "room.chat.notSent": "Reconectando, no enviado.",
   "room.chat.close": "Cerrar",
   "room.chat.popout": "Abrir aparte",
   "room.chat.popoutBlocked": "Se bloqueó la ventana emergente.",
