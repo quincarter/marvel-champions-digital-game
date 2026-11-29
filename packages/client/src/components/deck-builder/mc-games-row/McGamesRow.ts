@@ -10,7 +10,8 @@ import type { GamesRowModel } from "./mc-games-row.types.js";
  * popover), its name, a line of why, and a Cut or Add button. A suggestion only: pressing the button is the same as the deck
  * list's "-" or the pool's "+".
  *
- * Focus stop: `games:<label>:<card id>` (the button).
+ * Focus stop: `games:<section>:<add|remove>:<card id>` (the button): the kind and the card, never the label, which is
+ * display text and changes with the language.
  *
  * @element mc-games-row
  * @prop model - The card (`GamesRowModel`).
@@ -54,7 +55,7 @@ export class McGamesRow extends BuilderElement {
         action
           ? html`<mc-button
               kind="secondary"
-              data-stop=${`games:${action.label}:${model.cardId}`}
+              data-stop=${`games:${this.section}:${action.kind}:${model.cardId}`}
               .label=${action.label}
               @mc-press=${this.send({ type: action.kind, cardId: model.cardId })}
             ></mc-button>`
