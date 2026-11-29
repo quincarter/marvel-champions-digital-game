@@ -7,6 +7,7 @@
  */
 import type Phaser from "phaser";
 import { appSession } from "../session.js";
+import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { mayRest } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
@@ -18,11 +19,17 @@ export interface WakeHook {
   __mcWake?: () => void;
 }
 
-export function installRouting(game: Phaser.Game, ScenePlugin: typeof Phaser.Scenes.ScenePlugin): () => void {
+export function installRouting(
+  game: Phaser.Game,
+  ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
+): { readonly dispose: () => void; readonly address: () => string } {
   const router = appRouter();
   const app = document.querySelector<McApp>("mc-app");
   app?.show(router.current);
-  const undo: (() => void)[] = [router.onChange((change) => app?.show(change.route))];
+  // Every address write is recorded, so Back and the router read the live address, not an older entry's (`address-tracker.ts`).
+  const tracker = trackAddress(window);
+  router.follow(tracker.parts);
+  const undo: (() => void)[] = [tracker.dispose, router.onChange((change) => app?.show(change.route))];
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};
@@ -55,5 +62,5 @@ export function installRouting(game: Phaser.Game, ScenePlugin: typeof Phaser.Sce
     for (const fn of undo.reverse()) fn();
   };
   game.events.once("destroy", dispose);
-  return dispose;
+  return { dispose, address: tracker.live };
 }

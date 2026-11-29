@@ -59,7 +59,6 @@ import { startNativeAudio } from "./audio/native-audio.js";
 import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
-import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
@@ -222,7 +221,7 @@ setRoomStartRefusedHandler(() => {
 });
 const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
 // The router and the loop sleep, above the scene loader's own wrap of start (`router/install-router.ts`).
-installRouting(game, Phaser.Scenes.ScenePlugin);
+const routing = installRouting(game, Phaser.Scenes.ScenePlugin);
 // Installed custom packs join the card pool and a new game's engine deps (`packs/active-packs.ts`). Not awaited: the
 // base game is playable at once, and a pack is validated in a worker. A dynamic import keeps the validator out of the first load.
 // A shared replay's link waits on this first load before opening its file (`packs/startup-packs.ts`).
@@ -367,7 +366,7 @@ installGamepadLive(Phaser);
 startNativeGamepad(game);
 // Android's back gesture, a browser's Back and a mouse's back button step back a screen, as Escape does
 // (`platform/back-gesture.ts`).
-installBackGesture(game, undefined, undefined, () => appRouter().address);
+installBackGesture(game, undefined, undefined, routing.address);
 // On Linux the desktop app reloads the page if WebKit's web process hangs; this is the page's heartbeat for it
 // (`platform/hang-watchdog.ts`).
 startHangWatchdogHeartbeat();

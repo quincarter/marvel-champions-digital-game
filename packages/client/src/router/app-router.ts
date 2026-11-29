@@ -10,6 +10,7 @@
  *
  * Route changes only ever `replaceState` (`routes.ts`, header), and keep the query and hash.
  */
+import { addressString } from "./address-tracker.js";
 import {
   addressFor,
   coldStartRoute,
@@ -39,6 +40,8 @@ type Listener = (change: RouteChange) => void;
 
 export class AppRouter {
   readonly #env: AddressEnv | undefined;
+  /** The address as last written, not `location`: after a Back popstate `location` is an older entry's (`address-tracker.ts`). */
+  #parts: () => AddressParts;
   readonly #listeners = new Set<Listener>();
   #current: RouteDef;
   /** The route the address named at load, until Boot takes it. */
@@ -46,9 +49,15 @@ export class AppRouter {
 
   constructor(env: AddressEnv | undefined = globalThis.location ? { location, history } : undefined) {
     this.#env = env;
+    this.#parts = () => env?.location ?? { pathname: "/", search: "", hash: "" };
     const path = env?.location.pathname ?? "/";
     this.#current = routeForPath(path) ?? TITLE_ROUTE;
     this.#cold = coldStartRoute(path);
+  }
+
+  /** Reads the query and hash to keep from `parts` (the address tracker's record) instead of `location`. */
+  follow(parts: () => AddressParts): void {
+    this.#parts = parts;
   }
 
   get current(): RouteDef {
@@ -57,8 +66,7 @@ export class AppRouter {
 
   /** The address of the current route, with the query and hash as they are now: what the Back trap puts back on. */
   get address(): string {
-    const from = this.#env?.location ?? { search: "", hash: "" };
-    return addressFor(this.#current, from);
+    return addressFor(this.#current, this.#parts());
   }
 
   onChange(listener: Listener): () => void {
@@ -102,7 +110,7 @@ export class AppRouter {
     const env = this.#env;
     if (!env) return;
     const next = this.address;
-    if (`${env.location.pathname}${env.location.search}${env.location.hash}` === next) return;
+    if (addressString(this.#parts()) === next) return;
     try {
       env.history.replaceState(env.history.state, "", next);
     } catch {
