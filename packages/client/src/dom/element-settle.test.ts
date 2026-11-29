@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { html, LitElement } from "lit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { settleElements } from "./element-settle.js";
 
 class SettleChild extends LitElement {
@@ -111,5 +111,78 @@ describe("settleElements", () => {
   it("resolves at once for a tree with nothing updating", async () => {
     document.body.append(document.createElement("div"));
     await expect(settleElements(document.body)).resolves.toBe(true);
+  });
+});
+
+/** A child whose update never completes (a not-yet-connected child, an overridden update completion). */
+class Hangs extends LitElement {
+  override get updateComplete(): Promise<boolean> {
+    return new Promise<boolean>(() => undefined);
+  }
+}
+/** A child whose update rejects. */
+class Throws extends LitElement {
+  readonly #failed = Promise.reject<boolean>(new Error("render failed"));
+  constructor() {
+    super();
+    // Read twice by the helper (to recognize the element, then to await it): one promise, as Lit gives, marked handled here.
+    this.#failed.catch(() => undefined);
+  }
+  override get updateComplete(): Promise<boolean> {
+    return this.#failed;
+  }
+}
+customElements.define("settle-hangs", Hangs);
+customElements.define("settle-throws", Throws);
+
+describe("settleElements cancellation, timeout and errors", () => {
+  const mount = (tag: string): HTMLElement => {
+    const el = document.createElement("div");
+    el.append(document.createElement(tag));
+    document.body.append(el);
+    return el;
+  };
+
+  it("lets go of an update that never resolves as soon as the scene's guard fails", async () => {
+    let current = true;
+    const settled = settleElements(mount("settle-hangs"), () => current, { timeoutMs: 60_000 });
+    setTimeout(() => (current = false), 40);
+    await expect(settled).resolves.toBe(false);
+  });
+
+  it("lets go of an update that never resolves when the signal aborts, without reporting an error", async () => {
+    const controller = new AbortController();
+    const onError = vi.fn();
+    const settled = settleElements(mount("settle-hangs"), () => true, { signal: controller.signal, onError });
+    setTimeout(() => controller.abort(), 10);
+    await expect(settled).resolves.toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("resolves false at once for a signal that is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(settleElements(mount("settle-child"), () => true, { signal: controller.signal })).resolves.toBe(false);
+  });
+
+  it("gives up on a child that never settles after the timeout, and says so", async () => {
+    const onError = vi.fn();
+    await expect(settleElements(mount("settle-hangs"), () => true, { timeoutMs: 30, onError })).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(String(onError.mock.calls[0]![0])).toContain("did not settle");
+  });
+
+  it("does not reject for an update that rejects: it reports the error once and resolves false", async () => {
+    const onError = vi.fn();
+    await expect(settleElements(mount("settle-throws"), () => true, { onError })).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]![0]).toEqual(new Error("render failed"));
+  });
+
+  it("leaves no timer or listener behind after it settles", async () => {
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    await expect(settleElements(mount("settle-child"), () => true, { signal: controller.signal })).resolves.toBe(true);
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
   });
 });

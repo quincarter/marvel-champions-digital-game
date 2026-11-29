@@ -19,8 +19,42 @@ export interface ElementStop {
 
 const keyOf = (element: Element): string => (element as HTMLElement).dataset?.stop ?? "";
 
-/** Every `[data-stop]` under `root`, in document order, through open shadow roots. */
-export function collectStops(root: ParentNode): ElementStop[] {
+/**
+ * Whether a part can be a focus stop now: it and every ancestor up the composed tree are drawn (not `hidden`, not `inert`,
+ * not `display: none`), and it is not `visibility: hidden`. A conditionally rendered branch that is kept in the tree but
+ * hidden is not a stop, so the keyboard and the pad never activate a control the player cannot see.
+ */
+export function participates(element: HTMLElement): boolean {
+  if (getComputedStyle(element).visibility === "hidden") return false;
+  let node: Node | null = element;
+  while (node) {
+    if (node instanceof HTMLElement) {
+      if (node.hidden || node.hasAttribute("inert")) return false;
+      if (getComputedStyle(node).display === "none") return false;
+    }
+    node = composedParentOf(node);
+  }
+  return true;
+}
+
+/**
+ * Every `[data-stop]` under `root` that takes part in focus (`participates`), in document order, through open shadow
+ * roots. `includeHidden` lists the hidden ones too (a diagnostic, a test).
+ */
+export function collectStops(root: ParentNode, options: { readonly includeHidden?: boolean } = {}): ElementStop[] {
+  const all = collectAllStops(root);
+  return options.includeHidden ? all : all.filter((stop) => participates(stop.element));
+}
+
+/** The keys that more than one participating stop carries: a page must name each stop once. */
+export function duplicateStopKeys(stops: readonly ElementStop[]): string[] {
+  const seen = new Set<string>();
+  const duplicate = new Set<string>();
+  for (const { key } of stops) (seen.has(key) ? duplicate : seen).add(key);
+  return [...duplicate];
+}
+
+function collectAllStops(root: ParentNode): ElementStop[] {
   const found: ElementStop[] = [];
   const visit = (node: ParentNode): void => {
     for (const element of node.querySelectorAll<HTMLElement>("*")) {
@@ -83,9 +117,31 @@ export function activateStop(element: HTMLElement): void {
 }
 
 /** The stops as `FocusRoute` wants them. `toGame` turns a viewport box into the game's coordinates (`DomRegion.rectOf`). */
-export function focusStopsOf(root: ParentNode, toGame: (target: Element) => Rect): Map<string, FocusStop> {
+/** Keys already reported as duplicated, per page, so a page that is re-read every frame says it once. */
+const reported = new WeakMap<ParentNode, Set<string>>();
+
+export interface FocusStopsOptions {
+  /** Hears each key a page names on more than one participating stop (default: one console warning per key and page). */
+  readonly onDuplicate?: (key: string) => void;
+}
+
+export function focusStopsOf(
+  root: ParentNode,
+  toGame: (target: Element) => Rect,
+  options: FocusStopsOptions = {},
+): Map<string, FocusStop> {
   const stops = new Map<string, FocusStop>();
-  for (const { key, element } of collectStops(root)) {
+  const participating = collectStops(root);
+  // The page boundary: a key must name one participating stop, else which control Enter presses would be an accident of order.
+  const said = reported.get(root) ?? new Set<string>();
+  reported.set(root, said);
+  for (const key of duplicateStopKeys(participating)) {
+    if (said.has(key)) continue;
+    said.add(key);
+    if (options.onDuplicate) options.onDuplicate(key);
+    else console.warn(`focus stop "${key}" is on more than one visible control; the first one is used`);
+  }
+  for (const { key, element } of participating) {
     if (stops.has(key)) continue;
     const inspect = (element as { inspect?: () => void }).inspect;
     stops.set(key, {
