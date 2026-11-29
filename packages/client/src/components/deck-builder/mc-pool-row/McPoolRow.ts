@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
@@ -57,7 +57,9 @@ export class McPoolRow extends BuilderElement {
     if (this.model) this.emit({ type: "open", cardId: this.model.cardId, face: this.model.face });
   }
 
-  protected override updated(): void {
+  protected override updated(changed?: PropertyValues): void {
+    // The base unbinds the parts a redraw removed (the face, while the model was null) before this binds the new one.
+    super.updated(changed);
     const face = this.renderRoot.querySelector(".face");
     if (face) this.tapPart(face, () => this.inspect());
   }

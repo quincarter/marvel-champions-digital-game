@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-decks-list.js";
 import type { McDecksList } from "../McDecksList.js";
 import type { DecksEvent, DecksListModel, McDeckRowModel } from "../../decks.types.js";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
 
 const row = (deckId: string): McDeckRowModel => ({
   deckId,
@@ -85,5 +88,64 @@ describe("mc-decks-list", () => {
     element.model = list({ rows: [], empty: "No deck matches." });
     await element.updateComplete;
     expect(element.shadowRoot!.querySelector(".empty")!.textContent).toBe("No deck matches.");
+  });
+});
+
+describe("mc-decks-list scrolling", () => {
+  /** Frames a test runs by hand, so a reveal can be queued and a reset can land before it fires. */
+  const frames = () => {
+    const queued = new Map<number, () => void>();
+    let next = 1;
+    vi.stubGlobal("requestAnimationFrame", (fn: () => void) => {
+      queued.set(next, fn);
+      return next++;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => queued.delete(id));
+    return () => [...queued.values()].splice(0).forEach((fn) => fn());
+  };
+  const rectOf = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
+
+  it("moves only its own scroller to bring a revealed deck into view, once its frame comes", async () => {
+    const run = frames();
+    const element = await mount(list());
+    const scroller = element.scroller!;
+    scroller.getBoundingClientRect = rectOf(0, 100);
+    const rows = [...element.shadowRoot!.querySelectorAll<HTMLElement>("mc-deck-row")];
+    rows[1]!.getBoundingClientRect = rectOf(150, 230);
+    const scrollInto = vi.fn();
+    rows[1]!.scrollIntoView = scrollInto;
+    element.model = list({ reveal: { deckId: "b", key: 1 } });
+    await element.updateComplete;
+    expect(scroller.scrollTop).toBe(0);
+    run();
+    expect(scroller.scrollTop).toBe(130);
+    expect(scrollInto).not.toHaveBeenCalled();
+  });
+
+  it("drops a reveal queued for an earlier render when a newer model resets the list before the frame", async () => {
+    const run = frames();
+    const element = await mount(list());
+    const scroller = element.scroller!;
+    scroller.getBoundingClientRect = rectOf(0, 100);
+    element.shadowRoot!.querySelectorAll<HTMLElement>("mc-deck-row")[1]!.getBoundingClientRect = rectOf(150, 230);
+    element.model = list({ reveal: { deckId: "b", key: 1 } });
+    await element.updateComplete;
+    element.model = list({ reveal: { deckId: "b", key: 1 }, topKey: 1 });
+    await element.updateComplete;
+    run();
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("drops a reveal still waiting when the list is detached", async () => {
+    const run = frames();
+    const element = await mount(list());
+    const scroller = element.scroller!;
+    scroller.getBoundingClientRect = rectOf(0, 100);
+    element.shadowRoot!.querySelectorAll<HTMLElement>("mc-deck-row")[1]!.getBoundingClientRect = rectOf(150, 230);
+    element.model = list({ reveal: { deckId: "b", key: 1 } });
+    await element.updateComplete;
+    element.remove();
+    run();
+    expect(scroller.scrollTop).toBe(0);
   });
 });

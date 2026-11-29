@@ -64,6 +64,7 @@ export function chatModel(ctx: ModelCtx, mode: LobbyLayoutMode, titled: boolean)
       })),
       empty: t("room.chat.empty"),
       toEnd: st.chatToEnd,
+      label: t("room.tab.chat"),
     },
     compose: {
       value: st.draft,

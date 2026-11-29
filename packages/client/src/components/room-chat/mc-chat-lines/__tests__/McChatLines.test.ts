@@ -41,4 +41,27 @@ describe("mc-chat-lines", () => {
     await el.updateComplete;
     expect(el.scroller!.getAttribute("data-key")).toBe("chat-list");
   });
+
+  it("is a labelled polite log that announces additions only, and a new remote line is added without redrawing the history", async () => {
+    const history = [{ id: "0", who: "Ava", text: "hi", mine: false }];
+    const el = await mount({ lines: history, empty: "", toEnd: 1, label: "Chat" });
+    const log = el.scroller!;
+    expect(log.getAttribute("role")).toBe("log");
+    expect(log.getAttribute("aria-label")).toBe("Chat");
+    expect(log.getAttribute("aria-live")).toBe("polite");
+    expect(log.getAttribute("aria-relevant")).toBe("additions");
+    const first = log.querySelector(".line")!;
+    el.model = {
+      lines: [...history, { id: "1", who: "Bo", text: "yo", mine: false }],
+      empty: "",
+      toEnd: 2,
+      label: "Chat",
+    };
+    await el.updateComplete;
+    const rows = [...log.querySelectorAll(".line")];
+    // The same log element, the old line untouched, the new one the only addition.
+    expect(el.scroller).toBe(log);
+    expect(rows[0]).toBe(first);
+    expect(rows.map((row) => row.textContent!.trim())).toEqual(["Ava: hi", "Bo: yo"]);
+  });
 });

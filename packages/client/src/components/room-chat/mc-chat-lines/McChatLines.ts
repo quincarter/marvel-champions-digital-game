@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { repeat } from "lit/directives/repeat.js";
 import { McChatLinesStyles } from "./mc-chat-lines.styles.js";
 import type { ChatLinesModel } from "./mc-chat-lines.types.js";
@@ -7,7 +8,8 @@ import type { ChatLinesModel } from "./mc-chat-lines.types.js";
 /**
  * # Chat lines
  * The room's chat lines in one natively scrolling column, mine in a heavier frame. A change of `model.toEnd` scrolls it to
- * the newest line. The column is the `data-key` it is given (`list:chat`), which the pad's stick scrolls.
+ * the newest line. The column is a labelled `role="log"` (polite, additions only: a line that arrives is announced, the
+ * history already there when the column is drawn is not), shared by the lobby and the dialog. The column is the `data-key` it is given (`list:chat`), which the pad's stick scrolls.
  *
  * @element mc-chat-lines
  * @prop model - The lines (`ChatLinesModel`).
@@ -44,7 +46,15 @@ export class McChatLines extends LitElement {
 
   override render() {
     const { lines, empty } = this.model;
-    return html`<div class="list scroller" tabindex="-1" data-key=${this.listKey}>
+    return html`<div
+      class="list scroller"
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      aria-label=${ifDefined(this.model.label)}
+      tabindex="-1"
+      data-key=${this.listKey}
+    >
       ${
         lines.length === 0
           ? html`<span class="empty">${empty}</span>`

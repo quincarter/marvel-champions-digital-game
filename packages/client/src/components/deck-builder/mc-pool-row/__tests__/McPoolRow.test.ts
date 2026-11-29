@@ -25,6 +25,22 @@ const card = (over: Partial<PoolCardModel> = {}): PoolCardModel => ({
 });
 
 describe("mc-pool-row", () => {
+  it("frees the face's tap when the model goes null, and binds the new one when it returns", async () => {
+    const el = await mount<McPoolRow>("mc-pool-row", { model: card() });
+    const seen = builderEvents(el);
+    const first = inner(el, ".face")!;
+    el.model = null;
+    await el.updateComplete;
+    el.model = card();
+    await el.updateComplete;
+    const second = inner(el, ".face")!;
+    expect(second).not.toBe(first);
+    tap(first);
+    expect(seen).toEqual([]);
+    tap(second);
+    expect(seen).toEqual([{ type: "open", cardId: "01022", face: null }]);
+  });
+
   it("draws the name, type line, note and rules, and is the card:<id> stop", async () => {
     const el = await mount<McPoolRow>("mc-pool-row", { model: card() });
     expect(el.dataset.stop).toBe("card:01022");

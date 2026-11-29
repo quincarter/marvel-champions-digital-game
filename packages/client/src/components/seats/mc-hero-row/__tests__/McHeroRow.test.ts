@@ -128,6 +128,22 @@ describe("mc-hero-row", () => {
     expect(tiles(row).map((element) => element.near)).toEqual([false, false, true]);
   });
 
+  it("builds no observers for an update that finishes after the row was detached, and again on reconnect", async () => {
+    FakeObserver.all = [];
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const row = await mount();
+    row.remove();
+    const before = FakeObserver.all.length;
+    row.tiles = [tile("a"), tile("b")];
+    row.requestUpdate();
+    await row.updateComplete;
+    expect(FakeObserver.all.length).toBe(before);
+    expect(FakeObserver.all.filter((o) => o.targets.size > 0)).toEqual([]);
+    document.body.append(row);
+    await row.updateComplete;
+    expect(FakeObserver.all.some((o) => o.targets.has(row))).toBe(true);
+  });
+
   it("holds every picture while the row itself is far down the page", async () => {
     FakeObserver.all = [];
     vi.stubGlobal("IntersectionObserver", FakeObserver);
