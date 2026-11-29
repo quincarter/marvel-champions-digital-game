@@ -12,7 +12,7 @@ export const McRoomLobbyPageStyles = [
       position: relative;
       display: grid;
       width: 100%;
-      height: calc(100% - var(--lobby-covered, 0px));
+      height: 100%;
       overflow: hidden;
       background-color: var(--mc-fill-paper);
       color: var(--mc-text-ink);
