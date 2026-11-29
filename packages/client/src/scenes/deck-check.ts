@@ -30,7 +30,7 @@ import { deckCheckLayout, type DeckCheckTab } from "../view/deck-check-layout.js
 import { TYPE_FILTERS, deckCheckPageModel, type DeckCheckModelResult } from "../view/deck-check-page-model.js";
 import { appSession } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { deckBuilderView, rememberDeckListSort } from "../platform/deck-builder-view.js";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
@@ -42,7 +42,7 @@ import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { t } from "../i18n/translate.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { renderNow } from "../dom/dom-region.js";
@@ -108,7 +108,7 @@ export class DeckCheckScene extends Phaser.Scene {
   #page: Page | null = null;
   readonly #leases = new PackLeases();
   #route: FocusRoute | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   #hover: HoverPreview | null = null;
   #unbind: (() => void) | null = null;
   /** The last view model: the faces for Inspect, and the cards and faces the route's order names. */
@@ -153,10 +153,9 @@ export class DeckCheckScene extends Phaser.Scene {
       this.scale.off("resize", this.#compose, this);
       artOff();
       languageOff();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
       this.#unbind?.();
       this.#unbind = null;
       this.#leases.dispose();
@@ -204,19 +203,8 @@ export class DeckCheckScene extends Phaser.Scene {
       if (key) refreshPackArt(key, src ?? undefined);
     });
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
-    // The hover popover is drawn in the canvas, so its box is left out of the panel; the picture raises the events.
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "front" } });
+    this.#hover = this.#cardUi.hover;
   }
 
   #wide(): boolean {

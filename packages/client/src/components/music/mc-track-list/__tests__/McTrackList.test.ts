@@ -34,6 +34,19 @@ describe("mc-track-list", () => {
     expect(rows[1]!.hasAttribute("playing")).toBe(false);
   });
 
+  it("keeps a row on its own track when the list changes under it (a pointer press or focus stays on that song)", async () => {
+    const el = await list(tracks(3));
+    const rows = () => [...el.shadowRoot!.querySelectorAll<HTMLElement & { action: unknown }>("mc-track-row")];
+    const pressed = rows()[1]!;
+    expect(pressed.action).toBe("song:1");
+    // A new song unlocks first and the order flips: the row under the finger must still be song:1.
+    el.tracks = [{ key: "song:new", title: "New", where: "", playing: false }, ...tracks(3).reverse()];
+    await el.updateComplete;
+    const now = rows();
+    expect(now.map((row) => row.action)).toEqual(["song:new", "song:2", "song:1", "song:0"]);
+    expect(now[2]).toBe(pressed);
+  });
+
   it("raises one mc-music press for a row's tap, and lets the row's own event go no further", async () => {
     const el = await list(tracks(2));
     const heard = vi.fn();

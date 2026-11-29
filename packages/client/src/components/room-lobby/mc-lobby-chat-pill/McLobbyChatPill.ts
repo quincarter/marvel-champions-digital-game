@@ -2,6 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
+import "../mc-lobby-popped/mc-lobby-popped.js";
 import { type LobbyEvent } from "../room-lobby.types.js";
 import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { McLobbyChatPillStyles } from "./mc-lobby-chat-pill.styles.js";
@@ -35,10 +36,7 @@ export class McLobbyChatPill extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     if (m.popped) {
-      return html`<div class="card">
-        <p class="words">${m.poppedText}</p>
-        <mc-lobby-button .model=${m.bringBack}></mc-lobby-button>
-      </div>`;
+      return html`<mc-lobby-popped layout="card" .text=${m.poppedText} .bringBack=${m.bringBack}></mc-lobby-popped>`;
     }
     const unread = m.unread > 0;
     return html`<div class="pill" ?data-unread=${unread}>

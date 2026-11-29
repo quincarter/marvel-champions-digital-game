@@ -34,7 +34,7 @@ export const DECKS_FEATURE = defineFeature<DecksEvent>(DECKS_EVENT, {
     ]),
   },
   tab: {
-    tab: oneOfAt<DecksEvent, "tab", "tab">()(["decks", "cards", "stats"]),
+    tab: oneOfAt<DecksEvent, "tab", "tab">()(["cards", "decks", "stats"]),
   },
   deck: {
     deckId: ["string"],

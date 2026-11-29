@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import "../mc-games-row/mc-games-row.js";
 import { McGamesSectionStyles } from "./mc-games-section.styles.js";
@@ -7,7 +8,8 @@ import type { GamesSectionModel } from "./mc-games-section.types.js";
 /**
  * # Games section
  * A titled list of the cards "From your games" suggests: its title over a rule, then a row per card. A section with no card
- * draws nothing.
+ * draws nothing. The rows are keyed by card, so a suggestion that moves or goes after Add or Cut takes its own row with
+ * it and a press in flight stays on the card it began on.
  *
  * @element mc-games-section
  * @prop model - The section (`GamesSectionModel`).
@@ -28,7 +30,11 @@ export class McGamesSection extends LitElement {
     const model = this.model;
     if (!model || model.rows.length === 0) return nothing;
     return html`<h3 class="title">${model.title}</h3>
-      ${model.rows.map((row) => html`<mc-games-row .model=${row} .section=${model.id}></mc-games-row>`)}`;
+      ${repeat(
+        model.rows,
+        (row) => row.cardId,
+        (row) => html`<mc-games-row .model=${row} .section=${model.id}></mc-games-row>`,
+      )}`;
   }
 }
 

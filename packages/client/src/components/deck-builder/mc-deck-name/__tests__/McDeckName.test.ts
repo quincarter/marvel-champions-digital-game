@@ -24,6 +24,15 @@ describe("mc-deck-name", () => {
     expect(seen).toEqual([{ type: "name", text: "New name" }]);
   });
 
+  it("says each keystroke at once, so a Save right after typing holds the new name", async () => {
+    const el = await mount<McDeckName>("mc-deck-name", { model });
+    const seen = builderEvents(el);
+    const input = el.field!.shadowRoot!.querySelector("input")!;
+    input.value = "New name";
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "name", text: "New name" }]);
+  });
+
   it("gives the scene the field, to put its text back", async () => {
     const el = await mount<McDeckName>("mc-deck-name", { model });
     expect(typeof el.field?.restoreValue).toBe("function");

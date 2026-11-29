@@ -1,6 +1,9 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
+import type { McSettingsShell } from "../../../components/settings-shell/mc-settings-shell/McSettingsShell.js";
 import "../../../components/controls/mc-controls-diagram/mc-controls-diagram.js";
 import "../../../components/controls/mc-controls-list/mc-controls-list.js";
 import "../../../components/controls/mc-controls-settings/mc-controls-settings.js";
@@ -53,58 +56,54 @@ export class McControlsPage extends LitElement {
 
   /** The scrolling body (the stick and the Page keys move it). */
   get scroller(): HTMLElement | null {
-    return this.renderRoot.querySelector(".body");
+    return this.renderRoot.querySelector<McSettingsShell>("mc-settings-shell")?.scroller ?? null;
   }
 
   #say(detail: ControlsEventDetail): void {
     this.dispatchEvent(new CustomEvent<ControlsEventDetail>(CONTROLS_EVENT, { detail, bubbles: true, composed: true }));
   }
 
+  #back = (event: Event): void => {
+    event.stopPropagation();
+    this.#say({ type: "back" });
+  };
+
+  #activate = (event: Event): void => {
+    const id = ownedTabId(event, { tabs: this.model?.tabs ?? [] });
+    if (id !== null) this.#say({ type: "tab", id: id as ControlsTabId });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${1120} .label=${m.bar.title}
-      ><mc-top-bar
-        class="bar"
-        variant="close"
-        back-stop="back"
-        .heading=${m.bar.title}
-        .backLabel=${m.bar.backLabel}
-        .backGlyph=${m.bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${() => this.#say({ type: "back" })}
-      ></mc-top-bar>
-      <div class="tabs">
-        <mc-tab-rail
-          .tabs=${m.tabs}
-          .selected=${m.tab}
-          prefix="tab:"
-          @mc-activate=${(event: CustomEvent<{ id: string }>) => {
-            event.stopPropagation();
-            this.#say({ type: "tab", id: event.detail.id as ControlsTabId });
-          }}
-        ></mc-tab-rail>
+    return html`<mc-settings-shell
+      .heading=${m.bar.title}
+      .backLabel=${m.bar.backLabel}
+      .backGlyph=${m.bar.backGlyph}
+      .max=${1120}
+      ?compact=${m.phone}
+      body-key="controls-body"
+      @mc-shell-back=${this.#back}
+    >
+      <div slot="tabs" class="tabs">
+        <mc-tab-rail .tabs=${m.tabs} .selected=${m.tab} prefix="tab:" @mc-activate=${this.#activate}></mc-tab-rail>
         <mc-controls-status .connected=${m.status.connected} .text=${m.status.text}></mc-controls-status>
       </div>
-      <div class="body" data-key="controls-body">
-        <div class="content">
-          ${m.diagram ? html`<mc-controls-diagram .input=${m.diagram}></mc-controls-diagram>` : nothing}
-          <mc-controls-settings .rows=${m.settings}></mc-controls-settings>
-          <mc-controls-list .sections=${m.sections}></mc-controls-list>
-          <div class="footer">
-            ${m.footer.labels.map(
-              (label, index) =>
-                html`<mc-button
-                  kind="quiet"
-                  data-key=${`footer:${index}`}
-                  .label=${label}
-                  disabled
-                  .reason=${m.footer.reason}
-                ></mc-button>`,
-            )}
-          </div>
-        </div>
-      </div></mc-overlay-panel
-    >`;
+      ${m.diagram ? html`<mc-controls-diagram .input=${m.diagram}></mc-controls-diagram>` : nothing}
+      <mc-controls-settings .rows=${m.settings}></mc-controls-settings>
+      <mc-controls-list .sections=${m.sections}></mc-controls-list>
+      <div class="footer">
+        ${m.footer.labels.map(
+          (label, index) =>
+            html`<mc-button
+              kind="quiet"
+              data-key=${`footer:${index}`}
+              .label=${label}
+              disabled
+              .reason=${m.footer.reason}
+            ></mc-button>`,
+        )}
+      </div>
+    </mc-settings-shell>`;
   }
 }

@@ -20,6 +20,7 @@ class OptionsHost extends LitElement {
     keepUnknown: true,
     button: (key) => ({ type: "press", key }),
     also: { "mc-extra": () => ({ type: "extra" }) },
+    lightDom: true,
   });
 }
 if (!customElements.get("relay-options-test")) customElements.define("relay-options-test", OptionsHost);

@@ -1,6 +1,6 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, InkTextStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
-import { SetupTypeStyles } from "../shared/setup-type.styles.js";
+import { SetTypeStyles } from "../../set-tile/shared/set-type.styles.js";
 
 export const McSetupSeatStyles = [
   BaseStyles,
@@ -8,7 +8,7 @@ export const McSetupSeatStyles = [
   InkTextStyles,
   PressSurfaceStyles,
   ScrollerStyles,
-  SetupTypeStyles,
+  SetTypeStyles,
   css`
     :host {
       container-type: inline-size;

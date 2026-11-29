@@ -52,11 +52,12 @@ describe("mc-lobby-chat-pill", () => {
 
   it("gives way to a card with Bring back while the chat is in its own window", async () => {
     const element = await mount(model({ popped: true, unread: 4 }));
-    expect(element.shadowRoot!.querySelector(".words")!.textContent).toBe("Chat is in its own window.");
+    const popped = element.shadowRoot!.querySelector("mc-lobby-popped")!;
+    expect(popped.shadowRoot!.querySelector(".words")!.textContent).toBe("Chat is in its own window.");
     expect(element.shadowRoot!.querySelector(".badge")).toBeNull();
     const seen: LobbyEvent[] = [];
     element.addEventListener("mc-room-lobby", (event) => seen.push((event as CustomEvent<LobbyEvent>).detail));
-    press(element);
+    popped.shadowRoot!.querySelector("mc-lobby-button")!.shadowRoot!.querySelector<HTMLElement>("mc-button")!.click();
     expect(seen).toEqual([{ type: "chat", what: "bring-back" }]);
   });
 });

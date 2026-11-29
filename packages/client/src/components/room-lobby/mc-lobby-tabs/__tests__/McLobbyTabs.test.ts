@@ -34,6 +34,30 @@ describe("mc-lobby-tabs", () => {
     expect(seen).toEqual([{ type: "tab", tab: "chat" }]);
   });
 
+  it("takes only an activation its own rail raised for a tab in the model", async () => {
+    const element = await mount();
+    const seen: LobbyEvent[] = [];
+    const above: Event[] = [];
+    element.addEventListener("mc-room-lobby", (event) => seen.push((event as CustomEvent<LobbyEvent>).detail));
+    document.body.addEventListener("mc-activate", (event) => above.push(event));
+    const rail = element.shadowRoot!.querySelector("mc-tab-rail")!;
+    const send = (target: EventTarget, id: unknown) =>
+      target.dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { key: `tab:${String(id)}`, id }, bubbles: true, composed: true }),
+      );
+    // A nested control with the same key, a tab the model no longer holds, and a malformed id.
+    const nested = document.createElement("button");
+    rail.append(nested);
+    send(nested, "chat");
+    send(rail, "removed");
+    send(rail, 3);
+    expect(seen).toEqual([]);
+    expect(above).toHaveLength(3);
+    send(rail, "seats");
+    expect(seen).toEqual([{ type: "tab", tab: "seats" }]);
+    expect(above).toHaveLength(3);
+  });
+
   it("draws nothing without tabs", async () => {
     const element = await mount();
     element.model = { selected: "seats", tabs: [] };

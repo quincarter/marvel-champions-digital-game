@@ -28,6 +28,8 @@ import { McTipChipStyles } from "./mc-tip-chip.styles.js";
  * @prop tint - Rest colors (`fill`, `ink`: CSS colors): an aspect chip in its printed frame color.
  * @fires mc-activate - A tap on an available chip body: `detail.key` is `value`.
  * @fires mc-info - A tap on the "i" segment: `detail.key` is `value`.
+ * @fires mc-info-hover - A mouse enters or leaves the "i" segment: `detail` is `{ key, over }`. A finger never hovers, so a touch
+ * raises nothing.
  */
 export class McTipChip extends LitElement {
   static override styles = [ThemeStyles, McTipChipStyles];
@@ -84,6 +86,14 @@ export class McTipChip extends LitElement {
     return this.renderRoot.querySelector<HTMLElement>(".info");
   }
 
+  /** A mouse over the "i" (declared on the segment itself, so it follows the segment through re-renders and re-attaching). */
+  #hover(over: boolean, event: PointerEvent): void {
+    if (event.pointerType !== "mouse") return;
+    this.dispatchEvent(
+      new CustomEvent("mc-info-hover", { detail: { key: this.value, over }, bubbles: true, composed: true }),
+    );
+  }
+
   #emit(name: "mc-activate" | "mc-info"): void {
     this.dispatchEvent(new CustomEvent(name, { detail: { key: this.value }, bubbles: true, composed: true }));
   }
@@ -129,6 +139,8 @@ export class McTipChip extends LitElement {
               style=${styleMap(info)}
               aria-label=${this.infoLabel}
               ?selected=${this.infoOpen}
+              @pointerenter=${(event: PointerEvent) => this.#hover(true, event)}
+              @pointerleave=${(event: PointerEvent) => this.#hover(false, event)}
               @mc-press=${(event: Event) => {
                 event.stopPropagation();
                 this.#emit("mc-info");

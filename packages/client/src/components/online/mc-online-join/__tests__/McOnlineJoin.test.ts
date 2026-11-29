@@ -57,4 +57,16 @@ describe("mc-online-join", () => {
     chip(busy).click();
     expect(none).toEqual([]);
   });
+
+  it("keeps the code as it was while a room is opening: typing or pasting is refused and put back", async () => {
+    const el = await mount({ disabled: true, value: "ABC123" });
+    const seen = heard(el);
+    await (field(el) as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(inputOf(el).disabled).toBe(true);
+    inputOf(el).value = "ZZZZZZ";
+    inputOf(el).dispatchEvent(new Event("input"));
+    expect(seen).toEqual([]);
+    expect(inputOf(el).value).toBe("ABC123");
+    expect(el.field).toBe(field(el));
+  });
 });

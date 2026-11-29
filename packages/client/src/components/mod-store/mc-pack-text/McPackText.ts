@@ -1,7 +1,8 @@
-import { html, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { keepScroll, restoreScroll } from "../shared/list-scroll.js";
+import { ScrollMemory } from "../shared/scroll-memory.js";
+import { ScrollRegionController } from "../shared/scroll-region.controller.js";
 import { McPackTextStyles } from "./mc-pack-text.styles.js";
 import type { McPackTextProps } from "./mc-pack-text.types.js";
 
@@ -19,15 +20,25 @@ export class McPackText extends ModStoreElement implements McPackTextProps {
   static override properties: PropertyDeclarations = {
     body: { type: String },
     listId: { type: String, attribute: "list-id" },
+    scrollMemory: { attribute: false },
   };
 
   declare body: string;
   declare listId: string;
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
     this.body = "";
     this.listId = "";
+    this.scrollMemory = new ScrollMemory();
+    new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => this.listId,
+      memory: () => this.scrollMemory,
+      version: () => this.body,
+      rendered: () => this.emitRendered(),
+    });
   }
 
   /** The native scroller: what the pad's stick and paging move. */
@@ -35,16 +46,8 @@ export class McPackText extends ModStoreElement implements McPackTextProps {
     return this.renderRoot.querySelector<HTMLElement>(".scroller");
   }
 
-  protected override updated(changed: PropertyValues): void {
-    if (changed.has("listId")) restoreScroll(this.listId, this.scroller);
-  }
-
   override render() {
-    return html`<div
-      class="scroller text"
-      data-key="list:text"
-      @scroll=${(event: Event) => keepScroll(this.listId, (event.target as HTMLElement).scrollTop)}
-    >
+    return html`<div class="scroller text" data-key="list:text">
       <span class="body">${this.body}</span>
     </div>`;
   }

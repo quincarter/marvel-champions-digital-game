@@ -1,6 +1,6 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { TextRange } from "../../../view/settings-search-line.js";
-import type { PauseLinkInput } from "../pause.types.js";
+import type { SearchLinkRow } from "../../search-results/mc-search-results/mc-search-results.types.js";
 
 /** `text` with the matched ranges wrapped in `<mark>` (an underline and a tint: the match is never colour alone). */
 export function marked(text: string, ranges: readonly TextRange[] | undefined) {
@@ -24,7 +24,7 @@ export function marked(text: string, ranges: readonly TextRange[] | undefined) {
  * row's action; a row with no target yet is dimmed, takes no chevron and does nothing. Pause only maps its input here:
  * the press, the focus stop and the look are the shared row's.
  */
-export function pauseLinkRow(row: PauseLinkInput): TemplateResult {
+export function pauseLinkRow(row: SearchLinkRow): TemplateResult {
   const trail = row.disabled || row.variant === "compact" ? html`<span slot="trail"></span>` : nothing;
   if (row.variant === "result") {
     return html`<mc-link-row

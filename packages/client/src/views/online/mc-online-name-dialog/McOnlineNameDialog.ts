@@ -1,5 +1,6 @@
 import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McOnlineNameDialogStyles } from "./mc-online-name-dialog.styles.js";
 import { onlineNameEvent, type OnlineNameDialogModel } from "./mc-online-name-dialog.types.js";
 
@@ -48,9 +49,9 @@ export class McOnlineNameDialog extends LitElement {
         event.stopPropagation();
         this.dispatchEvent(onlineNameEvent({ type: "cancel" }));
       }}
-      @mc-activate=${(event: CustomEvent<{ key: string }>) => {
-        event.stopPropagation();
-        this.dispatchEvent(onlineNameEvent({ type: event.detail.key === "cancel" ? "cancel" : "continue" }));
+      @mc-activate=${(event: Event) => {
+        const key = ownedDialogKey(event, ["cancel", "continue"]);
+        if (key) this.dispatchEvent(onlineNameEvent({ type: key === "cancel" ? "cancel" : "continue" }));
       }}
     >
       <p class="body">${m.body}</p>
@@ -71,11 +72,8 @@ export class McOnlineNameDialog extends LitElement {
       ></mc-text-field>
       ${m.problem ? html`<p class="problem" role="alert">${m.problem}</p>` : nothing}
       <div slot="footer" class="buttons">
-        <mc-popup-button
-          .button=${{ key: "cancel", label: m.cancelLabel, kind: "secondary" }}
-          .glyph=${m.cancelGlyph}
-        ></mc-popup-button>
-        <mc-popup-button .button=${{ key: "continue", label: m.continueLabel, kind: "primary" }}></mc-popup-button>
+        ${dialogButton({ key: "cancel", label: m.cancelLabel, kind: "secondary" }, m.cancelGlyph ? { cancel: m.cancelGlyph } : {})}
+        ${dialogButton({ key: "continue", label: m.continueLabel, kind: "primary" }, {})}
       </div>
     </mc-dialog>`;
   }

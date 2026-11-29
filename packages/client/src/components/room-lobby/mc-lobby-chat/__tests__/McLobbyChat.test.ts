@@ -100,9 +100,15 @@ describe("mc-lobby-chat", () => {
 
   it("shows only the popped words and Bring back while the chat is in its own window", async () => {
     const element = await mount(model({ popped: true, popout: button("chat-popout", "popout") }));
-    expect(element.shadowRoot!.querySelector(".words")!.textContent).toBe("Chat is in its own window.");
+    const popped = element.shadowRoot!.querySelector("mc-lobby-popped")!;
+    expect(popped.shadowRoot!.querySelector(".words")!.textContent).toBe("Chat is in its own window.");
     expect(element.compose).toBeNull();
-    expect(stopsOf(element)).toEqual(["chat-bring-back"]);
+    expect(
+      [...popped.shadowRoot!.querySelectorAll("mc-lobby-button")].map(
+        (b) => (b as HTMLElement & { stop: string }).stop,
+      ),
+    ).toEqual(["chat-bring-back"]);
+    expect(stopsOf(element)).toEqual([]);
   });
 
   it("says when the browser blocked the pop-out", async () => {

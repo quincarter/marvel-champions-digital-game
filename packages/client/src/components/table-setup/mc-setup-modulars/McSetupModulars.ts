@@ -12,9 +12,9 @@ import {
   type ModularGroupSummary,
   type ModularSetOption,
 } from "../../../view/modular-sets.js";
-import type { SetupMode } from "../shared/setup-events.types.js";
+import { setupEvent, type SetupMode } from "../shared/setup-events.types.js";
 import { setupRelay } from "../shared/setup-relay.js";
-import type { SetTileInput } from "../mc-setup-set-tile/mc-setup-set-tile.types.js";
+import type { SetTileEventDetail, SetTileInput } from "../../set-tile/mc-set-tile/mc-set-tile.types.js";
 import type { ModularsInput } from "./mc-setup-modulars.types.js";
 import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
 
@@ -23,7 +23,7 @@ import { McSetupModularsStyles } from "./mc-setup-modulars.styles.js";
  * The Modular sets section: the header with its Random draw, the picker (the scenario's required set(s), then every
  * candidate under its group's label; a Civil War build's read-only summary in its place) and The Hood's own set-aside
  * sets. Wide: a grid of set tiles. Phone: a list where each labeled group is a Show / Hide row. It draws what `input` says;
- * the tiles (`mc-setup-set-tile`) and controls raise `mc-setup` events (`modular-toggle`, `modular-cards`,
+ * the tiles (`mc-set-tile`, neutral: its `mc-set-tile` event is mapped here to `modular-toggle` and `modular-cards`) and controls raise `mc-setup` events
  * `modular-random`, `hood-toggle`, `edit-scenario`, `group-toggle`).
  *
  * @element mc-setup-modulars
@@ -66,8 +66,19 @@ export class McSetupModulars extends LitElement {
     };
   }
 
+  /** The neutral tile's `toggle` and `cards` are this screen's `modular-toggle` and `modular-cards`. */
+  readonly #tileSaid = (event: CustomEvent<SetTileEventDetail>): void => {
+    event.stopPropagation();
+    const { type, id } = event.detail;
+    this.dispatchEvent(setupEvent({ type: type === "toggle" ? "modular-toggle" : "modular-cards", id }));
+  };
+
   #tile(input: ModularsInput, option: ModularSetOption) {
-    return html`<mc-setup-set-tile .tile=${this.#tileOf(input, option)} .mode=${this.mode}></mc-setup-set-tile>`;
+    return html`<mc-set-tile
+      .tile=${this.#tileOf(input, option)}
+      .mode=${this.mode}
+      @mc-set-tile=${this.#tileSaid}
+    ></mc-set-tile>`;
   }
 
   #requiredWide(input: ModularsInput) {

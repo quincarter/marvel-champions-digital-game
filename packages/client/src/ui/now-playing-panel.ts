@@ -15,16 +15,9 @@ import Phaser from "phaser";
 import { accent, ink, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
 import { appSession } from "../session.js";
 import { t } from "../i18n/translate.js";
-import { clockOf, nowPlayingTitleOf, steppedVolume, volumeAtTrack, type PlayerSong } from "../view/music-player.js";
-import { clampMusicVolume } from "../settings.js";
+import { clockOf, nowPlayingTitleOf, volumeAtTrack, type PlayerSong } from "../view/music-player.js";
+import { musicVolume } from "../audio/music-volume.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
-import {
-  followsWindowsMixer,
-  knownMixerVolume,
-  onMixerChange,
-  readMixerVolume,
-  writeMixerVolume,
-} from "../platform/app-volume.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { bangers } from "./campaign-chrome.js";
 import { drawMusicIcon } from "./music-icon.js";
@@ -267,51 +260,24 @@ function drawVolumeRow(
   };
   const midY = row.y + CONTROL / 2;
 
-  // In the Windows app the slider is the game's own entry in the Windows volume mixer; elsewhere, the music volume.
-  const mixer = followsWindowsMixer();
-  let shown = clampMusicVolume(mixer ? (knownMixerVolume() ?? 100) : session.settings.musicVolume);
+  // The one shared volume: the game's entry in the Windows mixer in the Windows app, else the music volume setting.
   const bar = scene.add.graphics();
   const percent = scene.add.text(row.x + width, midY, "", textStyle(typeRole.label, surface.ink.hex)).setOrigin(1, 0.5);
   const paint = (): void => {
     bar.clear();
     bar.fillStyle(surface.inkMark.hex, 0.18).fillRect(track.x, midY - 3, track.width, 6);
-    const at = track.x + (track.width * shown) / 100;
+    const at = track.x + (track.width * musicVolume.value) / 100;
     bar.fillStyle(accent.heroRed.hex, 1).fillRect(track.x, midY - 3, at - track.x, 6);
     bar.fillStyle(surface.paper.hex, 1).fillCircle(at, midY, knob);
     bar.lineStyle(2, surface.ink.hex, 1).strokeCircle(at, midY, knob);
-    percent.setText(`${shown}%`);
+    percent.setText(`${musicVolume.value}%`);
   };
+  // Shown from the shared store: another surface moving the volume (the mixer, the Extras tab) repaints this one too.
+  const offVolume = musicVolume.subscribe(() => {
+    if (bar.active) paint();
+  });
+  bar.once(Phaser.GameObjects.Events.DESTROY, offVolume);
   paint();
-  /** Heard now; saved only when `save` (a drag saves once, on release). */
-  const set = (volume: number, save: boolean): void => {
-    shown = clampMusicVolume(volume);
-    if (mixer) {
-      changedAt = Date.now();
-      writeMixerVolume(shown);
-      paint();
-      return;
-    }
-    const next = { ...session.settings, musicVolume: shown };
-    music?.syncSettings(next);
-    if (save) session.settings = next;
-    paint();
-  };
-
-  // The mixer may have moved since the panel was drawn last: read it, and show it if it changed.
-  // The mixer can move while the player is open (the Windows volume mixer): read it now, then follow the shell's
-  // change events (no polling here), except while the slider is in the hand or its last change is still on its way.
-  let dragging = false;
-  let changedAt = 0;
-  if (mixer) {
-    const show = (read: number | null): void => {
-      if (read === null || read === shown || dragging || Date.now() - changedAt < 1000) return;
-      shown = read;
-      paint();
-    };
-    void readMixerVolume().then((read) => bar.active && show(read));
-    const stop = onMixerChange(({ volume }) => (bar.active ? show(volume) : stop()));
-    bar.once(Phaser.GameObjects.Events.DESTROY, stop);
-  }
 
   const zone = scene.add
     .zone(track.x - knob, row.y, track.width + knob * 2, CONTROL)
@@ -319,18 +285,15 @@ function drawVolumeRow(
     .setInteractive({ draggable: true, useHandCursor: true });
   zone.setName("music-volume");
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-    dragging = true;
-    set(volumeAtTrack(pointer.x, track), false);
+    musicVolume.begin();
+    musicVolume.change(volumeAtTrack(pointer.x, track));
   });
-  zone.on("drag", (pointer: Phaser.Input.Pointer) => set(volumeAtTrack(pointer.x, track), false));
-  const release = (): void => {
-    dragging = false;
-    set(shown, true);
-  };
+  zone.on("drag", (pointer: Phaser.Input.Pointer) => musicVolume.change(volumeAtTrack(pointer.x, track)));
+  const release = (): void => musicVolume.commit();
   zone.on("dragend", release);
   zone.on("pointerup", release);
 
-  const step = (direction: -1 | 1): void => set(steppedVolume(shown, direction), true);
+  const step = (direction: -1 | 1): void => musicVolume.step(direction);
   const buttons = [
     pauseButton(pauseRect),
     new McButton(scene, {

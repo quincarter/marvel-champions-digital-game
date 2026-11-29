@@ -4,6 +4,7 @@ import "../../room-chat/mc-chat-compose/mc-chat-compose.js";
 import "../../room-chat/mc-chat-lines/mc-chat-lines.js";
 import type { McChatCompose } from "../../room-chat/mc-chat-compose/McChatCompose.js";
 import type { McChatLines } from "../../room-chat/mc-chat-lines/McChatLines.js";
+import { dialogButton, dialogKeys, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { roomDialogEvent, type RoomChatDialogModel } from "../room-dialogs.types.js";
 import { McRoomChatDialogStyles } from "./mc-room-chat-dialog.styles.js";
 
@@ -42,10 +43,16 @@ export class McRoomChatDialog extends LitElement {
     return this.renderRoot.querySelector<McChatLines>("mc-chat-lines")?.scroller ?? null;
   }
 
+  #press = (event: Event): void => {
+    const m = this.model;
+    const key = m ? ownedDialogKey(event, dialogKeys([m.close])) : null;
+    if (key) this.dispatchEvent(roomDialogEvent({ type: "press", key }));
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-dialog .heading=${m.heading} .width=${520} tall>
+    return html`<mc-dialog .heading=${m.heading} .width=${520} tall @mc-activate=${this.#press}>
       <mc-chat-lines class="lines" .model=${m.lines} list-key="chat-list"></mc-chat-lines>
       <mc-chat-compose
         slot="footer"
@@ -55,16 +62,7 @@ export class McRoomChatDialog extends LitElement {
         field-stop="field"
         send-stop="send"
       ></mc-chat-compose>
-      <mc-popup-button
-        slot="footer"
-        class="close"
-        .button=${m.close}
-        .glyph=${m.glyphs[m.close.key] ?? null}
-        @mc-activate=${(event: CustomEvent<{ key: string }>) => {
-          event.stopPropagation();
-          this.dispatchEvent(roomDialogEvent({ type: "press", key: event.detail.key }));
-        }}
-      ></mc-popup-button>
+      ${dialogButton(m.close, m.glyphs, { slot: "footer", className: "close" })}
     </mc-dialog>`;
   }
 }

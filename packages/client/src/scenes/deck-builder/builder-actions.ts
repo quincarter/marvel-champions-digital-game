@@ -140,7 +140,7 @@ export class BuilderActions {
         } satisfies AspectLessonSceneData);
         break;
       case "name":
-        // The name is kept as it is typed (a short pause), so Save never holds an older one.
+        // The name is raised on every keystroke (not debounced like a search), so Save never holds an older one.
         if (state.deck && detail.text !== state.deck.name) host.setDeck(setName(state.deck, detail.text));
         break;
       case "tab":

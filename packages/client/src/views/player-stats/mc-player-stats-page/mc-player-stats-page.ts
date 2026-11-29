@@ -10,6 +10,7 @@
  */
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import type { StatsMode } from "../../../components/player-stats/shared/stats-events.types.js";
 import "../../../components/player-stats/mc-stats-credited/mc-stats-credited.js";
 import "../../../components/player-stats/mc-stats-matchup-legend/mc-stats-matchup-legend.js";
@@ -82,6 +83,8 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
         .backLabel=${head.backLabel}
         .backGlyph=${hintGlyphOf(head.backGlyph)}
         @mc-press=${(event: Event) => {
+          // Only the bar's own Back: the source switch slotted into the bar is its own, never Back.
+          if (!isBarOwnPress(event)) return;
           event.stopPropagation();
           this.dispatchEvent(statsEvent({ type: "back" }));
         }}

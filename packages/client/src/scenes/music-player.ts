@@ -17,18 +17,11 @@ import "../views/music/mc-music-player/mc-music-player.js";
 import { shownMusicButton } from "../ui/music-slot.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { musicPlayerModelOf } from "../view/music-player-model.js";
-import { volumeAtTrack, steppedVolume, earnedSongsOf, lockedSongCount, type PlayerSong } from "../view/music-player.js";
-import { clampMusicVolume } from "../settings.js";
+import { musicVolume } from "../audio/music-volume.js";
+import { earnedSongsOf, lockedSongCount, type PlayerSong } from "../view/music-player.js";
 import { extras } from "../progression/progression.js";
 import { appSession } from "../session.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
-import {
-  followsWindowsMixer,
-  knownMixerVolume,
-  onMixerChange,
-  readMixerVolume,
-  writeMixerVolume,
-} from "../platform/app-volume.js";
 import type { FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
@@ -38,10 +31,6 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
   #alive = false;
   /** The songs drawn now, for LB / RB. */
   #songs: readonly PlayerSong[] = [];
-  /** The volume shown: the Windows mixer's, in the Windows app, else the music volume setting. */
-  #volume = 100;
-  #changedAt = 0;
-  #dragging = false;
   #stops = new Map<string, FocusStop>();
 
   constructor() {
@@ -70,30 +59,19 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
       if (detail.type === "press") {
         if (this.takePress()) this.#press(detail.key);
       } else if (detail.type === "slide") {
-        this.#dragging = !detail.commit;
-        this.#setVolume(volumeAtTrack(detail.share, { x: 0, width: 1 }), detail.commit);
+        musicVolume.slide(detail.share, detail.commit);
       } else {
-        this.#setVolume(steppedVolume(this.#volume, detail.direction), true);
+        musicVolume.step(detail.direction);
       }
     });
     const offTrack = appSession().music?.onTrackStart(() => this.#redrawSoon());
     const offPause = appSession().music?.onPauseChange(() => this.#redrawSoon());
-    const mixer = followsWindowsMixer();
-    this.#volume = clampMusicVolume(mixer ? (knownMixerVolume() ?? 100) : appSession().settings.musicVolume);
-    // The Windows volume mixer can move while the player is open: read it now, then follow the shell's change events,
-    // except while the slider is in the hand or its last change is still on its way.
-    const show = (read: number | null): void => {
-      if (!this.#alive || read === null || read === this.#volume || this.#dragging) return;
-      if (Date.now() - this.#changedAt < 1000) return;
-      this.#volume = read;
-      this.#draw();
-    };
-    if (mixer) void readMixerVolume().then(show);
-    const offMixer = mixer ? onMixerChange(({ volume }) => show(volume)) : null;
+    // The one shared volume (it follows the Windows mixer while anyone is showing a slider).
+    const offVolume = musicVolume.subscribe(() => this.#draw());
     this.#unsubscribe = () => {
       offTrack?.();
       offPause?.();
-      offMixer?.();
+      offVolume();
     };
     this.events.once("shutdown", () => {
       this.#alive = false;
@@ -156,21 +134,6 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
     this.#draw();
   }
 
-  /** Heard now; saved only when `save` (a drag saves once, on release). The mixer is the Windows app's own slider. */
-  #setVolume(volume: number, save: boolean): void {
-    const session = appSession();
-    this.#volume = clampMusicVolume(volume);
-    if (followsWindowsMixer()) {
-      this.#changedAt = Date.now();
-      writeMixerVolume(this.#volume);
-    } else {
-      const next = { ...session.settings, musicVolume: this.#volume };
-      session.music?.syncSettings(next);
-      if (save) session.settings = next;
-    }
-    this.#draw();
-  }
-
   #draw(): void {
     const glyphs = this.glyphs;
     if (!glyphs || !this.#alive) return;
@@ -190,7 +153,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
           playing: music?.nowPlaying() ?? null,
           paused: music?.paused() ?? false,
           shuffle: appSession().settings.musicShuffle,
-          volume: this.#volume,
+          volume: musicVolume.value,
           withSlider: hasDesktopWindow() || form === "desktop",
           glyphs: Object.fromEntries(
             [

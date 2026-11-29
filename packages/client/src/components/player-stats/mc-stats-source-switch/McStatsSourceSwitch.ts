@@ -54,7 +54,7 @@ export class McStatsSourceSwitch extends StatsElement implements McStatsSourceSw
         label=${label}
         .stop=${`source:${which}`}
         .action=${{ type: "source", source: which }}
-        aria-pressed=${chosen ? "true" : "false"}
+        ?selected=${chosen}
       ></mc-chip>
       <mc-glyph-hint .glyph=${glyph}></mc-glyph-hint>
     </div>`;

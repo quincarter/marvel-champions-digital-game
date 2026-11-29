@@ -30,6 +30,8 @@ export interface FeatureRelayOptions<D extends FeatureDetail> {
   /** Also relay an `mc-button`'s `mc-press`, keyed by the button's own `data-stop`. */
   readonly button?: (key: string) => D | null;
   /** Also relay other events (by name) a generic control raises (`mc-term-glossary`): each is stopped and read here. */
+  /** The screen authors the controls in its own light DOM (slotted children it put there): they are its to take. Default: only what its shadow tree holds. */
+  readonly lightDom?: boolean;
   readonly also?: Readonly<Record<string, (event: Event) => D | null>>;
 }
 
@@ -53,7 +55,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
     this.#host = host;
     this.#feature = feature;
     this.#options = options;
-    registerFeatureHost(host, feature.event);
+    registerFeatureHost(host, feature.event, { lightDom: options.lightDom });
     host.addController(this);
   }
 
@@ -89,7 +91,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
 
   /** Whether this feature authored the control that raised `event`: another feature's control is never taken, whatever its payload says. */
   #mine(event: Event): boolean {
-    return isAuthoredBy(event.composedPath()[0], this.#feature.event);
+    return isAuthoredBy(event.composedPath()[0], this.#host);
   }
 
   readonly #pressed = (event: PressEvent): void => {

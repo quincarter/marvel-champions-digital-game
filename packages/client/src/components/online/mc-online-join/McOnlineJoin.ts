@@ -1,4 +1,4 @@
-import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui";
+import { ThemeStyles, type McInputDetail, type McTextField, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { onlineEvent, type OnlineEventDetail } from "../shared/online-events.types.js";
@@ -49,8 +49,18 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
     new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
+  /** The code field, for the scene's `restoreValue`, its caret and the pad's way out of it (the page delegates here). */
+  get field(): McTextField | null {
+    return this.renderRoot.querySelector<McTextField>("mc-text-field");
+  }
+
   #typed = (event: CustomEvent<McInputDetail>): void => {
     event.stopPropagation();
+    // Inert while a room opens: the field is disabled, and a stray edit is put back rather than reported.
+    if (this.disabled) {
+      this.field?.restoreValue(this.value);
+      return;
+    }
     this.dispatchEvent(onlineEvent({ type: "code", text: event.detail.value }));
   };
 
@@ -66,6 +76,7 @@ export class McOnlineJoin extends LitElement implements McOnlineJoinProps {
           data-stop="code"
           maxlength="80"
           submits
+          ?disabled=${this.disabled}
           .value=${this.value}
           .placeholder=${this.placeholder}
           @mc-input=${this.#typed}

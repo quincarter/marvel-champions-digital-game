@@ -1,5 +1,6 @@
 import "../mc-chip/mc-chip.js";
 import "../mc-press-card/mc-press-card.js";
+import "../mc-stepper/mc-stepper.js";
 import { McOptionCard } from "./McOptionCard.js";
 
 if (!customElements.get("mc-option-card")) {

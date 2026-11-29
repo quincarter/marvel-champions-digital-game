@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { builderEvents, inner, mount, press, stop, stopKeys, tap } from "../../shared/test-support.js";
+import { builderEvents, inner, mount, press, settle, stop, stopKeys, tap } from "../../shared/test-support.js";
 import "../mc-games-row.js";
 import type { McGamesRow } from "../McGamesRow.js";
 import type { GamesRowModel } from "../mc-games-row.types.js";
@@ -19,19 +19,22 @@ const model = (over: Partial<GamesRowModel> = {}): GamesRowModel => ({
 describe("mc-games-row", () => {
   it("names its button by the label and the card", async () => {
     const el = await mount<McGamesRow>("mc-games-row", { model: model(), section: "try" });
-    expect(stopKeys(el)).toEqual(["games:Add:01022"]);
+    expect(stopKeys(el)).toEqual(["games:try:add:01022"]);
     expect(inner(el, ".name")!.textContent).toBe("Web-Swing");
     expect(inner(el, ".detail")!.textContent).toBe("Won with in 4 of 5 games");
   });
 
   it("adds or removes a copy, as the deck list and the pool do", async () => {
-    const add = await mount<McGamesRow>("mc-games-row", { model: model() });
+    const add = await mount<McGamesRow>("mc-games-row", { model: model(), section: "try" });
     const seenAdd = builderEvents(add);
-    press(stop(add, "games:Add:01022"));
+    press(stop(add, "games:try:add:01022"));
     document.body.replaceChildren();
-    const cut = await mount<McGamesRow>("mc-games-row", { model: model({ action: { label: "Cut", kind: "remove" } }) });
+    const cut = await mount<McGamesRow>("mc-games-row", {
+      model: model({ action: { label: "Cut", kind: "remove" } }),
+      section: "try",
+    });
     const seenCut = builderEvents(cut);
-    press(stop(cut, "games:Cut:01022"));
+    press(stop(cut, "games:try:remove:01022"));
     expect(seenAdd).toEqual([{ type: "add", cardId: "01022" }]);
     expect(seenCut).toEqual([{ type: "remove", cardId: "01022" }]);
   });
@@ -42,5 +45,19 @@ describe("mc-games-row", () => {
     tap(inner(el, ".art")!);
     expect(seen).toEqual([{ type: "open", cardId: "01022" }]);
     expect(stopKeys(el)).toEqual([]);
+  });
+
+  it("keys its stop by kind, section and card, so a new label or language does not rename it", async () => {
+    const el = await mount<McGamesRow>("mc-games-row", {
+      model: model({ action: { label: "Añadir", kind: "add" } }),
+      section: "try",
+    });
+    expect(stopKeys(el)).toEqual(["games:try:add:01022"]);
+    el.model = model({ action: { label: "Quitar", kind: "remove" } });
+    await settle(el);
+    expect(stopKeys(el)).toEqual(["games:try:remove:01022"]);
+    el.model = model({ action: { label: "Cortar", kind: "remove" } });
+    await settle(el);
+    expect(stopKeys(el)).toEqual(["games:try:remove:01022"]);
   });
 });

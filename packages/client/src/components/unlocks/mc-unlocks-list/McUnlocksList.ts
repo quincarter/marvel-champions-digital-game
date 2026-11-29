@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { settingsSwitchRow } from "../../settings-shell/settings-row.js";
 import { type UnlocksEventDetail, type UnlocksListRow } from "../unlocks.types.js";
 import { UNLOCKS_FEATURE } from "../unlocks.feature.js";
 import { McUnlocksListStyles } from "./mc-unlocks-list.styles.js";
@@ -46,16 +47,16 @@ export class McUnlocksList extends LitElement {
         <span class="wave-title">${row.title}</span>
         <span class="wave-status">${row.status}</span>
       </div>`;
-    return html`<mc-switch-row
-      data-row=${row.id}
-      .stop=${row.stop ? `row:${row.id}` : ""}
-      .titleText=${row.title}
-      .detail=${row.detail}
-      .state=${row.state}
-      ?on=${row.on}
-      ?unavailable=${row.unavailable}
-      .action=${row.stop ? { type: "row", id: row.id } : null}
-    ></mc-switch-row>`;
+    return settingsSwitchRow({
+      rowId: row.id,
+      stop: row.stop ? `row:${row.id}` : "",
+      title: row.title,
+      detail: row.detail,
+      state: row.state,
+      on: row.on,
+      unavailable: row.unavailable,
+      action: row.stop ? ({ type: "row", id: row.id } satisfies UnlocksEventDetail) : null,
+    });
   }
 
   override render() {
