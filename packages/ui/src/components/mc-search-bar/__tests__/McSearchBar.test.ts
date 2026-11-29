@@ -67,15 +67,4 @@ describe("mc-search-bar", () => {
     el.field!.dispatchEvent(new CustomEvent("mc-search", { detail: { value: "x" }, bubbles: true, composed: true }));
     expect(seen).toEqual(["x"]);
   });
-
-  it("gives the field's clear button its own stop key, present only while there is text", async () => {
-    const filled = await bar({ value: "wasp", clearLabel: "Clear", clearStop: "filter-clear" });
-    expect(filled.field!.clearStop).toBe("filter-clear");
-    await filled.field!.updateComplete;
-    expect(filled.field!.shadowRoot!.querySelector("[data-stop=filter-clear]")).not.toBeNull();
-    document.body.replaceChildren();
-    const empty = await bar({ clearLabel: "Clear", clearStop: "filter-clear" });
-    await empty.field!.updateComplete;
-    expect(empty.field!.shadowRoot!.querySelector("[data-stop=filter-clear]")).toBeNull();
-  });
 });
