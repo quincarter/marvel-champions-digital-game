@@ -158,11 +158,14 @@ test("Settings over Pause, then over its own child page, keeps the right layer a
   const door = settings.locator('[data-stop="row:save-data"]').first();
   await expect(door).toBeVisible();
   await door.click();
-  await waitFor(async () => ((await activeScenes(page)).includes("SaveData") ? true : null), "Save data opens");
+  await waitFor(async () => ((await activeScenes(page)).includes("SaveDataOverlay") ? true : null), "Save data opens");
   await expect(settings).toHaveCSS("visibility", "hidden");
   await expect(pause).toHaveCSS("visibility", "hidden");
   await pressKey(page, "Escape");
-  await waitFor(async () => (!(await activeScenes(page)).includes("SaveData") ? true : null), "Save data closes");
+  await waitFor(
+    async () => (!(await activeScenes(page)).includes("SaveDataOverlay") ? true : null),
+    "Save data closes",
+  );
   await expect(settings).toHaveCSS("visibility", "visible");
   await expect(settings).not.toHaveAttribute("aria-hidden", "true");
   await expect(pause).toHaveAttribute("aria-hidden", "true");

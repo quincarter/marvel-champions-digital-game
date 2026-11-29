@@ -281,8 +281,8 @@ test("Decks: from a precon's Check the pad goes Right to Edit a copy, and A open
     "the deck builder opens",
     15_000,
   );
-  // The builder has the precon's identity chosen (its full builder shows, not the identity picker).
-  expect(await findText(page, "Save", "DeckBuilder")).not.toHaveLength(0);
+  // The builder opened on the precon's own identity (the first precon, Spider-Man), not on the identity picker.
+  await waitFor(async () => ((await findText(page, "Spider-Man", "DeckBuilder")).length > 0 ? true : null), "its hero");
   expect(errors).toEqual([]);
 });
 
