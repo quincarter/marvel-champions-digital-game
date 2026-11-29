@@ -21,7 +21,7 @@ import type { McLogLineLook, McLogLineProps } from "./mc-log-line.types.js";
  * @attr tag - The beat or round, left.
  * @attr text - The words.
  * @attr look - log (default) | history.
- * @attr data-stop - The Undo target focus stop key (log look); none: no target.
+ * @attr data-stop - The Undo target focus stop key (log look); null (the default) reflects no attribute: no target.
  * @prop action - What a tap on an Undo target raises (null: none).
  * @fires mc-pressed - `PressDetail`, with the `action`, from a line with an Undo target.
  */
@@ -39,7 +39,7 @@ export class McLogLine extends LitElement implements McLogLineProps {
   declare tag: string;
   declare text: string;
   declare look: McLogLineLook;
-  declare stop: string;
+  declare stop: string | null;
   declare action: unknown;
   #untap: (() => void) | null = null;
 
@@ -48,7 +48,7 @@ export class McLogLine extends LitElement implements McLogLineProps {
     this.tag = "";
     this.text = "";
     this.look = "log";
-    this.stop = "";
+    this.stop = null;
     this.action = null;
   }
 
@@ -87,12 +87,10 @@ export class McLogLine extends LitElement implements McLogLineProps {
 
   protected override willUpdate(changed: PropertyValues): void {
     // The stop is the Undo target: a line with no action is not a stop, so it is not pointed at or pressed.
-    if (changed.has("action") && !this.undoable) this.stop = "";
+    if (changed.has("action") && !this.undoable) this.stop = null;
   }
 
   protected override updated(): void {
-    // A reflected empty stop is still an attribute, and `[data-stop]` would match it.
-    if (!this.stop) this.removeAttribute("data-stop");
     if (this.look === "history") this.setAttribute("role", "listitem");
     else if (this.undoable) this.setAttribute("role", "button");
     else this.removeAttribute("role");
