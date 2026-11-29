@@ -70,8 +70,14 @@ export function mayRest(game: Phaser.Game): boolean {
   return !(globalThis.navigator?.getGamepads?.() ?? []).some(Boolean);
 }
 
-/** Whether the address turns the sleep off. */
-export const loopSleepWanted = (search: string): boolean => new URLSearchParams(search).get("loopsleep") !== "off";
+/**
+ * Whether the loop may sleep: on, unless `?loopsleep=off`. In a build with the test hooks (the e2e build) it is off unless
+ * `?loopsleep=on`: the suite drives scenes by calling into them, with no window event to wake the loop, and reads frames.
+ */
+export function loopSleepWanted(search: string, testHooks = false): boolean {
+  const value = new URLSearchParams(search).get("loopsleep");
+  return testHooks ? value === "on" : value !== "off";
+}
 
 /**
  * Starts the loop sleep for `game`. `onActivity` is where the caller hangs its own wake triggers (a store subscription,
@@ -80,9 +86,10 @@ export const loopSleepWanted = (search: string): boolean => new URLSearchParams(
 export function installLoopSleep(
   game: Phaser.Game,
   search: string,
+  testHooks: boolean,
   onActivity: (poke: () => void) => void,
 ): LoopSleep | null {
-  if (!loopSleepWanted(search) || typeof window === "undefined") return null;
+  if (!loopSleepWanted(search, testHooks) || typeof window === "undefined") return null;
   const sleeper = new LoopSleep({
     loop: game.loop,
     mayRest: () => mayRest(game),

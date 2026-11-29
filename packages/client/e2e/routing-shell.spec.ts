@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+import { activeScenes, clickText, installPageHelpers, settle, waitFor } from "./helpers.js";
+import { openApp, quietGuide } from "./wave6-helpers-b.js";
+
+/**
+ * Layer 1 of the routing rewrite: every screen has a path, the address follows the screens, a reload or a cold load of a
+ * path opens the right screen, and the loop sleeps while only a panel screen is up.
+ */
+
+const waitForScene = (page: Page, scene: string): Promise<true> =>
+  waitFor(async () => ((await activeScenes(page)).includes(scene) ? true : null), `${scene} up`, 20_000);
+
+const where = (page: Page): Promise<string> => page.evaluate(() => `${location.pathname}${location.search}`);
+
+test.describe("routes and the address", () => {
+  test("the address follows the screens and Back walks them as Escape does", async ({ page }) => {
+    await openApp(page);
+    expect(await where(page)).toBe("/?unlock=all");
+    await clickText(page, "Trophy Room", { sceneKey: "Title" });
+    await waitForScene(page, "TrophyRoom");
+    await settle(page);
+    expect(await where(page)).toBe("/trophies?unlock=all");
+    await page.evaluate(() => history.back());
+    await waitForScene(page, "Title");
+    await settle(page);
+    expect(await where(page)).toBe("/?unlock=all");
+  });
+
+  test("a cold load of a screen's path opens that screen, and keeps the query", async ({ page }) => {
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto("/decks?unlock=all&lang=en");
+    await waitForScene(page, "Decks");
+    expect(await where(page)).toBe("/decks?unlock=all&lang=en");
+    await page.reload();
+    await waitForScene(page, "Decks");
+  });
+
+  test("a path that needs hand-off data, or is unknown, opens Title and is rewritten", async ({ page }) => {
+    for (const path of ["/seats", "/table", "/nowhere"]) {
+      await installPageHelpers(page);
+      await quietGuide(page);
+      await page.goto(`${path}?unlock=all`);
+      await waitForScene(page, "Title");
+      await settle(page);
+      expect(await where(page), path).toBe("/?unlock=all");
+    }
+  });
+});
+
+test.describe("the loop sleep", () => {
+  test("the loop sleeps on a panel screen when idle and wakes on input", async ({ page }) => {
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto("/decks?unlock=all&loopsleep=on");
+    await waitForScene(page, "Decks");
+    const running = (): Promise<boolean> =>
+      page.evaluate(() => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running);
+    await waitFor(async () => ((await running()) ? null : true), "the loop goes to sleep", 20_000);
+    await page.mouse.move(200, 200);
+    await waitFor(async () => ((await running()) ? true : null), "the loop wakes on a pointer move", 5_000);
+  });
+
+  test("the loop never sleeps without ?loopsleep=on in a test build", async ({ page }) => {
+    await openApp(page);
+    await page.waitForTimeout(4_000);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running,
+      ),
+    ).toBe(true);
+  });
+});

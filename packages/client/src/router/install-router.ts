@@ -18,7 +18,7 @@ export function installRouting(game: Phaser.Game, ScenePlugin: typeof Phaser.Sce
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};
   installSceneBridge(game, router, ScenePlugin, () => poke());
-  installLoopSleep(game, window.location.search, (wake) => {
+  installLoopSleep(game, window.location.search, __MC_TEST_HOOKS__, (wake) => {
     poke = wake;
     router.onChange(wake);
     // A state change reaches a host through the store, with no input event of its own.
