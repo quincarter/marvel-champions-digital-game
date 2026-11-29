@@ -101,7 +101,7 @@ test("a search narrows the shelves, and Clear brings them back", async ({ page }
   await openScreen(page);
   const all = (await stops(page)).filter((stop) => stop.key.startsWith("scenario:")).length;
   if (await stopOf(page, "scenario-search-toggle")) await clickStop(page, "scenario-search-toggle", "ScenarioSelect");
-  const field = page.locator(`${panel} [data-key="scenario-search"] input`).first();
+  const field = page.locator(`${panel} mc-search-field[data-stop="scenario-search"] input`).first();
   await field.click();
   await field.fill("zzzz nothing matches this");
   await waitFor(
