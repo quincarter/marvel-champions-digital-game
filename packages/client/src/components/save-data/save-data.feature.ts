@@ -6,7 +6,7 @@ import { SAVE_DATA_EVENT, type SaveDataEventDetail } from "./save-data.types.js"
 export const SAVE_DATA_FEATURE = defineFeature<SaveDataEventDetail>(SAVE_DATA_EVENT, {
   back: {},
   action: {
-    id: oneOfAt<SaveDataEventDetail, "action", "id">()(["export", "send", "import", "receive", "sync", "global"]),
+    id: oneOfAt<SaveDataEventDetail, "action", "id">()(["sync", "export", "send", "import", "receive", "global"]),
   },
   menu: {},
   replace: {},
