@@ -24,6 +24,9 @@ export class McIdentityPicker extends BuilderElement {
 
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
+  /** The tiles are press controls whose action is a builder event: the one relay (`FeatureRelay`) says what they carry. */
+  protected override readonly pressRelay = { keepUnknown: true };
+
   declare model: IdentityPickerModel | null;
 
   constructor() {
@@ -53,7 +56,7 @@ export class McIdentityPicker extends BuilderElement {
       ${
         model.empty !== null
           ? html`<div class="empty">${model.empty}</div>`
-          : html`<div class="grid" style=${styleMap({ "--tile-min": `${model.tileMin}px` })} @mc-pressed=${this.relay}>
+          : html`<div class="grid" style=${styleMap({ "--tile-min": `${model.tileMin}px` })}>
               ${repeat(
                 model.tiles,
                 (tile) => tile.id,
