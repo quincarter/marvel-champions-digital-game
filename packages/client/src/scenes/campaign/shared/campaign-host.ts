@@ -36,6 +36,12 @@ import { campaignFrame } from "../../../ui/campaign-chrome.js";
 import { HoverPreview, resetHoverCards, screenHoverArea } from "../../../ui/card-hover-preview.js";
 import { FocusRoute, type FocusRouteOptions, type FocusStop } from "../../focus-route.js";
 
+/** What a visit-scoped load came to: its value, "stale" (a newer request of the same key, or the visit ended), or its error. */
+export type LoadOutcome<T> =
+  | { readonly status: "ok"; readonly value: T }
+  | { readonly status: "stale" }
+  | { readonly status: "error"; readonly error: unknown };
+
 export interface CampaignHostOptions<K extends keyof HTMLElementTagNameMap> {
   /** The page element's tag. */
   readonly tag: K;
@@ -60,6 +66,8 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   readonly #options: CampaignHostOptions<K>;
   readonly #turns: SceneRender;
   readonly #own: (() => void)[] = [];
+  readonly #requests = new Map<string, { readonly id: number; readonly control: AbortController }>();
+  #requestId = 0;
   #alive = false;
   /** A hand-over was asked for and has not been refused: the screen takes no input and draws nothing new. */
   #leaving = false;
@@ -131,6 +139,32 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     const page = this.#page?.element;
     if (key === null || !page) return null;
     return collectStops(page).find((stop) => stop.key === key)?.element ?? null;
+  }
+
+  /**
+   * A visit-scoped load: `run(signal)` is one request under `key`. A newer `load` of the same key aborts this one (latest wins), and
+   * so does the visit ending; the signal passed to `run` is aborted then, so a fetch that takes it stops. The outcome is `ok`
+   * only for the latest request of an open visit, `stale` for any other (the caller does nothing), and `error` for a rejection of
+   * the latest. No hand-kept counters: each screen keeps its own error state and says what it shows for `error`.
+   */
+  async load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>> {
+    this.#requests.get(key)?.control.abort();
+    const id = ++this.#requestId;
+    const control = new AbortController();
+    const visit = this.#visit.signal;
+    const endWithVisit = (): void => control.abort();
+    visit.addEventListener("abort", endWithVisit, { once: true });
+    this.#requests.set(key, { id, control });
+    const latest = (): boolean => !control.signal.aborted && this.#requests.get(key)?.id === id;
+    try {
+      const value = await run(control.signal);
+      return latest() ? { status: "ok", value } : { status: "stale" };
+    } catch (error) {
+      return latest() ? { status: "error", error } : { status: "stale" };
+    } finally {
+      visit.removeEventListener("abort", endWithVisit);
+      if (this.#requests.get(key)?.id === id) this.#requests.delete(key);
+    }
   }
 
   /** Runs `cleanup` when the visit closes (a listener, a hint binding): the host keeps no list of what a screen adds. */
@@ -320,6 +354,8 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   close(): void {
     this.#alive = false;
     this.#visit.abort();
+    for (const { control } of this.#requests.values()) control.abort();
+    this.#requests.clear();
     this.#turns.close();
     for (const cleanup of this.#own.splice(0)) cleanup();
     this.#hover?.destroy();

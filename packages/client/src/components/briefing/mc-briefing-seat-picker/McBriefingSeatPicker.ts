@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
 import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
@@ -27,18 +27,6 @@ export class McBriefingSeatPicker extends BriefingElement {
   constructor() {
     super();
     this.model = null;
-  }
-
-  /** A modal dialog named by its title: the page behind it is inert while it is open (`mc-briefing-page`), and focus enters it. */
-  protected override updated(changed: PropertyValues): void {
-    super.updated(changed);
-    const m = this.model;
-    this.setAttribute("role", "dialog");
-    this.setAttribute("aria-modal", "true");
-    if (m) this.setAttribute("aria-label", m.title);
-    if (changed.has("model") && changed.get("model") == null && m) {
-      this.renderRoot.querySelector<HTMLElement>("mc-button")?.focus();
-    }
   }
 
   override render() {

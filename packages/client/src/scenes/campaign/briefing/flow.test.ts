@@ -47,7 +47,14 @@ function setup(over: Partial<BriefingState> = {}) {
   const scene = { sys: { isActive: () => true } } as unknown as Phaser.Scene;
   const visit = new AbortController();
   const navigate = vi.fn(async (go: () => boolean | void | Promise<boolean | void>) => (await go()) !== false);
-  const flow = new BriefingFlow(scene, state, { signal: visit.signal, draw: redraw, navigate });
+  const load = async <T>(_key: string, run: (signal: AbortSignal) => Promise<T>) => {
+    try {
+      return { status: "ok" as const, value: await run(visit.signal) };
+    } catch (error) {
+      return { status: "error" as const, error };
+    }
+  };
+  const flow = new BriefingFlow(scene, state, { signal: visit.signal, draw: redraw, navigate, load });
   return { state, flow, redraw, visit, navigate };
 }
 
@@ -188,11 +195,30 @@ describe("editing a deck", () => {
     expect(goToScreen).not.toHaveBeenCalled();
   });
 
-  it("a hand-over that is not accepted gives the page back", async () => {
+  it("a refused hand-over after the attempt was discarded installs the stored record and composes the kept answers again", async () => {
     const { state, flow } = setup({ record: record(true) });
+    const stored = {
+      id: "run",
+      campaignId: "mut_gen",
+      seats: [{ seatNumber: 1 }],
+      position: { nextNodeId: null },
+      attempt: undefined,
+    } as never;
+    service.discardAttempt.mockResolvedValueOnce(stored);
+    service.compose.mockResolvedValue({ kind: "done", record: record(true) });
     goToScreen.mockReturnValueOnce(false);
     await flow.editDecks(1);
+    // The screen no longer holds the discarded attempt: the stored record is installed, and the issue composes again with the
+    // calls it had already answered, so Open never launches from the stale snapshot.
     expect(state.editing).toBe(false);
+    await vi.waitFor(() => expect(service.compose).toHaveBeenCalled());
+    expect(service.compose.mock.calls[0]![0]).toBe(stored);
+    expect((service.compose.mock.calls[0]![1] as unknown[]).length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(state.record?.attempt).toBeTruthy());
+    // Editing again works, and discards the new attempt once.
+    service.discardAttempt.mockResolvedValueOnce(stored);
+    await flow.editDecks(1);
+    expect(service.discardAttempt).toHaveBeenCalledTimes(2);
   });
 });
 
