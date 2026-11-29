@@ -564,7 +564,7 @@ export class SyncDataOverlay extends Phaser.Scene {
             onClick: spec.onClick,
           }),
         );
-        stops.set(spec.id, { rect, activate: spec.onClick });
+        stops.set(spec.id, { rect, activate: spec.onClick, ...(enabled ? {} : { disabled: true }) });
         order.push(spec.id);
       }
       y += hit.primary + GAP;
