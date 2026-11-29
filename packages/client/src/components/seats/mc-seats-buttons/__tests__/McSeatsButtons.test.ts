@@ -30,6 +30,14 @@ describe("mc-seats-buttons", () => {
     expect(stopKeys(element)).toEqual(["hero-random", "hero-art", "preconstructed"]);
   });
 
+  it("keeps a button element through a reorder or removal, so a press in flight stays on its action", async () => {
+    const { element } = await mount();
+    const art = stop(element, "hero-art");
+    element.buttons = [buttons[2]!, buttons[1]!];
+    await settle(element);
+    expect(stop(element, "hero-art")).toBe(art);
+  });
+
   it("shows the art switch as chosen and a button that cannot act as dimmed with its reason", async () => {
     const { element } = await mount();
     expect(stop(element, "hero-art").hasAttribute("selected")).toBe(true);
