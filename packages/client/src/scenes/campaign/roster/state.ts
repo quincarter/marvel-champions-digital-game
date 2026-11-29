@@ -6,10 +6,12 @@ import type { RosterModel } from "../../../view/campaign-roster-model.js";
 import { pairCatalogOf, type SeatRecommendation } from "../../../view/seat-recommendations.js";
 import type { CampaignRosterData } from "../routes.js";
 import type { PickerSearch } from "./picker-search.js";
+import type { SavedDecks } from "./saved-decks.js";
 
 export interface RosterState {
   seats: (Deck | null)[];
-  savedDecks: readonly Deck[];
+  /** The player's saved decks, reset for every visit (`saved-decks.ts`). */
+  readonly saved: SavedDecks;
   model: RosterModel | null;
   /** Galaxy's Most Wanted's Balanced house rule, as chosen before this screen (issue #609); null for Normal. */
   balanced: CampaignRosterData["balanced"] | null;

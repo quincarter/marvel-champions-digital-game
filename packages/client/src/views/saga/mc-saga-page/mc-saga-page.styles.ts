@@ -15,12 +15,6 @@ export const McSagaPageStyles = css`
     overflow: hidden;
     background: var(--mc-fill-paper);
   }
-  mc-top-bar {
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
-  }
   .body {
     flex: 1 1 0;
     min-height: 0;
@@ -183,24 +177,6 @@ export const McSagaPageStyles = css`
     gap: 12px;
     min-height: 100cqh;
     padding: 18px var(--gutter) var(--gutter);
-  }
-  .failed {
-    flex: 1 1 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    padding: var(--gutter);
-  }
-  .failed p {
-    margin: 0;
-    font-weight: 800;
-    font-size: 14px;
-  }
-  .failed mc-button {
-    width: min(320px, 100%);
-    height: 52px;
-    --mc-button-size: 18px;
   }
   .error {
     flex: none;

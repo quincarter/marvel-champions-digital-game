@@ -60,7 +60,7 @@ describe("mc-aftermath-page", () => {
     });
     const seen = events(el);
     findAll(el, "[data-stop='retry']")[0]!.click();
-    findAll(el, "[data-stop='back']")[0]!.click();
+    findAll(el, "[data-stop='status-back']")[0]!.click();
     expect(seen).toEqual([{ type: "retry" }, { type: "back" }]);
   });
 

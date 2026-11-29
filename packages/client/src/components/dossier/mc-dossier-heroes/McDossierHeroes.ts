@@ -7,14 +7,6 @@ import { DossierTextStyles } from "../shared/dossier.styles.js";
 import type { DossierHeroesModel } from "../dossier.types.js";
 import { McDossierHeroesStyles } from "./mc-dossier-heroes.styles.js";
 
-/** Whether `inner` is `outer` or sits inside it, climbing out of shadow roots (an element inside a child's own tree). */
-function composedContains(outer: Node, inner: Node): boolean {
-  for (let node: Node | null = inner; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null) {
-    if (node === outer) return true;
-  }
-  return false;
-}
-
 /**
  * # Dossier heroes
  * The Heroes tab. Wide: the seat list, the hero's picture with its issue boxes, and the campaign cards and stats side by side,
@@ -47,19 +39,11 @@ export class McDossierHeroes extends LitElement {
     return this.renderRoot.querySelector<HTMLElement>(this.stacked ? ".panel" : ".side");
   }
 
-  /**
-   * The scroller that holds `control` (a control inside this element's own or a child's shadow tree), the innermost that can scroll;
-   * else the stacked panel or the first column. The Heroes tab's columns scroll on their own, so a page key acts on the column the
-   * focus is in.
-   */
-  scrollerFor(control: Element | null): HTMLElement | null {
-    if (control) {
-      const own = this.renderRoot.querySelectorAll<HTMLElement>(".art, .side, .switch, .panel");
-      for (const scroller of own) {
-        if (composedContains(scroller, control) && scroller.scrollHeight > scroller.clientHeight) return scroller;
-      }
-    }
-    return this.scroller;
+  /** The columns that scroll on their own, outermost first: a page key acts on the one the focus is in (`dom/scroll-target.ts`). */
+  get scrollers(): HTMLElement[] {
+    return [...this.renderRoot.querySelectorAll<HTMLElement>(".panel, .art, .side")].filter(
+      (scroller) => getComputedStyle(scroller).display !== "contents",
+    );
   }
 
   override render() {

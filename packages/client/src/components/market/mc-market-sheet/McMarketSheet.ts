@@ -28,6 +28,16 @@ export class McMarketSheet extends MarketElement {
     this.model = null;
   }
 
+  /** The dialog box, for the page's modal controller. */
+  get dialog(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>("mc-dialog");
+  }
+
+  /** Close, the control focus goes to when the sheet opens. */
+  get closeButton(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".close");
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;

@@ -7,10 +7,12 @@ import { css } from "lit";
 export const SagaResponsive = css`
   :host {
     --gutter: 24px;
+    --bar-height: 60px;
     --action-height: 88px;
   }
   :host([phone]) {
     --gutter: 16px;
+    --bar-height: 52px;
     --action-height: 80px;
   }
 `;

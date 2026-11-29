@@ -35,6 +35,24 @@ const ask = (tier: number): CampaignPendingChoice =>
     text: "t",
   }) as unknown as CampaignPendingChoice;
 
+/** A host that runs each load once, as the real one does for the latest request. */
+function hostFlow(state: MarketState, left: string[]): MarketFlow {
+  return new MarketFlow(state, () => undefined, {
+    load: async (_key, run) => {
+      try {
+        return { status: "ok", value: await run(new AbortController().signal) };
+      } catch (error) {
+        return { status: "error", error };
+      }
+    },
+    leave: async (to) => {
+      left.push(to);
+      return true;
+    },
+    alive: () => true,
+  });
+}
+
 function setup(): { state: MarketState; flow: MarketFlow; left: string[] } {
   const state = newMarketState({ runId: "r", answers: [] });
   state.record = { id: "r", seats: [{ seatNumber: 1, fields: {} }] } as never;
@@ -46,12 +64,7 @@ function setup(): { state: MarketState; flow: MarketFlow; left: string[] } {
   ];
   state.status = "ready";
   const left: string[] = [];
-  const flow = new MarketFlow(
-    state,
-    () => undefined,
-    (to) => left.push(to),
-    new AbortController().signal,
-  );
+  const flow = hostFlow(state, left);
   return { state, flow, left };
 }
 
@@ -93,12 +106,7 @@ describe("Market load", () => {
     expect(state.busy).toBe(false);
     load.mockResolvedValueOnce(null);
     const left: string[] = [];
-    const again = new MarketFlow(
-      state,
-      () => undefined,
-      (to) => left.push(to),
-      new AbortController().signal,
-    );
+    const again = hostFlow(state, left);
     await again.retry();
     expect(left).toEqual(["saga"]);
   });

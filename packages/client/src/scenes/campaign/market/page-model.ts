@@ -240,7 +240,7 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
       backLabel: frame.phone ? "◂" : t("market.back", { number }),
       backName: t("market.back", { number }).replace(/^◂\s*/, ""),
       title: t("market.title"),
-      right: layout === "phoneLandscape" ? "" : t("market.after", { number }),
+      right: layout === "phoneLandscape" ? t("market.won", { number }) : t("market.after", { number }),
       backGlyph: glyphs.back,
     },
     art:

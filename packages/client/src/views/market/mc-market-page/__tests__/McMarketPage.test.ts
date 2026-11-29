@@ -93,7 +93,10 @@ describe("mc-market-page", () => {
     const open = await mount("mc-market-page", { model: model("phone", true) });
     const dialog = findAll(open, "mc-dialog")[0];
     expect(dialog).toBeTruthy();
-    expect(findAll(open, ".main")[0]!.hasAttribute("inert")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The frame's parts are inert behind the modal (the shared modal controller).
+    expect(findAll(open, "mc-top-bar")[0]!.hasAttribute("inert")).toBe(true);
+    expect(findAll(open, ".content")[0]!.hasAttribute("inert")).toBe(true);
     const seen = events(open);
     findAll(open, "[data-stop='receipt-close']")[0]!.click();
     expect(seen).toEqual([{ type: "receipt", open: false }]);

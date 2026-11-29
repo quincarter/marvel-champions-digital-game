@@ -3,6 +3,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/aftermath/mc-aftermath-bar/mc-aftermath-bar.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/aftermath/mc-aftermath-column/mc-aftermath-column.js";
 import "../../../components/aftermath/mc-aftermath-comic/mc-aftermath-comic.js";
 import "../../../components/aftermath/mc-aftermath-picker/mc-aftermath-picker.js";
@@ -88,34 +89,20 @@ export class McAftermathPage extends LitElement {
       return html`${art}<mc-aftermath-comic ?phone=${m.phone} .model=${m.comic}></mc-aftermath-comic>`;
     }
     if (!m.content) {
-      return html`${art}
-        <div class="status" role="status">
-          <p>${m.status ?? ""}</p>
-          ${
-            m.retry
-              ? html`<div class="status-actions">
-                  <mc-button
-                    kind="primary"
-                    data-stop="retry"
-                    .label=${m.retry.label}
-                    @mc-press=${(event: Event) => {
-                      event.stopPropagation();
-                      this.#relay.say({ type: "retry" });
-                    }}
-                  ></mc-button>
-                  <mc-button
-                    kind="onInk"
-                    data-stop="back"
-                    .label=${m.retry.back}
-                    @mc-press=${(event: Event) => {
-                      event.stopPropagation();
-                      this.#relay.say({ type: "back" });
-                    }}
-                  ></mc-button>
-                </div>`
-              : nothing
-          }
-        </div>`;
+      return html`${art}<mc-campaign-status
+          kind=${m.retry ? "error" : "loading"}
+          .message=${m.status ?? ""}
+          .retryLabel=${m.retry?.label ?? ""}
+          .backLabel=${m.retry?.back ?? ""}
+          @mc-campaign-retry=${(event: Event) => {
+            event.stopPropagation();
+            this.#relay.say({ type: "retry" });
+          }}
+          @mc-campaign-back=${(event: Event) => {
+            event.stopPropagation();
+            this.#relay.say({ type: "back" });
+          }}
+        ></mc-campaign-status>`;
     }
     return html`${art}
       <div class="main">

@@ -32,6 +32,11 @@ export class McMarketBar extends MarketElement {
     this.layout = "wide";
   }
 
+  /** Receipt, where focus returns when the sheet closes. */
+  get receiptButton(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".receipt");
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;

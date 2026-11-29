@@ -21,6 +21,7 @@ export type RosterEvent =
   | { readonly type: "close-picker" }
   | { readonly type: "remove-seat" }
   | { readonly type: "search"; readonly value: string }
+  | { readonly type: "retry-decks" }
   | { readonly type: "inspect"; readonly cardId: string };
 
 declare global {
@@ -119,6 +120,12 @@ export interface RosterPickerModel {
   readonly closeLabel: string;
   /** "Remove from this seat"; null for an empty seat. */
   readonly remove: string | null;
+  /** The saved decks are still being read, or could not be: said above the list (the printed decks still show); null once read. */
+  readonly decks: {
+    readonly status: "loading" | "failed";
+    readonly message: string;
+    readonly retryLabel: string;
+  } | null;
   /** The search field; null when there is nothing to search. */
   readonly search: { readonly value: string; readonly placeholder: string; readonly clearLabel: string } | null;
   /** What the list says when it has no row ("No hero matches this search"); null with rows. */

@@ -1,6 +1,10 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { scrollerHolding } from "../../../dom/scroll-target.js";
+import { ModalController } from "../../../dom/modal-controller.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/market/mc-market-bar/mc-market-bar.js";
 import "../../../components/market/mc-market-header/mc-market-header.js";
 import "../../../components/market/mc-market-notes/mc-market-notes.js";
@@ -9,6 +13,8 @@ import "../../../components/market/mc-market-receipt/mc-market-receipt.js";
 import "../../../components/market/mc-market-sheet/mc-market-sheet.js";
 import "../../../components/market/mc-market-stall/mc-market-stall.js";
 import { MARKET_FEATURE } from "../../../components/market/market.feature.js";
+import type { McMarketBar } from "../../../components/market/mc-market-bar/McMarketBar.js";
+import type { McMarketSheet } from "../../../components/market/mc-market-sheet/McMarketSheet.js";
 import type { McMarketStall } from "../../../components/market/mc-market-stall/McMarketStall.js";
 import type { MarketEvent } from "../../../components/market/market.types.js";
 import { McMarketPageStyles } from "./mc-market-page.styles.js";
@@ -46,6 +52,16 @@ export class McMarketPage extends LitElement {
   #stepped: number | null = null;
   #programmatic = false;
   readonly #relay = new FeatureRelay<MarketEvent>(this, MARKET_FEATURE);
+  /** The receipt sheet is a modal over the page: dialog semantics, the frame's parts inert behind it, focus in and back, Escape. */
+  readonly #modal = new ModalController(this, {
+    open: () => this.model?.shelf?.sheet != null,
+    dialog: () => this.renderRoot.querySelector<McMarketSheet>("mc-market-sheet")?.dialog ?? null,
+    label: () => this.model?.shelf?.sheet?.label ?? "",
+    background: () => this.renderRoot.querySelector("mc-campaign-page")?.background ?? [],
+    dismiss: () => this.#relay.say({ type: "receipt", open: false }),
+    returnFocus: () => this.renderRoot.querySelector<McMarketBar>("mc-market-bar")?.receiptButton ?? null,
+    focusIn: () => this.renderRoot.querySelector<McMarketSheet>("mc-market-sheet")?.closeButton ?? null,
+  });
 
   constructor() {
     super();
@@ -61,12 +77,12 @@ export class McMarketPage extends LitElement {
 
   /** The scroller that holds `control`: the stall's, the receipt column's or the sideways phone's left pane. */
   scrollerFor(control: Element | null): HTMLElement | null {
-    if (control) {
-      for (const own of this.renderRoot.querySelectorAll<HTMLElement>(".right, .shelf, mc-market-header")) {
-        if (own.contains(control) && own.scrollHeight > own.clientHeight) return own;
-      }
-    }
-    return this.scroller;
+    const own = ["mc-market-header", ".shelf", ".right"]
+      .map((selector) => this.renderRoot.querySelector<HTMLElement>(selector))
+      .filter(
+        (scroller): scroller is HTMLElement => scroller !== null && scroller.scrollHeight > scroller.clientHeight,
+      );
+    return scrollerHolding(control, own) ?? this.scroller;
   }
 
   get #stall(): McMarketStall | null {
@@ -99,6 +115,13 @@ export class McMarketPage extends LitElement {
     this.jumpTo(next.price);
     this.#stepped = next.price;
     return next.first ? `cart:${next.first}` : null;
+  }
+
+  protected override updated(): void {
+    // The frame draws its own parts after this page does: the modal makes them inert once they exist.
+    if (this.model?.shelf?.sheet) {
+      void this.renderRoot.querySelector("mc-campaign-page")?.updateComplete.then(() => this.#modal.sync());
+    }
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -142,32 +165,28 @@ export class McMarketPage extends LitElement {
     if (!m) return nothing;
     const bar = m.topBar;
     const shelf = m.shelf;
-    const sheetOpen = shelf?.sheet != null;
     const header = shelf
       ? {
           ...shelf.header,
           chips: shelf.header.chips.map((chip) => ({ ...chip, active: chip.price === this.activePrice })),
         }
       : null;
-    return html`${m.art ? html`<mc-picture-tile class="page-art" .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }} .frame=${0}></mc-picture-tile>` : nothing}
-      <mc-top-bar
-        .heading=${bar.title}
-        .right=${bar.right}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.layout === "phone" || m.layout === "phoneLandscape"}
-        ?inert=${sheetOpen}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.#relay.say({ type: "back" });
-        }}
-      >
-        ${m.layout === "phoneLandscape" ? html`<mc-stamp slot="end" tone="heal" .label=${m.stamp.label}></mc-stamp>` : nothing}
-      </mc-top-bar>
+    return html`<mc-campaign-page
+      .art=${m.art}
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backName=${bar.backName}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.layout === "phone" || m.layout === "phoneLandscape"}
+      @mc-campaign-back=${(event: Event) => {
+        event.stopPropagation();
+        this.#relay.say({ type: "back" });
+      }}
+    >
       ${
         shelf && header
-          ? html`<div class="main" ?inert=${sheetOpen}>
+          ? html`<div class="main">
                 <aside class="left">
                   <mc-stamp class="stamp" tone="heal" .label=${m.stamp.label}></mc-stamp>
                   <div class="art">${this.#art(m, true)}</div>
@@ -192,25 +211,19 @@ export class McMarketPage extends LitElement {
                 </aside>
               </div>
               ${shelf.notice ? html`<p class="notice" role="alert">${shelf.notice}</p>` : nothing}
-              <mc-market-bar layout=${m.layout} ?inert=${sheetOpen} .model=${shelf.bar}></mc-market-bar>
-              ${shelf.sheet ? html`<mc-market-sheet .model=${shelf.sheet}></mc-market-sheet>` : nothing}`
-          : html`<div class="status" role="status">
-              <p>${m.status ?? ""}</p>
-              ${
-                m.retry
-                  ? html`<mc-button
-                      kind="primary"
-                      data-stop="retry"
-                      .label=${m.retry}
-                      @mc-press=${(event: Event) => {
-                        event.stopPropagation();
-                        this.#relay.say({ type: "retry" });
-                      }}
-                    ></mc-button>`
-                  : nothing
-              }
-            </div>`
-      }`;
+              <mc-market-bar slot="actions" layout=${m.layout} .model=${shelf.bar}></mc-market-bar>
+              ${shelf.sheet ? html`<mc-market-sheet slot="overlay" .model=${shelf.sheet}></mc-market-sheet>` : nothing}`
+          : html`<mc-campaign-status
+              kind=${m.retry ? "error" : "loading"}
+              .message=${m.status ?? ""}
+              .retryLabel=${m.retry ?? ""}
+              @mc-campaign-retry=${(event: Event) => {
+                event.stopPropagation();
+                this.#relay.say({ type: "retry" });
+              }}
+            ></mc-campaign-status>`
+      }
+    </mc-campaign-page>`;
   }
 }
 
