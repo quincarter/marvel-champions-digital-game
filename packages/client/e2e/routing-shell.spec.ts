@@ -26,6 +26,28 @@ test.describe("routes and the address", () => {
     expect(await where(page)).toBe("/?unlock=all");
   });
 
+  test("Back does not bring back a place parameter that changed while the screen was up", async ({ page }) => {
+    await openApp(page);
+    await clickText(page, "Trophy Room", { sceneKey: "Title" });
+    await waitForScene(page, "TrophyRoom");
+    await settle(page);
+    // Written the way `platform/address-params.ts` writes it: straight to history, unknown to the router.
+    await page.evaluate(() =>
+      history.replaceState(history.state, "", `${location.pathname}${location.search}&game=abc123`),
+    );
+    await page.evaluate(() => history.back());
+    await waitForScene(page, "Title");
+    await settle(page);
+    expect(await where(page)).toBe("/?unlock=all&game=abc123");
+    await page.evaluate(() => history.replaceState(history.state, "", "/?unlock=all"));
+    await clickText(page, "Trophy Room", { sceneKey: "Title" });
+    await waitForScene(page, "TrophyRoom");
+    await page.evaluate(() => history.back());
+    await waitForScene(page, "Title");
+    await settle(page);
+    expect(await where(page), "a cleared parameter stays cleared").toBe("/?unlock=all");
+  });
+
   test("a cold load of a screen's path opens that screen, and keeps the query", async ({ page }) => {
     await installPageHelpers(page);
     await quietGuide(page);

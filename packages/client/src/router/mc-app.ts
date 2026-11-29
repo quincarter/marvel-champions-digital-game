@@ -1,20 +1,27 @@
 import { LitElement, html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
-import { Routes, type RouteConfig } from "@lit-labs/router";
-import { normalizePath, ROUTES, routeForPath, TITLE_ROUTE, type RouteDef } from "./routes.js";
+import { keyed } from "lit/directives/keyed.js";
+import { TITLE_ROUTE, type RouteDef } from "./routes.js";
+
+/** What a route draws in the outlet: a Lit template. Later layers register one per screen they move out of Phaser. */
+export type RoutePage = () => TemplateResult;
 
 /**
  * # App shell
- * The one element the page holds (`index.html`: `<mc-app>`), and the owner of navigation. It draws two things in its own
- * light DOM (no shadow root, so Phaser finds `#game` by id and the panel layer lands where it always did):
+ * The one element the page holds (`index.html`: `<mc-app>`). It draws two things in its own light DOM (no shadow root,
+ * so Phaser finds `#game` by id and the panel layer lands where it always did):
  *  - `#game`, the box Phaser's canvas is created in;
- *  - `#mc-outlet`, where the current route's Lit page renders (`Routes` from `@lit-labs/router`).
+ *  - `#mc-outlet`, where the current route's Lit page renders, keyed by route so a change replaces the page whole.
  *
- * Layer 1: every route still has a Phaser scene host, so each route's `render` draws nothing and the canvas is always
- * shown. As later layers move a screen into a Lit page, that route's `render` returns the page and the canvas is hidden
- * (and the loop sleeps, `loop-sleep.ts`) while a `panel` route is current; the table route is the only one that keeps it.
- * `data-route` and `data-kind` on the element say which route is up, for styles and tests.
+ * It is a view of the router, never a second router: `AppRouter` (`app-router.ts`) owns the route, the pending request
+ * and the address, and calls `show` once a route is committed. `show` sets one property, so the outlet changes in one
+ * render however fast routes change; there is no second match and no async step to land out of order. (`@lit-labs/router`
+ * was tried here and dropped: it matched the path again and navigated by a fire-and-forget promise, for a table whose
+ * every page is still a Phaser scene. A route that needs path parameters can bring a matcher back inside `AppRouter`.)
  *
- * The shell does not read the address: `AppRouter` (`app-router.ts`) owns it, and calls `show` on each change.
+ * Layer 1: every route still has a Phaser scene host, so `pages` is empty, nothing renders in the outlet and the canvas is
+ * always shown. As later layers move a screen into a Lit page, that route gets a `pages` entry and the canvas is hidden
+ * (and the loop sleeps) while a `panel` route is current; the table route is the only one that keeps it. `data-route` and
+ * `data-kind` on the element say which route is up, for styles and tests.
  *
  * @element mc-app
  */
@@ -25,7 +32,8 @@ export class McApp extends LitElement {
 
   declare routeId: string;
 
-  readonly routes = new Routes(this, ROUTES.map(routeConfig));
+  /** The Lit page for each route that has one, by route id. */
+  pages: ReadonlyMap<string, RoutePage> = new Map();
 
   constructor() {
     super();
@@ -37,31 +45,18 @@ export class McApp extends LitElement {
     return this;
   }
 
-  /** Makes `route` the current one. The router's change is the only caller. */
+  /** Makes `route` the current one. The router's committed change is the only caller. */
   show(route: RouteDef): void {
-    this.routeId = route.id;
     this.dataset.route = route.id;
     this.dataset.kind = route.kind;
-    void this.routes.goto(normalizePath(route.path));
+    this.routeId = route.id;
   }
 
   protected override render(): TemplateResult {
+    const page = this.pages.get(this.routeId);
     return html`<div id="game"></div>
-      <div id="mc-outlet" data-route=${this.routeId}>${this.routes.outlet() ?? nothing}</div>`;
+      <div id="mc-outlet" data-route=${this.routeId}>${keyed(this.routeId, page ? page() : nothing)}</div>`;
   }
-}
-
-/**
- * A route as `@lit-labs/router` wants it. The router matches with `URLPattern`, which older WebViews lack, and the paths
- * here have no parameters, so each route carries a plain exact-match pattern of its own instead.
- */
-function routeConfig(route: RouteDef): RouteConfig {
-  const matches = (input: { pathname?: string }): boolean => routeForPath(input.pathname ?? "")?.id === route.id;
-  const pattern = {
-    test: matches,
-    exec: (input: { pathname?: string }) => (matches(input) ? { pathname: { groups: {} } } : null),
-  } as unknown as URLPattern;
-  return { name: route.id, pattern, render: () => nothing };
 }
 
 if (!customElements.get("mc-app")) customElements.define("mc-app", McApp);

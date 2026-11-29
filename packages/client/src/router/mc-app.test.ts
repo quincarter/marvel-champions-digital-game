@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+import { html } from "lit";
+import { afterEach, describe, expect, it } from "vitest";
+import "./mc-app.js";
+import type { McApp } from "./mc-app.js";
+import { routeForPath } from "./routes.js";
+
+const mounted: McApp[] = [];
+async function mount(pages: Record<string, string> = {}): Promise<McApp> {
+  const app = document.createElement("mc-app");
+  app.pages = new Map(
+    Object.entries(pages).map(([id, text]) => [id, () => html`<p class="page" data-page=${id}>${text}</p>`]),
+  );
+  document.body.append(app);
+  mounted.push(app);
+  await app.updateComplete;
+  return app;
+}
+const route = (path: string) => routeForPath(path)!;
+const outlet = (app: McApp): HTMLElement => app.querySelector<HTMLElement>("#mc-outlet")!;
+
+afterEach(() => mounted.splice(0).forEach((app) => app.remove()));
+
+describe("mc-app", () => {
+  it("draws the box Phaser boots into, in its own light DOM", async () => {
+    const app = await mount();
+    expect(app.shadowRoot).toBeNull();
+    expect(document.getElementById("game")).toBe(app.querySelector("#game"));
+  });
+
+  it("renders the committed route's page, and nothing for a route with only a Phaser host", async () => {
+    const app = await mount({ decks: "Decks page" });
+    app.show(route("/extras"));
+    await app.updateComplete;
+    expect(outlet(app).querySelector(".page")).toBeNull();
+    app.show(route("/decks"));
+    await app.updateComplete;
+    expect(outlet(app).querySelector(".page")?.textContent).toBe("Decks page");
+    expect(app.dataset.route).toBe("decks");
+    expect(app.dataset.kind).toBe("panel");
+    expect(outlet(app).dataset.route).toBe("decks");
+  });
+
+  it("shows only the last of several quick route changes, in one render, with no stale page left", async () => {
+    const app = await mount({ decks: "A", extras: "B", credits: "C" });
+    app.show(route("/decks"));
+    app.show(route("/extras"));
+    app.show(route("/credits"));
+    await app.updateComplete;
+    const pages = outlet(app).querySelectorAll(".page");
+    expect(pages).toHaveLength(1);
+    expect((pages[0] as HTMLElement).dataset.page).toBe("credits");
+    expect(app.dataset.route).toBe("credits");
+  });
+
+  it("replaces the page whole when the route changes (keyed), so no element is reused across routes", async () => {
+    const app = await mount({ decks: "A", extras: "B" });
+    app.show(route("/decks"));
+    await app.updateComplete;
+    const first = outlet(app).querySelector(".page");
+    app.show(route("/extras"));
+    await app.updateComplete;
+    const second = outlet(app).querySelector(".page");
+    expect(second).not.toBe(first);
+    expect(first?.isConnected).toBe(false);
+  });
+
+  it("marks the table route as the one that keeps the canvas", async () => {
+    const app = await mount();
+    app.show(route("/table"));
+    expect(app.dataset.kind).toBe("table");
+  });
+});
