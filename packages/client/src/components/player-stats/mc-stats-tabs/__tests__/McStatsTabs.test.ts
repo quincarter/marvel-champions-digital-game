@@ -56,4 +56,28 @@ describe("mc-stats-tabs", () => {
     });
     expect(el.shadowRoot!.querySelector(".toggle mc-chip")!.getAttribute("data-stop")).toBe("filter:toggle");
   });
+
+  it("reveals the chosen tab through the rail on the first render and when the choice moves off screen", async () => {
+    const calls: string[] = [];
+    const real = customElements.get("mc-tab-rail")!.prototype as {
+      revealSelected: (s: HTMLElement) => Promise<boolean>;
+    };
+    const original = real.revealSelected;
+    real.revealSelected = function (this: HTMLElement & { selected: string }, scroller: HTMLElement) {
+      calls.push(`${this.selected}:${scroller.className}`);
+      return Promise.resolve(false);
+    };
+    try {
+      const el = await strip();
+      expect(calls).toEqual(["overview:scroll"]);
+      el.tabs = [...tabs];
+      await el.updateComplete;
+      expect(calls).toHaveLength(1); // a redraw with the same choice leaves a swiped row where it was
+      el.selected = "heroes";
+      await el.updateComplete;
+      expect(calls).toEqual(["overview:scroll", "heroes:scroll"]);
+    } finally {
+      real.revealSelected = original;
+    }
+  });
 });
