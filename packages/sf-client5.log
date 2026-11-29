@@ -1,0 +1,388 @@
+
+ RUN  v5.1.0 C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/stack-foundation/packages/client/src
+
+ ❯ view/screen-focus.test.ts (0 test)
+ ❯ art/card-art.test.ts (30 tests | 1 failed) 8751ms
+   ❯ CardArt with a pack picture held across an eviction (3)
+     × does not decode a queued pack job after its pack is removed, through the real pack-art module 5012ms
+ ❯ view/choice-source.test.ts (0 test)
+ ❯ view/roster-shelves.test.ts (0 test)
+ ❯ view/rules-reference.test.ts (0 test)
+ ❯ view/settings-sections.test.ts (0 test)
+ ❯ art/scenario-art.test.ts (0 test)
+ ❯ view/controls-rows.test.ts (0 test)
+ ❯ platform/room-competitive-start.test.ts (12 tests | 1 failed) 5424ms
+   ❯ startCompetitive when the room moves (12)
+     × does not start the engine when the room moves on while the mapping is pending 5036ms
+ ❯ site/downloads.test.ts (0 test)
+ ❯ art/hero-art.test.ts (0 test)
+ ❯ view/rules-glossary-grid.test.ts (0 test)
+ ❯ platform/room-answer.test.ts (7 tests | 1 failed) 7342ms
+   ❯ answering a request as the host (7)
+     × takes back the asker's own last move, from the version the target was worked out at, without marking the game adjusted 7337ms
+ ❯ view/encounter-pile-layout.test.ts (0 test)
+ ❯ sync/sync-merge.test.ts (0 test)
+ ❯ platform/old-save-notice.test.ts (0 test)
+ ❯ site/landing/game-roster.test.ts (0 test)
+ ❯ view/option-notice-layout.test.ts (0 test)
+ ❯ site/moved/saved-summary.test.ts (0 test)
+ ❯ view/civil-war-random.test.ts (4 tests | 1 failed) 10585ms
+   ❯ the cards randomizer behind the builder (4)
+     × draws the Synthezoid Smackdown leaders and sets too, each side's own (docs/phase7-synthezoid.md §4.3 item 3) 9621ms
+ ❯ site/landing/scroll-motion.test.ts (0 test)
+ ❯ site/page-language.test.ts (0 test)
+ ❯ site/release-links.test.ts (0 test)
+ ❯ site/moved/game-link.test.ts (0 test)
+ ❯ store/dev-repurpose-game.test.ts (1 test | 1 failed) 7128ms
+   ❯ the Repurpose dev game (1)
+     × Iron Man in hero form with seven Tech upgrades in play and Repurpose in hand 7126ms
+ ❯ store/dev-power-man-chi-game.test.ts (1 test | 1 failed) 15749ms
+   ❯ the #856 Power Man dev game (1)
+     × stops with Power Man's chi Action asking for 1 or 2 counters 15748ms
+ ❯ site/landing/creators.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 21 ⎯⎯⎯⎯⎯⎯
+
+ FAIL  art/hero-art.test.ts [ art/hero-art.test.ts ]
+ReferenceError: it is not defined
+ ❯ art/hero-art.test.ts:196:3
+    194|
+    195| describe("parseHeroArt tile copies", () => {
+    196|   it("carries the small copy of a picture as tileUrl, by the same path…
+       |   ^
+    197|     const catalog = parseHeroArt(
+    198|       {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/27]⎯
+
+ FAIL  art/scenario-art.test.ts [ art/scenario-art.test.ts ]
+ReferenceError: it is not defined
+ ❯ art/scenario-art.test.ts:191:3
+    189|   const first = () => 0;
+    190|
+    191|   it("shows the villain faced, ahead of the scenario's own scene", () …
+       |   ^
+    192|     expect(outcomeArtFor(catalog, "the-getaway", "loss", first, "typho…
+    193|     expect(outcomeArtFor(catalog, "the-getaway", "win", first, "typhoi…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/27]⎯
+
+ FAIL  platform/old-save-notice.test.ts [ platform/old-save-notice.test.ts ]
+ReferenceError: describe is not defined
+ ❯ platform/old-save-notice.test.ts:16:1
+     14| const base = { platform: "web", host: "marvel.champions-digital-game.c…
+     15|
+     16| describe("wantsOldSaveNotice", () => {
+       | ^
+     17|   it("shows on the web game at its new address", () => {
+     18|     expect(wantsOldSaveNotice(base)).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/27]⎯
+
+ FAIL  site/downloads.test.ts [ site/downloads.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/downloads.test.ts:36:1
+     34| };
+     35|
+     36| describe("detectDevice", () => {
+       | ^
+     37|   it.each([
+     38|     ["Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140", "windows"…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/27]⎯
+
+ FAIL  site/page-language.test.ts [ site/page-language.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/page-language.test.ts:9:1
+      7| });
+      8|
+      9| describe("pickLanguage", () => {
+       | ^
+     10|   it("takes ?lang= first", () => {
+     11|     expect(pickLanguage(sources("?lang=es", { [LANGUAGE_KEY]: "en" }, …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/27]⎯
+
+ FAIL  site/release-links.test.ts [ site/release-links.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/release-links.test.ts:5:1
+      3| const GAME = "https://marvel.example.test/";
+      4|
+      5| describe("pointRootLinksAt", () => {
+       | ^
+      6|   it("sends the history page's and a report's Play links to the game",…
+      7|     expect(pointRootLinksAt('<a class="play" href="../">Play</a>', GAM…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/27]⎯
+
+ FAIL  sync/sync-merge.test.ts [ sync/sync-merge.test.ts ]
+ReferenceError: it is not defined
+ ❯ sync/sync-merge.test.ts:60:3
+     58|
+     59| describe("mergeModInstalls", () => {
+     60|   it("unions both devices' packs and keeps the first kind seen for a p…
+       |   ^
+     61|     const merged = JSON.parse(
+     62|       mergeModInstalls(JSON.stringify({ a: "hero", b: "art" }), JSON.s…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/27]⎯
+
+ FAIL  view/choice-source.test.ts [ view/choice-source.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/choice-source.test.ts:555:3
+    553|   });
+    554|
+    555|   it("a card's own question given as a message key is translated (Mari…
+       |   ^
+    556|     const from = {
+    557|       kind: "chooseTarget",
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/27]⎯
+
+ FAIL  view/controls-rows.test.ts [ view/controls-rows.test.ts ]
+ReferenceError: test is not defined
+ ❯ view/controls-rows.test.ts:179:3
+    177|
+    178| describe("glyphSource row", () => {
+    179|   test("Show hints for: Auto / Controller / Keyboard, dimmed while hin…
+       |   ^
+    180|     const info = glyphSourceRowInfoOf(defaultSettings());
+    181|     expect(info.title).toBe("Show hints for");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/27]⎯
+
+ FAIL  view/encounter-pile-layout.test.ts [ view/encounter-pile-layout.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/encounter-pile-layout.test.ts:91:3
+     89|
+     90| describe("shortPileName", () => {
+     91|   it("drops a leading article and nothing else", () => {
+       |   ^
+     92|     expect(shortPileName("The Trickster Tango")).toBe("Trickster Tango…
+     93|     expect(shortPileName("A Hard Choice")).toBe("Hard Choice");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/27]⎯
+
+ FAIL  view/option-notice-layout.test.ts [ view/option-notice-layout.test.ts ]
+ReferenceError: test is not defined
+ ❯ view/option-notice-layout.test.ts:50:3
+     48|
+     49| describe("noticeTextKey", () => {
+     50|   test("is one key per notice, so a queued notice does not inherit the…
+       |   ^
+     51|     expect(noticeTextKey(1)).not.toBe(noticeTextKey(2));
+     52|     expect(noticeTextKey(2)).toBe(noticeTextKey(2));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/27]⎯
+
+ FAIL  view/roster-shelves.test.ts [ view/roster-shelves.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/roster-shelves.test.ts:197:3
+    195|   ];
+    196|
+    197|   it("gathers one-item packs onto one shelf, where the first of them w…
+       |   ^
+    198|     const shelves = shelvesOf(all, order, nameOf, "", solo);
+    199|     expect(shelves.map((s) => [s.id, s.items])).toEqual([
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/27]⎯
+
+ FAIL  view/rules-glossary-grid.test.ts [ view/rules-glossary-grid.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/rules-glossary-grid.test.ts:171:3
+    169|
+    170| describe("glossaryCardHeight with an origin note", () => {
+    171|   it("reserves room for the origin line", () => {
+       |   ^
+    172|     const base = { definition: "x", citeLabel: "RRG 1.8 p. 1", cardRef…
+    173|     const withNote = { ...base, originNote: "Added with Mutant Genesis…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/27]⎯
+
+ FAIL  view/rules-reference.test.ts [ view/rules-reference.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/rules-reference.test.ts:302:3
+    300|
+    301| describe("origin note (an entry added with a later box that Core cards…
+    302|   it("is set for Counters and names the box page it links to, and is a…
+       |   ^
+    303|     const counters = everyGlossaryEntry().find((e) => e.id === "counte…
+    304|     expect(counters.originNote).toBe("Added with Mutant Genesis · appl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/27]⎯
+
+ FAIL  view/screen-focus.test.ts [ view/screen-focus.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/screen-focus.test.ts:1071:3
+    1069|
+    1070| describe("villainDefendFocusOrder", () => {
+    1071|   it("walks the options, then CONFIRM, then HIDE or PEEK AT TABLE, the…
+       |   ^
+    1072|     expect(villainDefendFocusOrder(["decline", "i3"])).toEqual([
+    1073|       "option:decline",
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/27]⎯
+
+ FAIL  view/settings-sections.test.ts [ view/settings-sections.test.ts ]
+ReferenceError: it is not defined
+ ❯ view/settings-sections.test.ts:278:3
+    276|
+    277| describe("the Cheats section for a seated guest (#904)", () => {
+    278|   it("is left out when cheats is false and shown otherwise", () => {
+       |   ^
+    279|     const ids = (cheats?: boolean) =>
+    280|       settingsSectionsOf({ guideRowIds: [], cardHover: true, ...(cheat…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/27]⎯
+
+ FAIL  site/landing/creators.test.ts [ site/landing/creators.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/landing/creators.test.ts:3:1
+      1| import { creatorsOf } from "./creators.js";
+      2|
+      3| describe("creatorsOf", () => {
+       | ^
+      4|   it("names a creator once across handle and team credits", () => {
+      5|     expect(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/27]⎯
+
+ FAIL  site/landing/game-roster.test.ts [ site/landing/game-roster.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/landing/game-roster.test.ts:46:1
+     44| }
+     45|
+     46| describe("the landing page's game roster", () => {
+       | ^
+     47|   it("matches what the game offers", () => {
+     48|     const now = rosterNow();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/27]⎯
+
+ FAIL  site/landing/scroll-motion.test.ts [ site/landing/scroll-motion.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/landing/scroll-motion.test.ts:3:1
+      1| import { scrollSteps, scrollTopForStep } from "./scroll-motion.js";
+      2|
+      3| describe("scrollSteps", () => {
+       | ^
+      4|   // A 4-step section 4000px tall in an 800px window travels 3200px, 8…
+      5|   const at = (top: number) => scrollSteps(top, 4000, 800, 4);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/27]⎯
+
+ FAIL  site/moved/game-link.test.ts [ site/moved/game-link.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/moved/game-link.test.ts:5:1
+      3| const GAME = "https://marvel.champions-digital-game.com/";
+      4|
+      5| describe("gameLinkOf", () => {
+       | ^
+      6|   it.each([
+      7|     ["#replay=abc123", "replay"],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/27]⎯
+
+ FAIL  site/moved/saved-summary.test.ts [ site/moved/saved-summary.test.ts ]
+ReferenceError: describe is not defined
+ ❯ site/moved/saved-summary.test.ts:23:1
+     21| const es = translator(MOVED_TEXT.es, SHARED_TEXT.es);
+     22|
+     23| describe("describeSaved", () => {
+       | ^
+     24|   it("lists what the browser holds, with and before the last", () => {
+     25|     expect(describeSaved(summary({ games: 3, decks: 1, settings: true …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/27]⎯
+
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  art/card-art.test.ts > CardArt with a pack picture held across an eviction > does not decode a queued pack job after its pack is removed, through the real pack-art module
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ art/card-art.test.ts:471:3
+    469|   });
+    470|
+    471|   it("does not decode a queued pack job after its pack is removed, thr…
+       |   ^
+    472|     const real = await vi.importActual<typeof import("./pack-art.js")>…
+    473|     const resolve = vi.mocked(currentPackArt);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/27]⎯
+
+ FAIL  platform/room-answer.test.ts > answering a request as the host > takes back the asker's own last move, from the version the target was worked out at, without marking the game adjusted
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ platform/room-answer.test.ts:91:3
+     89|   }
+     90|
+     91|   it("takes back the asker's own last move, from the version the targe…
+       |   ^
+     92|     Object.assign(storeState, { game: turnOf("p2"), commandTrail: [mov…
+     93|     await answer(hostState("undo", "ben"));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/27]⎯
+
+ FAIL  platform/room-competitive-start.test.ts > startCompetitive when the room moves > does not start the engine when the room moves on while the mapping is pending
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ platform/room-competitive-start.test.ts:202:3
+    200|   });
+    201|
+    202|   it("does not start the engine when the room moves on while the mappi…
+       |   ^
+    203|     h.publish!(room({ rev: 5 }));
+    204|     const started = startCompetitive({ seed: 1 });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/27]⎯
+
+ FAIL  store/dev-power-man-chi-game.test.ts > the #856 Power Man dev game > stops with Power Man's chi Action asking for 1 or 2 counters
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ store/dev-power-man-chi-game.test.ts:12:3
+     10|
+     11| describe("the #856 Power Man dev game", () => {
+     12|   test("stops with Power Man's chi Action asking for 1 or 2 counters",…
+       |   ^
+     13|     const store = new SessionStore(new LocalEngineHost());
+     14|     await startPowerManChiDevGame(store);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/27]⎯
+
+ FAIL  store/dev-repurpose-game.test.ts > the Repurpose dev game > Iron Man in hero form with seven Tech upgrades in play and Repurpose in hand
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ store/dev-repurpose-game.test.ts:8:3
+      6|
+      7| describe("the Repurpose dev game", () => {
+      8|   test("Iron Man in hero form with seven Tech upgrades in play and Rep…
+       |   ^
+      9|     const store = new SessionStore(new LocalEngineHost());
+     10|     await startRepurposeGame(store);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/27]⎯
+
+ FAIL  view/civil-war-random.test.ts > the cards randomizer behind the builder > draws the Synthezoid Smackdown leaders and sets too, each side's own (docs/phase7-synthezoid.md §4.3 item 3)
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ view/civil-war-random.test.ts:33:3
+     31|   });
+     32|
+     33|   test("draws the Synthezoid Smackdown leaders and sets too, each side…
+       |   ^
+     34|     const leaders = new Set<string>();
+     35|     const sets = new Set<string>();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/27]⎯
+
+
+ Test Files  27 failed | 1234 passed (1261)
+      Tests  6 failed | 12410 passed | 1 skipped (12417)
+   Start at  19:14:22
+   Duration  282.72s (import 48%, transform 28%, tests 15%, environment 9%)
+
+     Import  5635 modules were evaluated 112995 times · 3191.22s total, 48% of tracked time
+             ~39.71s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
