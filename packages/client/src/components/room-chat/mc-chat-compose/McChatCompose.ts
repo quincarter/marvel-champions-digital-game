@@ -1,5 +1,5 @@
 import { ThemeStyles, type McInputDetail, type McTextField, type McTextSubmitDetail } from "@mc/ui";
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
 import { MAX_CHAT_LINE, roomChatEvent } from "../room-chat.types.js";
 import { McChatComposeStyles } from "./mc-chat-compose.styles.js";
 
@@ -66,11 +66,22 @@ export class McChatCompose extends LitElement {
   }
 
   // The one length rule: an edit past `max` is stopped here and the field shows the accepted draft again.
+  // The last accepted text is held here, synchronously (the scenes keep their draft without redrawing, so `value` can be a
+  // render behind): an edit past the limit is put back to it, and Enter sends what the field shows.
+  #accepted = "";
+
+  override willUpdate(changed: PropertyValues<this>): void {
+    // An explicit reset from the parent (the draft cleared after a send, restored on return) is the new accepted text.
+    if (changed.has("value")) this.#accepted = this.value;
+  }
+
   #typed = (event: CustomEvent<McInputDetail>): void => {
     if (this.max > 0 && event.detail.value.length > this.max) {
       event.stopPropagation();
-      this.field?.restoreValue(this.value);
+      this.field?.restoreValue(this.#accepted);
+      return;
     }
+    this.#accepted = event.detail.value;
   };
 
   // The field is a `submits` one: its IME-safe `mc-submit` is the one Enter contract (nothing mid-composition).

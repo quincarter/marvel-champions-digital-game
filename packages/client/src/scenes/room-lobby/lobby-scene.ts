@@ -21,6 +21,7 @@ import { bindRegionCards, type RegionCards } from "../../ui/region-card-interact
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
+import { placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { bindStopFocus, collectStops, scrollerOf } from "../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
@@ -334,13 +335,13 @@ export class RoomLobbyScene extends Phaser.Scene {
   // ---- Drawing -----------------------------------------------------------------------------------------------------
 
   /** Each tab's list keeps where it was scrolled: the page draws one list at a time, so a tab's list is rebuilt on return. */
-  readonly #listScroll = new Map<"seats" | "settings" | "chat", number>();
+  readonly #listScroll = new Map<LobbyTab, LobbyTabPlace>();
 
   #chooseTab(tab: "seats" | "settings" | "chat", focusKey?: string): void {
     const page = this.#mounted?.element;
     const from = this.#st.tab;
     const left = page?.scroller(from);
-    if (left) this.#listScroll.set(from, left.scrollTop);
+    if (left) this.#listScroll.set(from, placeOf(left));
     this.#st.tab = tab;
     this.#draw();
     if (!page) return;
@@ -351,8 +352,8 @@ export class RoomLobbyScene extends Phaser.Scene {
     void this.#render.after(page, () => {
       if (this.#st.tab !== tab || this.#mounted?.element !== page) return;
       const list = page.scroller(tab);
-      const top = this.#listScroll.get(tab);
-      if (list && top !== undefined) list.scrollTop = top;
+      const top = restoreTop(tab, this.#listScroll.get(tab));
+      if (list && top !== null) list.scrollTop = top;
       if (focusKey) this.#route?.focusKey(focusKey);
     });
   }
