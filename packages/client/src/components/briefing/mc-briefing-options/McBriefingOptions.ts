@@ -44,6 +44,12 @@ export class McBriefingOptions extends BriefingElement {
     if (kept.length !== this.picking.length) this.picking = kept;
   }
 
+  protected override updated(changed: PropertyValues): void {
+    super.updated(changed);
+    // Picking an option can enable Confirm: the screen's focus route must read the stops again.
+    if (changed.has("picking") || changed.has("model")) this.emitRendered();
+  }
+
   /** `ids` that are among the options the model offers now. */
   #offered(ids: readonly string[]): readonly string[] {
     const offered = new Set(this.model?.options.map((option) => option.id));

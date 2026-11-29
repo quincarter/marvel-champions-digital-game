@@ -132,4 +132,50 @@ describe("mc-briefing-page", () => {
     const options = find(before, "mc-briefing-options") as unknown as { picking: string[] };
     expect(options.picking).toEqual(["a"]);
   });
+
+  it("the chooser is a modal dialog and everything behind it is inert until it closes", async () => {
+    const picker = { title: "Edit which deck?", seats: [{ seat: 1, label: "Colossus" }], cancel: "Cancel" };
+    const el = await mount<HTMLElement & { model: unknown; updateComplete: Promise<boolean> }>("mc-briefing-page", {
+      model: { ...base, seatPicker: picker },
+    });
+    const dialog = find(el, "mc-briefing-seat-picker")!;
+    expect(dialog.getAttribute("role")).toBe("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.getAttribute("aria-label")).toBe("Edit which deck?");
+    for (const behind of ["mc-top-bar", ".body", "mc-briefing-action-bar"]) {
+      expect(find(el, behind)!.hasAttribute("inert"), behind).toBe(true);
+    }
+    expect(dialog.hasAttribute("inert")).toBe(false);
+    el.model = base;
+    await el.updateComplete;
+    await settle(el);
+    expect(find(el, "mc-briefing-seat-picker")).toBeNull();
+    for (const behind of ["mc-top-bar", ".body", "mc-briefing-action-bar"]) {
+      expect(find(el, behind)!.hasAttribute("inert"), behind).toBe(false);
+    }
+  });
+
+  it("scrolls the column that holds the focused control, not always the first", async () => {
+    const el = await mount<HTMLElement & { scrollerFor(target: Element | null): HTMLElement | null }>(
+      "mc-briefing-page",
+      { model: base },
+    );
+    const left = find(el, ".left")!;
+    const right = find(el, ".right .panel")!;
+    const inLeft = find(left, "mc-briefing-handled") ?? left;
+    const inRight = find(right, "mc-briefing-decks")!;
+    expect(el.scrollerFor(inLeft)).toBe(left);
+    expect(el.scrollerFor(inRight)).toBe(right);
+    expect(el.scrollerFor(null)).toBe(left);
+  });
+
+  it("a rejected compose shows its error with a Try again that raises retry", async () => {
+    const el = await mount("mc-briefing-page", {
+      model: { ...base, error: "Could not set up this issue: storage failed", retry: "Try again" },
+    });
+    expect(wordsOf(el)).toContain("Could not set up this issue: storage failed");
+    const seen = briefingEvents(el);
+    press(find(el, '[data-stop="retry"]')!);
+    expect(seen).toEqual([{ type: "retry" }]);
+  });
 });

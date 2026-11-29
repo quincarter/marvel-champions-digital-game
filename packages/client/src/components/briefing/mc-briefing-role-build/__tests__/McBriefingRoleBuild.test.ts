@@ -84,4 +84,37 @@ describe("mc-briefing-role-build", () => {
     const takes = findAll(el, '[data-stop^="rb-take:"]').map((node) => node.getAttribute("data-stop"));
     expect(takes).toEqual(["rb-take:e2"]);
   });
+
+  it("tells the screen to read its stops again after Take, Back and a filter, with no other redraw", async () => {
+    const el = await mount("mc-briefing-role-build", { model });
+    let rendered = 0;
+    el.addEventListener("mc-briefing-rendered", () => (rendered += 1));
+    press(find(el, '[data-stop="rb-take:e2"]')!);
+    await next(el);
+    expect(rendered).toBe(1);
+    press(find(el, '[data-stop="rb-back"]')!);
+    await next(el);
+    expect(rendered).toBe(2);
+    press(find(el, '[data-stop="rb-chip:protection"]')!);
+    await next(el);
+    expect(rendered).toBe(3);
+  });
+
+  it("restores the list scroll only coming back from the confirm step, never after a filter", async () => {
+    const el = await mount("mc-briefing-role-build", { model });
+    const list = (): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(".list")!;
+    list().scrollTop = 120;
+    press(find(el, '[data-stop="rb-take:e2"]')!);
+    await next(el);
+    press(find(el, '[data-stop="rb-back"]')!);
+    await next(el);
+    expect(list().scrollTop).toBe(120);
+    press(find(el, '[data-stop="rb-chip:protection"]')!);
+    await next(el);
+    expect(list().scrollTop).toBe(0);
+    // A later state change with the list showing does not bring the old position back.
+    press(find(el, '[data-stop="rb-chip:all"]')!);
+    await next(el);
+    expect(list().scrollTop).toBe(0);
+  });
 });

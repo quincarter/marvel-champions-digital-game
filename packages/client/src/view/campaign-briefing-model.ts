@@ -123,18 +123,24 @@ export interface BriefingView {
   readonly shield: ShieldBriefing | null;
 }
 
-const ASPECT_ABBREVIATION: Readonly<Record<string, string>> = {
-  aggression: "AGG",
-  justice: "JUS",
-  leadership: "LEA",
-  protection: "PRO",
-  basic: "BAS",
-  pool: "'POOL",
+const ASPECT_ABBREVIATION: Readonly<Record<string, MessageKey>> = {
+  aggression: "aspect.abbr.aggression",
+  justice: "aspect.abbr.justice",
+  leadership: "aspect.abbr.leadership",
+  protection: "aspect.abbr.protection",
+  basic: "aspect.abbr.basic",
+  pool: "aspect.abbr.pool",
 };
 
 function aspectLabelOf(aspects: readonly string[]): string {
   if (aspects.length <= 1) return aspectName(aspects[0] ?? "", artLanguageNow()).toLocaleUpperCase();
-  return aspects.map((aspect) => ASPECT_ABBREVIATION[aspect] ?? aspect.toUpperCase()).join("/");
+  const lang = artLanguageNow();
+  return aspects
+    .map((aspect) => {
+      const key = ASPECT_ABBREVIATION[aspect];
+      return key ? t(key, undefined, lang) : aspect.toLocaleUpperCase();
+    })
+    .join("/");
 }
 
 /**
@@ -200,7 +206,7 @@ function compactValueOf(value: LogValue): string {
     case "number":
       return String(value.value);
     case "flag":
-      return value.value ? "yes" : "no";
+      return t(value.value ? "briefing.value.yes" : "briefing.value.no");
     case "cardList":
       return String(value.cardIds.length);
     case "strikeList":
@@ -234,9 +240,9 @@ function compactValueOf(value: LogValue): string {
  * ended under Find the Prisoners or Rescue Captives, struck from the campaign at #3). A row with this wording is its
  * own row (never folded into one "A: n; B: m" title), with its own one-line meaning.
  */
-const BRIEFING_FIELD_WORDS: Readonly<Record<string, { readonly label: string; readonly detail: string }>> = {
-  captives: { label: "Captives recorded", detail: "Each may be shuffled into any player's deck." },
-  heldAllies: { label: "Allies struck", detail: "Out of the campaign for good." },
+const BRIEFING_FIELD_WORDS: Readonly<Record<string, { readonly label: MessageKey; readonly detail: MessageKey }>> = {
+  captives: { label: "briefing.field.captives", detail: "briefing.field.captivesDetail" },
+  heldAllies: { label: "briefing.field.heldAllies", detail: "briefing.field.heldAlliesDetail" },
 };
 
 /** The box's own plain sentences for the log facts a row shows, when its story writes some (`CampaignStory.handledWords`). */
@@ -262,7 +268,9 @@ function fieldLogRowsOf(
 ): readonly HandledRow[] {
   const words = stepWordsOf(definition);
   const fieldLabel = (id: string): string =>
-    BRIEFING_FIELD_WORDS[id]?.label ?? definition.logFields.find((field) => field.id === id)?.label ?? id;
+    (BRIEFING_FIELD_WORDS[id] ? t(BRIEFING_FIELD_WORDS[id].label) : undefined) ??
+    definition.logFields.find((field) => field.id === id)?.label ??
+    id;
   // A campaign-pool field (`campaign-pool-model.ts`'s own detection) is never shown here: its own field label is
   // the *add-to-pool* sentence ("Cosmo added to campaign pool"), which reads as if this row were adding the card
   // when the instruction it's citing is actually the pool's *read-back* ("If Cosmo is in the campaign pool, put
@@ -289,8 +297,8 @@ function fieldLogRowsOf(
         nowRows.push({
           key: `field:${instruction.instructionId}:${fieldId}`,
           status: "done",
-          title: `${fieldWords.label}: ${compactValueOf(value!)}`,
-          detail: fieldWords.detail,
+          title: `${t(fieldWords.label)}: ${compactValueOf(value!)}`,
+          detail: t(fieldWords.detail),
         });
       } else {
         parts.push(`${fieldLabel(fieldId)}: ${compactValueOf(value!)}`);
@@ -321,7 +329,11 @@ function fieldLogRowsOf(
         laterRows.push({
           key: `field-later:${fieldId}`,
           status: "later",
-          title: `${fieldLabel(fieldId)}: ${compactValueOf(value!)} — held for issue #${index + 1}`,
+          title: t("briefing.field.held", {
+            label: fieldLabel(fieldId),
+            value: compactValueOf(value!),
+            number: index + 1,
+          }),
           detail: found.text,
         });
         break;

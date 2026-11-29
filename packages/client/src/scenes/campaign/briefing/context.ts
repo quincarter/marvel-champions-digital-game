@@ -30,6 +30,10 @@ export interface BriefingState {
   /** The answers accumulated across re-entries of `compose`. */
   answers: CampaignChoiceAnswer[];
   composing: boolean;
+  /** The last compose was rejected (storage or engine): the page says so and offers Try again. */
+  composeFailed: boolean;
+  /** A deck edit is discarding the composed attempt: Open, the modes and a second edit wait for it. */
+  editing: boolean;
   starting: boolean;
   /** The easier-start / mode toggle is being saved: Open waits, so the issue never opens on the pre-toggle record. */
   toggling: boolean;
@@ -56,6 +60,8 @@ export function newBriefingState(data: CampaignBriefingData, watchable: boolean)
     pending: null,
     answers: data.answers ? [...data.answers] : [],
     composing: false,
+    composeFailed: false,
+    editing: false,
     starting: false,
     toggling: false,
     watchable,

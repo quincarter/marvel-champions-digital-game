@@ -35,6 +35,11 @@ export class McBriefingActionBar extends BriefingElement {
     this.phone = false;
   }
 
+  /** Puts focus back on Edit decks: where the "which deck?" chooser was opened from. */
+  focusEdit(): void {
+    this.renderRoot.querySelector<HTMLElement>('[data-stop="edit-decks"]')?.focus();
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;

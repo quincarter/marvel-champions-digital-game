@@ -6,6 +6,7 @@ import { BRIEFING_EVENT, type BriefingDetail } from "./briefing.types.js";
 export const BRIEFING_FEATURE = defineFeature<BriefingDetail>(BRIEFING_EVENT, {
   back: {},
   open: {},
+  retry: {},
   watch: {},
   "edit-decks": {
     seat: ["number", "undefined"],

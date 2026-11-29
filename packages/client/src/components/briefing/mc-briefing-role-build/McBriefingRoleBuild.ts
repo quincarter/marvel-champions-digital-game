@@ -99,17 +99,27 @@ export class McBriefingRoleBuild extends BriefingElement {
   }
 
   #filter(aspect: CoreAspect | null): void {
+    this.#listTop = 0;
     this.state = setRoleBuildFilter(this.state, aspect);
     const list = this.renderRoot.querySelector(".list");
     if (list) list.scrollTop = 0;
   }
 
   protected override updated(changed: PropertyValues): void {
-    // Back from the confirm step returns to the same place in the list.
-    if (changed.has("state") && this.state.selected === null) {
-      const list = this.renderRoot.querySelector<HTMLElement>(".list");
-      if (list && this.#listTop > 0) list.scrollTop = this.#listTop;
+    super.updated(changed);
+    if (changed.has("state")) {
+      const before = changed.get("state") as RoleBuildState | undefined;
+      // Back from the confirm step returns to the same place in the list: only on that transition, never on a filter change
+      // (which starts the list at the top) or any other state change with the list already showing.
+      if (before?.selected != null && this.state.selected === null) {
+        const list = this.renderRoot.querySelector<HTMLElement>(".list");
+        if (list && this.#listTop > 0) list.scrollTop = this.#listTop;
+      }
+      // The saved position is for the confirm step's Back only: once the list shows, it is spent.
+      if (this.state.selected === null) this.#listTop = 0;
     }
+    // The list, the confirm step and the filter replace the controls the focus route holds: tell the screen to read them again.
+    if (changed.has("state") || changed.has("model")) this.emitRendered();
   }
 
   #chips(view: RoleBuildView) {

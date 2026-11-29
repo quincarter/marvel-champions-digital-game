@@ -15,6 +15,7 @@ export const BRIEFING_EVENT = "mc-briefing";
 export type BriefingDetail =
   | { readonly type: "back" }
   | { readonly type: "open" }
+  | { readonly type: "retry" }
   | { readonly type: "watch" }
   | { readonly type: "edit-decks"; readonly seat?: number }
   | { readonly type: "close-seat-picker" }

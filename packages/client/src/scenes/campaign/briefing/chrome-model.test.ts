@@ -29,6 +29,7 @@ describe("the Briefing's bottom bar", () => {
       { composing: true },
       { starting: true },
       { toggling: true },
+      { editing: true },
     ] as const) {
       expect(bottom(state(over), record(true)).actionBar.canOpen, JSON.stringify(Object.keys(over))).toBe(false);
     }
