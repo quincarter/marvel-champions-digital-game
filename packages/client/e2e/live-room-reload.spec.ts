@@ -2,7 +2,7 @@ import { expect, type Browser, type BrowserContext, type Page } from "@playwrigh
 import { waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
-import { test } from "./live-room-helpers.js";
+import { openJoinLink, test } from "./live-room-helpers.js";
 
 /**
  * Reloading inside a room (the address keeps `?room=<CODE>`): a host or a guest who refreshes, on purpose or by accident,
@@ -119,7 +119,7 @@ test("a host who reloads in the lobby is back in the same room as its host", asy
 
   // A guest joins by the room's link; its address carries the room too.
   const guest = await newPlayer(browser, baseURL, GUEST_NAME);
-  await guest.page.goto(`/#join=${code}`);
+  await openJoinLink(guest.page, code);
   await waitForScene(guest.page, "RoomLobby", 30000);
   await waitFor(
     async () => ((await roomHash(guest.page)) === `?room=${code}` ? true : null),
@@ -169,7 +169,7 @@ test("a guest keeps its seat across a reload, and a room that is gone sends it t
   const code = await lobbyCode(host.page);
 
   const guest = await newPlayer(browser, baseURL, GUEST_NAME);
-  await guest.page.goto(`/#join=${code}`);
+  await openJoinLink(guest.page, code);
   await waitForScene(guest.page, "RoomLobby", 30000);
   const seat = await waitFor(
     async () => (await seatStops(guest.page)).find((k) => k.startsWith("seat")),
