@@ -38,7 +38,7 @@ import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { RenderBinding } from "../dom/render-binding.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -72,7 +72,7 @@ const TAB_HINT_HEIGHT = 16;
 type Page = MountedElement<HTMLElementTagNameMap["mc-extras-page"]>;
 
 export class ExtrasScene extends Phaser.Scene {
-  readonly #render = new RenderBinding({ alive: () => this.#alive });
+  readonly #render = new SceneRender(() => this.#alive);
   #tab: ExtrasTab = "stories";
   /** One scroll position per tab, kept across visits (Phaser reuses this scene instance). */
   readonly #scrolls = new Map<ExtrasTab, number>();
@@ -102,6 +102,7 @@ export class ExtrasScene extends Phaser.Scene {
   }
 
   create(data: ExtrasSceneData = {}): void {
+    this.#render.reopen();
     this.#tab = data.tab ?? this.#tab;
     this.#redrawQueued = false;
     this.#alive = true;
@@ -133,7 +134,7 @@ export class ExtrasScene extends Phaser.Scene {
     resetHoverCards(this);
     this.events.on(PROMO_CHANGED, this.#requestRedraw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#render.cancel();
+      this.#render.close();
       this.#alive = false;
       this.#scrolls.set(this.#tab, this.#page?.element.scroller?.scrollTop ?? this.#scrolls.get(this.#tab) ?? 0);
       this.#cardUi?.destroy();
@@ -338,7 +339,7 @@ export class ExtrasScene extends Phaser.Scene {
       onViews: (views) => (this.#views = new Map(views.map((view) => [view.id, view]))),
     });
     const draw = ++this.#drawn;
-    void this.#render.after("draw", mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted));
+    void this.#render.render(mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted));
   }
 
   /** After a render: the tab's scroll, the route's stops and the hover's cards. */

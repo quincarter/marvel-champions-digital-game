@@ -35,7 +35,7 @@ import type { Rect } from "../view/layout.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { RenderBinding } from "../dom/render-binding.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import type { SideStoryEventDetail } from "../components/side-story/shared/side-story-events.types.js";
@@ -58,7 +58,7 @@ const CLOSE_HEIGHT = 30;
 type Page = MountedElement<HTMLElementTagNameMap["mc-side-story-page"]>;
 
 export class SideStoryReaderScene extends Phaser.Scene {
-  readonly #render = new RenderBinding({ alive: () => this.#alive });
+  readonly #render = new SceneRender(() => this.#alive);
   #story: SideStory | null = null;
   #steps: readonly ResolvedComicBeat[] = [];
   #current = 0;
@@ -102,6 +102,7 @@ export class SideStoryReaderScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.#render.reopen();
     this.#route = null;
     this.#alive = true;
     if (!this.#story || this.#steps.length === 0) {
@@ -134,7 +135,7 @@ export class SideStoryReaderScene extends Phaser.Scene {
       },
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#render.cancel();
+      this.#render.close();
       this.#alive = false;
       this.scale.off("resize", this.#compose, this);
       offLanguage();
@@ -299,7 +300,7 @@ export class SideStoryReaderScene extends Phaser.Scene {
       },
     };
     const draw = ++this.#drawn;
-    void this.#render.after("draw", mounted.element, () => draw === this.#drawn && this.#wire(mounted));
+    void this.#render.render(mounted.element, () => draw === this.#drawn && this.#wire(mounted));
   }
 
   #wire({ element, region }: Page): void {
