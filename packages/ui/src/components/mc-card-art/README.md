@@ -6,13 +6,14 @@ A card picture that says a card is here: a mouse over it raises the card hover e
 <mc-card-art></mc-card-art>
 ```
 
-| Property | Type          | Notes                       |
-| -------- | ------------- | --------------------------- |
-| picture  | PictureSource | null draws the plain ground |
-| card-id  | string        | empty: no hover             |
-| face     | unknown       | a non-default face          |
-| frame    | number        | ink frame px (2)            |
-| ground   | spent         | ink                         | parchment | parchment |
+| Property   | Type          | Notes                                                          |
+| ---------- | ------------- | -------------------------------------------------------------- |
+| picture    | PictureSource | null draws the plain ground                                    |
+| card-id    | string        | empty: no hover                                                |
+| hover-only | boolean       | hover events only, no Inspect (a part around it owns the hold) |
+| face       | unknown       | a non-default face                                             |
+| frame      | number        | ink frame px (2)                                               |
+| ground     | spent         | ink                                                            | parchment | parchment |
 
 | Event                                               | Detail         |
 | --------------------------------------------------- | -------------- |

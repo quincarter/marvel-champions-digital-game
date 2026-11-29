@@ -7,11 +7,10 @@ import {
   type ScenarioSelectDetail,
 } from "../../components/scenario-select/scenario-select.types.js";
 import { refreshPackArt } from "../../art/pack-art.js";
-import { CardEvents } from "../../dom/card-events.js";
 import type { DomRegion } from "../../dom/dom-region.js";
 import { mountElement } from "../../dom/element-region.js";
 import { bindStopFocus } from "../../dom/element-stops.js";
-import type { HoverPreview } from "../../ui/card-hover-preview.js";
+import { bindRegionCards, type RegionCards } from "../../ui/region-card-interaction.js";
 import type { Rect } from "../../view/layout.js";
 
 export interface MountDeps {
@@ -20,13 +19,13 @@ export interface MountDeps {
   readonly leaving: () => boolean;
   /** The route follows a native button that took focus. */
   readonly focusKey: (key: string) => void;
-  readonly hover: () => HoverPreview | null;
 }
 
 export interface MountedPage {
   readonly region: DomRegion<McScenarioSelectPage>;
   readonly element: McScenarioSelectPage;
-  readonly cards: CardEvents;
+  /** The card events, the popover, the mouse forwarding and the hole, with the one disposable. */
+  readonly cardUi: RegionCards;
 }
 
 export function mountScenarioPage(scene: Phaser.Scene, rect: Rect, deps: MountDeps): MountedPage {
@@ -53,12 +52,11 @@ export function mountScenarioPage(scene: Phaser.Scene, rect: Rect, deps: MountDe
   bindStopFocus(element, (key) => {
     if (!pressing) deps.focusKey(key);
   });
-  // The hover popover follows Phaser's pointer, which only hears the mouse over the canvas; the popover itself is
-  // drawn in the canvas, so its box is left out of the panel. Inspect is the tile's own hold (`mc-inspect`).
-  region.forwardMouseMoves(() => deps.hover()?.suppress());
-  region.setHoles(() => {
-    const popover = deps.hover()?.shownRect;
-    return popover ? [popover] : [];
+  // The shared region card wiring; Inspect is the tile's own hold (`mc-inspect`), so a hold on a picture does none, and
+  // the popover stays down while the search field has the keyboard.
+  const cardUi = bindRegionCards(scene, region, {
+    inspect: null,
+    blocked: () => element.searchField?.isFocused ?? false,
   });
-  return { region, element, cards: new CardEvents(region) };
+  return { region, element, cardUi };
 }

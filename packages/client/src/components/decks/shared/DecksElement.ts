@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureElement } from "../../../dom/feature-element.js";
 import { glyphLabelShift, type McButtonKind } from "@mc/ui";
 import { type DecksAction, type DecksActionButton, type DecksEvent, type FilterChip } from "../decks.types.js";
@@ -51,9 +52,14 @@ export abstract class DecksElement extends FeatureElement<DecksEvent> {
     </div>`;
   }
 
-  /** A row of filter chips of one list: each is a stop `<prefix>:<chip id>`. */
+  /**
+   * A row of filter chips of one list: each is a stop `<prefix>:<chip id>`. Keyed by the chip's id, so a list that reorders
+   * or loses a chip between a press and its release leaves the pressed element on its own chip (and keeps the focus on it).
+   */
   protected chips(list: "deck" | "pool", chips: readonly FilterChip[], prefix: string): TemplateResult {
-    return html`${chips.map(
+    return html`${repeat(
+      chips,
+      (chip) => chip.id,
       (chip) =>
         html`<mc-filter-chip
           class="chip"
