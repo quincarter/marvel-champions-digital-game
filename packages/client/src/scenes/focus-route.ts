@@ -16,7 +16,7 @@
  */
 
 import type Phaser from "phaser";
-import { onInputDeviceChange } from "../platform/input-device.js";
+import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { shownReportButton } from "../ui/report-slot.js";
 import { shownLanguageButton, shownMusicButton } from "../ui/music-slot.js";
 import { shownThemeButton } from "../ui/theme-slot.js";
@@ -276,7 +276,14 @@ export class FocusRoute {
     this.#makeRing = options.ring ?? ((ringScene, color) => new McSelectionRing(ringScene, color, true));
     // The mouse moving hides the ring (it comes back, on the same stop, at the next pad or keyboard input). The change
     // arrives deferred (platform/input-device.ts), never mid-press.
+    // A touch takes the ring away too, and the next key or pad input brings it back on the same stop: the ring is for
+    // the keyboard and the controller, never a finger (a tap left it on a stop the player never aimed at).
+    let touching = inputDevice().mode === "touch";
     const unsubscribe = onInputDeviceChange((state) => {
+      if ((state.mode === "touch") !== touching) {
+        touching = state.mode === "touch";
+        this.#drawRing();
+      }
       if (!state.mouseMoving || this.#ringHidden) return;
       this.#ringHidden = true;
       this.#drawRing();
@@ -736,7 +743,7 @@ export class FocusRoute {
       this.#onFocusChange?.(null);
     }
     const stop = this.#focus === null ? undefined : this.#stopOf(this.#focus);
-    if (!stop || this.#ringHidden) return;
+    if (!stop || this.#ringHidden || inputDevice().mode === "touch") return;
     const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
     this.#ringRect = rect;
     this.#ring = this.#makeRing(this.#scene, this.#ringColor);
