@@ -18,15 +18,17 @@ export const McWindowedListStyles = css`
     position: relative;
     width: 100%;
   }
-  .row {
+  .cell {
     position: absolute;
-    left: 0;
-    right: 0;
     display: grid;
-    grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
-    column-gap: var(--column-gap, 0px);
+    /* The width of one column; the percentages are of the list's width. */
+    width: calc((100% - (var(--columns, 1) - 1) * var(--column-gap, 0px)) / var(--columns, 1));
+    left: calc(
+      var(--col, 0) *
+        (((100% - (var(--columns, 1) - 1) * var(--column-gap, 0px)) / var(--columns, 1)) + var(--column-gap, 0px))
+    );
   }
-  .row > * {
+  .cell > * {
     min-width: 0;
     min-height: 0;
   }
