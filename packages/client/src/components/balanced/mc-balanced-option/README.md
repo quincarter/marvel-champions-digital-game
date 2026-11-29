@@ -6,10 +6,10 @@ One whole-row choice on the Balanced prompt (a mode radio or a toggle switch), w
 
 ## Properties
 
-| Name    | What it is                            |
-| ------- | ------------------------------------- |
-| `model` | `BalancedOptionModel`.                |
-| `event` | The `BalancedEvent` a press raises.   |
+| Name    | What it is                          |
+| ------- | ----------------------------------- |
+| `model` | `BalancedOptionModel`.              |
+| `event` | The `BalancedEvent` a press raises. |
 
 ## Events
 

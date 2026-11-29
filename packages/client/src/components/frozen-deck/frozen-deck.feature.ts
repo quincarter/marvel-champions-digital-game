@@ -5,7 +5,7 @@ import { FROZEN_DECK_EVENT, type FrozenDeckEvent } from "./frozen-deck.types.js"
 /** The feature event name and the payload each of its types carries (the compiler checks it against FrozenDeckEvent). */
 export const FROZEN_DECK_FEATURE = defineFeature<FrozenDeckEvent>(FROZEN_DECK_EVENT, {
   back: {},
-  market: {},
   retry: {},
+  market: {},
   done: {},
 });

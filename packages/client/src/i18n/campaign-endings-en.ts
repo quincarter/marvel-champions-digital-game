@@ -92,7 +92,8 @@ export const ENDINGS_EN = {
   "balanced.title": "How to play",
   "balanced.titleExpert": "How to play · Expert",
   "balanced.heading": "How do you want to play this campaign?",
-  "balanced.why": "The Museum, Nebula and Ronan scenarios in this campaign are known to be very swingy or punishing at low player counts. This fan-made house rule makes those three winnable, while Normal stays exactly as printed.",
+  "balanced.why":
+    "The Museum, Nebula and Ronan scenarios in this campaign are known to be very swingy or punishing at low player counts. This fan-made house rule makes those three winnable, while Normal stays exactly as printed.",
   "balanced.unofficial": "It is unofficial. You choose once, and it is locked for the whole run.",
   "balanced.cost": "It costs nothing: you earn full points and achievements.",
   "balanced.normal": "Play as normal",
@@ -121,7 +122,8 @@ export const ENDINGS_EN = {
   "balanced.hard.museum": "Cards lost to The Collection can swing the whole scenario.",
   "balanced.hard.nebula": "Her evasion counters can be close to impossible to strip with a small team.",
   "balanced.hard.ronan": "The threat and the hazard build faster than few heroes can answer.",
-  "balanced.pane.rebalanceIntro": "A fan-made house rule that eases the three scenarios people find hardest. These changes are always on.",
+  "balanced.pane.rebalanceIntro":
+    "A fan-made house rule that eases the three scenarios people find hardest. These changes are always on.",
   "balanced.pane.whatChanges": "What changes",
   "balanced.pane.rebalanceFoot": "It earns the same points and achievements as Normal, plus The Galaxy Is Unfair.",
   "balanced.pane.normalIntro": "The cards exactly as written. Nothing is changed, and nothing is held back.",
@@ -130,11 +132,13 @@ export const ENDINGS_EN = {
   "balanced.toggle.spacePirates.label": "Space Pirates in the Museum",
   "balanced.toggle.spacePirates.detail": "Their removals go to The Collection instead.",
   "balanced.toggle.expertGallery.label": "Expert Gallery of Splendor in the Museum deck",
-  "balanced.toggle.expertGallery.detail": "For 3 or more players in standard mode: the harder Gallery of Splendor goes into the deck.",
+  "balanced.toggle.expertGallery.detail":
+    "For 3 or more players in standard mode: the harder Gallery of Splendor goes into the deck.",
   "balanced.toggle.trimStandard.label": "Trim the Museum's Standard set",
   "balanced.toggle.trimStandard.detail": "Only Shadow of the Past stays, for a leaner deck.",
   "balanced.toggle.milanoExhausted.label": "Milano Mods can't be used while the Milano is exhausted",
   "balanced.toggle.milanoExhausted.detail": "You have to keep the ship ready to use its upgrades.",
   "balanced.toggle.kreeSupremacy.label": "Kree Supremacy in Ronan's deck",
-  "balanced.toggle.kreeSupremacy.detail": "With 2 or more players, its Standard side is shuffled into the deck, and there's no optional reveal.",
+  "balanced.toggle.kreeSupremacy.detail":
+    "With 2 or more players, its Standard side is shuffled into the deck, and there's no optional reveal.",
 } as const;

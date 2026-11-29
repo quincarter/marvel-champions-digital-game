@@ -90,7 +90,8 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "balanced.title": "Cómo jugar",
   "balanced.titleExpert": "Cómo jugar · Experto",
   "balanced.heading": "¿Cómo quieres jugar esta campaña?",
-  "balanced.why": "Los escenarios del Museo, Nebula y Ronan de esta campaña son muy aleatorios o castigadores con pocos jugadores. Esta regla de la casa, hecha por aficionados, hace ganables esos tres, mientras que Normal queda tal como está impreso.",
+  "balanced.why":
+    "Los escenarios del Museo, Nebula y Ronan de esta campaña son muy aleatorios o castigadores con pocos jugadores. Esta regla de la casa, hecha por aficionados, hace ganables esos tres, mientras que Normal queda tal como está impreso.",
   "balanced.unofficial": "No es oficial. Eliges una vez y queda fijado para toda la campaña.",
   "balanced.cost": "No cuesta nada: consigues todos los puntos y logros.",
   "balanced.normal": "Jugar normal",
@@ -109,7 +110,8 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "balanced.museum": "El Museo",
   "balanced.nebula": "Nebula",
   "balanced.ronan": "Ronan",
-  "balanced.change.museum1": "Las cartas de encuentro ya no entran en La Colección por la redirección del Coleccionista.",
+  "balanced.change.museum1":
+    "Las cartas de encuentro ya no entran en La Colección por la redirección del Coleccionista.",
   "balanced.change.museum2": "Tres extras opcionales más abajo pueden devolverle parte del desafío.",
   "balanced.change.nebula1": "3 o más de daño de un solo ataque quita una ficha de evasión, una vez por ronda.",
   "balanced.change.nebula2": "En solitario, El arte de la evasión se rompe con 12.",
@@ -119,7 +121,8 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "balanced.hard.museum": "Las cartas perdidas en La Colección pueden decidir todo el escenario.",
   "balanced.hard.nebula": "Sus fichas de evasión pueden ser casi imposibles de quitar con un equipo pequeño.",
   "balanced.hard.ronan": "La amenaza y el peligro crecen más rápido de lo que pocos héroes pueden responder.",
-  "balanced.pane.rebalanceIntro": "Una regla de la casa de aficionados que suaviza los tres escenarios que a la gente le resultan más difíciles. Estos cambios están siempre activos.",
+  "balanced.pane.rebalanceIntro":
+    "Una regla de la casa de aficionados que suaviza los tres escenarios que a la gente le resultan más difíciles. Estos cambios están siempre activos.",
   "balanced.pane.whatChanges": "Qué cambia",
   "balanced.pane.rebalanceFoot": "Da los mismos puntos y logros que Normal, más La galaxia es injusta.",
   "balanced.pane.normalIntro": "Las cartas tal como están escritas. No se cambia nada y no se quita nada.",
@@ -128,11 +131,13 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "balanced.toggle.spacePirates.label": "Piratas espaciales en el Museo",
   "balanced.toggle.spacePirates.detail": "Sus retiradas van a La Colección.",
   "balanced.toggle.expertGallery.label": "Galería del Esplendor Experto en el mazo del Museo",
-  "balanced.toggle.expertGallery.detail": "Para 3 o más jugadores en modo estándar: la Galería del Esplendor más difícil entra en el mazo.",
+  "balanced.toggle.expertGallery.detail":
+    "Para 3 o más jugadores en modo estándar: la Galería del Esplendor más difícil entra en el mazo.",
   "balanced.toggle.trimStandard.label": "Recortar el set Estándar del Museo",
   "balanced.toggle.trimStandard.detail": "Solo se queda Sombra del pasado, para un mazo más ligero.",
   "balanced.toggle.milanoExhausted.label": "Las mejoras del Milano no se pueden usar mientras el Milano está agotado",
   "balanced.toggle.milanoExhausted.detail": "Tienes que mantener la nave lista para usar sus mejoras.",
   "balanced.toggle.kreeSupremacy.label": "Supremacía kree en el mazo de Ronan",
-  "balanced.toggle.kreeSupremacy.detail": "Con 2 o más jugadores, su cara Estándar se baraja en el mazo y no hay revelación opcional.",
+  "balanced.toggle.kreeSupremacy.detail":
+    "Con 2 o más jugadores, su cara Estándar se baraja en el mazo y no hay revelación opcional.",
 };

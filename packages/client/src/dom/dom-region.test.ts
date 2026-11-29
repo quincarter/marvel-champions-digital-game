@@ -83,6 +83,7 @@ describe("regionTakesEvents", () => {
       "mc-campaign-status",
       "mc-frozen-deck",
       "mc-issue",
+      "mc-balanced",
       "mc-dossier",
       "mc-market",
       "mc-aftermath",
