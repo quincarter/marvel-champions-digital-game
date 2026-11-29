@@ -1,0 +1,68 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import { findAll, mount, wordsOf } from "../../../../components/campaign/test-support.js";
+import type { FinaleEvent, FinalePageModel } from "../../../../components/finale/finale.types.js";
+import "../mc-finale-page.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const panel = (key: string) => ({ key, picture: null, line: "Line.", speaker: "", focusY: 0.2 });
+
+const model: FinalePageModel = {
+  phone: false,
+  status: null,
+  grid: { villain: { ...panel("villain"), sfx: "Boom" }, heroes: [panel("1")] },
+  spread: null,
+  copy: {
+    caption: "Done",
+    headline: "The campaign is won.",
+    stats: [{ label: "Issues", value: "5/5" }],
+    primary: { label: "Back to the saga ▸", glyph: null },
+    reread: "Reread the run",
+  },
+};
+
+const stops = (el: Element): string[] =>
+  findAll(el, "[data-stop]")
+    .map((node) => node.getAttribute("data-stop") ?? "")
+    .sort();
+
+describe("mc-finale-page", () => {
+  it("composes the comic grid and the copy for a plain box", async () => {
+    const el = await mount("mc-finale-page", { model });
+    expect(findAll(el, "mc-finale-grid")).toHaveLength(1);
+    expect(stops(el)).toEqual(["primary", "reread"]);
+    expect(el.hasAttribute("spread")).toBe(false);
+  });
+
+  it("shows a lettered finale page as one stop that raises the page event", async () => {
+    const crop = { file: "06", width: 100, height: 200, rect: { x: 0, y: 0, w: 100, h: 200 }, beats: [] };
+    const el = await mount("mc-finale-page", {
+      model: {
+        ...model,
+        grid: null,
+        spread: { kind: "lettered", src: "p.jpg", crop, hint: "Tap the page to read it ▸", label: "Page" },
+      },
+    });
+    expect(stops(el)).toEqual(["page", "primary", "reread"]);
+    expect(el.hasAttribute("spread")).toBe(true);
+    expect(wordsOf(el)).toContain("TAP THE PAGE TO READ IT ▸");
+    const seen: FinaleEvent[] = [];
+    el.addEventListener("mc-finale", (e) => seen.push((e as CustomEvent<FinaleEvent>).detail));
+    findAll(el, "[data-stop='page']")[0]!.click();
+    expect(seen).toEqual([{ type: "page" }]);
+  });
+
+  it("shows a failure with Try again and Back to the saga in place of everything", async () => {
+    const el = await mount("mc-finale-page", {
+      model: {
+        ...model,
+        grid: null,
+        copy: null,
+        status: { message: "Could not be found.", busy: false, retryLabel: "Try again", backLabel: "Back to the saga" },
+      },
+    });
+    expect(stops(el)).toEqual(["back", "retry"]);
+  });
+});

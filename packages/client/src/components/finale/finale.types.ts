@@ -1,0 +1,74 @@
+import type { HintGlyph, PictureSource } from "@mc/ui";
+import type { RunPageCrop } from "../../view/campaign-run-model.js";
+
+/**
+ * What the Finale page says to the scene: one `mc-finale` event whose `detail` is a `FinaleEvent` (the feature's own events share one name,
+ * `packages/ui/ARCHITECTURE.md`; it is in `GUARDED_EVENTS`, `dom/dom-region.ts`). `primary` is the big button (Expert campaign, or Back to the
+ * saga), `reread` the outline button under it, `page` the lettered finale page (read it in the comic reader), `back` leaves for the Saga from a
+ * failed load, `retry` tries it again.
+ */
+export const FINALE_EVENT = "mc-finale";
+
+export type FinaleEvent = { readonly type: "primary" | "reread" | "page" | "back" | "retry" };
+
+declare global {
+  interface FeatureEvents {
+    [FINALE_EVENT]: FinaleEvent;
+  }
+}
+
+export interface FinalePanelModel {
+  readonly key: string;
+  readonly picture: PictureSource | null;
+  /** The panel's speech bubble; empty for none. */
+  readonly line: string;
+  /** Who says it (a page spread's lead hero); empty for none. */
+  readonly speaker: string;
+  /** The picture's focal height, 0 to 1. */
+  readonly focusY: number;
+}
+
+/** The plain comic grid: a tall villain panel and one hero panel per seat. */
+export interface FinaleGridModel {
+  readonly villain: FinalePanelModel & { readonly sfx: string };
+  readonly heroes: readonly FinalePanelModel[];
+}
+
+/** A page-based box's finale spread: the page cropped full-bleed under one bubble, or a lettered page to read by tapping it. */
+export type FinaleSpreadModel =
+  | {
+      readonly kind: "crop";
+      readonly src: string;
+      readonly crop: RunPageCrop;
+      readonly bubble: FinalePanelModel | null;
+    }
+  | {
+      readonly kind: "lettered";
+      readonly src: string;
+      readonly crop: RunPageCrop;
+      /** "TAP THE PAGE TO READ IT ▸" */
+      readonly hint: string;
+      readonly label: string;
+    };
+
+export interface FinaleCopyModel {
+  /** The yellow-on-paper caption box; null where the page art carries it. */
+  readonly caption: string | null;
+  readonly headline: string;
+  readonly stats: readonly { readonly label: string; readonly value: string }[];
+  readonly primary: { readonly label: string; readonly glyph: HintGlyph | null };
+  readonly reread: string;
+}
+
+export interface FinalePageModel {
+  readonly phone: boolean;
+  readonly status: {
+    readonly message: string;
+    readonly busy: boolean;
+    readonly retryLabel: string | null;
+    readonly backLabel: string;
+  } | null;
+  readonly grid: FinaleGridModel | null;
+  readonly spread: FinaleSpreadModel | null;
+  readonly copy: FinaleCopyModel | null;
+}

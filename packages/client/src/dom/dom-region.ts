@@ -337,6 +337,7 @@ export const GUARDED_EVENTS = [
   "mc-issue",
   "mc-balanced",
   "mc-rewind",
+  "mc-finale",
   "mc-dossier",
   "mc-market",
   "mc-aftermath",

@@ -85,6 +85,7 @@ describe("regionTakesEvents", () => {
       "mc-issue",
       "mc-balanced",
       "mc-rewind",
+      "mc-finale",
       "mc-dossier",
       "mc-market",
       "mc-aftermath",

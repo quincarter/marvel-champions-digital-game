@@ -6,7 +6,7 @@ import { ISSUE_EVENT, type IssueEvent } from "./issue.types.js";
 export const ISSUE_FEATURE = defineFeature<IssueEvent>(ISSUE_EVENT, {
   back: {},
   retry: {},
+  next: {},
   reread: {},
   prev: {},
-  next: {},
 });
