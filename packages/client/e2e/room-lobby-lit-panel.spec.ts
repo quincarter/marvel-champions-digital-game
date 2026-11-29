@@ -267,7 +267,7 @@ for (const button of ["seats:less", "seats:more"]) {
     expect((await focusOf(page)).focus).toMatch(/^seat:/);
     // Then down the column: Give to when the seat offers it (this fixture's seat has none), then Set deck.
     await pressKey(page, "ArrowDown");
-    if (/^give:/.test((await focusOf(page)).focus ?? "")) await pressKey(page, "ArrowDown");
+    if (((await focusOf(page)).focus ?? "").startsWith("give:")) await pressKey(page, "ArrowDown");
     expect((await focusOf(page)).focus).toMatch(/^deck:/);
     expect(errors).toEqual([]);
   });
