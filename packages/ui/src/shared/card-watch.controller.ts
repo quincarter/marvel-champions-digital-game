@@ -75,11 +75,19 @@ export class CardWatchController implements ReactiveController {
 export class HostCardWatch implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
   readonly #card: () => CardRef | null;
+  readonly #hoverOnly: () => boolean;
   #watch: CardWatch | null = null;
+  #boundHoverOnly = false;
 
-  constructor(host: ReactiveControllerHost & HTMLElement, card: () => CardRef | null) {
+  /** `hoverOnly()`: the picture raises the hover only, not Inspect (a part around it owns the hold). Read at each update. */
+  constructor(
+    host: ReactiveControllerHost & HTMLElement,
+    card: () => CardRef | null,
+    hoverOnly: () => boolean = () => false,
+  ) {
     this.#host = host;
     this.#card = card;
+    this.#hoverOnly = hoverOnly;
     host.addController(this);
   }
 
@@ -97,9 +105,17 @@ export class HostCardWatch implements ReactiveController {
   }
 
   #sync(): void {
+    if (this.#watch && this.#boundHoverOnly !== this.#hoverOnly()) {
+      // The mode changed: bind afresh in the new one.
+      this.#watch();
+      this.#watch = null;
+    }
     if (this.#card()) {
       if (this.#watch) this.#watch.refresh();
-      else this.#watch = watchCard(this.#host, this.#card);
+      else {
+        this.#boundHoverOnly = this.#hoverOnly();
+        this.#watch = watchCard(this.#host, this.#card, { hoverOnly: this.#boundHoverOnly });
+      }
     } else if (this.#watch) {
       // With the mouse still over it the watcher stays, so the card coming back is announced; otherwise it is let go.
       if (this.#watch.over) this.#watch.refresh();

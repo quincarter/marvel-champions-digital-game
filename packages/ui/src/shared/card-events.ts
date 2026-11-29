@@ -64,7 +64,11 @@ export function sameCardRef(a: CardRef | null, b: CardRef | null): boolean {
  * The end event names the card announced at enter, never the one the getter reads now, so a picture that is recycled
  * for another card (or undone while hovered) still clears the hover it raised.
  */
-export function watchCard(element: HTMLElement, card: () => CardRef | null): CardWatch {
+export function watchCard(
+  element: HTMLElement,
+  card: () => CardRef | null,
+  options: { readonly hoverOnly?: boolean } = {},
+): CardWatch {
   let hovered: CardRef | null = null;
   // The card under the finger when it went down: a hold delivers it, and only while it is still that card.
   let armed: CardRef | null = null;
@@ -97,13 +101,17 @@ export function watchCard(element: HTMLElement, card: () => CardRef | null): Car
     armed = card();
   };
   element.addEventListener("pointerdown", arm);
-  const stopHold = onHold(element, () => {
-    const ref = card();
-    const pressed = armed;
-    armed = null;
-    // A recycled picture (another card or face after the press began) inspects nothing: the user pressed the old one.
-    if (ref && (pressed === null || sameCardRef(pressed, ref))) raise<CardRef>(element, "mc-card-inspect", ref);
-  });
+  // `hoverOnly`: the picture raises the hover and nothing else, so a part that owns Inspect (a selectable tile's own hold)
+  // is the one gesture owner and one hold never raises two Inspects.
+  const stopHold = options.hoverOnly
+    ? () => undefined
+    : onHold(element, () => {
+        const ref = card();
+        const pressed = armed;
+        armed = null;
+        // A recycled picture (another card or face after the press began) inspects nothing: the user pressed the old one.
+        if (ref && (pressed === null || sameCardRef(pressed, ref))) raise<CardRef>(element, "mc-card-inspect", ref);
+      });
   const stop = (() => {
     element.removeEventListener("pointerenter", enter);
     element.removeEventListener("pointerleave", leave);
