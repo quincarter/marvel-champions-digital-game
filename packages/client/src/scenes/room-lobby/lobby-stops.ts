@@ -4,7 +4,7 @@
  */
 import { focusStopsOf } from "../../dom/element-stops.js";
 import type { FocusStop } from "../focus-route.js";
-import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
+import { isSeatStop, LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { pointInRect } from "../../view/drag-gesture.js";
 import type { Rect } from "../../view/layout.js";
 
@@ -45,13 +45,6 @@ export function lobbyStops(
 
 const rectOfStop = (stop: FocusStop): Rect => (typeof stop.rect === "function" ? stop.rect() : stop.rect);
 
-/** The key families a seat card draws, from the shared builders (not literals): its Take / Leave, take over, give, deck. */
-const SEAT_FAMILIES: readonly string[] = [LOBBY_STOP.seat, LOBBY_STOP.play, LOBBY_STOP.give, LOBBY_STOP.deck].map(
-  (family) => family(""),
-);
-
-export const isSeatControl = (key: string): boolean => SEAT_FAMILIES.some((prefix) => key.startsWith(prefix));
-
 /**
  * The seat control a Down from `from` reaches: among the seat cards' stops that are still reachable (a covered one was
  * dropped from `order`) and lie below `from`, the topmost, the leftmost on a tie, then reading order. Null when no seat
@@ -65,7 +58,7 @@ export function seatControlBelow(
   const bottom = rectOfStop(from).y + rectOfStop(from).height;
   let best: { key: string; rect: Rect } | null = null;
   for (const key of order) {
-    if (!isSeatControl(key)) continue;
+    if (!isSeatStop(key)) continue;
     const stop = stops.get(key);
     if (!stop) continue;
     const rect = rectOfStop(stop);
