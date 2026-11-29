@@ -5,11 +5,9 @@ import { SeatsElement } from "../SeatsElement.js";
 import type { HeroTileModel, PagingGlyphs } from "../seats.types.js";
 import "../mc-hero-tile/mc-hero-tile.js";
 import type { McHeroTile } from "../mc-hero-tile/McHeroTile.js";
+import { NearViewController } from "./NearViewController.js";
 import { McHeroRowStyles } from "./mc-hero-row.styles.js";
 
-/** How far outside the row a tile may be and still load its picture: a flick or a few arrow presses away. */
-const NEAR_SIDEWAYS = "0px 320px 0px 160px";
-const NEAR_DOWN = "160px 0px 320px 0px";
 /** A page of a row, as a share of its width. */
 const PAGE = 0.85;
 
@@ -56,16 +54,7 @@ export class McHeroRow extends SeatsElement {
   declare shelfLabel: string;
   declare hint: PagingGlyphs | null;
 
-  readonly #windowed = typeof IntersectionObserver !== "undefined";
-  /** The tiles the observer says are near the row's view now. */
-  readonly #inView = new Set<string>();
-  readonly #watched = new Set<Element>();
-  #tileObserver: IntersectionObserver | null = null;
-  #tileRoot: Element | null | undefined;
-  #selfObserver: IntersectionObserver | null = null;
-  #selfRoot: Element | null | undefined;
-  /** Whether the row is near the page's view; a row far down the page holds no pictures. */
-  #rowNear = true;
+  readonly #near = new NearViewController(this);
 
   constructor() {
     super();
@@ -102,79 +91,6 @@ export class McHeroRow extends SeatsElement {
       if (tile.getBoundingClientRect().left >= edge - 1) return tile.model?.key ?? null;
     }
     return null;
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#tileObserver?.disconnect();
-    this.#tileObserver = null;
-    this.#tileRoot = undefined;
-    this.#watched.clear();
-    this.#selfObserver?.disconnect();
-    this.#selfObserver = null;
-    this.#selfRoot = undefined;
-  }
-
-  protected override updated(): void {
-    super.updated();
-    if (this.#windowed) this.#watch();
-  }
-
-  #watch(): void {
-    // The row itself, against the page's scroller: a shelf far down holds no pictures yet.
-    if (!this.wrap && this.#selfRoot !== this.scrollRoot) {
-      this.#selfObserver?.disconnect();
-      this.#selfRoot = this.scrollRoot;
-      this.#selfObserver = new IntersectionObserver(
-        (entries) => {
-          const near = entries.some((entry) => entry.isIntersecting);
-          if (near === this.#rowNear) return;
-          this.#rowNear = near;
-          this.requestUpdate();
-        },
-        { root: this.scrollRoot, rootMargin: NEAR_DOWN },
-      );
-      this.#selfObserver.observe(this);
-      this.#rowNear = false;
-    }
-    if (this.wrap) this.#rowNear = true;
-    const root = this.wrap ? this.scrollRoot : this.rowElement;
-    if (this.#tileObserver && this.#tileRoot !== root) {
-      this.#tileObserver.disconnect();
-      this.#tileObserver = null;
-      this.#watched.clear();
-      this.#inView.clear();
-    }
-    this.#tileRoot = root;
-    this.#tileObserver ??= new IntersectionObserver(
-      (entries) => {
-        let changed = false;
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.key;
-          if (id === undefined || entry.isIntersecting === this.#inView.has(id)) continue;
-          if (entry.isIntersecting) this.#inView.add(id);
-          else this.#inView.delete(id);
-          changed = true;
-        }
-        if (changed) this.requestUpdate();
-      },
-      { root, rootMargin: this.wrap ? NEAR_DOWN : NEAR_SIDEWAYS },
-    );
-    for (const tile of this.#watched) {
-      if (tile.isConnected && this.renderRoot.contains(tile)) continue;
-      this.#tileObserver.unobserve(tile);
-      this.#watched.delete(tile);
-      this.#inView.delete((tile as HTMLElement).dataset.key ?? "");
-    }
-    for (const tile of this.renderRoot.querySelectorAll("mc-hero-tile")) {
-      if (this.#watched.has(tile)) continue;
-      this.#watched.add(tile);
-      this.#tileObserver.observe(tile);
-    }
-  }
-
-  #nearOf(key: string): boolean {
-    return !this.#windowed || (this.#rowNear && this.#inView.has(key));
   }
 
   #chevron(direction: 1 | -1) {
@@ -225,7 +141,7 @@ export class McHeroRow extends SeatsElement {
                   html`<mc-hero-tile
                     data-key=${tile.key}
                     .model=${tile}
-                    .near=${this.#nearOf(tile.key)}
+                    .near=${this.#near.isNear(tile.key)}
                   ></mc-hero-tile>`,
               )}
             </div>`
