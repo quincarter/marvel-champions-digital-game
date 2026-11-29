@@ -20,9 +20,11 @@ export function composedElements(root: ParentNode): Element[] {
       return;
     }
     if (element instanceof HTMLSlotElement) {
-      const assigned = element.assignedElements();
-      if (assigned.length > 0) for (const node of assigned) visit(node);
-      else visitChildren(element);
+      // Assigned TEXT counts too: a slot given only text has no fallback drawn, and no element to visit.
+      const assigned = element.assignedNodes();
+      if (assigned.length > 0) {
+        for (const node of assigned) if (node instanceof Element) visit(node);
+      } else visitChildren(element);
       return;
     }
     visitChildren(element);

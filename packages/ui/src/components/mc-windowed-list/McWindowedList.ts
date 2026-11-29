@@ -7,6 +7,11 @@ import type { SizeDetail, ViewportBox, WindowDetail, WindowedItem } from "./mc-w
 /** The rows built above and below the viewport, so a scroll shows items already in place. */
 export const WINDOW_OVERSCAN_ROWS = 2;
 
+/** The largest scroll offset a list of `rowCount` rows can have (what the browser clamps `scrollTop` to). */
+export function clampScroll(rowHeight: number, rowCount: number, viewHeight: number, scrollTop: number): number {
+  return Math.max(0, Math.min(scrollTop, rowCount * rowHeight - viewHeight));
+}
+
 /**
  * The rows to build for a scroll offset: `[start, end)`, or an empty window with nothing to show. A scroll that leaves
  * both ends where they were needs no new rows.
@@ -19,8 +24,11 @@ export function windowOf(
   overscan = WINDOW_OVERSCAN_ROWS,
 ): WindowDetail {
   if (rowHeight <= 0 || rowCount <= 0) return { start: 0, end: 0 };
-  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
-  const end = Math.min(rowCount, Math.ceil((scrollTop + viewHeight) / rowHeight) + overscan);
+  // A scroll offset past the content (the list just shrank, as a filter does) is the browser's clamp, so the window is
+  // the last rows rather than an empty one until the next scroll event.
+  const top = clampScroll(rowHeight, rowCount, viewHeight, scrollTop);
+  const start = Math.max(0, Math.floor(top / rowHeight) - overscan);
+  const end = Math.min(rowCount, Math.ceil((top + viewHeight) / rowHeight) + overscan);
   return { start, end };
 }
 
@@ -40,6 +48,10 @@ export function windowOf(
  * state (a model replaced with the same count, art loaded, a language switched) bumps `version` (any value; a new object
  * is enough). Without it the list would keep the items it built until a scroll or resize rebuilt them.
  *
+ * `itemKey(index)` names an item by what it is (a card id), not where it sits: a list whose items change under a press
+ * (a search, a reorder, a column count that moves items between rows) keeps each item's own control, so a press that began
+ * on a card ends on that card. Without it an item is keyed by its index. Keys must be unique among the items.
+ *
  * Every item keeps its place in the layout whether or not it is built, so `rectOfIndex` can say where any item is (a
  * focus stop for a card that is scrolled away) and `scrollToIndex` brings it into view.
  *
@@ -51,6 +63,7 @@ export function windowOf(
  * @attr row-gap - The empty space under each row, px, inside `row-height` (a row's items are `row-height - row-gap` tall;
  *   rows are `row-height` apart).
  * @prop renderItem - `(index) => TemplateResult`.
+ * @prop itemKey - `(index) => key`: an item's identity (its index when unset).
  * @prop version - Any value; a changed one draws every built item again.
  * @fires mc-size - `SizeDetail`: the list's width or height changed (also once when it first measures).
  * @fires mc-window - `WindowDetail`: the rows built changed.
@@ -65,6 +78,7 @@ export class McWindowedList extends LitElement {
     columnGap: { type: Number, attribute: "column-gap" },
     rowGap: { type: Number, attribute: "row-gap" },
     renderItem: { attribute: false },
+    itemKey: { attribute: false },
     version: { attribute: false },
     scrolled: { state: true },
     viewHeight: { state: true },
@@ -77,6 +91,7 @@ export class McWindowedList extends LitElement {
   declare columnGap: number;
   declare rowGap: number;
   declare renderItem: WindowedItem | null;
+  declare itemKey: ((index: number) => unknown) | null;
   declare version: unknown;
   declare scrolled: number;
   declare viewHeight: number;
@@ -93,6 +108,7 @@ export class McWindowedList extends LitElement {
     this.columnGap = 0;
     this.rowGap = 0;
     this.renderItem = null;
+    this.itemKey = null;
     this.version = undefined;
     this.scrolled = 0;
     this.viewHeight = 0;
@@ -134,6 +150,13 @@ export class McWindowedList extends LitElement {
   readonly #onScroll = (): void => {
     this.scrolled = this.scrollTop;
   };
+
+  protected override willUpdate(): void {
+    // The content shrank under a deep scroll (a filter): keep the published offset inside it, as the browser does.
+    if (this.rowHeight <= 0) return;
+    const limit = clampScroll(this.rowHeight, this.rows, this.viewHeight, this.scrolled);
+    if (limit !== this.scrolled) this.scrolled = limit;
+  }
 
   /** Back to the top (a new search or filter). */
   resetScroll(): void {
@@ -189,6 +212,7 @@ export class McWindowedList extends LitElement {
 
   override render() {
     const render = this.renderItem;
+    const key = this.itemKey;
     if (!render || this.rowHeight <= 0 || this.count <= 0) return nothing;
     const { start, end } = this.window;
     const columns = Math.max(1, this.columns);
@@ -209,7 +233,11 @@ export class McWindowedList extends LitElement {
               "--column-gap": `${this.columnGap}px`,
             })}
           >
-            ${Array.from({ length: inRow }, (_, col) => render(first + col))}
+            ${repeat(
+              Array.from({ length: inRow }, (_, col) => first + col),
+              (index) => (key ? key(index) : index),
+              (index) => render(index),
+            )}
           </div>`;
         },
       )}
