@@ -38,3 +38,25 @@ export function takeJoinLink(
 export function joinAppLinkOf(link: string | "invalid" | null, offersApp: boolean): string | null {
   return link && link !== "invalid" && offersApp ? appJoinLinkOf(link) : null;
 }
+
+/**
+ * Puts the join link back on the address while the desktop prompt is up (`takeJoinLink` cleared it): a reload on the
+ * prompt reads it again instead of dropping the player on Title with the room lost.
+ */
+export function holdJoinLink(
+  target: string,
+  location: ReceiveLinkLocation = globalThis.location,
+  history: ReceiveLinkHistory = globalThis.history,
+): void {
+  history.replaceState(history.state, "", `${location.pathname}${location.search}#join=${encodeURIComponent(target)}`);
+}
+
+/** Takes a held join link off the address once the player has chosen (Continue in the browser). */
+export function releaseJoinLink(
+  location: ReceiveLinkLocation = globalThis.location,
+  history: ReceiveLinkHistory = globalThis.history,
+): void {
+  if (/^#?join=/.test(location.hash)) {
+    history.replaceState(history.state, "", `${location.pathname}${location.search}`);
+  }
+}

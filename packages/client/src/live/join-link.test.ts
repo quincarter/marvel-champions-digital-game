@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { joinAppLinkOf, joinTargetOf, takeJoinLink } from "./join-link.js";
+import { holdJoinLink, joinAppLinkOf, joinTargetOf, releaseJoinLink, takeJoinLink } from "./join-link.js";
 
 const at = (hash: string) => {
   const replaceState = vi.fn();
@@ -35,5 +35,62 @@ describe("joinAppLinkOf", () => {
     expect(joinAppLinkOf("ABC234", false)).toBeNull();
     expect(joinAppLinkOf("invalid", true)).toBeNull();
     expect(joinAppLinkOf(null, true)).toBeNull();
+  });
+});
+
+/** A tiny address bar: `replaceState` rewrites the hash the next read sees, as a reload would. */
+const address = (hash: string) => {
+  const bar = { hash, pathname: "/", search: "" };
+  const history = {
+    state: null,
+    replaceState: (_s: unknown, _t: string, url: string) => {
+      bar.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+    },
+  } as never;
+  return { bar, history };
+};
+
+describe("the join link while the desktop prompt is up", () => {
+  it("survives a reload on the prompt, and Continue then joins and clears it", () => {
+    const { bar, history } = address("#join=ABC234");
+    const link = takeJoinLink(bar, history);
+    expect(bar.hash).toBe("");
+    expect(joinAppLinkOf(link, true)).not.toBeNull();
+    holdJoinLink(link as string, bar, history);
+    expect(bar.hash).toBe("#join=ABC234");
+    // The reload: Boot reads the address again and offers the same prompt.
+    const again = takeJoinLink(bar, history);
+    expect(again).toBe("ABC234");
+    expect(joinAppLinkOf(again, true)).toBe("marvelchampions://join/ABC234");
+    holdJoinLink(again as string, bar, history);
+    // Continue in the browser: the room is joined and the address is clean.
+    releaseJoinLink(bar, history);
+    expect(bar.hash).toBe("");
+  });
+
+  it("stays on the address after Open in the desktop app, so coming back shows the prompt again", () => {
+    const { bar, history } = address("#join=ABC234");
+    holdJoinLink(takeJoinLink(bar, history) as string, bar, history);
+    // Open in the desktop app only hands the link to the system: nothing touches the address.
+    expect(takeJoinLink(bar, history)).toBe("ABC234");
+  });
+
+  it("holds a room id too, and never holds an invalid link", () => {
+    const id = "a".repeat(12);
+    const room = address(`#join=${id}`);
+    holdJoinLink(takeJoinLink(room.bar, room.history) as string, room.bar, room.history);
+    expect(takeJoinLink(room.bar, room.history)).toBe(id);
+    const bad = address("#join=zzz");
+    const link = takeJoinLink(bad.bar, bad.history);
+    expect(link).toBe("invalid");
+    // No prompt for it (joinAppLinkOf is null), so Boot holds nothing and the address stays clean.
+    expect(joinAppLinkOf(link, true)).toBeNull();
+    expect(bad.bar.hash).toBe("");
+  });
+
+  it("releasing leaves any other fragment alone", () => {
+    const { bar, history } = address("#watch=x");
+    releaseJoinLink(bar, history);
+    expect(bar.hash).toBe("#watch=x");
   });
 });
