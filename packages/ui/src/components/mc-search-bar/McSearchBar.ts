@@ -33,6 +33,7 @@ import type { McSearchBarProps } from "./mc-search-bar.types.js";
  * @cssprop --search-bar-align - The row cross-axis alignment (stretch).
  * @cssprop --search-bar-field-basis - The field flex basis when the row wraps (0%).
  * @fires mc-search - `McSearchDetail`, from the field.
+ * @csspart search - The search field.
  * @fires mc-submit - `McSubmitDetail`, from the field.
  * @fires mc-search-focus - `McSearchFocusDetail`, from the field.
  */
@@ -93,6 +94,7 @@ export class McSearchBar extends LitElement implements McSearchBarProps {
             ? nothing
             : html`<mc-search-field
                 class="search"
+                part="search"
                 data-stop=${this.searchStop || nothing}
                 .value=${this.value}
                 .placeholder=${this.placeholder}
