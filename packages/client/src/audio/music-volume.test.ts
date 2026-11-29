@@ -254,5 +254,33 @@ describe("MusicVolumeStore", () => {
       expect(store.value).toBe(60);
       reopened.close();
     });
+
+    it("shows a genuine external change just after a commit, while the exact echo of the write is still taken once", () => {
+      const store = new MusicVolumeStore();
+      const surface = store.subscribe(vi.fn());
+      surface.change(65);
+      surface.commit();
+      const hear = (volume: number): void => [...state.mixerListeners][0]!({ volume, muted: false });
+      hear(65);
+      expect(store.value).toBe(65);
+      // A different value inside the old one-second window is the player's own mixer change, not an echo.
+      hear(15);
+      expect(store.value).toBe(15);
+      // The same value again is no longer an echo either (the one expected echo was used).
+      hear(65);
+      expect(store.value).toBe(65);
+      surface.close();
+    });
+
+    it("an external change right after a cancel is shown, with no later notification needed", () => {
+      const store = new MusicVolumeStore();
+      const surface = store.subscribe(vi.fn());
+      surface.begin();
+      surface.change(80);
+      surface.cancel();
+      [...state.mixerListeners][0]!({ volume: 12, muted: false });
+      expect(store.value).toBe(12);
+      surface.close();
+    });
   });
 });

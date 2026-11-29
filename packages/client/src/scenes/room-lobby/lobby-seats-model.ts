@@ -17,6 +17,7 @@ import { t, tPlural } from "../../i18n/translate.js";
 import { planPicturesCached } from "../../view/room-table-plan.js";
 import {
   myBuildReason,
+  reasonText,
   participantRows,
   seatRows,
   wordsText,
@@ -83,7 +84,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
             action: action.kind as "ask" | "take" | "leave" | "withdraw" | "remove",
             ...(action.participant ? { participant: action.participant } : {}),
           },
-          { enabled: action.enabled, ...(action.reason ? { reason: t(action.reason) } : {}) },
+          { enabled: action.enabled, ...(action.reason ? { reason: reasonText(action.reason) } : {}) },
         )
       : null,
     play: play
@@ -136,7 +137,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
           { type: "seat-deck", seat: row.id, kind: row.deckButton.kind },
           {
             enabled: row.deckButton.enabled,
-            ...(row.deckButton.reason ? { reason: t(row.deckButton.reason) } : {}),
+            ...(row.deckButton.reason ? { reason: reasonText(row.deckButton.reason) } : {}),
           },
         )
       : null,
@@ -147,7 +148,7 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
         t("room.seat.approve"),
         "primary",
         { type: "seat-answer", seat: row.id, participant: request.participant, answer: "approve" },
-        { enabled: request.approvable, ...(request.reason ? { reason: t(request.reason) } : {}) },
+        { enabled: request.approvable, ...(request.reason ? { reason: reasonText(request.reason) } : {}) },
       ),
       deny: button(LOBBY_STOP.deny(row.id, request.participant), t("room.seat.deny"), "secondary", {
         type: "seat-answer",
@@ -264,7 +265,7 @@ export function seatsModel(ctx: ModelCtx, titled: boolean): LobbySeatsModel {
   const rows = seatRowModels(ctx);
   const notes: string[] = [];
   if (!host && !plan) notes.push(t("room.table.none"));
-  if (!host && !st.room.buildMatches) notes.push(t(myBuildReason(st.room)));
+  if (!host && !st.room.buildMatches) notes.push(reasonText(myBuildReason(st.room)));
   return {
     kind: "seats",
     title: titled ? t("room.seats") : null,
