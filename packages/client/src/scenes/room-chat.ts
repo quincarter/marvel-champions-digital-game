@@ -81,7 +81,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
   }
 
   #send(event: RoomChatEvent): void {
-    const text = this.#value.trim();
+    const text = event.text.trim();
     if (text === "") return;
     say(text);
     // Cleared before the redraw: a second press must not send it again.

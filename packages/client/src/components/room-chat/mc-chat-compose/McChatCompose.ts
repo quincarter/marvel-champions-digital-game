@@ -61,13 +61,28 @@ export class McChatCompose extends LitElement {
   /** The one send: Enter and the button both come here, and both are refused the moment `disabled` is set (before a redraw). */
   send(via: "enter" | "button"): boolean {
     if (this.disabled) return false;
-    this.dispatchEvent(roomChatEvent({ type: "send", via }));
+    const text = this.#accepted;
+    this.dispatchEvent(roomChatEvent({ type: "send", via, text }));
+    // The row owns its draft: a sent line is cleared here, in the field and in the held text, with no parent redraw needed
+    // (a parent whose `value` goes from "" to "" gives Lit nothing to change).
+    if (text.trim() !== "") this.clear();
     return true;
   }
 
-  // The one length rule: an edit past `max` is stopped here and the field shows the accepted draft again.
-  // The last accepted text is held here, synchronously (the scenes keep their draft without redrawing, so `value` can be a
-  // render behind): an edit past the limit is put back to it, and Enter sends what the field shows.
+  /** The draft as the field holds it (the last accepted text). */
+  get draft(): string {
+    return this.#accepted;
+  }
+
+  /** Empties the field and the held draft now. */
+  clear(): void {
+    this.#accepted = "";
+    this.field?.restoreValue("");
+  }
+
+  // The draft's one owner while the row is mounted: the last accepted text, held synchronously. An edit past `max` is stopped
+  // and put back to it, and a send reads it, so Enter sends what the field shows. `value` only seeds or resets it (a scene
+  // keeps its own copy, from `mc-input`, to seed a row it mounts again).
   #accepted = "";
 
   override willUpdate(changed: PropertyValues<this>): void {

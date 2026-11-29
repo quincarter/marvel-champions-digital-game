@@ -131,4 +131,22 @@ describe("mc-lobby-chat", () => {
     expect(after).toContain(close);
     expect(after).not.toContain(popout);
   });
+
+  it("sends two lines in a row through the nested compose row with no parent redraw, the field empty after each", async () => {
+    const el = await mount(
+      model({ compose: { value: "", placeholder: "Say something", sendLabel: "Send", disabled: false } }),
+    );
+    const compose = el.compose!;
+    await compose.updateComplete;
+    const field = compose.field!.shadowRoot!.querySelector("input")!;
+    const sent: string[] = [];
+    el.addEventListener("mc-room-chat", (event) => sent.push((event as CustomEvent<{ text: string }>).detail.text));
+    for (const text of ["one", "two"]) {
+      field.value = text;
+      field.dispatchEvent(new Event("input"));
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+      expect(field.value).toBe("");
+    }
+    expect(sent).toEqual(["one", "two"]);
+  });
 });

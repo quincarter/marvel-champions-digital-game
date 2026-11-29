@@ -21,7 +21,7 @@ import { bindRegionCards, type RegionCards } from "../../ui/region-card-interact
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
+import { PendingTabVisit, placeOf, restoreTop, type LobbyTab, type LobbyTabPlace } from "./lobby-scroll.js";
 import { bindStopFocus, collectStops, scrollerOf } from "../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
@@ -184,7 +184,9 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#mounted = mounted;
     const { region, element } = mounted;
     element.addEventListener("mc-room-lobby", (event) => this.#alive && this.#actions.on(event.detail));
-    element.addEventListener("mc-room-chat", (event) => this.#actions.send(event.detail.via === "enter"));
+    element.addEventListener("mc-room-chat", (event) =>
+      this.#actions.send(event.detail.text, event.detail.via === "enter"),
+    );
     element.addEventListener("mc-input", (event) => this.#actions.typed(event.detail.value));
     element.addEventListener("mc-field-focus", (event) => (this.#typing = event.detail.focused));
     // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
@@ -336,6 +338,7 @@ export class RoomLobbyScene extends Phaser.Scene {
 
   /** Each tab's list keeps where it was scrolled: the page draws one list at a time, so a tab's list is rebuilt on return. */
   readonly #listScroll = new Map<LobbyTab, LobbyTabPlace>();
+  readonly #visit = new PendingTabVisit();
 
   #chooseTab(tab: "seats" | "settings" | "chat", focusKey?: string): void {
     const page = this.#mounted?.element;
@@ -343,19 +346,10 @@ export class RoomLobbyScene extends Phaser.Scene {
     const left = page?.scroller(from);
     if (left) this.#listScroll.set(from, placeOf(left));
     this.#st.tab = tab;
+    // The visit is owed to the next render that really finishes (`#afterRender`), not to the turn begun above: a room update,
+    // a resize or a language change may supersede that turn first, and the intent must outlive it.
+    this.#visit.request(tab, focusKey);
     this.#draw();
-    if (!page) return;
-    // Only the latest tab asked for, on the page still mounted, once it really rendered: a rapid second switch (or a failed
-    // settle) never restores a scroll or moves the focus for the wrong tab.
-    // `after` waits on the turn the draw above just began: a rapid second tab switch begins a newer turn, so the first never
-    // restores a scroll or moves the focus, and neither does a settle that failed or a page that is no longer mounted.
-    void this.#render.after(page, () => {
-      if (this.#st.tab !== tab || this.#mounted?.element !== page) return;
-      const list = page.scroller(tab);
-      const top = restoreTop(tab, this.#listScroll.get(tab));
-      if (list && top !== null) list.scrollTop = top;
-      if (focusKey) this.#route?.focusKey(focusKey);
-    });
   }
 
   #draw(): void {
@@ -405,6 +399,13 @@ export class RoomLobbyScene extends Phaser.Scene {
     this.#stops = stops;
     this.#route?.set(order, stops);
     this.#cardUi?.hover.onDraw();
+    const visit = this.#visit.take(this.#st.tab);
+    if (visit) {
+      const list = mounted.element.scroller(visit.tab);
+      const top = restoreTop(visit.tab, this.#listScroll.get(visit.tab));
+      if (list && top !== null) list.scrollTop = top;
+      if (visit.focusKey) this.#route?.focusKey(visit.focusKey);
+    }
   }
 
   /** LB / RB: the next or previous tab of a layout that has tabs. */
