@@ -151,6 +151,21 @@ describe("FeatureElement", () => {
     expect(heard).toEqual([{ type: "act", action: "go" }]);
   });
 
+  it("binds nothing when a scheduled update finishes after the disconnect, and binds afresh on reconnect", async () => {
+    const el = document.createElement("test-screen-element") as TestScreenElement;
+    el.parts = 2;
+    document.body.append(el);
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(2);
+    el.parts = 4;
+    el.remove();
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(0);
+    document.body.append(el);
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(4);
+  });
+
   it("releases a part bound by hand along with the rest, and binds each part once", async () => {
     const el = document.createElement("test-screen-element") as TestScreenElement;
     document.body.append(el);
