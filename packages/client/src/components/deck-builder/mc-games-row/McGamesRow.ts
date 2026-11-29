@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles } from "@mc/ui";
+import { tapped, ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McGamesRowStyles } from "./mc-games-row.styles.js";
 import type { GamesRowModel } from "./mc-games-row.types.js";
@@ -35,16 +35,16 @@ export class McGamesRow extends BuilderElement {
     this.section = "";
   }
 
-  protected override updated(): void {
-    const art = this.renderRoot.querySelector(".art");
-    if (art) this.tapPart(art, () => this.model && this.emit({ type: "open", cardId: this.model.cardId }));
-  }
-
   override render() {
     const model = this.model;
     if (!model) return nothing;
     const { action } = model;
-    return html`<div class="art" data-key=${`games-open:${this.section}:${model.cardId}`}>
+    // The picture's tap is the declarative `tapped` binding of this render: it goes with the part when the model goes null.
+    return html`<div
+        class="art"
+        data-key=${`games-open:${this.section}:${model.cardId}`}
+        ${tapped(() => this.emit({ type: "open", cardId: model.cardId }), undefined, { click: true })}
+      >
         <mc-card-art .picture=${model.picture} card-id=${model.cardId}></mc-card-art>
       </div>
       <div class="words">

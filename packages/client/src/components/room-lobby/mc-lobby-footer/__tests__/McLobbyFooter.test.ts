@@ -57,4 +57,22 @@ describe("mc-lobby-footer", () => {
     const element = await mount({ ...START, hidden: true });
     expect(element.hasAttribute("hidden")).toBe(true);
   });
+
+  it("keeps each button's element by its stop when Close room's confirmation replaces Start under a held press", async () => {
+    const button = (stop: string, what: "start" | "stay" | "close") => ({
+      stop,
+      label: stop,
+      kind: "secondary" as const,
+      command: { type: "footer", action: what } as LobbyEvent,
+    });
+    const element = await mount({ ...START, buttons: [button("start", "start"), button("close", "close")] });
+    const [start, close] = [...element.shadowRoot!.querySelectorAll("mc-lobby-button")];
+    // Close room asks to confirm: Start leaves, Stay arrives, Close room stays where it is.
+    element.model = { ...START, buttons: [button("stay", "stay"), button("close", "close")] };
+    await element.updateComplete;
+    const after = [...element.shadowRoot!.querySelectorAll("mc-lobby-button")];
+    expect(after).toContain(close);
+    expect(after).not.toContain(start);
+    expect(after.map((b) => (b as HTMLElement & { stop: string }).stop)).toEqual(["stay", "close"]);
+  });
 });
