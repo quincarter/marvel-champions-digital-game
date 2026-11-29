@@ -40,9 +40,9 @@ const input = (): TableSetupPageInput => ({
     room: false,
     pictures: new Map(),
   },
-  summary: { rows: [], seedText: "1", watchable: false, room: false, villain: null },
+  summary: { rows: [], seedText: "1", villain: null },
   encounter: { composition: [], whatsInThere: [], nemesis: null, deckSize: 30 },
-  deal: { starting: false, room: false, blocked: null, status: "", footerLine: "" },
+  deal: { starting: false, room: false, blocked: null, status: "", watch: { checked: false }, footerLine: "" },
 });
 
 async function make(mode: "wide" | "phone") {
