@@ -160,7 +160,11 @@ the web and in the apps can share a room:
   `gh workflow run release-on-merge.yml -f bump=patch` regenerates the release PR as `vX.Y.(Z+1)`, and merging it tags
   the release, builds the installers and, once the release is published, deploys the live game from that tag. Nothing
   reaches the live site any other way.
-- The sync Worker and the landing page are not on these channels: they still deploy from `main`. Neither is the old
+- The sync Worker is not on these channels: it still deploys from `main`. The landing page
+  (https://champions-digital-game.com, `landing-deploy.yml`) deploys after a release is published, twice a day to
+  refresh the download stats at `/stats/`, and by hand, but not on a merge. CI builds the site pages on a pull request
+  only when it changes a file they are built from (`scripts/site-build-needed.mjs`, which traces the imports from
+  `vite.site.config.ts` and the pages and adds the data the config reads; `--list` prints them all). Neither is the old
   Netlify address: with the repository variable `SITE_MOVED` set to `true` (it is), its production deploy is the
   "we have moved" page, not a playable build, so no web build of `main` still calls itself the plain release.
 
