@@ -32,6 +32,8 @@ export interface McStatTileProps {
   lines: readonly StatTileFigure[];
   /** `split`: the bar parts, each with its own words and colour. */
   parts: readonly SegmentBarPart[];
+  /** `split`: the whole bar's accessible name, already translated; empty: the parts' own words and counts. */
+  summary: string;
   /** `record`: "12-5". */
   record: string;
   /** `record`: "71% win rate", at the caption's right. */
