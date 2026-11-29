@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
 import "../mc-title-footer.js";
 import { tap } from "../../../../dom/test-events.js";
 
@@ -41,6 +42,24 @@ describe("mc-title-footer", () => {
     const badge = el.shadowRoot!.querySelector(".badge")!;
     expect(badge.textContent).toBe("Beta");
     expect(badge.nextElementSibling!.className).toBe("version");
+  });
+
+  it("draws the sync chip above the line only while the device is synced, and its press reaches the page as sync-now", async () => {
+    const el = await footer();
+    expect(el.shadowRoot!.querySelector("mc-sync-chip")).toBeNull();
+    el.input = {
+      ...el.input!,
+      sync: { status: "Sincronizado hace 2 min", attention: false, label: "Sincronizar ahora", busy: false },
+    };
+    await el.updateComplete;
+    const chip = el.shadowRoot!.querySelector("mc-sync-chip")!;
+    await chip.updateComplete;
+    const actions: unknown[] = [];
+    document.body.addEventListener("mc-pressed", (event) =>
+      actions.push((event as CustomEvent<{ action: unknown }>).detail.action),
+    );
+    chip.shadowRoot!.querySelector<HTMLElement>('[data-stop="sync-now"]')!.click();
+    expect(actions).toEqual(["sync-now"]);
   });
 
   it("hangs the aside line only when there is one", async () => {

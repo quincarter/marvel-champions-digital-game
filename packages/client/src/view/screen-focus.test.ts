@@ -621,6 +621,17 @@ describe("screen focus routes", () => {
     ]);
   });
 
+  test("the Title's Sync now comes after the menu and the online panel, before the footer links, only while synced", () => {
+    const synced = titleMenuFocusOrder({ continuable: false, onlinePanel: true, discord: true, syncNow: true });
+    expect(synced.slice(synced.indexOf("play-online-join"))).toEqual([
+      "play-online-join",
+      "sync-now",
+      "discord",
+      "release-notes",
+    ]);
+    expect(titleMenuFocusOrder({ continuable: false })).not.toContain("sync-now");
+  });
+
   test("the Title lists each in-progress game's row then its Watch and Remove right after Continue; the question replaces them", () => {
     const withGames = titleMenuFocusOrder({ continuable: true, gameIds: ["a", "b"] });
     expect(withGames.slice(0, 8)).toEqual([
