@@ -31,6 +31,16 @@ describe("mc-title-footer", () => {
       "release-notes",
     ]);
     expect(root.querySelector(".aside")).toBeNull();
+    expect(root.querySelector(".badge")).toBeNull();
+  });
+
+  it("puts a badge just before the version when there is one (the beta site)", async () => {
+    const el = await footer();
+    el.input = { ...el.input!, version: "v1.0.0-abc1234", badge: "Beta" };
+    await el.updateComplete;
+    const badge = el.shadowRoot!.querySelector(".badge")!;
+    expect(badge.textContent).toBe("Beta");
+    expect(badge.nextElementSibling!.className).toBe("version");
   });
 
   it("hangs the aside line only when there is one", async () => {
