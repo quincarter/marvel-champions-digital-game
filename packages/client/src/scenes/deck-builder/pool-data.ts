@@ -3,6 +3,7 @@
  * campaign's deck edit the open run's own pack copies (`campaignPool`, #978). Each derived list is kept until the loaded
  * packs change, so a pack installed or removed shows on the next visit and nothing is rebuilt per frame.
  */
+import { t } from "../../i18n/translate.js";
 import type { AnyCard, HeroIdentityCard } from "@mc/content";
 import {
   CUSTOM_SHELF_ID,
@@ -65,7 +66,12 @@ export const packInfos = (): readonly PackInfo[] => {
     // A house rule has no cards of its own to filter by.
     ...packs
       .filter((pack) => !isHouseRulePack(pack))
-      .map((pack) => ({ code: pack.id, name: pack.name, cycleId: CUSTOM_SHELF_ID, cycleName: "Custom packs" })),
+      .map((pack) => ({
+        code: pack.id,
+        name: pack.name,
+        cycleId: CUSTOM_SHELF_ID,
+        cycleName: t("scenario.customPacks"),
+      })),
   ];
 };
 
