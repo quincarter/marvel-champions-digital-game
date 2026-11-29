@@ -9,9 +9,13 @@
  * - **Art** (`dom/picture-leases.ts`): one lease set per visit, bracketing every draw and given back at the end.
  * - **Focus** (`scenes/focus-route.ts`): the route, built once per visit; its stops are read from the page after each draw and
  *   whenever a section says it changed its own controls (`<event>-rendered`), and a native focus (a screen reader, Tab) moves it.
- * - **Lifetime**: `signal` is this visit's AbortSignal. It aborts when the scene shuts down or the screen hands over to another,
- *   so an async load that returns late checks `host.signal.aborted` (or passes the signal on) and does nothing; a scene object is
- *   reused across visits, so `alive` alone is not a visit.
+ * - **Lifetime**: `signal` is this visit's AbortSignal. It aborts when the scene shuts down or a hand-over to another screen is
+ *   accepted, so an async load that returns late checks `host.signal.aborted` (or passes the signal on) and does nothing; a scene
+ *   object is reused across visits, so `alive` alone is not a visit.
+ * - **Leaving**: "a hand-over was asked for" is not "the visit ended". `navigate(go)` marks the host leaving at once (input, draws,
+ *   the stops' wiring and pending render callbacks stop, the last frame and its picture holds stay mounted until shutdown), runs
+ *   the transition, and only when it is accepted aborts the visit's signal. If the transition throws, rejects or is ignored
+ *   (`goToScreen` answers false), the screen is given back: input works and it draws again.
  *
  * A screen keeps its own model, actions and navigation: the host only owns the shared plumbing. Phaser is touched here and
  * nowhere else in the screens' wiring (the resize, the art and language changes, the shutdown), so a later router can give the
@@ -57,6 +61,8 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   readonly #turns: SceneRender;
   readonly #own: (() => void)[] = [];
   #alive = false;
+  /** A hand-over was asked for and has not been refused: the screen takes no input and draws nothing new. */
+  #leaving = false;
   #visit = new AbortController();
   #leases = new PictureLeases();
   #page: MountedElement<HTMLElementTagNameMap[K]> | null = null;
@@ -70,12 +76,17 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   constructor(scene: Phaser.Scene, options: CampaignHostOptions<K>) {
     this.#scene = scene;
     this.#options = options;
-    this.#turns = new SceneRender(() => this.#alive);
+    this.#turns = new SceneRender(() => this.#alive && !this.#leaving);
   }
 
   /** The visit is open: its page is mounted and it listens for the screen's changes. */
   get alive(): boolean {
     return this.#alive && this.#scene.sys.isActive();
+  }
+
+  /** A hand-over to another screen is under way: the screen takes no input and draws nothing new. */
+  get leaving(): boolean {
+    return this.#leaving;
   }
 
   /** This visit's lifetime: aborted when the scene shuts down or hands over. Check it after every await. */
@@ -98,7 +109,15 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
 
   /** The focus route, built once per visit. */
   get route(): FocusRoute {
-    return (this.#route ??= new FocusRoute(this.#scene, { ring: domFocusRing, ...this.#options.route?.() }));
+    if (this.#route) return this.#route;
+    const options = this.#options.route?.() ?? {};
+    // Nothing the route does (a press, B, a page key) reaches the screen once it is leaving.
+    const blocked = options.blocked;
+    return (this.#route = new FocusRoute(this.#scene, {
+      ring: domFocusRing,
+      ...options,
+      blocked: () => this.#leaving || (blocked?.() ?? false),
+    }));
   }
 
   /** The stops of the page as last read, by key. */
@@ -125,6 +144,7 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
    */
   open(): void {
     this.#alive = true;
+    this.#leaving = false;
     this.#turns.reopen();
     this.#visit = new AbortController();
     this.#leases = new PictureLeases();
@@ -133,10 +153,10 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     resetHoverCards(this.#scene);
     if (this.#options.redraw !== false) {
       const redraw = (): void => {
-        if (this.#scene.sys.isActive()) this.draw();
+        if (this.#scene.sys.isActive() && !this.#leaving) this.draw();
       };
-      this.#scene.scale.on("resize", this.draw, this);
-      this.own(() => this.#scene.scale.off("resize", this.draw, this));
+      this.#scene.scale.on("resize", this.#onResize, this);
+      this.own(() => this.#scene.scale.off("resize", this.#onResize, this));
       this.own(onArtChange(redraw));
       this.own(onLanguageChange(redraw));
     }
@@ -162,6 +182,27 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
         void this.#turns.after(element, () => this.syncStops());
       });
     }
+    // A leaving screen takes no pointer or key press: they are stopped before they reach a control.
+    for (const type of [
+      "pointerdown",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "click",
+      "touchstart",
+      "keydown",
+      "keyup",
+    ]) {
+      element.addEventListener(
+        type,
+        (event) => {
+          if (!this.#leaving) return;
+          event.stopPropagation();
+          event.preventDefault();
+        },
+        true,
+      );
+    }
     // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen's own tap.
     let pressing = false;
     element.addEventListener(
@@ -174,7 +215,7 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     );
     this.own(
       bindStopFocus(element, (key) => {
-        if (!pressing) this.route.focusKey(key);
+        if (!pressing && !this.#leaving) this.route.focusKey(key);
       }),
     );
     // The hover popover is drawn in the canvas, so its box is left out of the panel; a picture raises the events.
@@ -199,7 +240,7 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
    */
   draw = (): void => {
     const page = this.#page;
-    if (!this.alive || !page || this.#options.ready?.() === false) return;
+    if (!this.alive || this.#leaving || !page || this.#options.ready?.() === false) return;
     const version = ++this.#version;
     this.#leases.begin();
     resetHoverCards(this.#scene);
@@ -221,7 +262,7 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   /** Reads the page's stops again and hands the route them, in the order the screen arranges. */
   syncStops(): void {
     const page = this.#page;
-    if (!page) return;
+    if (!page || this.#leaving) return;
     const all = focusStopsOf(page.element, (target) => page.region.rectOf(target));
     const keys = this.#options.arrange ? this.#options.arrange([...all.keys()]) : [...all.keys()];
     this.#stops = new Map(keys.map((key) => [key, all.get(key)!]));
@@ -234,13 +275,45 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     return page ? this.#turns.after(page.element, fn) : Promise.resolve(false);
   }
 
+  readonly #onResize = (): void => {
+    if (!this.#leaving) this.draw();
+  };
+
   /**
-   * The screen is about to hand over to another (a `goToScreen`): redraws stop, so nothing draws under the fade, and the visit's
-   * signal aborts, so a load still in flight does nothing when it returns.
+   * Hands over to another screen, in a way that can be refused. The host is leaving from the first moment (input, draws and the
+   * pending render callbacks stop), `go` runs the transition (`goToScreen`, which answers whether it accepted the request, or a
+   * promise of that), and only an accepted one ends the visit: the signal aborts, so a load still in flight does nothing when
+   * it returns. A transition that throws, rejects or is ignored gives the screen back (input works, it draws again) and answers
+   * false. Concurrent calls: the second answers false at once.
+   */
+  async navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean> {
+    if (this.#leaving || !this.#alive) return false;
+    this.#leaving = true;
+    let accepted = false;
+    try {
+      accepted = (await go()) !== false;
+    } catch (error) {
+      console.error("CampaignHost: the hand-over failed", error);
+    }
+    if (!this.#alive) return accepted;
+    if (accepted) {
+      this.#visit.abort();
+      this.#scene.scale.off("resize", this.#onResize, this);
+      return true;
+    }
+    this.#leaving = false;
+    this.draw();
+    return false;
+  }
+
+  /**
+   * A hand-over that cannot be refused (the scene is being left for good): the host is leaving and the visit's signal aborts.
+   * Prefer `navigate`.
    */
   leave(): void {
+    this.#leaving = true;
     this.#visit.abort();
-    this.#scene.scale.off("resize", this.draw, this);
+    this.#scene.scale.off("resize", this.#onResize, this);
   }
 
   /** Ends the visit: the wait in flight, the signal, every cleanup and the page's wiring. Safe to call twice. */

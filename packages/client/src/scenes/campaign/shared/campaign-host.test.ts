@@ -15,6 +15,7 @@ let focusStops = new Map<string, unknown>();
 const unbindFocus = vi.fn();
 let onFocus: (key: string) => void = () => undefined;
 const focusKey = vi.fn();
+let routeOptions: { blocked?: () => boolean } = {};
 const offArt = vi.fn();
 const offLanguage = vi.fn();
 let artChanged: () => void = () => undefined;
@@ -66,6 +67,9 @@ vi.mock("../../../ui/card-hover-preview.js", () => ({
 }));
 vi.mock("../../focus-route.js", () => ({
   FocusRoute: class {
+    constructor(_scene: unknown, options: { blocked?: () => boolean }) {
+      routeOptions = options;
+    }
     focused = null;
     set = routeSet;
     focusKey = focusKey;
@@ -211,5 +215,92 @@ describe("CampaignHost", () => {
     h.draw();
     expect(paint).not.toHaveBeenCalled();
     h.close();
+  });
+
+  it("leaving stops draws, art redraws, pending render callbacks, input and the route", async () => {
+    const { host: h, paint, emit } = host({ route: () => ({}) });
+    h.open();
+    h.draw();
+    h.leave();
+    // The draw already waiting does not wire stops for a leaving screen.
+    await settle();
+    expect(routeSet).not.toHaveBeenCalled();
+    paint.mockClear();
+    h.draw();
+    artChanged();
+    emit("resize");
+    expect(paint).not.toHaveBeenCalled();
+    // A press never reaches a control under the page; the route is blocked.
+    const reached = vi.fn();
+    const child = document.createElement("button");
+    h.element.append(child);
+    child.addEventListener("click", reached);
+    child.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(reached).not.toHaveBeenCalled();
+    expect(h.route).toBeDefined();
+    expect(routeOptions.blocked?.()).toBe(true);
+    // The last frame and its picture holds stay until shutdown.
+    expect(calls).not.toContain("dispose");
+    emit("shutdown");
+    expect(calls).toContain("dispose");
+  });
+
+  it("an accepted navigation ends the visit once the transition is accepted", async () => {
+    const { host: h } = host();
+    h.open();
+    const first = h.signal;
+    const go = vi.fn(() => true);
+    expect(await h.navigate(go)).toBe(true);
+    expect(go).toHaveBeenCalledOnce();
+    expect(first.aborted).toBe(true);
+    expect(h.leaving).toBe(true);
+  });
+
+  it("is leaving while the transition runs, and a second navigation is refused at once", async () => {
+    const { host: h } = host();
+    h.open();
+    let finish!: (value: boolean) => void;
+    const pending = h.navigate(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    expect(h.leaving).toBe(true);
+    expect(h.signal.aborted).toBe(false);
+    expect(await h.navigate(() => true)).toBe(false);
+    finish(true);
+    expect(await pending).toBe(true);
+    expect(h.signal.aborted).toBe(true);
+  });
+
+  it("a transition that throws gives the screen back: input works and it draws again", async () => {
+    const { host: h, paint } = host();
+    h.open();
+    h.draw();
+    await settle();
+    paint.mockClear();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(
+      await h.navigate(() => {
+        throw new Error("chunk failed");
+      }),
+    ).toBe(false);
+    spy.mockRestore();
+    expect(h.leaving).toBe(false);
+    expect(h.signal.aborted).toBe(false);
+    expect(paint).toHaveBeenCalledOnce();
+    expect(h.route).toBeDefined();
+    expect(routeOptions.blocked?.()).toBe(false);
+    await settle();
+    expect(routeSet).toHaveBeenCalled();
+  });
+
+  it("a transition that is ignored (answers false) or rejects also gives the screen back", async () => {
+    const { host: h, paint } = host();
+    h.open();
+    expect(await h.navigate(() => false)).toBe(false);
+    expect(h.leaving).toBe(false);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await h.navigate(() => Promise.reject(new Error("no")))).toBe(false);
+    spy.mockRestore();
+    expect(h.leaving).toBe(false);
+    expect(h.signal.aborted).toBe(false);
+    expect(paint).toHaveBeenCalledTimes(2);
   });
 });

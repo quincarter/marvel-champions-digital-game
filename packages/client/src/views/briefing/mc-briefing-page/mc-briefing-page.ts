@@ -204,9 +204,37 @@ export class McBriefingPage extends BriefingElement {
     </div>`;
   }
 
+  /** A run that would not load: the bar (Back) and the message with Try again, so the page is never blank. */
+  #fault(m: BriefingPageModel) {
+    const fault = m.fault!;
+    return html`<mc-top-bar
+        .heading=${m.topBar.title}
+        .backLabel=${m.topBar.backLabel}
+        .backGlyph=${m.topBar.backGlyph}
+        ?compact=${m.phone}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.emit({ type: "back" });
+        }}
+      ></mc-top-bar>
+      <div class="fault">
+        <p class="error" role="alert">${fault.message}</p>
+        <mc-button
+          kind="secondary"
+          data-stop="retry"
+          .label=${fault.retry}
+          @mc-press=${(event: Event) => {
+            event.stopPropagation();
+            this.emit({ type: "retry" });
+          }}
+        ></mc-button>
+      </div>`;
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
+    if (m.fault) return this.#fault(m);
     return html`${m.art.picture ? html`<mc-picture-tile class="page-art" .picture=${m.art.picture} .frame=${0}></mc-picture-tile>` : nothing}
       <mc-top-bar
         ?inert=${m.seatPicker != null}
