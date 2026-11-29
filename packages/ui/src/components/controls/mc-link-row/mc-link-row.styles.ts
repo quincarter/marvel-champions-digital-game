@@ -65,7 +65,7 @@ export const McLinkRowStyles = [
       cursor: default;
     }
     :host([disabled]) .row {
-      opacity: 0.4;
+      opacity: var(--mc-disabled-alpha, 0.5);
       border-style: dashed;
       outline-style: dashed;
     }

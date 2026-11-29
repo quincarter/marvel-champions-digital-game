@@ -60,6 +60,6 @@ export const CardFrameStyles = css`
     border: 4px solid var(--mc-fill-red);
   }
   :host([dim]) .inner {
-    opacity: 0.45;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
 `;
