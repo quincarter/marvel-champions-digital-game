@@ -155,7 +155,7 @@ export class McCivilWarPage extends LitElement {
               .sheet=${m.sheet.view}
               .pictures=${m.pictures}
               set-id=${m.sheet.view.setId}
-              ?picked=${m.sheet.picked}
+              .copy=${m.sheet.copy}
               ?enabled=${m.sheet.enabled}
               reason=${m.sheet.reason ?? ""}
             ></mc-civil-sheet>`

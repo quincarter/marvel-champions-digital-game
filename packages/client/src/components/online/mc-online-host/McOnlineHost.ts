@@ -1,7 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import { type OnlineEventDetail } from "../shared/online-events.types.js";
+import { onlineEvent, type OnlineEventDetail } from "../shared/online-events.types.js";
 import { ONLINE_FEATURE } from "../shared/online-events.feature.js";
 import { McOnlineHostStyles } from "./mc-online-host.styles.js";
 import type { McOnlineHostProps } from "./mc-online-host.types.js";
@@ -40,6 +40,19 @@ export class McOnlineHost extends LitElement implements McOnlineHostProps {
     new FeatureRelay<OnlineEventDetail>(this, ONLINE_FEATURE);
   }
 
+  /** The one host: a press comes here and is refused the moment `disabled` is set (before the chip has redrawn). */
+  host(): boolean {
+    if (this.disabled) return false;
+    this.dispatchEvent(onlineEvent({ type: "host" }));
+    return true;
+  }
+
+  // The chip's own press is taken here (never relayed by the section), so the parent's current state decides.
+  #pressed = (event: Event): void => {
+    event.stopPropagation();
+    this.host();
+  };
+
   override render() {
     return html`<p>${this.detail}</p>
       <mc-chip
@@ -48,6 +61,7 @@ export class McOnlineHost extends LitElement implements McOnlineHostProps {
         .label=${this.label}
         .action=${{ type: "host" } satisfies OnlineEventDetail}
         ?disabled=${this.disabled}
+        @mc-pressed=${this.#pressed}
       ></mc-chip>`;
   }
 }
