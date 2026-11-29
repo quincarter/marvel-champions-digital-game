@@ -168,7 +168,18 @@ test("a second browser joins with the recovery code and receives a deck and a ga
   // B's Title reads its saves again after the sync: Continue is there without a reload.
   await clickStop(b, "back", SYNC_DATA);
   await settle(b);
-  await pressKey(b, "Escape");
+  // Escape backs out one overlay at a time (Save data, then Settings): a Title drawn under them offers no stops.
+  await waitFor(
+    async () => {
+      const open = await activeScenes(b);
+      if (!open.includes("SettingsOverlay") && !open.includes("SaveDataOverlay")) return true;
+      await pressKey(b, "Escape");
+      await settle(b, { quietMs: 300, maxMs: 1500 });
+      return null;
+    },
+    "Save data and Settings closed",
+    15000,
+  );
   await waitFor(
     async () => ((await routeStops(b, "Title"))?.stops.some((s) => s.key === "continue") ? true : null),
     "B's Title offers Continue for A's game",
