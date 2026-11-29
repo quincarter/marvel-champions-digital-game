@@ -30,6 +30,7 @@ import type { TitleFacts } from "../view/title-page-model.js";
 import { titleRankBadgeOf } from "../view/title-rank-badge.js";
 import type { TitleBanner } from "./title-banner.js";
 import type { TitleFeeds } from "./title-feeds.js";
+import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 
 /** The Play online panel needs this much height; a shorter wide screen keeps the plain Campaign / Play online pair. */
 const PROMO_MIN_HEIGHT = 560;
@@ -47,6 +48,8 @@ export interface TitleFactsSource {
   readonly rankUp: string | null;
   readonly focused: string | null;
   readonly popups: { readonly language: boolean; readonly music: boolean };
+  /** Device sync's chip for the footer, or null when this device is not synced. */
+  readonly sync: SyncChipInput | null;
 }
 
 export interface TitleFactsResult {
@@ -100,6 +103,7 @@ export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {
       // A phone's top row has no room for the Discord icon: the footer carries the link instead.
       discordLink: mode === "phone",
       aside: powerSavingFooterOf(detected, applied),
+      sync: source.sync,
     },
     status: source.statusText,
     problem: source.problem,

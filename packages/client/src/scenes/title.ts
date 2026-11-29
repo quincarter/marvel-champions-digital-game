@@ -79,6 +79,8 @@ import { titleFactsOf } from "./title-facts.js";
 import { TitleFeeds } from "./title-feeds.js";
 import { resumeSave } from "./title-resume.js";
 import { titleRouteOptions, watchTitleWorld } from "./title-world.js";
+import { SYNC_NOW_STOP } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
+import { watchSyncChip, type SyncChipWatch } from "../sync/sync-chip-watch.js";
 
 export { newGameDraft } from "./title-draft.js";
 
@@ -130,6 +132,8 @@ export class TitleScene extends Phaser.Scene {
   #banner: TitleBanner | null = null;
   #popups = { language: false, music: false };
   #lastReplace = 0;
+  /** Device sync's chip above the footer links (`sync/sync-chip-watch.ts`), while the Title is open. */
+  #sync: SyncChipWatch | null = null;
 
   constructor() {
     super(SCENES.title);
@@ -165,6 +169,8 @@ export class TitleScene extends Phaser.Scene {
     this.#art = new TitleArtLayer(this);
     this.#glyphs = new ControlGlyphs(this, () => this.#rebuild(false));
     this.#mountPage();
+    // The chip coming or going adds or drops a stop, so the route is wired again; new words only redraw them.
+    this.#sync = watchSyncChip((chip) => this.#rebuild(chip === null || !this.#stops.has(SYNC_NOW_STOP)));
     const stopWatching = watchTitleWorld(
       this,
       () => this.#rebuild(true),
@@ -174,6 +180,8 @@ export class TitleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#turns.close();
       stopWatching();
+      this.#sync?.stop();
+      this.#sync = null;
       this.events.off(Phaser.Scenes.Events.UPDATE, this.#tick, this);
       this.#glyphs?.dispose();
       this.#glyphs = null;
@@ -376,6 +384,7 @@ export class TitleScene extends Phaser.Scene {
       rankUp: this.#rankUp,
       focused: this.#route?.focused ?? null,
       popups: this.#popups,
+      sync: this.#sync?.chip() ?? null,
     });
     page.mode = facts.mode;
     page.input = titlePageInputOf(facts);
@@ -402,6 +411,8 @@ export class TitleScene extends Phaser.Scene {
       gameIds,
       civilWarScenario,
     );
+    // Sync now, from the footer: fetches a game finished on another device without a trip to Save data.
+    this.#actions.set(SYNC_NOW_STOP, () => this.#sync?.syncNow());
     this.#turns.render(page, () =>
       this.#wire(facts.mode === "wide", gameIds, civilWarScenario !== null, facts.promo !== "none"),
     );
@@ -444,6 +455,7 @@ export class TitleScene extends Phaser.Scene {
           removeConfirm: wide && feeds.removing !== null && gameIds.includes(feeds.removing),
           gamesRow: !wide && gameIds.length > 0,
           onlinePanel,
+          syncNow: stops.has(SYNC_NOW_STOP),
         }),
         "rank-badge",
         ...(wide ? ["chrome:discord", "chrome:mod-store"] : []),

@@ -1,3 +1,5 @@
+import type { SyncChipInput } from "../../sync/mc-sync-chip/mc-sync-chip.types.js";
+
 /** The footer line, already worded and translated. */
 export interface TitleFooterInput {
   /** The quiet note at the left ("1,065 / 3,678 cards live"); hidden where it would touch the links. */
@@ -13,6 +15,8 @@ export interface TitleFooterInput {
   readonly links: readonly TitleFooterLink[];
   /** A line above the right end ("Power saving mode is on"), when there is one. */
   readonly aside: string | null;
+  /** Device sync's status and Sync now, above the line at the right, while this device is synced. */
+  readonly sync?: SyncChipInput | null;
 }
 
 export interface TitleFooterLink {
