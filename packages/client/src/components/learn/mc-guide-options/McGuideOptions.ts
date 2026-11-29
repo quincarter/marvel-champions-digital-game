@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { LearnElement } from "../shared/LearnElement.js";
 import type { GuideOptionModel } from "../mc-guide-option/mc-guide-option.types.js";
 import { McGuideOptionsStyles } from "./mc-guide-options.styles.js";
@@ -39,7 +40,9 @@ export class McGuideOptions extends LearnElement implements GuideOptionsProps {
   override render() {
     return html`<p class="subtitle">${this.subtitle}</p>
       <div class="list" role="radiogroup">
-        ${this.options.map(
+        ${repeat(
+          this.options,
+          (option) => option.value,
           (option) =>
             html`<mc-guide-option .model=${option}>
               ${

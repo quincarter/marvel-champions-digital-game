@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
 import { McModUpdateBarStyles } from "./mc-mod-update-bar.styles.js";
@@ -60,6 +61,12 @@ export class McModUpdateBar extends ModStoreElement implements McModUpdateBarPro
             : nothing
         }
       </div>
-      <div class="buttons">${actions.map((action) => this.#button(action))}</div>`;
+      <div class="buttons">
+        ${repeat(
+          actions,
+          (action) => action.id,
+          (action) => this.#button(action),
+        )}
+      </div>`;
   }
 }

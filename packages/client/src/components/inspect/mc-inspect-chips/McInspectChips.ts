@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { McInspectChipsStyles } from "./mc-inspect-chips.styles.js";
 import type { InspectChipRowInput } from "../shared/inspect.types.js";
 
@@ -29,15 +30,18 @@ export class McInspectChips extends LitElement {
     if (!row || row.chips.length === 0) return nothing;
     return html`${row.heading ? html`<h4 class="heading">${row.heading}</h4>` : nothing}
       <div class="chips">
-        ${row.chips.map((chip) =>
-          chip.action
-            ? html`<mc-chip
-                class="chip"
-                data-stop=${`chip:${chip.action.type}:${chip.action.id}`}
-                .label=${chip.text}
-                .action=${chip.action}
-              ></mc-chip>`
-            : html`<span class="chip plain">${chip.text}</span>`,
+        ${repeat(
+          row.chips,
+          (chip) => (chip.action ? `chip:${chip.action.type}:${chip.action.id}` : `plain:${chip.text}`),
+          (chip) =>
+            chip.action
+              ? html`<mc-chip
+                  class="chip"
+                  data-stop=${`chip:${chip.action.type}:${chip.action.id}`}
+                  .label=${chip.text}
+                  .action=${chip.action}
+                ></mc-chip>`
+              : html`<span class="chip plain">${chip.text}</span>`,
         )}
       </div>`;
   }

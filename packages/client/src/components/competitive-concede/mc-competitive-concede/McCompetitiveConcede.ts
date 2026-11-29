@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { McCompetitiveConcedeStyles } from "./mc-competitive-concede.styles.js";
 import type { CompetitiveConcedeModel } from "./mc-competitive-concede.types.js";
 
@@ -30,7 +31,9 @@ export class McCompetitiveConcede extends LitElement {
     const model = this.model;
     if (!model) return nothing;
     return html`<mc-dialog .width=${520} .label=${model.label}>
-      ${model.choices.map(
+      ${repeat(
+        model.choices,
+        (choice) => choice.id,
         (choice) =>
           html`<section class="choice">
             <p class="detail">${choice.detail}</p>

@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { sayInspect } from "../shared/inspect-events.types.js";
 import type { InspectActionsInput } from "../shared/inspect.types.js";
 import { McInspectActionsStyles } from "./mc-inspect-actions.styles.js";
@@ -37,7 +38,9 @@ export class McInspectActions extends LitElement {
     if (!input) return nothing;
     if (input.note) return html`<p class="note" role="note">${input.note}</p>`;
     return html`<div class="buttons" ?data-stack=${input.stack}>
-      ${input.buttons.map(
+      ${repeat(
+        input.buttons,
+        (button) => button.id,
         (button) =>
           html`<mc-button
             class="button"

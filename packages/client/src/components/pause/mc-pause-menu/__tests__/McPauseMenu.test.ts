@@ -31,6 +31,18 @@ describe("mc-pause-menu", () => {
     expect(el.shadowRoot!.querySelector(".foot [data-stop]")!.getAttribute("data-stop")).toBe("concede");
   });
 
+  it("keeps a button element, and so a press in flight, when the items reorder or one goes away", async () => {
+    const el = await menu(items);
+    const stats = el.shadowRoot!.querySelector('[data-stop="stats"]')!;
+    const seen: PauseEventDetail[] = [];
+    el.addEventListener("mc-pause", (e) => seen.push(e.detail));
+    el.items = [items[2]!, items[3]!, items[0]!];
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-stop="stats"]')).toBe(stats);
+    stats.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "menu", id: "stats" }]);
+  });
+
   it("says which button was pressed", async () => {
     const el = await menu(items);
     const seen: PauseEventDetail[] = [];

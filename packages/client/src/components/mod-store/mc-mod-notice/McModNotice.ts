@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles, glyphLabelShift, type ControlGlyph } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
@@ -74,22 +75,26 @@ export class McModNotice extends ModStoreElement implements McModNoticeProps {
       <div class="stack" role="dialog" aria-modal="true">
         ${this.lines.map((line, index) => this.#speaker(line, index))}
         <div class="buttons">
-          ${this.buttons.map((button) => {
-            const close = button.id === "close";
-            return html`<div
-              class="ctl"
-              style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(close ? this.closeGlyph : undefined)}px` })}
-            >
-              <mc-button
-                kind=${close ? "primary" : "secondary"}
-                data-stop=${button.id}
-                data-key=${button.id}
-                .label=${button.label}
-                @mc-press=${() => this.emit({ type: "notice", answer: button.id })}
-              ></mc-button>
-              ${close ? html`<mc-glyph-hint .glyph=${this.closeGlyph}></mc-glyph-hint>` : nothing}
-            </div>`;
-          })}
+          ${repeat(
+            this.buttons,
+            (button) => button.id,
+            (button) => {
+              const close = button.id === "close";
+              return html`<div
+                class="ctl"
+                style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(close ? this.closeGlyph : undefined)}px` })}
+              >
+                <mc-button
+                  kind=${close ? "primary" : "secondary"}
+                  data-stop=${button.id}
+                  data-key=${button.id}
+                  .label=${button.label}
+                  @mc-press=${() => this.emit({ type: "notice", answer: button.id })}
+                ></mc-button>
+                ${close ? html`<mc-glyph-hint .glyph=${this.closeGlyph}></mc-glyph-hint>` : nothing}
+              </div>`;
+            },
+          )}
         </div>
       </div>
     </div>`;

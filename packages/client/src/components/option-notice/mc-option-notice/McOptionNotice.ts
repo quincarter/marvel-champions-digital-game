@@ -1,5 +1,6 @@
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { keyed } from "lit/directives/keyed.js";
 import { McOptionNoticeStyles } from "./mc-option-notice.styles.js";
 import type { OptionNoticeModel } from "./mc-option-notice.types.js";
@@ -43,7 +44,9 @@ export class McOptionNotice extends LitElement {
         <p class="lead">${model.lead}</p>
         ${model.rows.map((row) => html`<div class="row" data-kind=${row.kind}>${row.text}</div>`)}
         <mc-button-row slot="footer" class="buttons" ?stacked=${model.stacked}>
-          ${model.buttons.map(
+          ${repeat(
+            model.buttons,
+            (button) => button.key,
             (button) =>
               html`<div class="button">
                 <mc-popup-button .button=${button} .glyph=${model.glyphs[button.key] ?? null}></mc-popup-button>
