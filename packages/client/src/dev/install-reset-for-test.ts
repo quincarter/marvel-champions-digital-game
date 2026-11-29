@@ -4,7 +4,7 @@ import { devScreenJump } from "../scenes/boot-dev-jump.js";
 import { enterDevJump } from "../scenes/boot.js";
 import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
 import { reloadSettingsForTest } from "../session.js";
-import { installDrainTracker, type DrainTarget } from "./async-drain.js";
+import { installDrainTracker, stopAndDrain, type DrainTarget } from "./async-drain.js";
 import { clearAllDatabases, resetForTest, type ResetForTestOptions } from "./reset-for-test.js";
 
 /** How long the reset waits for the screens it stopped to shut down before it fails. */
@@ -72,20 +72,28 @@ export function installResetForTest(game: Phaser.Game): void {
           // down, and everything that work starts in turn (`async-drain.ts`): the reset waits until none of it is left.
           // Whatever it opens (a screen launched from a late callback) is stopped in turn and its work waited out. A
           // page that will not go quiet fails the reset, so the test fails and the next one gets a fresh context.
-          drain.markOld();
-          for (let round = 0; ; round++) {
-            const stopped = await drain.whileOld(async () => {
-              const keys = await stopAll();
-              await nextFrame();
-              await nextFrame();
-              return keys;
-            });
-            if (round > 0 && stopped.length === 0) break;
-            if (round >= 4) throw new Error(`__mcResetForTest: screens keep opening: ${stopped.join(", ")}`);
-            await drain.drained(DRAIN_WAIT_MS).catch((error: Error) => {
-              throw new Error(`__mcResetForTest: the stopped screens' work did not finish: ${error.message}`);
-            });
-          }
+          const anyRunning = (): boolean =>
+            game.scene
+              .getScenes(false)
+              .some(
+                (scene) =>
+                  !alwaysOn.has(scene.sys.settings.key) &&
+                  (scene.sys.isActive() || scene.sys.isPaused() || scene.sys.isSleeping()),
+              );
+          await stopAndDrain(
+            drain,
+            {
+              stopAll,
+              settle: async () => {
+                await nextFrame();
+                await nextFrame();
+              },
+              anyRunning,
+            },
+            DRAIN_WAIT_MS,
+          ).catch((error: Error) => {
+            throw new Error(`__mcResetForTest: ${error.message}`);
+          });
         },
         localStorage,
         sessionStorage,

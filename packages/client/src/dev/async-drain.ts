@@ -163,13 +163,14 @@ export function installDrainTracker(target: DrainTarget, hosts: DrainHosts = {},
       if (typeof native !== "function") continue;
       responseProto[name] = function (this: object, ...args: unknown[]) {
         const read = Reflect.apply(native, this, args) as Promise<unknown>;
-        if (!oldResponses.has(this) && inheriting === 0) return read;
-        // Reading an old response's body is old work, to the end of the code that awaits it.
+        // Every body read is work in flight, as a fetch is: a read that started before a reset is marked old by it,
+        // and a read of an old response (or one old work starts) is old from the start. Whether it is old is decided
+        // when it ends, so the code awaiting it runs as old work too.
         const work = start("body", `reading a response body (${name})`);
-        old.add(work);
+        if (oldResponses.has(this)) old.add(work);
         return read.then(
-          (value) => handOff(work, true, () => value),
-          (error: unknown) => handOff(work, true, () => Promise.reject(error)),
+          (value) => handOff(work, old.has(work), () => value),
+          (error: unknown) => handOff(work, old.has(work), () => Promise.reject(error)),
         );
       };
     }
@@ -234,4 +235,42 @@ export function installDrainTracker(target: DrainTarget, hosts: DrainHosts = {},
         check();
       }),
   };
+}
+
+/** What `stopAndDrain` works through: the running game's screens, or fakes in a test. */
+export interface StopAndDrainSteps {
+  /** Stops every screen still running, resolving with their keys once they have shut down. */
+  stopAll(): Promise<readonly string[]>;
+  /** Lets the frames after a stop run (the screens' last draws and their shutdown work). */
+  settle(): Promise<void>;
+  /** Whether any screen is running now. */
+  anyRunning(): boolean;
+}
+
+/**
+ * Stops the screens and drains their work until the page is quiet. Everything in flight is marked old, then each pass
+ * stops whatever screen is running, under `whileOld` so what that starts is old, and is always followed by a full
+ * drain. The page is quiet once a pass found no screen to stop, its drain found no old work left (nothing started in
+ * that pass, or by what that pass's work started, is still running) and no screen is running after it. A page that
+ * still opens screens after `maxRounds` passes, or whose old work outlasts `timeoutMs`, is not quiet: it rejects.
+ */
+export async function stopAndDrain(
+  tracker: DrainTracker,
+  steps: StopAndDrainSteps,
+  timeoutMs: number,
+  maxRounds = 5,
+): Promise<void> {
+  tracker.markOld();
+  for (let round = 1; ; round++) {
+    const stopped = await tracker.whileOld(async () => {
+      const keys = await steps.stopAll();
+      await steps.settle();
+      return keys;
+    });
+    await tracker.drained(timeoutMs).catch((error: Error) => {
+      throw new Error(`the stopped screens' work did not finish: ${error.message}`);
+    });
+    if (stopped.length === 0 && !steps.anyRunning()) return;
+    if (round >= maxRounds) throw new Error(`screens keep opening: ${stopped.join(", ")}`);
+  }
 }

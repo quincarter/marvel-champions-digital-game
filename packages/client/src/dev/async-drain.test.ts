@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { installDrainTracker, type DrainTarget } from "./async-drain.js";
+import { installDrainTracker, stopAndDrain, type DrainTarget } from "./async-drain.js";
 
 /**
  * A browser-like window over Node's timers: numeric ids shared by timeouts and intervals, callbacks called with the
@@ -122,6 +122,88 @@ describe("installDrainTracker", () => {
     drain.markOld();
     await drain.drained(1000);
     expect(log).toEqual(['wrote {"late":true}']);
+  });
+
+  it("follows a body read that started before the reset, to the write that follows it", async () => {
+    const log: string[] = [];
+    let finishBody = (): void => undefined;
+    const streamed = () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              finishBody = () => {
+                controller.enqueue(new TextEncoder().encode('{"late":true}'));
+                controller.close();
+              };
+            },
+          }),
+        ),
+      );
+    const w = fakeWindow(streamed);
+    const drain = installDrainTracker(w, { response: trackResponses() });
+    // Headers in and the body read started, all before the reset: the screen is awaiting the body when it is stopped.
+    const response = await w.fetch!("/settings");
+    await tick(5);
+    const reading = response.json().then((body) => log.push(`wrote ${JSON.stringify(body)}`));
+    drain.markOld();
+    const drained = drain.drained(1000);
+    setTimeout(finishBody, 40);
+    await drained;
+    expect(log).toEqual(['wrote {"late":true}']);
+    await reading;
+  });
+
+  it("drains after the last pass too: a write armed while the final pass finds no screen still lands first", async () => {
+    const w = fakeWindow();
+    const drain = installDrainTracker(w);
+    const log: string[] = [];
+    let screens = ["Title"];
+    let passes = 0;
+    await stopAndDrain(
+      drain,
+      {
+        stopAll: async () => {
+          passes++;
+          const stopped = screens;
+          screens = [];
+          // The final pass stops nothing, and something still arms a write while it runs.
+          if (stopped.length === 0) w.setTimeout(() => log.push("written in the final pass"), 40);
+          return stopped;
+        },
+        settle: async () => {
+          await tick(1);
+        },
+        anyRunning: () => screens.length > 0,
+      },
+      1000,
+    );
+    expect(passes).toBe(2);
+    expect(log).toEqual(["written in the final pass"]);
+  });
+
+  it("stops a screen that old work opens, and drains again", async () => {
+    const w = fakeWindow();
+    const drain = installDrainTracker(w);
+    let screens = ["Title"];
+    const stops: string[][] = [];
+    w.setTimeout(() => (screens = ["Credits"]), 20);
+    await stopAndDrain(
+      drain,
+      {
+        stopAll: async () => {
+          stops.push(screens);
+          screens = [];
+          return stops.at(-1)!;
+        },
+        settle: async () => {
+          await tick(1);
+        },
+        anyRunning: () => screens.length > 0,
+      },
+      1000,
+    );
+    expect(stops).toEqual([["Title"], ["Credits"], []]);
   });
 
   it("rejects, naming the work, when old work outlasts the limit", async () => {
