@@ -22,7 +22,7 @@
  */
 import Phaser from "phaser";
 import "@mc/ui";
-import { ScrollMemory } from "../components/mod-store/shared/scroll-memory.js";
+import { ScrollMemory } from "../dom/scroll-memory.js";
 import "../views/mod-store/mc-mod-store-page/mc-mod-store-page.js";
 import { currentCardsById } from "../content/pool.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";

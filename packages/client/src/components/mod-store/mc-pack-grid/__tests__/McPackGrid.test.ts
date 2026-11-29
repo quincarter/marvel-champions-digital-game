@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-pack-grid.js";
-import { ScrollMemory } from "../../shared/scroll-memory.js";
+import { ScrollMemory } from "../../../../dom/scroll-memory.js";
 import { mount } from "../../shared/__tests__/test-mount.js";
 import type { McPackGrid } from "../McPackGrid.js";
 import type { PackTileModel } from "../../mc-pack-tile/mc-pack-tile.types.js";

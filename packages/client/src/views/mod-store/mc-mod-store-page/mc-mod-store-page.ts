@@ -14,7 +14,7 @@ import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import { ModStoreElement } from "../../../components/mod-store/shared/ModStoreElement.js";
-import { ScrollMemory } from "../../../components/mod-store/shared/scroll-memory.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import "../../../components/mod-store/mc-mod-beta-caption/mc-mod-beta-caption.js";
 import "../../../components/mod-store/mc-mod-tabs/mc-mod-tabs.js";
 import "../../../components/mod-store/mc-mod-message/mc-mod-message.js";

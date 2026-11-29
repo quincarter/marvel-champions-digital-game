@@ -1,7 +1,7 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { ScrollMemory } from "../shared/scroll-memory.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import "../mc-pack-faces/mc-pack-faces.js";
 import "../mc-pack-title/mc-pack-title.js";
 import "../mc-pack-text/mc-pack-text.js";

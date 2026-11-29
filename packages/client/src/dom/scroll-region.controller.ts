@@ -15,10 +15,12 @@ export interface ScrollRegionOptions {
 }
 
 /**
- * The Mod Store's scroll regions, as one reactive controller: it follows the host's scroller (listening for its scrolls, set
+ * A natively scrolling list's remembered place, as one reactive controller (feature-neutral: the Mod Store's lists and the
+ * Stats tabs compose it, each with its own `ScrollMemory` and key policy; `KeyedScroll` is its sibling for a keyed reset or
+ * reveal after a model change, a different job): it follows the host's scroller (listening for its scrolls, set
  * up again when the scroller element is replaced or the host is re-attached, released on disconnect), remembers the offset
  * under the list's key, puts it back when the key, the content or the scroller element changes, and says "rendered" once per
- * update. `reset()` sends the list to its top (a new filter). Every list in the store composes it, so their keying,
+ * update. `reset()` sends the list to its top (a new filter). Every list that keeps its place composes it, so their keying,
  * invalidation and notification cannot differ.
  */
 export class ScrollRegionController implements ReactiveController {
