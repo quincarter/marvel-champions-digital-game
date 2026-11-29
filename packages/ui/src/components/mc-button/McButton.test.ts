@@ -120,11 +120,11 @@ describe("mc-button tap height", () => {
   // button to zero, or a percentage height of an auto parent, cannot take it below its own min-block-size.)
   const css = McButtonStyles.cssText;
 
-  it("keeps a 44px floor on the host and the button for every kind but quiet, rail and a hugging chip", () => {
+  it("keeps a 44px floor on the host, and the button inside takes the host's, for every kind but quiet, rail and a hugging chip", () => {
     expect(css).toMatch(/--mc-min-h:\s*var\(--mc-button-min-height,\s*44px\)/);
     const rule = String.raw`:host\(:not\(\[hug\]\):not\(\[kind="quiet"\]\):not\(\[kind="rail"\]\)\)`;
     expect(css).toMatch(new RegExp(`${rule}${String.raw`\s*\{\s*min-block-size:\s*var\(--mc-min-h\)`}`));
-    expect(css).toMatch(new RegExp(`${rule} button${String.raw`\s*\{\s*min-block-size:\s*var\(--mc-min-h\)`}`));
+    expect(css).toMatch(/button\s*\{\s*all: unset;\s*box-sizing: border-box;[^}]*min-block-size:\s*inherit/);
   });
 
   it("a primary call to action owns its label size, whatever a screen sets as --mc-button-size", () => {
