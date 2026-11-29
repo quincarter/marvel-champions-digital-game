@@ -9,9 +9,9 @@ import { createGame, type GameEvent, type GameState, type InstanceId } from "@mc
 import { beforeAll, describe, expect, test } from "vitest";
 import type { SessionConfig } from "../engine/host.js";
 import {
-  HIDDEN_SET_NAME,
-  HIDDEN_STAGE_NAME,
-  HIDDEN_STAGE_TEXT,
+  hiddenSetName,
+  hiddenStageName,
+  hiddenStageText,
   blindRevealOf,
   blindSheetLines,
   eventsForBlindLog,
@@ -148,11 +148,11 @@ describe("the encounter deck preview of a blind game", () => {
   test("a blind game hides the names, keeps the counts, and names a set that turned up", () => {
     const open = rows(preview(null));
     const before = rows(preview(blindRevealOf(config(true), game)));
-    expect(before.map((r) => r.setName)).toEqual(open.map(() => HIDDEN_SET_NAME));
+    expect(before.map((r) => r.setName)).toEqual(open.map(() => hiddenSetName()));
     expect(before.map((r) => r.cardCount)).toEqual(open.map((r) => r.cardCount));
     const after = rows(preview(blindRevealOf(config(true), revealOneOf(game, SETS[0]!))));
     expect(after.find((r) => r.setId === SETS[0])!.setName).toBe(names.set(SETS[0]!));
-    expect(after.filter((r) => r.setId !== SETS[0]).every((r) => r.setName === HIDDEN_SET_NAME)).toBe(true);
+    expect(after.filter((r) => r.setId !== SETS[0]).every((r) => r.setName === hiddenSetName())).toBe(true);
   });
 
   test("maskSetRows leaves rows that are not modular sets alone", () => {
@@ -171,8 +171,8 @@ describe("Inspect on the main scheme card", () => {
   test("stage 2 is masked until the game reaches it; stage 1 never is", () => {
     const before = blindRevealOf(config(true), game);
     const masked = cardInspectModel(card, face(stage2Index), before);
-    expect(masked.name).toBe(HIDDEN_STAGE_NAME);
-    expect(masked.rulesText).toBe(HIDDEN_STAGE_TEXT);
+    expect(masked.name).toBe(hiddenStageName());
+    expect(masked.rulesText).toBe(hiddenStageText());
     expect(masked.art).toBeNull();
     expect(cardInspectModel(card, face(0), before)).toEqual(cardInspectModel(card, face(0)));
     const after = blindRevealOf(config(true), atStage2(game));
