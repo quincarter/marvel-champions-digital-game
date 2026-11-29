@@ -19,6 +19,7 @@ const option = (stop: string, chosen: boolean) => ({
 const model: BalancedPageModel = {
   phone: false,
   split: true,
+  wide: true,
   bar: { backLabel: "◂ Cover", backName: "Cover", title: "How to play", backGlyph: null },
   art: null,
   paneGround: "#1f4a82",

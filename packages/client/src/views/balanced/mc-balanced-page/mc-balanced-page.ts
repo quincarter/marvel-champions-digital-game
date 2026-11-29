@@ -29,11 +29,13 @@ export class McBalancedPage extends LitElement {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
     split: { type: Boolean, reflect: true },
+    wide: { type: Boolean, reflect: true },
   };
 
   declare model: BalancedPageModel | null;
   declare phone: boolean;
   declare split: boolean;
+  declare wide: boolean;
   readonly #relay = new FeatureRelay<BalancedEvent>(this, BALANCED_FEATURE);
 
   constructor() {
@@ -41,6 +43,7 @@ export class McBalancedPage extends LitElement {
     this.model = null;
     this.phone = false;
     this.split = false;
+    this.wide = false;
   }
 
   /** The scroller the stick and the page keys move. */
@@ -51,6 +54,7 @@ export class McBalancedPage extends LitElement {
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
     this.split = this.model?.split ?? false;
+    this.wide = this.model?.wide ?? false;
   }
 
   #say(event: BalancedEvent) {

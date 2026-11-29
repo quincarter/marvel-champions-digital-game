@@ -5,6 +5,7 @@
  */
 import { canvasOf } from "./bitmap-canvas.js";
 import { bakedSizeOf, grayscalePixels, type Size } from "./grayscale.js";
+import { pixelatedSizeOf, type PixelateCrop } from "./pixelate.js";
 
 export interface BakeRequest {
   readonly id: number;
@@ -13,6 +14,8 @@ export interface BakeRequest {
   readonly slot: Size;
   /** Mixed to gray (a locked tile's ghost). */
   readonly gray: boolean;
+  /** Baked as a few big cells of one part of the picture (a sealed issue's comic page): see `PixelateCrop`. */
+  readonly pixelate?: PixelateCrop;
 }
 
 export interface BakeReply {
@@ -92,11 +95,28 @@ async function decodedSource(url: string): Promise<ImageBitmap | HTMLImageElemen
 }
 
 /** Bakes on the main thread, where there is no worker to do it (or it didn't answer). */
-async function bakeOnMain(url: string, slot: Size, gray: boolean): Promise<HTMLCanvasElement | null> {
+async function bakeOnMain(
+  url: string,
+  slot: Size,
+  gray: boolean,
+  pixelate?: PixelateCrop,
+): Promise<HTMLCanvasElement | null> {
   const source = await decodedSource(url);
   if (!source) return null;
   const width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  if (pixelate) {
+    const tiny = pixelatedSizeOf(pixelate);
+    const canvas = document.createElement("canvas");
+    canvas.width = tiny.width;
+    canvas.height = tiny.height;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    const { x, y, w, h } = pixelate.crop;
+    context.drawImage(source, x, y, w, h, 0, 0, tiny.width, tiny.height);
+    if (!(source instanceof HTMLImageElement)) source.close();
+    return canvas;
+  }
   const size = bakedSizeOf({ width, height }, slot);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
@@ -123,9 +143,14 @@ async function bakeOnMain(url: string, slot: Size, gray: boolean): Promise<HTMLC
  * good: it is retired and the bake moves to the main thread, so the picture's key never stays loading. A worker that
  * answered other bakes meanwhile is only slow, and is given another period rather than moving the work back here.
  */
-export async function decodedBakedPicture(url: string, slot: Size, gray: boolean): Promise<HTMLCanvasElement | null> {
+export async function decodedBakedPicture(
+  url: string,
+  slot: Size,
+  gray: boolean,
+  pixelate?: PixelateCrop,
+): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
-  if (!baker) return bakeOnMain(url, slot, gray);
+  if (!baker) return bakeOnMain(url, slot, gray, pixelate);
   const id = nextId++;
   const absolute = new URL(url, document.baseURI).href;
   const answer = await new Promise<WorkerAnswer>((resolve) => {
@@ -151,9 +176,10 @@ export async function decodedBakedPicture(url: string, slot: Size, gray: boolean
       url: absolute,
       slot: { width: slot.width, height: slot.height },
       gray,
+      ...(pixelate ? { pixelate } : {}),
     } satisfies BakeRequest);
   });
-  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray);
+  if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate);
   // The worker's own null is a picture that didn't load (a 404): fetching it again here would fail the same way.
   return answer ? canvasOf(answer) : null;
 }

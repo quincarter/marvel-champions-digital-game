@@ -34,8 +34,12 @@ export const McBalancedPageStyles = css`
   }
   :host([split]) .body {
     display: grid;
-    grid-template-columns: minmax(400px, 0.4fr) minmax(0, 1fr);
+    /* The choice column and its two gutters (view/campaign-balanced-layout.ts): the pane starts where the old layout put it. */
+    grid-template-columns: calc((100cqw - 72px) * 0.46 + 48px) minmax(0, 1fr);
     align-items: stretch;
+  }
+  :host([wide]) .body {
+    grid-template-columns: calc(min(560px, max(400px, 40cqw)) + 48px) minmax(0, 1fr);
   }
   .choice {
     display: flex;

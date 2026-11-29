@@ -48,6 +48,8 @@ export interface BalancedPageModel {
   readonly phone: boolean;
   /** The side pane beside the choice (a tablet and wider); a phone stacks it below. */
   readonly split: boolean;
+  /** The wide layout (1000 and up): a wider choice column. */
+  readonly wide: boolean;
   readonly bar: {
     readonly backLabel: string;
     readonly backName: string;

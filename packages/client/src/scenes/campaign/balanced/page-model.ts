@@ -47,6 +47,7 @@ export function balancedPageModelOf(input: BalancedPageInput): BalancedPageModel
   return {
     phone: frame.phone,
     split: balancedLayoutOf(frame.width, frame.gutter).kind !== "phone",
+    wide: balancedLayoutOf(frame.width, frame.gutter).kind === "wide",
     bar: {
       backLabel: frame.phone ? "◂" : back,
       backName: back.replace(/^◂\s*/, ""),
