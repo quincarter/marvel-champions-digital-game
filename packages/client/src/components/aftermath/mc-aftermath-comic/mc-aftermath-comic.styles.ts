@@ -6,9 +6,9 @@ export const McAftermathComicStyles = css`
     flex-direction: column;
     width: 100%;
     height: 100%;
-    background: var(--mc-fill-ink);
   }
   .head {
+    background: var(--mc-fill-ink);
     flex: none;
     display: flex;
     justify-content: space-between;
@@ -43,22 +43,7 @@ export const McAftermathComicStyles = css`
     position: relative;
     flex: 1 1 0;
     min-height: 0;
-    display: grid;
-    place-items: center;
     cursor: pointer;
-    background: var(--mc-fill-void);
-    overflow: hidden;
-  }
-  .frame {
-    aspect-ratio: var(--region-ratio, 1);
-    max-width: 100%;
-    max-height: 100%;
-    width: auto;
-    height: 100%;
-    background-image: var(--bg-image);
-    background-repeat: no-repeat;
-    background-size: var(--bg-width) var(--bg-height);
-    background-position: var(--bg-x) var(--bg-y);
   }
   .tags {
     position: absolute;
@@ -72,39 +57,11 @@ export const McAftermathComicStyles = css`
   .tags mc-stamp[data-each] {
     --stamp-outline: var(--mc-fill-heal);
   }
-  .words {
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 560px;
-  }
-  .caption,
-  .line {
-    margin: 0;
-    padding: 8px 12px;
-    font-weight: 700;
-    font-size: 14px;
-    line-height: 1.35;
-    background: var(--mc-fill-card);
-    color: var(--mc-text-card);
-    border: 2px solid var(--mc-line-ink);
-  }
-  .caption {
-    font-style: italic;
-    background: var(--mc-fill-caution);
-    color: var(--mc-text-ink-on-hue);
-  }
-  .speaker {
-    display: block;
-    margin-bottom: 2px;
-    color: inherit;
-    opacity: 0.6;
+  .stage[data-caption] .tags {
+    top: 78px;
   }
   .dots {
+    background: var(--mc-fill-ink);
     flex: none;
     display: flex;
     justify-content: center;

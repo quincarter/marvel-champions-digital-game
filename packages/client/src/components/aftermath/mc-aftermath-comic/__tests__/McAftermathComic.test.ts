@@ -12,7 +12,6 @@ describe("mc-aftermath-comic", () => {
     const words = wordsOf(el);
     expect(words).toContain("After issue #1");
     expect(words).toContain("CROSSBONES");
-    expect(words).toContain("Later that night.");
     expect(words).toContain("LOGGED · 3 DELAY COUNTERS");
     expect(words).toContain("NEXT ▸");
   });

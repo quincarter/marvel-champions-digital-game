@@ -33,7 +33,7 @@ export const McDossierHeroStyles = css`
     font-size: var(--mc-small-12);
     line-height: 1.3;
     background: var(--mc-fill-card);
-    color: var(--mc-text-card);
+    color: var(--mc-text-ink);
     border: 2px solid var(--mc-line-ink);
     box-shadow: 3px 3px 0 var(--mc-fill-red);
   }
@@ -67,7 +67,7 @@ export const McDossierHeroStyles = css`
     min-height: 44px;
     padding: 4px 2px;
     background: var(--mc-fill-card);
-    color: var(--mc-text-card);
+    color: var(--mc-text-ink);
     border: 2px solid var(--mc-line-ink);
   }
   .number {

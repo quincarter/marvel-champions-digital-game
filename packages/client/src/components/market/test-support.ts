@@ -40,6 +40,7 @@ export const header: MarketHeaderModel = {
 };
 
 export const stall: MarketStallModel = {
+  legend: null,
   tiers: [
     { price: 1, heading: "1 UNIT", count: "2 CARDS", cards: [cell, { ...cell, cardId: "16151", stop: "cart:16151" }] },
     {

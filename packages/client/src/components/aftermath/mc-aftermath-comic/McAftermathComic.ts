@@ -6,10 +6,11 @@ import { McAftermathComicStyles } from "./mc-aftermath-comic.styles.js";
 
 /**
  * # Aftermath comic summary
- * The summary of a page-based box: the issue's guided read after the fight. The page's panel for the current beat (the region the beat
- * shows, fitted whole on the ink ground and never cropped), its caption and lines, the fold's own log tags stacked over the art
- * ("ISSUE #2 · WON" and what was logged, never words the tile hard-coded), a dot per beat and the bar with Back and Next. A tap on the
- * page is Next. The last beat's Next leaves for the next issue (or the Market, when the next issue's setup raises one).
+ * The summary of a page-based box: the issue's guided read after the fight. The page and its camera are the Phaser reader's, drawn
+ * behind this element into its transparent stage (the scene reads `stage`); this draws the header, the fold's own log tags stacked
+ * over the art ("ISSUE #2 · WON" and what was logged, never words the tile hard-coded), a dot per beat and the bar with Back and
+ * Next. A tap on the stage is Next. The last beat's Next leaves for the next issue (or the Market, when the next issue's setup raises
+ * one).
  *
  * @element mc-aftermath-comic
  * @prop model - `AftermathComicModel`.
@@ -43,21 +44,14 @@ export class McAftermathComic extends AftermathElement {
     this.emit(last ? { type: "next" } : { type: "comic", step: "next" });
   }
 
+  /** The transparent stage the Phaser reader draws the page into: the scene reads its rect. */
+  get stage(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".stage");
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    const { page } = m;
-    const region = page.region;
-    const room = { x: Math.max(1, page.width - region.w), y: Math.max(1, page.height - region.h) };
-    this.style.setProperty("--region-ratio", `${region.w} / ${region.h}`);
-    this.style.setProperty("--bg-width", `${(page.width / region.w) * 100}%`);
-    this.style.setProperty("--bg-height", `${(page.height / region.h) * 100}%`);
-    this.style.setProperty("--bg-x", `${(region.x / room.x) * 100}%`);
-    this.style.setProperty("--bg-y", `${(region.y / room.y) * 100}%`);
-    this.style.setProperty(
-      "--bg-image",
-      page.picture?.src ? `url("${page.picture.src.replace(/"/g, "%22")}")` : "none",
-    );
     return html`<header class="head">
         <div class="titles">
           <span class="label kicker">${m.kicker}</span>
@@ -66,25 +60,11 @@ export class McAftermathComic extends AftermathElement {
         </div>
         <span class="label counter">${m.counter}</span>
       </header>
-      <div class="stage" data-action="stage">
-        <div class="frame" role="img" aria-label=${m.caption ?? m.title}></div>
+      <div class="stage" data-action="stage" role="img" aria-label=${m.stageLabel} ?data-caption=${m.hasCaption}>
         <div class="tags">
           <mc-stamp tone="caution" .label=${m.won}></mc-stamp>
           ${m.tags.map((tag) => html`<mc-stamp tone="outline" ?data-each=${tag.each} .label=${tag.text}></mc-stamp>`)}
         </div>
-        ${
-          m.caption || m.lines.length > 0
-            ? html`<div class="words">
-                ${m.caption ? html`<p class="caption">${m.caption}</p>` : nothing}
-                ${m.lines.map(
-                  (line) =>
-                    html`<p class="line">
-                      ${line.speaker ? html`<span class="label speaker">${line.speaker}</span>` : nothing}${line.text}
-                    </p>`,
-                )}
-              </div>`
-            : nothing
-        }
       </div>
       ${
         m.dots.total > 1

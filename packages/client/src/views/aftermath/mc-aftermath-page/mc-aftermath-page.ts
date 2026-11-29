@@ -10,6 +10,7 @@ import "../../../components/aftermath/mc-aftermath-picker/mc-aftermath-picker.js
 import "../../../components/aftermath/mc-aftermath-story/mc-aftermath-story.js";
 import { AFTERMATH_FEATURE } from "../../../components/aftermath/aftermath.feature.js";
 import type { AftermathEvent } from "../../../components/aftermath/aftermath.types.js";
+import type { McAftermathComic } from "../../../components/aftermath/mc-aftermath-comic/McAftermathComic.js";
 import type { McAftermathPicker } from "../../../components/aftermath/mc-aftermath-picker/McAftermathPicker.js";
 import { McAftermathPageStyles } from "./mc-aftermath-page.styles.js";
 import type { AftermathPageModel } from "./mc-aftermath-page.types.js";
@@ -33,21 +34,30 @@ export class McAftermathPage extends LitElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    comic: { type: Boolean, reflect: true },
   };
 
   declare model: AftermathPageModel | null;
   declare phone: boolean;
+  /** The guided comic read is up: the page is clear so the Phaser reader behind it shows through. */
+  declare comic: boolean;
   readonly #relay = new FeatureRelay<AftermathEvent>(this, AFTERMATH_FEATURE);
 
   constructor() {
     super();
     this.model = null;
     this.phone = false;
+    this.comic = false;
   }
 
   /** The open collection picker, or null. */
   get picker(): McAftermathPicker | null {
     return this.renderRoot.querySelector<McAftermathPicker>("mc-aftermath-picker");
+  }
+
+  /** The comic summary's transparent stage, where the scene draws the reader; null outside the comic. */
+  get comicStage(): HTMLElement | null {
+    return this.renderRoot.querySelector<McAftermathComic>("mc-aftermath-comic")?.stage ?? null;
   }
 
   /** The scroller the stick and the page keys move. */
@@ -57,6 +67,7 @@ export class McAftermathPage extends LitElement {
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
+    this.comic = this.model?.comic != null;
   }
 
   #content(m: AftermathPageModel) {
@@ -86,7 +97,8 @@ export class McAftermathPage extends LitElement {
         ></mc-picture-tile>`
       : nothing;
     if (m.comic) {
-      return html`${art}<mc-aftermath-comic ?phone=${m.phone} .model=${m.comic}></mc-aftermath-comic>`;
+      // The Phaser reader draws the page behind this: no faded art over it.
+      return html`<mc-aftermath-comic ?phone=${m.phone} .model=${m.comic}></mc-aftermath-comic>`;
     }
     if (!m.content) {
       return html`${art}<mc-campaign-status

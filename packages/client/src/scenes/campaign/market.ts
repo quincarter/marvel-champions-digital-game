@@ -42,7 +42,13 @@ export class CampaignMarketScene extends Phaser.Scene {
         scene: this,
         state: this.#state,
         leases,
-        glyphs: { back: this.#hints!.glyph("back"), done: this.#hints!.glyph("open") },
+        glyphs: {
+          back: this.#hints!.glyph("back"),
+          done: this.#hints!.glyph("open"),
+          add: this.#hints!.glyph("activate"),
+          inspect: this.#hints!.glyph("inspect"),
+          cancel: this.#hints!.glyph("cancel"),
+        },
       });
     },
     // Behind the receipt sheet nothing but its Close can be reached.
@@ -64,6 +70,10 @@ export class CampaignMarketScene extends Phaser.Scene {
       // Start finishes shopping; with the receipt open it closes the sheet.
       onPause: () => (this.#state.receiptOpen ? this.#setReceipt(false) : void this.#flow.checkout()),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
+      // The legend rides on the focused card.
+      onFocusChange: (key) => {
+        if (this.#host.alive) this.#host.element.focusedStop = key ?? "";
+      },
     }),
   });
 

@@ -24,17 +24,21 @@ export class McMarketStall extends MarketElement {
     model: { attribute: false },
     layout: { type: String, reflect: true },
     columns: { type: Number, reflect: true },
+    focusedStop: { type: String },
   };
 
   declare model: MarketStallModel | null;
   declare layout: MarketLayout;
   declare columns: number;
+  /** The focus route's current stop: its card shows the legend. */
+  declare focusedStop: string;
 
   constructor() {
     super();
     this.model = null;
     this.layout = "wide";
     this.columns = 2;
+    this.focusedStop = "";
   }
 
   /** The tier heading for `price`, to scroll to. */
@@ -72,7 +76,12 @@ export class McMarketStall extends MarketElement {
                     ${repeat(
                       tier.cards,
                       (card) => card.cardId,
-                      (card) => html`<mc-market-cell layout=${this.layout} .model=${card}></mc-market-cell>`,
+                      (card) =>
+                        html`<mc-market-cell
+                          layout=${this.layout}
+                          .legend=${card.stop === this.focusedStop ? m.legend : null}
+                          .model=${card}
+                        ></mc-market-cell>`,
                     )}
                   </div>
                 </section>`,

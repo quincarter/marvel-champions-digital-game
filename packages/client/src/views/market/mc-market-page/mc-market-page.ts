@@ -41,11 +41,14 @@ export class McMarketPage extends LitElement {
     layout: { type: String, reflect: true },
     desktop: { type: Boolean, reflect: true },
     activePrice: { state: true },
+    focusedStop: { type: String },
   };
 
   declare model: MarketPageModel | null;
   declare layout: string;
   declare desktop: boolean;
+  /** The focus route's current stop, set by the scene: the card it names shows the pad legend. */
+  declare focusedStop: string;
   /** The tier at the top of the list. */
   declare activePrice: number | null;
   /** The tier the shoulder buttons last jumped to; cleared by a scroll of the player's own. */
@@ -68,6 +71,7 @@ export class McMarketPage extends LitElement {
     this.model = null;
     this.layout = "wide";
     this.desktop = false;
+    this.focusedStop = "";
     this.activePrice = null;
   }
 
@@ -184,6 +188,7 @@ export class McMarketPage extends LitElement {
         this.#relay.say({ type: "back" });
       }}
     >
+      ${m.layout === "phoneLandscape" ? html`<mc-stamp slot="end" tone="heal" .label=${m.stamp.label}></mc-stamp>` : nothing}
       ${
         shelf && header
           ? html`<div class="main">
@@ -202,7 +207,12 @@ export class McMarketPage extends LitElement {
                         <mc-market-prompt intro .model=${shelf.prompt}></mc-market-prompt>
                       </div>
                     </div>
-                    <mc-market-stall layout=${m.layout} .columns=${m.columns} .model=${shelf.stall}></mc-market-stall>
+                    <mc-market-stall
+                      layout=${m.layout}
+                      .columns=${m.columns}
+                      .focusedStop=${this.focusedStop}
+                      .model=${shelf.stall}
+                    ></mc-market-stall>
                   </div>
                 </div>
                 <aside class="right">

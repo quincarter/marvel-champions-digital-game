@@ -100,9 +100,16 @@ function cellOf(card: MarketShelfCard, leases: PictureLeases, stop: string): Mar
   };
 }
 
-function stallOf(view: MarketView, state: MarketState, leases: PictureLeases, layout: MarketLayout): MarketStallModel {
+function stallOf(
+  view: MarketView,
+  state: MarketState,
+  leases: PictureLeases,
+  layout: MarketLayout,
+  legend: MarketStallModel["legend"],
+): MarketStallModel {
   const tiers = marketTiersOf(view.shelf, state.onlyAffordable);
   return {
+    legend,
     tiers: tiers.map((tier) => ({
       price: tier.price,
       heading: tPlural("market.units", tier.price).toLocaleUpperCase(),
@@ -191,10 +198,11 @@ function shelfOf(
   leases: PictureLeases,
   layout: MarketLayout,
   glyph: HintGlyph | null,
+  legend: MarketStallModel["legend"],
 ): MarketShelfModel {
   return {
     header: headerOf(view, state, layout),
-    stall: stallOf(view, state, leases, layout),
+    stall: stallOf(view, state, leases, layout, legend),
     prompt: { citation: `${t("market.theMarket")} · ${view.citation}`, text: view.promptText },
     receipt: receiptOf(view),
     notes: [
@@ -213,7 +221,13 @@ export interface MarketPageInput {
   readonly scene: Phaser.Scene;
   readonly state: MarketState;
   readonly leases: PictureLeases;
-  readonly glyphs: { readonly back: HintGlyph | null; readonly done: HintGlyph | null };
+  readonly glyphs: {
+    readonly back: HintGlyph | null;
+    readonly done: HintGlyph | null;
+    readonly add: HintGlyph | null;
+    readonly inspect: HintGlyph | null;
+    readonly cancel: HintGlyph | null;
+  };
 }
 
 export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
@@ -240,7 +254,7 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
       backLabel: frame.phone ? "◂" : t("market.back", { number }),
       backName: t("market.back", { number }).replace(/^◂\s*/, ""),
       title: t("market.title"),
-      right: layout === "phoneLandscape" ? t("market.won", { number }) : t("market.after", { number }),
+      right: layout === "phoneLandscape" ? "" : t("market.after", { number }),
       backGlyph: glyphs.back,
     },
     art:
@@ -263,6 +277,18 @@ export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
     stamp: { label: t("market.won", { number }) },
     status: view && !error ? null : error ? t("market.error") : t("market.composing"),
     retry: error ? t("market.retry") : null,
-    shelf: view && !error ? shelfOf(state, view, leases, layout, glyphs.done) : null,
+    shelf: view && !error ? shelfOf(state, view, leases, layout, glyphs.done, legendOf(state, glyphs)) : null,
+  };
+}
+
+/** What A, Y and B do over a focused card, while a keyboard or pad is in use (no glyph: touch only, nothing is drawn). */
+function legendOf(state: MarketState, glyphs: MarketPageInput["glyphs"]): MarketStallModel["legend"] {
+  if (!glyphs.add || !glyphs.inspect || !glyphs.cancel) return null;
+  return {
+    items: [
+      { glyph: glyphs.add, text: t("market.legend.add") },
+      { glyph: glyphs.inspect, text: t("market.legend.inspect") },
+      { glyph: glyphs.cancel, text: state.cart.length > 0 ? t("market.legend.clear") : t("market.legend.back") },
+    ],
   };
 }

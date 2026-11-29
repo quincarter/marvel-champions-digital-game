@@ -20,6 +20,9 @@ export const McAftermathPageStyles = css`
   :host([phone]) {
     --action-height: 72px;
   }
+  :host([comic]) {
+    background: transparent;
+  }
   .page-art {
     position: absolute;
     inset: 0;

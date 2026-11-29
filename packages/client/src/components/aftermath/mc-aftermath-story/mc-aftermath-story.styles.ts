@@ -31,14 +31,14 @@ export const McAftermathStoryStyles = css`
     margin: -64px 16px 16px;
     padding: 10px 14px;
     background: var(--mc-fill-card);
-    color: var(--mc-text-card);
+    color: var(--mc-text-ink);
     border: 2px solid var(--mc-line-ink);
     box-shadow: 4px 4px 0 var(--mc-fill-red);
   }
   .speaker {
     margin-bottom: 4px;
     opacity: 0.6;
-    color: var(--mc-text-card);
+    color: var(--mc-text-ink);
   }
   .line {
     margin: 0;

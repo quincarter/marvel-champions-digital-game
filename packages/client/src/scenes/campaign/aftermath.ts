@@ -26,7 +26,9 @@ import {
   collectionPickerRows,
   collectionPickerSearchDocumentsOf,
 } from "../../view/campaign-collection-picker-model.js";
-import { nextComicBeat, prevComicBeat } from "../../view/comic-reader-model.js";
+import { CinematicDriver, drawComicReaderStep, SpotlightAutoPan } from "../../ui/comic-reader.js";
+import { appSession } from "../../session.js";
+import { comicReaderViewOf, nextComicBeat, prevComicBeat } from "../../view/comic-reader-model.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { leaveSummaryDestination } from "../../view/campaign-aftermath-model.js";
 import { SCENES } from "../keys.js";
@@ -47,6 +49,14 @@ export class CampaignAftermathScene extends Phaser.Scene {
   #typing = false;
   /** Ranks the collection picker's cards for the query off the main thread. */
   readonly #search = new DeckSearchClient();
+  /**
+   * The comic summary's page and camera are the Phaser reader's (`ui/comic-reader.ts`), drawn into the canvas behind the host's
+   * transparent stage: what it adds to the display list is replaced on every paint, and its tweens redraw only that.
+   */
+  #comicObjects: Phaser.GameObjects.GameObject[] = [];
+  readonly #cinematic = new CinematicDriver(() => this.#paintComic());
+  #spotPan: SpotlightAutoPan | null = null;
+  #comicSeen: unknown = null;
   #searchDocsKey = "";
   readonly #host: CampaignHost<"mc-aftermath-page"> = new CampaignHost(this, {
     tag: "mc-aftermath-page",
@@ -54,6 +64,8 @@ export class CampaignAftermathScene extends Phaser.Scene {
     paint: (page, leases) => {
       this.#syncSearchDocuments();
       page.model = aftermathPageModelOf({ scene: this, state: this.#state, leases, glyph: this.#hints!.glyph("open") });
+      // Once the page has settled, the reader draws into its stage.
+      void this.#host.after(() => this.#paintComic());
     },
     hoverBlocked: () => this.#typing,
     route: () => ({
@@ -90,7 +102,12 @@ export class CampaignAftermathScene extends Phaser.Scene {
     const host = this.#host;
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
+    this.#spotPan = new SpotlightAutoPan(this, () => this.#paintComic());
     host.own(() => {
+      this.#clearComic();
+      this.#cinematic.destroy();
+      this.#spotPan?.destroy();
+      this.#spotPan = null;
       this.#hints?.dispose();
       this.#hints = null;
       this.#search.destroy();
@@ -135,8 +152,11 @@ export class CampaignAftermathScene extends Phaser.Scene {
           ? this.#flow.confirmSeat()
           : this.#flow.commit());
       case "next":
+        // A tap while the camera is still settling skips ahead first, as the Phaser reader always did.
+        if (this.#comic() && this.#cinematic.isSettling()) return this.#skipCamera();
         return this.#leaveToNext();
       case "comic":
+        if (this.#cinematic.isSettling()) return this.#skipCamera();
         state.comicCurrent =
           detail.step === "next"
             ? nextComicBeat(state.comicCurrent, state.comicSteps.length)
@@ -186,6 +206,51 @@ export class CampaignAftermathScene extends Phaser.Scene {
       state.pickerRanking = new Map(ranked.map((r) => [r.id, r.score]));
       this.#host.draw();
     });
+  }
+
+  #clearComic(): void {
+    for (const object of this.#comicObjects.splice(0)) object.destroy();
+  }
+
+  #skipCamera(): void {
+    this.#cinematic.skipAhead();
+    this.#paintComic();
+  }
+
+  /** Draws the current beat with the Phaser reader into the page's transparent stage (nothing outside the comic summary). */
+  #paintComic(): void {
+    this.#clearComic();
+    const state = this.#state;
+    const record = state.record;
+    if (!this.#host.alive || !record || !this.#comic()) return;
+    const stage = this.#host.element.comicStage;
+    if (!stage) return;
+    const rect = this.#host.region.rectOf(stage);
+    if (rect.width <= 0 || rect.height <= 0) return;
+    // A new read starts the camera from its own first framing.
+    if (this.#comicSeen !== state.comicSteps) {
+      this.#cinematic.reset();
+      this.#comicSeen = state.comicSteps;
+    }
+    const view = comicReaderViewOf(
+      state.comicSteps,
+      state.comicCurrent,
+      record.seats.map((seat) => seat.identityCardId),
+    );
+    const reducedMotion = appSession().settings.reducedMotion;
+    const spotPan = this.#spotPan?.progressFor(view.step, { width: rect.width, height: rect.height }, reducedMotion);
+    const before = this.children.list.length;
+    drawComicReaderStep(
+      this,
+      rect,
+      record.campaignId as string,
+      view.step,
+      () => this.#paintComic(),
+      undefined,
+      spotPan,
+      { driver: this.#cinematic, reducedMotion },
+    );
+    this.#comicObjects = this.children.list.slice(before);
   }
 
   #comic(): boolean {

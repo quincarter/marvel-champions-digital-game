@@ -91,7 +91,7 @@ export const McMarketCellStyles = css`
     font-size: var(--mc-small-10);
   }
   .name {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .detail {
     grid-area: detail;
@@ -119,5 +119,26 @@ export const McMarketCellStyles = css`
   :host([layout="phoneLandscape"]) .tag {
     top: 8px;
     right: 6px;
+  }
+  .legend {
+    position: absolute;
+    left: 8px;
+    bottom: calc(100% + 4px);
+    z-index: 2;
+    display: flex;
+    gap: 10px;
+    padding: 4px 8px;
+    background: var(--mc-fill-ink);
+    color: var(--mc-text-paper);
+    pointer-events: none;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend .label {
+    color: var(--mc-text-paper);
+    opacity: 1;
   }
 `;

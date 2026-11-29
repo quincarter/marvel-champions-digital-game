@@ -61,6 +61,7 @@ export const McMarketPageStyles = css`
     opacity: 0.6;
   }
   .mid {
+    flex: 1 1 0;
     display: flex;
     flex-direction: column;
     gap: 22px;
