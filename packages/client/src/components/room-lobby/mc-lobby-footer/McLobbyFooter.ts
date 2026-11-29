@@ -2,6 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-lobby-button/mc-lobby-button.js";
+import { lobbyButtons } from "../lobby-button-row.js";
 import { type LobbyEvent, type LobbyFooterModel } from "../room-lobby.types.js";
 import { LOBBY_FEATURE } from "../room-lobby.feature.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
@@ -36,13 +37,7 @@ export class McLobbyFooter extends LitElement {
     if (!m) return nothing;
     return html`<div class="foot" data-buttons=${m.buttons.length}>
       <p class="words" data-key=${LOBBY_STOP.footerWords} ?data-bold=${m.bold}>${m.words}</p>
-      ${
-        m.buttons.length > 0
-          ? html`<div class="buttons">
-              ${m.buttons.map((b) => html`<mc-lobby-button .model=${b}></mc-lobby-button>`)}
-            </div>`
-          : nothing
-      }
+      ${m.buttons.length > 0 ? html`<div class="buttons">${lobbyButtons(m.buttons)}</div>` : nothing}
     </div>`;
   }
 }
