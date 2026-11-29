@@ -44,7 +44,7 @@ import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover
 import { t } from "../i18n/translate.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus } from "../dom/element-stops.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -120,7 +120,8 @@ export class DeckBuilderScene extends Phaser.Scene {
   /** The cards the pool lists now, and the focus stops as last read. */
   #pool: readonly AnyCard[] = [];
   #stops = new Map<string, FocusStop>();
-  #gen = 0;
+  /** Every draw's settle: only a settled, current draw of an open scene is wired. */
+  readonly #turns = new SceneRender(() => this.#alive);
   #settling = false;
   #windowKey = "";
   #syncQueued = false;
@@ -139,6 +140,7 @@ export class DeckBuilderScene extends Phaser.Scene {
 
   create(data: DeckBuilderSceneData = {}): void {
     this.#alive = true;
+    this.#turns.reopen();
     this.#page = null;
     this.#field = null;
     this.#windowKey = "";
@@ -219,6 +221,7 @@ export class DeckBuilderScene extends Phaser.Scene {
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#turns.close();
       this.scale.off("resize", onResize, this);
       offArt();
       this.#actions?.dispose();
@@ -392,15 +395,20 @@ export class DeckBuilderScene extends Phaser.Scene {
     element.layout = env.layout;
     element.model = model;
     renderNow(element);
-    const gen = ++this.#gen;
     this.#settling = true;
-    void settleElements(element).then(() => {
-      // Only the newest draw gives back the pictures the last pass held (its list's cards lease theirs as they render).
-      if (!this.#alive || gen !== this.#gen) return;
-      this.#settling = false;
-      this.#leases.end();
-      this.#afterDraw();
-    });
+    this.#turns.render(
+      element,
+      () => {
+        // Only the newest draw gives back the pictures the last pass held (its list's cards lease theirs as they render).
+        this.#settling = false;
+        this.#leases.end();
+        this.#afterDraw();
+      },
+      // A page that never settled must not hold recomposes off for good.
+      () => {
+        this.#settling = false;
+      },
+    );
   }
 
   /** The draw is down: lists go where they were left, hover and stops are read. */

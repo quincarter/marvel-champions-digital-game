@@ -23,7 +23,7 @@ import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { DomRegion } from "../dom/dom-region.js";
 import { domFocusRing } from "../dom/dom-ring.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { mountElement } from "../dom/element-region.js";
 import { houseModularSetIdsOf, withHouseModularSetIds } from "../view/house-modular-sets.js";
@@ -83,7 +83,8 @@ export class TableSetupScene extends Phaser.Scene {
   #glyphs!: ControlGlyphs;
   #stops: ReadonlyMap<string, FocusStop> = new Map();
   /** Counts draws, so a draw that was overtaken while the page rendered does not wire stale stops. */
-  #drawn = 0;
+  /** Every draw's settle: only a settled, current draw of an open scene is wired. */
+  readonly #turns = new SceneRender(() => this.#alive);
   readonly #leases = new PackLeases();
 
   constructor() {
@@ -99,6 +100,7 @@ export class TableSetupScene extends Phaser.Scene {
 
   create(): void {
     this.#alive = true;
+    this.#turns.reopen();
     this.#starting = false;
     this.#leaving = false;
     this.#status = "";
@@ -119,6 +121,7 @@ export class TableSetupScene extends Phaser.Scene {
     this.game.events.on(SET_CARDS_ACTION_EVENT, this.#onSetCardsAction, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#turns.close();
       artOff();
       languageOff();
       this.#glyphs.dispose();
@@ -282,8 +285,7 @@ export class TableSetupScene extends Phaser.Scene {
     );
     this.#glyphs.settled();
     this.#leases.end();
-    const draw = ++this.#drawn;
-    void settleElements(page).then(() => draw === this.#drawn && this.#alive && this.#wire(m));
+    this.#turns.render(page, () => this.#wire(m));
   }
 
   /** After a render: the route's stops (live rects, from the page's own `data-stop` parts), the hover and the dev hook. */
