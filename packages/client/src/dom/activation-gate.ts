@@ -4,10 +4,11 @@
  * told to stop and the next frame would still run the action (a second Send, Concede, Confirm). The scene's own state
  * is read at the dispatch instead.
  */
+import { sceneRunning } from "./scene-open.js";
 
 /** The slice of a scene the gate reads. */
 export interface GatedScene {
-  readonly sys: { isActive(): boolean };
+  readonly sys: { isActive(): boolean; readonly settings?: { readonly status?: number } };
   readonly input?: { readonly enabled: boolean };
   readonly events: {
     on(event: string, fn: () => void): unknown;
@@ -17,7 +18,7 @@ export interface GatedScene {
 
 /** Whether the scene takes a press right now: running, with its input on (an exit that turns it off is playing). */
 export function sceneTakesPresses(scene: GatedScene): boolean {
-  return scene.sys.isActive() && scene.input?.enabled !== false;
+  return sceneRunning(scene) && scene.input?.enabled !== false;
 }
 
 /**
