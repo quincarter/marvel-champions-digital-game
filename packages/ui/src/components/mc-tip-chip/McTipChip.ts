@@ -89,8 +89,23 @@ export class McTipChip extends LitElement {
   /** A mouse over the "i" (declared on the segment itself, so it follows the segment through re-renders and re-attaching). */
   #hover(over: boolean, event: PointerEvent): void {
     if (event.pointerType !== "mouse") return;
+    // A tip's plate covers the screen the moment it opens, so a mouse resting on the "i" is "left" without having moved:
+    // that is the plate arriving, not the mouse leaving (the plate follows the mouse from there, `mc-tip-plate`).
+    if (!over && this.#stillOver(event)) return;
     this.dispatchEvent(
       new CustomEvent("mc-info-hover", { detail: { key: this.value, over }, bubbles: true, composed: true }),
+    );
+  }
+
+  /** Whether the pointer is, by its own coordinates, still inside the "i" (a leave that moved nothing). */
+  #stillOver(event: PointerEvent): boolean {
+    const rect = this.infoElement?.getBoundingClientRect();
+    if (!rect || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return false;
+    return (
+      event.clientX >= rect.left &&
+      event.clientX < rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY < rect.bottom
     );
   }
 

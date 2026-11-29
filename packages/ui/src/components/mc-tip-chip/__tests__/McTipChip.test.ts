@@ -101,6 +101,20 @@ describe("mc-tip-chip", () => {
     expect(seen).toEqual([{ key: "aspect:justice", over: true }]);
   });
 
+  it("does not call a mouse that has not moved off the i a leave (the tip's plate covering it)", async () => {
+    const chip = await mount();
+    const info = chip.infoElement!;
+    info.getBoundingClientRect = () => ({ left: 10, top: 10, right: 50, bottom: 50 }) as DOMRect;
+    const seen: boolean[] = [];
+    chip.addEventListener("mc-info-hover", (e) => seen.push((e as CustomEvent).detail.over));
+    const leave = (clientX: number, clientY: number) =>
+      info.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", clientX, clientY }));
+    leave(30, 30);
+    expect(seen).toEqual([]);
+    leave(60, 30);
+    expect(seen).toEqual([false]);
+  });
+
   it("shows the i as chosen while its tip is open", async () => {
     const chip = await mount({ infoOpen: true });
     expect(chip.infoElement!.hasAttribute("selected")).toBe(true);
