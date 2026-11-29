@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A room''s join link opened in a desktop browser now offers "Open in the desktop app" (and "Continue in the browser"), and a build mismatch in a room names the real cause, for example the host on the Windows app and you on the web version, which runs different code.'
+time: 2026-11-28T23:55:00.000000-05:00
