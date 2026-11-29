@@ -16,8 +16,6 @@ const input = (over: Partial<SummaryInput> = {}): SummaryInput => ({
     { label: "Heroes", value: "2" },
   ],
   seedText: "123",
-  watchable: false,
-  room: false,
   villain: { name: "Rhino", picture: { src: "rhino.jpg" }, cardId: "01094" },
   ...over,
 });
@@ -34,7 +32,7 @@ async function make(i: SummaryInput | null, mode: "wide" | "phone" = "wide") {
 }
 
 describe("mc-setup-summary", () => {
-  it("lists the engine's summary rows, the seed field with Reroll, the villain and the watch toggle when wide", async () => {
+  it("lists the engine's summary rows, the seed field with Reroll, the villain and no watch toggle (the deal bar's) when wide", async () => {
     const { el, seen } = await make(input());
     const root = el.shadowRoot!;
     expect([...root.querySelectorAll(".row")].map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual([
@@ -46,8 +44,8 @@ describe("mc-setup-summary", () => {
     expect(field.value).toBe("123");
     expect(root.querySelector(".villain")!.textContent).toContain("Rhino");
     press(root.querySelector('[data-stop="reroll"]')!);
-    press(root.querySelector('[data-stop="watch"]')!);
-    expect(seen).toEqual([{ type: "reroll" }, { type: "watch" }]);
+    expect(root.querySelector('[data-stop="watch"]')).toBeNull();
+    expect(seen).toEqual([{ type: "reroll" }]);
   });
 
   it("raises the seed's text and its caret as mc-setup events, and nothing else reaches above", async () => {
@@ -66,20 +64,13 @@ describe("mc-setup-summary", () => {
     expect(outside).toEqual([]);
   });
 
-  it("draws the watch toggle ticked when watchable, and none in a room", async () => {
-    const on = await make(input({ watchable: true }));
-    expect(on.el.shadowRoot!.querySelector("mc-check-row")!.hasAttribute("checked")).toBe(true);
-    const room = await make(input({ room: true }));
-    expect(room.el.shadowRoot!.querySelector("mc-check-row")).toBeNull();
-  });
-
-  it("is a seed card and a watch row with its state in words on a phone, with no summary rows or villain", async () => {
-    const { el } = await make(input({ watchable: true }), "phone");
+  it("is a seed card on a phone, with no watch row (the deal bar has it), summary rows or villain", async () => {
+    const { el } = await make(input(), "phone");
     const root = el.shadowRoot!;
     expect(root.querySelector(".seedcard mc-text-field")).not.toBeNull();
     expect(root.querySelector(".rows")).toBeNull();
     expect(root.querySelector(".villain")).toBeNull();
-    expect(root.querySelector("mc-check-row")!.getAttribute("meta")).not.toBe("");
+    expect(root.querySelector("mc-check-row")).toBeNull();
   });
 
   it("leaves the villain out when there is none (a Civil War build), and raises the card hover for a mouse", async () => {
