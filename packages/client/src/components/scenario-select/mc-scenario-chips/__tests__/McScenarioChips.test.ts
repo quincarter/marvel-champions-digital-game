@@ -22,12 +22,26 @@ describe("mc-scenario-chips", () => {
     expect((drawn[1] as unknown as { text: string }).text).toBe("The Hood");
   });
 
-  it("raises a press of the chip's key from a tap, and from a focus stop's click", async () => {
+  it("raises one press of the chip key from a tap on its button", async () => {
     const el = await mount("mc-scenario-chips", { chips });
     const seen = selectEvents(el);
     const hood = inner<HTMLElement>(el, '[data-id="product:hood"]')!;
-    press(hood);
+    press(hood.shadowRoot!.querySelector("mc-button")!);
     expect(seen).toEqual([{ type: "press", key: "scenario-chip:product:hood" }]);
+  });
+
+  it("raises exactly one press from a focus stop click() (Enter or the pad), not one per route", async () => {
+    const el = await mount("mc-scenario-chips", { chips });
+    const seen = selectEvents(el);
+    inner<HTMLElement>(el, '[data-id="product:hood"]')!.click();
+    expect(seen).toEqual([{ type: "press", key: "scenario-chip:product:hood" }]);
+  });
+
+  it("raises nothing from a bare pointer-less click on the chip (no second route beside the activation contract)", async () => {
+    const el = await mount("mc-scenario-chips", { chips });
+    const seen = selectEvents(el);
+    press(inner<HTMLElement>(el, '[data-id="product:hood"]')!);
+    expect(seen).toEqual([]);
   });
 
   it("is one sideways row with the rail attribute", async () => {
