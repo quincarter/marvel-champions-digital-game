@@ -20,6 +20,8 @@ export type StatsEventDetail =
   | { readonly type: "filter"; readonly filter: StatsFilterName }
   /** "Share my games" on Everyone. */
   | { readonly type: "share" }
+  /** The sync chip's Sync now: fetch games finished on another device. */
+  | { readonly type: "sync" }
   /** Cards by hero's arrows. */
   | { readonly type: "hero-step"; readonly direction: 1 | -1 }
   /** The Matchups Focus view's stepper, and its side list's row. */

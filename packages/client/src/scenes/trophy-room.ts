@@ -30,7 +30,7 @@ import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { onLanguageChange } from "../language-change.js";
 import { ACHIEVEMENTS, ACHIEVEMENT_FAMILIES, type AchievementFamily } from "../progression/achievements.js";
-import { refreshUnlocks } from "../progression/progression.js";
+import { onProgressRead, refreshUnlocks } from "../progression/progression.js";
 import { rememberTrophyRoomView, trophyRoomView } from "../platform/trophy-room-view.js";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
@@ -112,10 +112,15 @@ export class TrophyRoomScene extends Phaser.Scene {
     });
     this.scale.on("resize", this.#draw, this);
     const offLanguage = onLanguageChange(() => this.#draw());
+    // A sync that brings in games from another device reads progress again (`sync/sync-wiring.ts`): show what it earned.
+    const offProgress = onProgressRead((changed) => {
+      if (changed && this.#alive) this.#draw();
+    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#turns.close();
       this.#alive = false;
       offLanguage();
+      offProgress();
       this.#glyphs.dispose();
       this.scale.off("resize", this.#draw, this);
       this.#unbindStops?.();

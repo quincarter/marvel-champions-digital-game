@@ -38,6 +38,11 @@ export const McPlayerStatsPageStyles = css`
     gap: 10px;
     padding: 12px var(--gutter) var(--gutter);
   }
+  /* Sync now, at the top right of the body: where a player who misses a game from another device looks. */
+  .sync {
+    align-self: flex-end;
+    margin-bottom: -4px;
+  }
   .content {
     flex: 1;
     min-height: 0;
