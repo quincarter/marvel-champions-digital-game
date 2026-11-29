@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { activeScenes, focusRect, pressUntil, settle, waitFor } from "./helpers.js";
+import { activeScenes, focusRect, pressKey, pressUntil, settle, waitFor } from "./helpers.js";
 import { visibleTexts } from "./wave6-helpers-a.js";
 
 /**
@@ -132,14 +132,41 @@ export async function bringIntoView(page: Page, key: string): Promise<void> {
   await settle(page, { quietMs: 200, maxMs: 800 });
 }
 
+/**
+ * The Team-Up splash ("Cyclops and Phoenix") opens over the table at the start of the first turn and takes the first press
+ * wherever it lands (a tap anywhere dismisses it): that is the game's design, so a spec that plays a hand card first waits
+ * for the splash and closes it with Escape, and its own press is then the one that lands on the card. A game with no
+ * Team-Up pair never opens one, so the wait gives up after `openWithinMs`.
+ */
+export async function closeTeamUpSplash(page: Page, openWithinMs = 8000): Promise<void> {
+  const state = (): Promise<{ up: boolean; opened: number }> =>
+    page.evaluate(() => {
+      const w = window as unknown as {
+        __mcGame: { scene: { isActive(key: string): boolean } };
+        __mcTeamUpSplashLog?: unknown[];
+      };
+      return { up: w.__mcGame.scene.isActive("TeamUpSplashOverlay"), opened: w.__mcTeamUpSplashLog?.length ?? 0 };
+    });
+  const start = Date.now();
+  let seen = await state();
+  while (!seen.up && seen.opened === 0 && Date.now() - start < openWithinMs) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    seen = await state();
+  }
+  if (seen.up) await pressKey(page, "Escape");
+  if (seen.up || seen.opened > 0)
+    await waitFor(async () => ((await state()).up ? null : true), "the Team-Up splash closed");
+}
+
 /** Plays a hand card the way the player does: a click on the desktop, a tap then Inspect's Play on the phone. */
 export async function playFromHand(
   page: Page,
   phone: boolean,
   id: string,
-  /** The question the play should put up; on the desktop a press lost to a redraw is repeated until it does. */
+  /** The question the play should put up. */
   reached: () => Promise<boolean>,
 ): Promise<void> {
+  await closeTeamUpSplash(page);
   await bringIntoView(page, `card:${id}`);
   const rect = (await focusRect(page, `card:${id}`))!;
   const cx = rect.x + rect.width / 2;
