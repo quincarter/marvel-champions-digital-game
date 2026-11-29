@@ -1,4 +1,5 @@
 /** The chat panel's and the Chat pill's models, and what has been read of the chat. */
+import { chatLineModels } from "../../view/room-chat-lines.js";
 import type {
   LobbyChatModel,
   LobbyChatPillModel,
@@ -56,12 +57,7 @@ export function chatModel(ctx: ModelCtx, mode: LobbyLayoutMode, titled: boolean)
       ? button(LOBBY_STOP.chatClose, t("room.chat.close"), "secondary", { type: "chat", what: "close" })
       : null,
     lines: {
-      lines: room.chat.map((line, index) => ({
-        id: String(index),
-        who: line.name ?? "?",
-        text: line.text,
-        mine: line.mine === true,
-      })),
+      lines: chatLineModels(room.chat),
       empty: t("room.chat.empty"),
       toEnd: st.chatToEnd,
       label: t("room.tab.chat"),

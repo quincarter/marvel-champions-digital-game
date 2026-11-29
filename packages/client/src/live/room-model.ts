@@ -115,6 +115,8 @@ export class RoomModel {
   #lobby: LobbyState | null = null;
   #chat: RoomChatLine[] = [];
   #chatLive = 0;
+  /** The next line's `seq`: only rises, whatever is evicted or replaced. */
+  #chatSeq = 0;
   #hostActivity: RoomHostActivity | null = null;
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
@@ -347,11 +349,15 @@ export class RoomModel {
   onMessage(message: ServerMessage): boolean {
     if (message.ch === "chat") {
       if (message.kind === "backlog") {
-        this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => ({ ...line, mine: line.from === this.meId }));
+        this.#chat = message.lines
+          .slice(-MAX_CHAT_KEPT)
+          .map((line) => ({ ...line, mine: line.from === this.meId, seq: this.#chatSeq++ }));
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;
-      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId }].slice(-MAX_CHAT_KEPT);
+      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId, seq: this.#chatSeq++ }].slice(
+        -MAX_CHAT_KEPT,
+      );
       this.#chatLive += 1;
       return true;
     }

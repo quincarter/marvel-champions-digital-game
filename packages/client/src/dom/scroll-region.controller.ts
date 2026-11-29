@@ -63,6 +63,16 @@ export class ScrollRegionController implements ReactiveController {
     this.#attach(null);
   }
 
+  /**
+   * Before the host reconciles (its key, memory or content may have changed since the last update, the DOM has not): the
+   * attached scroller's actual offset is kept under the key and memory it was restored against. A move made in code and
+   * followed at once by a key change, before any `scroll` event is delivered, is therefore not lost.
+   */
+  hostUpdate(): void {
+    if (!this.#connected || !this.#element?.isConnected) return;
+    this.#memory?.keep(this.#key, this.#element.scrollTop);
+  }
+
   hostUpdated(): void {
     if (!this.#connected) {
       // A queued update finished after the host left: its scroller is detached, so it is not attached, restored or announced.

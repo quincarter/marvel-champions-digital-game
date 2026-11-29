@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RoomChatLine } from "../live/room-state.js";
 import { chatChanged, chatMark } from "./room-chat-unread.js";
 
-const line = (n: number, mine = false): RoomChatLine => ({ from: "p", text: `line ${n}`, at: 1000 + n, mine });
+const line = (n: number, mine = false): RoomChatLine => ({ from: "p", text: `line ${n}`, at: 1000 + n, mine, seq: n });
 const lines = (from: number, count: number): RoomChatLine[] => Array.from({ length: count }, (_, i) => line(from + i));
 
 describe("chatChanged", () => {

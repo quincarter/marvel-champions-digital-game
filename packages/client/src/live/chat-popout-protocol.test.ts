@@ -28,8 +28,8 @@ const room = (extra: Partial<RoomState> = {}): RoomState => ({
   code: "ABC123",
   settings: { chat: true } as RoomState["settings"],
   chat: [
-    { from: "p0", name: "Ava", text: "hi", at: 1, mine: true },
-    { from: "p1", name: null, text: "yo", at: 2, mine: false },
+    { from: "p0", name: "Ava", text: "hi", at: 1, mine: true, seq: 0 },
+    { from: "p1", name: null, text: "yo", at: 2, mine: false, seq: 1 },
   ] as RoomState["chat"],
   chatLive: 2,
   ...extra,
