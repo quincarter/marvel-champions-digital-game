@@ -1,5 +1,6 @@
-import { onTap } from "@mc/ui/tap";
+import { bindActivation } from "@mc/ui/tap";
 import { LitElement, type PropertyValues } from "lit";
+import { registerFeatureHost } from "./feature-owner.js";
 import { FeatureRelay, type FeatureRelayOptions } from "./feature-relay.js";
 import { isFeatureDetail, type FeatureDescriptor, type FeatureDetail } from "./feature-schema.js";
 
@@ -16,8 +17,9 @@ import { isFeatureDetail, type FeatureDescriptor, type FeatureDetail } from "./f
  * }
  * ```
  *
- * A part marked `data-action` is pressed through `onTap` (the lift that ends a swipe is not a press), and Enter on a
- * focused stop is the part's `click()` with no pointer (`detail` 0): both run `act(action, part)`. Presses on `mc-button`,
+ * A part marked `data-action` is pressed through the shared activation path (`bindActivation` in `@mc/ui`: the lift that
+ * ends a swipe is not a press; Enter on a focused stop is the part's `click()` with no pointer, `detail` 0; the nearest
+ * actionable part takes the press): all run `act(action, part)`. Presses on `mc-button`,
  * `mc-chip` and other `McPress` controls already answer the route's `click()` and need none of this.
  *
  * Every tap binding belongs to this element's current render: on each update a part that left the tree, was moved to
@@ -31,12 +33,13 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
   /** Set to relay the generic controls' `mc-pressed` into the screen's event on every element of the screen. */
   protected readonly pressRelay: FeatureRelayOptions<D> | null = null;
 
-  /** Each bound part: its undo (the `onTap` disposer and the `click()` listener's removal), its handler, and whether it is a `data-action` part. */
+  /** Each bound part: its undo (the activation's disposer), its handler, and whether it is a `data-action` part. */
   readonly #bound = new Map<Element, { undo: () => void; press: () => void; action: boolean }>();
   #relay: FeatureRelay<D> | null = null;
 
   override connectedCallback(): void {
     // Made once, here and not in the constructor, so a subclass's own `feature` and `pressRelay` are set when it reads them.
+    registerFeatureHost(this, this.feature.event);
     if (!this.#relay && this.pressRelay) this.#relay = new FeatureRelay<D>(this, this.feature, this.pressRelay);
     super.connectedCallback();
     // Bindings were released at the disconnect: draw again so the parts are bound afresh.
@@ -73,7 +76,8 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
 
   /**
    * Makes `part` a tap target: a pointer tap (never the lift that ends a swipe) and the route's `click()` (no pointer
-   * behind it, `detail` 0) both run `press`. Bound once per part (asking again gives the part the new `press`), and
+   * behind it, `detail` 0) both run `press`, through the shared activation path, so a press on a part inside another part
+   * runs the inner one only. Bound once per part (asking again gives the part the new `press`), and
    * released when the part is no longer one of this element's own or this element is disconnected.
    */
   protected tapPart(part: Element, press: () => void, action = false): void {
@@ -82,16 +86,11 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
       bound.press = press;
       return;
     }
-    const entry = { undo: () => undefined, press, action };
-    const stopTap = onTap(part as HTMLElement, () => entry.press());
-    const onClick = (event: Event): void => {
-      if ((event as MouseEvent).detail === 0) entry.press();
-    };
-    part.addEventListener("click", onClick);
-    entry.undo = () => {
-      stopTap();
-      part.removeEventListener("click", onClick);
-    };
+    const entry: { undo: () => void; press: () => void; action: boolean } = { undo: () => undefined, press, action };
+    // The one activation path (`@mc/ui`'s `bindActivation`): a pointer tap and a click with no pointer behind it (the route's
+    // `click()`, assistive technology, a native control's Enter), each run by the nearest actionable part only.
+    const activation = bindActivation(part as HTMLElement, { onPress: () => entry.press(), keyboard: false });
+    entry.undo = () => activation.dispose();
     this.#bound.set(part, entry);
   }
 

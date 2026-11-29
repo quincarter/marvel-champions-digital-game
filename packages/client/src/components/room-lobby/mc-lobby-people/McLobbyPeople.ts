@@ -1,29 +1,11 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import type { SvgOp } from "@mc/ui";
+import { svgOpTemplate } from "@mc/ui";
 import type { PlayPlatform } from "../../../platform/play-platform.js";
 import { playPlatformMarkOf } from "../../../view/play-platform-mark.js";
 import { PLATFORM_ICON_VIEWBOX, playPlatformSvgOps } from "../../../view/play-platform-svg.js";
 import { McLobbyPeopleStyles } from "./mc-lobby-people.styles.js";
 import type { LobbyPeopleModel, LobbyPersonModel } from "./mc-lobby-people.types.js";
-
-function drawOp(op: SvgOp) {
-  const fill = "fill" in op && op.fill !== undefined ? op.fill : "none";
-  const stroke = "stroke" in op && op.stroke !== undefined ? op.stroke : "none";
-  const sw = "sw" in op ? (op.sw ?? 1) : 1;
-  switch (op.k) {
-    case "rect":
-      return svg`<rect x=${op.x} y=${op.y} width=${op.w} height=${op.h} fill=${fill} stroke=${stroke} stroke-width=${sw}></rect>`;
-    case "circle":
-      return svg`<circle cx=${op.cx} cy=${op.cy} r=${op.r} fill=${fill} stroke=${stroke} stroke-width=${sw}></circle>`;
-    case "line":
-      return svg`<line x1=${op.x1} y1=${op.y1} x2=${op.x2} y2=${op.y2} fill=${fill} stroke=${stroke} stroke-width=${sw}></line>`;
-    case "path":
-      return svg`<path d=${op.d} fill=${fill} stroke=${stroke} stroke-width=${sw}></path>`;
-    default:
-      return nothing;
-  }
-}
 
 /**
  * # Lobby people
@@ -57,7 +39,7 @@ export class McLobbyPeople extends LitElement {
               viewBox=${`0 0 ${PLATFORM_ICON_VIEWBOX[0]} ${PLATFORM_ICON_VIEWBOX[1]}`}
               aria-hidden="true"
             >
-              ${playPlatformSvgOps(mark, "currentColor", 0.85).map(drawOp)}
+              ${playPlatformSvgOps(mark, "currentColor", 0.85).map((op) => svgOpTemplate(op))}
             </svg>`
           : nothing
       }

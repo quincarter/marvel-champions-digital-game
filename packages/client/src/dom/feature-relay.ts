@@ -2,8 +2,10 @@
  * Turns what the generic controls raise (`mc-pressed` from an `@mc/ui` chip, card or row, or from a screen's own
  * `McPress` element) into the screen's one typed event, once per section: the control knows nothing of the screen, and
  * the scene hears a single name (`mc-past-games`, `mc-trophy-room`) the panel region can guard (`GUARDED_EVENTS`).
- * A press whose `action` is an object with a string `type` is the screen's only when the feature owns that `type` and
- * every field is of the kind the feature's schema says (`dom/feature-schema.ts`): a foreign `type` (a nested feature's, a
+ * A press is the screen's only when its own feature authored the control (`dom/feature-owner.ts`: the nearest feature host
+ * whose shadow tree holds it, so a parent's control slotted into a child feature is the parent's), and, for an `action`
+ * that is an object with a string `type`, when the feature owns that `type` and every field is of the kind the feature's
+ * schema says (`dom/feature-schema.ts`): a foreign `type` (a nested feature's, a
  * control's of another screen) or a malformed payload is never translated or stopped, it bubbles to whoever owns it. Any
  * other action means nothing here, unless the screen reads its actions another way (`detailOf`); what `detailOf`,
  * `button` and `also` return is validated the same way. The original `mc-pressed` stops at the section, so nothing above
@@ -14,6 +16,7 @@
  * are the few ways screens differ, never a second relay.
  */
 import type { PressEvent } from "@mc/ui";
+import { isAuthoredBy, registerFeatureHost } from "./feature-owner.js";
 import { isFeatureDetail, ownsType, type FeatureDescriptor, type FeatureDetail } from "./feature-schema.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 
@@ -50,6 +53,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
     this.#host = host;
     this.#feature = feature;
     this.#options = options;
+    registerFeatureHost(host, feature.event);
     host.addController(this);
   }
 
@@ -83,7 +87,13 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
     return null;
   }
 
+  /** Whether this feature authored the control that raised `event`: another feature's control is never taken, whatever its payload says. */
+  #mine(event: Event): boolean {
+    return isAuthoredBy(event.composedPath()[0], this.#feature.event);
+  }
+
   readonly #pressed = (event: PressEvent): void => {
+    if (!this.#mine(event)) return;
     const read = this.#options.detailOf ?? typedDetailOf<D>;
     const named = read(event.detail.action);
     const detail = this.#owned(named);
@@ -96,6 +106,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
 
   /** Only a press this screen maps to one of its own events is consumed; any other reaches whoever owns it, unread. */
   readonly #button = (event: Event): void => {
+    if (!this.#mine(event)) return;
     const origin = event.composedPath()[0];
     const key = origin instanceof HTMLElement ? origin.dataset.stop : undefined;
     const detail = this.#owned(key ? (this.#options.button?.(key) ?? null) : null);
@@ -105,6 +116,7 @@ export class FeatureRelay<D extends FeatureDetail> implements ReactiveController
   };
 
   readonly #other = (event: Event): void => {
+    if (!this.#mine(event)) return;
     const detail = this.#owned(this.#options.also?.[event.type]?.(event) ?? null);
     if (!detail) return;
     event.stopPropagation();

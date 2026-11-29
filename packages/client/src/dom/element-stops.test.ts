@@ -192,3 +192,54 @@ describe("CardEvents", () => {
     expect(seen).toEqual(["01110"]);
   });
 });
+
+describe("which stops take part, and one key one stop", () => {
+  function twoHosts(hide: (hidden: HTMLElement) => void): HTMLElement {
+    const host = document.createElement("section");
+    const root = host.attachShadow({ mode: "open" });
+    root.innerHTML = `<div id="branch"><button data-stop="go" id="hidden">A</button></div><button data-stop="go" id="visible">B</button>`;
+    document.body.append(host);
+    hide(root.querySelector<HTMLElement>("#branch")!);
+    return host;
+  }
+
+  it.each([
+    ["the hidden attribute", (el: HTMLElement) => (el.hidden = true)],
+    ["inert", (el: HTMLElement) => el.setAttribute("inert", "")],
+    ["display none", (el: HTMLElement) => (el.style.display = "none")],
+  ])("takes the visible control, not an earlier hidden duplicate (%s)", (_name, hide) => {
+    const host = twoHosts(hide);
+    const stops = focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: vi.fn() });
+    const heard: string[] = [];
+    host.shadowRoot!.querySelector("#hidden")!.addEventListener("click", () => heard.push("hidden"));
+    host.shadowRoot!.querySelector("#visible")!.addEventListener("click", () => heard.push("visible"));
+    stops.get("go")!.activate();
+    expect(heard).toEqual(["visible"]);
+  });
+
+  it("skips a stop whose own visibility is hidden", () => {
+    const host = twoHosts(() => undefined);
+    host.shadowRoot!.querySelector<HTMLElement>("#hidden")!.style.visibility = "hidden";
+    expect(collectStops(host).map((s) => s.element.id)).toEqual(["visible"]);
+    expect(collectStops(host, { includeHidden: true }).map((s) => s.element.id)).toEqual(["hidden", "visible"]);
+  });
+
+  it("reports a key two visible controls share, once per page, and still picks the first", () => {
+    const host = twoHosts(() => undefined);
+    const heard = vi.fn();
+    const first = focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: heard });
+    focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: heard });
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith("go");
+    const clicked: string[] = [];
+    host.shadowRoot!.querySelector("#hidden")!.addEventListener("click", () => clicked.push("first"));
+    first.get("go")!.activate();
+    expect(clicked).toEqual(["first"]);
+  });
+
+  it("says nothing for a page whose keys are all different", () => {
+    const heard = vi.fn();
+    focusStopsOf(page(), () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: heard });
+    expect(heard).not.toHaveBeenCalled();
+  });
+});

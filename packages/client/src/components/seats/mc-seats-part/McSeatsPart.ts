@@ -22,22 +22,13 @@ export class McSeatsPart extends McPress {
     stop: { type: String, attribute: false },
   };
 
-  readonly #onClick = (event: Event): void => {
-    // The route's `click()` on the control inside (Enter or A, no pointer behind it); a pointer tap is the base's.
-    if (event.target !== this && (event as MouseEvent).detail === 0) this.press();
-  };
-
   override connectedCallback(): void {
     // The control inside is the button: this wrapper is not a second one for a screen reader or for Tab.
     if (!this.hasAttribute("role")) this.setAttribute("role", "presentation");
     super.connectedCallback();
     this.removeAttribute("tabindex");
-    this.addEventListener("click", this.#onClick);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.removeEventListener("click", this.#onClick);
+    // The route's `click()` on the control inside (Enter or A, no pointer behind it) bubbles to the base's activation path,
+    // as does a pointer tap: this wrapper adds no listener of its own.
   }
 
   override render() {
