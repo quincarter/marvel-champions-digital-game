@@ -50,7 +50,13 @@ export class McLobbyEpicTable extends LitElement {
       <p class="host">${table.hostLine}</p>
       ${
         table.controls.length > 0
-          ? html`<div class="controls">${table.controls.map((row) => lobbyButtonRow(row))}</div>`
+          ? html`<div class="controls">
+              ${repeat(
+                table.controls,
+                (row) => row.map((button) => button.stop).join("|"),
+                (row) => lobbyButtonRow(row),
+              )}
+            </div>`
           : nothing
       }
       <div class="seats">

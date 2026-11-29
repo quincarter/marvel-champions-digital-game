@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import "../../set-tile/mc-set-tile/mc-set-tile.js";
@@ -93,7 +94,9 @@ export class McCivilSets extends LitElement {
       : `${modular.counterLine}${modular.hint ? ` ${modular.hint}.` : ""}`;
     const tileMode = this.mode === "phone" ? "phone" : "wide";
     return html`<p class="counter">${counter}</p>
-      ${modular.sections.map(
+      ${repeat(
+        modular.sections,
+        (section) => section.key,
         (section) =>
           html`<section>
             ${
@@ -111,7 +114,9 @@ export class McCivilSets extends LitElement {
                 : html`<h3 class="label">${section.label}</h3>`
             }
             <div class="tiles">
-              ${section.tiles.map(
+              ${repeat(
+                section.tiles,
+                (tile) => tile.id,
                 (tile) =>
                   html`<mc-set-tile
                     stop-prefix="civil:set:"

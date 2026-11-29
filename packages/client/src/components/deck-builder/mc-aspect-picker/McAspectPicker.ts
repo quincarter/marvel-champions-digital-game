@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McTipChip } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McAspectPickerStyles } from "./mc-aspect-picker.styles.js";
@@ -42,7 +43,9 @@ export class McAspectPicker extends BuilderElement {
     if (!model) return nothing;
     return html`<div class="label">${model.label}</div>
       <div class="chips">
-        ${model.chips.map(
+        ${repeat(
+          model.chips,
+          (chip) => chip.aspect,
           (chip) =>
             html`<mc-tip-chip
               data-aspect=${chip.aspect}

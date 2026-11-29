@@ -19,6 +19,7 @@ const base: StatsRowModel = {
   linkLabel: "View game ▸",
   losses: [],
   lossLegend: "",
+  lossSummary: "",
 };
 
 async function row(over: Partial<StatsRowModel> = {}) {
@@ -73,9 +74,15 @@ describe("mc-stats-row", () => {
   });
 
   it("draws the why-you-lose bar with its words, and a headline row filled", async () => {
-    const el = await row({ highlight: true, losses: [{ count: 2, color: "red" }], lossLegend: "Scheme 2" });
+    const el = await row({
+      highlight: true,
+      losses: [{ count: 2, color: "red" }],
+      lossLegend: "Scheme 2",
+      lossSummary: "Losses by cause: Scheme 2",
+    });
     expect(el.hasAttribute("highlight")).toBe(true);
     expect(el.shadowRoot!.querySelector("mc-segment-bar")!.parts).toHaveLength(1);
+    expect(el.shadowRoot!.querySelector("mc-segment-bar")!.summary).toBe("Losses by cause: Scheme 2");
     expect(el.shadowRoot!.querySelector(".legend")!.textContent).toBe("Scheme 2");
   });
 });

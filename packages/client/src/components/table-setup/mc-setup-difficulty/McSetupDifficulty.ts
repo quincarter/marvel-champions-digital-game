@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { t } from "../../../i18n/translate.js";
 import { difficultySetLine } from "../../../view/difficulty-sets.js";
 import type { SetupOptionRow } from "../../../view/setup-options.js";
@@ -44,34 +45,40 @@ export class McSetupDifficulty extends LitElement {
 
   #setsCard(rows: readonly SetupOptionRow[]) {
     return html`<div class="sets ${rows.some((r) => r.active) ? "active" : ""}">
-      ${rows.map((row, index) => {
-        if (row.control.kind !== "groups") return nothing;
-        return html`<div class="setrow">
-          <div class="who">
-            <div class="name">${row.name}</div>
-            ${
-              index === 0
-                ? html`<mc-chip
-                    link
-                    label=${t("tableSetup.cards")}
-                    .action=${{ type: "sets-sheet" } as const}
-                  ></mc-chip>`
-                : nothing
-            }
-          </div>
-          <div class="chips">
-            ${row.control.groups[0]!.chips.map(
-              (chip) =>
-                html`<mc-chip
-                  .stop=${`option:${chip.action}`}
-                  label=${chip.label}
-                  ?selected=${chip.selected}
-                  .action=${chip.action}
-                ></mc-chip>`,
-            )}
-          </div>
-        </div>`;
-      })}
+      ${repeat(
+        rows.map((row, index) => ({ row, index })),
+        ({ row }) => row.id,
+        ({ row, index }) => {
+          if (row.control.kind !== "groups") return nothing;
+          return html`<div class="setrow">
+            <div class="who">
+              <div class="name">${row.name}</div>
+              ${
+                index === 0
+                  ? html`<mc-chip
+                      link
+                      label=${t("tableSetup.cards")}
+                      .action=${{ type: "sets-sheet" } as const}
+                    ></mc-chip>`
+                  : nothing
+              }
+            </div>
+            <div class="chips">
+              ${repeat(
+                row.control.groups[0]!.chips,
+                (chip) => `option:${chip.action}`,
+                (chip) =>
+                  html`<mc-chip
+                    .stop=${`option:${chip.action}`}
+                    label=${chip.label}
+                    ?selected=${chip.selected}
+                    .action=${chip.action}
+                  ></mc-chip>`,
+              )}
+            </div>
+          </div>`;
+        },
+      )}
       ${rows.length === 1 ? html`<div class="label">${lt(difficultySetLine(rows[0]!))}</div>` : nothing}
     </div>`;
   }
@@ -79,7 +86,9 @@ export class McSetupDifficulty extends LitElement {
   #cards(input: DifficultyInput) {
     const slots = Math.max(3, input.cards.length + (input.setChoices.length > 0 ? 1 : 0));
     return html`<div class="cards" style=${`--slots:${slots}`}>
-      ${input.cards.map(
+      ${repeat(
+        input.cards,
+        (card) => card.id,
         (card) =>
           html`<mc-press-card
             .stop=${`difficulty:${card.id}`}
@@ -96,7 +105,9 @@ export class McSetupDifficulty extends LitElement {
 
   #strip(input: DifficultyInput) {
     return html`<div class="strip">
-      ${input.cards.map(
+      ${repeat(
+        input.cards,
+        (card) => card.id,
         (card) =>
           html`<mc-chip
             .stop=${`difficulty:${card.id}`}
@@ -136,7 +147,9 @@ export class McSetupDifficulty extends LitElement {
       ${phone ? this.#strip(input) : this.#cards(input)}
       ${phone && input.setChoices.length > 0 ? this.#setsCard(input.setChoices) : nothing}
       <div class="opts">
-        ${input.optionRows.map(
+        ${repeat(
+          input.optionRows,
+          (row) => row.id,
           (row) => html`<mc-option-card class=${row.span === 2 ? "span2" : ""} .row=${row}></mc-option-card>`,
         )}
         ${this.#towerDefense(input, phone)}

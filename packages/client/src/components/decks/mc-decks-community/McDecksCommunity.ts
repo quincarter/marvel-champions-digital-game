@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
@@ -68,7 +69,13 @@ export class McDecksCommunity extends DecksElement {
         ${deck.notes ? html`<p>${deck.notes}</p>` : html`<p class="none">${deck.noNotes}</p>`}
       </div>
       <span class="url">${deck.url}</span>
-      <div class="links">${deck.links.map((link) => this.button(link, { kind: "quiet", size: 11 }))}</div>
+      <div class="links">
+        ${repeat(
+          deck.links,
+          (link) => link.action,
+          (link) => this.button(link, { kind: "quiet", size: 11 }),
+        )}
+      </div>
       <div class="foot">
         <div class="check">${this.button(deck.check, { kind: "onInk", size: 11 })}</div>
         <div class="add">${this.button(deck.add, { kind: "primary", display: true })}</div>

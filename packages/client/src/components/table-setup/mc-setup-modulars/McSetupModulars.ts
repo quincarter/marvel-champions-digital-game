@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { lt } from "../../../scenes/table-setup/text/lt.js";
 import { EDIT_SCENARIO_ID, SUMMARY_SECTION_TITLE } from "../../../view/civil-war-table-summary.js";
@@ -207,7 +208,13 @@ export class McSetupModulars extends LitElement {
       : t("tableSetup.hoodCount", { included, total: input.hood.length });
     return html`<div class="hood">
       <mc-section-heading label=${t("tableSetup.hoodTitle")} right=${right} ?onink=${this.onink}></mc-section-heading>
-      <div class=${phone ? "list" : "grid"}>${input.hood.map((option) => this.#hoodTile(option))}</div>
+      <div class=${phone ? "list" : "grid"}>
+        ${repeat(
+          input.hood,
+          (option) => option.id,
+          (option) => this.#hoodTile(option),
+        )}
+      </div>
     </div>`;
   }
 

@@ -3,12 +3,12 @@ import "@mc/ui";
 import { render } from "lit";
 import { afterEach, describe, expect, it } from "vitest";
 import type { McLinkRow } from "@mc/ui";
-import type { PauseLinkInput } from "../pause.types.js";
-import { pauseLinkRow } from "./pause-link-row.js";
+import type { SearchLinkRow } from "./mc-search-results/mc-search-results.types.js";
+import { searchLinkRow } from "./search-link-row.js";
 
 afterEach(() => document.body.replaceChildren());
 
-const row = (over: Partial<PauseLinkInput> = {}): PauseLinkInput => ({
+const row = (over: Partial<SearchLinkRow> = {}): SearchLinkRow => ({
   stop: "quick:glossary",
   title: "Keyword glossary",
   detail: "3 terms on the table",
@@ -17,16 +17,16 @@ const row = (over: Partial<PauseLinkInput> = {}): PauseLinkInput => ({
   ...over,
 });
 
-async function drawn(input: PauseLinkInput): Promise<McLinkRow> {
+async function drawn(input: SearchLinkRow): Promise<McLinkRow> {
   const host = document.createElement("div");
   document.body.append(host);
-  render(pauseLinkRow(input), host);
+  render(searchLinkRow(input), host);
   const el = host.querySelector("mc-link-row")!;
   await el.updateComplete;
   return el;
 }
 
-describe("pauseLinkRow", () => {
+describe("searchLinkRow", () => {
   it("is a focus stop on the shared link row that raises its action, with its chevron", async () => {
     const el = await drawn(row());
     expect(el.getAttribute("data-stop")).toBe("quick:glossary");

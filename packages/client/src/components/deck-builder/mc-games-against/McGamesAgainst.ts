@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McGamesAgainstStyles } from "./mc-games-against.styles.js";
@@ -61,7 +62,9 @@ export class McGamesAgainst extends BuilderElement {
           : nothing
       }
       <div class="sources">
-        ${model.sources.map(
+        ${repeat(
+          model.sources,
+          (source) => source.id,
           (source) =>
             html`<mc-button
               kind=${source.chosen ? "primary" : "secondary"}

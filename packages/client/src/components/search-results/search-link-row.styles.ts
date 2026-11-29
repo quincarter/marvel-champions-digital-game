@@ -1,7 +1,7 @@
 import { css } from "lit";
 
-/** What a section that draws `pauseLinkRow` rows styles: a search result's slotted words and its match marks. */
-export const PauseLinkRowStyles = css`
+/** What a section that draws `searchLinkRow` rows styles: a search result's slotted words and its match marks. */
+export const SearchLinkRowStyles = css`
   mc-link-row {
     min-width: 0;
   }

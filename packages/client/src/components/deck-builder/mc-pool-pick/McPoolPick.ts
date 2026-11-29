@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McPoolPickStyles } from "./mc-pool-pick.styles.js";
@@ -48,17 +49,20 @@ export class McPoolPick extends BuilderElement {
         ?selected=${model.allChosen}
         @mc-press=${this.send({ type: "pick-all" })}
       ></mc-button>
-      ${model.rows.map((row) =>
-        row.kind === "heading"
-          ? html`<div class="head">${row.text}</div>`
-          : html`<mc-button
-              class="choice"
-              kind="secondary"
-              data-stop=${`pick:${row.id}`}
-              .label=${`${row.selected ? "✓ " : ""}${row.name}`}
-              ?selected=${row.selected}
-              @mc-press=${this.send({ type: "pick-toggle", id: row.id })}
-            ></mc-button>`,
+      ${repeat(
+        model.rows,
+        (row) => (row.kind === "heading" ? `heading:${row.text}` : row.id),
+        (row) =>
+          row.kind === "heading"
+            ? html`<div class="head">${row.text}</div>`
+            : html`<mc-button
+                class="choice"
+                kind="secondary"
+                data-stop=${`pick:${row.id}`}
+                .label=${`${row.selected ? "✓ " : ""}${row.name}`}
+                ?selected=${row.selected}
+                @mc-press=${this.send({ type: "pick-toggle", id: row.id })}
+              ></mc-button>`,
       )}
       <mc-button
         slot="footer"

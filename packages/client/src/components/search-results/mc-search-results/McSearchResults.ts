@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { switchRow } from "../../../dom/switch-row.js";
-import { pauseLinkRow } from "../../pause/shared/pause-link-row.js";
+import { searchLinkRow } from "../search-link-row.js";
 import type { SearchResultRow, SearchResultsInput } from "./mc-search-results.types.js";
 import { McSearchResultsStyles } from "./mc-search-results.styles.js";
 
@@ -31,6 +32,11 @@ export class McSearchResults extends LitElement {
     this.input = null;
   }
 
+  /** A row's identity: a switch's or link's stop (`result:<id>`), a choice's own id; never a translated word. */
+  static rowKey(result: SearchResultRow): string {
+    return result.kind === "choice" ? `choice:${result.row.id}` : result.row.stop;
+  }
+
   #row(result: SearchResultRow) {
     switch (result.kind) {
       case "switch": {
@@ -52,7 +58,7 @@ export class McSearchResults extends LitElement {
           <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
         </div>`;
       case "link":
-        return pauseLinkRow(result.row);
+        return searchLinkRow(result.row);
     }
   }
 
@@ -60,11 +66,17 @@ export class McSearchResults extends LitElement {
     const input = this.input;
     if (!input) return nothing;
     return html`${input.note ? html`<p class="note">${input.note}</p>` : nothing}
-    ${input.groups.map(
+    ${repeat(
+      input.groups,
+      (group) => group.id,
       (group) =>
         html`<section class="group">
           <h3 class="heading">${group.title}</h3>
-          ${group.rows.map((row) => this.#row(row))}
+          ${repeat(
+            group.rows,
+            (row) => McSearchResults.rowKey(row),
+            (row) => this.#row(row),
+          )}
         </section>`,
     )}`;
   }

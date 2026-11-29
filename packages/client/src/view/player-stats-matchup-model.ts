@@ -13,6 +13,7 @@ import type {
 import type { StatsShelfModel } from "../components/player-stats/mc-stats-matchup-shelf/mc-stats-matchup-shelf.types.js";
 import type { StatsMatchupTileModel } from "../components/player-stats/mc-stats-matchup-tile/mc-stats-matchup-tile.types.js";
 import type { StatsSideRowModel } from "../components/player-stats/mc-stats-side-row/mc-stats-side-row.types.js";
+import { t } from "../i18n/translate.js";
 import { formatCount } from "./number-format.js";
 import {
   TIER_MARKS,
@@ -130,6 +131,7 @@ export function shelfModelsOf(
       summary: shelf.summary,
       short: shelf.short,
       bar,
+      barSummary: t("stats.shelfBarSummary", { summary: shelf.summary }),
       total: shelf.total,
       pips: shelf.pips.map((pip) =>
         pip === "unplayed" || pip === "played"

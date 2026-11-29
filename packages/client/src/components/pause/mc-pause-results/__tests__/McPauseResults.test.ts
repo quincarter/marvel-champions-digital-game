@@ -11,6 +11,7 @@ const input: PauseResultsInput = {
   note: "",
   groups: [
     {
+      id: "settings",
       title: "Settings",
       rows: [
         {
@@ -28,6 +29,7 @@ const input: PauseResultsInput = {
       ],
     },
     {
+      id: "rules",
       title: "Rules",
       rows: [
         {

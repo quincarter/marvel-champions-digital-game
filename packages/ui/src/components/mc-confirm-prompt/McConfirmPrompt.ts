@@ -1,4 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { ControlGlyphs, PopupButton } from "../../shared/popup.types.js";
 import { McConfirmPromptStyles } from "./mc-confirm-prompt.styles.js";
@@ -74,7 +75,9 @@ export class McConfirmPrompt extends LitElement {
     >
       <p class="sentence">${this.body}</p>
       <mc-button-row slot="footer" class="buttons">
-        ${this.buttons.map(
+        ${repeat(
+          this.buttons,
+          (button) => button.key,
           (button) =>
             html`<mc-popup-button
               .button=${button}
