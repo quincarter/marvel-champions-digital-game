@@ -24,6 +24,9 @@ const stopRect = async (page: Page, key: string): Promise<Rect> => {
   return stop!.rect;
 };
 
+/** The distance a finger travels before the browser starts scrolling the page: it is not part of the scroll. */
+const TOUCH_SLOP = 15;
+
 /** A finger (phone) or mouse wheel (desktop) moving the menu up by `dy`, from a point on `from`. */
 async function scrollMenu(page: Page, phone: boolean, from: Rect, dy: number): Promise<void> {
   const x = from.x + from.width / 2;
@@ -37,7 +40,10 @@ async function scrollMenu(page: Page, phone: boolean, from: Rect, dy: number): P
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(y0)] });
     const steps = 8;
     for (let i = 1; i <= steps; i++) {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(y0 - (dy * i) / steps)] });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [point(y0 - ((dy + TOUCH_SLOP) * i) / steps)],
+      });
       await page.waitForTimeout(20);
     }
     // Rests before lifting, so no flick carries the scroll on.
