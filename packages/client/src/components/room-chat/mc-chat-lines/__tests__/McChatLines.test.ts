@@ -64,4 +64,15 @@ describe("mc-chat-lines", () => {
     expect(rows[0]).toBe(first);
     expect(rows.map((row) => row.textContent!.trim())).toEqual(["Ava: hi", "Bo: yo"]);
   });
+
+  it("at capacity, the oldest line leaving keeps every other line's element and adds exactly one", async () => {
+    const line = (n: number) => ({ id: String(n), who: "Ava", text: `line ${n}`, mine: false });
+    const el = await mount({ lines: [line(1), line(2), line(3)], empty: "", toEnd: 1 });
+    const [, two, three] = [...el.scroller!.querySelectorAll(".line")];
+    el.model = { lines: [line(2), line(3), line(4)], empty: "", toEnd: 2 };
+    await el.updateComplete;
+    const rows = [...el.scroller!.querySelectorAll(".line")];
+    expect(rows.slice(0, 2)).toEqual([two, three]);
+    expect(rows.map((row) => row.textContent!.trim())).toEqual(["Ava: line 2", "Ava: line 3", "Ava: line 4"]);
+  });
 });
