@@ -1,4 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { PressController } from "../../shared/press/press.controller.js";
 import type { McButtonKind } from "../../shared/button.types.js";
@@ -15,6 +16,7 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @attr selected - The control's on / chosen state.
  * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr still - No label slide when a glyph makes room (reduced motion).
+ * @attr accessible-label - What a screen reader says when the label is a symbol (translated by the owner).
  * @attr disabled - Unavailable: kept in place, dimmed, presses do nothing. `reason` says why, as a tooltip.
  * @attr pressable - With `disabled`: still dimmed, but a tap raises `mc-press` (the screen says why it does nothing).
  * @attr framed - The inner paper frame an "on" switch carries.
@@ -38,6 +40,7 @@ export class McButton extends LitElement {
     still: { type: Boolean, reflect: true },
     hug: { type: Boolean, reflect: true },
     reason: { type: String },
+    accessibleLabel: { type: String, attribute: "accessible-label" },
   };
 
   declare kind: McButtonKind;
@@ -54,6 +57,8 @@ export class McButton extends LitElement {
   declare still: boolean;
   declare hug: boolean;
   declare reason: string;
+  /** What assistive technology reads when the visible words are a symbol (`<`, `-`): already translated; empty reads the words. */
+  declare accessibleLabel: string;
   #resize: ResizeObserver | null = null;
   #frame = 0;
 
@@ -71,6 +76,7 @@ export class McButton extends LitElement {
     this.still = false;
     this.hug = false;
     this.reason = "";
+    this.accessibleLabel = "";
   }
 
   /**
@@ -148,6 +154,7 @@ export class McButton extends LitElement {
     return html`<button
       type="button"
       tabindex="-1"
+      aria-label=${ifDefined(this.accessibleLabel || undefined)}
       aria-pressed=${this.selected ? "true" : "false"}
       aria-disabled=${this.disabled ? "true" : "false"}
       title=${this.disabled && this.reason ? this.reason : ""}
