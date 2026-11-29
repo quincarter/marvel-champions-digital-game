@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { PressController } from "../../shared/press/press.controller.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { McButtonKind } from "../../shared/button.types.js";
 import "../mc-button/mc-button.js";
@@ -75,21 +76,11 @@ export class McHintButton extends LitElement {
     return Math.max(GLYPH_TAB_WIDTH, fullWidth) + GAP;
   }
 
-  /** A focus stop `click()` (`detail` 0) presses an enabled button; a pointer click is the inner button's tap. */
-  readonly #keyboardClick = (event: MouseEvent): void => {
-    if (event.detail !== 0 || (this.disabled && !this.pressable)) return;
-    this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
-  };
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.addEventListener("click", this.#keyboardClick);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.removeEventListener("click", this.#keyboardClick);
-  }
+  /** The shared activation path: a focus stop `click()` (`detail` 0) presses an enabled button; a pointer press is the inner button's tap, which owns it. */
+  protected readonly activation = new PressController(this, {
+    enabled: () => !this.disabled || this.pressable,
+    onPress: () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
+  });
 
   protected override updated(): void {
     this.style.setProperty("--mc-label-inset", `${this.glyph ? this.#inset(this.glyph) : 0}px`);

@@ -1,4 +1,4 @@
-import { PRESS_EVENT, onTap, type PressDetail } from "@mc/ui";
+import { PRESS_EVENT, tapped, type PressDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { TitleFooterInput } from "./mc-title-footer.types.js";
 import { McTitleFooterStyles } from "./mc-title-footer.styles.js";
@@ -7,7 +7,8 @@ import { McTitleFooterStyles } from "./mc-title-footer.styles.js";
  * # Title footer
  * The footer line: the card-pool note, the release notes link (and Discord where the top row has no room for its icon)
  * and the build version. Each link is a focus stop by its key; a tap, and the focus route pressing it, raise
- * `mc-pressed` with that key as the action.
+ * `mc-pressed` with that key as the action. A link's activation is the shared `tapped()` binding of its own render, so a
+ * link that goes away (the conditional ones), a changed set of links and a re-attached footer leave nothing bound.
  *
  * @element mc-title-footer
  * @prop input - What it says (`TitleFooterInput`).
@@ -19,7 +20,6 @@ export class McTitleFooter extends LitElement {
   static override properties: PropertyDeclarations = { input: { attribute: false } };
 
   declare input: TitleFooterInput | null;
-  readonly #bound = new WeakSet<Element>();
 
   constructor() {
     super();
@@ -36,18 +36,6 @@ export class McTitleFooter extends LitElement {
     );
   }
 
-  protected override updated(): void {
-    for (const link of this.renderRoot.querySelectorAll<HTMLElement>(".link")) {
-      if (this.#bound.has(link)) continue;
-      this.#bound.add(link);
-      const key = (): string => link.dataset.stop ?? "";
-      onTap(link, () => this.#press(key()));
-      link.addEventListener("click", (event) => {
-        if (event.detail === 0) this.#press(key());
-      });
-    }
-  }
-
   override render() {
     const input = this.input;
     if (!input) return nothing;
@@ -57,7 +45,15 @@ export class McTitleFooter extends LitElement {
         <div class="right">
           ${input.links.map(
             (link) =>
-              html`<div class="link" role="link" tabindex="-1" data-stop=${link.key}><span>${link.label}</span></div>`,
+              html`<div
+                class="link"
+                role="link"
+                tabindex="-1"
+                data-stop=${link.key}
+                ${tapped(() => this.#press(link.key), undefined, { click: true })}
+              >
+                <span>${link.label}</span>
+              </div>`,
           )}
           <span class="version">${input.version}</span>
         </div>
