@@ -36,7 +36,7 @@ interface Drag {
  * On a phone or tablet layout (under 1280px wide) a grab handle sits on the box's top edge: a touch drag down from it
  * moves the box, and past a quarter of its height (or in a flick) raises `mc-dialog-dismiss`, as Cancel does. The handle
  * captures the finger, so nothing under it is pressed when it lifts. A host that must be answered cancels the
- * `mc-dialog-grab` event (raised once when the dialog first renders) to have no handle.
+ * `mc-dialog-grab` event (raised each time the dialog is attached, before it renders) to have no handle.
  *
  * Accessible modal contract: the box is a `dialog` (or an `alertdialog`) with `aria-modal`, named by its heading
  * (`aria-labelledby`) or, with none, by `label` (a dialog with neither is unnamed: give it one). Focus moves into the
@@ -127,24 +127,23 @@ export class McDialog extends LitElement {
     this.dispatchEvent(new CustomEvent("mc-dialog-dismiss", { bubbles: true, composed: true }));
   };
 
-  /** Every time the dialog comes into the page, after it has rendered: focus moves in and the host says whether it has a grab handle. */
-  #enter(): void {
-    this.#takeFocus();
-    const offered = this.dispatchEvent(
+  /** Every time the dialog comes into the page, before it renders: the host says whether it has a grab handle (it is read by the render that follows, so it costs no update of its own). */
+  #offerGrab(): void {
+    this.grab = this.dispatchEvent(
       new CustomEvent("mc-dialog-grab", { bubbles: true, composed: true, cancelable: true }),
     );
-    this.grab = offered;
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.#offerGrab();
     // A dialog attached again (the same instance, nothing changed) starts from rest and enters afresh: Lit does not
     // render it again, and `firstUpdated` ran only once.
-    if (this.hasUpdated) void this.updateComplete.then(() => (this.isConnected ? this.#enter() : undefined));
+    if (this.hasUpdated) void this.updateComplete.then(() => (this.isConnected ? this.#takeFocus() : undefined));
   }
 
   override firstUpdated(): void {
-    this.#enter();
+    this.#takeFocus();
   }
 
   /** Whether `node` is inside this dialog, through slots and shadow roots. */

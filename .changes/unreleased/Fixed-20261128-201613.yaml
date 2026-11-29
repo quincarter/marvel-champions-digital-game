@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Dialog, tip plate, term tip and log line now render once per change: the grab answer is read before the first render, the tip placement is written to the plate''s style, and an unset log line stop is null'
+time: 2026-11-28T20:16:13.7395034-05:00

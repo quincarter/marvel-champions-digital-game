@@ -5,6 +5,6 @@ export interface McLogLineProps {
   readonly tag: string;
   readonly text: string;
   readonly look: McLogLineLook;
-  readonly stop: string;
+  readonly stop: string | null;
   readonly action: unknown;
 }

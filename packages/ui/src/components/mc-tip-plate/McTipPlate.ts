@@ -1,5 +1,4 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { AnchoredPlateController, samePlacement } from "../../shared/anchored-plate.controller.js";
 import { tapped } from "../../shared/tapped.js";
@@ -41,7 +40,6 @@ export class McTipPlate extends LitElement {
     linkReason: { type: String, attribute: "link-reason" },
     linkAvailable: { type: Boolean, attribute: "link-available" },
     linkStop: { type: String, attribute: "link-stop" },
-    placement: { state: true },
   };
 
   declare anchor: Element | null;
@@ -52,7 +50,8 @@ export class McTipPlate extends LitElement {
   declare linkReason: string;
   declare linkAvailable: boolean;
   declare linkStop: string;
-  declare placement: TipPlacement | null;
+  /** Where the plate was last placed (null before the first measure). Not reactive: the plate is written straight to its style. */
+  placement: TipPlacement | null = null;
 
   constructor() {
     super();
@@ -64,7 +63,6 @@ export class McTipPlate extends LitElement {
     this.linkReason = "";
     this.linkAvailable = false;
     this.linkStop = "";
-    this.placement = null;
   }
 
   /** The shared anchored-plate lifecycle (it measures on update, resize, scroll and any size change of host, anchor or plate). Coordinates here are this host's own box. */
@@ -85,9 +83,22 @@ export class McTipPlate extends LitElement {
       ? { x: target.x - screen.x, y: target.y - screen.y, width: target.width, height: target.height }
       : { x: screen.width / 2, y: screen.height / 2, width: 0, height: 0 };
     const width = tipWidthFor(screen.width);
+    plate.style.width = `${width}px`;
     const height = plate.offsetHeight;
     const next = tipPlacement(anchor, height, { x: 0, y: 0, width: screen.width, height: screen.height }, width);
-    if (!samePlacement(this.placement, next)) this.placement = next;
+    if (samePlacement(this.placement, next)) return;
+    this.placement = next;
+    // Straight to the plate's style, not through reactive state: a measure after render must not cost a second render.
+    plate.style.left = `${next.panel.x}px`;
+    plate.style.top = `${next.panel.y}px`;
+    plate.style.width = `${next.panel.width}px`;
+    plate.style.visibility = "";
+    plate.dataset.above = next.above ? "true" : "false";
+    const arrow = this.renderRoot.querySelector<HTMLElement>(".arrow");
+    if (arrow) {
+      arrow.style.display = next.arrow ? "" : "none";
+      arrow.style.left = `${next.arrowX - next.panel.x - TIP_ARROW}px`;
+    }
   }
 
   /** A mouse resting on the plate (not the backdrop): the screen keeps the tip open while it does. */
@@ -105,25 +116,15 @@ export class McTipPlate extends LitElement {
   };
 
   override render() {
-    const p = this.placement;
-    const place = p
-      ? { left: `${p.panel.x}px`, top: `${p.panel.y}px`, width: `${p.panel.width}px` }
-      : {
-          left: "0px",
-          top: "0px",
-          width: `${tipWidthFor(this.getBoundingClientRect().width || 300)}px`,
-          visibility: "hidden",
-        };
-    const arrow = p && p.arrow ? { left: `${p.arrowX - p.panel.x - TIP_ARROW}px` } : null;
     return html`<div class="backdrop" aria-hidden="true" ${tapped(this.#close)}></div>
       <div
         class="plate"
-        data-above=${p?.above ? "true" : "false"}
-        style=${styleMap(place)}
+        data-above="false"
+        style="left: 0px; top: 0px; visibility: hidden"
         @pointerenter=${(e: PointerEvent) => this.#hover(e, true)}
         @pointerleave=${(e: PointerEvent) => this.#hover(e, false)}
       >
-        ${arrow ? html`<span class="arrow" style=${styleMap(arrow)}></span>` : nothing}
+        <span class="arrow" style="display: none"></span>
         <h3 class="heading">${this.heading}</h3>
         <p class="tagline">${this.tagline}</p>
         <p class="body">${this.body}</p>
