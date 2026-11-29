@@ -795,6 +795,14 @@ export const en = {
   "room.seat.theirOther": "They're on a different version. Use the same version to play.",
   "room.seat.theirNewer": "They're on a newer version. Update the game to play.",
   "room.seat.theirBuild": "They're on a different build of the same version. Use the same build to play.",
+  "room.seat.buildAppHost":
+    "The host is on the {platform} app ({version}) and you're on the web version, which runs different code. Open the room in the same version as the host: the app, or the browser for both.",
+  "room.seat.buildWebHost":
+    "The host is on the web version and you're on the {platform} app ({version}), which runs different code. Open the room in the same version as the host: the browser, or the app for both.",
+  "room.seat.theirBuildWeb":
+    "They're on the web version and you're on the app, which runs different code. Open the room in the same version: the app, or the browser for both.",
+  "room.seat.theirBuildApp":
+    "They're on the app and you're on the web version, which runs different code. Open the room in the same version: the browser, or the app for both.",
   "room.seat.alreadyHeld": "The seat is taken.",
   "room.seat.theyHoldOne": "They already hold a seat.",
   "room.seats.none": "The host has not set up the table yet.",
@@ -823,6 +831,14 @@ export const en = {
   "room.start.otherVersion": "{name} is on a different version. Use the same version to play.",
   "room.start.holderNewer": "{name} is on a newer version than you. Update the game to play.",
   "room.start.differentBuild": "{name} is on a different build of the same version. Use the same build to play.",
+  "room.start.buildWeb":
+    "{name} is on the web version and you're on the app, which runs different code. Open the room in the same version: the app, or the browser for both.",
+  "room.start.buildApp":
+    "{name} is on the app and you're on the web version, which runs different code. Open the room in the same version: the browser, or the app for both.",
+  "join.link.heading": "Join a room",
+  "join.link.body":
+    "This room may be open in the desktop app. Use the same version as the host: the app and the web version can run different code.",
+  "join.link.continue": "Continue in the browser",
   "room.start.holderAway": "{name} is away.",
   "room.start.modNotAllowed": "This table uses a pack the room does not allow: {name}.",
   "room.start.guestWait": "Waiting for the host to start.",

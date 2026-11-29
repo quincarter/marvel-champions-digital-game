@@ -4,6 +4,7 @@
  * apps' `marvelchampions://join/<code>` link reads the same way through `joinTargetOf`.
  */
 import type { ReceiveLinkHistory, ReceiveLinkLocation } from "../save-data/receive-link.js";
+import { appJoinLinkOf } from "../platform/app-links.js";
 import { parseJoinTarget } from "./room-socket.js";
 
 /** The text a join call takes (a code in capitals, or a room id), or null when `text` names neither. */
@@ -28,4 +29,12 @@ export function takeJoinLink(
   if (!match) return null;
   history.replaceState(history.state, "", `${location.pathname}${location.search}`);
   return joinTargetOf(match[1] ?? "") ?? "invalid";
+}
+
+/**
+ * The desktop app link for a join link, or null when the page should just join: the link names no room, or this is
+ * not the web version on a desktop browser (phones and the apps themselves go straight to joining).
+ */
+export function joinAppLinkOf(link: string | "invalid" | null, offersApp: boolean): string | null {
+  return link && link !== "invalid" && offersApp ? appJoinLinkOf(link) : null;
 }

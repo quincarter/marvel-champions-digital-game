@@ -37,6 +37,8 @@ export class SharedReplayLoading {
   #left = false;
   /** A live game's link (issue #876): the words say "live game" where a replay's say "shared replay". */
   readonly #live: boolean;
+  /** A room's join link (#880) on the web version on a desktop: no loading, just "Open in the desktop app" or continue. */
+  readonly #joinContinue: (() => void) | null;
   /** The replay is open and going onto the board: leaving now would race that. */
   #locked = false;
   /** Waiting on the installed mod packs (`loadingMods`). */
@@ -54,9 +56,16 @@ export class SharedReplayLoading {
    * `toMenu` leaves for Title: Cancel while loading, Main menu after a failure. `openInApp`, when given, adds "Open in
    * the desktop app" over Cancel while the replay loads.
    */
-  constructor(scene: Phaser.Scene, toMenu: () => void, openInApp: (() => void) | null = null, live = false) {
+  constructor(
+    scene: Phaser.Scene,
+    toMenu: () => void,
+    openInApp: (() => void) | null = null,
+    live = false,
+    joinContinue: (() => void) | null = null,
+  ) {
     this.#scene = scene;
     this.#live = live;
+    this.#joinContinue = joinContinue;
     this.#toMenu = toMenu;
     this.#openInApp = openInApp;
     this.#route = new FocusRoute(scene, { onCancel: () => this.#leave(), primary: () => ACTION_ID });
@@ -118,7 +127,8 @@ export class SharedReplayLoading {
   #leave(): void {
     if (this.#left || this.#locked || !this.#ready) return;
     this.#left = true;
-    this.#toMenu();
+    // A join link's Escape / B and its second button both go on in the browser, never back to the menu.
+    (this.#joinContinue ?? this.#toMenu)();
   }
 
   #clear(): void {
@@ -165,8 +175,15 @@ export class SharedReplayLoading {
       );
     }
 
+    const joining = this.#joinContinue !== null && !failed;
     const headingText = t(
-      failed ? "replay.link.failedHeading" : this.#live ? "watch.link.heading" : "replay.link.heading",
+      failed
+        ? "replay.link.failedHeading"
+        : joining
+          ? "join.link.heading"
+          : this.#live
+            ? "watch.link.heading"
+            : "replay.link.heading",
     );
     const heading = scene.add
       .text(0, 0, caseOf(typeRole.barTitle, headingText), textStyle(typeRole.barTitle, surface.paper.hex))
@@ -179,15 +196,17 @@ export class SharedReplayLoading {
         0,
         t(
           this.#failure ??
-            (this.#locked
-              ? this.#live
-                ? "watch.link.opening"
-                : "replay.link.opening"
-              : this.#mods
-                ? "replay.link.mods"
-                : this.#live
-                  ? "watch.link.loading"
-                  : "replay.link.loading"),
+            (joining
+              ? "join.link.body"
+              : this.#locked
+                ? this.#live
+                  ? "watch.link.opening"
+                  : "replay.link.opening"
+                : this.#mods
+                  ? "replay.link.mods"
+                  : this.#live
+                    ? "watch.link.loading"
+                    : "replay.link.loading"),
         ),
         textStyle(typeRole.body, surface.paper.hex, 0.9),
       )
@@ -199,7 +218,7 @@ export class SharedReplayLoading {
     const layout = replayLinkScreenLayout({
       width,
       height,
-      spinner: !failed,
+      spinner: !failed && !joining,
       headingHeight: heading.height,
       bodyHeight: body.height,
       buttonHeight: this.#hasButton ? (this.#hasAppButton ? hit.primary * 2 + APP_BUTTON_GAP : hit.primary) : 0,
@@ -252,7 +271,7 @@ export class SharedReplayLoading {
     }
     this.#button = new McButton(scene, {
       kind: failed ? "primary" : "secondary",
-      label: t(failed ? "replay.link.mainMenu" : "replay.link.cancel"),
+      label: t(failed ? "replay.link.mainMenu" : joining ? "join.link.continue" : "replay.link.cancel"),
       type: BUTTON_TYPE,
       rect,
       onClick: activate,
