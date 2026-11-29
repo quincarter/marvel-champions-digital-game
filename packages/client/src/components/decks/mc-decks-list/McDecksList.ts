@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { KeyedScroll } from "../../../dom/keyed-scroll.js";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
 import type { DecksListModel } from "../decks.types.js";
@@ -15,7 +16,7 @@ type RowEvent = CustomEvent<{ readonly deckId: string }>;
  * The "Your decks" section: the heading with "+ New deck" on its rule, the status banner, the search and filters, the deck
  * rows (`mc-deck-row`, the listing look: one native scroller that takes every pixel the rest leaves) and the Import / Export
  * box pinned under it. A tap on a row selects its deck, a hold or Inspect inspects it. A `reveal` scrolls a deck into view
- * once, and a changed `topKey` scrolls the list to its top.
+ * once, and a changed `topKey` scrolls the list to its top (both through `KeyedScroll`: a reveal still waiting for its frame is dropped by a later reset, and only this list's scroller moves).
  *
  * Focus stops: `new-deck` and every stop of its children (`deck-search`, `filters-toggle`, `deck-chip:<id>`, `deck:<deck id>`,
  * the import box's).
@@ -30,8 +31,7 @@ export class McDecksList extends DecksElement {
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
   declare model: DecksListModel | null;
-  #topKey = -1;
-  #revealKey = -1;
+  readonly #scroll = new KeyedScroll(this);
 
   constructor() {
     super();
@@ -47,21 +47,21 @@ export class McDecksList extends DecksElement {
     const model = this.model;
     const scroller = this.scroller;
     if (!model || !scroller || !changed.has("model")) return;
-    if (model.topKey !== this.#topKey) {
-      this.#topKey = model.topKey;
-      scroller.scrollTop = 0;
-    }
-    if (model.reveal && model.reveal.key !== this.#revealKey) {
-      this.#revealKey = model.reveal.key;
-      const deckId = model.reveal.deckId;
-      // The row is one child render behind this element: ask once it has drawn.
-      requestAnimationFrame(() => {
-        const row = [...this.renderRoot.querySelectorAll<HTMLElement>("mc-deck-row")].find(
-          (candidate) => candidate.dataset.deckId === deckId,
-        );
-        row?.scrollIntoView({ block: "nearest" });
-      });
-    }
+    const reveal = model.reveal;
+    this.#scroll.apply({
+      scroller,
+      resetKey: model.topKey,
+      // The row is one child render behind this element: it is asked for once the frame has come.
+      reveal: reveal
+        ? {
+            key: reveal.key,
+            find: () =>
+              [...this.renderRoot.querySelectorAll<HTMLElement>("mc-deck-row")].find(
+                (candidate) => candidate.dataset.deckId === reveal.deckId,
+              ) ?? null,
+          }
+        : null,
+    });
   }
 
   #row(event: RowEvent, via: "press" | "inspect"): void {

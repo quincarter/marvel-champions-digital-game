@@ -115,4 +115,20 @@ describe("mc-lobby-chat", () => {
     const element = await mount(model({ popBlocked: "Allow pop-ups." }));
     expect(element.shadowRoot!.querySelector(".blocked")!.textContent).toBe("Allow pop-ups.");
   });
+
+  it("keeps each window button's element by its stop when the chat state changes under a press (Pop out leaves, Close stays)", async () => {
+    const element = await mount(
+      model({ floating: true, popout: button("chat-popout", "popout"), close: button("chat-close", "close") }),
+    );
+    const [popout, close] = [...element.shadowRoot!.querySelectorAll("mc-lobby-button")];
+    const press = element.shadowRoot!.querySelectorAll("mc-lobby-button")[0]!;
+    expect(press).toBe(popout);
+    // The chat pops out: only Close is left, and it is the very element that was Close, not the Pop out one relabelled.
+    element.model = model({ floating: true, popped: true, close: button("chat-close", "close") });
+    await element.updateComplete;
+    const after = [...element.shadowRoot!.querySelectorAll("mc-lobby-button")];
+    expect(after.map((b) => (b as HTMLElement & { stop: string }).stop)).toContain("chat-close");
+    expect(after).toContain(close);
+    expect(after).not.toContain(popout);
+  });
 });

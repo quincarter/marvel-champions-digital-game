@@ -13,4 +13,6 @@ export interface ChatLinesModel {
   readonly empty: string;
   /** Changes when a new line arrived (or the chat was opened): the list scrolls to its newest line. */
   readonly toEnd: number;
+  /** The log's accessible name ("Chat"), already translated. */
+  readonly label?: string;
 }

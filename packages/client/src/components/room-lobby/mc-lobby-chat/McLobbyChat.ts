@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../room-chat/mc-chat-compose/mc-chat-compose.js";
 import "../../room-chat/mc-chat-lines/mc-chat-lines.js";
@@ -88,7 +89,11 @@ export class McLobbyChat extends LitElement {
       m.title || buttons.length > 0
         ? html`<header class="head">
             <h2 class="title">${m.title ?? ""}</h2>
-            ${buttons.map((button) => html`<mc-lobby-button class="window" .model=${button}></mc-lobby-button>`)}
+            ${repeat(
+              buttons,
+              (button) => button.stop,
+              (button) => html`<mc-lobby-button class="window" .model=${button}></mc-lobby-button>`,
+            )}
           </header>`
         : nothing
     }
