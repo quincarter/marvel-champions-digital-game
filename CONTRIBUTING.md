@@ -142,8 +142,11 @@ the web and in the apps can share a room:
 - The beta address is set once, as the `beta` environment's custom domain in `wrangler.game.jsonc`. The sync Worker's
   `ALLOWED_ORIGINS` lists it too, and a test (`packages/client/src/site/beta-site.test.ts`) fails if the two
   drift.
-- To redeploy or roll back the live game, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f
-  channel=release -f ref=vX.Y.Z`). A draft release published by hand deploys the live game when it is published.
+- A release deploys only while its tag is GitHub's latest release, checked before the build and again just before
+  the upload, so a queued or rerun deploy of an older release never lands over a newer one. To redeploy the latest
+  release, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f channel=release -f ref=vX.Y.Z`); to
+  roll back to an older one, add `-f rollback=true`. A draft release published by hand as a full release deploys the
+  live game when it is published.
 - **A hotfix ships as a patch release.** Merge the fix to `main` (it reaches the beta site at once), then cut a patch:
   `gh workflow run release-on-merge.yml -f bump=patch` regenerates the release PR as `vX.Y.(Z+1)`, and merging it tags
   the release, builds the installers and, once the release is published, deploys the live game from that tag. Nothing
