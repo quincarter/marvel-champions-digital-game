@@ -49,6 +49,7 @@ import {
 } from "../view/civil-war-builder-model.js";
 import type { BuilderStep } from "../view/civil-war-builder-step.js";
 import type { FaceRef } from "../view/civil-war-builder-art.js";
+import { civilSheetCopyOf } from "../view/civil-sheet-copy.js";
 import { cardsRandomizer } from "../view/civil-war-random.js";
 import { handoffOf, lastBuilderOrigin, rememberBuild, type BuilderHandoff } from "../view/civil-war-entry.js";
 import { offerOf } from "../view/setup-options.js";
@@ -377,9 +378,10 @@ export class CivilWarBuilderScene extends Phaser.Scene {
     let sheet: CivilPageModel["sheet"] = null;
     if (sheetId !== null) {
       const tile = view.modular.sections.flatMap((s) => s.tiles).find((tileView) => tileView.id === sheetId);
+      const sheetView = setSheetFor(this.#context(), sheetId);
       sheet = {
-        view: setSheetFor(this.#context(), sheetId),
-        picked: tile?.selected ?? false,
+        view: sheetView,
+        copy: civilSheetCopyOf(sheetView, tile?.selected ?? false),
         enabled: tile?.enabled ?? false,
         reason: tile && !tile.enabled ? (tile.disabledReason ?? null) : null,
       };

@@ -230,7 +230,7 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
     reviewDisabled: state.busy,
     groups: deckListGroupsOf(deck, state.pool(), state.deckSort)
       .filter((group) => group.entries.length > 0)
-      .map((group) => ({ label: `${group.label} · ${group.count}`, lines: group.entries.map(line) })),
+      .map((group) => ({ id: group.key, label: `${group.label} · ${group.count}`, lines: group.entries.map(line) })),
   };
 }
 
