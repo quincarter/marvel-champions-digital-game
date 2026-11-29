@@ -97,9 +97,9 @@ describe("mc-windowed-list", () => {
     el.renderItem = (index) => html`<i data-i=${index}></i>`;
     document.body.append(el);
     await el.updateComplete;
-    const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".row")];
-    expect(rows[1]!.style.top).toBe("100px");
-    expect(rows[1]!.style.height).toBe("88px");
+    const cells = [...el.shadowRoot!.querySelectorAll<HTMLElement>(".cell")];
+    expect(cells[2]!.style.top).toBe("100px");
+    expect(cells[2]!.style.height).toBe("88px");
     expect(el.rectOfIndex(3).height).toBe(88);
     expect(el.shadowRoot!.querySelector<HTMLElement>(".space")!.style.height).toBe("300px");
   });
@@ -189,5 +189,36 @@ describe("mc-windowed-list", () => {
     expect(el.shadowRoot!.querySelector('[data-id="b"]')).toBe(b);
     b.click();
     expect(pressed).toEqual(["b"]);
+  });
+  it("keeps a card's element when it changes row, as a resize to fewer columns does, and a press on it still reaches it", async () => {
+    const el = document.createElement("mc-windowed-list");
+    Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+    Object.defineProperty(el, "clientWidth", { value: 400, configurable: true });
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const pressed: string[] = [];
+    el.count = 6;
+    el.rowHeight = 100;
+    el.columns = 3;
+    el.itemKey = (index) => ids[index];
+    el.renderItem = (index) =>
+      html`<button data-id=${ids[index]} @click=${() => pressed.push(ids[index]!)}>${ids[index]}</button>`;
+    document.body.append(el);
+    await el.updateComplete;
+    const cellOf = (id: string) => el.shadowRoot!.querySelector<HTMLElement>(`[data-id="${id}"]`)!.parentElement!;
+    const d = el.shadowRoot!.querySelector<HTMLButtonElement>('[data-id="d"]')!;
+    expect(cellOf("d").style.top).toBe("100px");
+    // Pointerdown on d, then a resize drops the grid to two columns: d moves from row 1 to row 1 (index 3 of 2 columns),
+    // and e and f change rows too. The same element is placed again, not rebuilt.
+    el.columns = 2;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-id="d"]')).toBe(d);
+    expect(cellOf("d").style.top).toBe("100px");
+    expect(cellOf("e").style.top).toBe("200px");
+    el.columns = 1;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-id="d"]')).toBe(d);
+    expect(cellOf("d").style.top).toBe("300px");
+    d.click();
+    expect(pressed).toEqual(["d"]);
   });
 });

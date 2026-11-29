@@ -1,0 +1,3 @@
+kind: Changed
+body: Dialog button and dismissal ownership lives in one shared place
+time: 2026-11-28T23:57:17.0736552-05:00

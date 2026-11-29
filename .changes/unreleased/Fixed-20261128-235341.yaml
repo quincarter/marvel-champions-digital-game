@@ -1,0 +1,3 @@
+kind: Fixed
+body: A page that waits on one child that never renders now reports another child's real render failure at once instead of the generic timeout.
+time: 2026-11-28T23:53:41.4723652-05:00
