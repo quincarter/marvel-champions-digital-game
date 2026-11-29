@@ -23,6 +23,7 @@ import type { McSearchBarProps } from "./mc-search-bar.types.js";
  * @attr escape-clears - Escape empties a filled field before it leaves an empty one.
  * @attr keep-focus - Enter does not take the caret out (a field that submits).
  * @attr search-stop - The field focus stop key (`data-stop`).
+ * @attr clear-stop - The field's clear button focus stop key (`data-stop`); none while empty.
  * @attr wrap - The row wraps.
  * @attr hide-search - The field is out of the row; the other controls stay.
  * @slot start - Controls before the field (a magnifier toggle, a Filters button).
@@ -50,6 +51,7 @@ export class McSearchBar extends LitElement implements McSearchBarProps {
     escapeClears: { type: Boolean, attribute: "escape-clears" },
     keepFocus: { type: Boolean, attribute: "keep-focus" },
     searchStop: { type: String, attribute: "search-stop" },
+    clearStop: { type: String, attribute: "clear-stop" },
     wrap: { type: Boolean, reflect: true },
     hideSearch: { type: Boolean, reflect: true, attribute: "hide-search" },
   };
@@ -63,6 +65,7 @@ export class McSearchBar extends LitElement implements McSearchBarProps {
   declare escapeClears: boolean;
   declare keepFocus: boolean;
   declare searchStop: string;
+  declare clearStop: string;
   declare wrap: boolean;
   declare hideSearch: boolean;
 
@@ -77,6 +80,7 @@ export class McSearchBar extends LitElement implements McSearchBarProps {
     this.escapeClears = false;
     this.keepFocus = false;
     this.searchStop = "";
+    this.clearStop = "";
     this.wrap = false;
     this.hideSearch = false;
   }
@@ -99,6 +103,7 @@ export class McSearchBar extends LitElement implements McSearchBarProps {
                 .value=${this.value}
                 .placeholder=${this.placeholder}
                 .clearLabel=${this.clearLabel}
+                .clearStop=${this.clearStop}
                 .focusPlaceholder=${this.focusPlaceholder}
                 .maxLength=${this.maxLength}
                 .debounce=${this.debounce}
