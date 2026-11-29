@@ -116,7 +116,12 @@ export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.j
 export { clampScroll, windowOf } from "./components/mc-windowed-list/McWindowedList.js";
 export { McMeasuredList } from "./components/mc-measured-list/mc-measured-list.js";
 export { MEASURED_FALLBACK_WIDTH } from "./components/mc-measured-list/McMeasuredList.js";
-export type { MeasuredLayout, MeasuredLayoutFor } from "./components/mc-measured-list/mc-measured-list.types.js";
+export type {
+  MeasuredItem,
+  MeasuredItemAt,
+  MeasuredLayout,
+  MeasuredLayoutFor,
+} from "./components/mc-measured-list/mc-measured-list.types.js";
 export type {
   SizeDetail,
   ViewportBox,
