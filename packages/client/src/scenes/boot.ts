@@ -20,7 +20,7 @@ import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
 import { takeReplayLink } from "../replay/replay-link.js";
 import { takeWatchLink } from "../live/watch-link.js";
-import { joinAppLinkOf, takeJoinLink } from "../live/join-link.js";
+import { holdJoinLink, joinAppLinkOf, releaseJoinLink, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
 import { gameLinkOf } from "../platform/game-address.js";
 import type { RejoinData } from "./rejoin.js";
@@ -78,8 +78,11 @@ export class BootScene extends Phaser.Scene {
     // A room's join link on the web version on a desktop (#880): the room may be on the installed app, so the page asks
     // first (the same screen, with "Open in the desktop app" and "Continue in the browser") instead of joining at once.
     const joinAppLink = joinAppLinkOf(joinLink, offersDesktopApp());
+    // The link stays on the address while the prompt is up, so a reload there offers it again; Continue clears it.
+    if (joinAppLink && joinLink) holdJoinLink(joinLink);
     const goJoin = (): void => {
       if (!joinLink) return;
+      releaseJoinLink();
       goToScreen(
         this,
         SCENES.online,
