@@ -12,6 +12,7 @@ export const McVolumeSliderStyles = css`
   mc-button {
     flex: 0 0 36px;
     height: 100%;
+    --mc-button-min-height: 0px;
     --mc-button-size: 12px;
   }
   .track {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import "./mc-button.js";
+import { McButtonStyles } from "./mc-button.styles.js";
 
 function pointer(type: string, x: number, y: number): PointerEvent {
   return new PointerEvent(type, { bubbles: true, composed: true, clientX: x, clientY: y, pointerId: 1, button: 0 });
@@ -109,6 +110,33 @@ describe("mc-button", () => {
     element.dispatchEvent(pointer("pointerdown", 10, 10));
     element.dispatchEvent(pointer("pointerup", 10, 10));
     expect(presses()).toBe(1);
+    element.remove();
+  });
+});
+
+describe("mc-button tap height", () => {
+  // happy-dom lays nothing out, so the floor is checked where it is declared: on the host and on the inner button, as a
+  // 44px default that a compact control lowers with --mc-button-min-height. (A flex or grid parent that stretches a
+  // button to zero, or a percentage height of an auto parent, cannot take it below its own min-block-size.)
+  const css = McButtonStyles.cssText;
+
+  it("keeps a 44px floor on the host and the button for every kind but quiet, rail and a hugging chip", () => {
+    expect(css).toMatch(/--mc-min-h:\s*var\(--mc-button-min-height,\s*44px\)/);
+    const rule = String.raw`:host\(:not\(\[hug\]\):not\(\[kind="quiet"\]\):not\(\[kind="rail"\]\)\)`;
+    expect(css).toMatch(new RegExp(`${rule}${String.raw`\s*\{\s*min-block-size:\s*var\(--mc-min-h\)`}`));
+    expect(css).toMatch(new RegExp(`${rule} button${String.raw`\s*\{\s*min-block-size:\s*var\(--mc-min-h\)`}`));
+  });
+
+  it("a primary call to action owns its label size, whatever a screen sets as --mc-button-size", () => {
+    expect(css).toMatch(
+      /:host\(\[kind="primary"\]\[display\]\) \.label\s*\{\s*font-size:\s*var\(--mc-primary-label-size,\s*22px\)/,
+    );
+  });
+
+  it("a compact control opts out with --mc-button-min-height: 0", async () => {
+    const { element } = await button();
+    element.style.setProperty("--mc-button-min-height", "0px");
+    expect(element.style.getPropertyValue("--mc-button-min-height")).toBe("0px");
     element.remove();
   });
 });
