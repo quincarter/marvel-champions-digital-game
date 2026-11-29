@@ -57,18 +57,16 @@ test("the victory display's pile opens its cards on a tap", async ({ page }) => 
   }
   if (!phone) {
     // Keyboard and pad reach the pile on the focus route; Enter opens it, Escape closes it.
-    await pressUntil(
-      page,
-      () => page.keyboard.press("Tab"),
-      () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ===
-            "victoryDisplay",
-        ),
-      "Tab reaches the pile",
-      { minWaitMs: 100, timeoutMs: 40_000 },
-    );
+    // Tab walks the route one stop at a time: each press is a step, so walk until the pile has the focus (a bounded walk).
+    const focused = (): Promise<string | null> =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
+      );
+    for (let step = 0; step < 60 && (await focused()) !== "victoryDisplay"; step++) {
+      await page.keyboard.press("Tab");
+      await settle(page, { quietMs: 100, maxMs: 400 });
+    }
+    expect(await focused(), "Tab reaches the pile").toBe("victoryDisplay");
     await page.keyboard.press("Enter");
     await waitFor(async () => ((await activeScenes(page)).includes(OVERLAY) ? true : null), "Enter opens the pile");
     await settle(page, { quietMs: 300, maxMs: 3000 });
