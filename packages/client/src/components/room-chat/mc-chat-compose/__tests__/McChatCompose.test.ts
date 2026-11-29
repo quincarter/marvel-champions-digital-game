@@ -33,7 +33,7 @@ describe("mc-chat-compose", () => {
     const el = await mount();
     const events = seen(el);
     el.shadowRoot!.querySelector<HTMLElement>('[data-stop="chat-send"]')!.click();
-    expect(events).toEqual([{ type: "send", via: "button" }]);
+    expect(events).toEqual([{ type: "send", via: "button", text: "" }]);
   });
 
   const input = (el: McChatCompose): HTMLInputElement =>
@@ -48,8 +48,8 @@ describe("mc-chat-compose", () => {
     enter(el);
     enter(el);
     expect(events).toEqual([
-      { type: "send", via: "enter" },
-      { type: "send", via: "enter" },
+      { type: "send", via: "enter", text: "" },
+      { type: "send", via: "enter", text: "" },
     ]);
   });
 
@@ -81,7 +81,7 @@ describe("mc-chat-compose", () => {
     expect(events).toEqual([]);
     el.disabled = false;
     expect(el.send("button")).toBe(true);
-    expect(events).toEqual([{ type: "send", via: "button" }]);
+    expect(events).toEqual([{ type: "send", via: "button", text: "" }]);
   });
 
   it("refuses an edit past max (280 by default): it is put back to the draft and never reported", async () => {
@@ -122,12 +122,38 @@ describe("mc-chat-compose", () => {
     expect(field.value).toBe("x".repeat(280));
     expect(typed).toEqual(["x".repeat(280)]);
     enter(el);
-    expect(events).toEqual([{ type: "send", via: "enter" }]);
+    expect(events).toEqual([{ type: "send", via: "enter", text: "x".repeat(280) }]);
     // An explicit reset from the parent is the new accepted text.
     el.value = "again";
     await el.updateComplete;
     field.value = "y".repeat(300);
     field.dispatchEvent(new Event("input"));
     expect(field.value).toBe("again");
+  });
+
+  it("sends two lines in a row with no parent redraw: each is exactly what showed, and the field is empty after each", async () => {
+    const el = await mount({ value: "" });
+    const events = seen(el);
+    const field = input(el);
+    for (const text of ["first", "second"]) {
+      field.value = text;
+      field.dispatchEvent(new Event("input"));
+      enter(el);
+      expect(field.value).toBe("");
+    }
+    // A press of Send after typing clears too, and an empty draft sends nothing to clear.
+    field.value = "third";
+    field.dispatchEvent(new Event("input"));
+    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="chat-send"]')!.click();
+    expect(field.value).toBe("");
+    expect(events.map((e) => e.text)).toEqual(["first", "second", "third"]);
+    expect(el.draft).toBe("");
+  });
+
+  it("clear() empties the field and the held draft at once", async () => {
+    const el = await mount({ value: "kept" });
+    el.clear();
+    expect(input(el).value).toBe("");
+    expect(el.draft).toBe("");
   });
 });
