@@ -1,15 +1,19 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { McOptionCardStyles } from "./mc-option-card.styles.js";
 import type { McOptionChip, McOptionRow } from "./mc-option-card.types.js";
 
 /**
  * # Option card
  * One option the owner offers (a threat count, a pair of sides, a level, a villain pick): a framed card with its name (and
- * a line under it) and its controls: the whole card for a toggle, a stepper's two buttons around its value, or chips in
+ * a line under it) and its controls: the whole card for a toggle, an `mc-stepper` (its two buttons slotted, so the one stepper layout and focus contract) around its value, or chips in
  * one or several labeled groups. Every control raises `mc-pressed` with the option's own action string; the card
  * decides nothing. The focus stop of a control is `<stop-prefix><action>`.
  *
- * Its own pieces (`mc-chip`, `mc-press-card`) are defined by the ui entry.
+ * Chips are keyed by their action and groups by `id` (or label), so a model change between a press and its release
+ * never moves the press to another action.
+ *
+ * Its own pieces (`mc-chip`, `mc-press-card`, `mc-stepper`) are defined by the ui entry.
  *
  * @element mc-option-card
  * @prop row - The option (`McOptionRow`).
@@ -37,14 +41,25 @@ export class McOptionCard extends LitElement {
     this.stopPrefix = "option:";
   }
 
-  #chip(chip: McOptionChip) {
+  #chip(chip: McOptionChip, slot = "") {
     return html`<mc-chip
+      slot=${slot || nothing}
+      aria-label=${chip.ariaLabel || nothing}
       .stop=${chip.enabled ? `${this.stopPrefix}${chip.action}` : ""}
       label=${chip.label}
       ?selected=${chip.selected}
       ?disabled=${!chip.enabled}
       .action=${chip.action}
     ></mc-chip>`;
+  }
+
+  /** Keyed by action: a choice that moves or goes between a press and its release keeps its own control. */
+  #chips(chips: readonly McOptionChip[]) {
+    return repeat(
+      chips,
+      (chip) => chip.action,
+      (chip) => this.#chip(chip),
+    );
   }
 
   override render() {
@@ -70,7 +85,9 @@ export class McOptionCard extends LitElement {
       return html`<div class="frame ${state} ${control.wide ? "wide-value" : ""}">
         ${names}
         <div class="controls step">
-          ${this.#chip(control.down)}<span class="value">${control.valueLabel}</span>${this.#chip(control.up)}
+          <mc-stepper plain label=${control.valueLabel} class=${control.wide ? "wide" : ""}>
+            ${this.#chip(control.down, "prev")}${this.#chip(control.up, "next")}
+          </mc-stepper>
         </div>
       </div>`;
     }
@@ -79,13 +96,15 @@ export class McOptionCard extends LitElement {
       ${names}
       ${
         groups.length === 1
-          ? html`<div class="controls">${groups[0]!.chips.map((chip) => this.#chip(chip))}</div>`
+          ? html`<div class="controls">${this.#chips(groups[0]!.chips)}</div>`
           : html`<div class="groups" style=${`--per-row:${this.compact ? 2 : groups.length}`}>
-              ${groups.map(
+              ${repeat(
+                groups,
+                (group, at) => group.id ?? group.label ?? at,
                 (group) =>
                   html`<div class="group">
                     <div class="label">${group.label ?? ""}</div>
-                    <div class="pair">${group.chips.map((chip) => this.#chip(chip))}</div>
+                    <div class="pair">${this.#chips(group.chips)}</div>
                   </div>`,
               )}
             </div>`
