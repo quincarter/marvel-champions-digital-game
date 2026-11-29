@@ -2,6 +2,7 @@ import { PRESS_EVENT, tapped, type PressDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import type { TitleFooterInput } from "./mc-title-footer.types.js";
 import { McTitleFooterStyles } from "./mc-title-footer.styles.js";
+import "../../sync/mc-sync-chip/mc-sync-chip.js";
 
 /**
  * # Title footer
@@ -40,6 +41,7 @@ export class McTitleFooter extends LitElement {
     const input = this.input;
     if (!input) return nothing;
     return html`${input.aside ? html`<div class="aside">${input.aside}</div>` : nothing}
+      ${input.sync ? html`<div class="sync"><mc-sync-chip .input=${input.sync}></mc-sync-chip></div>` : nothing}
       <div class="line">
         <span class="note">${input.note}</span>
         <div class="right">
