@@ -19,7 +19,7 @@ import Phaser from "phaser";
 import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
 import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { EPIC_EVENT, type EpicEvent } from "../components/epic/epic.types.js";
@@ -56,6 +56,7 @@ const record = (call: string): void => {
 type CaretField = HTMLElement & { readonly focused?: boolean; blurInput?: () => void; focusInput?: () => void };
 
 export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
+  readonly #render = new SceneRender(() => this.sys.isActive());
   #data: EpicSheetData = { kind: "tables" };
   #state: RoomState = roomState();
   #hover: HoverPreview | null = null;
@@ -88,6 +89,7 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
   }
 
   create(): void {
+    this.#render.reopen();
     // The sheet sits over the screen it opened over with its own scrim: no press shield and no input switch-off.
     const { region, element } = this.openOverlay({
       tag: "mc-epic-sheet",
@@ -124,6 +126,7 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
     // A pack picture that resolves later (its pack has loaded) fills in place of the missing word.
     const offArt = onArtChange(() => this.sys.isActive() && this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       offArt();
       this.#leases.dispose();
       this.#off?.();
@@ -145,8 +148,9 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
 
   async #focusField(): Promise<void> {
     const page = this.overlay?.element;
-    if (page) await settleElements(page);
-    this.#field()?.focusInput?.();
+    const focus = (): void => this.#field()?.focusInput?.();
+    if (page) await this.#render.after(page, focus);
+    else focus();
   }
 
   #close(): void {

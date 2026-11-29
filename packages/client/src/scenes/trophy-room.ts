@@ -26,7 +26,7 @@ import type { TrophyRoomEventDetail } from "../components/trophy-room/shared/tro
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { onLanguageChange } from "../language-change.js";
 import { ACHIEVEMENTS, ACHIEVEMENT_FAMILIES, type AchievementFamily } from "../progression/achievements.js";
@@ -47,6 +47,7 @@ import { keyOfAchievementRow, keyOfTrophyRow, trophyStopOrder } from "./trophy-r
 const keyOfAchievement = keyOfAchievementRow;
 
 export class TrophyRoomScene extends Phaser.Scene {
+  readonly #turns = new SceneRender(() => this.#alive);
   #mounted: MountedElement<HTMLElementTagNameMap["mc-trophy-room-page"]> | null = null;
   #route: FocusRoute | null = null;
   #alive = false;
@@ -65,13 +66,13 @@ export class TrophyRoomScene extends Phaser.Scene {
   /** The sort chips are showing; folded at each visit. */
   #filtersOpen = false;
   readonly #listened = new WeakSet<HTMLElement>();
-  #stamp = 0;
 
   constructor() {
     super(SCENES.trophyRoom);
   }
 
   create(): void {
+    this.#turns.reopen();
     this.#alive = true;
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#open = null;
@@ -112,6 +113,7 @@ export class TrophyRoomScene extends Phaser.Scene {
     this.scale.on("resize", this.#draw, this);
     const offLanguage = onLanguageChange(() => this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#turns.close();
       this.#alive = false;
       offLanguage();
       this.#glyphs.dispose();
@@ -278,7 +280,6 @@ export class TrophyRoomScene extends Phaser.Scene {
     const mounted = this.#mounted;
     if (!this.#alive || !mounted) return;
     const { region, element } = mounted;
-    const stamp = ++this.#stamp;
     const { width, height } = this.scale.gameSize;
     this.#glyphs.reset();
     const build = buildTrophyRoomPage({
@@ -293,10 +294,10 @@ export class TrophyRoomScene extends Phaser.Scene {
     if (!build.sheetRow) this.#open = null;
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    await settleElements(element);
-    if (stamp !== this.#stamp || !this.#alive) return;
-    this.#placeList(element.listScroller);
-    this.#syncStops(build.sheetRow !== null);
+    this.#turns.render(element, () => {
+      this.#placeList(element.listScroller);
+      this.#syncStops(build.sheetRow !== null);
+    });
   }
 
   /** The list comes back to where it was left (a redraw, or a visit's return from Stats). */

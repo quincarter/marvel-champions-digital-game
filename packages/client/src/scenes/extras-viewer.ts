@@ -235,11 +235,7 @@ export class ExtrasViewerScene extends Phaser.Scene {
     if (this.#motion.leaving || !this.#alive || !mounted || !entry) return;
     mounted.element.model = this.#modelOf(entry);
     const draw = ++this.#drawn;
-    void this.#render.after(
-      "draw",
-      mounted.element,
-      () => draw === this.#drawn && this.#alive && this.#wire(mounted, entry),
-    );
+    void this.#render.render(mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted, entry));
   }
 
   #wire({ element, region }: Page, entry: ExtrasEntry): void {

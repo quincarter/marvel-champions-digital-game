@@ -20,7 +20,7 @@ import { addPressShield } from "../ui/press-shield.js";
 import { renderNow } from "../dom/dom-region.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
@@ -74,6 +74,7 @@ const COVERING_SCENES = [
 ];
 
 export class PauseOverlay extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.sys.isActive());
   #page: Page | null = null;
   #scrim: Phaser.GameObjects.Graphics | null = null;
   #shield: Phaser.GameObjects.Zone | null = null;
@@ -95,6 +96,7 @@ export class PauseOverlay extends Phaser.Scene {
   }
 
   create(): void {
+    this.#render.reopen();
     this.#motion = new OverlayMotion();
     this.#typing = false;
     this.#page = null;
@@ -163,6 +165,7 @@ export class PauseOverlay extends Phaser.Scene {
     });
     const unbind = this.#mount();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       liveOff();
       roomOff();
       storeOff();
@@ -298,7 +301,7 @@ export class PauseOverlay extends Phaser.Scene {
     }
     this.#hover?.onDraw();
     // The route reads the stops once the page's sections have drawn too.
-    void settleElements(element).then(() => this.#syncStops());
+    this.#render.render(element, () => this.#syncStops());
   }
 
   #syncStops(): void {

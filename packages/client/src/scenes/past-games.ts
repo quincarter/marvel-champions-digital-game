@@ -30,7 +30,7 @@ import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -64,6 +64,7 @@ export interface PastGamesSceneData {
 }
 
 export class PastGamesScene extends Phaser.Scene {
+  readonly #turns = new SceneRender(() => this.#alive);
   /** Every save on the device, or null while they are read. */
   #saves: readonly SaveMeta[] | null = null;
   #rows: readonly PastGameRow[] = [];
@@ -99,7 +100,6 @@ export class PastGamesScene extends Phaser.Scene {
   /** Back has started the fade out: no action starts until the next visit. */
   #leaving = false;
   #focusKey: string | null = null;
-  #stamp = 0;
   readonly #actions: PastGamesActions;
 
   constructor() {
@@ -137,6 +137,7 @@ export class PastGamesScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.#turns.reopen();
     // Back from a replay, which played its scenario's music: the menus' music again (#858). A no-op when it already is.
     appSession().music?.playTitle();
     this.#alive = true;
@@ -208,6 +209,7 @@ export class PastGamesScene extends Phaser.Scene {
     // A pack's pictures are read from the store after the packs load: draw again when they land.
     const offArt = onArtChange(() => this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#turns.close();
       this.#alive = false;
       this.#visit += 1;
       offLanguage();
@@ -373,7 +375,6 @@ export class PastGamesScene extends Phaser.Scene {
     const mounted = this.#mounted;
     if (!this.#alive || !mounted) return;
     const { region, element } = mounted;
-    const stamp = ++this.#stamp;
     const { width, height } = this.scale.gameSize;
     resetHoverCards(this);
     this.#glyphs.reset();
@@ -400,13 +401,13 @@ export class PastGamesScene extends Phaser.Scene {
     for (const [id, card] of build.records) this.#records.set(id, card);
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    await settleElements(element);
-    if (stamp !== this.#stamp || !this.#alive) return;
-    // The new pictures are mounted: the ones the last pass held are given back now.
-    this.#leases.end();
-    this.#placeList(element.listScroller);
-    this.#syncStops(build);
-    this.#hover?.onDraw();
+    this.#turns.render(element, () => {
+      // The new pictures are mounted: the ones the last pass held are given back now.
+      this.#leases.end();
+      this.#placeList(element.listScroller);
+      this.#syncStops(build);
+      this.#hover?.onDraw();
+    });
   }
 
   /** The list comes back to where it was left (a replay's Exit, a redraw), unless the filter or search reset it. */

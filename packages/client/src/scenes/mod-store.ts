@@ -31,7 +31,7 @@ import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { renderNow } from "../dom/dom-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { defaultFaceFor } from "../art/art-source.js";
 import { isPhoneWidth } from "../ui/campaign-chrome.js";
 import { PackLeases, refreshPackArt } from "../art/pack-art.js";
@@ -79,6 +79,7 @@ const BAR_BUTTON = 44;
 const NOTICE_BUTTON = 56;
 
 export class ModStoreScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   readonly #ctl = new ModStoreController({
     draw: () => this.#compose(),
     drawSoon: () => this.#composeSoon(),
@@ -115,6 +116,7 @@ export class ModStoreScene extends Phaser.Scene {
   }
 
   create(data: ModStoreSceneData = {}): void {
+    this.#render.reopen();
     this.#alive = true;
     this.#leaving = false;
     this.#composeQueued = false;
@@ -153,6 +155,7 @@ export class ModStoreScene extends Phaser.Scene {
       onPreviewArtArrived(() => this.#composeSoon()),
     ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       for (const off of offs) off();
       this.#pictures.leases.dispose();
@@ -243,11 +246,13 @@ export class ModStoreScene extends Phaser.Scene {
   }
 
   async #focusNotice(): Promise<void> {
-    if (this.#page) await settleElements(this.#page.element);
-    if (this.#notice) {
+    const focus = (): void => {
+      if (!this.#notice) return;
       this.#syncStops();
       this.#route?.focusKey("close");
-    }
+    };
+    if (this.#page) await this.#render.after(this.#page.element, focus);
+    else focus();
   }
 
   /** Answering it (either button, or Back) remembers it was seen; "Report a problem" then opens the report tool. */
@@ -280,7 +285,7 @@ export class ModStoreScene extends Phaser.Scene {
         const open = ctl.toggleFinders();
         // The caret goes in once the finders have drawn.
         if (open && this.#page)
-          void settleElements(this.#page.element).then(() => this.#page?.element.searchField?.focusInput());
+          void this.#render.after(this.#page.element, () => this.#page?.element.searchField?.focusInput());
         return;
       }
       case "sort":
