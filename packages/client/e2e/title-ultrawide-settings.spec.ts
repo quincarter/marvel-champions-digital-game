@@ -101,21 +101,48 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
     };
     const found = find(settings);
     const rect = found?.getBoundingClientRect();
-    const alpha = found ? /\/ ([\d.]+)\)/.exec(getComputedStyle(found).backgroundColor)?.[1] : undefined;
+    if (!found) throw new Error("no scrim in the Settings page");
+    // The computed colour in any of the syntaxes Chromium serializes; an unknown one fails the spec, never counts as opaque.
+    const parseAlpha = (colour: string): number => {
+      if (colour === "transparent") return 0;
+      const legacy = /^rgba?\(([^)]+)\)$/.exec(colour);
+      if (legacy) {
+        const parts = legacy[1]!.split(/[,\s/]+/).filter(Boolean);
+        return parts.length >= 4 ? Number(parts[3]) : 1;
+      }
+      const modern = /^color\([^/)]+(?:\/\s*([\d.]+%?))?\)$/.exec(colour);
+      if (modern)
+        return modern[1] === undefined ? 1 : modern[1].endsWith("%") ? parseFloat(modern[1]) / 100 : Number(modern[1]);
+      throw new Error(`unrecognized colour ${colour}`);
+    };
+    const style = getComputedStyle(found);
+    const alpha = parseAlpha(style.backgroundColor) * Number(style.opacity);
     return {
       width: rect?.width ?? 0,
-      alpha: alpha === undefined ? 1 : Number(alpha),
+      alpha,
       above: Number(settings.style.zIndex) > Number(titleWrap.style.zIndex),
     };
   });
   expect(scrim.width).toBe(3440);
+  expect(Number.isFinite(scrim.alpha)).toBe(true);
   expect(scrim.alpha).toBeGreaterThanOrEqual(0.5);
+  expect(scrim.alpha).toBeLessThanOrEqual(0.95);
   expect(scrim.above).toBe(true);
 
   // A press on a Title control outside Settings' column opens nothing and leaves Settings up; the keys do not walk the Title.
   const before = (await activeScenes(page)).slice().sort();
   const at = (await menuButton("new-game").boundingBox()) ?? (await menuButton("decks").boundingBox())!;
-  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+  const point = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  // The press lands on a Title control, outside Settings' centred column, and Settings' region is what it hits.
+  expect(Math.abs(point.x - 3440 / 2)).toBeGreaterThan(400);
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementsFromPoint(x, y)[0]?.closest("[data-scene]")?.getAttribute("data-scene"),
+      point,
+    ),
+  ).toBe("SettingsOverlay");
+  await page.mouse.click(point.x, point.y);
+  await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   await page.waitForTimeout(700);
   await page.mouse.up();
