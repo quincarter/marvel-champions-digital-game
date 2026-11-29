@@ -184,6 +184,24 @@ export const McSagaPageStyles = css`
     min-height: 100cqh;
     padding: 18px var(--gutter) var(--gutter);
   }
+  .failed {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: var(--gutter);
+  }
+  .failed p {
+    margin: 0;
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .failed mc-button {
+    width: min(320px, 100%);
+    height: 52px;
+    --mc-button-size: 18px;
+  }
   .error {
     flex: none;
     margin: 0;
@@ -193,6 +211,24 @@ export const McSagaPageStyles = css`
     letter-spacing: 1.2px;
     color: var(--mc-text-red);
     background: var(--mc-fill-paper);
+  }
+  .failed {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    padding: var(--gutter);
+  }
+  .failed p {
+    margin: 0;
+    font-weight: 800;
+    font-size: 14px;
+  }
+  .failed mc-button {
+    width: min(320px, 100%);
+    height: 52px;
+    --mc-button-size: 18px;
   }
   .error {
     flex: none;

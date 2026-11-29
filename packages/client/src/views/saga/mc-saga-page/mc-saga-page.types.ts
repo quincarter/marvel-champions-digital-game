@@ -36,4 +36,6 @@ export interface SagaPageModel {
   readonly note: string;
   /** What went wrong (Start over could not archive the run), said in red above the foot; null for none. */
   readonly error: string | null;
+  /** The shelf could not be read at all: the page says so and offers Retry (and Back) instead of the shelf. */
+  readonly failed: { readonly message: string; readonly retryLabel: string } | null;
 }

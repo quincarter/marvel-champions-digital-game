@@ -28,6 +28,8 @@ export interface SagaState {
   volumesChosen: SagaVolumesView | null;
   /** What went wrong the last time (an archive that failed), in the player's words; null for none. */
   error: string | null;
+  /** The first read of the shelf failed and there is nothing to show yet. */
+  loadFailed: boolean;
 }
 
 export interface SagaPageInput {
@@ -42,10 +44,40 @@ export function stackedViewOf(state: SagaState, phone: boolean): SagaVolumesView
   return state.volumesChosen ?? sagaVolumesView(phone ? "list" : "grid");
 }
 
+/** The page while the shelf could not be read: the bar (Back) and a message with Retry; nothing of the shelf. */
+function failedModelOf(scene: Phaser.Scene, glyphs: SagaPageInput["glyphs"]): SagaPageModel {
+  const frame = campaignFrame(scene);
+  return {
+    stacked: frame.phone || frame.formFactor === "tabletPortrait",
+    phone: frame.phone,
+    topBar: {
+      backLabel: frame.phone ? "◂" : t("saga.backTitle"),
+      backName: t("saga.backTitle").replace(/^◂\s*/, ""),
+      title: t("saga.title"),
+      right: "",
+      backGlyph: glyphs.back,
+    },
+    featured: {
+      art: { picture: null, glyph: "", tag: "", complete: null, adjusted: null },
+      head: { status: "", right: "", name: "", pips: null, pipsLabel: "" },
+      sub: "",
+      foot: "",
+      cta: { label: "", enabled: false, reason: null, glyph: null },
+      alts: [],
+    },
+    volumes: { view: "grid", columns: 4, fit: false, volumes: [], custom: [], customHeading: "", more: "" },
+    toggle: null,
+    allVolumes: "",
+    note: "",
+    error: null,
+    failed: { message: t("saga.loadFailed"), retryLabel: t("saga.retry") },
+  };
+}
+
 export function sagaPageModelOf(input: SagaPageInput): SagaPageModel | null {
   const { scene, state, leases, glyphs } = input;
   const row = state.rows.find((candidate) => candidate.volume.number === state.featured) ?? state.rows[0];
-  if (!row) return null;
+  if (!row) return state.loadFailed ? failedModelOf(scene, glyphs) : null;
   const frame = campaignFrame(scene);
   // An upright tablet stacks as a phone does: the wide layout's featured card is a tall sliver beside the grid.
   const stacked = frame.phone || frame.formFactor === "tabletPortrait";
@@ -85,5 +117,6 @@ export function sagaPageModelOf(input: SagaPageInput): SagaPageModel | null {
     allVolumes: t("saga.allVolumes"),
     note: t("saga.note"),
     error: state.error,
+    failed: null,
   };
 }

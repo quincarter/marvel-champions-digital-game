@@ -46,6 +46,7 @@ import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { guarded } from "./visit-guard.js";
+import { PickerSearch } from "./roster/picker-search.js";
 import type { CampaignRosterData } from "./routes.js";
 
 /** The keys of the picker's own controls, in the order the focus walks them ahead of the deck rows. */
@@ -55,6 +56,8 @@ export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
   #build: RosterPageBuild | null = null;
   #typing = false;
+  /** Ranks the picker's decks for the query off the main thread. */
+  readonly #worker = new DeckSearchClient();
   readonly #state: RosterState = {
     seats: Array.from({ length: ROSTER_SEAT_COUNT }, () => null),
     savedDecks: [],
@@ -63,17 +66,13 @@ export class CampaignRosterScene extends Phaser.Scene {
     campaignId: "",
     expertCampaign: false,
     pickerSeat: null,
-    pickerQuery: "",
-    pickerRanking: null,
+    search: new PickerSearch(this.#worker, () => this.#host.draw()),
     pickerRecs: null,
     signing: false,
     error: null,
     swaps: [],
     kept: [],
   };
-  /** Ranks the picker's decks for the query off the main thread. */
-  readonly #search = new DeckSearchClient();
-  #searchDocsKey = "";
   readonly #host: CampaignHost<"mc-roster-page"> = new CampaignHost(this, {
     tag: "mc-roster-page",
     paint: (page, leases) => {
@@ -128,13 +127,13 @@ export class CampaignRosterScene extends Phaser.Scene {
     const host = this.#host;
     this.#build = null;
     this.#typing = false;
-    this.#searchDocsKey = "";
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
     host.own(() => {
       this.#hints?.dispose();
       this.#hints = null;
-      this.#search.destroy();
+      this.#state.search.close();
+      this.#worker.destroy();
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcRosterPickerDebug?: unknown }).__mcRosterPickerDebug;
     });
     const element = host.element;
@@ -162,10 +161,8 @@ export class CampaignRosterScene extends Phaser.Scene {
       POOL_VERSION,
     );
     state.pickerSeat = null;
-    state.pickerQuery = "";
-    state.pickerRanking = null;
+    state.search.reset();
     state.pickerRecs = null;
-    this.#search.cancel();
     state.signing = false;
     state.error = null;
     state.swaps = [];
@@ -208,9 +205,7 @@ export class CampaignRosterScene extends Phaser.Scene {
         return;
       }
       case "search":
-        if (detail.value === this.#state.pickerQuery) return;
-        this.#state.pickerQuery = detail.value;
-        this.#requestSearch(detail.value);
+        this.#state.search.setQuery(detail.value);
         return;
       case "inspect":
         return this.#inspectIdentity(detail.cardId);
@@ -218,36 +213,12 @@ export class CampaignRosterScene extends Phaser.Scene {
   }
 
   /**
-   * Hands the worker the picker's decks when any word it ranks by changes (a language switch, a deck renamed under the same id, a pack),
-   * and asks the open query of the new words: the ranking it held is dropped, so a stale one never filters the list.
+   * Hands the worker the picker's decks when any word it ranks by changes (a language switch, a deck renamed under the same id, a pack):
+   * `PickerSearch` drops the ranking it held, asks the open query of the new words, and ignores whatever answers an older epoch.
    */
   #syncSearchDocuments(options: readonly RosterDeckOption[]): void {
     const documents = pickerSearchDocumentsOf(options, currentCardsById());
-    const key = searchKeyOf(currentPoolKey(), documents);
-    if (key === this.#searchDocsKey) return;
-    this.#searchDocsKey = key;
-    this.#search.setDocuments(documents, key);
-    const text = this.#state.pickerQuery;
-    if (text.trim() === "") return;
-    this.#state.pickerRanking = null;
-    // After this draw, not inside it: the answer draws again.
-    queueMicrotask(() => this.#host.alive && this.#requestSearch(text));
-  }
-
-  /** Asks the worker to rank the decks for the text; the picker draws again when the newest answer arrives. An empty text clears at once. */
-  #requestSearch(text: string): void {
-    if (text.trim() === "") {
-      this.#search.cancel();
-      this.#state.pickerRanking = null;
-      this.#host.draw();
-      return;
-    }
-    const signal = this.#host.signal;
-    this.#search.search(text, (ranked) => {
-      if (signal.aborted || !this.#host.alive) return;
-      this.#state.pickerRanking = new Map(ranked.map((r) => [r.id, r.score]));
-      this.#host.draw();
-    });
+    this.#state.search.documents(documents, searchKeyOf(currentPoolKey(), documents));
   }
 
   async #loadSavedDecks(): Promise<void> {
@@ -264,11 +235,8 @@ export class CampaignRosterScene extends Phaser.Scene {
   }
 
   #resetPickerSearch(): void {
-    const state = this.#state;
-    state.pickerQuery = "";
-    state.pickerRanking = null;
-    this.#search.cancel();
-    state.pickerRecs = null;
+    this.#state.search.reset();
+    this.#state.pickerRecs = null;
   }
 
   #openPicker(seatNumber: number): void {

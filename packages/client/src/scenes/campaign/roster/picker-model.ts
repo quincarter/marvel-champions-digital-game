@@ -54,7 +54,7 @@ export function pickerModelOf(
     return { options, model: { ...base, search: null, note: t("roster.picker.none"), entries: [] } };
   }
   const search = {
-    value: state.pickerQuery,
+    value: state.search.query,
     placeholder: t("roster.picker.search"),
     clearLabel: t("deckPicker.searchClear"),
   };
@@ -79,8 +79,8 @@ export function pickerModelOf(
     state.pickerRecs.recs,
     currentCardsById(),
     // Until the worker answers (or after the words it ranks by changed) the text itself filters, so a stale ranking never shows.
-    state.pickerQuery.trim() !== "" && state.pickerRanking === null ? state.pickerQuery.trim() : "",
-    state.pickerQuery.trim() === "" ? null : state.pickerRanking,
+    state.search.query.trim() !== "" && state.search.ranking === null ? state.search.query.trim() : "",
+    state.search.query.trim() === "" ? null : state.search.ranking,
   );
   if (entries.length === 0)
     return { options, model: { ...base, search, note: t("roster.picker.noMatch"), entries: [] } };

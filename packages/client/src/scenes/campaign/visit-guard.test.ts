@@ -61,3 +61,56 @@ describe("guarded", () => {
     expect(seen).toEqual(["storage"]);
   });
 });
+
+describe("guarded: the edges", () => {
+  it("never starts the work of a visit that is already over", async () => {
+    const visit = new AbortController();
+    visit.abort();
+    let started = false;
+    await guarded(
+      visit.signal,
+      async () => {
+        started = true;
+        return 1;
+      },
+      { onDone: () => undefined, onError: () => undefined },
+    );
+    expect(started).toBe(false);
+  });
+
+  it("does not turn a handler that throws into a failure of the work, and does not reject", async () => {
+    const visit = new AbortController();
+    const seen: string[] = [];
+    await expect(
+      guarded(visit.signal, async () => "saved", {
+        onDone: () => {
+          throw new Error("screen bug");
+        },
+        onError: () => seen.push("offered a retry"),
+        onHandlerError: (error) => seen.push(`reported: ${(error as Error).message}`),
+      }),
+    ).resolves.toBeUndefined();
+    expect(seen).toEqual(["reported: screen bug"]);
+  });
+
+  it("survives an error handler that throws and a reporter that throws", async () => {
+    const visit = new AbortController();
+    await expect(
+      guarded(
+        visit.signal,
+        async () => {
+          throw new Error("storage");
+        },
+        {
+          onDone: () => undefined,
+          onError: () => {
+            throw new Error("bug");
+          },
+          onHandlerError: () => {
+            throw new Error("reporter bug");
+          },
+        },
+      ),
+    ).resolves.toBeUndefined();
+  });
+});
