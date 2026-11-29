@@ -4,11 +4,15 @@ export interface McOptionChip {
   readonly label: string;
   readonly selected: boolean;
   readonly enabled: boolean;
+  /** What a screen reader says when the label is a symbol (a minus, a plus): already translated. */
+  readonly ariaLabel?: string;
 }
 
 export interface McOptionGroup {
   /** The small label above the chips (a Horseman's name), or null for a row whose name says it all. */
   readonly label: string | null;
+  /** A stable identity across model changes; the label stands in when there is none. */
+  readonly id?: string;
   readonly chips: readonly McOptionChip[];
 }
 
