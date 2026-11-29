@@ -15,7 +15,7 @@ test("a focus reveal then an immediate removal keeps the remembered place on ret
         .TrophyRoom!().map((s) => s.key),
     );
   await waitFor(async () => ((await stops()).includes("sec:wins") ? true : null), "the headings", 30_000);
-  await clickText(page, "BATTLES WON", { sceneKey: "TrophyRoom" });
+  await clickText(page, "Expand all", { sceneKey: "TrophyRoom" });
   await waitFor(async () => ((await stops()).some((k) => k.startsWith("row:")) ? true : null), "rows", 10_000);
   await settle(page);
   const last = (await stops()).filter((k) => k.startsWith("row:")).at(-1)!;
