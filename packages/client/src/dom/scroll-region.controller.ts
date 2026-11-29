@@ -30,7 +30,7 @@ export function scrollRegionBy(scroller: HTMLElement, delta: { readonly left?: n
 }
 
 /**
- * Reveals `item` in `scroller` (the least vertical scroll that shows all of it, or its top if taller), moving that scroller
+ * Reveals `item` in `scroller` (the least vertical scroll, scale-aware: that shows all of it, or its top if taller), moving that scroller
  * alone (a native `scrollIntoView` also moves every ancestor) and recording the offset in its region's memory at once. This is
  * the focus route's reveal for a scroller a `ScrollRegionController` follows. Returns false, having done nothing, for any other
  * scroller: the caller keeps its own way for those.
@@ -44,8 +44,11 @@ export function revealInRegion(scroller: HTMLElement, item: HTMLElement): boolea
   if (!region) return false;
   const box = scroller.getBoundingClientRect();
   const at = item.getBoundingClientRect();
-  if (at.top < box.top || at.height > box.height) region.scrollBy(at.top - box.top);
-  else if (at.bottom > box.bottom) region.scrollBy(at.bottom - box.bottom);
+  // Rects are in screen px, scrollTop in the scroller's own layout px: under a scale (Phaser fits the DOM layer to the game's
+  // canvas) one layout px is `scale` screen px, found from the box's drawn height over its layout height.
+  const scale = scroller.offsetHeight > 0 && box.height > 0 ? box.height / scroller.offsetHeight : 1;
+  if (at.top < box.top || at.height > box.height) region.scrollBy((at.top - box.top) / scale);
+  else if (at.bottom > box.bottom) region.scrollBy((at.bottom - box.bottom) / scale);
   return true;
 }
 
