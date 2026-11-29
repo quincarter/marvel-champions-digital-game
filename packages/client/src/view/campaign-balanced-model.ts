@@ -9,7 +9,7 @@
  */
 import type { PlayModes } from "@mc/content";
 import { GMW_BALANCED_TOGGLES, type GmwBalancedToggleId } from "@mc/cards";
-import { t } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 
 /** The one campaign with a Balanced version. */
 export const BALANCED_CAMPAIGN_ID = "gmw";
@@ -89,36 +89,27 @@ export interface BalancedScreen {
   readonly cta: string;
 }
 
-const CHANGES: readonly BalancedChangeGroup[] = [
+/** What Rebalance changes, by scenario: the words are `balanced.change.*`. */
+const changes = (): readonly BalancedChangeGroup[] => [
   {
-    heading: "The Museum",
-    lines: [
-      "Encounter cards no longer enter The Collection through Collector's redirect.",
-      "Three optional extras below can put some of its challenge back.",
-    ],
+    heading: t("balanced.museum"),
+    lines: [t("balanced.change.museum1"), t("balanced.change.museum2")],
   },
   {
-    heading: "Nebula",
-    lines: [
-      "3 or more damage from one attack removes an evasion counter, once per round.",
-      "Solo, The Art of Evasion breaks at 12.",
-    ],
+    heading: t("balanced.nebula"),
+    lines: [t("balanced.change.nebula1"), t("balanced.change.nebula2")],
   },
   {
-    heading: "Ronan",
-    lines: [
-      "No Kree Command Ship, and no starting threat.",
-      "Universal Weapon starts in the deck, and threat comes in more slowly.",
-      "The Milano Mods come free at setup.",
-    ],
+    heading: t("balanced.ronan"),
+    lines: [t("balanced.change.ronan1"), t("balanced.change.ronan2"), t("balanced.change.ronan3")],
   },
 ];
 
 /** The hard scenarios as printed, for the pane beside Play as normal. */
-const HARD_SPOTS: readonly BalancedChangeGroup[] = [
-  { heading: "The Museum", lines: ["Cards lost to The Collection can swing the whole scenario."] },
-  { heading: "Nebula", lines: ["Her evasion counters can be close to impossible to strip with a small team."] },
-  { heading: "Ronan", lines: ["The threat and the hazard build faster than few heroes can answer."] },
+const hardSpots = (): readonly BalancedChangeGroup[] => [
+  { heading: t("balanced.museum"), lines: [t("balanced.hard.museum")] },
+  { heading: t("balanced.nebula"), lines: [t("balanced.hard.nebula")] },
+  { heading: t("balanced.ronan"), lines: [t("balanced.hard.ronan")] },
 ];
 
 /** What the side pane says for the option picked; it follows the selection. */
@@ -135,53 +126,48 @@ export interface BalancedPane {
 export function balancedPaneOf(choice: BalancedChoice): BalancedPane {
   if (choice.balanced) {
     return {
-      heading: "Rebalance the campaign",
-      intro: "A fan-made house rule that eases the three scenarios people find hardest. These changes are always on.",
-      groupsHeading: "What changes",
-      groups: CHANGES,
-      footnote: "It earns the same points and achievements as Normal, plus The Galaxy Is Unfair.",
+      heading: t("balanced.rebalance"),
+      intro: t("balanced.pane.rebalanceIntro"),
+      groupsHeading: t("balanced.pane.whatChanges"),
+      groups: changes(),
+      footnote: t("balanced.pane.rebalanceFoot"),
       showToggles: true,
     };
   }
   return {
-    heading: "Play as normal",
-    intro: "The cards exactly as written. Nothing is changed, and nothing is held back.",
-    groupsHeading: "The three that bite",
-    groups: HARD_SPOTS,
-    footnote: "It earns full points and achievements.",
+    heading: t("balanced.normal"),
+    intro: t("balanced.pane.normalIntro"),
+    groupsHeading: t("balanced.pane.threeBite"),
+    groups: hardSpots(),
+    footnote: t("balanced.pane.normalFoot"),
     showToggles: false,
   };
 }
 
+/** A toggle's name and its one line, in the current language (the cards package only carries the English). */
+const toggleWords = (toggle: (typeof GMW_BALANCED_TOGGLES)[number]): { label: string; detail: string } => ({
+  label: t(`balanced.toggle.${toggle.id}.label` as MessageKey),
+  detail: t(`balanced.toggle.${toggle.id}.detail` as MessageKey),
+});
+
 export function balancedScreenOf(choice: BalancedChoice, expert: boolean): BalancedScreen {
   return {
-    title: expert ? "How to play · Expert" : "How to play",
-    heading: "How do you want to play this campaign?",
-    why:
-      "The Museum, Nebula and Ronan scenarios in this campaign are known to be very swingy or punishing at low player " +
-      "counts. This fan-made house rule makes those three winnable, while Normal stays exactly as printed.",
-    unofficial: "It is unofficial. You choose once, and it is locked for the whole run.",
-    cost: "It costs nothing: you earn full points and achievements.",
-    normal: {
-      title: "Play as normal",
-      detail: "The cards exactly as written.",
-      selected: !choice.balanced,
-    },
-    rebalance: {
-      title: "Rebalance the campaign",
-      detail: "Eases the Museum, Nebula and Ronan scenarios.",
-      selected: choice.balanced,
-    },
-    togglesHeading: "Optional extra challenge",
-    togglesNote: "Each is off to begin with. Turn on any you want back.",
+    title: expert ? t("balanced.titleExpert") : t("balanced.title"),
+    heading: t("balanced.heading"),
+    why: t("balanced.why"),
+    unofficial: t("balanced.unofficial"),
+    cost: t("balanced.cost"),
+    normal: { title: t("balanced.normal"), detail: t("balanced.normalDetail"), selected: !choice.balanced },
+    rebalance: { title: t("balanced.rebalance"), detail: t("balanced.rebalanceDetail"), selected: choice.balanced },
+    togglesHeading: t("balanced.togglesHeading"),
+    togglesNote: t("balanced.togglesNote"),
     toggles: GMW_BALANCED_TOGGLES.map((toggle) => ({
       id: toggle.id,
-      label: toggle.label,
-      detail: toggle.description,
+      ...toggleWords(toggle),
       on: isToggleOn(choice, toggle.id),
     })),
     credit: BALANCED_CREDIT,
-    cta: expert ? "Continue to the roster · Expert" : "Continue to the roster",
+    cta: expert ? t("balanced.ctaExpert") : t("balanced.cta"),
   };
 }
 
