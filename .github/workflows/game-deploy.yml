@@ -16,9 +16,11 @@
 # Every run reconciles to the desired state rather than deploying what it was started for
 # (scripts/lib/deploy-target.mjs): GitHub keeps one pending run per concurrency group and drops an older pending one
 # when another arrives, so an older rerun can take a newer deploy's place. Each run resolves its target when it starts
-# (GitHub's latest release, or main's head for beta), builds that, and checks again just before the upload; if the
-# target moved meanwhile, it starts a fresh run for the newer one instead of skipping. Whatever the order of triggers,
-# reruns and drops, the last run to finish has deployed the current target or started a run that will.
+# (GitHub's latest release; for beta, the newest main commit whose CI "Tests passed" check succeeded, checked by the
+# run itself, so a fresh run started below never relies on a caller's `needs`), builds that, and checks again just
+# before the upload; if the target moved meanwhile, it starts a fresh run for the newer one instead of skipping.
+# Whatever the order of triggers, reruns and drops, the last run to finish has deployed the current target or started
+# a run that will.
 #
 # Both build the client as the Netlify production build does (both card languages, the production sync Worker) and add
 # the Cloudflare _headers and _redirects (`game:build:cloudflare`). Skips with a notice until the CLOUDFLARE_API_TOKEN
@@ -131,39 +133,47 @@ jobs:
         run: |
           # Kept outside the workspace: the build's own checkout below cleans it.
           cp -r .deploy-tools/scripts "$RUNNER_TEMP/deploy-tools"
-          node "$RUNNER_TEMP/deploy-tools/game-deploy-target.mjs" target >> "$GITHUB_OUTPUT"
-      - if: steps.secrets.outputs.ready == 'true'
+          node "$RUNNER_TEMP/deploy-tools/game-deploy-target.mjs" target > "$RUNNER_TEMP/target.txt"
+          cat "$RUNNER_TEMP/target.txt" >> "$GITHUB_OUTPUT"
+          if grep -qx 'ref=' "$RUNNER_TEMP/target.txt"; then
+            echo "::notice::No commit among main's newest has passed its tests yet; nothing to deploy to beta."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.target.outputs.go == 'true'
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.target.outputs.ref }}
       # The commit the Title footer and the beta's room version name (vite.config.ts), and the channel's label.
       - name: Name the build
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.target.outputs.go == 'true'
         run: |
           echo "COMMIT_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "MC_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
-      - if: steps.secrets.outputs.ready == 'true'
+      - if: steps.target.outputs.go == 'true'
         uses: pnpm/action-setup@v6
-      - if: steps.secrets.outputs.ready == 'true'
+      - if: steps.target.outputs.go == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - if: steps.secrets.outputs.ready == 'true'
+      - if: steps.target.outputs.go == 'true'
         run: pnpm install --frozen-lockfile
       # Card art (both languages), music and art, as the Netlify build fetches them (#495).
       - name: Fetch media assets
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.target.outputs.go == 'true'
         uses: ./.github/actions/assets
       - name: Build
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.target.outputs.go == 'true'
         run: pnpm --filter @mc/client game:build:cloudflare
-      # The last check before the upload: the build must still be the target (GitHub's latest release, or main's
-      # head). If a newer one arrived during the build, start a fresh run for it rather than deploy an older build or
-      # skip on the hope that the newer one's own run survived the queue. A rollback deploys what it was asked for.
+      # The last check before the upload: the build must still be the target (GitHub's latest release, or the newest
+      # main commit whose tests passed). If a newer one arrived during the build, start a fresh run for it rather than
+      # deploy an older build or skip on the hope that the newer one's own run survived the queue. A rollback deploys
+      # what it was asked for.
       - name: Check that the target hasn't moved
         id: current
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.target.outputs.go == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BUILT: ${{ env.CHANNEL == 'beta' && env.COMMIT_REF || steps.target.outputs.ref }}
@@ -174,7 +184,7 @@ jobs:
             gh workflow run game-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f channel="$CHANNEL" -f ref=main
           fi
       - name: Deploy
-        if: steps.secrets.outputs.ready == 'true' && steps.current.outputs.decision == 'deploy'
+        if: steps.target.outputs.go == 'true' && steps.current.outputs.decision == 'deploy'
         working-directory: packages/client
         env:
           TARGET: ${{ steps.target.outputs.ref }}

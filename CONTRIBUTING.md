@@ -151,8 +151,9 @@ the web and in the apps can share a room:
 - The beta address is set once, as the `beta` environment's custom domain in `wrangler.game.jsonc`. The sync Worker's
   `ALLOWED_ORIGINS` lists it too, and a test (`packages/client/src/site/beta-site.test.ts`) fails if the two
   drift.
-- Every deploy run reconciles: it builds GitHub's latest release (or main's head for beta) as it stands when the run
-  starts, not the tag that started it, and if a newer one arrives during the build it starts a fresh run for it
+- Every deploy run reconciles: it builds GitHub's latest release (for beta, the newest main commit whose CI "Tests
+  passed" check succeeded; a newer one still running or failed is passed over) as it stands when the run starts, not
+  the tag or commit that started it, and if a newer one arrives during the build it starts a fresh run for it
   (`scripts/lib/deploy-target.mjs`). So a queued, dropped or rerun deploy always ends on the latest. To redeploy the
   latest release, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f channel=release -f ref=latest`);
   to roll back to an older one, `-f ref=vX.Y.Z -f rollback=true`. A draft release published by hand as a full
