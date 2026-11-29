@@ -84,6 +84,7 @@ describe("regionTakesEvents", () => {
       "mc-frozen-deck",
       "mc-issue",
       "mc-balanced",
+      "mc-rewind",
       "mc-dossier",
       "mc-market",
       "mc-aftermath",

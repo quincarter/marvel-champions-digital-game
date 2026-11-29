@@ -9,6 +9,7 @@
  * record's current `removedFromCampaign` (what's removed *now*, after the fold) — the difference is exactly what
  * this lost attempt struck, and nothing else.
  */
+import { t } from "../i18n/translate.js";
 import type { AnyCard, CardId } from "@mc/content";
 import { matchesModes } from "@mc/content";
 import type { CampaignCardFace, CampaignDefinition } from "@mc/engine";
@@ -22,10 +23,10 @@ import type { CampaignRecord } from "../engine/campaign-storage.js";
  * plain "Everything from issues #1-N." line — that's not a worse answer for a box whose kept things don't reduce
  * to a short shared-currency phrase, just a different one.
  */
-const KEPT_FIELD_PHRASE: Readonly<Record<string, string>> = {
-  units: "Units",
-  marketCards: "Market cards",
-  headhunterDefeated: "bounty marks",
+const KEPT_FIELD_PHRASE: Readonly<Record<string, () => string>> = {
+  units: () => t("rewind.kept.units"),
+  marketCards: () => t("rewind.kept.marketCards"),
+  headhunterDefeated: () => t("rewind.kept.bounty"),
 };
 
 /** The `KEPT_FIELD_PHRASE` names this definition's own `logFields` actually carry, in the fields' declared order,
@@ -34,7 +35,7 @@ function keptFieldNames(definition: CampaignDefinition, record: CampaignRecord):
   const names: string[] = [];
   for (const field of definition.logFields) {
     const phrase = KEPT_FIELD_PHRASE[field.id];
-    if (phrase && matchesModes(record.modes, field.whenModes)) names.push(phrase);
+    if (phrase && matchesModes(record.modes, field.whenModes)) names.push(phrase());
   }
   return names;
 }
@@ -100,12 +101,12 @@ function drawnMarksOf(definition: CampaignDefinition, record: CampaignRecord): r
 
 /** The action button's label: a `keepLog` loss goes back to Campaign Setup rather than rewinding. */
 export function rewindActionLabelOf(view: Pick<RewindView, "keepLog">): string {
-  return view.keepLog ? "Back to Campaign Setup ▸" : "Rewind, new shuffle ▸";
+  return view.keepLog ? t("rewind.action.setup") : t("rewind.action.rewind");
 }
 
 /** The sheet's headline (two lines). */
 export function rewindHeadlineOf(view: Pick<RewindView, "keepLog" | "issueNumber">): string {
-  return view.keepLog ? "Campaign\nSetup" : `Rewind\nIssue #${view.issueNumber}`;
+  return view.keepLog ? t("rewind.headline.setup") : t("rewind.headline.rewind", { number: view.issueNumber });
 }
 
 /** The Rewind screen's intro line. A box told as comic pages reads "the page flips back"; a changed log says so in either. */
@@ -114,14 +115,12 @@ export function rewindIntroOf(
   pageBased: boolean,
 ): string {
   if (view.keepLog) {
-    return "This defeat has run, and the log is not rewound: it keeps every mark already drawn. You return to Campaign Setup and choose a scenario again. Change decks or aspects first if you want.";
+    return t("rewind.intro.keepLog");
   }
   if (view.logChanged) {
-    return "This defeat changes the log, so it is not exactly as it was when you opened the issue. Change decks or aspects first if you want.";
+    return t("rewind.intro.changed");
   }
-  return pageBased
-    ? "The page flips back to the last panel you read. The log picks up exactly where it left off. Change decks or aspects first if you want."
-    : "Same villain, same log as when you opened it. Change decks or aspects first if you want.";
+  return pageBased ? t("rewind.intro.page") : t("rewind.intro.same");
 }
 
 const faceKey = (face: CampaignCardFace): string => `${face.cardId as string}\u0000${face.face ?? ""}`;
@@ -155,12 +154,12 @@ export function rewindViewOf(
   const keptRange = issueNumber === 2 ? "#1" : `#1–${issueNumber - 1}`;
   const keptSummary =
     issueNumber <= 1
-      ? "Nothing kept yet — this is issue #1."
+      ? t("rewind.kept.nothing")
       : names.length > 0
-        ? `${names.join(", ")} from ${keptRange}.`
+        ? t("rewind.kept.names", { names: names.join(", "), range: keptRange })
         : issueNumber === 2
-          ? "Everything from issue #1."
-          : `Everything from issues ${keptRange}.`;
+          ? t("rewind.kept.everythingOne")
+          : t("rewind.kept.everything", { range: keptRange });
   // The retry restores the shared and hidden records and each seat's fields exactly, unless a defeat instruction wrote.
   const logChanged =
     entry?.logBefore.shared !== undefined &&
@@ -176,7 +175,7 @@ export function rewindViewOf(
     return {
       campaignLost: record.status === "lost",
       issueNumber,
-      keptSummary: keptMarks.length > 0 ? `${keptMarks.join(", ")}.` : "No marks drawn yet.",
+      keptSummary: keptMarks.length > 0 ? `${keptMarks.join(", ")}.` : t("rewind.kept.noMarks"),
       gone,
       // Setup draws anew, so a lost attempt's exact deal is not a thing to replay.
       replaySeed: null,
@@ -188,7 +187,7 @@ export function rewindViewOf(
   return {
     campaignLost: record.status === "lost",
     issueNumber,
-    keptSummary: logChanged && issueNumber > 1 ? `${keptSummary} Except what this defeat changed.` : keptSummary,
+    keptSummary: logChanged && issueNumber > 1 ? `${keptSummary} ${t("rewind.kept.except")}` : keptSummary,
     gone,
     replaySeed: entry?.seed ?? null,
     logChanged,
