@@ -331,22 +331,27 @@ export async function typeIntoJoinField(page: Page, text: string): Promise<void>
 /**
  * Moves the page's clock past Sync now's two-minute cooldown (`view/sync-chip-model.ts`), as waiting would, and
  * returns once the screen draws Sync now usable again (its stop no longer `disabled`), which it does on its own
- * one-second tick. Only on a page with the fake server's clock (`fakeSyncServer`).
+ * one-second tick. A sync still in flight when the clock moved stamps the moved clock when it lands and starts the
+ * cooldown again (the cooldown runs from the last sync that went through), so while the stop stays disabled the clock
+ * moves on past that sync too, as a longer wait would. Only on a page with the fake server's clock (`fakeSyncServer`).
  */
 export async function skipSyncCooldown(page: Page, scene = SYNC_DATA): Promise<void> {
-  const moved = await page.evaluate(() => {
-    const w = window as unknown as { __mcClockSkew?: number };
-    if (typeof w.__mcClockSkew !== "number") return false;
-    w.__mcClockSkew += 130_000;
-    return true;
-  });
-  if (!moved) throw new Error("skipSyncCooldown: this page has no fake clock (fakeSyncServer) to move");
+  const skew = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __mcClockSkew?: number };
+      if (typeof w.__mcClockSkew !== "number") return false;
+      w.__mcClockSkew += 130_000;
+      return true;
+    });
+  if (!(await skew())) throw new Error("skipSyncCooldown: this page has no fake clock (fakeSyncServer) to move");
   await waitFor(
     async () => {
       const stop = (await routeStops(page, scene))?.stops.find((s) => s.key === "sync:now") as
         | { disabled?: boolean }
         | undefined;
-      return stop && !stop.disabled ? true : null;
+      if (stop && !stop.disabled) return true;
+      await skew();
+      return null;
     },
     `${scene} Sync now usable after the cooldown`,
     15000,
