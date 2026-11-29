@@ -45,6 +45,8 @@ export class McSetupSeating extends LitElement {
   /** Where the token was drawn just before this update, for the flight to its new seat. */
   #before: DOMRect | null = null;
   #index: number | null = null;
+  /** Bumped by every placement and by a detach: a flight waiting on a seat's render flies only while it is still the newest. */
+  #placement = 0;
 
   constructor() {
     super();
@@ -63,6 +65,7 @@ export class McSetupSeating extends LitElement {
   }
 
   override disconnectedCallback(): void {
+    this.#placement++;
     this.#token?.rest();
     this.#token?.remove();
     this.#token = null;
@@ -76,6 +79,9 @@ export class McSetupSeating extends LitElement {
 
   /** Moves the token into the first player's slot, and flies it from where it was when that is another seat. */
   async #placeToken(): Promise<void> {
+    const placement = ++this.#placement;
+    // An update queued before a detach finishes after it: it must not make or append a token.
+    if (!this.isConnected) return;
     const input = this.input;
     const seats = this.#seatElements();
     const at = input && !input.room ? input.seats.findIndex((seat) => seat.selected) : -1;
@@ -104,6 +110,8 @@ export class McSetupSeating extends LitElement {
     if (!moved || !before) return;
     // The seat's own slot is drawn once it has rendered: measure the new rest then.
     await (target as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    // A newer placement, a detach or a token taken elsewhere means this flight's rects are stale: do not fly.
+    if (placement !== this.#placement || !this.isConnected || token.parentElement !== target) return;
     const after = token.getBoundingClientRect();
     const style = effectiveTokenMotion(appSession().settings);
     const reduced = prefersLess() && style !== "instant";
