@@ -35,8 +35,6 @@ export class CampaignIssueScene extends Phaser.Scene {
   #model: CampaignIssueModel | null = null;
   #campaignId = "";
   #status: StatusState | null = LOADING;
-  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
-  #request = 0;
   #hints: BriefingHints | null = null;
   readonly #host: CampaignHost<"mc-issue-page"> = new CampaignHost(this, {
     tag: "mc-issue-page",
@@ -54,7 +52,8 @@ export class CampaignIssueScene extends Phaser.Scene {
       onCancel: () => this.#back(),
       // LB / RB: the previous and next finished issue. Start and A with nothing focused: reread this one.
       onTab: (direction) => this.#host.stops.get(direction < 0 ? "prev" : "next")?.activate(),
-      primary: () => (this.#host.stops.has("reread") ? "reread" : this.#host.stops.has("retry") ? "retry" : "back"),
+      primary: () =>
+        this.#host.stops.has("reread") ? "reread" : this.#host.stops.has("retry") ? "retry" : "status-back",
       onScroll: (_dx, dy) => this.#scrollBy(dy),
       onPage: (direction) => this.#scrollBy(direction * 400),
     }),
@@ -111,30 +110,34 @@ export class CampaignIssueScene extends Phaser.Scene {
   }
 
   async #load(data: CampaignIssueData): Promise<void> {
-    const { signal } = this.#host;
-    const request = ++this.#request;
-    const live = (): boolean => !signal.aborted && request === this.#request;
     const fail = (message: string, retry: boolean): void => {
       this.#model = null;
       this.#status = { kind: "error", message, retry };
       this.#host.draw();
     };
-    try {
+    // Visit-scoped and latest-wins (`CampaignHost.load`): a retry makes an older load do nothing, and the visit ending ends them all.
+    const outcome = await this.#host.load("issue", async () => {
       const service = campaignService();
       const record = await service.load(data.runId);
-      if (!live()) return;
-      if (!record) return fail(t("issue.notFound"), false);
-      const definition = service.definitionFor(record);
-      this.#campaignId = record.campaignId as string;
-      const model = campaignIssueModel(record, definition, storyFor(this.#campaignId), data.nodeId, cardName);
-      if (!model) return fail(t("issue.notPlayed"), false);
-      this.#model = model;
-      this.#status = null;
-      this.#host.draw();
-    } catch {
-      // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (live()) fail(t("issue.failed"), true);
-    }
+      if (!record) return { failure: t("issue.notFound") } as const;
+      const campaignId = record.campaignId as string;
+      const model = campaignIssueModel(
+        record,
+        service.definitionFor(record),
+        storyFor(campaignId),
+        data.nodeId,
+        cardName,
+      );
+      return model ? ({ campaignId, model } as const) : ({ failure: t("issue.notPlayed") } as const);
+    });
+    if (outcome.status === "stale") return;
+    // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
+    if (outcome.status === "error") return fail(t("issue.failed"), true);
+    if ("failure" in outcome.value) return fail(outcome.value.failure, false);
+    this.#campaignId = outcome.value.campaignId;
+    this.#model = outcome.value.model;
+    this.#status = null;
+    this.#host.draw();
   }
 
   #back(): void {

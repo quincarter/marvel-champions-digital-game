@@ -1,6 +1,8 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/frozen-deck/mc-frozen-breakdown/mc-frozen-breakdown.js";
 import "../../../components/frozen-deck/mc-frozen-open/mc-frozen-open.js";
 import { FROZEN_DECK_FEATURE } from "../../../components/frozen-deck/frozen-deck.feature.js";
@@ -9,12 +11,12 @@ import { McFrozenDeckPageStyles } from "./mc-frozen-deck-page.styles.js";
 
 /**
  * # Frozen deck (page)
- * The read-only summary an Expert campaign shows in place of the deck builder once the freeze has locked a seat's deck, as one
- * element that only composes: the box art faded across the page, the ink bar (Back, the hero's name, EXPERT CAMPAIGN), the yellow
- * freeze banner, the breakdown of what is locked and what is open, the list of what is still yours to change and the ink action
- * bar (THE MARKET beside Done). While it loads, or when the run cannot be read, one message and Back (and Try again) stand in
- * for all of it. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-frozen-deck` (a `FrozenDeckEvent`);
- * every control is a `data-stop`.
+ * The read-only summary an Expert campaign shows in place of the deck builder once the freeze has locked a seat's deck, composed in the
+ * shared campaign frame (`mc-campaign-page`: the faded box art, the ink bar with Back, the hero's name and EXPERT CAMPAIGN): the yellow freeze
+ * banner, the breakdown of what is locked and what is open, the list of what is still yours to change and, in the frame's action slot, the
+ * ink bar (THE MARKET beside Done). While it loads, or when the run cannot be read, the shared status (`mc-campaign-status`) stands in for all
+ * of it. The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-frozen-deck` (a `FrozenDeckEvent`); every control is a
+ * `data-stop`.
  *
  * @element mc-frozen-deck-page
  * @prop model - `FrozenDeckPageModel`.
@@ -53,86 +55,70 @@ export class McFrozenDeckPage extends LitElement {
     this.wide = this.model?.wide ?? false;
   }
 
-  #say(type: FrozenDeckEvent["type"]) {
-    return (event: Event): void => {
-      event.stopPropagation();
-      this.#relay.say({ type });
-    };
+  readonly #say = (type: FrozenDeckEvent["type"]) => (event: Event) => {
+    event.stopPropagation();
+    this.#relay.say({ type });
+  };
+
+  #market(m: FrozenDeckPageModel) {
+    const market = m.market;
+    if (!market) return nothing;
+    return html`<mc-button
+      class="market"
+      kind="onInk"
+      display
+      pressable
+      data-stop="market"
+      .label=${market.label.toLocaleUpperCase()}
+      ?disabled=${!market.enabled}
+      .reason=${market.reason ?? ""}
+      @mc-press=${(event: Event) => {
+        event.stopPropagation();
+        if (market.enabled) this.#relay.say({ type: "market" });
+      }}
+    ></mc-button>`;
   }
 
   override render() {
     const m = this.model;
     if (!m) return nothing;
     const bar = m.bar;
-    return html`${
-        m.art
-          ? html`<mc-picture-tile
-              class="page-art"
-              .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }}
-              .frame=${0}
-            ></mc-picture-tile>`
-          : nothing
-      }
-      <mc-top-bar
-        .heading=${bar.title}
-        .right=${bar.right}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${this.#say("back")}
-      ></mc-top-bar>
-      <div class="body">
-        ${
-          m.status
-            ? html`<p class="message" role=${m.status.busy ? "status" : "alert"}>${m.status.message}</p>
+    return html`<mc-campaign-page
+      .art=${m.art ? { ...m.art, cover: { x: 0.5, y: 0.2 } } : null}
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#say("back")}
+    >
+      ${
+        m.status
+          ? html`<mc-campaign-status
+              kind=${m.status.busy ? "loading" : "error"}
+              .message=${m.status.message}
+              .retryLabel=${m.status.retryLabel ?? ""}
+              @mc-campaign-retry=${this.#say("retry")}
+            ></mc-campaign-status>`
+          : html`<div class="body">
+              <div class="left">
                 ${
-                  m.status.retryLabel
-                    ? html`<mc-button
-                        class="retry"
-                        kind="primary"
-                        display
-                        data-stop="retry"
-                        .label=${m.status.retryLabel.toLocaleUpperCase()}
-                        @mc-press=${this.#say("retry")}
-                      ></mc-button>`
+                  m.banner
+                    ? html`<div class="banner">
+                        <p class="title">${m.banner.title}</p>
+                        <p class="reason">${m.banner.reason}</p>
+                      </div>`
                     : nothing
-                }`
-            : html`<div class="left">
-                  ${
-                    m.banner
-                      ? html`<div class="banner">
-                          <p class="title">${m.banner.title}</p>
-                          <p class="reason">${m.banner.reason}</p>
-                        </div>`
-                      : nothing
-                  }
-                  <mc-frozen-breakdown .model=${m.breakdown}></mc-frozen-breakdown>
-                </div>
-                <mc-frozen-open class="right" .model=${m.open}></mc-frozen-open>`
-        }
-      </div>
+                }
+                <mc-frozen-breakdown .model=${m.breakdown}></mc-frozen-breakdown>
+              </div>
+              <mc-frozen-open class="right" .model=${m.open}></mc-frozen-open>
+            </div>`
+      }
       ${
         m.done
-          ? html`<div class="bar">
-              ${
-                m.market
-                  ? html`<mc-button
-                      class="market"
-                      kind="onInk"
-                      display
-                      pressable
-                      data-stop="market"
-                      .label=${m.market.label.toLocaleUpperCase()}
-                      ?disabled=${!m.market.enabled}
-                      .reason=${m.market.reason ?? ""}
-                      @mc-press=${(event: Event) => {
-                        event.stopPropagation();
-                        if (m.market?.enabled) this.#relay.say({ type: "market" });
-                      }}
-                    ></mc-button>`
-                  : nothing
-              }
+          ? html`<div class="bar" slot="actions">
+              ${this.#market(m)}
               <mc-hint-button
                 class="done"
                 kind="primary"
@@ -144,7 +130,8 @@ export class McFrozenDeckPage extends LitElement {
               ></mc-hint-button>
             </div>`
           : nothing
-      }`;
+      }
+    </mc-campaign-page>`;
   }
 }
 

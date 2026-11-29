@@ -41,8 +41,6 @@ const cardOf = (id: string): AnyCard | undefined => campaignCardsById().get(id);
 
 export class CampaignFrozenDeckScene extends Phaser.Scene {
   #data: CampaignFrozenDeckData | null = null;
-  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
-  #request = 0;
   #model: FrozenDeckModel | null = null;
   #status: StatusState | null = LOADING;
   #campaignId = "";
@@ -65,7 +63,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
       onCancel: () => this.#goBack(),
       onPage: (direction) => this.#scrollBy(direction * 400),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
-      primary: () => (this.#host.stops.has("done") ? "done" : this.#host.stops.has("retry") ? "retry" : "back"),
+      primary: () => (this.#host.stops.has("done") ? "done" : this.#host.stops.has("retry") ? "retry" : "status-back"),
     }),
   });
 
@@ -128,35 +126,16 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
   }
 
   async #load(data: CampaignFrozenDeckData): Promise<void> {
-    const { signal } = this.#host;
-    const request = ++this.#request;
-    const live = (): boolean => !signal.aborted && request === this.#request;
-    try {
-      await this.#open(data, live);
-    } catch {
-      // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (live()) this.#fail(t("frozen.failed"), true);
-    }
-  }
-
-  async #open(data: CampaignFrozenDeckData, live: () => boolean): Promise<void> {
-    const service = campaignService();
-    const record = await service.load(data.runId);
-    if (!live()) return;
-    if (!record) return this.#fail(t("frozen.notFound"));
-    // The summary reflects the log a fresh Briefing visit would recompose from: a composed-but-unplayed attempt is looked past in
-    // memory (its snapshot's seats and position), not discarded, because this screen does not write the run.
-    const current: CampaignRecord = viewWithoutAttempt(record);
-    const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
-    if (!seat) return this.#fail(t("frozen.noSeat", { number: data.seatNumber }));
-    this.#campaignId = current.campaignId as string;
-    const content = CAMPAIGN_RECORDS[this.#campaignId];
-    const definition = CAMPAIGNS[current.campaignId as string];
-    if (!content || !definition) return this.#fail(t("frozen.noContent", { box: current.campaignId as string }));
-    const frozenNonCampaignCards = frozenCardsOf(service, current, data.seatNumber);
-    if (!frozenNonCampaignCards) {
-      // The deck isn't (or is no longer) frozen — a stale link, or the freeze rule changed under this record.
-      // `deck-edit.ts` owns the real branch; hand it straight back so it can route to the ordinary builder.
+    // Visit-scoped and latest-wins (`CampaignHost.load`); the run is only read, nothing here writes it.
+    const outcome = await this.#host.load("frozen-deck", () => this.#read(data));
+    if (outcome.status === "stale") return;
+    // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
+    if (outcome.status === "error") return this.#fail(t("frozen.failed"), true);
+    const result = outcome.value;
+    if (result.kind === "failure") return this.#fail(result.message);
+    if (result.kind === "unfrozen") {
+      // The deck isn't (or is no longer) frozen — a stale link, or the freeze rule changed under this record. `deck-edit.ts` owns the real
+      // branch; hand it straight back so it can route to the ordinary builder. A refused hand-over shows an error with Try again.
       const accepted = await this.#host.navigate(() =>
         requestScreen(this, SCENES.campaignDeckEdit, {
           runId: data.runId,
@@ -164,22 +143,39 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
           returnTo: data.returnTo,
         }),
       );
-      if (!accepted && live()) this.#fail(t("frozen.failed"), true);
+      if (!accepted && this.#host.alive) this.#fail(t("frozen.failed"), true);
       return;
     }
+    this.#campaignId = result.campaignId;
+    this.#model = result.model;
+    this.#status = null;
+    this.#host.draw();
+  }
+
+  async #read(data: CampaignFrozenDeckData): Promise<FrozenRead> {
+    const service = campaignService();
+    const record = await service.load(data.runId);
+    if (!record) return { kind: "failure", message: t("frozen.notFound") };
+    // The summary reflects the log a fresh Briefing visit would recompose from: a composed-but-unplayed attempt is looked past in
+    // memory (its snapshot's seats and position), not discarded, because this screen does not write the run.
+    const current: CampaignRecord = viewWithoutAttempt(record);
+    const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
+    if (!seat) return { kind: "failure", message: t("frozen.noSeat", { number: data.seatNumber }) };
+    const campaignId = current.campaignId as string;
+    const content = CAMPAIGN_RECORDS[campaignId];
+    const definition = CAMPAIGNS[campaignId];
+    if (!content || !definition) return { kind: "failure", message: t("frozen.noContent", { box: campaignId }) };
+    const frozenNonCampaignCards = frozenCardsOf(service, current, data.seatNumber);
+    if (!frozenNonCampaignCards) return { kind: "unfrozen" };
     const context = campaignDeckContextOf(content, current, data.seatNumber, { frozenNonCampaignCards });
     const editModel = campaignDeckEditModel(seat.deck, campaignPool(), context, seat.grants);
-
-    // A one-shot, throwaway peek at the runner's very next question — see the file header. Never persisted.
+    // The runner's very next question, read-only (`previewNextChoice`): never persisted.
     const nextNodeId = current.attempt?.nodeId ?? current.position.nextNodeId;
     const nextPending = nextNodeId ? await service.previewNextChoice(record) : null;
-    if (!live()) return;
-
     const grantedCardIdsCampaignWide = new Set<CardId>(
       current.seats.flatMap((candidate) => candidate.grants.map((grant) => grant.cardId)),
     );
-
-    this.#model = frozenDeckModelOf({
+    const model = frozenDeckModelOf({
       frozenCards: frozenNonCampaignCards,
       editModel,
       pool: campaignPool(),
@@ -192,7 +188,12 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
       seatFields: seat.fields,
       grantedCardIdsCampaignWide,
     });
-    this.#status = null;
-    this.#host.draw();
+    return { kind: "model", campaignId, model };
   }
 }
+
+/** What reading the run came to: the summary, a deck that is not frozen after all, or a message. */
+type FrozenRead =
+  | { readonly kind: "model"; readonly campaignId: string; readonly model: FrozenDeckModel }
+  | { readonly kind: "unfrozen" }
+  | { readonly kind: "failure"; readonly message: string };

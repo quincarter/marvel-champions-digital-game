@@ -53,21 +53,4 @@ export const McRewindPageStyles = css`
   :host([phone]) .sheet {
     --size: 40px;
   }
-  .status {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-  }
-  .status p {
-    margin: 0;
-    font-size: 16px;
-    line-height: 1.4;
-    max-width: 60ch;
-  }
-  .status mc-button {
-    height: 48px;
-    min-width: 200px;
-  }
 `;

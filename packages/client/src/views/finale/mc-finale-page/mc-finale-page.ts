@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/briefing/mc-briefing-speech-bubble/mc-briefing-speech-bubble.js";
 import "../../../components/campaign/mc-page-crop/mc-page-crop.js";
@@ -90,27 +91,14 @@ export class McFinalePage extends LitElement {
     return html`<div class="body">
       ${
         m.status
-          ? html`<div class="status">
-              <p role=${m.status.busy ? "status" : "alert"}>${m.status.message}</p>
-              ${
-                m.status.retryLabel
-                  ? html`<mc-button
-                      kind="primary"
-                      display
-                      data-stop="retry"
-                      .label=${m.status.retryLabel.toLocaleUpperCase()}
-                      @mc-press=${this.#say("retry")}
-                    ></mc-button>`
-                  : nothing
-              }
-              <mc-button
-                kind="onInk"
-                display
-                data-stop="back"
-                .label=${m.status.backLabel.toLocaleUpperCase()}
-                @mc-press=${this.#say("back")}
-              ></mc-button>
-            </div>`
+          ? html`<mc-campaign-status
+              kind=${m.status.busy ? "loading" : "error"}
+              .message=${m.status.message}
+              .retryLabel=${m.status.retryLabel ?? ""}
+              .backLabel=${m.status.backLabel}
+              @mc-campaign-retry=${this.#say("retry")}
+              @mc-campaign-back=${this.#say("back")}
+            ></mc-campaign-status>`
           : html`${m.spread ? this.#spread(m.spread) : html`<mc-finale-grid class="grid" .model=${m.grid}></mc-finale-grid>`}
               <mc-finale-copy class="copy" ?phone=${m.phone} .model=${m.copy}></mc-finale-copy>`
       }

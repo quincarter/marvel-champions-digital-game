@@ -21,19 +21,6 @@ export const McFrozenDeckPageStyles = css`
     --gutter: 16px;
     --action-height: 80px;
   }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
-  }
   .body {
     position: relative;
     flex: 1 1 0;
@@ -79,19 +66,6 @@ export const McFrozenDeckPageStyles = css`
     font-size: 13px;
     line-height: 1.3;
     opacity: 0.85;
-  }
-  .message {
-    margin: 0;
-    grid-column: 1 / -1;
-    max-width: 60ch;
-    font-size: 16px;
-    line-height: 1.4;
-  }
-  .retry {
-    grid-column: 1 / -1;
-    justify-self: start;
-    height: 48px;
-    min-width: 160px;
   }
   .bar {
     position: relative;

@@ -21,19 +21,6 @@ export const McBalancedPageStyles = css`
     --gutter: 16px;
     --action-height: 80px;
   }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
-  }
   .body {
     position: relative;
     flex: 1 1 0;

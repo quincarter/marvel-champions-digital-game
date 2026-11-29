@@ -36,8 +36,6 @@ export class CampaignRewindScene extends Phaser.Scene {
   #record: CampaignRecord | null = null;
   #view: RewindView | null = null;
   #status: StatusState | null = LOADING;
-  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
-  #request = 0;
   #hints: BriefingHints | null = null;
   readonly #host: CampaignHost<"mc-rewind-page"> = new CampaignHost(this, {
     tag: "mc-rewind-page",
@@ -113,35 +111,35 @@ export class CampaignRewindScene extends Phaser.Scene {
   }
 
   async #load(): Promise<void> {
-    const { signal } = this.#host;
-    const request = ++this.#request;
-    const live = (): boolean => !signal.aborted && request === this.#request;
     const fail = (message: string, retry: boolean): void => {
       this.#status = { kind: "error", message, retry };
       this.#host.draw();
     };
-    try {
+    // Visit-scoped and latest-wins (`CampaignHost.load`).
+    const outcome = await this.#host.load("rewind", async () => {
       const service = campaignService();
       const record = await service.load(this.#data.runId);
-      if (!live()) return;
-      if (!record) return fail(t("rewind.notFound"), false);
-      appSession().music?.playInterlude(record.campaignId as string);
+      if (!record) return null;
       const definition = service.definitionFor(record);
       const nodeIds = definition.graph.nodes.map((node) => node.id);
-      this.#record = record;
-      this.#view = rewindViewOf(
+      const view = rewindViewOf(
         record,
         this.#data.nodeId,
         (id) => issueNumberOf(nodeIds, id),
         campaignCardsById(),
         definition,
       );
-      this.#status = null;
-      this.#host.draw();
-    } catch {
-      // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (live()) fail(t("rewind.failed"), true);
-    }
+      return { record, view };
+    });
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") return fail(t("rewind.failed"), true);
+    if (!outcome.value) return fail(t("rewind.notFound"), false);
+    const { record, view } = outcome.value;
+    appSession().music?.playInterlude(record.campaignId as string);
+    this.#record = record;
+    this.#view = view;
+    this.#status = null;
+    this.#host.draw();
   }
 
   #saga(): void {

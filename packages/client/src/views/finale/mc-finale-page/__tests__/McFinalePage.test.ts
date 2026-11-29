@@ -63,6 +63,6 @@ describe("mc-finale-page", () => {
         status: { message: "Could not be found.", busy: false, retryLabel: "Try again", backLabel: "Back to the saga" },
       },
     });
-    expect(stops(el)).toEqual(["back", "retry"]);
+    expect(stops(el)).toEqual(["retry", "status-back"]);
   });
 });

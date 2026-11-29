@@ -1,5 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { CAMPAIGN_STATUS_FEATURE } from "../../../components/campaign-status/campaign-status.feature.js";
 import type {
@@ -39,45 +41,36 @@ export class McCampaignStatusPage extends LitElement {
   }
 
   /** The scroller the stick and the page keys move. */
-  get scroller(): HTMLElement | null {
-    return this.renderRoot.querySelector<HTMLElement>(".body");
+  get scroller(): HTMLElement {
+    return this;
   }
 
   protected override willUpdate(): void {
     this.phone = this.model?.phone ?? false;
   }
 
+  readonly #say = (type: CampaignStatusEvent["type"]) => (event: Event) => {
+    event.stopPropagation();
+    this.#relay.say({ type });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-top-bar
-        .heading=${m.bar.title}
-        .backLabel=${m.bar.backLabel}
-        .backName=${m.bar.backName}
-        .backGlyph=${m.bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.#relay.say({ type: "back" });
-        }}
-      ></mc-top-bar>
-      <div class="body">
-        <p class="message" role=${m.busy ? "status" : "alert"}>${m.message}</p>
-        ${
-          m.retryLabel
-            ? html`<mc-button
-                kind="primary"
-                display
-                data-stop="retry"
-                .label=${m.retryLabel.toLocaleUpperCase()}
-                @mc-press=${(event: Event) => {
-                  event.stopPropagation();
-                  this.#relay.say({ type: "retry" });
-                }}
-              ></mc-button>`
-            : nothing
-        }
-      </div>`;
+    return html`<mc-campaign-page
+      .heading=${m.bar.title}
+      .backLabel=${m.bar.backLabel}
+      .backGlyph=${m.bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#say("back")}
+    >
+      <mc-campaign-status
+        kind=${m.busy ? "loading" : "error"}
+        .message=${m.message}
+        .retryLabel=${m.retryLabel ?? ""}
+        @mc-campaign-retry=${this.#say("retry")}
+      ></mc-campaign-status>
+    </mc-campaign-page>`;
   }
 }
 

@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/balanced/mc-balanced-option/mc-balanced-option.js";
 import "../../../components/balanced/mc-balanced-pane/mc-balanced-pane.js";
@@ -64,23 +65,14 @@ export class McBalancedPage extends LitElement {
     if (!m) return nothing;
     const bar = m.bar;
     const [normal, rebalance] = m.modes;
-    return html`${
-        m.art
-          ? html`<mc-picture-tile
-              class="page-art"
-              .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }}
-              .frame=${0}
-            ></mc-picture-tile>`
-          : nothing
-      }
-      <mc-top-bar
-        .heading=${bar.title}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${this.#say({ type: "back" })}
-      ></mc-top-bar>
+    return html`<mc-campaign-page
+      .art=${m.art ? { ...m.art, cover: { x: 0.5, y: 0.2 } } : null}
+      .heading=${bar.title}
+      .backLabel=${bar.backLabel}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#say({ type: "back" })}
+    >
       <div class="body" style=${`--pane-ground:${m.paneGround}`}>
         <div class="choice">
           <h1>${m.heading.toLocaleUpperCase()}</h1>
@@ -116,7 +108,7 @@ export class McBalancedPage extends LitElement {
           <mc-balanced-pane .model=${m.pane}></mc-balanced-pane>
         </div>
       </div>
-      <div class="bar">
+      <div class="bar" slot="actions">
         <mc-hint-button
           class="cta"
           kind="primary"
@@ -128,7 +120,8 @@ export class McBalancedPage extends LitElement {
           .glyph=${m.cta.glyph}
           @mc-press=${this.#say({ type: "continue" })}
         ></mc-hint-button>
-      </div>`;
+      </div>
+    </mc-campaign-page>`;
   }
 }
 

@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/rewind/mc-rewind-photo/mc-rewind-photo.js";
 import "../../../components/rewind/mc-rewind-sheet/mc-rewind-sheet.js";
@@ -69,27 +70,14 @@ export class McRewindPage extends LitElement {
       <div class="body">
         ${
           m.status
-            ? html`<div class="status">
-                <p role=${m.status.busy ? "status" : "alert"}>${m.status.message}</p>
-                ${
-                  m.status.retryLabel
-                    ? html`<mc-button
-                        kind="primary"
-                        display
-                        data-stop="retry"
-                        .label=${m.status.retryLabel.toLocaleUpperCase()}
-                        @mc-press=${this.#say("retry")}
-                      ></mc-button>`
-                    : nothing
-                }
-                <mc-button
-                  kind="onInk"
-                  display
-                  data-stop="back"
-                  .label=${m.status.backLabel.toLocaleUpperCase()}
-                  @mc-press=${this.#say("back")}
-                ></mc-button>
-              </div>`
+            ? html`<mc-campaign-status
+                kind=${m.status.busy ? "loading" : "error"}
+                .message=${m.status.message}
+                .retryLabel=${m.status.retryLabel ?? ""}
+                .backLabel=${m.status.backLabel}
+                @mc-campaign-retry=${this.#say("retry")}
+                @mc-campaign-back=${this.#say("back")}
+              ></mc-campaign-status>`
             : html`<mc-rewind-photo class="photo" .model=${m.photo}></mc-rewind-photo>
                 <mc-rewind-sheet class="sheet" .model=${m.sheet}></mc-rewind-sheet>`
         }

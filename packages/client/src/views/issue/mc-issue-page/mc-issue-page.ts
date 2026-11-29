@@ -1,5 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/issue/mc-issue-detail/mc-issue-detail.js";
 import "../../../components/issue/mc-issue-villain/mc-issue-villain.js";
@@ -74,47 +76,31 @@ export class McIssuePage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const bar = m.bar;
-    return html`${
-        m.art
-          ? html`<mc-picture-tile
-              class="page-art"
-              .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }}
-              .frame=${0}
-            ></mc-picture-tile>`
-          : nothing
+    return html`<mc-campaign-page
+      .art=${m.art ? { ...m.art, cover: { x: 0.5, y: 0.2 } } : null}
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#say("back")}
+    >
+      ${
+        m.status
+          ? html`<mc-campaign-status
+              kind=${m.status.busy ? "loading" : "error"}
+              .message=${m.status.message}
+              .retryLabel=${m.status.retryLabel ?? ""}
+              @mc-campaign-retry=${this.#say("retry")}
+            ></mc-campaign-status>`
+          : html`<div class="body">
+              <mc-issue-villain class="villain" .model=${m.villain}></mc-issue-villain>
+              <mc-issue-detail class="detail" .model=${m.detail}></mc-issue-detail>
+            </div>`
       }
-      <mc-top-bar
-        .heading=${bar.title}
-        .right=${bar.right}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${this.#say("back")}
-      ></mc-top-bar>
-      <div class="body">
-        ${
-          m.status
-            ? html`<p class="message" role=${m.status.busy ? "status" : "alert"}>${m.status.message}</p>
-                ${
-                  m.status.retryLabel
-                    ? html`<mc-button
-                        class="retry"
-                        kind="primary"
-                        display
-                        data-stop="retry"
-                        .label=${m.status.retryLabel.toLocaleUpperCase()}
-                        @mc-press=${this.#say("retry")}
-                      ></mc-button>`
-                    : nothing
-                }`
-            : html`<mc-issue-villain class="villain" .model=${m.villain}></mc-issue-villain>
-                <mc-issue-detail class="detail" .model=${m.detail}></mc-issue-detail>`
-        }
-      </div>
       ${
         m.reread
-          ? html`<div class="bar">
+          ? html`<div class="bar" slot="actions">
               ${
                 m.switcher
                   ? html`<div class="switcher">
@@ -133,7 +119,8 @@ export class McIssuePage extends LitElement {
               ></mc-hint-button>
             </div>`
           : nothing
-      }`;
+      }
+    </mc-campaign-page>`;
   }
 }
 

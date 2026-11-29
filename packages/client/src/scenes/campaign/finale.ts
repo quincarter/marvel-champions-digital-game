@@ -37,8 +37,6 @@ export class CampaignFinaleScene extends Phaser.Scene {
   #view: FinaleView | null = null;
   #lastNodeId = "";
   #status: StatusState | null = LOADING;
-  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
-  #request = 0;
   #hints: BriefingHints | null = null;
   readonly #host: CampaignHost<"mc-finale-page"> = new CampaignHost(this, {
     tag: "mc-finale-page",
@@ -58,7 +56,8 @@ export class CampaignFinaleScene extends Phaser.Scene {
       onCancel: () => this.#saga(),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
       onPage: (direction) => this.#scrollBy(direction * 400),
-      primary: () => (this.#host.stops.has("primary") ? "primary" : this.#host.stops.has("retry") ? "retry" : "back"),
+      primary: () =>
+        this.#host.stops.has("primary") ? "primary" : this.#host.stops.has("retry") ? "retry" : "status-back",
     }),
   });
 
@@ -106,30 +105,32 @@ export class CampaignFinaleScene extends Phaser.Scene {
   }
 
   async #load(): Promise<void> {
-    const { signal } = this.#host;
-    const request = ++this.#request;
-    const live = (): boolean => !signal.aborted && request === this.#request;
     const fail = (message: string, retry: boolean): void => {
       this.#status = { kind: "error", message, retry };
       this.#host.draw();
     };
-    try {
+    // Visit-scoped and latest-wins (`CampaignHost.load`).
+    const outcome = await this.#host.load("finale", async () => {
       const service = campaignService();
       const record = await service.load(this.#data.runId);
-      if (!live()) return;
-      if (!record) return fail(t("finale.notFound"), false);
-      appSession().music?.playFinale(record.campaignId as string);
+      if (!record) return null;
       const definition = service.definitionFor(record);
       const stats = storyFor(record.campaignId as string)?.finale.stats;
-      this.#record = record;
-      this.#lastNodeId = definition.graph.nodes.at(-1)?.id ?? "";
-      this.#view = stats ? finaleViewOf(definition, record, stats) : finaleViewOf(definition, record);
-      this.#status = null;
-      this.#host.draw();
-    } catch {
-      // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (live()) fail(t("finale.failed"), true);
-    }
+      return {
+        record,
+        lastNodeId: definition.graph.nodes.at(-1)?.id ?? "",
+        view: stats ? finaleViewOf(definition, record, stats) : finaleViewOf(definition, record),
+      };
+    });
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") return fail(t("finale.failed"), true);
+    if (!outcome.value) return fail(t("finale.notFound"), false);
+    appSession().music?.playFinale(outcome.value.record.campaignId as string);
+    this.#record = outcome.value.record;
+    this.#lastNodeId = outcome.value.lastNodeId;
+    this.#view = outcome.value.view;
+    this.#status = null;
+    this.#host.draw();
   }
 
   #saga(): void {

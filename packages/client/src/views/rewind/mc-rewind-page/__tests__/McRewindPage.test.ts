@@ -45,10 +45,10 @@ describe("mc-rewind-page", () => {
         status: { message: "Could not be found.", busy: false, retryLabel: "Try again", backLabel: "Back to the saga" },
       },
     });
-    expect(stops(el)).toEqual(["back", "retry"]);
+    expect(stops(el)).toEqual(["retry", "status-back"]);
     const seen: RewindEvent[] = [];
     el.addEventListener("mc-rewind", (e) => seen.push((e as CustomEvent<RewindEvent>).detail));
-    findAll(el, "[data-stop='back']")[0]!.click();
+    findAll(el, "[data-stop='status-back']")[0]!.click();
     expect(seen).toEqual([{ type: "back" }]);
   });
 

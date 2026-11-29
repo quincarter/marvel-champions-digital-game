@@ -24,10 +24,10 @@ const stops = (el: Element): string[] =>
     .sort();
 
 describe("mc-campaign-status-page", () => {
-  it("says a wait as a status with Back as its one stop", async () => {
+  it("says a wait as a status with the bar's Back as its one stop", async () => {
     const el = await mount("mc-campaign-status-page", { model });
     expect(wordsOf(el)).toContain("Loading…");
-    expect(el.shadowRoot!.querySelector("p")!.getAttribute("role")).toBe("status");
+    expect(findAll(el, "[role]").map((node) => node.getAttribute("role"))).toContain("status");
     expect(stops(el)).toEqual(["back"]);
   });
 
@@ -35,7 +35,7 @@ describe("mc-campaign-status-page", () => {
     const el = await mount("mc-campaign-status-page", {
       model: { ...model, busy: false, message: "Could not open this campaign.", retryLabel: "Try again" },
     });
-    expect(el.shadowRoot!.querySelector("p")!.getAttribute("role")).toBe("alert");
+    expect(findAll(el, "[role]").map((node) => node.getAttribute("role"))).toContain("alert");
     expect(stops(el)).toEqual(["back", "retry"]);
     const seen: CampaignStatusEvent[] = [];
     el.addEventListener("mc-campaign-status", (event) => seen.push((event as CustomEvent<CampaignStatusEvent>).detail));
