@@ -153,7 +153,7 @@ export class AspectLessonScene extends Phaser.Scene {
       this.#cardsRegion?.destroy();
       // Clear the headless click-through hook with the scene — otherwise a script that polls
       // `__mcAspectLessonDebug` after leaving this page would keep reading the last frame's rects.
-      if (import.meta.env.DEV) delete (window as unknown as { __mcAspectLessonDebug?: unknown }).__mcAspectLessonDebug;
+      if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcAspectLessonDebug?: unknown }).__mcAspectLessonDebug;
     });
     this.#route = new FocusRoute(this, {
       blocked: () => this.scene.isActive(SCENES.inspect),
@@ -207,7 +207,7 @@ export class AspectLessonScene extends Phaser.Scene {
     this.#drawFooter(layout, content);
 
     // Headless click-through hook only, mirroring `scenes/how-to-win.ts`'s own `__mcHowToWinDebug`.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcAspectLessonDebug?: unknown }).__mcAspectLessonDebug = {
         termRects: () => this.#termBlocks.flatMap((block) => block.debugTermRects()),
         // `#tryItRect` is measured in the "Try it" card's own scroll region content space (`#drawTryItCard`'s

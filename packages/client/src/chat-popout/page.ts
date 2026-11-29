@@ -192,7 +192,7 @@ if (channel) {
     }
   }, POPOUT_BEAT_MS);
   addEventListener("pagehide", () => post({ kind: "bye" }));
-} else if (import.meta.env.DEV && params.get("demo") === "1") {
+} else if (__MC_TEST_HOOKS__ && params.get("demo") === "1") {
   // Dev only: a made-up room to look at (no game window needed).
   snapshot = {
     code: "8F2CH9",

@@ -378,7 +378,7 @@ recoverTextOnContextRestore(game);
  * fire a widget's `pointerup` when a screenshot can't be trusted. Stripped from
  * production builds.
  */
-if (import.meta.env.DEV) {
+if (__MC_TEST_HOOKS__) {
   (globalThis as unknown as { __mcGame?: Phaser.Game }).__mcGame = game;
   // Campaign screens in a known state without playing four games first (`campaign/dev-fixtures.ts`):
   //   const run = await __mcCampaign.seed("afterIssue2"); __mcGame.scene.start("CampaignRun", { runId: run.id });
