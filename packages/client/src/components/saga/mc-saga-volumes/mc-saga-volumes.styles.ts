@@ -50,9 +50,6 @@ export const McSagaVolumesStyles = css`
   .more {
     margin: 6px 0 0;
     text-align: center;
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1.2px;
     opacity: 0.5;
     flex: none;
   }

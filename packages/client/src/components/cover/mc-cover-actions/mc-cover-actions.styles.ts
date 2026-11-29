@@ -22,15 +22,11 @@ export const McCoverActionsStyles = css`
   }
   .roster {
     min-width: 0;
+    --campaign-body-size: 12px;
     font-weight: 800;
-    font-size: 12px;
-    opacity: 0.75;
   }
   .issue {
     flex: none;
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1px;
     opacity: 0.5;
   }
   .cta {

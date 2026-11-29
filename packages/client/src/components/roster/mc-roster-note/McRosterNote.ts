@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import type { RosterNoteModel } from "../roster.types.js";
+import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
 import { McRosterNoteStyles } from "./mc-roster-note.styles.js";
 
 /**
@@ -12,7 +13,7 @@ import { McRosterNoteStyles } from "./mc-roster-note.styles.js";
  * @prop model - `RosterNoteModel`.
  */
 export class McRosterNote extends LitElement {
-  static override styles = [ThemeStyles, McRosterNoteStyles];
+  static override styles = [ThemeStyles, CampaignTextStyles, McRosterNoteStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -33,12 +34,14 @@ export class McRosterNote extends LitElement {
     if (!m) return nothing;
     return html`<div class="lines">
         <p>
-          <span class="word">${m.locked.word.toLocaleUpperCase()}</span><span class="detail">${m.locked.detail}</span>
+          <span class="word row-title">${m.locked.word.toLocaleUpperCase()}</span
+          ><span class="detail">${m.locked.detail}</span>
         </p>
         <p>
-          <span class="word free">${m.free.word.toLocaleUpperCase()}</span><span class="detail">${m.free.detail}</span>
+          <span class="word free row-title heal">${m.free.word.toLocaleUpperCase()}</span
+          ><span class="detail">${m.free.detail}</span>
         </p>
       </div>
-      ${m.cast ? html`<p class="cast">${m.cast.toLocaleUpperCase()}</p>` : nothing}`;
+      ${m.cast ? html`<p class="cast label">${m.cast.toLocaleUpperCase()}</p>` : nothing}`;
   }
 }

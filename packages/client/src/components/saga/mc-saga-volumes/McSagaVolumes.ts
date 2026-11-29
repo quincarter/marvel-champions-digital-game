@@ -6,6 +6,7 @@ import "../mc-saga-row/mc-saga-row.js";
 import "../mc-saga-tile/mc-saga-tile.js";
 import { SAGA_FEATURE } from "../saga.feature.js";
 import type { SagaEvent, SagaVolumeModel, SagaVolumesModel } from "../saga.types.js";
+import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
 import { McSagaVolumesStyles } from "./mc-saga-volumes.styles.js";
 
 /**
@@ -20,7 +21,7 @@ import { McSagaVolumesStyles } from "./mc-saga-volumes.styles.js";
  * @fires mc-saga - `{ type: "volume", number }`.
  */
 export class McSagaVolumes extends LitElement {
-  static override styles = [ThemeStyles, McSagaVolumesStyles];
+  static override styles = [ThemeStyles, CampaignTextStyles, McSagaVolumesStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -106,6 +107,6 @@ export class McSagaVolumes extends LitElement {
             : nothing
         }
       </div>
-      ${this.more ? html`<p class="more">${m.more.toLocaleUpperCase()}</p>` : nothing}`;
+      ${this.more ? html`<p class="more label">${m.more.toLocaleUpperCase()}</p>` : nothing}`;
   }
 }
