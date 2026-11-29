@@ -38,7 +38,7 @@ export const McTitleMenuButtonStyles = css`
     color: var(--mc-text-paper);
   }
   :host([disabled]) .icon {
-    opacity: 0.4;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
   .icon svg {
     display: block;
