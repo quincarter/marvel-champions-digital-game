@@ -1,7 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { ThemeStyles } from "@mc/ui";
+import { CardWatchController, ThemeStyles } from "@mc/ui";
 import { ModStorePress } from "../shared/ModStorePress.js";
-import { CardWatches } from "../shared/card-watches.js";
 import type { ModStoreEventDetail } from "../shared/mod-store-events.types.js";
 import { McPackCardStyles } from "./mc-pack-card.styles.js";
 import type { GalleryTileModel, McPackCardProps } from "./mc-pack-card.types.js";
@@ -26,10 +25,11 @@ export class McPackCard extends ModStorePress implements McPackCardProps {
   };
 
   declare card: GalleryTileModel | null;
-  readonly #watches = new CardWatches();
 
   constructor() {
     super();
+    // The picture is a card picture while the card names a hover: bound once, re-read each update, bound again on re-attach.
+    new CardWatchController(this, ".picture", () => this.card?.hover ?? null);
     this.card = null;
   }
 
@@ -42,23 +42,6 @@ export class McPackCard extends ModStorePress implements McPackCardProps {
       this.stop = this.card.key;
       this.setAttribute("data-key", this.stop);
     }
-  }
-
-  protected override firstUpdated(): void {
-    const picture = this.renderRoot.querySelector<HTMLElement>(".picture");
-    if (picture) this.#watches.watch([picture], () => this.card?.hover ?? null);
-  }
-
-  override disconnectedCallback(): void {
-    this.#watches.clear();
-    super.disconnectedCallback();
-  }
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    // A card re-attached after a move (a section redrawn) is watched again.
-    const picture = this.renderRoot?.querySelector<HTMLElement>(".picture");
-    if (picture && this.hasUpdated) this.#watches.watch([picture], () => this.card?.hover ?? null);
   }
 
   override render() {

@@ -2,7 +2,7 @@ import type { McSegmentOption } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../mc-settings-resolution/mc-settings-resolution.js";
-import { settingsSwitchRow } from "../../settings-shell/settings-row.js";
+import { switchRow } from "../../../dom/switch-row.js";
 import type { McSettingsResolution } from "../mc-settings-resolution/McSettingsResolution.js";
 import { type SettingsEventDetail, type SettingsRowInput, type SettingsSectionInput } from "../settings.types.js";
 import { SETTINGS_FEATURE } from "../settings.feature.js";
@@ -48,14 +48,14 @@ export class McSettingsSections extends LitElement {
 
   #row(row: SettingsRowInput) {
     if (row.kind === "switch") {
-      return settingsSwitchRow({
+      return switchRow({
         rowId: row.id,
         stop: `row:${row.id}`,
         title: row.title,
         detail: row.detail,
         state: row.state,
         on: row.on,
-        unavailable: row.unavailable,
+        mode: row.unavailable ? "unavailable" : "editable",
         action: press(row.id),
       });
     }

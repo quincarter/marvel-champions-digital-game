@@ -24,7 +24,7 @@ import type { SettingsEventDetail, SettingsPageModel } from "../components/setti
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { readConsent } from "../global-stats/global-consent.js";
@@ -71,6 +71,7 @@ export interface SettingsSceneData {
 }
 
 export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
+  readonly #render = new SceneRender(() => this.sys.isActive());
   #route: FocusRoute | null = null;
   /** Whether the Resolution list was open the last time the page was drawn. */
   #listDrawnOpen = false;
@@ -104,6 +105,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
   }
 
   create(data: SettingsSceneData = {}): void {
+    this.#render.reopen();
     this.#motion = new OverlayMotion();
     this.input.enabled = true;
     this.#searchOpen = false;
@@ -196,6 +198,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
       this.#redrawIfOpen();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       offLanguage();
       this.scale.off("resize", onResize, this);
       unwatch();
@@ -468,7 +471,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
     this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
-    void settleElements(element).then(() => {
+    void this.#render.render(element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       if (this.#bodyFromTop) element.scroller?.scrollTo({ top: 0 });
       this.#bodyFromTop = false;

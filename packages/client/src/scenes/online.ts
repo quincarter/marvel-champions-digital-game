@@ -21,7 +21,7 @@ import { ActivationGate } from "../dom/activation-gate.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { RenderBinding } from "../dom/render-binding.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, hostRoom, joinRoom, rejoinRoom, onlineName, leaveRoom } from "../platform/room.js";
@@ -92,7 +92,7 @@ export class OnlineScene extends Phaser.Scene {
   /** The public "Live now" rooms last fetched (empty when offline or the fetch failed), and the poll that refreshes them. */
   #live: LiveRoomEntry[] = [];
   #stopPoll: LiveRoomsPoll | null = null;
-  readonly #render = new RenderBinding({ alive: () => this.#alive });
+  readonly #render = new SceneRender(() => this.#alive);
 
   constructor() {
     super(SCENES.online);
@@ -109,6 +109,7 @@ export class OnlineScene extends Phaser.Scene {
 
   create(): void {
     this.#alive = true;
+    this.#render.reopen();
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // A pad that put the caret in the code field can take it out again (B, A or Start), bound before the route.
@@ -130,7 +131,7 @@ export class OnlineScene extends Phaser.Scene {
     this.scale.on("resize", this.#draw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
-      this.#render.cancel();
+      this.#render.close();
       this.#off?.();
       this.#off = null;
       this.#hostGame.stop();
@@ -414,17 +415,13 @@ export class OnlineScene extends Phaser.Scene {
     if (!this.#page) return;
     const { element, region } = this.#page;
     // The latest request wins, and the stops are read only once the page really settled and is still the mounted one.
-    void this.#render.after(
-      "stops",
-      element,
-      () => {
-        const stops = focusStopsOf(element, (target) => region.rectOf(target));
-        const rows = collectStops(element)
-          .map((stop) => stop.key)
-          .filter((key) => key.startsWith("live:"));
-        this.#route?.set([...ORDER, ...rows], stops);
-      },
-      () => this.#page?.element === element,
-    );
+    void this.#render.render(element, () => {
+      const stops = focusStopsOf(element, (target) => region.rectOf(target));
+      const rows = collectStops(element)
+        .map((stop) => stop.key)
+        .filter((key) => key.startsWith("live:"));
+      if (this.#page?.element !== element) return;
+      this.#route?.set([...ORDER, ...rows], stops);
+    });
   }
 }

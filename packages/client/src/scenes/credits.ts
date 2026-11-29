@@ -18,7 +18,7 @@ import "../views/credits/mc-credits-page/mc-credits-page.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { surface } from "../tokens.js";
@@ -36,6 +36,7 @@ import { SCENES } from "./keys.js";
 const PAGE = 0.85;
 
 export class CreditsScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   #route: FocusRoute | null = null;
   #alive = false;
   #glyphs!: ControlGlyphs;
@@ -47,6 +48,7 @@ export class CreditsScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.#render.reopen();
     this.#alive = true;
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     const { width, height } = this.scale.gameSize;
@@ -66,6 +68,7 @@ export class CreditsScene extends Phaser.Scene {
     const offLanguage = onLanguageChange(() => this.#draw());
     this.scale.on("resize", this.#draw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       offLanguage();
       this.scale.off("resize", this.#draw, this);
@@ -117,7 +120,7 @@ export class CreditsScene extends Phaser.Scene {
       },
       rows: rows.map((row) => (row.kind === "entry" ? { kind: "entry", title: row.title, lines: row.lines } : row)),
     };
-    void settleElements(element).then(() => {
+    void this.#render.render(element, () => {
       if (stamp !== this.#stamp || !this.#alive) return;
       this.#syncStops(rows);
     });

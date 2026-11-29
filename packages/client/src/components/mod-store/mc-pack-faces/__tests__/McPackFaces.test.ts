@@ -55,4 +55,39 @@ describe("mc-pack-faces", () => {
     expect(el.shadowRoot!.querySelector(".face")).toBeNull();
     el.remove();
   });
+
+  it("keeps the hover through a redraw under the pointer, and follows a changed card", async () => {
+    const faces = (cardId: string) => ({
+      cover: null,
+      faces: [{ src: "blob:a", missing: "Hero", hover: { cardId } }],
+      square: null,
+    });
+    const el = await mount<McPackFaces>("mc-pack-faces", { pictures: faces("c1") });
+    const heard: string[] = [];
+    el.addEventListener("mc-card-hover", (event) => heard.push(`in:${(event as CustomEvent).detail.cardId}`));
+    el.addEventListener("mc-card-hover-end", (event) => heard.push(`out:${(event as CustomEvent).detail.cardId}`));
+    const face = el.shadowRoot!.querySelector(".face")!;
+    const enter = new Event("pointerenter");
+    Object.assign(enter, { pointerType: "mouse" });
+    face.dispatchEvent(enter);
+    // An unchanged redraw under the resting pointer does not drop or repeat the hover.
+    el.pictures = faces("c1");
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".face")).toBe(face);
+    expect(heard).toEqual(["in:c1"]);
+    // A changed card ends the old hover and raises the new one.
+    el.pictures = faces("c2");
+    await el.updateComplete;
+    expect(heard).toEqual(["in:c1", "out:c1", "in:c2"]);
+    // Re-attached with nothing changed: the picture is watched again.
+    const parent = el.parentElement!;
+    el.remove();
+    parent.append(el);
+    await el.updateComplete;
+    const again = new Event("pointerenter");
+    Object.assign(again, { pointerType: "mouse" });
+    el.shadowRoot!.querySelector(".face")!.dispatchEvent(again);
+    expect(heard.at(-1)).toBe("in:c2");
+    el.remove();
+  });
 });

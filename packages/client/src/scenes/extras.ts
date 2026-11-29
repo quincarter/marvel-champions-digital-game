@@ -34,16 +34,16 @@ import { extras, refreshUnlocks } from "../progression/progression.js";
 import { formFactorFor } from "../view/layout.js";
 import type { ExtrasTileView } from "../view/extras-model.js";
 import { appSession } from "../session.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
 import type { HoverCardIdRect } from "../view/card-hover.js";
 import { PROMO_SETS, promoFaceArt } from "../art/promo-art.js";
 import type { CampaignOpenerData } from "./campaign/routes.js";
@@ -51,7 +51,7 @@ import type { ExtrasViewerData } from "./extras-viewer.js";
 import type { ExtrasReaderData } from "./extras-reader.js";
 import type { SideStoryReaderData } from "./side-story-reader.js";
 import type { ExtrasEventDetail } from "../components/extras/shared/extras-events.types.js";
-import { musicVolume } from "../audio/music-volume.js";
+import { musicVolume, type VolumeSurface } from "../audio/music-volume.js";
 import { extrasPageModelOf } from "./extras/page-model.js";
 import { onLanguageChange } from "../language-change.js";
 
@@ -72,6 +72,7 @@ const TAB_HINT_HEIGHT = 16;
 type Page = MountedElement<HTMLElementTagNameMap["mc-extras-page"]>;
 
 export class ExtrasScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   #tab: ExtrasTab = "stories";
   /** One scroll position per tab, kept across visits (Phaser reuses this scene instance). */
   readonly #scrolls = new Map<ExtrasTab, number>();
@@ -84,13 +85,13 @@ export class ExtrasScene extends Phaser.Scene {
   #leaving = false;
   #unsubscribe: (() => void) | null = null;
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   /** The promo set whose tile the mouse is over: the hover popover shows that set's own picture. */
   #promoUnder: string | null = null;
   #page: Page | null = null;
   #glyphs!: ControlGlyphs;
   /** Ends the subscription to the shared music volume. */
-  #offVolume: (() => void) | null = null;
+  #volume: VolumeSurface | null = null;
   /** The tiles drawn now, for a tap by id. */
   #views = new Map<string, ExtrasTileView>();
   #unbind: (() => void) | null = null;
@@ -101,6 +102,7 @@ export class ExtrasScene extends Phaser.Scene {
   }
 
   create(data: ExtrasSceneData = {}): void {
+    this.#render.reopen();
     this.#tab = data.tab ?? this.#tab;
     this.#redrawQueued = false;
     this.#alive = true;
@@ -114,7 +116,7 @@ export class ExtrasScene extends Phaser.Scene {
       if (this.#alive) this.#compose();
     });
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
-    this.#offVolume = musicVolume.subscribe(() => this.#requestRedraw());
+    this.#volume = musicVolume.subscribe(() => this.#requestRedraw());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       blocked: () => this.scene.isActive(SCENES.extrasViewer),
@@ -132,12 +134,12 @@ export class ExtrasScene extends Phaser.Scene {
     resetHoverCards(this);
     this.events.on(PROMO_CHANGED, this.#requestRedraw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       this.#scrolls.set(this.#tab, this.#page?.element.scroller?.scrollTop ?? this.#scrolls.get(this.#tab) ?? 0);
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
       this.#unbind?.();
       this.#unbind = null;
       this.events.off(PROMO_CHANGED, this.#requestRedraw, this);
@@ -145,8 +147,8 @@ export class ExtrasScene extends Phaser.Scene {
       offLanguage();
       this.#unsubscribe?.();
       this.#unsubscribe = null;
-      this.#offVolume?.();
-      this.#offVolume = null;
+      this.#volume?.close();
+      this.#volume = null;
       this.#glyphs.dispose();
       this.#page = null;
     });
@@ -178,28 +180,23 @@ export class ExtrasScene extends Phaser.Scene {
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     element.progress = () => appSession().music?.progress() ?? null;
     // The promo tiles are card pictures: the mouse over one opens the card hover popover, with that set's own picture.
-    this.#cards = new CardEvents(region);
     element.addEventListener("mc-card-hover", (event) => {
       const target = event.composedPath()[0];
       this.#promoUnder = target instanceof HTMLElement ? target.dataset.promoSet || null : null;
     });
     element.addEventListener("mc-card-hover-end", () => (this.#promoUnder = null));
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#hoverCards(),
+    this.#cardUi = bindRegionCards(this, region, {
       area: (pointer) => (this.scene.isActive(SCENES.extrasViewer) ? null : screenHoverArea(this, pointer)),
+      cardIds: (hovered) => this.#hoverCards(hovered),
     });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#hover = this.#cardUi.hover;
   }
 
   /** The hovered promo tile, with that promo set's own picture. */
-  #hoverCards(): ReadonlyMap<string, HoverCardIdRect> {
+  #hoverCards(hovered: ReadonlyMap<string, HoverCardIdRect>): ReadonlyMap<string, HoverCardIdRect> {
     const found = new Map<string, HoverCardIdRect>();
     const set = this.#promoUnder ? PROMO_SETS.find((one) => one.id === this.#promoUnder) : undefined;
-    for (const [slot, rect] of this.#cards?.hovered() ?? []) {
+    for (const [slot, rect] of hovered) {
       found.set(slot, set ? { ...rect, art: promoFaceArt(set, set.faces[0]!) } : rect);
     }
     return found;
@@ -223,9 +220,9 @@ export class ExtrasScene extends Phaser.Scene {
       case "player":
         return this.#player(detail.action);
       case "volume":
-        return musicVolume.slide(detail.share, detail.commit);
+        return void this.#volume?.slide(detail.share, detail.commit);
       case "volume-step":
-        return musicVolume.step(detail.direction);
+        return void this.#volume?.step(detail.direction);
     }
   }
 
@@ -342,7 +339,7 @@ export class ExtrasScene extends Phaser.Scene {
       onViews: (views) => (this.#views = new Map(views.map((view) => [view.id, view]))),
     });
     const draw = ++this.#drawn;
-    void settleElements(mounted.element).then(() => draw === this.#drawn && this.#alive && this.#wire(mounted));
+    void this.#render.render(mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted));
   }
 
   /** After a render: the tab's scroll, the route's stops and the hover's cards. */

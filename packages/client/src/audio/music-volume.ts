@@ -1,14 +1,15 @@
 /**
- * The one music volume every slider shows and moves (the music player, the Extras Music tab, the now-playing panel): a store
- * with a single source of truth, so two surfaces on screen at once cannot drift. In the Windows app the volume is the game's own
- * entry in the Windows volume mixer (read now, then followed through the shell's change events, except while the slider is in
- * the hand or its last change is still on its way); elsewhere it is the `musicVolume` setting, heard as the slider moves and
- * saved when it is let go.
+ * The one music volume every slider shows and moves (the music player, the Extras Music tab): a store with a single source of
+ * truth, so two surfaces on screen at once cannot drift. In the Windows app the volume is the game's own entry in the Windows
+ * volume mixer (read now, then followed through the shell's change events, except while a slider is in the hand or its last
+ * change is still on its way); elsewhere it is the `musicVolume` setting, heard as the slider moves and saved when it is let go.
  *
- * A surface `subscribe`s for as long as it shows a slider (the mixer is followed while anyone is subscribed) and drives it
- * with one contract: `begin()` when the slider is taken, `change(volume)` as it moves (heard, not saved), then `commit()` on
- * release (saved) or `cancel()` (the drag is dropped: what was heard goes back to what was saved). A last unsubscribe
- * during a drag cancels it, so a screen closing mid-drag never leaves an unsaved volume playing.
+ * A surface `subscribe`s for as long as it shows a slider and gets its own `VolumeSurface` handle (the mixer is followed while
+ * any handle is open). A drag belongs to the handle that started it: `begin()` / `change(volume)` claim the store and are
+ * refused (return false) while another handle holds it, and only the owner's `commit()` (saved on release) or `cancel()`
+ * (what was heard goes back to what was saved) end it. Closing the owner's handle mid-drag cancels the drag even while other
+ * surfaces stay subscribed, so a screen closing never leaves an unsaved volume playing or the store stuck dragging. A step or
+ * a tap-to-set (`step`, `slide(share, true)`) is a one-shot commit and is refused only while another handle is mid-drag.
  */
 import { appSession } from "../session.js";
 import { clampMusicVolume } from "../settings.js";
@@ -24,11 +25,70 @@ import { steppedVolume, volumeAtTrack } from "../view/music-player.js";
 /** How long after the player's own change the mixer's echo is ignored, ms. */
 const MIXER_ECHO_MS = 1000;
 
+/** One surface's handle on the shared volume. */
+export class VolumeSurface {
+  readonly #store: MusicVolumeStore;
+  #open = true;
+
+  /** @internal Made by `MusicVolumeStore.subscribe`. */
+  constructor(store: MusicVolumeStore) {
+    this.#store = store;
+  }
+
+  /** The volume shown, 0 to 100. */
+  get value(): number {
+    return this.#store.value;
+  }
+
+  /** This surface has the slider in the hand. */
+  get dragging(): boolean {
+    return this.#store.ownedBy(this);
+  }
+
+  /** The slider was taken. False when another surface holds it (or this handle is closed). */
+  begin(): boolean {
+    return this.#open && this.#store.claim(this);
+  }
+
+  /** The slider moved: heard now, not saved. False when another surface holds the drag. */
+  change(volume: number): boolean {
+    return this.#open && this.#store.move(this, volume);
+  }
+
+  /** The slider was let go (at `volume`, else where it is): saved. False when another surface holds the drag. */
+  commit(volume?: number): boolean {
+    return this.#open && this.#store.save(this, volume);
+  }
+
+  /** This surface's drag is dropped: what was heard goes back to what was saved. A no-op for a non-owner. */
+  cancel(): void {
+    this.#store.drop(this);
+  }
+
+  /** The slider's minus (-1) or plus (1): saved. */
+  step(direction: -1 | 1): boolean {
+    return this.commit(steppedVolume(this.#store.value, direction));
+  }
+
+  /** A press or drag along a track `share` (0 to 1) of the way; `commit` is the release. */
+  slide(share: number, commit: boolean): boolean {
+    const volume = volumeAtTrack(share, { x: 0, width: 1 });
+    return commit ? this.commit(volume) : this.change(volume);
+  }
+
+  /** Stops listening (idempotent); an owner's drag is cancelled first. */
+  close(): void {
+    if (!this.#open) return;
+    this.#open = false;
+    this.#store.release(this);
+  }
+}
+
 export class MusicVolumeStore {
-  readonly #listeners = new Set<() => void>();
+  readonly #surfaces = new Map<VolumeSurface, () => void>();
   #volume = 100;
   #changedAt = 0;
-  #dragging = false;
+  #owner: VolumeSurface | null = null;
   #off: (() => void) | null = null;
 
   /** The volume shown, 0 to 100. */
@@ -36,45 +96,52 @@ export class MusicVolumeStore {
     return this.#volume;
   }
 
-  /** The slider is in the hand. */
+  /** Some surface has the slider in the hand. */
   get dragging(): boolean {
-    return this.#dragging;
+    return this.#owner !== null;
   }
 
-  /** Calls `listener` whenever the shown volume changes; returns the unsubscribe. The first subscriber reads the volume and follows the mixer. */
-  subscribe(listener: () => void): () => void {
-    this.#listeners.add(listener);
-    if (this.#listeners.size === 1) this.#open();
-    let live = true;
-    return () => {
-      if (!live) return;
-      live = false;
-      this.#listeners.delete(listener);
-      if (this.#listeners.size === 0) this.#close();
-    };
+  /** Opens a surface: `listener` is called whenever the shown volume changes. The first one reads the volume and follows the mixer. */
+  subscribe(listener: () => void): VolumeSurface {
+    const surface = new VolumeSurface(this);
+    this.#surfaces.set(surface, listener);
+    if (this.#surfaces.size === 1) this.#start();
+    return surface;
   }
 
-  /** The slider was taken. */
-  begin(): void {
-    this.#dragging = true;
+  /** @internal */
+  ownedBy(surface: VolumeSurface): boolean {
+    return this.#owner === surface;
   }
 
-  /** The slider moved: heard now, not saved. */
-  change(volume: number): void {
-    this.#dragging = true;
+  /** @internal */
+  claim(surface: VolumeSurface): boolean {
+    if (!this.#surfaces.has(surface)) return false;
+    if (this.#owner !== null && this.#owner !== surface) return false;
+    this.#owner = surface;
+    return true;
+  }
+
+  /** @internal */
+  move(surface: VolumeSurface, volume: number): boolean {
+    if (!this.claim(surface)) return false;
     this.#apply(volume, false);
+    return true;
   }
 
-  /** The slider was let go (at `volume`, else where it is): saved. */
-  commit(volume: number = this.#volume): void {
-    this.#dragging = false;
+  /** @internal */
+  save(surface: VolumeSurface, volume: number = this.#volume): boolean {
+    if (!this.#surfaces.has(surface)) return false;
+    if (this.#owner !== null && this.#owner !== surface) return false;
+    this.#owner = null;
     this.#apply(volume, true);
+    return true;
   }
 
-  /** The drag is dropped: what was heard goes back to what was saved (or to the mixer's own level). */
-  cancel(): void {
-    if (!this.#dragging) return;
-    this.#dragging = false;
+  /** @internal */
+  drop(surface: VolumeSurface): void {
+    if (this.#owner !== surface) return;
+    this.#owner = null;
     const session = appSession();
     if (followsWindowsMixer()) {
       this.#volume = clampMusicVolume(knownMixerVolume() ?? this.#volume);
@@ -85,36 +152,28 @@ export class MusicVolumeStore {
     this.#notify();
   }
 
-  /** The slider's minus (-1) or plus (1): saved. */
-  step(direction: -1 | 1): void {
-    this.commit(steppedVolume(this.#volume, direction));
+  /** @internal */
+  release(surface: VolumeSurface): void {
+    this.drop(surface);
+    this.#surfaces.delete(surface);
+    if (this.#surfaces.size === 0) {
+      this.#off?.();
+      this.#off = null;
+    }
   }
 
-  /** A press or drag along a track `share` (0 to 1) of the way; `commit` is the release. */
-  slide(share: number, commit: boolean): void {
-    const volume = volumeAtTrack(share, { x: 0, width: 1 });
-    if (commit) this.commit(volume);
-    else this.change(volume);
-  }
-
-  #open(): void {
+  #start(): void {
     const mixer = followsWindowsMixer();
     this.#volume = clampMusicVolume(mixer ? (knownMixerVolume() ?? 100) : appSession().settings.musicVolume);
     if (!mixer) return;
     const show = (read: number | null): void => {
-      if (this.#listeners.size === 0 || read === null || read === this.#volume || this.#dragging) return;
+      if (this.#surfaces.size === 0 || read === null || read === this.#volume || this.#owner !== null) return;
       if (Date.now() - this.#changedAt < MIXER_ECHO_MS) return;
       this.#volume = read;
       this.#notify();
     };
     void readMixerVolume().then(show);
     this.#off = onMixerChange(({ volume }) => show(volume));
-  }
-
-  #close(): void {
-    this.#off?.();
-    this.#off = null;
-    this.cancel();
   }
 
   /** Heard now; saved only when `save`. The mixer is the Windows app's own slider. */
@@ -133,7 +192,7 @@ export class MusicVolumeStore {
   }
 
   #notify(): void {
-    for (const listener of [...this.#listeners]) listener();
+    for (const listener of [...this.#surfaces.values()]) listener();
   }
 }
 

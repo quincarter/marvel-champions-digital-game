@@ -18,8 +18,8 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
-import { CardEvents } from "../dom/card-events.js";
-import { settleElements } from "../dom/element-settle.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { EPIC_EVENT, type EpicEvent } from "../components/epic/epic.types.js";
@@ -35,7 +35,7 @@ import {
   type RoomState,
 } from "../platform/room.js";
 import { appSession } from "../session.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { planOf, withTableName, type EpicPlan } from "../view/epic-lobby-model.js";
 import { remotePowerCommand } from "../view/epic-reach.js";
 import type { BoardScene } from "./board.js";
@@ -56,10 +56,11 @@ const record = (call: string): void => {
 type CaretField = HTMLElement & { readonly focused?: boolean; blurInput?: () => void; focusInput?: () => void };
 
 export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
+  readonly #render = new SceneRender(() => this.sys.isActive());
   #data: EpicSheetData = { kind: "tables" };
   #state: RoomState = roomState();
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   /** The pack pictures' blob URLs the list shows, held while their lazy images may still load them. */
   readonly #leases = new PictureLeases();
   #build: EpicSheetBuild | null = null;
@@ -88,6 +89,7 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
   }
 
   create(): void {
+    this.#render.reopen();
     // The sheet sits over the screen it opened over with its own scrim: no press shield and no input switch-off.
     const { region, element } = this.openOverlay({
       tag: "mc-epic-sheet",
@@ -113,18 +115,8 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
       this.#typing = event.detail.focused;
     });
     resetHoverCards(this);
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "front" }, blocked: () => this.#typing });
+    this.#hover = this.#cardUi.hover;
     if (!this.#preview) {
       this.#off = onRoomState((state) => {
         this.#state = state;
@@ -134,11 +126,12 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
     // A pack picture that resolves later (its pack has loaded) fills in place of the missing word.
     const offArt = onArtChange(() => this.sys.isActive() && this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       offArt();
       this.#leases.dispose();
       this.#off?.();
-      this.#cards?.destroy();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
     });
     this.#draw();
@@ -155,8 +148,9 @@ export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
 
   async #focusField(): Promise<void> {
     const page = this.overlay?.element;
-    if (page) await settleElements(page);
-    this.#field()?.focusInput?.();
+    const focus = (): void => this.#field()?.focusInput?.();
+    if (page) await this.#render.after(page, focus);
+    else focus();
   }
 
   #close(): void {

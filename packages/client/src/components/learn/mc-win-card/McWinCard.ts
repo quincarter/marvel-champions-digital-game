@@ -1,4 +1,4 @@
-import { watchCard, type PictureSource } from "@mc/ui";
+import { CardWatchController, type PictureSource } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { McWinCardStyles } from "./mc-win-card.styles.js";
 import type { WinCardLayout, WinCardProps, WinCardTone } from "./mc-win-card.types.js";
@@ -53,10 +53,14 @@ export class McWinCard extends LitElement implements WinCardProps {
   declare layout: WinCardLayout;
   declare fill: boolean;
   declare scanKey: string;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
+    // The scan is a card picture while `cardId` names a card: bound once, re-read on each update (a changed card refreshes the
+    // hover), and bound again when the card is re-attached with nothing changed.
+    new CardWatchController(this, ".art", () =>
+      this.cardId ? { cardId: this.cardId, ...(this.face !== undefined ? { face: this.face } : {}) } : null,
+    );
     this.tag = "";
     this.tone = "red";
     this.heading = "";
@@ -67,20 +71,6 @@ export class McWinCard extends LitElement implements WinCardProps {
     this.layout = "row";
     this.fill = false;
     this.scanKey = "";
-  }
-
-  override disconnectedCallback(): void {
-    this.#unwatch?.();
-    this.#unwatch = null;
-    super.disconnectedCallback();
-  }
-
-  protected override updated(): void {
-    const scan = this.renderRoot.querySelector<HTMLElement>(".art");
-    if (!scan || this.#unwatch) return;
-    this.#unwatch = watchCard(scan, () =>
-      this.cardId ? { cardId: this.cardId, ...(this.face !== undefined ? { face: this.face } : {}) } : null,
-    );
   }
 
   override render() {

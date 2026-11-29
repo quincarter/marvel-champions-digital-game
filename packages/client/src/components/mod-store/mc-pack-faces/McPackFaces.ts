@@ -1,7 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles, type PictureSource } from "@mc/ui";
+import { CardWatchController, ThemeStyles, type PictureSource } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { CardWatches } from "../shared/card-watches.js";
 import { McPackFacesStyles } from "./mc-pack-faces.styles.js";
 import type { McPackFacesProps, PackFacesModel } from "./mc-pack-faces.types.js";
 
@@ -22,21 +21,11 @@ export class McPackFaces extends ModStoreElement implements McPackFacesProps {
   };
 
   declare pictures: PackFacesModel | null;
-  readonly #watches = new CardWatches();
 
   constructor() {
     super();
+    new CardWatchController(this, ".face", (face) => this.pictures?.faces[Number(face.dataset.index)]?.hover ?? null);
     this.pictures = null;
-  }
-
-  protected override updated(): void {
-    const faces = [...this.renderRoot.querySelectorAll<HTMLElement>(".face")];
-    this.#watches.watch(faces, (face) => this.pictures?.faces[Number(face.dataset.index)]?.hover ?? null);
-  }
-
-  override disconnectedCallback(): void {
-    this.#watches.clear();
-    super.disconnectedCallback();
   }
 
   #source(picture: { src: string | null; retry?: string; missing: string }, cover: boolean): PictureSource {

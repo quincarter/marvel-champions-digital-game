@@ -273,10 +273,10 @@ function drawVolumeRow(
     percent.setText(`${musicVolume.value}%`);
   };
   // Shown from the shared store: another surface moving the volume (the mixer, the Extras tab) repaints this one too.
-  const offVolume = musicVolume.subscribe(() => {
+  const volumeSurface = musicVolume.subscribe(() => {
     if (bar.active) paint();
   });
-  bar.once(Phaser.GameObjects.Events.DESTROY, offVolume);
+  bar.once(Phaser.GameObjects.Events.DESTROY, () => volumeSurface.close());
   paint();
 
   const zone = scene.add
@@ -285,15 +285,15 @@ function drawVolumeRow(
     .setInteractive({ draggable: true, useHandCursor: true });
   zone.setName("music-volume");
   zone.on("pointerdown", (pointer: Phaser.Input.Pointer) => {
-    musicVolume.begin();
-    musicVolume.change(volumeAtTrack(pointer.x, track));
+    volumeSurface.begin();
+    volumeSurface.change(volumeAtTrack(pointer.x, track));
   });
-  zone.on("drag", (pointer: Phaser.Input.Pointer) => musicVolume.change(volumeAtTrack(pointer.x, track)));
-  const release = (): void => musicVolume.commit();
+  zone.on("drag", (pointer: Phaser.Input.Pointer) => volumeSurface.change(volumeAtTrack(pointer.x, track)));
+  const release = (): void => void volumeSurface.commit();
   zone.on("dragend", release);
   zone.on("pointerup", release);
 
-  const step = (direction: -1 | 1): void => musicVolume.step(direction);
+  const step = (direction: -1 | 1): void => void volumeSurface.step(direction);
   const buttons = [
     pauseButton(pauseRect),
     new McButton(scene, {

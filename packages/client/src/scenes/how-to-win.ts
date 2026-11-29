@@ -31,7 +31,7 @@ import "../views/how-to-win/mc-how-to-win-page/mc-how-to-win-page.js";
 import type { PictureSource } from "@mc/ui";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { EVERY_ROUND_STEP_KEYS, howToWinContent } from "../view/how-to-win-model.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { termTextRunsOf } from "../view/term-text-runs.js";
@@ -45,8 +45,8 @@ import { startTutorialGame } from "../guide/start-tutorial.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
-import { settleElements } from "../dom/element-settle.js";
-import { CardEvents } from "../dom/card-events.js";
+import { SceneRender } from "../dom/scene-render.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { t, tPlural } from "../i18n/translate.js";
@@ -73,13 +73,14 @@ const BAR_HEIGHT = 56;
 const CLOSE_HINT_HEIGHT = 30;
 
 export class HowToWinScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   #backTo: "chooser" | "howToPlay" | "title" = "title";
   #route: FocusRoute | null = null;
   #starting = false;
   #alive = false;
   #page: Page | null = null;
-  #cards: CardEvents | null = null;
   #hover: HoverPreview | null = null;
+  #cardUi: RegionCards | null = null;
   #unbind: (() => void) | null = null;
   #glyphs!: ControlGlyphs;
   /** The ink under the bar: the dark mode tab's hole in the panel shows it. */
@@ -95,6 +96,7 @@ export class HowToWinScene extends Phaser.Scene {
   }
 
   create(data: HowToWinSceneData = {}): void {
+    this.#render.reopen();
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#backTo = data.backTo === "chooser" || data.backTo === "howToPlay" ? data.backTo : "title";
     this.#starting = false;
@@ -114,14 +116,14 @@ export class HowToWinScene extends Phaser.Scene {
     });
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       this.scale.off("resize", this.#compose, this);
       offArt();
       offLanguage();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
       this.#unbind?.();
       this.#unbind = null;
       this.#leases.dispose();
@@ -166,19 +168,9 @@ export class HowToWinScene extends Phaser.Scene {
     });
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     // The hover popover is drawn in the canvas, so its box is left out of the panel; the scans raise the events.
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      // The Rules reference opens over this screen; nothing else covers it.
-      area: (pointer) => screenHoverArea(this, pointer),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
+    // The Rules reference opens over this screen; nothing else covers it.
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "front" } });
+    this.#hover = this.#cardUi.hover;
   }
 
   /** The page said something (a tap, or the focus route's click on a stop). */
@@ -325,7 +317,7 @@ export class HowToWinScene extends Phaser.Scene {
     if (this.#syncing || !this.#page) return;
     this.#syncing = true;
     const { element } = this.#page;
-    void settleElements(element).then(() => {
+    void this.#render.render(element, () => {
       this.#syncing = false;
       if (this.#alive) this.#syncStops();
     });

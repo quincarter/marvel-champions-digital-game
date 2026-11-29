@@ -27,11 +27,11 @@ import "../views/mod-store/mc-mod-store-page/mc-mod-store-page.js";
 import { currentCardsById } from "../content/pool.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { renderNow } from "../dom/dom-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { defaultFaceFor } from "../art/art-source.js";
 import { isPhoneWidth } from "../ui/campaign-chrome.js";
 import { PackLeases, refreshPackArt } from "../art/pack-art.js";
@@ -39,7 +39,7 @@ import { onPreviewArtArrived } from "../art/preview-art.js";
 import { onArtChange } from "../language-change.js";
 import { onActivePackStatuses } from "../packs/active-packs.js";
 import { onPreviewArrived } from "../packs/preview-client.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { faceModelOf, statLineOf } from "../ui/generated-card-face.js";
 import { motion, surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
@@ -79,6 +79,7 @@ const BAR_BUTTON = 44;
 const NOTICE_BUTTON = 56;
 
 export class ModStoreScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   readonly #ctl = new ModStoreController({
     draw: () => this.#compose(),
     drawSoon: () => this.#composeSoon(),
@@ -93,8 +94,8 @@ export class ModStoreScene extends Phaser.Scene {
   /** Where the store's lists were left: this scene's, so a visit finds them again and no other store reuses them. */
   readonly #scrollMemory = new ScrollMemory();
   #route: FocusRoute | null = null;
-  #cards: CardEvents | null = null;
   #hover: HoverPreview | null = null;
+  #cardUi: RegionCards | null = null;
   #glyphs!: ControlGlyphs;
   #unbind: (() => void) | null = null;
   #detail: DetailBuild | null = null;
@@ -115,6 +116,7 @@ export class ModStoreScene extends Phaser.Scene {
   }
 
   create(data: ModStoreSceneData = {}): void {
+    this.#render.reopen();
     this.#alive = true;
     this.#leaving = false;
     this.#composeQueued = false;
@@ -153,13 +155,13 @@ export class ModStoreScene extends Phaser.Scene {
       onPreviewArtArrived(() => this.#composeSoon()),
     ];
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       for (const off of offs) off();
       this.#pictures.leases.dispose();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
       this.#unbind?.();
       this.#unbind = null;
       this.scale.off("resize", this.#compose, this);
@@ -211,21 +213,14 @@ export class ModStoreScene extends Phaser.Scene {
     });
     this.#unbind = bindStopFocus(element, (key) => this.#route?.focusKey(key));
     // The hover popover is drawn in the canvas, so its box is left out of the panel; the pictures raise the events.
-    this.#cards = new CardEvents(region);
-    this.#cards.enrich = (rect) => {
-      const info = this.#detail?.hovers.get(hoverKeyOf(rect.cardId, rect.face));
-      return info ? { ...rect, ...info } : rect;
-    };
-    this.#cards.onInspect = (cardId, face) => this.#inspectHeld(cardId, face);
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer),
+    this.#cardUi = bindRegionCards(this, region, {
+      enrich: (rect) => {
+        const info = this.#detail?.hovers.get(hoverKeyOf(rect.cardId, rect.face));
+        return info ? { ...rect, ...info } : rect;
+      },
+      inspect: (cardId, face) => this.#inspectHeld(cardId, face),
     });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#hover = this.#cardUi.hover;
   }
 
   /** Inspect or the mods notice is over the store: the list's hand cursor stands down. */
@@ -251,11 +246,13 @@ export class ModStoreScene extends Phaser.Scene {
   }
 
   async #focusNotice(): Promise<void> {
-    if (this.#page) await settleElements(this.#page.element);
-    if (this.#notice) {
+    const focus = (): void => {
+      if (!this.#notice) return;
       this.#syncStops();
       this.#route?.focusKey("close");
-    }
+    };
+    if (this.#page) await this.#render.after(this.#page.element, focus);
+    else focus();
   }
 
   /** Answering it (either button, or Back) remembers it was seen; "Report a problem" then opens the report tool. */
@@ -288,7 +285,7 @@ export class ModStoreScene extends Phaser.Scene {
         const open = ctl.toggleFinders();
         // The caret goes in once the finders have drawn.
         if (open && this.#page)
-          void settleElements(this.#page.element).then(() => this.#page?.element.searchField?.focusInput());
+          void this.#render.after(this.#page.element, () => this.#page?.element.searchField?.focusInput());
         return;
       }
       case "sort":

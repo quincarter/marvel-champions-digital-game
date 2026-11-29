@@ -55,4 +55,24 @@ describe("mc-win-card", () => {
     const el = await card((c) => (c.picture = null));
     expect(el.shadowRoot!.querySelector("mc-picture-tile")).toBeNull();
   });
+
+  it("is watched again when re-attached with nothing changed, and follows a changed card", async () => {
+    const el = await card((c) => {
+      c.cardId = "rhino";
+      c.picture = { src: "rhino.webp" };
+    });
+    const heard: string[] = [];
+    el.addEventListener("mc-card-hover", (event) => heard.push(`in:${(event as CustomEvent).detail.cardId}`));
+    el.addEventListener("mc-card-hover-end", (event) => heard.push(`out:${(event as CustomEvent).detail.cardId}`));
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    const event = new Event("pointerenter");
+    Object.assign(event, { pointerType: "mouse" });
+    el.shadowRoot!.querySelector(".art")!.dispatchEvent(event);
+    expect(heard).toEqual(["in:rhino"]);
+    el.cardId = "klaw";
+    await el.updateComplete;
+    expect(heard).toEqual(["in:rhino", "out:rhino", "in:klaw"]);
+  });
 });

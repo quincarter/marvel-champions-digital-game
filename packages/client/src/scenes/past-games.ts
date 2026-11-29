@@ -26,11 +26,11 @@ import "@mc/ui";
 import type { AnyCard } from "@mc/content";
 import "../views/past-games/mc-past-games-page/mc-past-games-page.js";
 import type { PastGamesEventDetail } from "../components/past-games/shared/past-games-events.types.js";
-import { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -39,7 +39,7 @@ import { inputDevice } from "../platform/input-device.js";
 import { appSession } from "../session.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { surface } from "../tokens.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { cssOf } from "../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { cardInPacks } from "../view/game-label-names.js";
@@ -64,6 +64,7 @@ export interface PastGamesSceneData {
 }
 
 export class PastGamesScene extends Phaser.Scene {
+  readonly #turns = new SceneRender(() => this.#alive);
   /** Every save on the device, or null while they are read. */
   #saves: readonly SaveMeta[] | null = null;
   #rows: readonly PastGameRow[] = [];
@@ -87,7 +88,7 @@ export class PastGamesScene extends Phaser.Scene {
   #route: FocusRoute | null = null;
   #glyphs!: ControlGlyphs;
   #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   #status: { readonly text: string; readonly until: number } | null = null;
   #popupOpen = false;
   #alive = false;
@@ -99,7 +100,6 @@ export class PastGamesScene extends Phaser.Scene {
   /** Back has started the fade out: no action starts until the next visit. */
   #leaving = false;
   #focusKey: string | null = null;
-  #stamp = 0;
   readonly #actions: PastGamesActions;
 
   constructor() {
@@ -137,6 +137,7 @@ export class PastGamesScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.#turns.reopen();
     // Back from a replay, which played its scenario's music: the menus' music again (#858). A no-op when it already is.
     appSession().music?.playTitle();
     this.#alive = true;
@@ -166,21 +167,14 @@ export class PastGamesScene extends Phaser.Scene {
     this.#leases.watch(element);
     this.#unbindStops = bindStopFocus(element, (key) => this.#route?.focusKey(key), { visibleOnly: true });
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
-    this.#cards = new CardEvents(region);
-    this.#cards.recordOf = (cardId) => this.#records.get(cardId);
-    this.#cards.onInspect = (cardId, face) => {
-      const card = this.#records.get(cardId) ?? cardInPacks(undefined, cardId);
-      if (card) this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? defaultFaceFor(card) } });
-    };
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer),
+    this.#cardUi = bindRegionCards(this, region, {
+      recordOf: (cardId) => this.#records.get(cardId),
+      inspect: (cardId, face) => {
+        const card = this.#records.get(cardId) ?? cardInPacks(undefined, cardId);
+        if (card) this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? defaultFaceFor(card) } });
+      },
     });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#hover = this.#cardUi.hover;
     // A pad that put the caret in the search box can take it out again. Bound before the route (`text-field-escape.ts`).
     bindTextFieldEscape(
       this,
@@ -215,6 +209,7 @@ export class PastGamesScene extends Phaser.Scene {
     // A pack's pictures are read from the store after the packs load: draw again when they land.
     const offArt = onArtChange(() => this.#draw());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#turns.close();
       this.#alive = false;
       this.#visit += 1;
       offLanguage();
@@ -222,9 +217,8 @@ export class PastGamesScene extends Phaser.Scene {
       this.scale.off("resize", this.#draw, this);
       this.#unbindStops?.();
       this.#unbindStops = null;
-      this.#cards?.destroy();
-      this.#cards = null;
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#hover = null;
       this.#glyphs.dispose();
       this.#leases.dispose();
@@ -381,7 +375,6 @@ export class PastGamesScene extends Phaser.Scene {
     const mounted = this.#mounted;
     if (!this.#alive || !mounted) return;
     const { region, element } = mounted;
-    const stamp = ++this.#stamp;
     const { width, height } = this.scale.gameSize;
     resetHoverCards(this);
     this.#glyphs.reset();
@@ -408,13 +401,13 @@ export class PastGamesScene extends Phaser.Scene {
     for (const [id, card] of build.records) this.#records.set(id, card);
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    await settleElements(element);
-    if (stamp !== this.#stamp || !this.#alive) return;
-    // The new pictures are mounted: the ones the last pass held are given back now.
-    this.#leases.end();
-    this.#placeList(element.listScroller);
-    this.#syncStops(build);
-    this.#hover?.onDraw();
+    this.#turns.render(element, () => {
+      // The new pictures are mounted: the ones the last pass held are given back now.
+      this.#leases.end();
+      this.#placeList(element.listScroller);
+      this.#syncStops(build);
+      this.#hover?.onDraw();
+    });
   }
 
   /** The list comes back to where it was left (a replay's Exit, a redraw), unless the filter or search reset it. */

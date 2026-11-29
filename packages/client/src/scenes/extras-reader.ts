@@ -28,7 +28,7 @@ import { inputDevice } from "../platform/input-device.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import type { ReaderEventDetail } from "../components/reader/shared/reader-events.types.js";
@@ -50,6 +50,7 @@ const BACK_HEIGHT = 44;
 type Page = MountedElement<HTMLElementTagNameMap["mc-reader-page"]>;
 
 export class ExtrasReaderScene extends Phaser.Scene {
+  readonly #render = new SceneRender(() => this.#alive);
   #book: BookSpec | null = null;
   #sections: readonly BookSection[] | null = null;
   #failed = false;
@@ -76,6 +77,7 @@ export class ExtrasReaderScene extends Phaser.Scene {
   }
 
   create(data: ExtrasReaderData): void {
+    this.#render.reopen();
     this.#book = bookById(data.bookId) ?? null;
     this.#sections = null;
     this.#failed = false;
@@ -93,6 +95,7 @@ export class ExtrasReaderScene extends Phaser.Scene {
     const offLanguage = onLanguageChange(() => this.#compose());
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.close();
       this.#alive = false;
       this.scale.off("resize", this.#compose, this);
       offLanguage();
@@ -228,7 +231,7 @@ export class ExtrasReaderScene extends Phaser.Scene {
       backGlyph,
     });
     const draw = ++this.#drawn;
-    void settleElements(mounted.element).then(() => draw === this.#drawn && this.#alive && this.#wire(mounted));
+    void this.#render.render(mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted));
   }
 
   /** After a render: scroll resets, then the route's stops. */

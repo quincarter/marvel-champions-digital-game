@@ -55,6 +55,34 @@ const scrollTo = (el: ScrollProbe, top: number): void => {
   el.scroller!.dispatchEvent(new Event("scroll"));
 };
 
+describe("ScrollRegionController stale scrolls", () => {
+  it("writes a queued scroll to the list it was restored against, not the key set since", async () => {
+    const el = await mount({ listId: "a" });
+    el.listId = "b";
+    // The key changed but the update has not run: a scroll from list a arrives now.
+    scrollTo(el, 70);
+    expect(el.memory.get("a")).toBe(70);
+    expect(el.memory.get("b")).toBe(0);
+    await el.updateComplete;
+    scrollTo(el, 12);
+    expect(el.memory.get("b")).toBe(12);
+    expect(el.memory.get("a")).toBe(70);
+  });
+
+  it("writes to the memory it was restored against when another is injected before the next update", async () => {
+    const el = await mount();
+    const first = el.memory;
+    const second = new ScrollMemory();
+    el.memory = second;
+    scrollTo(el, 33);
+    expect(first.get("a")).toBe(33);
+    expect(second.get("a")).toBe(0);
+    await el.updateComplete;
+    scrollTo(el, 5);
+    expect(second.get("a")).toBe(5);
+  });
+});
+
 describe("ScrollMemory", () => {
   it("is bounded: the list scrolled least recently is forgotten first", () => {
     const memory = new ScrollMemory(2);

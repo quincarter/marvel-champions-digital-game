@@ -1,5 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { settingsSwitchRow } from "../../settings-shell/settings-row.js";
+import { switchRow } from "../../../dom/switch-row.js";
 import { pauseLinkRow } from "../../pause/shared/pause-link-row.js";
 import type { SearchResultRow, SearchResultsInput } from "./mc-search-results.types.js";
 import { McSearchResultsStyles } from "./mc-search-results.styles.js";
@@ -35,13 +35,13 @@ export class McSearchResults extends LitElement {
     switch (result.kind) {
       case "switch": {
         const r = result.row;
-        return settingsSwitchRow({
+        return switchRow({
           stop: r.stop,
           title: r.title,
           detail: r.detail,
           state: r.state,
           on: r.on,
-          unavailable: r.unavailable,
+          mode: r.unavailable ? "unavailable" : "editable",
           action: r.action,
         });
       }
