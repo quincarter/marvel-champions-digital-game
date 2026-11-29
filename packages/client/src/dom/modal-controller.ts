@@ -52,6 +52,14 @@ export class ModalController implements ReactiveController {
   }
 
   hostUpdated(): void {
+    this.sync();
+  }
+
+  /**
+   * Applies the modal's state now: called after every host update, and by a host whose background renders later than it does
+   * (a child element's own first render). Idempotent: an open modal makes any background part not yet inert inert.
+   */
+  sync(): void {
     const open = this.#options.open();
     const dialog = this.#options.dialog();
     if (open && dialog) {
@@ -69,6 +77,12 @@ export class ModalController implements ReactiveController {
         this.#inerted.push(part);
       }
       if (dialog) (this.#options.focusIn?.(dialog) ?? dialog.querySelector<HTMLElement>("mc-button, button"))?.focus();
+    } else if (open && this.#open) {
+      for (const part of this.#options.background()) {
+        if (!part || this.#inerted.includes(part)) continue;
+        part.setAttribute("inert", "");
+        this.#inerted.push(part);
+      }
     } else if (!open && this.#open) {
       this.#open = false;
       this.#restoreBackground();

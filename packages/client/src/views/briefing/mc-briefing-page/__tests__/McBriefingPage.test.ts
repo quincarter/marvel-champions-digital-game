@@ -142,17 +142,17 @@ describe("mc-briefing-page", () => {
     expect(dialog.getAttribute("role")).toBe("dialog");
     expect(dialog.getAttribute("aria-modal")).toBe("true");
     expect(dialog.getAttribute("aria-label")).toBe("Edit which deck?");
-    for (const behind of ["mc-top-bar", ".body", "mc-briefing-action-bar"]) {
-      expect(find(el, behind)!.hasAttribute("inert"), behind).toBe(true);
-    }
+    await settle(el);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const frame = find(el, "mc-campaign-page") as unknown as { background: HTMLElement[] };
+    expect(frame.background).toHaveLength(3);
+    expect(frame.background.every((part) => part.hasAttribute("inert"))).toBe(true);
     expect(dialog.hasAttribute("inert")).toBe(false);
     el.model = base;
     await el.updateComplete;
     await settle(el);
     expect(find(el, "mc-briefing-seat-picker")).toBeNull();
-    for (const behind of ["mc-top-bar", ".body", "mc-briefing-action-bar"]) {
-      expect(find(el, behind)!.hasAttribute("inert"), behind).toBe(false);
-    }
+    expect(frame.background.some((part) => part.hasAttribute("inert"))).toBe(false);
   });
 
   it("scrolls the column that holds the focused control, not always the first", async () => {
