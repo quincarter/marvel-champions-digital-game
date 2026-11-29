@@ -79,5 +79,8 @@ export function pressCover(
     case "expert":
       goToCampaignStart(scene, model.campaignId, true);
       return;
+    case "retry":
+      // The scene reloads the run itself; nothing to navigate to.
+      return;
   }
 }

@@ -35,6 +35,7 @@ import { settleElements } from "../../dom/element-settle.js";
 import { bindStopFocus, focusStopsOf } from "../../dom/element-stops.js";
 import { PictureLeases } from "../../dom/picture-leases.js";
 import { BriefingHints } from "./briefing/hints.js";
+import { VisitGuard } from "./visit-guard.js";
 import { pressCover } from "./cover/actions.js";
 import { coverPageModelOf } from "./cover/page-model.js";
 import type { CampaignCoverData } from "./routes.js";
@@ -47,7 +48,7 @@ const identityNameOf = (id: string): string => {
 };
 
 /** The order the focus walks the page's stops. */
-const ORDER = ["back", "cta", "dossier", "issues", "market", "expert"];
+const ORDER = ["back", "cta", "dossier", "issues", "market", "expert", "retry"];
 
 export class CampaignCoverScene extends Phaser.Scene {
   #route: FocusRoute | null = null;
@@ -64,6 +65,10 @@ export class CampaignCoverScene extends Phaser.Scene {
    * `compose(record, [])` is safe to call here. Only computed for a box `model.market` says has a Market at all; false otherwise. */
   #marketOpenNow = false;
   #version = 0;
+  /** A request counter: only the newest load may build the model. */
+  #request = 0;
+  #failed = false;
+  readonly #visit = new VisitGuard();
 
   constructor() {
     super(SCENES.campaignCover);
@@ -72,6 +77,8 @@ export class CampaignCoverScene extends Phaser.Scene {
   create(data: CampaignCoverData): void {
     this.cameras.main.setBackgroundColor(cssOf(surface.ink.hex));
     this.#alive = true;
+    this.#visit.begin();
+    this.#failed = false;
     this.#leases = new PictureLeases();
     this.#stops = new Map();
     this.scale.on("resize", this.#compose, this);
@@ -85,6 +92,7 @@ export class CampaignCoverScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#visit.end();
       this.scale.off("resize", this.#compose, this);
       offLanguage();
       offArt();
@@ -134,36 +142,64 @@ export class CampaignCoverScene extends Phaser.Scene {
   }
 
   #heard(event: CoverEvent): void {
-    if (this.#model) pressCover(this, event, this.#model, this.#runId, this.#marketOpenNow);
+    if (event.type === "retry") return void this.#load();
+    if (this.#model && !this.#failed) pressCover(this, event, this.#model, this.#runId, this.#marketOpenNow);
   }
 
+  /**
+   * Reads the run and the shelf, and builds the model. Every await is checked against this visit and this request (a language
+   * switch or a retry starts another, and the scene object is reused by the next visit), and the campaign and run are the ones it
+   * was asked about, never what a later visit set. Nothing here writes the run: the Market button's availability is a read-only
+   * preview.
+   */
   async #load(): Promise<void> {
-    const [record, summaries] = await Promise.all([
-      this.#runId ? campaignService().load(this.#runId) : Promise.resolve<CampaignRecord | null>(null),
-      campaignService().storage.list(),
-    ]);
-    if (!this.sys.isActive()) return;
-    if (record && (await routeUnfoldedGame(this, record))) return;
-    const content = campaignRecordOf(this.#campaignId, record ?? undefined);
-    const definition = campaignDefinitionIn(this.#campaignId, record ?? undefined);
-    this.#model = coverModelOf({
-      campaignId: this.#campaignId,
+    const signal = this.#visit.signal;
+    const request = ++this.#request;
+    const campaignId = this.#campaignId;
+    const runId = this.#runId;
+    const current = (): boolean => !signal.aborted && request === this.#request && this.sys.isActive();
+    let record: CampaignRecord | null = null;
+    let summaries: Awaited<ReturnType<ReturnType<typeof campaignService>["storage"]["list"]>> = [];
+    let failed = false;
+    try {
+      [record, summaries] = await Promise.all([
+        runId ? campaignService().load(runId) : Promise.resolve<CampaignRecord | null>(null),
+        campaignService().storage.list(),
+      ]);
+      if (!current()) return;
+      if (record && (await routeUnfoldedGame(this, record))) return;
+      if (!current()) return;
+    } catch {
+      if (!current()) return;
+      failed = true;
+      record = null;
+    }
+    const content = campaignRecordOf(campaignId, record ?? undefined);
+    const definition = campaignDefinitionIn(campaignId, record ?? undefined);
+    const model = coverModelOf({
+      campaignId,
       boxCode: content?.boxCode ?? "",
-      name: content?.name ?? this.#campaignId,
+      name: content?.name ?? campaignId,
       record,
       definition,
-      expertUnlocked: wonStandardOf(this.#campaignId, summaries),
+      expertUnlocked: wonStandardOf(campaignId, summaries),
       identityNameOf,
     });
-    this.#marketOpenNow = false;
-    if (record && this.#model.market) {
-      const service = campaignService();
-      const current = record.attempt ? await service.discardAttempt(record) : record;
-      const nextNodeId = current.attempt?.nodeId ?? current.position.nextNodeId;
-      const peeked = nextNodeId ? await service.compose(current, []) : null;
-      if (!this.sys.isActive()) return;
-      this.#marketOpenNow = peeked?.kind === "pending" && isMarketPendingChoice(peeked.choice, cardOf);
+    let marketOpenNow = false;
+    if (record && model.market) {
+      // Whether the runner's very next question is Market-shaped, read without writing the run.
+      try {
+        const nextNodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
+        const choice = nextNodeId ? await campaignService().previewNextChoice(record) : null;
+        marketOpenNow = choice !== null && isMarketPendingChoice(choice, cardOf);
+      } catch {
+        marketOpenNow = false;
+      }
+      if (!current()) return;
     }
+    this.#model = model;
+    this.#marketOpenNow = marketOpenNow;
+    this.#failed = failed;
     this.#compose();
   }
 
@@ -176,10 +212,13 @@ export class CampaignCoverScene extends Phaser.Scene {
     this.#leases.begin();
     const frame = campaignFrame(this);
     page.region.setRect({ x: 0, y: 0, width: frame.width, height: frame.height });
-    page.element.model = coverPageModelOf(model, frame, this.#leases, {
-      back: this.#hints.glyph("back"),
-      cta: this.#hints.glyph("open"),
-    });
+    page.element.model = coverPageModelOf(
+      model,
+      frame,
+      this.#leases,
+      { back: this.#hints.glyph("back"), cta: this.#hints.glyph("open") },
+      this.#failed,
+    );
     void settleElements(page.element).then(() => {
       this.#leases.end();
       if (this.#alive && version === this.#version) this.#syncStops();
