@@ -184,8 +184,15 @@ export function conflictPromptOwnsInput(scene: Phaser.Scene): boolean {
  * exception). A pop-up therefore never needs to name the scenes under it, and one that omits `silence` still holds them.
  */
 export function inputOwnedElsewhere(scene: Phaser.Scene): boolean {
-  return conflictPromptOwnsInput(scene) || sceneInputCovered(scene);
+  const passes = scene.sys.settings.key === SCENES.board ? BOARD_INPUT_PASSES : undefined;
+  return conflictPromptOwnsInput(scene) || sceneInputCovered(scene, passes);
 }
+
+/**
+ * Scenes the Board takes input under: the replay transport is a bar over the action bar's place, and a replay paused to
+ * look around the table hands the keys and the pad back to the table (`BoardScene`'s `binding.blocked`, #735).
+ */
+const BOARD_INPUT_PASSES: ReadonlySet<string> = new Set([SCENES.replayTransport]);
 
 /** The keyboard hand in use now, read live so a change on the Controls screen applies without a restart. */
 export function currentKeyboardHand(): KeyboardHand {
