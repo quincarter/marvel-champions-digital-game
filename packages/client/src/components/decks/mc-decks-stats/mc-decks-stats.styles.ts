@@ -44,6 +44,10 @@ export const McDecksStatsStyles = css`
     gap: 6px;
     height: 28px;
   }
+  /* The wide rail's tabs are 28px by design; the coarse-pointer rule below makes them 44px. */
+  .tabs mc-button {
+    --mc-button-min-height: 28px;
+  }
   .view {
     flex: 1;
     min-height: 0;
