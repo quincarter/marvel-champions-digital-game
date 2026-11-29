@@ -33,8 +33,12 @@ export class SceneRender {
     return !this.#closed && turn === this.#generation && this.#alive();
   }
 
-  /** Ends the turn in flight and starts a new one: awaits the page's settle, then calls `done` if it succeeded and is current. */
-  render(page: ParentNode, done: () => void): number {
+  /**
+   * Ends the turn in flight and starts a new one: awaits the page's settle, then calls `done` if it succeeded and is current.
+   * `failed` is called instead when this turn is still the latest but the page did not settle (a timeout, an update that
+   * rejected), for a scene that holds a flag while it waits. A superseded or closed turn calls neither.
+   */
+  render(page: ParentNode, done: () => void, failed?: () => void): number {
     this.#abort?.abort();
     const turn = ++this.#generation;
     if (this.#closed) return turn;
@@ -42,7 +46,9 @@ export class SceneRender {
     this.#abort = abort;
     void settleElements(page, () => this.current(turn), { ...this.#options, signal: abort.signal }).then((settled) => {
       if (this.#abort === abort) this.#abort = null;
-      if (settled && this.current(turn)) done();
+      if (!this.current(turn)) return;
+      if (settled) done();
+      else failed?.();
     });
     return turn;
   }
