@@ -27,6 +27,7 @@ import type Phaser from "phaser";
 import type { Rect } from "../view/layout.js";
 import { CHROME_SCENES } from "../scenes/keys.js";
 import { sceneTakesPresses } from "./activation-gate.js";
+import { sceneRunning } from "./scene-open.js";
 import { cancelPressesWithin } from "@mc/ui/tap";
 import { uiLayer } from "./ui-layer.js";
 import { routeClaimsTab } from "./tab-claim.js";
@@ -160,7 +161,7 @@ export function sceneLayerState(
 ): { readonly shown: boolean; readonly opacity: number } {
   const settings = scene.sys.settings;
   const scenes = sceneLikes(scene);
-  const shown = settings.visible && scene.sys.isActive() && !coveredAbove(scenes, settings.key, CHROME_SCENES, passes);
+  const shown = settings.visible && sceneRunning(scene) && !coveredAbove(scenes, settings.key, CHROME_SCENES, passes);
   const camera = scene.cameras?.main;
   const opacity = camera ? regionOpacity(camera.fadeEffect as unknown as FadeLike, camera.alpha) : 1;
   return { shown, opacity };
