@@ -44,7 +44,7 @@ describe("mc-stats-row", () => {
     expect(root.querySelector(".label")!.textContent).toBe("Spider-Man");
     expect(root.querySelector(".value")!.textContent).toBe("4–1");
     expect(root.querySelector(".detail")!.textContent).toBe("5 games");
-    expect(root.querySelector(".thumb")!.getAttribute("data-card-id")).toBe("01001a");
+    expect(root.querySelector(".thumb")!.getAttribute("card-id")).toBe("01001a");
   });
 
   it("opens its game on a tap and the route's Enter, when it names one", async () => {

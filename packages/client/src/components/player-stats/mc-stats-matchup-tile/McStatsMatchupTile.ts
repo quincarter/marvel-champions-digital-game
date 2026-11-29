@@ -1,6 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { CardWatchController } from "@mc/ui";
 import { StatsTileBase } from "../shared/StatsTileBase.js";
 import { McStatsMatchupTileStyles } from "./mc-stats-matchup-tile.styles.js";
 import type { McStatsMatchupTileProps, StatsMatchupTileModel } from "./mc-stats-matchup-tile.types.js";
@@ -28,8 +27,6 @@ export class McStatsMatchupTile extends StatsTileBase implements McStatsMatchupT
 
   constructor() {
     super();
-    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
-    new CardWatchController(this, "mc-picture-tile", () => (this.tile?.cardId ? { cardId: this.tile.cardId } : null));
     this.tile = null;
     this.look = "unplayed";
   }
@@ -45,7 +42,7 @@ export class McStatsMatchupTile extends StatsTileBase implements McStatsMatchupT
     if (!tile) return nothing;
     return html`<div class="art">
         <mc-picture-tile
-          data-card-id=${tile.cardId ?? ""}
+          card-id=${tile.cardId ?? ""}
           .picture=${tile.picture ?? { src: null }}
           .frame=${0}
           ground="parchment"

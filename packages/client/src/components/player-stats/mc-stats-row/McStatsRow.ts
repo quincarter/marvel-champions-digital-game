@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress, CardWatchController } from "@mc/ui";
+import { McPress } from "@mc/ui";
 import { McStatsRowStyles } from "./mc-stats-row.styles.js";
 import type { McStatsRowProps, StatsRowModel } from "./mc-stats-row.types.js";
 
@@ -32,8 +32,6 @@ export class McStatsRow extends McPress implements McStatsRowProps {
 
   constructor() {
     super();
-    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
-    new CardWatchController(this, ".thumb", () => (this.row?.cardId ? { cardId: this.row.cardId } : null));
     this.row = null;
     this.highlight = false;
     this.linked = false;
@@ -64,7 +62,7 @@ export class McStatsRow extends McPress implements McStatsRowProps {
         row.cardId !== null && row.picture
           ? html`<mc-picture-tile
               class="thumb"
-              data-card-id=${row.cardId}
+              card-id=${row.cardId}
               .picture=${row.picture}
               ground="parchment"
             ></mc-picture-tile>`

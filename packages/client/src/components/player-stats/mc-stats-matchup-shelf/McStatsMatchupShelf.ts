@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { McPress, CardWatchController } from "@mc/ui";
+import { McPress } from "@mc/ui";
 import { McStatsMatchupShelfStyles } from "./mc-stats-matchup-shelf.styles.js";
 import type { McStatsMatchupShelfProps, StatsShelfModel } from "./mc-stats-matchup-shelf.types.js";
 
@@ -23,8 +23,6 @@ export class McStatsMatchupShelf extends McPress implements McStatsMatchupShelfP
 
   constructor() {
     super();
-    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
-    new CardWatchController(this, ".thumb", () => (this.shelf?.cardId ? { cardId: this.shelf.cardId } : null));
     this.shelf = null;
   }
 
@@ -40,7 +38,7 @@ export class McStatsMatchupShelf extends McPress implements McStatsMatchupShelfP
     return html`<div class="shelf">
       <mc-picture-tile
         class="thumb"
-        data-card-id=${shelf.cardId ?? ""}
+        card-id=${shelf.cardId ?? ""}
         .picture=${shelf.picture ?? { src: null }}
         ground="parchment"
       ></mc-picture-tile>

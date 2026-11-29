@@ -31,7 +31,7 @@ describe("mc-stats-card", () => {
     const el = await card();
     const root = el.shadowRoot!;
     expect(el.getAttribute("data-stop")).toBe("card:all:played:strip:0:01008");
-    expect(root.querySelector("mc-picture-tile")!.getAttribute("data-card-id")).toBe("01008");
+    expect(root.querySelector("mc-picture-tile")!.getAttribute("card-id")).toBe("01008");
     expect(root.querySelector(".value")!.textContent).toBe("12 played");
     expect(root.querySelector(".detail")!.textContent).toBe("In 5 games");
   });
