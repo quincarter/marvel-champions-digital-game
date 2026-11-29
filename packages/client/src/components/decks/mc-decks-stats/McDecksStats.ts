@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
 import type { DecksDeckBody, DecksDeckStatsModel, DecksStatsModel } from "../decks.types.js";
@@ -49,7 +50,13 @@ export class McDecksStats extends DecksElement {
           ${body.tiles.map((tile) => html`<mc-stat-tile .text=${`${tile.label} ${tile.count}`}></mc-stat-tile>`)}
         </div>
       </section>
-      <div class="actions">${body.actions.map((action) => this.button(action, { kind: "quiet", size: 11 }))}</div>
+      <div class="actions">
+        ${repeat(
+          body.actions,
+          (action) => action.action,
+          (action) => this.button(action, { kind: "quiet", size: 11 }),
+        )}
+      </div>
       <section class="block">
         <h3>${body.recentlyHeading}</h3>
         <p class="recently">${body.recently}</p>
@@ -66,15 +73,18 @@ export class McDecksStats extends DecksElement {
         stats.mode === "card" && stats.card
           ? html`<mc-decks-card-view class="view" .model=${stats.card}></mc-decks-card-view>`
           : html`<div class="tabs">
-                ${stats.tabs.map((tab) =>
-                  this.button(
-                    { action: tab.action, label: tab.label, glyph: tab.glyph },
-                    {
-                      kind: tab.selected ? "primary" : "onInk",
-                      stop: tab.action === "pane-deck" ? "pane:deck" : "pane:games",
-                      size: 11,
-                    },
-                  ),
+                ${repeat(
+                  stats.tabs,
+                  (tab) => tab.action,
+                  (tab) =>
+                    this.button(
+                      { action: tab.action, label: tab.label, glyph: tab.glyph },
+                      {
+                        kind: tab.selected ? "primary" : "onInk",
+                        stop: tab.action === "pane-deck" ? "pane:deck" : "pane:games",
+                        size: 11,
+                      },
+                    ),
                 )}
               </div>
               ${
