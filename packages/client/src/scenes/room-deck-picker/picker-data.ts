@@ -23,7 +23,7 @@ export function installPickerDebug(hook: {
   readonly hoverCards: () => number;
   readonly actions: () => string[];
 }): void {
-  if (import.meta.env.DEV) (window as unknown as { __mcDeckPickerDebug?: unknown }).__mcDeckPickerDebug = hook;
+  if (__MC_TEST_HOOKS__) (window as unknown as { __mcDeckPickerDebug?: unknown }).__mcDeckPickerDebug = hook;
 }
 
 /** The seat cannot take a deck from this device now (taken back, released, or the room ended). */

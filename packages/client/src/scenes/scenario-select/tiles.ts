@@ -87,7 +87,7 @@ export class ScenarioTiles {
     const tag = lock
       ? t("scenario.locked")
       : [custom ? customBadge() : null, selected ? t("scenario.selected") : null].filter(Boolean).join(" · ");
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       this.debug.set(s.id as string, {
         id: s.id as string,
         title: detail.tileTitle,

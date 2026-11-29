@@ -82,7 +82,7 @@ export class HoldOnOverlay extends Phaser.Scene {
       if (from) from.input.enabled = true;
       // The headless click-through hook must not outlive this scene — otherwise a script that polls
       // `__mcHoldOnDebug` after Escape/close would keep reading a stale rect and believe the overlay is still up.
-      if (import.meta.env.DEV) delete (window as unknown as { __mcHoldOnDebug?: unknown }).__mcHoldOnDebug;
+      if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcHoldOnDebug?: unknown }).__mcHoldOnDebug;
     });
     this.#draw();
   }
@@ -307,7 +307,7 @@ export class HoldOnOverlay extends Phaser.Scene {
 
     // Headless click-through hook only (never referenced by product code) — mirrors `end-turn-confirm.ts`'s own
     // `__mcEndTurnConfirmDebug`.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcHoldOnDebug?: unknown }).__mcHoldOnDebug = {
         box: () => box,
         safeRect: () => stops.get("safe")?.rect ?? null,

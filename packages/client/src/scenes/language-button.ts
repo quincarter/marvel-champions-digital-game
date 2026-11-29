@@ -41,7 +41,7 @@ const ABOVE_SCREENS: ReadonlySet<string> = new Set([
 
 /** Dev only: `?nativelang` shows the native install's "Other languages" note in a browser. */
 function forcedInfo(): boolean {
-  return import.meta.env.DEV && new URLSearchParams(globalThis.location?.search ?? "").has("nativelang");
+  return __MC_TEST_HOOKS__ && new URLSearchParams(globalThis.location?.search ?? "").has("nativelang");
 }
 
 export class LanguageButtonScene extends Phaser.Scene {
@@ -60,7 +60,7 @@ export class LanguageButtonScene extends Phaser.Scene {
     });
     this.#place(null);
     // Headless click-through hook only: where the button is and what it says, for the e2e specs.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcLanguageButtonDebug?: unknown }).__mcLanguageButtonDebug = {
         rect: () => this.#rect,
         label: () => languageCodeOf(artLanguageNow()),

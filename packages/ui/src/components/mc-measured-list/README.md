@@ -6,15 +6,14 @@ The one measured, virtualized, keyed list a pool of cards is made of: `mc-window
 <mc-measured-list></mc-measured-list>
 ```
 
-| Property       | Type                      | Notes                                                  |
-| -------------- | ------------------------- | ------------------------------------------------------ |
-| count          | number                    | items                                                  |
-| layout         | (width) => MeasuredLayout | columns, rowHeight, columnGap, rowGap, vars (CSS vars) |
-| renderItem     | (index) => TemplateResult | asked only for items in the window                     |
-| itemKey        | (index) => key            | an item's identity (a card id); the index when unset   |
-| version        | any                       | a changed value draws the built items again            |
-| topKey         | any                       | a changed value scrolls to the top                     |
-| fallback-width | number                    | the width asked of `layout` before the first measure   |
+| Property       | Type                         | Notes                                                                               |
+| -------------- | ---------------------------- | ----------------------------------------------------------------------------------- |
+| count          | number                       | items                                                                               |
+| layout         | (width) => MeasuredLayout    | columns, rowHeight, columnGap, rowGap, vars (CSS vars)                              |
+| itemAt         | (index) => { key, template } | the item: its identity (a card id) and its look, asked only for items in the window |
+| version        | any                          | a changed value draws the built items again                                         |
+| topKey         | any                          | a changed value scrolls to the top                                                  |
+| fallback-width | number                       | the width asked of `layout` before the first measure                                |
 
 | Method / getter      | Notes                                                              |
 | -------------------- | ------------------------------------------------------------------ |
@@ -25,4 +24,4 @@ The one measured, virtualized, keyed list a pool of cards is made of: `mc-window
 
 Events (`mc-size`, `mc-window`) come from the inner list and bubble.
 
-Identity: a press that began on a card ends on that card, because items are keyed by `itemKey`, not by their place. A list that shrinks under a deep scroll keeps a valid window.
+Identity: a press that began on a card ends on that card, because items are keyed by the item's `key`, not by their place. A list that shrinks under a deep scroll keeps a valid window.
