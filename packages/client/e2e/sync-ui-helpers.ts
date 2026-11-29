@@ -332,11 +332,12 @@ export async function typeIntoJoinField(page: Page, text: string): Promise<void>
 const MAX_COOLDOWN_ADVANCES = 3;
 
 /**
- * The page's own cooldown deadline for Sync now (`syncNowAvailableAt`: two minutes after the later of the last sync that
- * went through and the last press) with the page's clock, or null while a sync is in flight (its landing would move
- * the deadline) or there is no fake clock to move.
+ * When the page says Sync now is next available (the production `syncNowAvailableAt`, read through the page's own
+ * modules, over the sync service's status and the last press) with the page's clock; `availableAt` is minus infinity
+ * when there has been no sync or press. Null while a sync is in flight (its landing would move the deadline) or when
+ * there is no fake clock to move.
  */
-async function cooldownOf(page: Page): Promise<{ deadline: number; now: number } | null> {
+async function cooldownOf(page: Page): Promise<{ availableAt: number; now: number } | null> {
   return page.evaluate(async () => {
     const w = window as unknown as { __mcClockSkew?: number };
     if (typeof w.__mcClockSkew !== "number") return null;
@@ -346,20 +347,26 @@ async function cooldownOf(page: Page): Promise<{ deadline: number; now: number }
     const watch = (await import("/src/sync/sync-chip-watch.ts")) as unknown as {
       lastSyncNowPress: () => number | null;
     };
+    const model = (await import("/src/view/sync-chip-model.ts")) as unknown as {
+      syncNowAvailableAt: (
+        status: { state: string; lastSyncedAt: number | null },
+        lastPressAt: number | null,
+      ) => number;
+    };
     const status = wiring.syncService().status.get();
     if (status.state === "syncing") return null;
-    const last = Math.max(status.lastSyncedAt ?? -Infinity, watch.lastSyncNowPress() ?? -Infinity);
-    return { deadline: last + 120_000, now: Date.now() };
+    return { availableAt: model.syncNowAvailableAt(status, watch.lastSyncNowPress()), now: Date.now() };
   });
 }
 
 /**
- * Moves the page's clock past Sync now's two-minute cooldown (`view/sync-chip-model.ts`), as waiting would, and returns
- * once the screen draws Sync now usable again (its stop no longer `disabled`), which it does on its own one-second tick.
- * The clock moves to just past the page's own deadline, once. If a sync lands during the wait and moves the deadline,
- * the deadline is read again and the clock moves once more to the new one, at most `MAX_COOLDOWN_ADVANCES` times in all:
- * how far the clock moves depends on the syncs that finished, never on how many times the screen was polled. Only on a
- * page with the fake server's clock (`fakeSyncServer`).
+ * Makes Sync now usable: returns at once when it already is, else moves the page's clock past Sync now's cooldown
+ * (`view/sync-chip-model.ts`), as waiting would, and returns once the screen draws the button usable (its stop no
+ * longer `disabled`), which it does on its own one-second tick. The clock moves to just past the page's own deadline,
+ * once. If a sync lands during the wait and moves the deadline, the deadline is read again and the clock moves once
+ * more to the new one, at most `MAX_COOLDOWN_ADVANCES` times in all: how far the clock moves depends on the syncs that
+ * finished, never on how many times the screen was polled. Only on a page with the fake server's clock
+ * (`fakeSyncServer`).
  */
 export async function skipSyncCooldown(page: Page, scene = SYNC_DATA): Promise<void> {
   const fake = await page.evaluate(
@@ -373,19 +380,17 @@ export async function skipSyncCooldown(page: Page, scene = SYNC_DATA): Promise<v
       const stop = (await routeStops(page, scene))?.stops.find((s) => s.key === "sync:now") as
         | { disabled?: boolean }
         | undefined;
-      if (stop && !stop.disabled && advances > 0) return true;
       const cooldown = await cooldownOf(page);
+      if (cooldown && cooldown.availableAt <= cooldown.now) return stop && !stop.disabled ? true : null;
       // Move only to a deadline not yet moved to: the first read, or one a sync that landed has pushed later.
-      if (cooldown && cooldown.deadline > movedTo) {
+      if (cooldown && cooldown.availableAt > movedTo) {
         if (advances >= MAX_COOLDOWN_ADVANCES) throw new Error("skipSyncCooldown: syncs kept moving the cooldown");
         advances += 1;
-        movedTo = cooldown.deadline;
-        const by = cooldown.deadline - cooldown.now + 1000;
-        if (by > 0) {
-          await page.evaluate((ms) => {
-            (window as unknown as { __mcClockSkew: number }).__mcClockSkew += ms;
-          }, by);
-        }
+        movedTo = cooldown.availableAt;
+        const by = cooldown.availableAt - cooldown.now + 1000;
+        await page.evaluate((ms) => {
+          (window as unknown as { __mcClockSkew: number }).__mcClockSkew += ms;
+        }, by);
       }
       return null;
     },
