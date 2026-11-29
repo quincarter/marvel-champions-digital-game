@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { lobbyEvent, type LobbyPanelId, type LobbyTabsModel } from "../room-lobby.types.js";
 import { McLobbyTabsStyles } from "./mc-lobby-tabs.styles.js";
 
@@ -24,6 +25,11 @@ export class McLobbyTabs extends LitElement {
     this.model = null;
   }
 
+  #activate = (event: Event): void => {
+    const tab = ownedTabId(event, { tabs: this.model?.tabs ?? [], prefix: "tab:" });
+    if (tab !== null) this.dispatchEvent(lobbyEvent({ type: "tab", tab: tab as LobbyPanelId }));
+  };
+
   override render() {
     const m = this.model;
     if (!m || m.tabs.length === 0) return nothing;
@@ -32,10 +38,7 @@ export class McLobbyTabs extends LitElement {
       .size=${14}
       .tabs=${m.tabs}
       .selected=${m.selected}
-      @mc-activate=${(event: CustomEvent<{ id: string }>) => {
-        event.stopPropagation();
-        this.dispatchEvent(lobbyEvent({ type: "tab", tab: event.detail.id as LobbyPanelId }));
-      }}
+      @mc-activate=${this.#activate}
     ></mc-tab-rail>`;
   }
 }
