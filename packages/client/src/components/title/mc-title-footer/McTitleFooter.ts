@@ -7,7 +7,8 @@ import "../../sync/mc-sync-chip/mc-sync-chip.js";
 /**
  * # Title footer
  * The footer line: the card-pool note, the release notes link (and Discord where the top row has no room for its icon)
- * and the build version, after a badge on a build that isn't the release (the beta site). Each link is a focus stop by its key; a tap, and the focus route pressing it, raise
+ * and the build version, after a badge on a build that isn't the release (the beta site).
+ * Each link is a focus stop by its key; a tap, and the focus route pressing it, raise
  * `mc-pressed` with that key as the action. A link's activation is the shared `tapped()` binding of its own render, so a
  * link that goes away (the conditional ones), a changed set of links and a re-attached footer leave nothing bound.
  *
