@@ -16,6 +16,7 @@ import { accent, font, signal, status, surface, type Token } from "../tokens.js"
 import { colorScheme, onColorSchemeChange, schemeColor, type ColorChannel } from "../view/color-scheme.js";
 import { aspectStampOf } from "../view/aspect-stamp.js";
 import { desktopTypeSize } from "../view/desktop-type.js";
+import { installKeyboardAvoid } from "./keyboard-avoid.js";
 
 /** The tokens the layer exposes, by the name a stylesheet reads (`--mc-fill-ink`, `--mc-text-paper`, ...). */
 const COLORS: Readonly<Record<string, Token>> = {
@@ -88,6 +89,8 @@ export function uiLayer(game: Phaser.Game): HTMLElement {
   // No browser context menu over a panel, as `main.ts` has none over the canvas: a right-click is a card's Inspect.
   layer.addEventListener("contextmenu", (event) => event.preventDefault());
   host.append(layer);
+  // A field in a panel stays above the on-screen keyboard (`dom/keyboard-avoid.ts`).
+  installKeyboardAvoid(layer);
   paint();
   return layer;
 }

@@ -547,7 +547,8 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       left: `${rect.x}px`,
       top: `${rect.y}px`,
       width: `${rect.width}px`,
-      height: `${rect.height}px`,
+      // While a phone keyboard is up over a field in this panel, its bottom gives way (`dom/keyboard-avoid.ts`).
+      height: `calc(${rect.height}px - var(--mc-kbd-shrink, 0px))`,
     });
   }
 

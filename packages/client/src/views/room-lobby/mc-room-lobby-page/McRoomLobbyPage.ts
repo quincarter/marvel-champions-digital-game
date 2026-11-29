@@ -23,7 +23,6 @@ import { McRoomLobbyPageStyles } from "./mc-room-lobby-page.styles.js";
  * @element mc-room-lobby-page
  * @prop model - What the page shows (`LobbyPageModel`).
  * @attr mode - Mirrors `model.mode` for the stylesheet.
- * @prop covered - How many px of the bottom the soft keyboard covers; the page ends above it.
  * @fires mc-room-lobby - every section's event, as it bubbles.
  */
 export class McRoomLobbyPage extends LitElement {
@@ -33,20 +32,17 @@ export class McRoomLobbyPage extends LitElement {
     model: { attribute: false },
     mode: { type: String, reflect: true },
     compact: { type: Boolean, reflect: true },
-    covered: { type: Number },
   };
 
   declare model: LobbyPageModel | null;
   declare mode: string;
   declare compact: boolean;
-  declare covered: number;
 
   constructor() {
     super();
     this.model = null;
     this.mode = "tabs";
     this.compact = false;
-    this.covered = 0;
   }
 
   /** The scroll region of a panel, from the section's own typed `scroller`; null while the panel is not drawn. */
@@ -76,7 +72,6 @@ export class McRoomLobbyPage extends LitElement {
       this.mode = this.model.mode;
       this.compact = this.model.compact;
     }
-    this.style.setProperty("--lobby-covered", `${this.covered}px`);
     const art = this.model?.backdrop;
     if (art) this.style.setProperty("--lobby-backdrop", `url("${art}")`);
     else this.style.removeProperty("--lobby-backdrop");

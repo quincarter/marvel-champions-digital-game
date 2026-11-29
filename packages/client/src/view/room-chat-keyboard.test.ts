@@ -26,3 +26,18 @@ describe("coveredHeight", () => {
     expect(coveredHeight({ native: KEYBOARD_MIN_PX - 1, viewport: whole })).toBe(0);
   });
 });
+
+describe("coveredHeight under overlays-content", () => {
+  const whole = { layoutHeight: 667, visibleHeight: 667, offsetTop: 0 };
+  it("reads the VirtualKeyboard API when the visual viewport never shrinks (Chrome on Android)", () => {
+    expect(coveredHeight({ native: null, viewport: whole, virtual: 280.4 })).toBe(280);
+    expect(coveredHeight({ native: null, viewport: null, virtual: 280 })).toBe(280);
+  });
+  it("ignores a sliver, and the app's report wins over it", () => {
+    expect(coveredHeight({ native: null, viewport: whole, virtual: KEYBOARD_MIN_PX - 1 })).toBe(0);
+    expect(coveredHeight({ native: 0, viewport: whole, virtual: 280 })).toBe(0);
+  });
+  it("takes the larger strip when the viewport and the API both speak", () => {
+    expect(coveredHeight({ native: null, viewport: { ...whole, visibleHeight: 400 }, virtual: 250 })).toBe(267);
+  });
+});

@@ -385,7 +385,6 @@ export class RoomLobbyScene extends Phaser.Scene {
     glyphs.settled();
     this.#model = model;
     mounted.region.setRect({ x: 0, y: 0, width, height });
-    mounted.element.covered = st.covered;
     mounted.element.model = model;
     this.#render.render(mounted.element, () => {
       if (this.#mounted !== mounted) return;
