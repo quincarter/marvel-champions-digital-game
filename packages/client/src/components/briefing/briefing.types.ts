@@ -71,3 +71,8 @@ export interface BriefingCard {
   readonly name: string;
   readonly choice?: { readonly optionId: string; readonly label: string };
 }
+
+/** The `inspect` detail a card stands for: the one derivation every picture, chip and button that reads a card uses. */
+export function inspectOf(card: BriefingCard): Extract<BriefingDetail, { type: "inspect" }> {
+  return { type: "inspect", ...card };
+}
