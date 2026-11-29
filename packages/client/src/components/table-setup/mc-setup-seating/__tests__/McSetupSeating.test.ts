@@ -70,6 +70,24 @@ describe("mc-setup-seating", () => {
     expect(seatsOf(el)[2]!.contains(token as unknown as Node)).toBe(true);
   });
 
+  it("restores the token in the first player's seat when the same section is detached mid-placement and reattached unchanged", async () => {
+    const { el } = await make(input(1));
+    const release = hold(seatsOf(el)[2]!);
+    el.input = input(2);
+    await el.updateComplete;
+    el.remove();
+    release();
+    await settle();
+    expect(el.shadowRoot!.querySelector("mc-first-player-token")).toBeNull();
+    document.body.append(el);
+    await el.updateComplete;
+    await settle();
+    const token = el.shadowRoot!.querySelector("mc-first-player-token");
+    expect(token).not.toBeNull();
+    expect(seatsOf(el)[2]!.contains(token)).toBe(true);
+    expect(el.probe()?.index).toBe(2);
+  });
+
   it("flies nothing when it is detached while a seat's update is pending, and draws no token after a detach", async () => {
     const { el } = await make(input(0));
     const token = el.shadowRoot!.querySelector("mc-first-player-token") as unknown as { fly: () => void };
