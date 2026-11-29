@@ -538,6 +538,24 @@ const allowanceKind = (allowance: OffAspectAllowance): string =>
   }`;
 
 /**
+ * The aspect of a card a deck builder's search may still show though the deck cannot hold it: a player aspect card the
+ * identity could play in some other aspect's deck, which `chosenAspects` (and the identity's own off-aspect rule) leave
+ * out. Null for a card the deck can hold, and for any card no deck could (an encounter card, another hero's card).
+ */
+export function aspectOutsideDeck(
+  card: AnyCard,
+  identity: HeroIdentityCard,
+  chosenAspects: readonly CoreAspect[],
+): CoreAspect | null {
+  if (!isPlayerDeckCard(card) || isLinked(card) || card.separateDeck !== undefined || card.specificTo !== undefined) {
+    return null;
+  }
+  const classification = classify(card);
+  if (classification.kind !== "aspect" || !cardLegalForIdentity(card, identity)) return null;
+  return cardOfferedToDeck(card, identity, chosenAspects).offered ? null : classification.aspect;
+}
+
+/**
  * Whether a deck for `identity` choosing `chosenAspects` may hold `card` at all, and whether only the identity's own
  * deckbuilding rule (an off-aspect package or allowance) lets it in. The per-card reading of `validateDeck` for a deck
  * builder's list: the same predicates, no quantities. `via` is set only for a card the chosen aspects would refuse.

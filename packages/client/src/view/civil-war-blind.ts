@@ -16,11 +16,12 @@
 import type { AnyCard, EncounterSet } from "@mc/content";
 import type { GameEvent, GameState } from "@mc/engine";
 import type { SessionConfig } from "../engine/host.js";
+import { t } from "../i18n/translate.js";
 import type { InspectModel } from "./inspect-model.js";
 
-export const HIDDEN_STAGE_NAME = "Stage 2 (hidden)";
-export const HIDDEN_STAGE_TEXT = "Hidden until the main scheme advances to it.";
-export const HIDDEN_SET_NAME = "Hidden modular set";
+export const hiddenStageName = (): string => t("civilWar.hiddenStageName");
+export const hiddenStageText = (): string => t("civilWar.hiddenStageText");
+export const hiddenSetName = (): string => t("civilWar.hiddenSetName");
 
 /** What is still hidden in a game started blind. */
 export interface BlindReveal {
@@ -72,7 +73,7 @@ export function blindRevealOf(config: BlindConfig | null | undefined, game: Game
 
 /** The name a modular set prints under: its own once it has turned up, else the hidden word. */
 export function maskedSetName(setId: string, name: string, reveal: BlindReveal | null): string {
-  return reveal && reveal.modularSetIds.includes(setId) && !reveal.revealedSetIds.has(setId) ? HIDDEN_SET_NAME : name;
+  return reveal && reveal.modularSetIds.includes(setId) && !reveal.revealedSetIds.has(setId) ? hiddenSetName() : name;
 }
 
 /**
@@ -84,11 +85,15 @@ export function blindSheetLines(
   names: { readonly stage: (printedCardId: string) => string; readonly set: (setId: string) => string },
   stage1Id: string | null,
 ): readonly string[] {
-  const stage2 = reveal.stage2Reached && reveal.stage2Id ? names.stage(reveal.stage2Id) : "hidden";
+  const stage2Known = reveal.stage2Reached && reveal.stage2Id ? names.stage(reveal.stage2Id) : null;
   const shown = reveal.modularSetIds.filter((id) => reveal.revealedSetIds.has(id)).map((id) => names.set(id));
   const hidden = reveal.modularSetIds.length - shown.length;
-  const sets = [...shown, ...(hidden > 0 ? [`${hidden} hidden`] : [])].join(", ");
-  return [...(stage1Id ? [`Stage 1: ${names.stage(stage1Id)}`] : []), `Stage 2: ${stage2}`, `Modular sets: ${sets}`];
+  const sets = [...shown, ...(hidden > 0 ? [t("civilWar.nHidden", { count: hidden })] : [])].join(", ");
+  return [
+    ...(stage1Id ? [t("civilWar.sumStage", { n: 1, name: names.stage(stage1Id) })] : []),
+    t("civilWar.sumStage", { n: 2, name: stage2Known ?? t("civilWar.hiddenLower") }),
+    t("civilWar.sumModular", { names: sets }),
+  ];
 }
 
 /** Set breakdown rows of the encounter-deck preview with the unrevealed modular sets' names hidden (counts kept). */
@@ -104,8 +109,8 @@ export function maskSetRows<T extends { readonly setId: string; readonly setName
 export function maskedStageInspect(model: InspectModel): InspectModel {
   return {
     ...model,
-    name: HIDDEN_STAGE_NAME,
-    rulesText: HIDDEN_STAGE_TEXT,
+    name: hiddenStageName(),
+    rulesText: hiddenStageText(),
     printedText: null,
     flavor: null,
     keywords: [],

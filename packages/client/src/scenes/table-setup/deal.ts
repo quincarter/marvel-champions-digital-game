@@ -1,4 +1,5 @@
 /** "Deal it out": starts the engine on the draft, then routes to the deal (or the scenario's intro), or back to a fix. */
+import { t } from "../../i18n/translate.js";
 import type Phaser from "phaser";
 import { currentScenarios } from "../../content/pool.js";
 import { appSession } from "../../session.js";
@@ -63,7 +64,7 @@ export async function dealIt(h: DealHost): Promise<void> {
       h.stopRedraw();
       goToScreen(h.scene, SCENES.decks, {
         focusDeckId: (seat ? h.draft.seats[seat.seatIndex] : undefined) ?? null,
-        message: seat?.problems[0]?.message ?? store.state.error ?? "This deck is not legal.",
+        message: seat?.problems[0]?.message ?? store.state.error ?? t("decks.stats.notLegal"),
       } satisfies DecksSceneData);
       return;
     }

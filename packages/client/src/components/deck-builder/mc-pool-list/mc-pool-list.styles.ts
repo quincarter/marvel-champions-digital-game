@@ -1,0 +1,30 @@
+import { css } from "lit";
+import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
+import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
+
+export const McPoolListStyles = [
+  BaseStyles,
+  BlockStyles,
+  PressSurfaceStyles,
+  BuilderTypeStyles,
+  css`
+    :host {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    mc-measured-list {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    :host([view="list"]) mc-measured-list {
+      outline: 2px solid var(--mc-line-ink);
+      outline-offset: -1px;
+    }
+    .empty {
+      padding: 10px;
+      font-size: 14px;
+      opacity: 0.5;
+    }
+  `,
+];
