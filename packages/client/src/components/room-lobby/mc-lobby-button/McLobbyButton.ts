@@ -1,5 +1,5 @@
-import { PRESS_EVENT, type PressDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations, type PropertyValues } from "lit";
+import { pressableWhenBlocked, raisePressed, type ExplainablePress } from "../../../dom/press-action.js";
 import type { LobbyButtonModel, LobbyEvent } from "../room-lobby.types.js";
 import { McLobbyButtonStyles } from "./mc-lobby-button.styles.js";
 import { meaningOf } from "./mc-lobby-button.types.js";
@@ -83,17 +83,18 @@ export class McLobbyButton extends LitElement {
     this.setAttribute("data-meaning-stop", this.stop);
   }
 
+  /** The shared presenter's view of this button: the command, and the `blocked` event a dimmed tap raises to say why. */
+  #policy(): ExplainablePress<LobbyEvent> {
+    return {
+      enabled: this.enabled,
+      action: this.command,
+      blocked: this.reason !== "" ? { type: "blocked", reason: this.reason } : null,
+    };
+  }
+
   #press = (event: Event): void => {
     event.stopPropagation();
-    const action: LobbyEvent | null = this.enabled
-      ? this.command
-      : this.reason !== ""
-        ? { type: "blocked", reason: this.reason }
-        : null;
-    if (action === null) return;
-    this.dispatchEvent(
-      new CustomEvent<PressDetail>(PRESS_EVENT, { detail: { action, hold: false }, bubbles: true, composed: true }),
-    );
+    raisePressed(this, this.#policy());
   };
 
   override render() {
@@ -107,7 +108,7 @@ export class McLobbyButton extends LitElement {
       .display=${this.display}
       ?selected=${this.selected}
       ?disabled=${!this.enabled}
-      ?pressable=${!this.enabled && this.reason !== ""}
+      ?pressable=${pressableWhenBlocked(this.#policy())}
       @mc-press=${this.#press}
     ></mc-button>`;
   }
