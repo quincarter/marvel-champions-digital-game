@@ -115,3 +115,26 @@ describe("domFocusRing under a pop-up", () => {
     region.destroy();
   });
 });
+
+describe("domFocusRing and the browser's own focus", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("lets go of a control the browser still focuses, so only the route's ring shows", () => {
+    const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
+    const ring = domFocusRing(scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const button = document.createElement("button");
+    const field = document.createElement("input");
+    layer.append(button, field);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    ring.show(rect, "static", false);
+    expect(document.activeElement).not.toBe(button);
+    // A text field being typed into keeps its focus.
+    field.focus();
+    ring.show(rect, "static", false);
+    expect(document.activeElement).toBe(field);
+  });
+});

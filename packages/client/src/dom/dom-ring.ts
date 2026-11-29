@@ -35,6 +35,21 @@ export function ringStyle(rect: Rect, color: number = selectionRing.color.hex): 
 /** A pop-up's slide and fade (the Lit pop-up), which its focus ring moves and fades with. */
 export const ringMotion = new WeakMap<Phaser.Scene, { readonly y: number; readonly alpha: number }>();
 
+/**
+ * The focus route draws the one ring, so a control the browser itself still holds focus on (the one last clicked, or
+ * focused by a key) must not draw its own `:focus-visible` outline beside it: a keyboard or a pad that speaks as keys
+ * (Steam Input) made that outline match, and two red rings showed at once. A text field being typed into keeps its
+ * focus, since it is the thing taking the keys.
+ */
+export function letGoOfDomFocus(layer: HTMLElement): void {
+  const top = document.activeElement;
+  if (!top || !layer.contains(top)) return;
+  let active: Element = top;
+  while (active.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) return;
+  (active as HTMLElement).blur?.();
+}
+
 const STATE_EVENTS = ["postupdate", "sleep", "pause", "wake", "resume"] as const;
 
 class DomFocusRing implements FocusRing {
@@ -91,6 +106,7 @@ class DomFocusRing implements FocusRing {
 
   show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean): void {
     this.#wanted = true;
+    letGoOfDomFocus(uiLayer(this.#scene.game));
     const { left, top, width, height, ...look } = ringStyle(rect, this.#color);
     Object.assign(this.#element.style, { left, top, width, height });
     Object.assign(this.#ring.style, look);
