@@ -1,6 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
-import type { StageOptionView, StageRowView } from "../../../view/civil-war-builder-model.js";
+import type { BuilderWords, StageOptionView, StageRowView } from "../../../view/civil-war-builder-model.js";
 import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
 import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilStagesStyles } from "./mc-civil-stages.styles.js";
@@ -25,17 +25,21 @@ export class McCivilStages extends LitElement {
     rows: { attribute: false },
     pictures: { attribute: false },
     summary: { type: String },
+    words: { attribute: false },
   };
 
   declare rows: readonly StageRowView[];
   declare pictures: CivilPictures | null;
   declare summary: string;
+  /** The builder's small words (`BuilderView.words`), already translated. */
+  declare words: BuilderWords | null;
 
   constructor() {
     super();
     this.rows = [];
     this.pictures = null;
     this.summary = "";
+    this.words = null;
     new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
@@ -46,7 +50,7 @@ export class McCivilStages extends LitElement {
       type: "inspect",
       cardId: face.cardId,
       face: face.face,
-      ...(option.selected ? {} : { choice: { optionId: option.action, label: "Choose this stage" } }),
+      ...(option.selected ? {} : { choice: { optionId: option.action, label: this.words?.chooseStage ?? "" } }),
     };
   }
 
@@ -65,7 +69,7 @@ export class McCivilStages extends LitElement {
                       frame="1.5"
                       ground="parchment"
                     ></mc-picture-tile>
-                    <span class="name">Stage 2: hidden</span>
+                    <span class="name">${this.words?.stageHidden ?? ""}</span>
                   </div>`
                 : html`<div class="options">
                     ${row.options.map(
@@ -86,10 +90,10 @@ export class McCivilStages extends LitElement {
                             </div>
                             <div class="name">${option.name}</div>
                             <div class="threat">
-                              ${option.targetThreat}${option.recommended ? " · Recommended" : nothing}
+                              ${option.targetThreat}${option.recommended ? ` · ${this.words?.recommended ?? ""}` : nothing}
                             </div>
                             <div class="gist">${option.gist}</div>
-                            <span class="read">Read card ▸</span>
+                            <span class="read">${this.words?.readCard ?? ""}</span>
                           </mc-press-card>
                           ${
                             option.face
@@ -102,6 +106,6 @@ export class McCivilStages extends LitElement {
             }
           </section>`,
       )}
-      <p class="summary">${this.summary || "Stage 2 is hidden."}</p>`;
+      <p class="summary">${this.summary || (this.words?.stageHiddenSentence ?? "")}</p>`;
   }
 }

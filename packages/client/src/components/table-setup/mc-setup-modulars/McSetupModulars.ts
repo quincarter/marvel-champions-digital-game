@@ -1,7 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { lt } from "../../../scenes/table-setup/text/lt.js";
-import { EDIT_SCENARIO_ID, SUMMARY_SECTION_TITLE } from "../../../view/civil-war-table-summary.js";
+import { EDIT_SCENARIO_ID, summarySectionTitle } from "../../../view/civil-war-table-summary.js";
 import type { HoodModularSetOption } from "../../../view/hood-modular-sets.js";
 import {
   groupStartsOpen,
@@ -217,7 +217,7 @@ export class McSetupModulars extends LitElement {
     const phone = this.mode === "phone";
     return html`
       <mc-section-heading
-        label=${input.cw ? SUMMARY_SECTION_TITLE : t("tableSetup.modular")}
+        label=${input.cw ? summarySectionTitle() : t("tableSetup.modular")}
         right=${input.right}
         ?onink=${this.onink}
       >

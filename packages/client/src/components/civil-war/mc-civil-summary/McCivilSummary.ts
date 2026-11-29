@@ -60,7 +60,7 @@ export class McCivilSummary extends LitElement {
                   frame="1.5"
                   ground="parchment"
                 ></mc-picture-tile>
-                <figcaption>Hidden</figcaption>
+                <figcaption>${stage.name}</figcaption>
               </figure>`
             : html`<figure>
                 <div class="card">

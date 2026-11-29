@@ -44,7 +44,7 @@ export class McCivilRail extends LitElement {
             ?selected=${step.active}
             .action=${{ type: "act", action: step.action } satisfies CivilWarEventDetail}
             ><span class="mark"
-              >${step.step}${step.complete ? nothing : html`<span class="bang" aria-label="incomplete">!</span>`}</span
+              >${step.step}${step.complete ? nothing : html`<span class="bang" aria-label=${step.incompleteLabel}>!</span>`}</span
             ></mc-press-card
           >`,
       )}`;
@@ -58,7 +58,7 @@ export class McCivilRail extends LitElement {
         >
           <div class="head">
             <span class="name">${step.step}. ${step.title}</span>${
-              step.complete ? nothing : html`<span class="bang" aria-label="incomplete">!</span>`
+              step.complete ? nothing : html`<span class="bang" aria-label=${step.incompleteLabel}>!</span>`
             }
           </div>
           <div class="line">${step.line}</div>

@@ -29,6 +29,13 @@ async function mount(): Promise<McCivilStages> {
     { stageNumber: 2, label: "Stage 2", hidden: true, options: [] },
   ] as never;
   el.summary = "Public Outrage.";
+  el.words = {
+    chooseStage: "Elegir esta etapa",
+    stageHidden: "Etapa 2: oculta",
+    stageHiddenSentence: "La etapa 2 está oculta.",
+    readCard: "Leer la carta ▸",
+    recommended: "Recomendada",
+  } as never;
   el.pictures = { leader: () => ({ src: null }), face: () => ({ src: null }), back: { src: null } };
   document.body.append(el);
   await el.updateComplete;
@@ -40,8 +47,9 @@ describe("mc-civil-stages", () => {
     const el = await mount();
     const root = el.shadowRoot!;
     expect(root.querySelector("mc-press-card")!.getAttribute("data-stop")).toBe("civil:stage:1:p");
-    expect(root.querySelector(".threat")!.textContent).toContain("Recommended");
-    expect(root.querySelector(".hidden .name")!.textContent).toBe("Stage 2: hidden");
+    expect(root.querySelector(".threat")!.textContent).toContain("Recomendada");
+    expect(root.querySelector(".hidden .name")!.textContent).toBe("Etapa 2: oculta");
+    expect(root.querySelector(".read")!.textContent).toBe("Leer la carta ▸");
     expect(root.querySelector(".summary")!.textContent).toBe("Public Outrage.");
   });
 });
