@@ -57,6 +57,11 @@ export class McBriefingCall extends BriefingElement {
     }
   }
 
+  /** The part of this call that scrolls itself (role-building's list or confirm card), or null: the page scrolls it. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<McBriefingRoleBuild>("mc-briefing-role-build")?.scroller ?? null;
+  }
+
   /** A card chosen in the Inspect sheet ("Take this card"): role-building opens its confirm step. */
   takeFromInspect(optionId: string): void {
     this.renderRoot.querySelector<McBriefingRoleBuild>("mc-briefing-role-build")?.take(optionId);

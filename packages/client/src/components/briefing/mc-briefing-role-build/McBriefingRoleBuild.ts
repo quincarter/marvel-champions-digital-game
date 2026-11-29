@@ -72,6 +72,11 @@ export class McBriefingRoleBuild extends BriefingElement {
     if (view) this.#choose(view, id);
   }
 
+  /** The part of this call that scrolls now (the list, or the confirm step's card), for the keys and the stick. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".list, .confirm-scroll");
+  }
+
   #choose(view: RoleBuildView, id: string): void {
     const list = this.renderRoot.querySelector(".list");
     if (list) this.#listTop = list.scrollTop;

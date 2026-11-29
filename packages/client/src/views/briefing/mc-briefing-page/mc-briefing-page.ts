@@ -46,6 +46,7 @@ export class McBriefingPage extends BriefingElement {
   declare model: BriefingPageModel | null;
   declare phone: boolean;
   #callKey: string | null = null;
+  #callEl: McBriefingCall | null = null;
 
   constructor() {
     super();
@@ -72,9 +73,7 @@ export class McBriefingPage extends BriefingElement {
     return [
       root.querySelector<HTMLElement>(".page:not([data-own])"),
       root.querySelector<HTMLElement>(".left:not([data-own])"),
-      this.#call?.renderRoot
-        .querySelector<HTMLElement>("mc-briefing-role-build")
-        ?.shadowRoot?.querySelector<HTMLElement>(".list, .confirm-scroll") ?? null,
+      this.#call?.scroller ?? null,
       root.querySelector<HTMLElement>(".right .panel"),
     ].filter((one): one is HTMLElement => one !== null);
   }
@@ -85,7 +84,23 @@ export class McBriefingPage extends BriefingElement {
   }
 
   get #call(): McBriefingCall | null {
-    return this.renderRoot.querySelector<McBriefingCall>("mc-briefing-call");
+    return this.#callEl;
+  }
+
+  /**
+   * The one call element, kept for the whole question: the phone and the wide arrangements put it in different places, and a
+   * template that made its own would lose the call's progress (the options picked, the role confirm step, the role-building
+   * filter and card) when the window crosses the phone breakpoint. Moving this node keeps all of it; a new question (`key`) starts
+   * afresh inside the call, and no call drops the node.
+   */
+  #callNode(call: BriefingPageModel["call"]): McBriefingCall | null {
+    if (!call) {
+      this.#callEl = null;
+      return null;
+    }
+    this.#callEl ??= document.createElement("mc-briefing-call");
+    this.#callEl.call = call;
+    return this.#callEl;
   }
 
   /** A card chosen in the Inspect sheet ("Take this card"): role-building opens its confirm step. */
@@ -122,7 +137,7 @@ export class McBriefingPage extends BriefingElement {
             }
             ${withMain ? html`${this.#issueSections(m)}${m.phone ? this.#modes(m) : nothing}` : nothing}`
       }
-      ${m.call ? html`<mc-briefing-call .call=${m.call}></mc-briefing-call>` : m.composing ? html`<p class="composing">${m.composing}</p>` : nothing}
+      ${this.#callNode(m.call) ?? (m.composing ? html`<p class="composing">${m.composing}</p>` : nothing)}
     </div>`;
   }
 
