@@ -156,7 +156,7 @@ export class PlayerStatsScene extends Phaser.Scene {
         if (under.input.keyboard) under.input.keyboard.enabled = true;
       }
     });
-    if (import.meta.env.DEV)
+    if (__MC_TEST_HOOKS__)
       installStatsDebug({ page: () => this.#page, hover: () => this.#hover, backdrop: () => this.#backdrop });
     this.#backdrop.draw(() => this.#alive && this.#onResize());
     this.#compose();

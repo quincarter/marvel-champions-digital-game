@@ -95,7 +95,7 @@ export class MusicButtonScene extends Phaser.Scene {
     });
     this.#place(null);
     // Headless click-through hook only: where the button is drawn now, for the e2e specs.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcMusicButtonDebug?: unknown }).__mcMusicButtonDebug = {
         rect: () => shownMusicButton(),
       };

@@ -30,7 +30,7 @@ describe("scene order and loader table", () => {
   });
 
   it("keeps the dev-only demos out of the table in a production build only", () => {
-    // Vitest runs with `import.meta.env.DEV`, so the demos are in the table here; `scene-table.ts` gates them on it.
+    // Vitest runs with `__MC_TEST_HOOKS__` on, so the demos are in the table here; `scene-table.ts` gates them on it.
     for (const key of DEV_ONLY_SCENES) expect(Object.keys(SCENE_LOADERS)).toContain(key);
   });
 

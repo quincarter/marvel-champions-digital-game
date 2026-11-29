@@ -111,7 +111,7 @@ export const SCENE_LOADERS: Readonly<Record<string, () => Promise<SceneClass>>> 
   [SCENES.replayTransport]: () => import("./replay-transport.js").then((m) => m.ReplayTransportOverlay),
   [SCENES.extrasViewer]: () => import("./extras-viewer.js").then((m) => m.ExtrasViewerScene),
   // Dev-only demo scenes: a production build has no entry for them, so their modules are never emitted.
-  ...(import.meta.env.DEV
+  ...(__MC_TEST_HOOKS__
     ? {
         [SCENES.termTextDemo]: () => import("./term-text-demo.js").then((m) => m.TermTextDemoScene),
         [SCENES.guideCalloutDemo]: () => import("./guide-callout-demo.js").then((m) => m.GuideCalloutDemoScene),
