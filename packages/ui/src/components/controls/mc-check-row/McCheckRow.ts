@@ -1,4 +1,5 @@
 import { html, type PropertyDeclarations } from "lit";
+import type { PressSemantics } from "../../../shared/press/press-semantics.js";
 import { McPress } from "../../../shared/press/McPress.js";
 import { McCheckRowStyles } from "./mc-check-row.styles.js";
 
@@ -48,6 +49,11 @@ export class McCheckRow extends McPress {
 
   protected override tapAction(): unknown {
     return this.locked ? null : this.action;
+  }
+
+  /** A checkbox: ticked when on or locked (a required choice), inert when locked. */
+  protected override semantics(): PressSemantics {
+    return { role: "checkbox", checked: this.checked || this.locked, disabled: this.locked };
   }
 
   override render() {

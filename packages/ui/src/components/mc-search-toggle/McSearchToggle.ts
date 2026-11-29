@@ -1,4 +1,5 @@
 import { html, LitElement, svg, type PropertyDeclarations } from "lit";
+import { PressController } from "../../shared/press/press.controller.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import "../mc-button/mc-button.js";
 import { McSearchToggleStyles } from "./mc-search-toggle.styles.js";
@@ -30,25 +31,14 @@ export class McSearchToggle extends LitElement {
     this.selected = false;
   }
 
-  /** A focus stop's `click()` (`detail` 0) presses it; a pointer click is the inner button's tap. */
-  readonly #keyboardClick = (event: MouseEvent): void => {
-    if (event.detail === 0) this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
-  };
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.setAttribute("role", "button");
-    this.addEventListener("click", this.#keyboardClick);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.removeEventListener("click", this.#keyboardClick);
-  }
+  /** The shared activation path: a focus stop's `click()` (`detail` 0) presses it; a pointer press is the inner button's tap, which owns it. */
+  protected readonly activation = new PressController(this, {
+    onPress: () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
+    semantics: () => ({ role: "button", pressed: this.selected }),
+  });
 
   protected override updated(): void {
     this.setAttribute("aria-label", this.label);
-    this.setAttribute("aria-pressed", this.selected ? "true" : "false");
   }
 
   override render() {

@@ -1,26 +1,8 @@
-import { html, LitElement, nothing, svg, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import type { SvgOp } from "@mc/ui";
+import { svgOpTemplate } from "@mc/ui";
 import type { TitleGameConfirm, TitleGameRow, TitleGamesInput } from "./mc-title-games.types.js";
 import { McTitleGamesStyles } from "./mc-title-games.styles.js";
-
-function drawOp(op: SvgOp) {
-  const fill = "fill" in op && op.fill !== undefined ? op.fill : "none";
-  const stroke = "stroke" in op && op.stroke !== undefined ? op.stroke : "none";
-  const sw = "sw" in op ? (op.sw ?? 1) : 1;
-  switch (op.k) {
-    case "rect":
-      return svg`<rect x=${op.x} y=${op.y} width=${op.w} height=${op.h} fill=${fill} stroke=${stroke} stroke-width=${sw}></rect>`;
-    case "circle":
-      return svg`<circle cx=${op.cx} cy=${op.cy} r=${op.r} fill=${fill} stroke=${stroke} stroke-width=${sw}></circle>`;
-    case "line":
-      return svg`<line x1=${op.x1} y1=${op.y1} x2=${op.x2} y2=${op.y2} fill=${fill} stroke=${stroke} stroke-width=${sw}></line>`;
-    case "path":
-      return svg`<path d=${op.d} fill=${fill} stroke=${stroke} stroke-width=${sw}></path>`;
-    default:
-      return nothing;
-  }
-}
 
 /**
  * # Title games panel
@@ -53,7 +35,7 @@ export class McTitleGames extends LitElement {
         row.icon
           ? html`<div class="icon" role="img" aria-label=${row.icon.label}>
               <svg viewBox=${`0 0 ${row.icon.grid} ${row.icon.grid}`} aria-hidden="true">
-                ${row.icon.ops.map(drawOp)}
+                ${row.icon.ops.map((op) => svgOpTemplate(op))}
               </svg>
             </div>`
           : html`<div class="icon"></div>`

@@ -1,5 +1,6 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
+import { AnchoredPlateController, samePlacement } from "../../../shared/anchored-plate.controller.js";
 import { tapped } from "../../../shared/tapped.js";
 import { TIP_ARROW, tipPlacement, tipWidthFor } from "../../mc-tip-plate/tip-placement.js";
 import { McTermTipStyles } from "./mc-term-tip.styles.js";
@@ -11,7 +12,8 @@ import { TERM_LINK_EVENT, type McTermTipProps, type TermTipPlace } from "./mc-te
  * caution-ruled link to the rules glossary, with an arrow at the word. It has no backdrop: the text that holds it closes it
  * (the mouse leaving word and plate, a tap elsewhere), so a tap outside reaches whatever is under it. Placement follows
  * `tipPlacement` in the screen's own pixels, drawn from where this element sits (put it inside a `position: relative` box
- * with no clipping between it and the page); it measures on every update, a resize and a scroll.
+ * with no clipping between it and the page); the shared `AnchoredPlateController` measures on every update, a resize, a
+ * scroll and any change in the size of the host, the anchor or the plate (a font or text reflow with no window event).
  *
  * Mount it only while a term is open.
  *
@@ -52,29 +54,23 @@ export class McTermTip extends LitElement implements McTermTipProps {
     this.place = null;
   }
 
-  readonly #relayout = (): void => this.#measure();
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    window.addEventListener("resize", this.#relayout);
-    window.addEventListener("scroll", this.#relayout, true);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.removeEventListener("resize", this.#relayout);
-    window.removeEventListener("scroll", this.#relayout, true);
-  }
-
-  protected override updated(): void {
-    this.#measure();
-  }
+  /** Coordinates here are the viewport's, turned into offsets from this element's own corner. */
+  protected readonly anchored = new AnchoredPlateController(this, {
+    plate: () => this.renderRoot.querySelector(".plate"),
+    anchor: () => this.anchor,
+    measure: () => this.#measure(),
+  });
 
   /** Settles the plate where `tipPlacement` says, as offsets from this element's own corner. */
   #measure(): void {
     const plate = this.renderRoot.querySelector<HTMLElement>(".plate");
-    const target = this.anchor?.getBoundingClientRect();
-    if (!plate || !target) return;
+    if (!plate) return;
+    const target = this.anchored.anchorRect();
+    if (!target) {
+      // The anchor is gone (or was never set): nothing to point at, so the plate is hidden until there is one.
+      if (this.place) this.place = null;
+      return;
+    }
     const origin = this.getBoundingClientRect();
     const screen = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const width = tipWidthFor(screen.width);
@@ -92,26 +88,11 @@ export class McTermTip extends LitElement implements McTermTipProps {
       above: laid.above,
       arrow: laid.arrow,
     };
-    const was = this.place;
-    if (
-      !was ||
-      was.x !== next.x ||
-      was.y !== next.y ||
-      was.width !== next.width ||
-      was.arrowX !== next.arrowX ||
-      was.above !== next.above ||
-      was.arrow !== next.arrow
-    )
-      this.place = next;
+    if (!samePlacement(this.place, next)) this.place = next;
   }
 
   readonly #link = (): void => {
     this.dispatchEvent(new CustomEvent(TERM_LINK_EVENT, { bubbles: true, composed: true }));
-  };
-
-  /** Enter on the focused stop is `click()` with no pointer behind it (`detail` 0); a pointer press goes through `tapped`. */
-  readonly #click = (event: MouseEvent): void => {
-    if (event.detail === 0) this.#link();
   };
 
   override render() {
@@ -128,8 +109,7 @@ export class McTermTip extends LitElement implements McTermTipProps {
         class="link"
         tabindex="-1"
         data-stop=${this.linkStop || nothing}
-        ${tapped(this.#link)}
-        @click=${this.#click}
+        ${tapped(this.#link, undefined, { click: true })}
       >
         ${this.linkLabel}
       </button>
