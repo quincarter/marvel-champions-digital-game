@@ -13,8 +13,11 @@
  */
 import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 import type { Platform } from "../platform/platform.js";
+import { buildChannel, type BuildChannel } from "../platform/build-channel.js";
 import { t } from "../i18n/translate.js";
 import { STEAM_SCRIPT_TAG } from "./steam-update.js";
+
+export { buildChannel, type BuildChannel } from "../platform/build-channel.js";
 
 export function appVersionText(
   version: string,
@@ -39,15 +42,6 @@ export function appVersionText(
 /** The short commit this bundle was built from, or "" (a test run, or a build with no git to ask). */
 export function buildCommit(): string {
   return typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "";
-}
-
-/** The web channel a build was made for (`__BUILD_CHANNEL__`): the live site, the beta site, or neither (""). */
-export type BuildChannel = "release" | "beta" | "";
-
-/** This bundle's channel, or "" (a test run, a preview, a local or native build). */
-export function buildChannel(): BuildChannel {
-  const channel = typeof __BUILD_CHANNEL__ === "string" ? __BUILD_CHANNEL__ : "";
-  return channel === "release" || channel === "beta" ? channel : "";
 }
 
 /**

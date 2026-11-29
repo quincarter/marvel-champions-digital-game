@@ -72,6 +72,13 @@ describe("offersDesktopApp (#862)", () => {
     expect(offersDesktopApp("web", mac, 5)).toBe(false);
     expect(offersDesktopApp("web", mac, 0)).toBe(true);
   });
+
+  it("is off on the beta site, whose rooms, games and replays a release app can't open, and on for the live site", () => {
+    const desktop = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130";
+    expect(offersDesktopApp("web", desktop, 0, "beta")).toBe(false);
+    expect(offersDesktopApp("web", desktop, 0, "release")).toBe(true);
+    expect(offersDesktopApp("web", desktop, 0, "")).toBe(true);
+  });
 });
 
 function fakes(launch: string[]) {
