@@ -26,9 +26,14 @@ let resuming: Promise<unknown> = Promise.resolve();
 export async function routeUnfoldedGame(
   scene: Phaser.Scene,
   record: CampaignRecord,
-  guard?: UnfoldedRouteGuard,
+  guardOrCurrent?: UnfoldedRouteGuard | (() => boolean),
 ): Promise<boolean> {
   if (!record.attempt) return false;
+  // A bare function is the older form ("is the caller still current"): it has no hand-over of its own.
+  const guard: UnfoldedRouteGuard | undefined =
+    typeof guardOrCurrent === "function"
+      ? { alive: guardOrCurrent, navigate: async (go) => (await go()) !== false }
+      : guardOrCurrent;
   // The caller's visit when it has one (`CampaignHost`), else the scene being active: checked after every await, so a visit that
   // ended (or a scene reopened on another run) neither resumes a game nor navigates.
   const alive = (): boolean => (guard ? guard.alive() : scene.sys.isActive());

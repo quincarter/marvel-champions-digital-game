@@ -21,7 +21,7 @@ import { MARKET_EVENT, type MarketEvent } from "../../components/market/market.t
 import type { CardId } from "@mc/content";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { MarketFlow } from "./market/flow.js";
@@ -122,17 +122,23 @@ export class CampaignMarketScene extends Phaser.Scene {
   /** Hands the flow back to Briefing with whatever this visit has decided so far (`market/flow.ts`), or to the shelf if the run is gone. */
   #leaveTo(to: "briefing" | "saga"): void {
     const record = this.#state.record;
-    this.#host.leave();
-    if (to === "saga" || !record) {
-      goToScreen(this, SCENES.campaignSaga);
-      return;
-    }
     const { answers, data } = this.#state;
-    goToScreen(this, SCENES.campaignBriefing, {
-      runId: record.id,
-      answers,
-      ...(data.replaySeed === undefined ? {} : { replaySeed: data.replaySeed }),
-    });
+    void this.#host
+      .navigate(() =>
+        to === "saga" || !record
+          ? requestScreen(this, SCENES.campaignSaga)
+          : requestScreen(this, SCENES.campaignBriefing, {
+              runId: record.id,
+              answers,
+              ...(data.replaySeed === undefined ? {} : { replaySeed: data.replaySeed }),
+            }),
+      )
+      .then((went) => {
+        // A refused hand-over gives the screen back, with Retry rather than a screen that waits for nothing.
+        if (went) return;
+        this.#state.status = "error";
+        this.#host.draw();
+      });
   }
 
   /** Back to the issue whose victory paid for this visit. Not while a compose or a checkout is under way. */
@@ -140,9 +146,11 @@ export class CampaignMarketScene extends Phaser.Scene {
     const record = this.#state.record;
     if (!record || this.#state.busy) return;
     const { previousNodeId } = afterIssueOf(this.#state);
-    this.#host.leave();
-    if (previousNodeId) goToScreen(this, SCENES.campaignIssue, { runId: record.id, nodeId: previousNodeId });
-    else goToScreen(this, SCENES.campaignRun, { runId: record.id });
+    void this.#host.navigate(() =>
+      previousNodeId
+        ? requestScreen(this, SCENES.campaignIssue, { runId: record.id, nodeId: previousNodeId })
+        : requestScreen(this, SCENES.campaignRun, { runId: record.id }),
+    );
   }
 
   #cancel(): void {
