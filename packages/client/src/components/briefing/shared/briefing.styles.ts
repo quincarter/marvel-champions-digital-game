@@ -2,7 +2,7 @@ import { css } from "lit";
 
 /**
  * The type every Briefing element shares, from the panel layer's design tokens: the small tracked capitals line
- * (`typeRole.label`), the body and row-title faces, and Bangers. A size that grows on desktop is `var(--mc-small-N)`.
+ * (`typeRole.label`), the body and row-title faces, and Bangers. A size that grows on desktop is a `--mc-small-*` custom property (for example `--mc-small-11`).
  */
 export const BriefingTextStyles = css`
   .label {
