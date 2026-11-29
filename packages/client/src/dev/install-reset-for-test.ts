@@ -4,10 +4,13 @@ import { devScreenJump } from "../scenes/boot-dev-jump.js";
 import { enterDevJump } from "../scenes/boot.js";
 import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
 import { reloadSettingsForTest } from "../session.js";
+import { installDrainTracker, type DrainTarget } from "./async-drain.js";
 import { clearAllDatabases, resetForTest, type ResetForTestOptions } from "./reset-for-test.js";
 
 /** How long the reset waits for the screens it stopped to shut down before it fails. */
 const SHUTDOWN_WAIT_MS = 5000;
+/** How long it waits for their timers, fetches and transactions to finish before it fails. */
+const DRAIN_WAIT_MS = 8000;
 
 const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -18,6 +21,11 @@ const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimation
 export function installResetForTest(game: Phaser.Game): void {
   // The scenes Boot launches for good: the music and the edge controls over every screen.
   const alwaysOn = new Set<string>([SCENES.music, ...CHROME_SCENES]);
+  // From now on the page's timers, fetches and IndexedDB transactions are tracked, so a reset can wait them out.
+  const drain = installDrainTracker(
+    window as unknown as DrainTarget,
+    typeof IDBDatabase === "undefined" ? null : IDBDatabase,
+  );
   (globalThis as { __mcResetForTest?: (options?: ResetForTestOptions) => Promise<string> }).__mcResetForTest = (
     options,
   ) => {
@@ -27,32 +35,45 @@ export function installResetForTest(game: Phaser.Game): void {
     return resetForTest(
       {
         stopScreens: async () => {
-          const stopping: Phaser.Scene[] = [];
-          for (const scene of game.scene.getScenes(false)) {
-            const key = scene.sys.settings.key;
-            if (alwaysOn.has(key)) continue;
-            if (scene.sys.isActive() || scene.sys.isPaused() || scene.sys.isSleeping()) {
-              game.scene.stop(key);
-              stopping.push(scene);
+          const stopAll = async (): Promise<string[]> => {
+            const stopping: Phaser.Scene[] = [];
+            for (const scene of game.scene.getScenes(false)) {
+              const key = scene.sys.settings.key;
+              if (alwaysOn.has(key)) continue;
+              if (scene.sys.isActive() || scene.sys.isPaused() || scene.sys.isSleeping()) {
+                game.scene.stop(key);
+                stopping.push(scene);
+              }
             }
-          }
+            // A stop made while the scene manager is processing is queued: wait until every one has shut down.
+            const running = (): Phaser.Scene[] =>
+              stopping.filter((scene) => scene.sys.settings.status < Phaser.Scenes.SHUTDOWN);
+            const deadline = performance.now() + SHUTDOWN_WAIT_MS;
+            while (running().length > 0) {
+              if (performance.now() > deadline) {
+                const keys = running().map((scene) => scene.sys.settings.key);
+                throw new Error(`__mcResetForTest: ${keys.join(", ")} did not shut down`);
+              }
+              await nextFrame();
+            }
+            return stopping.map((scene) => scene.sys.settings.key);
+          };
           (document.activeElement as HTMLElement | null)?.blur?.();
-          // A stop made while the scene manager is processing is queued: wait until every one has shut down, so no
-          // screen is still running when its storage goes.
-          const running = (): Phaser.Scene[] =>
-            stopping.filter((scene) => scene.sys.settings.status < Phaser.Scenes.SHUTDOWN);
-          const deadline = performance.now() + SHUTDOWN_WAIT_MS;
-          while (running().length > 0) {
-            if (performance.now() > deadline) {
-              const keys = running().map((scene) => scene.sys.settings.key);
-              throw new Error(`__mcResetForTest: ${keys.join(", ")} did not shut down`);
-            }
+          // Stop the screens, then wait out the work in flight once they are down: the timers, fetches and IndexedDB
+          // transactions armed before then (`async-drain.ts`), and the frames after. Whatever that work launches (a
+          // screen opened from a late callback) is stopped in turn, and its work waited out; a page that will not go
+          // quiet in a few rounds fails the reset, so the test fails and the next one gets a fresh context.
+          let stopped = await stopAll();
+          for (let round = 0; ; round++) {
+            await drain.settled(drain.snapshot(), DRAIN_WAIT_MS).catch((error: Error) => {
+              throw new Error(`__mcResetForTest: the stopped screens' work did not finish: ${error.message}`);
+            });
             await nextFrame();
+            await nextFrame();
+            stopped = await stopAll();
+            if (stopped.length === 0) break;
+            if (round >= 3) throw new Error(`__mcResetForTest: screens keep opening: ${stopped.join(", ")}`);
           }
-          // What the old screens scheduled as they shut down (a microtask, a timeout, a frame) runs before the clear.
-          await nextFrame();
-          await nextFrame();
-          await new Promise((resolve) => setTimeout(resolve, 0));
         },
         localStorage,
         sessionStorage,

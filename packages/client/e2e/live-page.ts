@@ -81,9 +81,62 @@ export function projectStorage(
   const entries: Record<string, string> = {};
   for (const state of storageState.origins) {
     if (state.origin !== origin) throw new Error(`live page: storageState for ${state.origin} is not the app's origin`);
+    // The reset clears IndexedDB and cannot write it back: a state that carries some is refused, not dropped.
+    const indexedDB = (state as { indexedDB?: readonly unknown[] }).indexedDB;
+    if (indexedDB && indexedDB.length > 0) throw new Error("live page: storageState IndexedDB is not supported");
     for (const { name, value } of state.localStorage) entries[name] = value;
   }
   return entries;
+}
+
+/**
+ * The one context configuration a live page is made with, from the test's option fixtures, and the storage its reset
+ * starts from, validated on that same configuration. `contextOptions` is refused outright: it can carry any option
+ * (a storage state among them) past the checks, and the suite never sets it.
+ */
+export function liveContextConfig(asked: Readonly<Record<string, unknown>>): {
+  readonly options: BrowserContextOptions;
+  readonly storage: Record<string, string>;
+} {
+  const { contextOptions, ...direct } = asked;
+  if (contextOptions && Object.keys(contextOptions as object).length > 0) {
+    throw new Error("live page: contextOptions is not supported; set the option itself or use a fresh page");
+  }
+  const options = Object.fromEntries(
+    Object.entries(direct).filter(([, value]) => value !== undefined),
+  ) as BrowserContextOptions;
+  return { options, storage: projectStorage(options.storageState, options.baseURL) };
+}
+
+/** What a trace mode asks of one test: record it, and keep the recording given how it ended. */
+export interface TraceAction {
+  readonly record: boolean;
+  keep(status: TestInfo["status"], expectedStatus: TestInfo["expectedStatus"]): boolean;
+}
+
+/**
+ * Playwright's trace modes, for one test on its `retry`: the same recordings and the same ones kept as Playwright's
+ * own context fixture. A mode this does not know is refused.
+ */
+export function traceAction(mode: string, retry: number): TraceAction {
+  const always = () => true;
+  const onFailure = (status: TestInfo["status"], expected: TestInfo["expectedStatus"]) => status !== expected;
+  switch (mode) {
+    case "off":
+      return { record: false, keep: () => false };
+    case "on":
+      return { record: true, keep: always };
+    case "retain-on-failure":
+      return { record: true, keep: onFailure };
+    case "on-first-retry":
+      return { record: retry === 1, keep: always };
+    case "on-all-retries":
+      return { record: retry > 0, keep: always };
+    case "retain-on-first-failure":
+      return { record: retry === 0, keep: onFailure };
+    default:
+      throw new Error(`live page: trace mode "${mode}" is not supported`);
+  }
 }
 
 /** The worker's live page and its context, which this owner alone makes, replaces and closes. */
@@ -93,13 +146,20 @@ class LiveSession {
   #broken = false;
   #tracing = false;
   #options: Readonly<Record<ContextOption, unknown>> | null = null;
+  #config: BrowserContextOptions | null = null;
+  #recording = false;
   #storage: Readonly<Record<string, string>> = {};
   /** How many contexts were made: 1 unless a test failed or the page crashed or closed. */
   boots = 0;
 
   constructor(
     private readonly browser: Browser,
-    private readonly traced: boolean,
+    readonly trace: {
+      readonly mode: string;
+      readonly screenshots: boolean;
+      readonly snapshots: boolean;
+      readonly sources: boolean;
+    },
   ) {}
 
   get options(): Readonly<Record<ContextOption, unknown>> | null {
@@ -121,22 +181,21 @@ class LiveSession {
         throw new Error(`live page: this test changes ${changed.join(", ")}; give it a fresh page (@playwright/test)`);
       }
     } else {
-      this.#storage = projectStorage(
-        asked.storageState as BrowserContextOptions["storageState"],
-        asked.baseURL as string | undefined,
-      );
+      const config = liveContextConfig(asked);
+      this.#config = config.options;
+      this.#storage = config.storage;
       this.#options = asked;
     }
     if (this.#page && (this.#broken || this.#page.isClosed())) await this.discard();
     if (this.#page) return this.#page;
-    const { contextOptions, ...direct } = this.#options;
-    const defined = Object.fromEntries(Object.entries(direct).filter(([, value]) => value !== undefined));
-    const context = await this.browser.newContext({
-      ...(contextOptions as BrowserContextOptions | undefined),
-      ...(defined as BrowserContextOptions),
-    });
-    if (this.traced) {
-      await context.tracing.start({ screenshots: true, snapshots: true, sources: true });
+    // Exactly the configuration `liveContextConfig` validated, nothing merged in after.
+    const context = await this.browser.newContext(this.#config!);
+    if (this.trace.mode !== "off") {
+      await context.tracing.start({
+        screenshots: this.trace.screenshots,
+        snapshots: this.trace.snapshots,
+        sources: this.trace.sources,
+      });
       this.#tracing = true;
     }
     const page = await context.newPage();
@@ -163,14 +222,23 @@ class LiveSession {
     return page;
   }
 
-  async startTrace(): Promise<void> {
-    if (this.#tracing) await this.#context!.tracing.startChunk();
+  /** Starts the test's trace chunk when its trace mode records this test. */
+  async startTrace(record: boolean): Promise<void> {
+    this.#recording = record && this.#tracing;
+    if (this.#recording) await this.#context!.tracing.startChunk();
   }
 
-  /** Ends the test's trace chunk: kept at `path` when given, dropped otherwise. */
-  async stopTrace(path: string | null): Promise<void> {
-    if (!this.#tracing || this.#broken || !this.#context) return;
-    await this.#context.tracing.stopChunk(path ? { path } : {}).catch(() => undefined);
+  /**
+   * Ends the test's trace chunk: written to `path` when given, dropped otherwise. True when it was written. A crashed
+   * or closed context has no chunk to give, as with Playwright's own fixture.
+   */
+  async stopTrace(path: string | null): Promise<boolean> {
+    if (!this.#recording || this.#broken || !this.#context) return false;
+    this.#recording = false;
+    return this.#context.tracing.stopChunk(path ? { path } : {}).then(
+      () => path !== null,
+      () => false,
+    );
   }
 
   /** The page crashed or its context closed: it is replaced before the next test. */
@@ -219,16 +287,18 @@ function sameOption(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }
 
-function traceMode(testInfo: TestInfo): string {
-  const trace = testInfo.project.use.trace;
-  return typeof trace === "string" ? trace : (trace?.mode ?? "off");
-}
-
 export const test = base.extend<{ livePage: Page }, { liveSession: LiveSession }>({
   liveSession: [
     async ({ browser }, use, workerInfo) => {
       const trace = workerInfo.project.use.trace;
-      const session = new LiveSession(browser, (typeof trace === "string" ? trace : (trace?.mode ?? "off")) !== "off");
+      const options = typeof trace === "string" ? { mode: trace } : (trace ?? { mode: "off" });
+      traceAction(options.mode, 0); // refuses a mode the fixture cannot honour, before any test runs
+      const session = new LiveSession(browser, {
+        mode: options.mode,
+        screenshots: (options as { screenshots?: boolean }).screenshots ?? true,
+        snapshots: (options as { snapshots?: boolean }).snapshots ?? true,
+        sources: (options as { sources?: boolean }).sources ?? true,
+      });
       await use(session);
       await session.discard();
     },
@@ -294,7 +364,8 @@ export const test = base.extend<{ livePage: Page }, { liveSession: LiveSession }
       contextOptions,
     };
     const page = await liveSession.page(asked);
-    await liveSession.startTrace();
+    const trace = traceAction(liveSession.trace.mode, testInfo.retry);
+    await liveSession.startTrace(trace.record);
     if (viewport) await page.setViewportSize(viewport);
     const added = recordListeners(page);
     storages.set(page, liveSession.storage);
@@ -309,13 +380,10 @@ export const test = base.extend<{ livePage: Page }, { liveSession: LiveSession }
       const shot = await page.screenshot().catch(() => null);
       if (shot) await testInfo.attach("screenshot", { body: shot, contentType: "image/png" });
     }
-    const keep =
-      unexpected &&
-      ["on", "retain-on-failure", "on-first-retry", "retain-on-first-failure"].includes(traceMode(testInfo));
-    const tracePath = keep ? testInfo.outputPath("trace.zip") : null;
-    await liveSession.stopTrace(tracePath);
-    if (tracePath)
-      await testInfo.attach("trace", { path: tracePath, contentType: "application/zip" }).catch(() => undefined);
+    const tracePath = trace.keep(testInfo.status, testInfo.expectedStatus) ? testInfo.outputPath("trace.zip") : null;
+    if (await liveSession.stopTrace(tracePath)) {
+      await testInfo.attach("trace", { path: tracePath!, contentType: "application/zip" }).catch(() => undefined);
+    }
     if (failed || liveSession.broken) {
       // Whatever the test left behind, the next one starts on a fresh context.
       liveSession.breakPage();

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { findText } from "./helpers.js";
-import { expect, openLive, test } from "./live-page.js";
+import { activeScenes, findText } from "./helpers.js";
+import { expect, liveContextConfig, openLive, projectStorage, test, traceAction } from "./live-page.js";
 
 /**
  * The live page (`live-page.ts`) is only worth its speed if a test on it starts as a test on a fresh page would. These
@@ -110,6 +110,22 @@ test("a test leaves storage, IndexedDB, settings, language, theme, listeners and
       queueMicrotask(() => localStorage.setItem("mc-late-microtask", "1"));
       setTimeout(() => localStorage.setItem("mc-late-timeout", "1"), 0);
       requestAnimationFrame(() => localStorage.setItem("mc-late-frame", "1"));
+      // Later work: a write a second on, a fetch that writes when it answers, an IndexedDB write, and a screen that
+      // opens from a timer after the reset has stopped everything.
+      setTimeout(() => localStorage.setItem("mc-late-second", "1"), 1000);
+      void fetch("/").then(() => localStorage.setItem("mc-late-fetch", "1"));
+      const open = indexedDB.open("mc-live-isolation");
+      open.onsuccess = () => {
+        const tx = open.result.transaction("rows", "readwrite");
+        tx.objectStore("rows").put({ late: true }, "late");
+        tx.oncomplete = () => open.result.close();
+      };
+      setTimeout(() => {
+        (w.__mcGame.scene.getScene("MusicScene") as unknown as { scene: { launch(k: string): void } }).scene.launch(
+          "Credits",
+        );
+        setTimeout(() => localStorage.setItem("mc-late-from-late-screen", "1"), 300);
+      }, 400);
     });
   });
   const dirty = await pageState(page);
@@ -132,6 +148,8 @@ test("the next test on the same page starts as a fresh page does", async ({ live
     oneSession: true,
   });
   expect(await findText(page, "NEW GAME", "Title")).not.toHaveLength(0);
+  // The screen the old one opened late was stopped too, and nothing of the late work landed.
+  expect(await activeScenes(page)).not.toContain("Credits");
   // The last test's listener and route are gone; the fixture's own are not.
   expect((page as unknown as { listenerCount(e: string): number }).listenerCount("console")).toBe(listenersAtStart);
   const seen = consoleSeen;
@@ -184,4 +202,76 @@ test.describe("with another locale", () => {
       expect(livePage, "never reached").toBeNull();
     },
   );
+});
+
+test.describe("what the live page refuses and keeps", () => {
+  const BASE = "http://localhost:5193";
+  const origin = (extra: object = {}) => ({
+    origin: BASE,
+    localStorage: [{ name: "mc-settings", value: "{}" }],
+    ...extra,
+  });
+
+  test("a storage state it cannot reproduce is refused, by the option or nested in contextOptions", () => {
+    expect(projectStorage({ cookies: [], origins: [origin()] }, BASE)).toEqual({ "mc-settings": "{}" });
+    expect(() => projectStorage("state.json", BASE)).toThrow(/file/);
+    expect(() =>
+      projectStorage(
+        {
+          cookies: [
+            {
+              name: "a",
+              value: "b",
+              domain: "localhost",
+              path: "/",
+              expires: -1,
+              httpOnly: false,
+              secure: false,
+              sameSite: "Lax",
+            },
+          ],
+          origins: [],
+        },
+        BASE,
+      ),
+    ).toThrow(/cookies/);
+    expect(() => projectStorage({ cookies: [], origins: [{ ...origin(), origin: "http://elsewhere" }] }, BASE)).toThrow(
+      /origin/,
+    );
+    expect(() =>
+      projectStorage(
+        { cookies: [], origins: [origin({ indexedDB: [{ name: "mc-decks", version: 1, stores: [] }] })] },
+        BASE,
+      ),
+    ).toThrow(/IndexedDB/);
+    // contextOptions could carry a storage state (or anything) past those checks: it is refused whatever it holds.
+    expect(() => liveContextConfig({ baseURL: BASE, contextOptions: { storageState: "state.json" } })).toThrow(
+      /contextOptions/,
+    );
+    expect(liveContextConfig({ baseURL: BASE, locale: "en-US", contextOptions: {} }).options).toEqual({
+      baseURL: BASE,
+      locale: "en-US",
+    });
+  });
+
+  test("each trace mode records and keeps what Playwright's own fixture would", () => {
+    const passed = ["passed", "passed"] as const;
+    const failed = ["failed", "passed"] as const;
+    const run = (mode: string, retry: number) => {
+      const action = traceAction(mode, retry);
+      return { record: action.record, passed: action.keep(...passed), failed: action.keep(...failed) };
+    };
+    expect(run("off", 0)).toEqual({ record: false, passed: false, failed: false });
+    expect(run("on", 0)).toEqual({ record: true, passed: true, failed: true });
+    expect(run("retain-on-failure", 0)).toEqual({ record: true, passed: false, failed: true });
+    expect(run("retain-on-failure", 1)).toEqual({ record: true, passed: false, failed: true });
+    expect(run("on-first-retry", 0).record).toBe(false);
+    expect(run("on-first-retry", 1)).toEqual({ record: true, passed: true, failed: true });
+    expect(run("on-first-retry", 2).record).toBe(false);
+    expect(run("on-all-retries", 0).record).toBe(false);
+    expect(run("on-all-retries", 2)).toEqual({ record: true, passed: true, failed: true });
+    expect(run("retain-on-first-failure", 0)).toEqual({ record: true, passed: false, failed: true });
+    expect(run("retain-on-first-failure", 1).record).toBe(false);
+    expect(() => traceAction("sometimes", 0)).toThrow(/not supported/);
+  });
 });
