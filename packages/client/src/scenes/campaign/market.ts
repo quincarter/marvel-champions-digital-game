@@ -85,12 +85,11 @@ export class CampaignMarketScene extends Phaser.Scene {
       this.#hints = null;
     });
     host.element.addEventListener(MARKET_EVENT, (event) => this.#heard(event.detail));
-    this.#flow = new MarketFlow(
-      this.#state,
-      () => host.draw(),
-      (to) => this.#leaveTo(to),
-      host.signal,
-    );
+    this.#flow = new MarketFlow(this.#state, () => host.draw(), {
+      load: (key, run) => host.load(key, run),
+      leave: (to) => this.#leaveTo(to),
+      alive: () => host.alive && !host.signal.aborted,
+    });
     void this.#flow.load();
     fadeScreenIn(this);
   }
@@ -119,29 +118,31 @@ export class CampaignMarketScene extends Phaser.Scene {
     }
   }
 
-  /** Hands the flow back to Briefing with whatever this visit has decided so far (`market/flow.ts`), or to the shelf if the run is gone. */
-  #leaveTo(to: "briefing" | "saga"): void {
+  /**
+   * Hands the flow back to Briefing with whatever this visit has decided so far (`market/flow.ts`), or to the shelf if the run is gone.
+   * Answers whether the hand-over was accepted; a refused one gives the screen back with Retry, and only for the visit that asked.
+   */
+  async #leaveTo(to: "briefing" | "saga"): Promise<boolean> {
     const state = this.#state;
     const { signal } = this.#host;
     const record = state.record;
     const { answers, data } = state;
-    void this.#host
-      .navigate(() =>
-        to === "saga" || !record
-          ? requestScreen(this, SCENES.campaignSaga)
-          : requestScreen(this, SCENES.campaignBriefing, {
-              runId: record.id,
-              answers,
-              ...(data.replaySeed === undefined ? {} : { replaySeed: data.replaySeed }),
-            }),
-      )
-      .then((went) => {
-        // A refused hand-over gives the screen back, with Retry rather than a screen that waits for nothing.
-        // Only this visit's own refusal counts: a reopened scene is a new visit with its own state.
-        if (went || signal.aborted || state !== this.#state) return;
-        state.status = "error";
-        this.#host.draw();
-      });
+    const went = await this.#host.navigate(() =>
+      to === "saga" || !record
+        ? requestScreen(this, SCENES.campaignSaga)
+        : requestScreen(this, SCENES.campaignBriefing, {
+            runId: record.id,
+            answers,
+            ...(data.replaySeed === undefined ? {} : { replaySeed: data.replaySeed }),
+          }),
+    );
+    // Only this visit's own refusal counts: a reopened scene is a new visit with its own state.
+    if (!went && !signal.aborted && state === this.#state) {
+      state.status = "error";
+      state.busy = false;
+      this.#host.draw();
+    }
+    return went;
   }
 
   /** Back to the issue whose victory paid for this visit. Not while a compose or a checkout is under way. */

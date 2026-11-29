@@ -9,37 +9,15 @@ import { css } from "lit";
 export const McMarketPageStyles = css`
   :host {
     --gutter: 24px;
-    position: relative;
-    display: flex;
-    flex-direction: column;
+    display: block;
     width: 100%;
     height: 100%;
-    overflow: hidden;
-    background: var(--mc-fill-paper);
   }
   :host([layout="phone"]),
   :host([layout="phoneLandscape"]) {
     --gutter: 16px;
   }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
-  }
-  mc-market-bar {
-    position: relative;
-    flex: none;
-  }
   .main {
-    position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: grid;
@@ -110,7 +88,6 @@ export const McMarketPageStyles = css`
     display: none;
   }
   .notice {
-    position: relative;
     flex: none;
     margin: 0;
     padding: 8px var(--gutter);
@@ -118,21 +95,6 @@ export const McMarketPageStyles = css`
     font-size: var(--mc-small-12);
     color: var(--mc-text-red);
     background: var(--mc-fill-paper);
-  }
-  .status {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    margin: auto;
-  }
-  .status p {
-    margin: 0;
-    font-weight: 800;
-    font-size: var(--mc-small-12);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
   }
   /* An upright tablet: the art and the line across the top, then the header over the list. */
   :host([layout="tabletPortrait"]) .main {

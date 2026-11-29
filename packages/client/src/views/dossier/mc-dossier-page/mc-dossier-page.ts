@@ -1,6 +1,9 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
+import { scrollerHolding } from "../../../dom/scroll-target.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import "../../../components/dossier/mc-dossier-heroes/mc-dossier-heroes.js";
 import "../../../components/dossier/mc-dossier-issues/mc-dossier-issues.js";
 import "../../../components/dossier/mc-dossier-log/mc-dossier-log.js";
@@ -44,14 +47,13 @@ export class McDossierPage extends LitElement {
 
   /** The scroller the stick and the page keys move: the body, or the Heroes tab's own column. */
   get scroller(): HTMLElement | null {
-    const heroes = this.renderRoot.querySelector<McDossierHeroes>("mc-dossier-heroes");
-    return heroes?.scroller ?? this.renderRoot.querySelector<HTMLElement>(".body");
+    return this.renderRoot.querySelector<HTMLElement>(".body");
   }
 
   /** The scroller that holds `control` (the Heroes tab's columns scroll on their own), else the page's one. */
   scrollerFor(control: Element | null): HTMLElement | null {
     const heroes = this.renderRoot.querySelector<McDossierHeroes>("mc-dossier-heroes");
-    return heroes?.scrollerFor(control) ?? this.scroller;
+    return scrollerHolding(control, [...(heroes?.scrollers ?? []), ...(this.scroller ? [this.scroller] : [])]);
   }
 
   protected override willUpdate(): void {
@@ -60,23 +62,17 @@ export class McDossierPage extends LitElement {
 
   #body(m: DossierPageModel) {
     const body = m.body;
-    if (!body)
-      return html`<div class="status" role="status">
-        <p>${m.status ?? ""}</p>
-        ${
-          m.retry
-            ? html`<mc-button
-                kind="primary"
-                data-stop="retry"
-                .label=${m.retry}
-                @mc-press=${(event: Event) => {
-                  event.stopPropagation();
-                  this.#relay.say({ type: "retry" });
-                }}
-              ></mc-button>`
-            : nothing
-        }
-      </div>`;
+    if (!body) {
+      return html`<mc-campaign-status
+        kind=${m.retry ? "error" : "loading"}
+        .message=${m.status ?? ""}
+        .retryLabel=${m.retry ?? ""}
+        @mc-campaign-retry=${(event: Event) => {
+          event.stopPropagation();
+          this.#relay.say({ type: "retry" });
+        }}
+      ></mc-campaign-status>`;
+    }
     switch (body.tab) {
       case "overview":
         return html`<mc-dossier-overview ?phone=${m.phone} .model=${body.overview}></mc-dossier-overview>`;
@@ -93,19 +89,19 @@ export class McDossierPage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const bar = m.topBar;
-    return html`${m.art ? html`<mc-picture-tile class="page-art" .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }} .frame=${0}></mc-picture-tile>` : nothing}
-      <mc-top-bar
-        .heading=${bar.title}
-        .right=${bar.right}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.#relay.say({ type: "back" });
-        }}
-      ></mc-top-bar>
+    return html`<mc-campaign-page
+      .art=${m.art}
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backName=${bar.backName}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${(event: Event) => {
+        event.stopPropagation();
+        this.#relay.say({ type: "back" });
+      }}
+    >
       ${
         m.body
           ? html`<mc-tab-rail
@@ -121,7 +117,7 @@ export class McDossierPage extends LitElement {
       <div class="body" data-tab=${m.body?.tab ?? ""}>${this.#body(m)}</div>
       ${
         m.edit
-          ? html`<div class="bar">
+          ? html`<div slot="actions" class="bar">
               <mc-hint-button
                 class="edit"
                 kind="primary"
@@ -136,7 +132,8 @@ export class McDossierPage extends LitElement {
               ></mc-hint-button>
             </div>`
           : nothing
-      }`;
+      }
+    </mc-campaign-page>`;
   }
 }
 

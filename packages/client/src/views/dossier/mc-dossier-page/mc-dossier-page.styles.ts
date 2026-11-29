@@ -1,67 +1,44 @@
 import { css } from "lit";
 
 /**
- * The page: the box art faded across it, the ink bar, the tab rail, then the tab's body (Overview, Log and Issues scroll as one;
- * Heroes lays its own columns out and scrolls them) and, on the Heroes tab, the ink action bar with the one edit button.
+ * The page's own parts inside the campaign frame (`components/campaign/mc-campaign-page`: the art, the ink bar and the action slot):
+ * the tab rail, then the tab's body (Overview, Log and Issues scroll as one; Heroes lays its own columns out and scrolls them) and, on
+ * the Heroes tab, the ink action bar with the one edit button.
  */
 export const McDossierPageStyles = css`
   :host {
-    position: relative;
-    display: flex;
-    flex-direction: column;
+    display: block;
     width: 100%;
     height: 100%;
-    overflow: hidden;
-    background: var(--mc-fill-paper);
   }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
+  mc-campaign-page {
+    --bar-height: auto;
   }
   mc-tab-rail {
-    position: relative;
     flex: none;
     min-height: 44px;
   }
   .body {
-    position: relative;
     flex: 1 1 0;
     min-height: 0;
     padding: var(--gutter);
     overflow-y: auto;
     overflow-x: clip;
     overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+  }
+  .body > :not(mc-campaign-status) {
+    flex: none;
   }
   .body[data-tab="heroes"] {
     overflow: hidden;
   }
-  .status {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    margin: auto;
-  }
-  .status p {
-    margin: 0;
-    font-weight: 800;
-    font-size: var(--mc-small-12);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
+  .body[data-tab="heroes"] > mc-dossier-heroes {
+    flex: 1 1 0;
+    min-height: 0;
   }
   .bar {
-    position: relative;
-    flex: none;
     display: flex;
     justify-content: flex-end;
     align-items: center;

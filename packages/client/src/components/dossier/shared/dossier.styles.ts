@@ -1,61 +1,36 @@
 import { css } from "lit";
+import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
 
 /**
  * The type every Dossier element shares, from the panel layer's design tokens: the small tracked capitals line, the body face,
  * the emphasis line and Bangers. A size that grows on desktop is a `--mc-small-*` custom property.
  */
-export const DossierTextStyles = css`
-  :host {
-    display: block;
-    min-width: 0;
-    box-sizing: border-box;
-    font-family: var(--mc-font-body);
-    color: var(--mc-text-ink);
-  }
-  *,
-  *::before,
-  *::after {
-    box-sizing: inherit;
-  }
-  .display {
-    font-family: var(--mc-font-display);
-    font-weight: 400;
-    letter-spacing: 1px;
-    line-height: 0.95;
-    text-transform: uppercase;
-  }
-  .label {
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1.2px;
-    line-height: 1.2;
-    text-transform: uppercase;
-  }
-  .emph {
-    font-weight: 800;
-    font-size: var(--mc-small-12);
-    line-height: 1.25;
-  }
-  .body {
-    font-size: var(--mc-small-11);
-    line-height: 1.4;
-    opacity: 0.65;
-  }
-  .note {
-    font-size: var(--mc-small-11);
-    line-height: 1.4;
-    opacity: 0.55;
-  }
-  .red {
-    color: var(--mc-text-red);
-  }
-  .cost {
-    color: var(--mc-text-cost);
-  }
-  .heal {
-    color: var(--mc-text-heal);
-  }
-`;
+export const DossierTextStyles = [
+  CampaignTextStyles,
+  css`
+    :host {
+      display: block;
+      min-width: 0;
+      box-sizing: border-box;
+      font-family: var(--mc-font-body);
+      color: var(--mc-text-ink);
+      --campaign-body-opacity: 0.65;
+    }
+    *,
+    *::before,
+    *::after {
+      box-sizing: inherit;
+    }
+    .emph {
+      font-weight: 800;
+      font-size: var(--mc-small-12);
+      line-height: 1.25;
+    }
+    .note {
+      --campaign-body-opacity: 0.55;
+    }
+  `,
+];
 
 /** A bordered box of rows with a hairline between them, and a badge that says its state in words. */
 export const DossierBoxStyles = css`

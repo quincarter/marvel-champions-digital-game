@@ -82,27 +82,10 @@ export const McAftermathPageStyles = css`
     align-items: center;
     gap: 10px;
   }
-  .status {
+  mc-campaign-status {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 14px;
     margin: auto;
-    padding: 24px;
-    text-align: center;
-  }
-  .status p {
-    margin: 0;
-    font-weight: 800;
-    font-size: var(--mc-small-12);
-    letter-spacing: 1.2px;
-    text-transform: uppercase;
-    opacity: 0.85;
-  }
-  .status-actions {
-    display: flex;
-    gap: 10px;
+    color: var(--mc-text-paper);
   }
   mc-aftermath-comic {
     position: relative;
