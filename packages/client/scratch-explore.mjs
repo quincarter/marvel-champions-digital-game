@@ -8,13 +8,15 @@ await page.waitForTimeout(8000);
 const runId = await page.evaluate(async () => (await window.__mcCampaign.seedDesignWon("fresh")).runId);
 await page.evaluate((id) => {
   const game = window.__mcGame;
-  for (const scene of game.scene.getScenes(true)) if (scene.sys.settings.key !== "MusicScene") game.scene.stop(scene.sys.settings.key);
+  for (const scene of game.scene.getScenes(true))
+    if (scene.sys.settings.key !== "MusicScene") game.scene.stop(scene.sys.settings.key);
   game.scene.start("CampaignAftermath", { runId: id });
 }, runId);
 await page.waitForTimeout(9000);
 await page.evaluate(() => {
   window.__events = [];
-  for (const t of ["mc-aftermath", "mc-pressed"]) document.addEventListener(t, (e) => window.__events.push(t + ":" + JSON.stringify(e.detail)), true);
+  for (const t of ["mc-aftermath", "mc-pressed"])
+    document.addEventListener(t, (e) => window.__events.push(t + ":" + JSON.stringify(e.detail)), true);
 });
 await page.mouse.click(1235, 386);
 await page.waitForTimeout(800);
