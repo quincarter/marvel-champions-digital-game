@@ -138,11 +138,10 @@ export class BriefingFlow {
     state.composing = true;
     state.composeFailed = false;
     this.#redraw();
-    let result: Awaited<ReturnType<ReturnType<typeof campaignService>["compose"]>>;
-    try {
-      result = await campaignService().compose(record, state.answers);
-    } catch (error) {
-      if (!this.#alive) return;
+    const outcome = await this.#host.load("compose", () => campaignService().compose(record, state.answers));
+    if (outcome.status === "stale" || !this.#alive) return;
+    if (outcome.status === "error") {
+      const error = outcome.error;
       // Transactional: the offer the player just answered comes back, so they may answer again, and a compose with no
       // offer to restore (the first one, a mode change) offers Try again. The page never sticks on "composing".
       state.composing = false;
@@ -158,7 +157,7 @@ export class BriefingFlow {
       this.#redraw();
       return;
     }
-    if (!this.#alive) return;
+    const result = outcome.value;
     this.#undo = null;
     state.composing = false;
     if (result.kind === "pending") {
@@ -388,20 +387,20 @@ export class BriefingFlow {
     state.toggling = true;
     state.startError = null;
     this.#redraw();
-    let saved: CampaignRecord;
-    try {
-      saved = await campaignService().setIssueModes(
+    const outcome = await this.#host.load("mode", () =>
+      campaignService().setIssueModes(
         record,
         applyIssueMode(scenarioId, record.issueModes ?? {}, action, villainSetId),
-      );
-    } catch (error) {
-      if (!this.#alive) return;
+      ),
+    );
+    if (outcome.status === "stale" || !this.#alive) return;
+    if (outcome.status === "error") {
       state.toggling = false;
-      state.startError = error instanceof Error ? error.message : t("briefing.error.mode");
+      state.startError = outcome.error instanceof Error ? outcome.error.message : t("briefing.error.mode");
       this.#redraw();
       return;
     }
-    if (!this.#alive) return;
+    const saved = outcome.value;
     // The calls this issue already answered ride along, as they do through a deck edit (`editDecks`): composing again
     // never asks them twice, and an issue picked on this visit does not replay its comic.
     state.answers = [...state.answers, ...answersOfAttempt(attempt)];
@@ -419,14 +418,13 @@ export class BriefingFlow {
     state.toggling = true;
     state.startError = null;
     this.#redraw();
-    try {
-      const saved = await campaignService().setEasierStart(record, !easierStartIsOn(record));
-      if (this.#alive) state.record = saved;
-    } catch (error) {
-      if (this.#alive) state.startError = error instanceof Error ? error.message : t("briefing.error.easier");
-    } finally {
-      if (this.#alive) state.toggling = false;
-    }
+    const outcome = await this.#host.load("easier", () =>
+      campaignService().setEasierStart(record, !easierStartIsOn(record)),
+    );
+    if (outcome.status === "stale" || !this.#alive) return;
+    state.toggling = false;
+    if (outcome.status === "ok") state.record = outcome.value;
+    else state.startError = outcome.error instanceof Error ? outcome.error.message : t("briefing.error.easier");
     if (this.#alive) this.#redraw();
   }
 }
