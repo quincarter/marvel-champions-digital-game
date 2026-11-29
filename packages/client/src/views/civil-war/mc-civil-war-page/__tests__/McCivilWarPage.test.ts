@@ -22,7 +22,24 @@ async function mount(): Promise<McCivilWarPage> {
       canStart: false,
       startProblem: "Pick a side",
       expertNote: null,
-      steps: [{ step: 1, action: "civil:step:1", title: "Side", line: "", complete: false, active: true }],
+      words: {
+        random: "Al azar",
+        randomBlind: "Al azar y a ciegas",
+        start: "Continuar a los héroes ▸",
+        showMe: "Mostrar",
+      },
+      steps: [
+        {
+          step: 1,
+          action: "civil:step:1",
+          title: "Bando",
+          line: "",
+          complete: false,
+          active: true,
+          incompleteLabel: "incompleto",
+          phoneTitle: "Paso 1 · Bando",
+        },
+      ],
       sideChoices: [],
       summary: [],
       summaryArt: {
@@ -47,6 +64,17 @@ describe("mc-civil-war-page", () => {
       expect(root.querySelector(tag), tag).not.toBeNull();
     expect(root.querySelector("mc-civil-sheet")).toBeNull();
     expect(root.querySelector("mc-hint-button[data-stop='civil:blind:show']")).toBeNull();
+  });
+
+  it("words the foot's buttons from the view's words, in Spanish", async () => {
+    const el = await mount();
+    const foot = el.shadowRoot!.querySelector("mc-civil-foot")!;
+    const buttons = [...foot.shadowRoot!.querySelectorAll("mc-hint-button")] as unknown as { label: string }[];
+    expect(buttons.map((button) => button.label)).toEqual([
+      "Al azar",
+      "Al azar y a ciegas",
+      "Continuar a los héroes ▸",
+    ]);
   });
 
   it("says act civil:back from the bar", async () => {

@@ -84,6 +84,7 @@ export class McCivilWarPage extends LitElement {
           .rows=${view.stageRows}
           .pictures=${m.pictures}
           summary=${view.stageSummary}
+          .words=${view.words}
         ></mc-civil-stages>`;
       case 4:
         return html`<mc-civil-sets .modular=${view.modular} .pictures=${m.pictures} mode=${m.mode}></mc-civil-sets>`;
@@ -101,11 +102,7 @@ export class McCivilWarPage extends LitElement {
     if (!m) return nothing;
     const view = m.view;
     const phone = m.mode === "phone";
-    const title = view.seal
-      ? t("comp.builder.title")
-      : phone
-        ? `Step ${view.step} · ${view.steps[view.step - 1]!.title}`
-        : view.title;
+    const title = view.seal ? t("comp.builder.title") : phone ? view.steps[view.step - 1]!.phoneTitle : view.title;
     return html`<mc-top-bar
         class="bar"
         .heading=${title}
@@ -123,7 +120,7 @@ export class McCivilWarPage extends LitElement {
                 kind="onInk"
                 data-stop="civil:blind:show"
                 hug
-                label="Show me"
+                .label=${view.words.showMe}
                 @mc-press=${(event: Event) => {
                   event.stopPropagation();
                   this.#say({ type: "act", action: "civil:blind:show" });
@@ -145,8 +142,10 @@ export class McCivilWarPage extends LitElement {
       </div>
       <mc-civil-foot
         class="foot"
-        start-label=${view.seal ? t("comp.builder.seal") : "Continue to heroes ▸"}
+        start-label=${view.seal ? t("comp.builder.seal") : view.words.start}
         start-reason=${view.startProblem ?? ""}
+        random-label=${view.words.random}
+        random-blind-label=${view.words.randomBlind}
         ?can-start=${view.canStart}
       ></mc-civil-foot>
       ${

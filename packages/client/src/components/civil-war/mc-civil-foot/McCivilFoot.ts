@@ -13,6 +13,8 @@ const act = (action: string): CivilWarEventDetail => ({ type: "act", action });
  *
  * @element mc-civil-foot
  * @attr start-label - The primary button's words.
+ * @attr random-label - Random's words (translated).
+ * @attr random-blind-label - Random and blind's words (translated).
  * @attr start-reason - Why Continue is unavailable, or empty.
  * @attr can-start - The build can start.
  * @fires mc-civil-war - `{ type: "act", action }` for `civil:random`, `civil:random-blind` and `civil:start`.
@@ -24,17 +26,23 @@ export class McCivilFoot extends LitElement {
     startLabel: { type: String, attribute: "start-label" },
     startReason: { type: String, attribute: "start-reason" },
     canStart: { type: Boolean, attribute: "can-start" },
+    randomLabel: { type: String, attribute: "random-label" },
+    randomBlindLabel: { type: String, attribute: "random-blind-label" },
   };
 
   declare startLabel: string;
   declare startReason: string;
   declare canStart: boolean;
+  declare randomLabel: string;
+  declare randomBlindLabel: string;
 
   constructor() {
     super();
     this.startLabel = "";
     this.startReason = "";
     this.canStart = false;
+    this.randomLabel = "";
+    this.randomBlindLabel = "";
     new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
   }
 
@@ -56,7 +64,7 @@ export class McCivilFoot extends LitElement {
   }
 
   override render() {
-    return html`${this.#button("civil:random", "Random", "secondary")}${this.#button("civil:random-blind", "Random and blind", "secondary")}${this.#button(
+    return html`${this.#button("civil:random", this.randomLabel, "secondary")}${this.#button("civil:random-blind", this.randomBlindLabel, "secondary")}${this.#button(
       "civil:start",
       this.startLabel,
       "primary",
