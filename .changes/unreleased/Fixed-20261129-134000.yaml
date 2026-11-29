@@ -1,0 +1,3 @@
+kind: Fixed
+body: The stepper gives its chip middle and arrows the same action and disabled rules as its button variant, a nested feature host no longer takes a control authored in an outer feature, and a feature page no longer rebinds its parts after it is removed
+time: 2026-11-29T13:40:00.0000000-05:00

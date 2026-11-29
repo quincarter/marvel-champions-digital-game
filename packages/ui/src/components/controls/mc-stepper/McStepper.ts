@@ -111,14 +111,22 @@ export class McStepper extends LitElement implements McStepperProps {
     this.nextAria = "";
   }
 
-  #arrow(word: string, stop: string, action: unknown, glyph: ControlGlyph | undefined, aria: string) {
+  /** Each part's action (the owner's, else the part's name) and whether it is off, worked out once for both variants. */
+  #config(part: StepperPart): { action: unknown; disabled: boolean } {
+    const own = { prev: this.prevAction, name: this.nameAction, next: this.nextAction }[part];
+    const off = { prev: this.prevDisabled, name: this.nameDisabled, next: this.nextDisabled }[part];
+    return { action: own ?? part, disabled: off };
+  }
+
+  #arrow(part: "prev" | "next", glyph: ControlGlyph | undefined, aria: string) {
+    const { action, disabled } = this.#config(part);
     return html`<div class="arrow" style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(glyph)}px` })}>
-      <slot name=${word === "◂" ? "prev" : "next"}>
+      <slot name=${part}>
         <mc-chip
-          label=${word}
-          .stop=${stop}
+          label=${part === "prev" ? "◂" : "▸"}
+          .stop=${part === "prev" ? this.prevStop : this.nextStop}
           .action=${action}
-          ?disabled=${!this.several}
+          ?disabled=${disabled}
           aria-label=${ifDefined(aria || undefined)}
         ></mc-chip>
       </slot>
@@ -126,21 +134,24 @@ export class McStepper extends LitElement implements McStepperProps {
     </div>`;
   }
 
-  /** A button part's tap: `mc-pressed` with the owner's action, or the part's name. */
+  /** A button part's tap: `mc-pressed` with the part's action. */
   #press(part: StepperPart, event: Event): void {
     event.stopPropagation();
-    const own = { prev: this.prevAction, name: this.nameAction, next: this.nextAction }[part];
     this.dispatchEvent(
-      new CustomEvent(PRESS_EVENT, { detail: { action: own ?? part, hold: false }, bubbles: true, composed: true }),
+      new CustomEvent(PRESS_EVENT, {
+        detail: { action: this.#config(part).action, hold: false },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
-  #button(part: StepperPart, label: string, stop: string, selected: boolean, disabled: boolean, aria = "") {
+  #button(part: StepperPart, label: string, stop: string, selected: boolean, aria = "") {
     return html`<mc-button
       data-stop=${stop}
       .label=${label}
       ?selected=${selected}
-      ?disabled=${disabled}
+      ?disabled=${this.#config(part).disabled}
       accessible-label=${aria}
       @mc-press=${(e: Event) => this.#press(part, e)}
     ></mc-button>`;
@@ -148,11 +159,12 @@ export class McStepper extends LitElement implements McStepperProps {
 
   override render() {
     if (this.variant === "button") {
-      return html`${this.#button("prev", this.prevLabel, this.prevStop, false, this.prevDisabled, this.prevAria)}
-      ${this.#button("name", this.label, this.nameStop, this.selected === true, this.nameDisabled)}
-      ${this.#button("next", this.nextLabel, this.nextStop, false, this.nextDisabled, this.nextAria)}`;
+      return html`${this.#button("prev", this.prevLabel, this.prevStop, false, this.prevAria)}
+      ${this.#button("name", this.label, this.nameStop, this.selected === true)}
+      ${this.#button("next", this.nextLabel, this.nextStop, false, this.nextAria)}`;
     }
-    return html`${this.several ? this.#arrow("◂", this.prevStop, this.prevAction, this.prevGlyph, this.prevAria) : nothing}
+    const name = this.#config("name");
+    return html`${this.several ? this.#arrow("prev", this.prevGlyph, this.prevAria) : nothing}
     ${
       this.plain
         ? html`<span class="name value">${this.label}</span>`
@@ -161,8 +173,10 @@ export class McStepper extends LitElement implements McStepperProps {
             label=${this.label}
             ?selected=${this.selected !== false}
             .stop=${this.nameStop}
+            .action=${name.action}
+            ?disabled=${name.disabled}
           ></mc-chip>`
     }
-    ${this.several ? this.#arrow("▸", this.nextStop, this.nextAction, this.nextGlyph, this.nextAria) : nothing}`;
+    ${this.several ? this.#arrow("next", this.nextGlyph, this.nextAria) : nothing}`;
   }
 }
