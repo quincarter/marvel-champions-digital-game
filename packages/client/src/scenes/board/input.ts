@@ -184,7 +184,7 @@ export function conflictPromptOwnsInput(scene: Phaser.Scene): boolean {
  * exception). A pop-up therefore never needs to name the scenes under it, and one that omits `silence` still holds them.
  */
 export function inputOwnedElsewhere(scene: Phaser.Scene): boolean {
-  const passes = scene.sys.settings.key === SCENES.board ? BOARD_INPUT_PASSES : undefined;
+  const passes = scene.sys?.settings?.key === SCENES.board ? BOARD_INPUT_PASSES : undefined;
   return conflictPromptOwnsInput(scene) || sceneInputCovered(scene, passes);
 }
 
