@@ -61,9 +61,12 @@ const PAPER = surface.paper.hex;
 const small = { ...typeRole.label, size: 12 };
 const LIST = "epic-list";
 
-/** The dev preview records calls instead of sending them (the e2e specs read `__mcRoomCalls`). */
+/**
+ * The dev preview records calls instead of sending them (the e2e specs read `__mcRoomCalls`); a shipped build has no
+ * preview, so nothing.
+ */
 const record = (call: string): void => {
-  ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
+  if (__MC_TEST_HOOKS__) ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
 };
 
 export class EpicSheetOverlay extends Phaser.Scene {

@@ -44,9 +44,9 @@ export const REAL_API: RoomApi = {
   setTeamReady,
 };
 
-/** Appends one call to the list the e2e specs read. */
+/** Appends one call to the list the e2e specs read; nothing in a shipped build, which has no preview. */
 export function recordCall(call: string): void {
-  ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
+  if (__MC_TEST_HOOKS__) ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
 }
 
 export const PREVIEW_API: RoomApi | null = __MC_TEST_HOOKS__
