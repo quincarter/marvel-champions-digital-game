@@ -131,26 +131,20 @@ export interface AftermathStampModel {
   readonly logged: string | null;
 }
 
-export interface AftermathComicLineModel {
-  readonly speaker: string | null;
-  readonly text: string;
-}
-
-/** The comic summary of a page-based box: the page's panel, its words, the fold's own log tags and the step controls. */
+/**
+ * The comic summary of a page-based box: the page itself is drawn by the Phaser reader behind the host (its cinematic camera, its
+ * lettering; `ui/comic-reader.ts`) into the transparent stage this model leaves, and the DOM draws what is not the page: the
+ * header, the fold's own log tags over the art, a dot per beat and the bar with Back and Next.
+ */
 export interface AftermathComicModel {
   readonly kicker: string;
   readonly title: string;
   readonly counter: string;
   readonly credit: string | null;
-  readonly page: {
-    readonly picture: PictureSource | null;
-    readonly width: number;
-    readonly height: number;
-    /** The region of the page this beat shows, in page pixels. */
-    readonly region: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
-  };
-  readonly caption: string | null;
-  readonly lines: readonly AftermathComicLineModel[];
+  /** The beat has a caption box in the art's top left corner: the tags start under it. */
+  readonly hasCaption: boolean;
+  /** What the stage says to assistive technology: the beat's caption, else the issue's title. */
+  readonly stageLabel: string;
   readonly tags: readonly { readonly text: string; readonly each: boolean }[];
   readonly won: string;
   readonly dots: { readonly total: number; readonly current: number };

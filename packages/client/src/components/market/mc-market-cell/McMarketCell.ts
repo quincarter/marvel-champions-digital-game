@@ -1,7 +1,7 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { McPress } from "@mc/ui";
 import { MarketTextStyles } from "../shared/market.styles.js";
-import type { MarketCellModel, MarketEvent, MarketLayout } from "../market.types.js";
+import type { MarketCellModel, MarketEvent, MarketLayout, MarketLegendModel } from "../market.types.js";
 import { McMarketCellStyles } from "./mc-market-cell.styles.js";
 
 /**
@@ -24,17 +24,21 @@ export class McMarketCell extends McPress {
     model: { attribute: false },
     layout: { type: String, reflect: true },
     state: { type: String, reflect: true },
+    legend: { attribute: false },
   };
 
   declare model: MarketCellModel | null;
   declare layout: MarketLayout;
   declare state: string;
+  /** The legend to draw over this card (it is the focused one), or null. */
+  declare legend: MarketLegendModel | null;
 
   constructor() {
     super();
     this.model = null;
     this.layout = "wide";
     this.state = "live";
+    this.legend = null;
     this.inspectWhenDisabled = true;
   }
 
@@ -71,6 +75,25 @@ export class McMarketCell extends McPress {
         <span class="row-title name">${m.name.toLocaleUpperCase()}</span>
       </div>
       ${m.detail ? html`<p class="body detail">${m.detail}</p>` : nothing}
+      ${
+        this.legend
+          ? html`<div class="legend" aria-hidden="true">
+              ${this.legend.items.map(
+                (item) =>
+                  html`<span class="legend-item"
+                    ><mc-glyph
+                      .specs=${item.glyph.specs}
+                      .height=${item.glyph.height}
+                      .ground=${item.glyph.ground}
+                      .openness=${1}
+                      ?still=${item.glyph.still}
+                    ></mc-glyph
+                    ><span class="label">${item.text}</span></span
+                  >`,
+              )}
+            </div>`
+          : nothing
+      }
       ${m.tag ? html`<span class="tag">${m.tag.toLocaleUpperCase()}</span>` : nothing}`;
   }
 }

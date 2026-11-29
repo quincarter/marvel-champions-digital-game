@@ -65,6 +65,11 @@ export interface MarketHeaderModel {
 
 export type MarketCellState = "live" | "inCart" | "dim";
 
+/** The legend over the focused shelf card while a pad or keyboard is in use: a key or pad glyph and its word each. */
+export interface MarketLegendModel {
+  readonly items: readonly { readonly glyph: HintGlyph; readonly text: string }[];
+}
+
 export interface MarketCellModel {
   readonly cardId: string;
   readonly stop: string;
@@ -90,6 +95,8 @@ export interface MarketTierModel {
 }
 
 export interface MarketStallModel {
+  /** The legend the focused card shows; null with a touch or mouse only. */
+  readonly legend: MarketLegendModel | null;
   readonly tiers: readonly MarketTierModel[];
   /** What the stall says with no tier ("Nothing on the shelf you can afford right now."); null with tiers. */
   readonly empty: string | null;

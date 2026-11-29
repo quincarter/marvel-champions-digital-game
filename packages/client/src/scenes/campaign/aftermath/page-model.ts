@@ -18,13 +18,7 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import {
-  artboardPicture,
-  campaignCoverPicture,
-  campaignFrame,
-  campaignPagePicture,
-  villainPicture,
-} from "../../../ui/campaign-chrome.js";
+import { artboardPicture, campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
 import {
   aftermathColumns,
   aftermathLogTags,
@@ -280,7 +274,6 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
     record.seats.map((seat) => seat.identityCardId),
   );
   const step = view.step;
-  const picture = campaignPagePicture(record.campaignId as string, step.page.file);
   const tags = aftermathLogTags(
     record,
     nodeId,
@@ -293,14 +286,8 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
     title: issueStoryFor(record.campaignId as string, nodeId)?.villain ?? "",
     counter: `${step.pageLabel} · ${step.beatLabel}`,
     credit: step.credit,
-    page: {
-      picture: sourcePicture(leases, picture),
-      width: step.page.width,
-      height: step.page.height,
-      region: step.show ?? step.panel,
-    },
-    caption: step.caption,
-    lines: step.lines.map((line) => ({ speaker: speakerNameOf(line), text: line.text })),
+    hasCaption: step.caption !== null,
+    stageLabel: step.caption ?? issueStoryFor(record.campaignId as string, nodeId)?.villain ?? "",
     tags: tags.map((tag) => ({ text: tag.text, each: tag.kind === "each" })),
     won: t("aftermath.won", { number }),
     dots: { total: state.comicSteps.length, current: state.comicCurrent },

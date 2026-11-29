@@ -3672,4 +3672,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "aftermath.aspect.identity": "HÉROE",
   "market.checkoutFailed":
     "La compra no se completó. No se gastó nada más y tu carrito está como lo dejaste. Pulsa Terminar las compras para intentarlo de nuevo.",
+  "market.legend.add": "Añadir / quitar",
+  "market.legend.inspect": "Inspeccionar",
+  "market.legend.clear": "Vaciar el carrito",
+  "market.legend.back": "Atrás",
 };

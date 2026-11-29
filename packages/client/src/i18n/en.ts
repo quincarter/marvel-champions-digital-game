@@ -3611,4 +3611,8 @@ export const en = {
   "aftermath.aspect.identity": "HERO",
   "market.checkoutFailed":
     "The checkout did not go through. Nothing more was spent and your cart is as you left it. Press Done shopping to try again.",
+  "market.legend.add": "Add / remove",
+  "market.legend.inspect": "Inspect",
+  "market.legend.clear": "Clear the cart",
+  "market.legend.back": "Back",
 } as const;
