@@ -25,6 +25,7 @@ const GAP = 8;
  * @attr display - A Bangers label.
  * @attr plain - A label in its own case.
  * @attr hug - The button is as wide as its word (and glyph), never shrinking the word (a Back button).
+ * @attr row - As `mc-button`: a row with `subtitle`, `subtitle-label` and a `chevron` (the glyph then hangs at its left).
  * @prop glyph - `HintGlyph`, or null for none.
  * @fires mc-press - A tap on an enabled button (from the inner `mc-button`, re-raised unchanged).
  */
@@ -41,6 +42,10 @@ export class McHintButton extends LitElement {
     plain: { type: Boolean, reflect: true },
     hug: { type: Boolean, reflect: true },
     reason: { type: String },
+    row: { type: Boolean, reflect: true },
+    subtitle: { type: String },
+    subtitleLabel: { type: Boolean, reflect: true, attribute: "subtitle-label" },
+    chevron: { type: Boolean },
     glyph: { attribute: false },
   };
 
@@ -53,6 +58,10 @@ export class McHintButton extends LitElement {
   declare plain: boolean;
   declare hug: boolean;
   declare reason: string;
+  declare row: boolean;
+  declare subtitle: string;
+  declare subtitleLabel: boolean;
+  declare chevron: boolean;
   declare glyph: HintGlyph | null;
 
   constructor() {
@@ -66,6 +75,10 @@ export class McHintButton extends LitElement {
     this.plain = false;
     this.hug = false;
     this.reason = "";
+    this.row = false;
+    this.subtitle = "";
+    this.subtitleLabel = false;
+    this.chevron = false;
     this.glyph = null;
   }
 
@@ -103,6 +116,10 @@ export class McHintButton extends LitElement {
         ?plain=${this.plain}
         ?hug=${this.hug}
         .reason=${this.reason}
+        ?row=${this.row}
+        .subtitle=${this.subtitle}
+        ?subtitle-label=${this.subtitleLabel}
+        ?chevron=${this.chevron}
       ></mc-button>
       ${
         glyph

@@ -10,7 +10,7 @@ import type { McStampProps, McStampTone } from "./mc-stamp.types.js";
  *
  * @element mc-stamp
  * @attr label - The word, already translated.
- * @attr tone - heal | red | caution | ink | parchment (default): the fill and the ink on it.
+ * @attr tone - heal | red | caution | ink | parchment (default) | outline (paper words in a faint paper outline, for an ink ground): the fill and the ink on it.
  */
 export class McStamp extends LitElement implements McStampProps {
   static override styles = [McStampStyles];

@@ -32,6 +32,11 @@ export const McStampStyles = css`
     color: var(--mc-text-ink-on-hue);
     border-color: transparent;
   }
+  :host([tone="outline"]) {
+    background: none;
+    color: var(--mc-text-paper);
+    border: 1.5px solid color-mix(in srgb, var(--mc-text-paper) 45%, transparent);
+  }
   :host([tone="ink"]) {
     background: var(--mc-fill-ink);
     color: var(--mc-text-paper);
