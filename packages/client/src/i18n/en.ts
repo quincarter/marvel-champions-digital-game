@@ -2967,6 +2967,8 @@ export const en = {
   "saga.packNote.missing": "The pack is not installed: this run plays from the copy saved with it.",
   "saga.packNote.version": "This run plays pack version {kept}; version {installed} is installed.",
   "saga.abandonFailed": "Could not archive this run. Try again.",
+  "saga.loadFailed": "Could not read your saved campaigns.",
+  "saga.retry": "Try again",
   "campaign.incompat.noContent": 'this build has no "{box}" campaign content yet',
   "campaign.incompat.oldLog": "this campaign was saved in an older log format ({saved}; this build reads {current})",
   "campaign.incompat.changed":

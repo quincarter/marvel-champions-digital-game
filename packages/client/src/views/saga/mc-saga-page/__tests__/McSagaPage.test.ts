@@ -45,6 +45,7 @@ const model = (stacked: boolean): SagaPageModel => ({
   allVolumes: "All volumes",
   note: "Sealed volumes open when you win the one before.",
   error: null,
+  failed: null,
 });
 
 const stops = (el: Element): string[] =>
@@ -83,6 +84,18 @@ describe("mc-saga-page", () => {
 });
 
 describe("mc-saga-page lifecycle", () => {
+  it("says a shelf that could not be read, with Retry and Back and none of the shelf", async () => {
+    const el = await mount("mc-saga-page", {
+      model: { ...model(false), failed: { message: "Could not read your saved campaigns.", retryLabel: "Try again" } },
+    });
+    expect(wordsOf(el)).toContain("Could not read your saved campaigns.");
+    expect(stops(el)).toEqual(["back", "retry"]);
+    const seen: SagaEvent[] = [];
+    el.addEventListener("mc-saga", (event) => seen.push((event as CustomEvent<SagaEvent>).detail));
+    findAll(el, "[data-stop='retry']")[0]!.click();
+    expect(seen).toEqual([{ type: "retry" }]);
+  });
+
   it("says an archive that failed, in an alert", async () => {
     const el = await mount("mc-saga-page", { model: { ...model(true), error: "Could not archive this run." } });
     expect(findAll(el, "p.error[role='alert']")).toHaveLength(1);
