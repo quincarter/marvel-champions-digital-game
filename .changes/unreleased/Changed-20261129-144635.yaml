@@ -1,0 +1,3 @@
+kind: Changed
+body: A pull request's Windows build now uploads only the -setup.exe installer, halving the preview download
+time: 2026-11-29T14:46:35.5636858-05:00
