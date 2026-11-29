@@ -47,4 +47,12 @@ describe("mc-briefing-modes", () => {
     expect(seen).toEqual([]);
     expect(chips[0]!.hasAttribute("selected")).toBe(true);
   });
+
+  it("keeps a row's elements when the rows reorder", async () => {
+    const el = await mount("mc-briefing-modes", { rows });
+    const before = find(el, '[data-stop="mode:expert:on"]');
+    (el as unknown as { rows: typeof rows }).rows = [...rows].reverse();
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    expect(find(el, '[data-stop="mode:expert:on"]')).toBe(before);
+  });
 });

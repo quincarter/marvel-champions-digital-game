@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import { BriefingRelay } from "../shared/BriefingRelay.js";
@@ -37,7 +38,9 @@ export class McBriefingDecks extends LitElement {
         m.waiting !== null
           ? html`<p class="note">${m.waiting}</p>`
           : html`<div class="list">
-                ${m.rows.map(
+                ${repeat(
+                  m.rows,
+                  (row) => row.seat,
                   (row) =>
                     html`<mc-briefing-deck-row .stop=${`deck-seat-${row.seat}`} .row=${row}></mc-briefing-deck-row>`,
                 )}

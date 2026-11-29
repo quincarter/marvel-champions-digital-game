@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import { raiseBriefing } from "../briefing.types.js";
@@ -84,31 +85,35 @@ export class McBriefingOptions extends LitElement {
     }
     const ready = this.picking.length === m.count;
     return html`<div class=${m.options.some((option) => option.card) ? "grid cards" : "grid"}>
-        ${m.options.map((option, index) => {
-          const button = html`<mc-button
-            kind="secondary"
-            wrap
-            data-stop=${`call-option:${index}`}
-            ?selected=${this.picking.includes(option.id)}
-            .label=${option.label}
-            @mc-press=${(event: Event) => {
-              this.#stop(event);
-              this.#toggle(option.id);
-            }}
-          ></mc-button>`;
-          return option.card
-            ? html`<div class="cell">
-                <mc-briefing-card-thumb
-                  .stop=${`call-inspect:${index}`}
-                  .card=${{ cardId: option.card.cardId, name: option.card.name }}
-                  .picture=${option.card.picture}
-                  shape=${option.card.shape}
-                  badge
-                ></mc-briefing-card-thumb>
-                ${button}
-              </div>`
-            : button;
-        })}
+        ${repeat(
+          m.options,
+          (option) => option.id,
+          (option, index) => {
+            const button = html`<mc-button
+              kind="secondary"
+              wrap
+              data-stop=${`call-option:${index}`}
+              ?selected=${this.picking.includes(option.id)}
+              .label=${option.label}
+              @mc-press=${(event: Event) => {
+                this.#stop(event);
+                this.#toggle(option.id);
+              }}
+            ></mc-button>`;
+            return option.card
+              ? html`<div class="cell">
+                  <mc-briefing-card-thumb
+                    .stop=${`call-inspect:${index}`}
+                    .card=${{ cardId: option.card.cardId, name: option.card.name }}
+                    .picture=${option.card.picture}
+                    shape=${option.card.shape}
+                    badge
+                  ></mc-briefing-card-thumb>
+                  ${button}
+                </div>`
+              : button;
+          },
+        )}
       </div>
       ${
         m.count > 1

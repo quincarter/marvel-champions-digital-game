@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type PictureSource } from "@mc/ui";
 import { artLanguageNow } from "../../../art/art-source.js";
 import { t } from "../../../i18n/translate.js";
@@ -108,22 +109,26 @@ export class McBriefingRoleBuild extends LitElement {
   #chips(view: RoleBuildView) {
     const lang = artLanguageNow();
     return html`<div class="chips">
-      ${view.chips.map((chip) => {
-        const stamp = chip.aspect ? aspectStampOf(chip.aspect, lang) : null;
-        const word = stamp ? stamp.label : t("briefing.call.build.all");
-        const hex = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
-        return html`<mc-chip
-          .stop=${`rb-chip:${chip.aspect ?? "all"}`}
-          .label=${`${chip.selected ? "✓ " : ""}${word.toLocaleUpperCase()} ${chip.count}`}
-          ?selected=${chip.selected}
-          .action=${{ type: "filter", aspect: chip.aspect }}
-          style=${stamp ? `--chip-fill:${hex(stamp.fill)};--chip-color:${hex(stamp.ink)}` : ""}
-          @mc-pressed=${(event: CustomEvent) => {
-            event.stopPropagation();
-            this.#filter(chip.aspect);
-          }}
-        ></mc-chip>`;
-      })}
+      ${repeat(
+        view.chips,
+        (chip) => chip.aspect ?? "all",
+        (chip) => {
+          const stamp = chip.aspect ? aspectStampOf(chip.aspect, lang) : null;
+          const word = stamp ? stamp.label : t("briefing.call.build.all");
+          const hex = (value: number): string => `#${value.toString(16).padStart(6, "0")}`;
+          return html`<mc-chip
+            .stop=${`rb-chip:${chip.aspect ?? "all"}`}
+            .label=${`${chip.selected ? "✓ " : ""}${word.toLocaleUpperCase()} ${chip.count}`}
+            ?selected=${chip.selected}
+            .action=${{ type: "filter", aspect: chip.aspect }}
+            style=${stamp ? `--chip-fill:${hex(stamp.fill)};--chip-color:${hex(stamp.ink)}` : ""}
+            @mc-pressed=${(event: CustomEvent) => {
+              event.stopPropagation();
+              this.#filter(chip.aspect);
+            }}
+          ></mc-chip>`;
+        },
+      )}
     </div>`;
   }
 

@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { raiseStep } from "../briefing.types.js";
 import "../mc-briefing-option-tile/mc-briefing-option-tile.js";
@@ -39,7 +40,11 @@ export class McBriefingRoleTiles extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<div class="tiles">
-        ${m.tiles.map((tile) => html`<mc-briefing-option-tile .tile=${tile}></mc-briefing-option-tile>`)}
+        ${repeat(
+          m.tiles,
+          (tile) => tile.stop,
+          (tile) => html`<mc-briefing-option-tile .tile=${tile}></mc-briefing-option-tile>`,
+        )}
       </div>
       <div class="note">
         <span class="note-heading">${m.note.heading.toLocaleUpperCase()}</span>

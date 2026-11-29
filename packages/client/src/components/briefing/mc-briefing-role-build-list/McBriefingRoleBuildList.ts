@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type PictureSource } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import type { RoleBuildCardView, RoleBuildView } from "../../../view/campaign-role-build-model.js";
@@ -125,14 +126,23 @@ export class McBriefingRoleBuildList extends LitElement {
     const { view, pictures } = m;
     return html`${
       view.recommended.length > 0
-        ? html`<span class="group-label">${this.#label(view, true).toLocaleUpperCase()}</span>
-            ${view.recommended.map((card) => this.#recommended(card, pictures))}`
+        ? html`<span class="group-label">${this.#label(view, true).toLocaleUpperCase()}</span> ${repeat(
+              view.recommended,
+              (card) => card.id,
+              (card) => this.#recommended(card, pictures),
+            )}`
         : nothing
     }
     ${
       view.rest.length > 0
         ? html`<span class="group-label">${this.#label(view, false).toLocaleUpperCase()}</span>
-            <div class="grid">${view.rest.map((card) => this.#cell(card, pictures))}</div>`
+            <div class="grid">
+              ${repeat(
+                view.rest,
+                (card) => card.id,
+                (card) => this.#cell(card, pictures),
+              )}
+            </div>`
         : nothing
     }`;
   }

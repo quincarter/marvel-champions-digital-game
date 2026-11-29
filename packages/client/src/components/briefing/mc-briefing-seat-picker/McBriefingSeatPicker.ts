@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { raiseBriefing } from "../briefing.types.js";
@@ -36,7 +37,9 @@ export class McBriefingSeatPicker extends LitElement {
     return html`<mc-hit-area class="scrim" .action=${{ type: "close-seat-picker" }}></mc-hit-area>
       <div class="panel">
         <h2 class="title">${m.title.toLocaleUpperCase()}</h2>
-        ${m.seats.map(
+        ${repeat(
+          m.seats,
+          (seat) => seat.seat,
           (seat) =>
             html`<mc-button
               kind="primary"
