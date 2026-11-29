@@ -2,6 +2,7 @@
  * What Your stats' page model is built from (`view/player-stats-page-model.ts`), gathered from the scene's memory
  * (`player-stats-state.ts`), the saves' fold, the leased pictures and the key and pad glyphs the controls wear.
  */
+import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 import type { ControlGlyph } from "@mc/ui";
 import { t, type MessageKey } from "../i18n/translate.js";
 import { currentCardsById, currentScenarios } from "../content/pool.js";
@@ -40,6 +41,8 @@ export interface StatsInputEnv {
   readonly width: number;
   readonly glyphs: ControlGlyphs;
   readonly looks: StatsLooks;
+  /** Device sync's chip, or null when this device is not synced. */
+  readonly sync?: SyncChipInput | null;
 }
 
 /** The pictures a Matchups axis shows: rows are scenarios unless flipped, and a modular set has none. */
@@ -59,6 +62,7 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
   const { glyphs } = env;
   return {
     stats: env.stats,
+    sync: env.sync ?? null,
     failed: env.failed,
     source: mem.source,
     tab: mem.tab,

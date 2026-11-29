@@ -26,6 +26,7 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
     filter: oneOfAt<StatsEventDetail, "filter", "filter">()(["toggle", "hero", "villain", "difficulty", "clear"]),
   },
   share: {},
+  sync: {},
   "hero-step": {
     direction: oneOfAt<StatsEventDetail, "hero-step", "direction">()([1, -1]),
   },
