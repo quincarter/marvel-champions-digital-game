@@ -54,11 +54,22 @@ export class McChatCompose extends LitElement {
     return this.renderRoot.querySelector<McTextField>("mc-text-field");
   }
 
-  // The field is a `submits` one: its IME-safe `mc-submit` is the one Enter contract (nothing mid-composition), and Send is off
-  // with `disabled`.
+  /** The one send: Enter and the button both come here, and both are refused the moment `disabled` is set (before a redraw). */
+  send(via: "enter" | "button"): boolean {
+    if (this.disabled) return false;
+    this.dispatchEvent(roomChatEvent({ type: "send", via }));
+    return true;
+  }
+
+  // The field is a `submits` one: its IME-safe `mc-submit` is the one Enter contract (nothing mid-composition).
   #submitted = (event: CustomEvent<McTextSubmitDetail>): void => {
     event.stopPropagation();
-    if (!this.disabled) this.dispatchEvent(roomChatEvent({ type: "send", via: "enter" }));
+    this.send("enter");
+  };
+
+  #pressed = (event: Event): void => {
+    event.stopPropagation();
+    this.send("button");
   };
 
   override render() {
@@ -78,10 +89,7 @@ export class McChatCompose extends LitElement {
         data-key=${this.sendStop}
         .label=${this.sendLabel}
         ?disabled=${this.disabled}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.dispatchEvent(roomChatEvent({ type: "send", via: "button" }));
-        }}
+        @mc-press=${this.#pressed}
       ></mc-button>`;
   }
 }
