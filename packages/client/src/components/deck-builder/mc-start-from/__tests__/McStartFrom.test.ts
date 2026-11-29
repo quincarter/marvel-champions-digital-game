@@ -33,6 +33,17 @@ describe("mc-start-from", () => {
     expect(seen).toEqual([{ type: "start", id: null }, { type: "start", id: "starter-1" }, { type: "start-back" }]);
   });
 
+  it("keeps a start button, and a press that began on it, through a reorder", async () => {
+    const el = await mount<McStartFrom>("mc-start-from", { model });
+    const precon = stop(el, "start:starter-1");
+    const seen = builderEvents(el);
+    el.model = { ...model, options: [model.options[1]!, model.options[0]!] };
+    await el.updateComplete;
+    expect(stop(el, "start:starter-1")).toBe(precon);
+    press(precon);
+    expect(seen).toEqual([{ type: "start", id: "starter-1" }]);
+  });
+
   it("draws a precon in its aspect's colors", async () => {
     const el = await mount<McStartFrom>("mc-start-from", { model });
     expect(stop(el, "start:starter-1").getAttribute("style")).toContain("--mc-tint-fill:#ffd200");

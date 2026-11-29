@@ -1,5 +1,6 @@
 import { flipOffset, type McFirstPlayerToken } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
 import { flightFrom } from "../../../view/first-player-token-flip.js";
@@ -144,7 +145,9 @@ export class McSetupSeating extends LitElement {
         ${phone ? nothing : random}
       </mc-section-heading>
       <div class="seats" style=${`--seats:${input.seats.length + (phone ? 1 : 0)}`}>
-        ${input.seats.map(
+        ${repeat(
+          input.seats,
+          (seat) => seat.index,
           (seat) =>
             html`<mc-setup-seat
               .stop=${`first-player:${seat.index}`}

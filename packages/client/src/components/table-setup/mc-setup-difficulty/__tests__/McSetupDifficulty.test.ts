@@ -70,6 +70,39 @@ describe("mc-setup-difficulty", () => {
     expect(seen).toEqual([{ type: "difficulty", id: "expert" }]);
   });
 
+  it("keeps a difficulty card and an option row element, so a press in flight stays on its item, through a reorder", async () => {
+    const el = await section(input({ setChoices: [setRow] }));
+    const [standard, expert] = [...el.shadowRoot!.querySelectorAll("mc-press-card")];
+    const [one, two] = [...el.shadowRoot!.querySelectorAll(".setrow .chips mc-chip")];
+    el.input = input({
+      cards: [
+        { id: "expert", name: "Expert", description: "Expert set added." },
+        { id: "standard", name: "Standard", description: "Standard encounter set only." },
+      ],
+      setChoices: [
+        {
+          ...setRow,
+          control: {
+            kind: "groups",
+            groups: [
+              {
+                label: null,
+                chips: [
+                  { action: "standardSet:ii", label: "II", selected: false, enabled: true },
+                  { action: "standardSet:i", label: "I", selected: true, enabled: true },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    });
+    await el.updateComplete;
+    const cards = [...el.shadowRoot!.querySelectorAll("mc-press-card")];
+    expect(cards).toEqual([expert, standard]);
+    expect([...el.shadowRoot!.querySelectorAll(".setrow .chips mc-chip")]).toEqual([two, one]);
+  });
+
   it("draws the phone's segment strip as chips instead of cards", async () => {
     const el = await section(input(), "phone");
     expect(el.shadowRoot!.querySelectorAll("mc-press-card").length).toBe(0);
