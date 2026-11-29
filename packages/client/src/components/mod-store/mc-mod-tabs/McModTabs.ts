@@ -1,3 +1,4 @@
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type TabRailTab } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
@@ -39,15 +40,17 @@ export class McModTabs extends ModStoreElement implements McModTabsProps {
     this.toggleOpen = false;
   }
 
+  #activate = (event: Event): void => {
+    const tab = ownedTabId(event, { tabs: this.tabs });
+    if (tab !== null) this.emit({ type: "tab", tab });
+  };
+
   override render() {
     return html`<mc-tab-rail
         .tabs=${this.tabs}
         .selected=${this.selected}
         prefix="tab:"
-        @mc-activate=${(event: CustomEvent<{ id: string }>) => {
-          event.stopPropagation();
-          this.emit({ type: "tab", tab: event.detail.id });
-        }}
+        @mc-activate=${this.#activate}
       ></mc-tab-rail>
       ${
         this.toggleShown

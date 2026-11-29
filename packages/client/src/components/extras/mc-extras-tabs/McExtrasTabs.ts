@@ -1,3 +1,4 @@
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type ControlGlyph, type TabRailTab } from "@mc/ui";
 import { ExtrasElement } from "../shared/ExtrasElement.js";
@@ -35,16 +36,18 @@ export class McExtrasTabs extends ExtrasElement implements McExtrasTabsProps {
     this.hint = undefined;
   }
 
+  #activate = (event: Event): void => {
+    const id = ownedTabId(event, { tabs: this.tabs });
+    if (id !== null) this.emit({ type: "tab", id });
+  };
+
   override render() {
     const hint = this.hint;
     return html`<mc-tab-rail
         .tabs=${this.tabs}
         .selected=${this.selected}
         .size=${this.size}
-        @mc-activate=${(event: CustomEvent<{ id: string }>) => {
-          event.stopPropagation();
-          this.emit({ type: "tab", id: event.detail.id });
-        }}
+        @mc-activate=${this.#activate}
       ></mc-tab-rail>
       ${
         hint

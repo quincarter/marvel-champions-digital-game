@@ -1,4 +1,5 @@
 import { html, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type PressEvent } from "@mc/ui";
 import { MusicElement } from "../shared/MusicElement.js";
 import { McTrackListStyles } from "./mc-track-list.styles.js";
@@ -45,7 +46,9 @@ export class McTrackList extends MusicElement implements McTrackListProps {
   override render() {
     if (this.tracks.length === 0) return html`<p class="empty">${this.empty}</p>`;
     return html`<div class="scroller list" @mc-pressed=${this.#onPressed}>
-      ${this.tracks.map(
+      ${repeat(
+        this.tracks,
+        (track) => track.key,
         (track) =>
           html`<mc-track-row
             .stop=${track.key}

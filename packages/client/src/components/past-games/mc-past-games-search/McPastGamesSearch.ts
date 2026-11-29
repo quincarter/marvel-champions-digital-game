@@ -1,4 +1,4 @@
-import { ThemeStyles } from "@mc/ui";
+import { ThemeStyles, type McSearchBar, type McSearchField } from "@mc/ui";
 import { html, type PropertyDeclarations } from "lit";
 import { PastGamesElement } from "../shared/PastGamesElement.js";
 import { McPastGamesSearchStyles } from "./mc-past-games-search.styles.js";
@@ -42,15 +42,24 @@ export class McPastGamesSearch extends PastGamesElement implements McPastGamesSe
     this.model = EMPTY;
   }
 
-  /** The search field, for the scene's caret rules (Escape, a pad's B). */
-  get field(): (HTMLElement & { readonly focused: boolean; readonly text: string; blur(): void }) | null {
-    return this.renderRoot.querySelector("mc-search-field");
+  /** The search field (the shared bar's), for the scene's caret rules (Escape, a pad's B). */
+  get field(): McSearchField | null {
+    return this.renderRoot.querySelector<McSearchBar>("mc-search-bar")?.field ?? null;
   }
 
   override render() {
     const m = this.model;
-    return html`<div class="row">
+    return html`<mc-search-bar
+      wrap
+      escape-clears
+      search-stop="search"
+      .value=${m.value}
+      .placeholder=${m.placeholder}
+      .focusPlaceholder=${m.focusPlaceholder ?? ""}
+      .clearLabel=${m.clearLabel}
+    >
       <mc-button
+        slot="start"
         kind="secondary"
         plain
         data-stop="export-tracker"
@@ -62,14 +71,6 @@ export class McPastGamesSearch extends PastGamesElement implements McPastGamesSe
           this.emit({ type: "export-tracker" });
         }}
       ></mc-button>
-      <mc-search-field
-        data-stop="search"
-        escape-clears
-        .value=${m.value}
-        .placeholder=${m.placeholder}
-        .focusPlaceholder=${m.focusPlaceholder ?? ""}
-        .clearLabel=${m.clearLabel}
-      ></mc-search-field>
-    </div>`;
+    </mc-search-bar>`;
   }
 }
