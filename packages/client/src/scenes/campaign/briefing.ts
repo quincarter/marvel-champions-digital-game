@@ -22,8 +22,8 @@ import { onArtChange, onLanguageChange } from "../../language-change.js";
 import { CardEvents } from "../../dom/card-events.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { settleElements } from "../../dom/element-settle.js";
-import { bindStopFocus, focusStopsOf } from "../../dom/element-stops.js";
+import { SceneRender } from "../../dom/scene-render.js";
+import { bindStopFocus, collectStops, focusStopsOf } from "../../dom/element-stops.js";
 import { PictureLeases } from "../../dom/picture-leases.js";
 import type { CardId } from "@mc/content";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
@@ -46,6 +46,8 @@ export class CampaignBriefingScene extends Phaser.Scene {
   #unbind: (() => void) | null = null;
   #leases = new PictureLeases();
   #alive = false;
+  /** The page's render turns: one lifetime per turn, ended by a newer turn and by the visit ending. */
+  readonly #turns = new SceneRender(() => this.#alive);
   /** Bumped on every compose: a page that finished rendering for an older one does not hand the route its stops. */
   #version = 0;
 
@@ -61,6 +63,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#alive = true;
+    this.#turns.reopen();
     this.#leases = new PictureLeases();
     this.#route = null;
     resetHoverCards(this);
@@ -75,6 +78,8 @@ export class CampaignBriefingScene extends Phaser.Scene {
     this.game.events.on("mc-choice-toggle", this.#onInspectTake, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#turns.close();
+      this.#flow.dispose();
       this.scale.off("resize", this.#compose, this);
       this.game.events.off("mc-choice-toggle", this.#onInspectTake, this);
       offArt();
@@ -111,6 +116,10 @@ export class CampaignBriefingScene extends Phaser.Scene {
     // A pack picture blob URL went stale before its lazy image loaded: the leases read it again, once (mc-image-error).
     this.#leases.watch(element);
     element.addEventListener(BRIEFING_EVENT, (event) => this.#heard(event.detail));
+    // A section changed its own controls (Take, Confirm, a filter, a pick that enables Confirm): read the stops again, with no redraw.
+    element.addEventListener("mc-briefing-rendered", () => {
+      void this.#turns.after(element, () => this.#syncStops());
+    });
     // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen own tap.
     let pressing = false;
     element.addEventListener(
@@ -148,6 +157,8 @@ export class CampaignBriefingScene extends Phaser.Scene {
         return this.#back();
       case "open":
         return void this.#flow.openIssue();
+      case "retry":
+        return this.#flow.retry();
       case "watch":
         this.#state.watchable = !this.#state.watchable;
         return this.#compose();
@@ -168,6 +179,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
   }
 
   #back(): void {
+    this.#flow.dispose();
     this.scale.off("resize", this.#compose, this);
     goToScreen(this, SCENES.campaignRun, { runId: this.#state.data.runId });
   }
@@ -200,7 +212,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
       onPage: (direction) => this.#scrollBy(direction * 400),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
       onHomeEnd: (edge) => {
-        const scroller = this.#page?.element.scroller;
+        const scroller = this.#scrollerNow();
         if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
       },
       // Start and A with nothing focused: the screen one forward button (Open / Confirm), never an accept or decline.
@@ -211,8 +223,17 @@ export class CampaignBriefingScene extends Phaser.Scene {
   /** The stops of the page as last read. */
   #stops = new Map<string, FocusStop>();
 
+  /** The scroller that holds the focused control (the right pane's, the left column's, a call's list), else the first. */
+  #scrollerNow(): HTMLElement | null {
+    const page = this.#page?.element;
+    if (!page) return null;
+    const key = this.#route?.focused ?? null;
+    const focused = key === null ? null : (collectStops(page).find((stop) => stop.key === key)?.element ?? null);
+    return page.scrollerFor(focused);
+  }
+
   #scrollBy(top: number): void {
-    this.#page?.element.scroller?.scrollBy({ top });
+    this.#scrollerNow()?.scrollBy({ top });
   }
 
   /** Builds the page model from the state and hands it to the page; then reads its stops once it has rendered. */
@@ -233,10 +254,15 @@ export class CampaignBriefingScene extends Phaser.Scene {
     const { width, height } = campaignFrame(this);
     page.region.setRect({ x: 0, y: 0, width, height });
     page.element.model = model;
-    void settleElements(page.element).then(() => {
-      this.#leases.end();
-      if (this.#alive && version === this.#version) this.#syncStops();
-    });
+    // One turn per draw: a newer draw or the visit ending cancels this one's wait, and only the current turn wires the stops.
+    this.#turns.render(
+      page.element,
+      () => {
+        this.#leases.end();
+        if (version === this.#version) this.#syncStops();
+      },
+      () => this.#leases.end(),
+    );
     this.#hover?.onDraw();
   }
 

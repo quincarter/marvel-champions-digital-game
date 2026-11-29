@@ -30,7 +30,11 @@ export class BriefingFlow {
   readonly #scene: Phaser.Scene;
   readonly #state: BriefingState;
   readonly #redraw: () => void;
-  readonly #leave: () => void;
+  readonly #leaveScene: () => void;
+  /** This visit is over (the scene shut down or handed over): nothing started in it may touch the scene or the state again. */
+  #over = false;
+  /** What a rejected compose puts back: the offer the answer cleared, and the answers before it. */
+  #undo: { pending: BriefingState["pending"]; answers: BriefingState["answers"] } | null = null;
 
   /**
    * `redraw` draws the screen again; `leave` is called just before the scene hands over to another (it stops listening to
@@ -40,18 +44,31 @@ export class BriefingFlow {
     this.#scene = scene;
     this.#state = state;
     this.#redraw = redraw;
-    this.#leave = leave;
+    this.#leaveScene = leave;
+  }
+
+  /** The scene shut down: a delayed load, compose or edit of this visit does nothing when it comes back. */
+  dispose(): void {
+    this.#over = true;
+  }
+
+  /** Hands over to another scene: this visit is done, so anything still in flight is cancelled. */
+  #leave(): void {
+    this.#over = true;
+    this.#leaveScene();
   }
 
   get #alive(): boolean {
-    return this.#scene.sys.isActive();
+    return !this.#over && this.#scene.sys.isActive();
   }
 
   async load(): Promise<void> {
     const state = this.#state;
     const service = campaignService();
     const loaded = await service.load(state.data.runId);
+    if (!this.#alive) return;
     if (loaded && (await routeUnfoldedGame(this.#scene, loaded))) return;
+    if (!this.#alive) return;
     // An issue composed before removed cards left decks on their own is composed again, without them.
     const record = loaded ? await service.discardStaleAttempt(loaded) : null;
     if (!this.#alive) return;
@@ -95,9 +112,30 @@ export class BriefingFlow {
       return;
     }
     state.composing = true;
+    state.composeFailed = false;
     this.#redraw();
-    const result = await campaignService().compose(record, state.answers);
+    let result: Awaited<ReturnType<ReturnType<typeof campaignService>["compose"]>>;
+    try {
+      result = await campaignService().compose(record, state.answers);
+    } catch (error) {
+      if (!this.#alive) return;
+      // Transactional: the offer the player just answered comes back, so they may answer again, and a compose with no
+      // offer to restore (the first one, a mode change) offers Try again. The page never sticks on "composing".
+      state.composing = false;
+      if (this.#undo) {
+        state.pending = this.#undo.pending;
+        state.answers = this.#undo.answers;
+        this.#undo = null;
+      }
+      state.composeFailed = state.pending === null;
+      state.startError = t("briefing.error.compose", {
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      this.#redraw();
+      return;
+    }
     if (!this.#alive) return;
+    this.#undo = null;
     state.composing = false;
     if (result.kind === "pending") {
       // A Market-shaped choice (`view/campaign-market-model.ts`) gets its own screen, never this generic panel —
@@ -140,11 +178,20 @@ export class BriefingFlow {
     this.#redraw();
   }
 
+  /** Try again after a rejected compose with no offer to answer again. */
+  retry(): void {
+    this.#state.startError = null;
+    this.#state.composeFailed = false;
+    void this.compose();
+  }
+
   /** Submits one answer for the current pending choice and composes again. */
   answer(picked: readonly string[]): void {
     const state = this.#state;
     const pending = state.pending;
     if (!pending) return;
+    this.#undo = { pending, answers: state.answers };
+    state.startError = null;
     state.answers = [
       ...state.answers,
       { instructionId: pending.instructionId, slot: pending.slot, seatNumber: pending.seatNumber, picked },
@@ -184,7 +231,8 @@ export class BriefingFlow {
   async editDecks(seatNumber?: number): Promise<void> {
     const state = this.#state;
     const record = state.record;
-    if (!record) return;
+    // One edit at a time, and none while the issue opens, a mode is being saved or a question is being composed.
+    if (!record || state.editing || state.starting || state.toggling || state.composing) return;
     const seats = record.seats.map((seat) => seat.seatNumber);
     const problemSeat = [...this.deckProblems(record).keys()][0];
     const target = seatNumber ?? problemSeat ?? (seats.length > 1 ? null : (seats[0] ?? 1));
@@ -194,7 +242,20 @@ export class BriefingFlow {
       return;
     }
     const kept = [...state.answers, ...(record.attempt ? answersOfAttempt(record.attempt) : [])];
-    if (record.attempt) await campaignService().discardAttempt(record);
+    state.editing = true;
+    state.startError = null;
+    this.#redraw();
+    try {
+      if (record.attempt) await campaignService().discardAttempt(record);
+    } catch (error) {
+      if (!this.#alive) return;
+      state.editing = false;
+      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
+      this.#redraw();
+      return;
+    }
+    // The player may have left (Back, a restart on another run) while the attempt was being discarded.
+    if (!this.#alive) return;
     this.#leave();
     goToScreen(this.#scene, SCENES.campaignDeckEdit, {
       runId: state.data.runId,
@@ -213,7 +274,7 @@ export class BriefingFlow {
   async openIssue(): Promise<void> {
     const state = this.#state;
     const record = state.record;
-    if (!record?.attempt || state.starting || state.toggling) return;
+    if (!record?.attempt || state.starting || state.toggling || state.editing) return;
     state.starting = true;
     state.startError = null;
     this.#redraw();
@@ -230,6 +291,7 @@ export class BriefingFlow {
         return;
       }
     }
+    if (!this.#alive) return;
     const composed = campaignService().launchConfig(record);
     const replaySeed = state.data.replaySeed;
     const config = replaySeed === undefined ? composed : { ...composed, seed: replaySeed };
@@ -251,7 +313,7 @@ export class BriefingFlow {
   async setIssueMode(action: string): Promise<void> {
     const state = this.#state;
     const record = state.record;
-    if (!record?.attempt || state.starting || state.toggling) return;
+    if (!record?.attempt || state.starting || state.toggling || state.editing) return;
     const { scenarioId, villainSetId } = campaignService().launchConfig(record);
     // The calls this issue already answered ride along, as they do through a deck edit (`editDecks`): composing again
     // never asks them twice, and an issue picked on this visit does not replay its comic.
@@ -277,7 +339,7 @@ export class BriefingFlow {
   async toggleEasierStart(): Promise<void> {
     const state = this.#state;
     const record = state.record;
-    if (!record?.attempt || state.starting || state.toggling) return;
+    if (!record?.attempt || state.starting || state.toggling || state.editing) return;
     state.toggling = true;
     state.startError = null;
     this.#redraw();

@@ -225,6 +225,20 @@ export class McBriefingPage extends BriefingElement {
       </div>
       ${m.phone && m.strip ? html`<mc-briefing-watch-strip ?inert=${m.seatPicker != null} .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
       ${m.error ? html`<p class="error">${m.error}</p>` : nothing}
+      ${
+        m.retry
+          ? html`<mc-button
+              class="retry"
+              kind="secondary"
+              data-stop="retry"
+              .label=${m.retry}
+              @mc-press=${(event: Event) => {
+                event.stopPropagation();
+                this.emit({ type: "retry" });
+              }}
+            ></mc-button>`
+          : nothing
+      }
       <mc-briefing-action-bar
         ?inert=${m.seatPicker != null}
         ?phone=${m.phone}

@@ -85,6 +85,7 @@ export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
     call: pending ? callModelOf({ state, pending, leases, hints, phone }) : null,
     composing: !pending && state.composing ? t("briefing.composing") : null,
     ...bottom,
+    retry: state.composeFailed ? t("briefing.retry") : null,
     seatPicker: seatPickerOf(state, record),
   };
 }

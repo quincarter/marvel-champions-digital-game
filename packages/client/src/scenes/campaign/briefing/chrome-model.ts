@@ -60,7 +60,13 @@ export function bottomModelOf(
 ): Pick<BriefingPageModel, "actionBar" | "strip" | "error"> {
   const blocked = !!record.attempt && deckProblems.size > 0;
   const canOpen =
-    !!record.attempt && !state.pending && !state.composing && !state.starting && !state.toggling && !blocked;
+    !!record.attempt &&
+    !state.pending &&
+    !state.composing &&
+    !state.starting &&
+    !state.toggling &&
+    !state.editing &&
+    !blocked;
   const label = state.starting
     ? t("briefing.opening")
     : blocked

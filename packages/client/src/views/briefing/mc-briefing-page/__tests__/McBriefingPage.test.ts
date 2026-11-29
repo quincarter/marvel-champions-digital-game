@@ -168,4 +168,14 @@ describe("mc-briefing-page", () => {
     expect(el.scrollerFor(inRight)).toBe(right);
     expect(el.scrollerFor(null)).toBe(left);
   });
+
+  it("a rejected compose shows its error with a Try again that raises retry", async () => {
+    const el = await mount("mc-briefing-page", {
+      model: { ...base, error: "Could not set up this issue: storage failed", retry: "Try again" },
+    });
+    expect(wordsOf(el)).toContain("Could not set up this issue: storage failed");
+    const seen = briefingEvents(el);
+    press(find(el, '[data-stop="retry"]')!);
+    expect(seen).toEqual([{ type: "retry" }]);
+  });
 });

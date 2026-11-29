@@ -74,6 +74,8 @@ export interface BriefingPageModel {
   readonly strip: { readonly reason: string; readonly watch: WatchModel | null } | null;
   /** A start or save error, in red above the bar. */
   readonly error: string | null;
+  /** The words of the Try again button beside the error after a rejected compose; null for none. */
+  readonly retry?: string | null;
   /** The "which deck?" chooser over the page; null while closed. */
   readonly seatPicker: SeatPickerModel | null;
 }
