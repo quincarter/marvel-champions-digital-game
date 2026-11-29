@@ -139,4 +139,11 @@ describe("mc-button tap height", () => {
     expect(element.style.getPropertyValue("--mc-button-min-height")).toBe("0px");
     element.remove();
   });
+
+  it("focus() puts the browser focus on its inner button, so a focus route's real focus follows the stop", async () => {
+    const { element } = await button();
+    element.focus();
+    expect(element.shadowRoot!.activeElement).toBe(element.shadowRoot!.querySelector("button"));
+    element.remove();
+  });
 });
