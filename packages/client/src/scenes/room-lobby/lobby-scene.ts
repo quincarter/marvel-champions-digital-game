@@ -300,10 +300,7 @@ export class RoomLobbyScene extends Phaser.Scene {
       const words = refusalWords(state.refusal, state);
       if (words) this.#say(wordsText(words));
     }
-    if (state.chat.length > st.chatCount) {
-      st.chatCount = state.chat.length;
-      st.chatToEnd += 1;
-    }
+    if (st.chatWatch.update(state.chat).toEnd) st.chatToEnd += 1;
     void this.#flows.maybeStartTable();
     if (state.role === "guest" && state.started && !st.opening && this.time.now >= st.openAfter)
       void this.#flows.openGame();

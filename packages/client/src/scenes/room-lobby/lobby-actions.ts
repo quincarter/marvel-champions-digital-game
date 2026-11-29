@@ -10,7 +10,6 @@ import { mintPopoutToken } from "../../live/chat-popout-protocol.js";
 import { artLanguageNow } from "../../art/art-source.js";
 import { copyText } from "../../ui/report-export.js";
 import { seatRows } from "../../view/room-lobby-model.js";
-import { MAX_CHAT_LINE } from "./lobby-chat-model.js";
 import { installedPacks } from "./lobby-table.js";
 import type { LobbyNav } from "./lobby-nav.js";
 import type { LobbyFlows } from "./lobby-start.js";
@@ -153,11 +152,9 @@ export class LobbyActions {
     if (refocus) this.#d.later(0, () => this.#d.field()?.focusInput());
   }
 
-  /** The field's text changed: kept as the draft, or refused past the limit (the field shows the accepted text). */
+  /** The field's text changed: kept as the draft (`mc-chat-compose` has already refused one past the limit). */
   typed(value: string): void {
-    const { st } = this.#d;
-    if (value.length > MAX_CHAT_LINE) this.#d.field()?.restoreValue(st.draft);
-    else st.draft = value;
+    this.#d.st.draft = value;
   }
 
   /** Opens the chat in its own window. The dev preview has no room worker, so it pretends. */
