@@ -57,7 +57,7 @@ export const McHeroRowStyles = css`
     }
   }
   .chev:focus-visible {
-    outline: 3px solid var(--mc-line-red);
+    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
     outline-offset: -3px;
   }
   .hint {

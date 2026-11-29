@@ -23,7 +23,7 @@ export const McSeatsNoticeStyles = css`
     -webkit-tap-highlight-color: transparent;
   }
   button:focus-visible {
-    outline: 3px solid var(--mc-line-red);
+    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
     outline-offset: 2px;
   }
 `;

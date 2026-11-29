@@ -198,7 +198,7 @@ export const McGameLogStyles = css`
     box-sizing: border-box;
   }
   .newer:focus-visible {
-    outline: 3px solid var(--mc-line-paper);
+    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-paper);
     outline-offset: -5px;
   }
 `;

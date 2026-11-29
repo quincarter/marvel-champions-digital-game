@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import type Phaser from "phaser";
-import { domFocusRing } from "./dom-ring.js";
+import { domFocusRing, NATIVE_OUTLINE_WIDTH } from "./dom-ring.js";
 
 type Handler = () => void;
 
@@ -116,25 +116,48 @@ describe("domFocusRing under a pop-up", () => {
   });
 });
 
-describe("domFocusRing and the browser's own focus", () => {
+describe("domFocusRing owns the one visible ring", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
   });
 
-  it("lets go of a control the browser still focuses, so only the route's ring shows", () => {
+  const width = (): string => document.getElementById("mc-ui")!.style.getPropertyValue(NATIVE_OUTLINE_WIDTH);
+
+  it("turns the native focus outlines off while a ring is drawn and back on when it is not", () => {
     const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
     const ring = domFocusRing(scene, undefined);
-    const layer = document.getElementById("mc-ui")!;
-    const button = document.createElement("button");
-    const field = document.createElement("input");
-    layer.append(button, field);
-    button.focus();
-    expect(document.activeElement).toBe(button);
     ring.show(rect, "static", false);
-    expect(document.activeElement).not.toBe(button);
-    // A text field being typed into keeps its focus.
+    expect(width()).toBe("0px");
+    ring.hide();
+    expect(width()).toBe("");
+  });
+
+  it("leaves them on for a ring that is not drawn (its scene covered), and never moves real focus", () => {
+    const camera = { fadeAlpha: 0, fading: false };
+    const { scene } = fakeScene(camera);
+    // A scene above that is drawn and not an overlay covers this one: its ring is not shown.
+    (scene.game.scene.scenes as unknown as { sys: unknown }[]).push({
+      sys: { settings: { key: "Above", visible: true }, isActive: () => true, isPaused: () => false },
+    });
+    const ring = domFocusRing(scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const host = document.createElement("div");
+    const inner = host.attachShadow({ mode: "open" });
+    const button = document.createElement("button");
+    inner.append(button);
+    const field = document.createElement("input");
+    field.type = "checkbox";
+    layer.append(host, field);
+    button.focus();
+    expect(inner.activeElement).toBe(button);
+    ring.show(rect, "static", false);
+    expect(width()).toBe("");
+    // Real focus stays where the browser (or a screen reader) put it, nested shadow roots included.
+    expect(document.activeElement).toBe(host);
+    expect(inner.activeElement).toBe(button);
     field.focus();
     ring.show(rect, "static", false);
     expect(document.activeElement).toBe(field);
+    ring.destroy?.();
   });
 });

@@ -41,7 +41,7 @@ export const McHeroTileStyles = css`
     opacity: 0.5;
   }
   .press:focus-visible {
-    outline: 3px solid var(--mc-line-red);
+    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
     outline-offset: -6px;
   }
   .art {
