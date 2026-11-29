@@ -44,6 +44,9 @@ import { DeckBuilderResponsiveStyles } from "./responsive.styles.js";
 import type { BuildModel, BuilderLayout, DeckBuilderPageModel } from "./mc-deck-builder-page.types.js";
 
 export class McDeckBuilderPage extends BuilderElement {
+  /** The identity row is a press control whose action is a builder event: the one relay says what it carries. */
+  protected override readonly pressRelay = { keepUnknown: true };
+
   static override styles = [ThemeStyles, McDeckBuilderPageStyles, DeckBuilderResponsiveStyles];
 
   static override properties: PropertyDeclarations = {
@@ -286,11 +289,7 @@ export class McDeckBuilderPage extends BuilderElement {
         ${model.stage === "start" && model.start ? html`<mc-start-from .model=${model.start}></mc-start-from>` : nothing}
         ${
           model.stage === "build" && build
-            ? html`<mc-identity-row
-                  .layout=${this.layout}
-                  .model=${build.identity}
-                  @mc-pressed=${this.relay}
-                ></mc-identity-row>
+            ? html`<mc-identity-row .layout=${this.layout} .model=${build.identity}></mc-identity-row>
                 ${this.layout === "wide" ? this.#wide(build) : this.#narrow(build)}`
             : nothing
         }
