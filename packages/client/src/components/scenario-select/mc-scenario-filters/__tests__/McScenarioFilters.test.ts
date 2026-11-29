@@ -17,13 +17,35 @@ const model = (over: Record<string, unknown> = {}) => ({
   chips: [{ id: "product:core", label: "Core Set", selected: false }],
   ...over,
 });
-const stops = (el: Element): string[] =>
-  [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((node) => node.dataset.stop!);
+type Bar = HTMLElement & { field: HTMLElement | null; updateComplete: Promise<boolean> };
+const bar = (el: Element) => inner<Bar>(el, "mc-search-bar")!;
+/** The stops of the filters and of the shared search bar field (drawn in the bar's own shadow root). */
+const stops = async (el: Element): Promise<string[]> => {
+  await bar(el).updateComplete;
+  const all = [
+    ...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]"),
+    ...bar(el).shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]"),
+  ];
+  return all.map((node) => node.dataset.stop!);
+};
 
 describe("mc-scenario-filters", () => {
+  it("draws its field with the shared mc-search-bar, and exposes that field to the scene", async () => {
+    const el = await mount<HTMLElement & { searchField: HTMLElement | null; updateComplete: Promise<boolean> }>(
+      "mc-scenario-filters",
+      {
+        model: model({ searchValue: "rhino" }),
+      },
+    );
+    await bar(el).updateComplete;
+    expect(el.searchField).not.toBeNull();
+    expect(el.searchField).toBe(bar(el).field);
+    expect(inner(el, "mc-search-field")).toBeNull();
+  });
+
   it("a wide screen draws the field always, then the chips", async () => {
     const el = await mount("mc-scenario-filters", { wide: true, model: model() });
-    expect(stops(el)).toEqual(["scenario-search", "scenario-search-toggle"].slice(0, 1));
+    expect(await stops(el)).toEqual(["scenario-search"]);
     expect(inner(el, "mc-scenario-chips")).not.toBeNull();
   });
 
@@ -34,13 +56,14 @@ describe("mc-scenario-filters", () => {
         filtersButton: { label: "Filters", glyph: null },
       }),
     });
-    expect(stops(el)).toEqual(["scenario-search-toggle", "scenario-search", "filters-toggle"]);
+    expect((await stops(el)).sort()).toEqual(["filters-toggle", "scenario-search", "scenario-search-toggle"]);
   });
 
   it("folds the chips away with chipsShown off, and hides the field with searchShown off", async () => {
     const el = await mount("mc-scenario-filters", { model: model({ chipsShown: false, searchShown: false }) });
     expect(inner(el, "mc-scenario-chips")).toBeNull();
-    expect(inner(el, "mc-search-field")).toBeNull();
+    await bar(el).updateComplete;
+    expect(bar(el).field).toBeNull();
   });
 
   it("raises a press from the toggle and the Filters button, and a search with the typed text", async () => {
@@ -53,7 +76,8 @@ describe("mc-scenario-filters", () => {
     const seen = selectEvents(el);
     press(inner(el, "mc-search-toggle")!);
     press(inner(el, "mc-hint-button")!);
-    const field = inner<HTMLElement>(el, "mc-search-field")!;
+    await bar(el).updateComplete;
+    const field = bar(el).field!;
     field.dispatchEvent(
       new CustomEvent("mc-search", { detail: { value: "rhino", immediate: true }, bubbles: true, composed: true }),
     );
