@@ -18,4 +18,6 @@ export interface McSegmentBarProps {
   height: number;
   /** Writes each part's label inside it. */
   labels: boolean;
+  /** What a screen reader says for the whole bar, already translated; empty: the parts' own words and counts. */
+  summary: string;
 }
