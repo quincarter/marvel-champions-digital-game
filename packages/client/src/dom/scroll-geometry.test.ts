@@ -8,9 +8,12 @@ function box(
   drawn: { left: number; top: number; w: number; h: number },
 ): HTMLElement {
   const el = document.createElement("div");
-  Object.defineProperty(el, "offsetWidth", { value: layout.w });
-  Object.defineProperty(el, "offsetHeight", { value: layout.h });
-  Object.defineProperty(el, "clientHeight", { value: layout.h });
+  Object.defineProperty(el, "offsetWidth", { value: layout.w, configurable: true });
+  Object.defineProperty(el, "offsetHeight", { value: layout.h, configurable: true });
+  Object.defineProperty(el, "clientHeight", { value: layout.h, configurable: true });
+  Object.defineProperty(el, "clientWidth", { value: layout.w, configurable: true });
+  Object.defineProperty(el, "clientLeft", { value: 0, configurable: true });
+  Object.defineProperty(el, "clientTop", { value: 0, configurable: true });
   el.getBoundingClientRect = () =>
     ({
       left: drawn.left,
@@ -50,5 +53,27 @@ describe("scroll geometry under a scale", () => {
     expect(pageRows(scroller, 40)).toBe(9);
     expect(pageRows(scroller, 40, 40)).toBe(8);
     expect(pageRows(scroller, 1000)).toBe(1);
+  });
+
+  it("measures against the scrollport: an item in a classic scrollbar strip or under a border is not visible", () => {
+    // 200 x 100 layout, a 10px vertical scrollbar (clientWidth 186 with the borders), a 6px horizontal one, a 2px border.
+    const scroller = box({ w: 200, h: 100 }, { left: 0, top: 0, w: 200, h: 100 });
+    Object.defineProperty(scroller, "clientWidth", { value: 186, configurable: true });
+    Object.defineProperty(scroller, "clientHeight", { value: 94, configurable: true });
+    Object.defineProperty(scroller, "clientLeft", { value: 2, configurable: true });
+    Object.defineProperty(scroller, "clientTop", { value: 2, configurable: true });
+    // Right edge at 196: past the port's right (2 + 186 = 188) by 8, though inside the outer box.
+    const right = box({ w: 40, h: 20 }, { left: 156, top: 10, w: 40, h: 20 });
+    expect(revealDeltas(scroller, right).left).toBeCloseTo(8);
+    // Bottom edge at 98: past the port's bottom (2 + 94 = 96) by 2.
+    const bottom = box({ w: 40, h: 20 }, { left: 20, top: 78, w: 40, h: 20 });
+    expect(revealDeltas(scroller, bottom).top).toBeCloseTo(2);
+    // Left edge at 0: under the border by 2.
+    expect(revealDeltas(scroller, box({ w: 40, h: 20 }, { left: 0, top: 10, w: 40, h: 20 })).left).toBeCloseTo(-2);
+    // Inside the port: nothing.
+    expect(revealDeltas(scroller, box({ w: 40, h: 20 }, { left: 20, top: 10, w: 40, h: 20 }))).toEqual({
+      left: 0,
+      top: 0,
+    });
   });
 });

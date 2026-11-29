@@ -309,7 +309,15 @@ describe("ScrollRegionController", () => {
     const el = await mount({ listId: "a" });
     const item = document.createElement("div");
     el.scroller!.append(item);
-    el.scroller!.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect;
+    for (const [name, value] of [
+      ["clientWidth", 100],
+      ["clientHeight", 100],
+      ["offsetWidth", 100],
+      ["offsetHeight", 100],
+    ] as const)
+      Object.defineProperty(el.scroller!, name, { value, configurable: true });
+    el.scroller!.getBoundingClientRect = () =>
+      ({ left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100 }) as DOMRect;
     item.getBoundingClientRect = () =>
       ({ top: 180 - el.scroller!.scrollTop, bottom: 220 - el.scroller!.scrollTop, height: 40 }) as DOMRect;
     expect(revealInRegion(el.scroller!, item)).toBe(true);

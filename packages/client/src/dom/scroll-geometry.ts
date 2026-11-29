@@ -21,7 +21,8 @@ export interface PinnedInsets {
 }
 
 /**
- * How far `scroller` must scroll, in its own layout pixels, to show all of `item` clear of the pinned names: the least
+ * How far `scroller` must scroll, in its own layout pixels, to show all of `item` inside its scrollport (clear of a classic
+ * scrollbar and the borders) and of the pinned names: the least
  * move on each axis, or an item taller than the port to its top. Zero on an axis where it already shows.
  */
 export function revealDeltas(
@@ -32,14 +33,21 @@ export function revealDeltas(
   const box = scroller.getBoundingClientRect();
   const at = item.getBoundingClientRect();
   const scale = layoutScale(scroller);
-  const left = box.left + pinned.width;
-  const top = box.top + pinned.height;
+  // The scrollport is what is visible: inside the borders and clear of a classic scrollbar's strip (`client*`, which exclude
+  // both), not the outer box. Pinned names cover its leading edges.
+  const portLeft = box.left + scroller.clientLeft * scale.x;
+  const portTop = box.top + scroller.clientTop * scale.y;
+  const portRight = portLeft + scroller.clientWidth * scale.x;
+  const portBottom = portTop + scroller.clientHeight * scale.y;
+  const left = portLeft + pinned.width;
+  const top = portTop + pinned.height;
   let dx = 0;
   let dy = 0;
   if (at.left < left) dx = (at.left - left) / scale.x;
-  else if (at.right > box.right) dx = (at.right - box.right) / scale.x;
-  if (at.top < top || at.height > box.height) dy = (at.top - top) / scale.y;
-  else if (at.bottom > box.bottom) dy = (at.bottom - box.bottom) / scale.y;
+  else if (at.right > portRight) dx = (at.right - portRight) / scale.x;
+  // An item taller than what the pinned names leave is brought to the top of it.
+  if (at.top < top || at.height > portBottom - top) dy = (at.top - top) / scale.y;
+  else if (at.bottom > portBottom) dy = (at.bottom - portBottom) / scale.y;
   return { left: dx, top: dy };
 }
 
