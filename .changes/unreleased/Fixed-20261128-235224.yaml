@@ -1,0 +1,3 @@
+kind: Fixed
+body: The shared card list keeps each card's element when it changes row and holds only the cards of its window, however far it has scrolled.
+time: 2026-11-28T23:52:24.753824-05:00
