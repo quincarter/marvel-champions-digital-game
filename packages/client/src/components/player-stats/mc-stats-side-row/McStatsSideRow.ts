@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress } from "@mc/ui";
+import { McPress, type PressSemantics } from "@mc/ui";
 import { McStatsSideRowStyles } from "./mc-stats-side-row.styles.js";
 import type { McStatsSideRowProps, StatsSideRowModel } from "./mc-stats-side-row.types.js";
 
@@ -35,7 +35,11 @@ export class McStatsSideRow extends McPress implements McStatsSideRowProps {
     this.stop = this.model ? `side:${this.model.row}` : "";
     this.selected = this.model?.selected ?? false;
     this.action = this.model ? { type: "focus-row", row: this.model.row } : null;
-    this.setAttribute("aria-pressed", this.selected ? "true" : "false");
+  }
+
+  /** The shown villain is a pressed toggle: the one accessible state comes from here, never a hand-set attribute. */
+  protected override semantics(): PressSemantics {
+    return { role: "button", pressed: this.selected };
   }
 
   override render() {

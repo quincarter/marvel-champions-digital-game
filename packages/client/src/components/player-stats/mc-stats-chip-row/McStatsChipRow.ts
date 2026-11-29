@@ -40,13 +40,7 @@ export class McStatsChipRow extends StatsElement implements McStatsChipRowProps 
       (chip) => chip.key,
       (chip) =>
         html`<div class="cell" style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(chip.glyph)}px` })}>
-          <mc-chip
-            label=${chip.label}
-            ?selected=${chip.selected}
-            .stop=${chip.key}
-            .action=${chip.action}
-            aria-pressed=${chip.selected ? "true" : "false"}
-          ></mc-chip>
+          <mc-chip label=${chip.label} ?selected=${chip.selected} .stop=${chip.key} .action=${chip.action}></mc-chip>
           <mc-glyph-hint .glyph=${chip.glyph}></mc-glyph-hint>
         </div>`,
     )}`;
