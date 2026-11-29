@@ -183,8 +183,9 @@ describe("screen focus routes", () => {
     expect(decksFocusOrder({ ...base, importOpen: "marvelcdb", showMarvelCdbImport: false })).not.toContain(
       "marvelcdb-field",
     );
-    // A precon (or any non-editable deck) selected: no Edit/Delete stop.
-    expect(decksFocusOrder({ ...base, editable: false })).not.toContain("stats-edit");
+    // A precon (or any non-editable deck) selected: Edit a copy, in the row after Check, but no Delete stop.
+    const precon = decksFocusOrder({ ...base, editable: false });
+    expect(precon[precon.indexOf("stats-check") + 1]).toBe("stats-edit");
     expect(decksFocusOrder({ ...base, editable: false })).not.toContain("stats-delete");
     // A community deck's rail: the link buttons, Check and Add; never Edit, Delete, Duplicate or Play.
     const community = decksFocusOrder({ ...base, editable: false, community: true });
@@ -249,6 +250,7 @@ describe("screen focus routes", () => {
       "pane:deck",
       "pane:games",
       "stats-check",
+      "stats-edit",
       "games-against",
       "games-open",
       "stats-duplicate",

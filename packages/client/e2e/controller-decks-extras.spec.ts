@@ -250,3 +250,27 @@ test("Decks: Y on a pool card opens the inspect view", async ({ page }) => {
   await expect.poll(() => activeScenes(page), { timeout: 15_000 }).toContain("InspectOverlay");
   expect(errors).toEqual([]);
 });
+
+test("Decks: a precon's Check is followed by Edit a copy, both stops the pad can reach, and no Delete", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 3440, height: 1440 });
+  await open(page, "decks", "Decks");
+  const keys = await stopKeys(page, "Decks");
+  const at = keys.indexOf("stats-check");
+  expect(at).toBeGreaterThan(-1);
+  expect(keys[at + 1]).toBe("stats-edit");
+  expect(keys).not.toContain("stats-delete");
+  // Both are as tall as the panel's Duplicate button, not a 28px strip.
+  const heights = await page.evaluate(() => {
+    const stats = document.querySelector('#mc-ui [data-scene="Decks"] mc-decks-stats');
+    const tall = (stop: string) =>
+      stats?.shadowRoot?.querySelector<HTMLElement>(`[data-stop="${stop}"]`)?.getBoundingClientRect().height ?? 0;
+    return [tall("stats-check"), tall("stats-edit"), tall("stats-duplicate")];
+  });
+  expect(heights[0]).toBeGreaterThanOrEqual(heights[2]! - 1);
+  expect(heights[1]).toBeGreaterThanOrEqual(heights[2]! - 1);
+  expect(errors).toEqual([]);
+});
