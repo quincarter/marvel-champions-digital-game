@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { switchRow } from "../../../dom/switch-row.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { type LobbyEvent } from "../room-lobby.types.js";
 import { LOBBY_FEATURE } from "../room-lobby.feature.js";
@@ -44,16 +45,16 @@ export class McLobbySettings extends LitElement {
     if (!showsItem(item)) return nothing;
     switch (item.kind) {
       case "toggle":
-        return html`<mc-switch-row
-          onpaper
-          .stop=${item.stop}
-          title-text=${item.title}
-          detail=${item.detail}
-          state=${item.on ? item.onLabel : item.offLabel}
-          ?on=${item.on}
-          ?readonly=${!item.pressable}
-          .action=${item.command}
-        ></mc-switch-row>`;
+        return switchRow({
+          stop: item.stop,
+          title: item.title,
+          detail: item.detail,
+          state: item.on ? item.onLabel : item.offLabel,
+          on: item.on,
+          mode: item.pressable ? "editable" : "readonly",
+          action: item.command,
+          paper: true,
+        });
       case "choice":
         return item.pressable
           ? html`<mc-press-card .stop=${item.stop} ?selected=${item.selected} .action=${item.command}>
