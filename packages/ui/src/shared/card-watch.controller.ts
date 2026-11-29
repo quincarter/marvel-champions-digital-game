@@ -114,7 +114,7 @@ export class HostCardWatch implements ReactiveController {
       if (this.#watch) this.#watch.refresh();
       else {
         this.#boundHoverOnly = this.#hoverOnly();
-        this.#watch = watchCard(this.#host, this.#card, { hoverOnly: this.#boundHoverOnly });
+        this.#watch = watchCard(this.#host, this.#card, { inspect: !this.#boundHoverOnly });
       }
     } else if (this.#watch) {
       // With the mouse still over it the watcher stays, so the card coming back is announced; otherwise it is let go.

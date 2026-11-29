@@ -11,10 +11,16 @@ export interface ActivationOptions {
    * read-only control that is allowed to be looked at. Default: no, a disabled control inspects nothing either.
    */
   readonly inspectWhenDisabled?: () => boolean;
-  /** What a tap, a synthesized click or Enter / Space does. */
-  readonly onPress: (source: ActivationSource) => void;
-  /** What a hold or a right-click does (Inspect). Timed only while `wantsHold()` is true. */
-  readonly onHold?: (source: ActivationSource) => void;
+  /**
+   * What a tap, a synthesized click or Enter / Space does. Leave it out for a hold-only element (a card picture that only
+   * inspects): it then takes no tap, click or key, so a press on it still belongs to the control it sits in.
+   */
+  readonly onPress?: (source: ActivationSource) => void;
+  /**
+   * What a hold or a right-click does (Inspect). Timed only while `wantsHold()` is true. Return false when nothing was
+   * delivered: the hold's release is then not consumed.
+   */
+  readonly onHold?: (source: ActivationSource) => boolean | void;
   /** Whether the control has an Inspect to time a hold for (read again at `sync()`). Default: when `onHold` is given. */
   readonly wantsHold?: () => boolean;
   /** Presses on a click with no pointer behind it (`detail` 0). Default true. */
@@ -43,6 +49,20 @@ function claim(event: Event): boolean {
 }
 
 /**
+ * The gesture claims: the nearest activation element of any kind owns a press's hold and a context-menu event, separately
+ * from the tap claim (a hold-only picture owns the gesture but never the tap). An ancestor that is not the nearest owner
+ * times no hold, so it never consumes a release that belongs to a nested control, and a context-menu event is claimed by
+ * the event itself, not by what the last pointer did.
+ */
+const gestureClaimed = new WeakSet<Event>();
+
+function claimGesture(event: Event): boolean {
+  if (gestureClaimed.has(event)) return false;
+  gestureClaimed.add(event);
+  return true;
+}
+
+/**
  * The one activation path of every press control (`McPress`, `McButton`, `tapped()`, a client screen's `data-action`
  * parts): pointer taps (`onTap`: never the lift that ends a swipe), a hold or right-click (`onHold`), a synthesized
  * click (`detail` 0: the focus route's `element.click()`, assistive technology), and, where asked, Enter / Space on the
@@ -52,27 +72,39 @@ function claim(event: Event): boolean {
 export function bindActivation(element: HTMLElement, options: ActivationOptions): Activation {
   const enabled = (): boolean => options.enabled?.() ?? true;
   const mayInspect = (): boolean => enabled() || (options.inspectWhenDisabled?.() ?? false);
-  /** Whether this element is the nearest owner of the press now under way (set at the pointer's press). */
+  const takesPress = options.onPress !== undefined;
+  /** Whether this element is the nearest press owner of the press now under way (set at the pointer's press). */
   let owns = true;
+  /** Whether it is the nearest owner of the gesture (a hold), set at the same press. */
+  let ownsGesture = true;
   const down = (event: PointerEvent): void => {
-    owns = claim(event);
+    ownsGesture = claimGesture(event);
+    owns = takesPress && claim(event);
   };
   // Registered before `onTap`'s own pointerdown so the claim is known when it asks `enabled()`.
+  /** The context-menu event's owner, decided by the event itself and before the hold listener asks. */
+  let ownsMenu = true;
+  const menu = (event: Event): void => {
+    ownsMenu = claimGesture(event);
+  };
   element.addEventListener("pointerdown", down);
-  const stopTap = onTap(
-    element,
-    () => {
-      if (owns && enabled()) options.onPress("pointer");
-    },
-    { enabled: () => owns && enabled() },
-  );
+  element.addEventListener("contextmenu", menu);
+  const stopTap = takesPress
+    ? onTap(
+        element,
+        () => {
+          if (owns && enabled()) options.onPress?.("pointer");
+        },
+        { enabled: () => owns && enabled() },
+      )
+    : () => undefined;
   const click = (event: MouseEvent): void => {
     if (!claim(event)) return;
     // A pointer's own click (`detail` above 0) is the tap above, which already ran or refused.
     if (event.detail !== 0 || !enabled()) return;
-    options.onPress("click");
+    options.onPress?.("click");
   };
-  if (options.clicks !== false) element.addEventListener("click", click);
+  if (takesPress && options.clicks !== false) element.addEventListener("click", click);
   const key = (event: KeyboardEvent): void => {
     if (event.key !== "Enter" && event.key !== " ") return;
     if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
@@ -81,17 +113,22 @@ export function bindActivation(element: HTMLElement, options: ActivationOptions)
     event.preventDefault();
     // The screen's focus route also listens for Enter: one key, one activation.
     event.stopPropagation();
-    if (enabled()) options.onPress("keyboard");
+    if (enabled()) options.onPress?.("keyboard");
   };
-  if (options.keyboard) element.addEventListener("keydown", key);
+  if (takesPress && options.keyboard) element.addEventListener("keydown", key);
   let stopHold: (() => void) | null = null;
   const sync = (): void => {
     const wants = options.onHold !== undefined && (options.wantsHold?.() ?? true);
     if (wants && !stopHold) {
-      stopHold = onHold(element, (event) => {
-        if (!owns || !mayInspect()) return;
-        options.onHold?.(event.type === "contextmenu" ? "menu" : "hold");
-      });
+      stopHold = onHold(
+        element,
+        (event) => {
+          // Read at the moment it fires: a control that went disabled under the finger delivers nothing.
+          if (!mayInspect()) return false;
+          return options.onHold?.(event.type === "contextmenu" ? "menu" : "hold") !== false;
+        },
+        { arm: () => ownsGesture, menu: () => ownsMenu },
+      );
     } else if (!wants && stopHold) {
       stopHold();
       stopHold = null;
@@ -105,6 +142,7 @@ export function bindActivation(element: HTMLElement, options: ActivationOptions)
       stopHold?.();
       stopHold = null;
       element.removeEventListener("pointerdown", down);
+      element.removeEventListener("contextmenu", menu);
       element.removeEventListener("click", click);
       element.removeEventListener("keydown", key);
     },
