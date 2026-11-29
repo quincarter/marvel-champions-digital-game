@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { styleMap } from "lit/directives/style-map.js";
 import type { ControlGlyph } from "../../../shared/popup.types.js";
 import { PRESS_EVENT } from "../../../shared/press/press.types.js";
@@ -23,6 +24,10 @@ import type { McStepperProps, McStepperVariant, StepperPart } from "./mc-stepper
  * `nextAction` or, when the owner set none, the part's name ("prev" | "name" | "next"). The middle is a stop only when
  * it has one. An owner whose arrows are not plain chips (a "-" and a "+" that say why they are off) fills the `prev` and
  * `next` slots instead; the slotted control takes the arrow's box (chip variant).
+ *
+ * `prev-aria-label` and `next-aria-label` are what a screen reader says for the arrows (both variants), translated by the
+ * owner: the visible words are symbols, and this component carries no language of its own. `plain` (chip variant) shows
+ * the choice as words, not a chip (a value between a minus and a plus).
  *
  * @slot prev - Replaces the previous arrow (chip variant).
  * @slot next - Replaces the next arrow (chip variant).
@@ -56,6 +61,9 @@ export class McStepper extends LitElement implements McStepperProps {
     prevGlyph: { attribute: false },
     nextGlyph: { attribute: false },
     several: { type: Boolean },
+    plain: { type: Boolean, reflect: true },
+    prevAria: { type: String, attribute: "prev-aria-label" },
+    nextAria: { type: String, attribute: "next-aria-label" },
   };
 
   declare label: string;
@@ -75,6 +83,9 @@ export class McStepper extends LitElement implements McStepperProps {
   declare prevGlyph: ControlGlyph | undefined;
   declare nextGlyph: ControlGlyph | undefined;
   declare several: boolean;
+  declare plain: boolean;
+  declare prevAria: string;
+  declare nextAria: string;
 
   constructor() {
     super();
@@ -95,9 +106,12 @@ export class McStepper extends LitElement implements McStepperProps {
     this.prevGlyph = undefined;
     this.nextGlyph = undefined;
     this.several = true;
+    this.plain = false;
+    this.prevAria = "";
+    this.nextAria = "";
   }
 
-  #arrow(word: string, stop: string, action: unknown, glyph: ControlGlyph | undefined) {
+  #arrow(word: string, stop: string, action: unknown, glyph: ControlGlyph | undefined, aria: string) {
     return html`<div class="arrow" style=${styleMap({ "--mc-label-shift": `${glyphLabelShift(glyph)}px` })}>
       <slot name=${word === "◂" ? "prev" : "next"}>
         <mc-chip
@@ -105,7 +119,7 @@ export class McStepper extends LitElement implements McStepperProps {
           .stop=${stop}
           .action=${action}
           ?disabled=${!this.several}
-          aria-label=${word === "◂" ? "Previous" : "Next"}
+          aria-label=${ifDefined(aria || undefined)}
         ></mc-chip>
       </slot>
       <mc-glyph-hint .glyph=${glyph}></mc-glyph-hint>
@@ -121,24 +135,34 @@ export class McStepper extends LitElement implements McStepperProps {
     );
   }
 
-  #button(part: StepperPart, label: string, stop: string, selected: boolean, disabled: boolean) {
+  #button(part: StepperPart, label: string, stop: string, selected: boolean, disabled: boolean, aria = "") {
     return html`<mc-button
       data-stop=${stop}
       .label=${label}
       ?selected=${selected}
       ?disabled=${disabled}
+      accessible-label=${aria}
       @mc-press=${(e: Event) => this.#press(part, e)}
     ></mc-button>`;
   }
 
   override render() {
     if (this.variant === "button") {
-      return html`${this.#button("prev", this.prevLabel, this.prevStop, false, this.prevDisabled)}
+      return html`${this.#button("prev", this.prevLabel, this.prevStop, false, this.prevDisabled, this.prevAria)}
       ${this.#button("name", this.label, this.nameStop, this.selected === true, this.nameDisabled)}
-      ${this.#button("next", this.nextLabel, this.nextStop, false, this.nextDisabled)}`;
+      ${this.#button("next", this.nextLabel, this.nextStop, false, this.nextDisabled, this.nextAria)}`;
     }
-    return html`${this.several ? this.#arrow("◂", this.prevStop, this.prevAction, this.prevGlyph) : nothing}
-      <mc-chip class="name" label=${this.label} ?selected=${this.selected !== false} .stop=${this.nameStop}></mc-chip>
-      ${this.several ? this.#arrow("▸", this.nextStop, this.nextAction, this.nextGlyph) : nothing}`;
+    return html`${this.several ? this.#arrow("◂", this.prevStop, this.prevAction, this.prevGlyph, this.prevAria) : nothing}
+    ${
+      this.plain
+        ? html`<span class="name value">${this.label}</span>`
+        : html`<mc-chip
+            class="name"
+            label=${this.label}
+            ?selected=${this.selected !== false}
+            .stop=${this.nameStop}
+          ></mc-chip>`
+    }
+    ${this.several ? this.#arrow("▸", this.nextStop, this.nextAction, this.nextGlyph, this.nextAria) : nothing}`;
   }
 }

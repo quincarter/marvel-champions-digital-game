@@ -1,3 +1,4 @@
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { glyphLabelShift, type ControlGlyph, type TabRailTab } from "@mc/ui";
 import { styleMap } from "lit/directives/style-map.js";
@@ -58,6 +59,11 @@ export class McStatsTabs extends StatsElement implements McStatsTabsProps {
     else if (at.right > from.right) scroll.scrollLeft += at.right - from.right;
   }
 
+  #activate = (event: Event): void => {
+    const tab = ownedTabId(event, { tabs: this.tabs });
+    if (tab !== null) this.emit({ type: "tab", tab: tab as StatsTab });
+  };
+
   override render() {
     return html`${this.glyph ? html`<div class="hint"><mc-glyph-hint .glyph=${this.glyph}></mc-glyph-hint></div>` : nothing}
       <div class="scroll">
@@ -65,10 +71,7 @@ export class McStatsTabs extends StatsElement implements McStatsTabsProps {
           style=${styleMap({ "--tab-count": String(this.tabs.length) })}
           .tabs=${this.tabs}
           .selected=${this.selected}
-          @mc-activate=${(event: CustomEvent<{ id: string }>) => {
-            event.stopPropagation();
-            this.emit({ type: "tab", tab: event.detail.id as StatsTab });
-          }}
+          @mc-activate=${this.#activate}
         ></mc-tab-rail>
       </div>
       ${

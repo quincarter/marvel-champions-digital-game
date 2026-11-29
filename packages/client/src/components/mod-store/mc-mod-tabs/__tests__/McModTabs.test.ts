@@ -32,6 +32,25 @@ describe("mc-mod-tabs", () => {
     el.remove();
   });
 
+  it("takes only its own rail's activation for a tab it draws, and leaves a nested or stale one alone", async () => {
+    const el = await mount<McModTabs>("mc-mod-tabs", { tabs, selected: "all" });
+    const heard = hear(el);
+    const rail = el.shadowRoot!.querySelector("mc-tab-rail")!;
+    const nested = document.createElement("button");
+    rail.append(nested);
+    const send = (target: EventTarget, id: unknown) =>
+      target.dispatchEvent(
+        new CustomEvent("mc-activate", { detail: { id, key: `tab:${String(id)}` }, bubbles: true, composed: true }),
+      );
+    send(nested, "credits");
+    send(rail, "installed");
+    send(rail, 5);
+    expect(heard).toEqual([]);
+    send(rail, "heroes");
+    expect(heard).toEqual([{ type: "tab", tab: "heroes" }]);
+    el.remove();
+  });
+
   it("shows the finders magnifier only on a phone, on while the finders are", async () => {
     const el = await mount<McModTabs>("mc-mod-tabs", { tabs, selected: "all" });
     expect(el.shadowRoot!.querySelector("mc-search-toggle")).toBeNull();

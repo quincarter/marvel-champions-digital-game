@@ -1,5 +1,6 @@
 import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/search-results/mc-search-results/mc-search-results.js";
 import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
@@ -91,6 +92,11 @@ export class McSettingsPage extends LitElement {
     this.#say({ type: "back" });
   };
 
+  #activate = (event: Event): void => {
+    const id = ownedTabId(event, { tabs: this.model?.tabs ?? [] });
+    if (id !== null) this.#say({ type: "tab", id });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
@@ -128,13 +134,7 @@ export class McSettingsPage extends LitElement {
                   .tabs=${m.tabs}
                   .selected=${m.tab}
                   prefix="tab:"
-                  @mc-activate=${(event: CustomEvent<{ id?: unknown }>) => {
-                    const id = event.detail?.id;
-                    // Only a tab this page drew: a foreign activation (a nested control's) is left alone.
-                    if (typeof id !== "string" || !m.tabs.some((tab) => tab.id === id)) return;
-                    event.stopPropagation();
-                    this.#say({ type: "tab", id });
-                  }}
+                  @mc-activate=${this.#activate}
                 ></mc-tab-rail>
                 ${m.tabGlyph ? html`<div class="hint"><mc-glyph-hint .glyph=${m.tabGlyph}></mc-glyph-hint></div>` : nothing}`
         }

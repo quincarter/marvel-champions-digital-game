@@ -21,6 +21,18 @@ export const McStepperStyles = css`
     flex: 1 1 0;
     min-width: 0;
   }
+  .value {
+    font-family: var(--mc-font-display);
+    letter-spacing: 2px;
+    font-size: 20px;
+    min-width: 56px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    align-self: center;
+    opacity: var(--value-opacity, 1);
+  }
   mc-chip {
     --chip-height: 44px;
     --chip-size: 18px;

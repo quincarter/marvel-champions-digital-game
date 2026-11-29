@@ -155,7 +155,7 @@ class InnerHost extends LitElement {
 class OuterHost extends LitElement {
   constructor() {
     super();
-    new FeatureRelay<Outer>(this, OUTER);
+    new FeatureRelay<Outer>(this, OUTER, { lightDom: true });
   }
 }
 customElements.define("relay-inner-test", InnerHost);
@@ -252,5 +252,90 @@ describe("FeatureRelay ownership of nested features with an identical variant", 
     parent.shadowRoot!.querySelector("#slotted")!.dispatchEvent(press({ type: "back" }));
     expect(heard).toEqual(["parent"]);
     expect(leaked).not.toHaveBeenCalled();
+  });
+});
+
+// An unknown control is nobody's: a payload that merely validates is not proof of who authored it.
+describe("FeatureRelay does not take a press nobody authored", () => {
+  class PlainHost extends LitElement {
+    readonly relay = new FeatureRelay<Thing>(this, THING);
+  }
+  class LightHost extends LitElement {
+    readonly relay = new FeatureRelay<Thing>(this, THING, { lightDom: true });
+  }
+  class NestedHost extends LitElement {
+    readonly relay = new FeatureRelay<Thing>(this, THING);
+    override render() {
+      return html`<test-owner-plain id="inner"><div id="slotted"></div></test-owner-plain>`;
+    }
+  }
+  for (const [name, ctor] of [
+    ["test-owner-plain", PlainHost],
+    ["test-owner-light", LightHost],
+    ["test-owner-nested", NestedHost],
+  ] as const) {
+    if (!customElements.get(name)) customElements.define(name, ctor);
+  }
+
+  function watch() {
+    const heard: unknown[] = [];
+    const leaked: unknown[] = [];
+    document.body.addEventListener("mc-thing", (event) => heard.push((event as CustomEvent).detail));
+    document.body.addEventListener("mc-pressed", (event) => leaked.push((event as CustomEvent).detail.action));
+    return { heard, leaked };
+  }
+
+  it("leaves a light-DOM control to bubble when the host did not opt in, though its payload validates", () => {
+    const host = document.createElement("test-owner-plain");
+    const control = document.createElement("div");
+    host.append(control);
+    document.body.append(host);
+    const { heard, leaked } = watch();
+    control.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual([]);
+    expect(leaked).toEqual([{ type: "back" }]);
+  });
+
+  it("takes a light-DOM control from a host that authored its own light DOM, and still not a foreign element's", () => {
+    const host = document.createElement("test-owner-light");
+    const control = document.createElement("div");
+    host.append(control);
+    document.body.append(host);
+    const stray = document.createElement("div");
+    document.body.append(stray);
+    const { heard, leaked } = watch();
+    control.dispatchEvent(press({ type: "back" }));
+    stray.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual([{ type: "back" }]);
+    expect(leaked).toEqual([{ type: "back" }]);
+  });
+
+  it("takes a press its host raises itself", () => {
+    const host = document.createElement("test-owner-plain");
+    document.body.append(host);
+    const { heard } = watch();
+    host.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual([{ type: "back" }]);
+  });
+
+  it("separates nested hosts of the same feature by instance: the outer never takes what the inner authored or was given", async () => {
+    const outer = document.createElement("test-owner-nested") as LitElement;
+    document.body.append(outer);
+    await outer.updateComplete;
+    const inner = outer.shadowRoot!.querySelector("#inner") as LitElement;
+    await inner.updateComplete;
+    const slotted = outer.shadowRoot!.querySelector("#slotted")!;
+    const { heard, leaked } = watch();
+    // The outer's own template put this control into the inner's light DOM: the outer authored it, once.
+    slotted.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual([{ type: "back" }]);
+    expect(leaked).toEqual([]);
+    // A control in the inner's shadow tree is the inner's; a malformed one is left, not taken by the outer.
+    heard.length = 0;
+    const own = document.createElement("div");
+    inner.shadowRoot!.append(own);
+    own.dispatchEvent(press({ type: "go", id: 7 }));
+    expect(heard).toEqual([]);
+    expect(leaked).toEqual([{ type: "go", id: 7 }]);
   });
 });
