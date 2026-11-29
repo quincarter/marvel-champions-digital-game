@@ -97,6 +97,7 @@ const switchState = (on: boolean, unavailable: boolean): string =>
 function guideSwitch(row: NonLevelGuideRow): PauseSwitchInput {
   const unavailable = row.kind === "action" && row.unavailable !== undefined;
   return {
+    id: `guide:${row.id}`,
     stop: `guide:${row.id}`,
     title: row.title,
     detail: guideRowDetailOf(row),
@@ -142,6 +143,7 @@ function resultsOf(c: PauseContext): { readonly input: PauseResultsInput; readon
       return {
         kind: "switch",
         row: {
+          id: `result:${setting.id}`,
           stop: `result:${setting.id}`,
           title: setting.title,
           detail: setting.detail,
@@ -275,6 +277,7 @@ export function composePause(c: PauseContext): ComposedPause {
         })),
       },
       rows: c.tableRows.map((row) => ({
+        id: `table:${row.id}`,
         stop: `table:${row.id}`,
         title: row.title,
         detail: row.unavailable ?? row.detail,

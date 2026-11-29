@@ -64,30 +64,27 @@ export class McSettingsList extends LitElement implements McSettingsListProps {
     }
   }
 
-  /** Each row's key: its own `id`, else what names it (a switch's stop, a slot's name, a choice's first stop, a heading's text); repeats get a suffix. */
-  #keyed(): Array<{ key: string; row: McSettingsRow }> {
-    const seen = new Map<string, number>();
-    return this.rows.map((row) => {
-      const named =
-        row.kind === "switch"
-          ? row.stop
-          : row.kind === "slot"
-            ? row.name
-            : row.kind === "choice"
-              ? (row.options[0]?.stop ?? "")
-              : row.text;
-      const base = row.id ?? `${row.kind}:${named}`;
-      const n = seen.get(base) ?? 0;
-      seen.set(base, n + 1);
-      return { key: n === 0 ? base : `${base}#${n}`, row };
+  /**
+   * The rows to draw: each has its owner's stable `id` (never guessed from a stop, heading or position). A row whose id an
+   * earlier row already took is reported and left out, since two rows cannot share one identity.
+   */
+  #unique(): readonly McSettingsRow[] {
+    const seen = new Set<string>();
+    return this.rows.filter((row) => {
+      if (!seen.has(row.id)) {
+        seen.add(row.id);
+        return true;
+      }
+      console.error(`mc-settings-list: duplicate row id "${row.id}" left out`);
+      return false;
     });
   }
 
   override render() {
     return html`${repeat(
-      this.#keyed(),
-      (entry) => entry.key,
-      (entry) => this.#row(entry.row),
+      this.#unique(),
+      (row) => row.id,
+      (row) => this.#row(row),
     )}`;
   }
 }

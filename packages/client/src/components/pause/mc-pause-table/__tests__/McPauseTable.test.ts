@@ -22,6 +22,7 @@ const input: PauseTableInput = {
   },
   rows: [
     {
+      id: "table:sound",
       stop: "table:sound",
       title: "Sound",
       detail: "Music and effects.",

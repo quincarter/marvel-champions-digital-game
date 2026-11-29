@@ -41,6 +41,7 @@ export class McControlsSettings extends LitElement {
     if (row.kind === "choice") {
       return {
         kind: "choice",
+        id: row.id,
         heading: row.heading,
         detail: row.detail,
         dimmed: row.dimmed,
@@ -55,6 +56,7 @@ export class McControlsSettings extends LitElement {
     if (row.kind === "toggle") {
       return {
         kind: "switch",
+        id: row.id,
         stop: `row:${row.id}`,
         title: row.title,
         detail: row.detail,
@@ -64,7 +66,7 @@ export class McControlsSettings extends LitElement {
         action: { type: "toggle", row: row.id } satisfies ControlsEventDetail,
       };
     }
-    return { kind: "slot", name: row.id };
+    return { kind: "slot", id: row.id, name: row.id };
   }
 
   #slider(row: Extract<ControlsSettingRow, { kind: "slider" }>) {

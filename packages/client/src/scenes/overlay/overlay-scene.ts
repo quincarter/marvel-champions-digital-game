@@ -29,7 +29,7 @@ import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { renderNow, sceneInputCovered } from "../../dom/dom-region.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { settleElements } from "../../dom/element-settle.js";
+import { SceneRender } from "../../dom/scene-render.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../../dom/element-stops.js";
 import { onTap } from "../../ui/tap.js";
 import type { Rect } from "../../view/layout.js";
@@ -109,8 +109,15 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
   #silenced: readonly SilencedInput[] = [];
   #unbind: (() => void) | null = null;
   #typing = false;
-  #drawn = 0;
   #focused = false;
+  /**
+   * The one render lifecycle (`dom/scene-render.ts`): a draw ends the one before it, a closed or shut-down scene runs
+   * nothing, and a throwing `before` / `then` / focus is reported, never an unhandled rejection. It is alive only while
+   * an element is mounted, so a draw from a previous mount finishes nothing.
+   */
+  readonly #turns = new SceneRender(() => this.#mounted !== null, {
+    onWiringError: (error) => console.error("overlay wiring:", error),
+  });
   readonly #closer = new OverlayClose(this as unknown as ConstructorParameters<typeof OverlayClose>[0]);
 
   /** Whether the scene with this key is a pop-up playing its exit (it is still active, but takes no answer). */
@@ -166,6 +173,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
     this.#slide = null;
     this.#closer.reset();
     this.#focused = false;
+    this.#turns.reopen();
     if (options.silence !== undefined) this.#silenced = silenceInput(this, options.silence);
     // The pop-up's own input is on even when the scene that opened it was the one holding it off.
     // (Unless another modal still holds it: input comes back only through the leases.)
@@ -201,6 +209,7 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
     const onResize = (): void => options.redraw();
     this.scale.on("resize", onResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#turns.close();
       gate.destroy();
       this.#unbind?.();
       this.#unbind = null;
@@ -306,22 +315,19 @@ export abstract class OverlayScene<K extends keyof HTMLElementTagNameMap> extend
       this.#slide.refit();
       renderNow(element);
     }
-    const stamp = ++this.#drawn;
-    const current = (): boolean => stamp === this.#drawn && this.#mounted === mounted;
-    void settleElements(element, current).then((settled) => {
-      if (!current()) return;
+    this.#turns.render(
+      element,
+      () => {
+        options.before?.();
+        const stops = focusStopsOf(element, (target) => region.rectOf(target));
+        const order = typeof options.order === "function" ? options.order(stops) : (options.order ?? [...stops.keys()]);
+        this.#route?.set([...order], stops, options.color);
+        options.then?.(stops);
+        this.#focusFirst(element, options.focus);
+      },
       // A tree still updating after the budget is not read as if it were stable: its stops would be partial.
-      if (!settled) {
-        console.warn(`${this.sys.settings.key}: the pop-up kept re-rendering, so its stops were not read`);
-        return;
-      }
-      options.before?.();
-      const stops = focusStopsOf(element, (target) => region.rectOf(target));
-      const order = typeof options.order === "function" ? options.order(stops) : (options.order ?? [...stops.keys()]);
-      this.#route?.set([...order], stops, options.color);
-      options.then?.(stops);
-      this.#focusFirst(element, options.focus);
-    });
+      () => console.warn(`${this.sys.settings.key}: the pop-up kept re-rendering, so its stops were not read`),
+    );
   }
 
   /** The route moved: the browser's real focus goes to the same stop (never into a text field: a field takes the caret on Enter). */

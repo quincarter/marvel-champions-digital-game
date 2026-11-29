@@ -17,6 +17,7 @@ const input: PauseResultsInput = {
         {
           kind: "switch",
           row: {
+            id: "result:sound",
             stop: "result:sound",
             title: "Sound",
             detail: "",
