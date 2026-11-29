@@ -1,12 +1,12 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../room-chat/mc-chat-compose/mc-chat-compose.js";
 import "../../room-chat/mc-chat-lines/mc-chat-lines.js";
 import type { McChatCompose } from "../../room-chat/mc-chat-compose/McChatCompose.js";
 import type { McChatLines } from "../../room-chat/mc-chat-lines/McChatLines.js";
 import "../mc-lobby-button/mc-lobby-button.js";
+import { lobbyButtons } from "../lobby-button-row.js";
 import "../mc-lobby-popped/mc-lobby-popped.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { type LobbyEvent } from "../room-lobby.types.js";
@@ -89,11 +89,7 @@ export class McLobbyChat extends LitElement {
       m.title || buttons.length > 0
         ? html`<header class="head">
             <h2 class="title">${m.title ?? ""}</h2>
-            ${repeat(
-              buttons,
-              (button) => button.stop,
-              (button) => html`<mc-lobby-button class="window" .model=${button}></mc-lobby-button>`,
-            )}
+            ${lobbyButtons(buttons, "window")}
           </header>`
         : nothing
     }

@@ -50,7 +50,7 @@ export class McCivilReview extends LitElement {
         .stop=${"civil:preconstructed"}
         ?dim=${!view.preconstructedEnabled}
         .action=${act("civil:preconstructed")}
-        >Preconstructed</mc-press-card
+        >${view.preconstructedLabel}</mc-press-card
       >
       <div class="row">
         ${view.difficultyChoices.map(

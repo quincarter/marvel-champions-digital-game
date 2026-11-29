@@ -17,6 +17,23 @@ const model = (over: Partial<GamesRowModel> = {}): GamesRowModel => ({
 });
 
 describe("mc-games-row", () => {
+  it("frees the picture's tap when the model goes null, and binds the new one when it returns", async () => {
+    const row = model({ cardId: "a" });
+    const el = await mount<McGamesRow>("mc-games-row", { model: row, section: "cut" });
+    const seen = builderEvents(el);
+    const first = inner(el, ".art")!;
+    el.model = null;
+    await el.updateComplete;
+    el.model = row;
+    await el.updateComplete;
+    const second = inner(el, ".art")!;
+    expect(second).not.toBe(first);
+    tap(first);
+    expect(seen).toEqual([]);
+    tap(second);
+    expect(seen).toEqual([{ type: "open", cardId: "a" }]);
+  });
+
   it("names its button by the label and the card", async () => {
     const el = await mount<McGamesRow>("mc-games-row", { model: model(), section: "try" });
     expect(stopKeys(el)).toEqual(["games:try:add:01022"]);

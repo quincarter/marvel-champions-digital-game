@@ -10,6 +10,7 @@ async function mount(): Promise<McCivilReview> {
   const el = document.createElement("mc-civil-review");
   el.view = {
     preconstructedEnabled: true,
+    preconstructedLabel: "Preconstruido",
     difficultyChoices: [
       { id: "standard", name: "Standard", description: "d", action: "civil:difficulty:standard", selected: true },
     ],
@@ -28,5 +29,6 @@ describe("mc-civil-review", () => {
     const stops = [...root.querySelectorAll("mc-press-card")].map((c) => c.getAttribute("data-stop"));
     expect(stops).toEqual(["civil:preconstructed", "civil:difficulty:standard", "civil:pin:side", "civil:mode:coop"]);
     expect(root.querySelector("mc-civil-summary")).toBeNull();
+    expect(root.querySelector(".pre")!.textContent).toBe("Preconstruido");
   });
 });

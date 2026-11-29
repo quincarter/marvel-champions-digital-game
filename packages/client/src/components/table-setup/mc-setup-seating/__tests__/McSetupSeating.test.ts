@@ -45,6 +45,55 @@ async function make(i: SeatingInput, mode: "wide" | "phone" = "wide") {
 const seatsOf = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll("mc-setup-seat")];
 
 describe("mc-setup-seating", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** Holds a seat's render open, so the flight waiting on it is still pending when the test moves on. */
+  const hold = (seat: Element): (() => void) => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    Object.defineProperty(seat, "updateComplete", { get: () => gate, configurable: true });
+    return release;
+  };
+
+  it("flies the token once, to the newest seat, when the first player changes twice mid-flight (A to B to C)", async () => {
+    const { el } = await make(input(0));
+    const token = el.shadowRoot!.querySelector("mc-first-player-token") as unknown as { fly: () => void };
+    const fly = vi.spyOn(token, "fly").mockImplementation(() => undefined);
+    const releaseB = hold(seatsOf(el)[1]!);
+    el.input = input(1);
+    await el.updateComplete;
+    el.input = input(2);
+    await el.updateComplete;
+    releaseB();
+    await settle();
+    expect(fly).toHaveBeenCalledTimes(1);
+    expect(seatsOf(el)[2]!.contains(token as unknown as Node)).toBe(true);
+  });
+
+  it("flies nothing when it is detached while a seat's update is pending, and draws no token after a detach", async () => {
+    const { el } = await make(input(0));
+    const token = el.shadowRoot!.querySelector("mc-first-player-token") as unknown as { fly: () => void };
+    const fly = vi.spyOn(token, "fly").mockImplementation(() => undefined);
+    const release = hold(seatsOf(el)[1]!);
+    el.input = input(1);
+    await el.updateComplete;
+    el.remove();
+    release();
+    await settle();
+    expect(fly).not.toHaveBeenCalled();
+    const second = document.createElement("mc-setup-seating");
+    second.input = input(1);
+    document.body.append(second);
+    await second.updateComplete;
+    await settle();
+    second.input = input(2);
+    second.remove();
+    await second.updateComplete;
+    await settle();
+    expect(second.shadowRoot!.querySelector("mc-first-player-token")).toBeNull();
+    expect(second.probe()).toBeNull();
+  });
+
   it("draws a seat per hero as a first player stop, and a Random control on the header line when wide", async () => {
     const { el, seen } = await make(input(0));
     expect(seatsOf(el).map((s) => s.getAttribute("data-stop"))).toEqual([

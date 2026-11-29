@@ -26,6 +26,7 @@ import {
   type SetSheetView,
 } from "./civil-war-builder-art.js";
 import { t } from "../i18n/translate.js";
+import { leaderCopyOf, type LeaderCopy } from "./civil-leader-copy.js";
 import { BUILDER_STEP_COUNT, type BuilderStep } from "./civil-war-builder-step.js";
 import { gameModeOptionsView, selectMode, type GameModeOptionRow } from "./game-mode-options.js";
 import { foeWord } from "./foe-words.js";
@@ -168,6 +169,8 @@ export interface LeaderChoice {
   readonly openingStage: string;
   /** "Iron Man set, 10 cards": always in. */
   readonly ownSet: string;
+  /** The card's other words, translated (`leaderCopyOf`). */
+  readonly copy: LeaderCopy;
 }
 
 export interface StageOptionView {
@@ -272,6 +275,8 @@ export interface BuilderView {
   readonly randomPins: readonly RandomPinView[];
   readonly isPreconstructed: boolean;
   readonly preconstructedEnabled: boolean;
+  /** The Preconstructed button's word, translated. */
+  readonly preconstructedLabel: string;
   readonly summary: readonly string[];
   readonly summaryArt: SummaryArt;
   /** Every problem the offer states, in its own words; `problems[0]` is what Start shows. */
@@ -437,6 +442,10 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     const rec = ctx.scenarios.find((x) => (x.id as string) === l.scenarioId);
     const own = rec ? ids(rec.encounterSetIds)[0] : undefined;
     const stages = rec ? leaderStages(ctx, rec, draft.difficulty) : [];
+    const copy = leaderCopyOf(
+      own ? { name: setNameOf(ctx, own), cards: encounterCardCountForSet(own, ctx.cards) } : null,
+      stages,
+    );
     return {
       scenarioId: l.scenarioId,
       cardId: l.leaderCardId,
@@ -447,7 +456,8 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
       stages,
       openingStage: stages[0]?.numeral ?? "",
       // The leader card itself belongs to the set in the data; the set a player shuffles in is the other ten (MC56 p. 3).
-      ownSet: own ? `${setNameOf(ctx, own)} set, ${encounterCardCountForSet(own, ctx.cards)} cards` : "",
+      ownSet: copy.ownSet,
+      copy,
     };
   });
 
@@ -674,6 +684,7 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     randomPins,
     isPreconstructed: ready,
     preconstructedEnabled: !ready,
+    preconstructedLabel: t("deckBuilder.precon"),
     summary,
     summaryArt,
     problems,

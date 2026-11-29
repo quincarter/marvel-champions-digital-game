@@ -46,7 +46,7 @@ export class McCivilLeaders extends LitElement {
       type: "inspect",
       cardId: face.cardId,
       face: face.face,
-      ...(leader.selected ? {} : { choice: { optionId: leader.action, label: "Choose this leader" } }),
+      ...(leader.selected ? {} : { choice: { optionId: leader.action, label: leader.copy.choose } }),
     };
   }
 
@@ -71,11 +71,11 @@ export class McCivilLeaders extends LitElement {
               <div class="facts">
                 <div class="name">${leader.name}</div>
                 <div class="word">${leader.word}</div>
-                ${leader.stages.map((stage) => html`<div class="stage">Stage ${stage.numeral}: ${stage.hp} HP</div>`)}
+                ${leader.copy.stageLines.map((line) => html`<div class="stage">${line}</div>`)}
                 ${this.expertNote ? html`<div class="note">${this.expertNote}</div>` : nothing}
               </div>
             </div>
-            <div class="always">Always in: ${leader.ownSet}</div>
+            <div class="always">${leader.copy.always}</div>
           </mc-press-card>
           <div class="faces">
             ${leader.stages.map(
@@ -91,7 +91,7 @@ export class McCivilLeaders extends LitElement {
                       ? html`<mc-hit-area class="over" .action=${this.#read(leader, index)}></mc-hit-area>`
                       : nothing
                   }
-                  <span class="read">Read stage ${stage.numeral} ▸</span>
+                  <span class="read">${leader.copy.readLabels[index]}</span>
                 </div>`,
             )}
           </div>
