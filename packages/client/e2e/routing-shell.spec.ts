@@ -26,19 +26,19 @@ test.describe("routes and the address", () => {
     expect(await where(page)).toBe("/?unlock=all");
   });
 
-  test("Back does not bring back a place parameter that changed while the screen was up", async ({ page }) => {
+  test("Back does not bring back an address parameter that changed while the screen was up", async ({ page }) => {
     await openApp(page);
     await clickText(page, "Trophy Room", { sceneKey: "Title" });
     await waitForScene(page, "TrophyRoom");
     await settle(page);
-    // Written the way `platform/address-params.ts` writes it: straight to history, unknown to the router.
+    // Written the way `platform/address-params.ts` writes the place parameters: straight to history, unknown to the router. (A probe name: Title clears `?game=` itself.)
     await page.evaluate(() =>
-      history.replaceState(history.state, "", `${location.pathname}${location.search}&game=abc123`),
+      history.replaceState(history.state, "", `${location.pathname}${location.search}&mcprobe=abc123`),
     );
     await page.evaluate(() => history.back());
     await waitForScene(page, "Title");
     await settle(page);
-    expect(await where(page)).toBe("/?unlock=all&game=abc123");
+    expect(await where(page)).toBe("/?unlock=all&mcprobe=abc123");
     await page.evaluate(() => history.replaceState(history.state, "", "/?unlock=all"));
     await clickText(page, "Trophy Room", { sceneKey: "Title" });
     await waitForScene(page, "TrophyRoom");
