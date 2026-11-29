@@ -13,7 +13,7 @@ import type { OptionsModel } from "./mc-briefing-options.types.js";
  * option is a card (the picture opens Inspect and answers nothing; the option own button takes it). A single pick answers on the
  * press; a multi pick toggles and Confirm (enabled once exactly `count` are chosen) submits them. An optional pick adds Decline. A
  * random draw is "Take it" and Decline. The list is as long as it is: the page scrolls, there are no pages. Stop keys:
- * `call-option:<index>`, `call-inspect:<index>`, `call-confirm`, `call-decline`, `call-accept`.
+ * `call-option:<id>`, `call-inspect:<id>`, `call-confirm`, `call-decline`, `call-accept`.
  *
  * @element mc-briefing-options
  * @prop model - `OptionsModel`.
@@ -106,11 +106,11 @@ export class McBriefingOptions extends BriefingElement {
         ${repeat(
           m.options,
           (option) => option.id,
-          (option, index) => {
+          (option) => {
             const button = html`<mc-button
               kind="secondary"
               wrap
-              data-stop=${`call-option:${index}`}
+              data-stop=${`call-option:${option.id}`}
               ?selected=${this.picking.includes(option.id)}
               .label=${option.label}
               @mc-press=${(event: Event) => {
@@ -121,7 +121,7 @@ export class McBriefingOptions extends BriefingElement {
             return option.card
               ? html`<div class="cell">
                   <mc-briefing-card-thumb
-                    .stop=${`call-inspect:${index}`}
+                    .stop=${`call-inspect:${option.id}`}
                     .card=${{ cardId: option.card.cardId, name: option.card.name }}
                     .picture=${option.card.picture}
                     shape=${option.card.shape}

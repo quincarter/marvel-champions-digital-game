@@ -15,10 +15,10 @@ import { BRIEFING_EVENT, type BriefingDetail } from "../../components/briefing/b
 import { liveWatchDefault } from "../../platform/live-watch.js";
 import { cssOf } from "../../ui/theme.js";
 import { surface } from "../../tokens.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import type { CardId } from "@mc/content";
 import { SCENES } from "../keys.js";
-import { FORWARD_STOPS, newBriefingState } from "./briefing/context.js";
+import { FORWARD_STOPS, briefingBusy, newBriefingState } from "./briefing/context.js";
 import { BriefingFlow } from "./briefing/flow.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { pageModelOf } from "./briefing/page-model.js";
@@ -31,7 +31,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
   readonly #host: CampaignHost<"mc-briefing-page"> = new CampaignHost(this, {
     tag: "mc-briefing-page",
-    ready: () => this.#state.record !== null && this.#hints !== null,
+    ready: () => (this.#state.record !== null || this.#state.loadError !== null) && this.#hints !== null,
     paint: (page, leases) => {
       page.model = pageModelOf({
         scene: this,
@@ -56,7 +56,8 @@ export class CampaignBriefingScene extends Phaser.Scene {
           this.#host.draw();
         } else this.#back();
       },
-      blocked: () => this.scene.isActive(SCENES.inspect),
+      // No B or press while a game is being created, a deck attempt discarded or a mode saved: the shared store is busy.
+      blocked: () => this.scene.isActive(SCENES.inspect) || briefingBusy(this.#state),
       onPage: (direction) => this.#scrollBy(direction * 400),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
       onHomeEnd: (edge) => {
@@ -89,13 +90,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
     this.game.events.on("mc-choice-toggle", this.#onInspectTake, this);
     host.own(() => this.game.events.off("mc-choice-toggle", this.#onInspectTake, this));
     host.element.addEventListener(BRIEFING_EVENT, (event) => this.#heard(event.detail));
-    this.#flow = new BriefingFlow(
-      this,
-      this.#state,
-      () => host.draw(),
-      () => host.leave(),
-      host.signal,
-    );
+    this.#flow = new BriefingFlow(this, this.#state, host);
     void this.#flow.load();
     fadeScreenIn(this);
   }
@@ -131,8 +126,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
   }
 
   #back(): void {
-    this.#host.leave();
-    goToScreen(this, SCENES.campaignRun, { runId: this.#state.data.runId });
+    void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId: this.#state.data.runId }));
   }
 
   #inspectCard(cardId: string, choice?: { readonly optionId: string; readonly label: string }): void {

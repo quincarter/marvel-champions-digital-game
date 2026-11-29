@@ -76,6 +76,8 @@ export interface BriefingPageModel {
   readonly error: string | null;
   /** The words of the Try again button beside the error after a rejected compose; null for none. */
   readonly retry?: string | null;
+  /** The run could not be loaded: only the top bar and this message with Try again are shown. */
+  readonly fault?: { readonly message: string; readonly retry: string } | null;
   /** The "which deck?" chooser over the page; null while closed. */
   readonly seatPicker: SeatPickerModel | null;
 }
