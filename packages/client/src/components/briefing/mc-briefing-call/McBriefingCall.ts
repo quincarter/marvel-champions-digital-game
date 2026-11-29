@@ -49,6 +49,12 @@ export class McBriefingCall extends BriefingElement {
     this.addEventListener("mc-briefing-step", (event) => this.#step(event.detail, event));
   }
 
+  protected override updated(changed: PropertyValues): void {
+    super.updated(changed);
+    // A role tile opens its confirm step (and Back returns): the stops under this call changed.
+    if (changed.has("role") || changed.has("call")) this.emitRendered();
+  }
+
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("call")) {
       const before = changed.get("call") as CallModel | null | undefined;

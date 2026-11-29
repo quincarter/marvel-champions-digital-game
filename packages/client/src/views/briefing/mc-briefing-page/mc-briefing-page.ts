@@ -14,10 +14,19 @@ import "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-pi
 import "../../../components/briefing/mc-briefing-shield/mc-briefing-shield.js";
 import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js";
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
+import type { McBriefingActionBar } from "../../../components/briefing/mc-briefing-action-bar/McBriefingActionBar.js";
 import type { McBriefingCall } from "../../../components/briefing/mc-briefing-call/McBriefingCall.js";
 import { BriefingResponsive } from "../responsive.styles.js";
 import { McBriefingPageStyles } from "./mc-briefing-page.styles.js";
 import type { BriefingPageModel } from "./mc-briefing-page.types.js";
+
+/** Whether `inner` is `outer` or sits inside it, climbing out of shadow roots (an element inside a child's own tree). */
+function composedContains(outer: Node, inner: Node): boolean {
+  for (let node: Node | null = inner; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null) {
+    if (node === outer) return true;
+  }
+  return false;
+}
 
 /**
  * # Campaign Briefing (page)
@@ -47,6 +56,7 @@ export class McBriefingPage extends BriefingElement {
   declare phone: boolean;
   #callKey: string | null = null;
   #callEl: McBriefingCall | null = null;
+  #pickerOpen = false;
 
   constructor() {
     super();
@@ -59,12 +69,31 @@ export class McBriefingPage extends BriefingElement {
   }
 
   protected override updated(changed: PropertyValues): void {
+    super.updated(changed);
+    // The "which deck?" chooser was closed: focus goes back to Edit decks, which opened it.
+    const open = this.model?.seatPicker != null;
+    if (this.#pickerOpen && !open)
+      this.renderRoot.querySelector<McBriefingActionBar>("mc-briefing-action-bar")?.focusEdit();
+    this.#pickerOpen = open;
     // A new question reads from the top.
     const key = this.model?.call?.key ?? null;
     if (changed.has("model") && key !== this.#callKey) {
       this.#callKey = key;
       for (const scroller of this.scrollers) scroller.scrollTop = 0;
     }
+  }
+
+  /**
+   * The scroller that holds `target` (a focused control, anywhere in this page's composed tree): the column the stick and the
+   * page keys should move. With no target, or one no scroller holds, the first scroller (`scroller`).
+   */
+  scrollerFor(target: Element | null): HTMLElement | null {
+    const scrollers = this.scrollers;
+    if (target) {
+      const held = scrollers.find((scroller) => composedContains(scroller, target));
+      if (held) return held;
+    }
+    return scrollers[0] ?? null;
   }
 
   /** The scrolling parts the stick and the page keys move, the one a call keeps for itself last. */
@@ -180,6 +209,7 @@ export class McBriefingPage extends BriefingElement {
     if (!m) return nothing;
     return html`${m.art.picture ? html`<mc-picture-tile class="page-art" .picture=${m.art.picture} .frame=${0}></mc-picture-tile>` : nothing}
       <mc-top-bar
+        ?inert=${m.seatPicker != null}
         .heading=${m.topBar.title}
         .right=${m.topBar.right}
         .backLabel=${m.topBar.backLabel}
@@ -190,10 +220,16 @@ export class McBriefingPage extends BriefingElement {
           this.emit({ type: "back" });
         }}
       ></mc-top-bar>
-      <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
-      ${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
+      <div class="body" ?inert=${m.seatPicker != null} style=${`--pane-ground:${m.art.paneGround}`}>
+        ${m.phone ? this.#phone(m) : this.#wide(m)}
+      </div>
+      ${m.phone && m.strip ? html`<mc-briefing-watch-strip ?inert=${m.seatPicker != null} .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
       ${m.error ? html`<p class="error">${m.error}</p>` : nothing}
-      <mc-briefing-action-bar ?phone=${m.phone} .model=${m.actionBar}></mc-briefing-action-bar>
+      <mc-briefing-action-bar
+        ?inert=${m.seatPicker != null}
+        ?phone=${m.phone}
+        .model=${m.actionBar}
+      ></mc-briefing-action-bar>
       ${m.seatPicker ? html`<mc-briefing-seat-picker .model=${m.seatPicker}></mc-briefing-seat-picker>` : nothing}`;
   }
 }
