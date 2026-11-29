@@ -10,16 +10,50 @@ import { dirname, join, relative, resolve } from "node:path";
 export const E2E_MODULES_MANIFEST = "e2e-modules.json";
 
 /**
- * Names only the dev and test hooks put in a bundle, all behind `__MC_TEST_HOOKS__`: a shipped build that has one
- * has shipped a test hook.
+ * The reserved namespaces of the dev and test hooks, all behind `__MC_TEST_HOOKS__` (`src/build-info.d.ts`). A shipped
+ * build that carries anything in one has shipped a test hook, so the shipped build fails (`vite-e2e-modules.ts`):
+ *  - in the code, any `__mc<Name>` identifier (`TEST_HOOK_NAMESPACE`): every `window.__mc*` test hook is named so.
+ *    The only `__mc` names shipped code may use are the production bridges in `PRODUCTION_GLOBALS`. Plus the e2e
+ *    build's own files (`E2E_BUILD_FILES`);
+ *  - in the modules, any that renders code from a dev-only file (`DEV_MODULE_NAMESPACE`): `src/dev/`, the `dev-*.ts`
+ *    fixtures (`src/store/dev-*.ts`, `campaign/dev-fixtures.ts`, `engine/dev-state-host.ts`) and the `?screen=` jumps
+ *    (`scenes/boot-dev-jump.ts`). A `dev-hook.ts` is the exception: product code imports it to install a hook, which
+ *    it gates itself, so its stub ships and its `__mc` hook name is what the code rule catches.
+ * Name a new hook `__mc<Name>`, or a new dev-only file `dev-<name>.ts`, and the guard covers it with no list to keep.
  */
-export const TEST_HOOK_MARKERS: readonly string[] = [
-  "__mcGame",
-  "__mcCampaign",
-  "__mcFocusState",
-  "__mcTableSetupDebug",
-  E2E_MODULES_MANIFEST,
-];
+export const TEST_HOOK_NAMESPACE = /__mc[A-Z][\w$]*/g;
+
+/**
+ * The `__mc` globals that are not test hooks and ship on purpose: the Android shell's keyboard bridge
+ * (`platform/native-keyboard.ts`) and the start-up record `index.html`'s watchdog reads (`ui/startup-watchdog.ts`).
+ * Adding one here is a decision that the name is production code, not a hook.
+ */
+export const PRODUCTION_GLOBALS: readonly string[] = ["__mcKeyboard", "__mcBoot"];
+
+/** The files only an e2e build writes. */
+export const E2E_BUILD_FILES: readonly string[] = [E2E_MODULES_MANIFEST, "e2e-build.json"];
+
+/** Module ids (forward slashes) of the dev-only source files. */
+export const DEV_MODULE_NAMESPACE = /\/src\/dev\/|\/dev-(?!hook\.ts$)[^/]+\.ts$|\/boot-dev-jump\.ts$/;
+
+/** What the hook guard reads of an output chunk: its code, and how much code each of its modules rendered. */
+export interface HookGuardChunk {
+  readonly fileName: string;
+  readonly code: string;
+  readonly modules: Readonly<Record<string, { readonly renderedLength: number }>>;
+}
+
+/** Each test hook a shipped chunk carries, as `<file>: <what>`; empty for a clean chunk. */
+export function testHookLeaksIn(chunk: HookGuardChunk): string[] {
+  const names = new Set(
+    (chunk.code.match(TEST_HOOK_NAMESPACE) ?? []).filter((name) => !PRODUCTION_GLOBALS.includes(name)),
+  );
+  for (const file of E2E_BUILD_FILES) if (chunk.code.includes(file)) names.add(file);
+  const modules = Object.entries(chunk.modules)
+    .filter(([id, module]) => module.renderedLength > 0 && DEV_MODULE_NAMESPACE.test(posix(id.split("?")[0]!)))
+    .map(([id]) => `dev module ${posix(id)}`);
+  return [...[...names].sort(), ...modules.sort()].map((what) => `${chunk.fileName}: ${what}`);
+}
 
 /** A path with forward slashes, as Vite names modules. */
 export const posix = (path: string): string => path.replaceAll("\\", "/");
@@ -131,7 +165,16 @@ export function requestedSource(client: string, url: string): string | null {
   return null;
 }
 
-/** The markers `code` carries: empty for a shipped chunk. */
-export function testHookMarkersIn(code: string): string[] {
-  return TEST_HOOK_MARKERS.filter((marker) => code.includes(marker));
+/**
+ * The preview server's view of the e2e manifest, bound to the build id: each look first reads the build's
+ * `E2E_BUILD_ID_FILE` (small) and reloads the manifest whenever the id has changed, so a `pnpm build:e2e` under a
+ * running preview never serves the older build's module map. `read` gives a file of the build output by name.
+ */
+export function e2eManifestReader(read: (file: string) => string): () => E2eModulesManifest {
+  let cached: { id: string; modules: E2eModulesManifest } | null = null;
+  return () => {
+    const id = read(E2E_BUILD_ID_FILE);
+    if (cached?.id !== id) cached = { id, modules: JSON.parse(read(E2E_MODULES_MANIFEST)) as E2eModulesManifest };
+    return cached.modules;
+  };
 }

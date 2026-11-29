@@ -7,12 +7,13 @@ import {
   E2E_BUILD_ID_FILE,
   E2E_MODULES_MANIFEST as MANIFEST,
   e2eManifestOf,
+  e2eManifestReader,
   e2eModulePaths as pathsIn,
   requestedSource as sourceOf,
-  testHookMarkersIn,
+  testHookLeaksIn,
 } from "./src/dev/e2e-modules.js";
 
-export { TEST_HOOK_MARKERS } from "./src/dev/e2e-modules.js";
+export { TEST_HOOK_NAMESPACE, DEV_MODULE_NAMESPACE } from "./src/dev/e2e-modules.js";
 
 /**
  * The source modules the e2e specs import inside the page, made importable from the e2e build (`vite build --mode
@@ -29,7 +30,8 @@ export { TEST_HOOK_MARKERS } from "./src/dev/e2e-modules.js";
  * It fails closed: a named module that does not exist, or one the build emitted no entry for, fails the e2e build. A
  * spec that builds a `/src/` path some other way gets a 404 naming this file: name the module in the spec as a string.
  *
- * Every other `vite build` (the shipped one) fails if its output carries a test hook (`TEST_HOOK_MARKERS`).
+ * Every other `vite build` (the shipped one) fails if its output carries a test hook: any `__mc<Name>` identifier or
+ * any code from a dev-only file (`testHookLeaksIn`, `TEST_HOOK_NAMESPACE` and `DEV_MODULE_NAMESPACE`).
  */
 
 const CLIENT = dirname(fileURLToPath(import.meta.url));
@@ -92,9 +94,7 @@ export function e2eModulesPlugin(): Plugin {
       if (!building) return;
       if (!e2e) {
         // The shipped build: no chunk may carry a test hook.
-        const leaks = Object.values(bundle).flatMap((chunk) =>
-          chunk.type === "chunk" ? testHookMarkersIn(chunk.code).map((marker) => `${chunk.fileName}: ${marker}`) : [],
-        );
+        const leaks = Object.values(bundle).flatMap((chunk) => (chunk.type === "chunk" ? testHookLeaksIn(chunk) : []));
         if (leaks.length > 0) this.error(`a test hook is in the production build:\n  ${leaks.join("\n  ")}`);
         return;
       }
@@ -114,12 +114,12 @@ export function e2eModulesPlugin(): Plugin {
     },
     configurePreviewServer(server) {
       if (!e2e) return;
-      let modules: Record<string, { file: string; exports: string[] }> | null = null;
+      // Bound to the build id, so a rebuild under a running preview is picked up (`e2eManifestReader`).
+      const manifest = e2eManifestReader((file) => readFileSync(join(outDir, file), "utf8"));
       server.middlewares.use((req, res, next) => {
         const source = sourceOf(CLIENT, req.url ?? "");
         if (!source) return next();
-        modules ??= JSON.parse(readFileSync(join(outDir, MANIFEST), "utf8")) as typeof modules;
-        const found = modules![source];
+        const found = manifest()[source];
         if (!found) {
           res.statusCode = 404;
           res.end(`${source} is not in the e2e build: see vite-e2e-modules.ts`);

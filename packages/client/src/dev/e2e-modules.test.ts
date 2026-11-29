@@ -4,7 +4,8 @@ import {
   e2eModulePaths,
   requestedSource,
   reusedServerProblem,
-  testHookMarkersIn,
+  e2eManifestReader,
+  testHookLeaksIn,
   type E2eBundleFile,
 } from "./e2e-modules.js";
 
@@ -63,10 +64,74 @@ describe("requestedSource", () => {
   });
 });
 
-describe("testHookMarkersIn", () => {
-  it("names each test hook a chunk carries, and none in plain code", () => {
-    expect(testHookMarkersIn("globalThis.__mcGame=e;window.__mcFocusState=f")).toEqual(["__mcGame", "__mcFocusState"]);
-    expect(testHookMarkersIn("const game = new Phaser.Game(config);")).toEqual([]);
+describe("testHookLeaksIn", () => {
+  const chunk = (code: string, modules: Record<string, number> = {}) => ({
+    fileName: "assets/index.js",
+    code,
+    modules: Object.fromEntries(Object.entries(modules).map(([id, renderedLength]) => [id, { renderedLength }])),
+  });
+
+  it("passes plain shipped code", () => {
+    expect(testHookLeaksIn(chunk("const game = new Phaser.Game(config);", { "C:/app/src/main.ts": 40 }))).toEqual([]);
+  });
+
+  it("fails on any __mc hook, listed or not, including one invented here", () => {
+    expect(testHookLeaksIn(chunk("globalThis.__mcGame=e;window.__mcFocusState=f"))).toEqual([
+      "assets/index.js: __mcFocusState",
+      "assets/index.js: __mcGame",
+    ]);
+    expect(testHookLeaksIn(chunk("window.__mcSomeHookNoListNames=()=>1"))).toEqual([
+      "assets/index.js: __mcSomeHookNoListNames",
+    ]);
+    // The prefix alone, or a lower-case word after it, is not a hook name.
+    expect(testHookLeaksIn(chunk("const __mc = 1, __mcount = 2;"))).toEqual([]);
+  });
+
+  it("lets the production bridges through, and only them", () => {
+    expect(testHookLeaksIn(chunk("window.__mcKeyboard=k;globalThis.__mcBoot.stage=s"))).toEqual([]);
+    expect(testHookLeaksIn(chunk("window.__mcKeyboardDebug=k"))).toEqual(["assets/index.js: __mcKeyboardDebug"]);
+  });
+
+  it("fails on the e2e build's own files", () => {
+    expect(testHookLeaksIn(chunk('fetch("/e2e-modules.json")'))).toEqual(["assets/index.js: e2e-modules.json"]);
+  });
+
+  it("fails on code from a dev-only file: a dev fixture, src/dev/ or the ?screen= jumps", () => {
+    const leaks = testHookLeaksIn(
+      chunk("x", {
+        "C:\\app\\src\\store\\dev-new-fixture.ts": 120,
+        "C:/app/src/scenes/boot-dev-jump.ts": 30,
+        "C:/app/src/dev/anything.ts": 5,
+        "C:/app/src/campaign/dev-fixtures.ts": 0,
+        // Product code imports a dev-hook.ts installer, which gates itself; its hook name is the code rule's.
+        "C:/app/src/scenes/table-setup/dev-hook.ts": 25,
+      }),
+    );
+    expect(leaks).toEqual([
+      "assets/index.js: dev module C:/app/src/dev/anything.ts",
+      "assets/index.js: dev module C:/app/src/scenes/boot-dev-jump.ts",
+      "assets/index.js: dev module C:/app/src/store/dev-new-fixture.ts",
+    ]);
+  });
+});
+
+describe("e2eManifestReader", () => {
+  it("keeps the manifest while the build id stands, and reloads it when a new build changes the id", () => {
+    const files: Record<string, string> = {
+      "e2e-build.json": JSON.stringify({ id: "b1" }),
+      "e2e-modules.json": JSON.stringify({ "/a.ts": { file: "a1.js", exports: [] } }),
+    };
+    const reads: string[] = [];
+    const manifest = e2eManifestReader((file) => {
+      reads.push(file);
+      return files[file]!;
+    });
+    expect(manifest()["/a.ts"]!.file).toBe("a1.js");
+    expect(manifest()["/a.ts"]!.file).toBe("a1.js");
+    expect(reads.filter((file) => file === "e2e-modules.json")).toHaveLength(1);
+    files["e2e-build.json"] = JSON.stringify({ id: "b2" });
+    files["e2e-modules.json"] = JSON.stringify({ "/a.ts": { file: "a2.js", exports: [] } });
+    expect(manifest()["/a.ts"]!.file).toBe("a2.js");
   });
 });
 

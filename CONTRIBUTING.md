@@ -80,7 +80,9 @@ unknown glossary id shows (`view/term-text-model.ts`) and Discord presence trust
 
 Nothing else differs: minification, chunking, the workers and every production code path are the shipped build's. The
 other way round is checked on every build: a `vite build` that is not the e2e one fails if any chunk names a test hook
-(`TEST_HOOK_MARKERS` in `packages/client/src/dev/e2e-modules.ts`, checked by `vite-e2e-modules.ts`).
+(any `__mc<Name>` identifier, or code from a dev-only file: `src/dev/`, a `dev-*.ts` file or `boot-dev-jump.ts`;
+`testHookLeaksIn` in `packages/client/src/dev/e2e-modules.ts`, checked by `vite-e2e-modules.ts`). Name a new hook
+`__mc<Name>` and a new dev-only file `dev-<name>.ts`, and the check covers them.
 
 ```bash
 # Install Chromium once
