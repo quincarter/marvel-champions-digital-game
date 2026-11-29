@@ -70,7 +70,8 @@ describe("the route while the Pick a deck sheet is up", () => {
     const pageBacks = collectStops(page).filter((stop) => stop.key === "back");
     expect(pageBacks.length).toBe(2);
     const whole = focusStopsOf(page, rect);
-    expect(whole.has("back")).toBe(true);
+    // A page-wide read names no stop for a key two visible controls share (neither is picked by order).
+    expect(whole.has("back")).toBe(false);
     const route = sheetRoute(sheet, rect);
     expect(route.order.filter((key) => key === "back")).toEqual(["back"]);
     expect(route.order.some((key) => key.startsWith("seat:") || key === "play")).toBe(false);
