@@ -256,7 +256,7 @@ export class SetupDealScene extends Phaser.Scene {
     this.#cameFrom = null;
     this.#resolving = false;
     // Dev-only e2e hook (never referenced by product code): the focused stop and the route, in order.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSetupDealDebug?: unknown }).__mcSetupDealDebug = {
         focus: () => this.#focus,
         route: () => this.#route,

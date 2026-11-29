@@ -51,7 +51,7 @@ export class ThemeButtonScene extends Phaser.Scene {
     });
     this.#place(null);
     // Dev-only hook: where the button is and which scheme is up, for headless screenshots and click-throughs.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcThemeButtonDebug?: unknown }).__mcThemeButtonDebug = {
         rect: () => this.#rect,
         scheme: () => colorScheme(),

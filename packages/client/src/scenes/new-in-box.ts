@@ -217,7 +217,7 @@ export class NewInBoxScene extends Phaser.Scene {
     this.#region.syncInteractivity();
 
     // Dev e2e hook: each entry row and link line on screen right now (scroll applied).
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       const onScreen = (rect: Rect): Rect => ({ ...rect, y: viewport.y + rect.y - this.#scroll.offsetPx });
       (window as unknown as { __mcNewInBoxDebug?: unknown }).__mcNewInBoxDebug = {
         viewport: () => viewport,

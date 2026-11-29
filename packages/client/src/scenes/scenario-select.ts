@@ -137,7 +137,7 @@ export class ScenarioSelectScene extends Phaser.Scene {
     // A pack picture that resolves later draws in place of the plain ground; a language switch (#390) rereads the screen.
     const artOff = onArtChange(() => this.sys.isActive() && this.#compose());
     const languageOff = onLanguageChange(() => this.sys.isActive() && this.#compose());
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       installDebugHook({
         tiles: this.#tiles,
         selectedId: () => (this.#scenarioPicked() ? (this.#draft.scenarioId as string) : null),

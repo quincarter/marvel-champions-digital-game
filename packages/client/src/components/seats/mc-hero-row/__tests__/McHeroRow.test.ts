@@ -200,4 +200,29 @@ describe("mc-hero-row", () => {
     await row.updateComplete;
     expect(tiles(row).map((element) => element.near)).toEqual([true, true, true]);
   });
+  it("ignores a late report from the still-current tile observer for a tile that was removed, so a reinserted key is not near", async () => {
+    FakeObserver.all = [];
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const row = await mount();
+    const watcher = live(row).tiles!;
+    live(row).self!.report(() => true);
+    watcher.report(() => false);
+    await row.updateComplete;
+    const removed = tiles(row).find((element) => element.dataset.key === "hero:b")!;
+    row.tiles = [tile("a"), tile("c")];
+    await row.updateComplete;
+    await row.updateComplete;
+    expect(watcher.targets.has(removed)).toBe(false);
+    // A report queued before the removal arrives now, from the same observer, saying the removed tile was in view.
+    watcher.callback([{ target: removed, isIntersecting: true }]);
+    row.tiles = [tile("a"), tile("b"), tile("c")];
+    await row.updateComplete;
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([false, false, false]);
+    const fresh = tiles(row).find((element) => element.dataset.key === "hero:b")!;
+    expect(fresh).not.toBe(removed);
+    watcher.report((target) => target === fresh);
+    await row.updateComplete;
+    expect(tiles(row).map((element) => element.near)).toEqual([false, true, false]);
+  });
 });

@@ -266,7 +266,7 @@ export class TeamUpInfoOverlay extends Phaser.Scene {
     order.push("close");
     this.#route?.set(order, stops);
 
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcTeamUpInfoDebug?: unknown }).__mcTeamUpInfoDebug = {
         box: () => box,
         closeRect: () => closeRect,

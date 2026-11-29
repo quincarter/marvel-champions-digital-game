@@ -111,7 +111,7 @@ export class HoldOnDemoScene extends Phaser.Scene {
     });
     this.scale.on("resize", () => this.#drawScheme());
 
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcHoldOnDemoDebug?: unknown }).__mcHoldOnDemoDebug = {
         show: (index: number) => this.#show(HINTS[index]?.hint ?? SCHEME_FINISH),
         setSchemeVisible: (visible: boolean) => {

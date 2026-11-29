@@ -347,7 +347,7 @@ export class LiveRoomController {
         return;
       case "room-dev-shared-damage": {
         const live = this.#live;
-        if (import.meta.env.DEV && live?.pod) {
+        if (__MC_TEST_HOOKS__ && live?.pod) {
           live.pod.injectOutbound({
             type: "sharedVillainDamaged",
             groupId: live.pod.table as never,

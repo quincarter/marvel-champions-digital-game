@@ -161,7 +161,7 @@ export class CivilWarBuilderScene extends Phaser.Scene {
         if (reason !== null) this.#showNotice(reason);
       },
     });
-    if (import.meta.env.DEV) this.#publishDebug();
+    if (__MC_TEST_HOOKS__) this.#publishDebug();
     this.#draw();
     fadeScreenIn(this);
   }

@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // The dev and test hooks are in, as on the dev server (`src/build-info.d.ts`).
+  define: { __MC_TEST_HOOKS__: "true" },
   test: {
     globals: true,
     include: ["src/**/*.test.ts"],
