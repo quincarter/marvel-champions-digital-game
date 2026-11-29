@@ -54,4 +54,11 @@ describe("mc-hint-button tap height", () => {
     const css = McHintButtonStyles.cssText;
     expect(css.match(/min-block-size:\s*var\(--mc-button-min-height,\s*44px\)/g)).toHaveLength(2);
   });
+
+  it("focus() reaches the inner button of its mc-button", async () => {
+    const el = await button({ label: "Play" });
+    el.focus();
+    const inner = el.shadowRoot!.querySelector("mc-button")!;
+    expect(inner.shadowRoot!.activeElement).toBe(inner.shadowRoot!.querySelector("button"));
+  });
 });
