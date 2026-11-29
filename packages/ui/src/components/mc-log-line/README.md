@@ -8,13 +8,13 @@ the one log line of the pause log's moments and of a card's history in Inspect.
 <mc-log-line look="history" tag="2.04" text="Played for 2."></mc-log-line>
 ```
 
-| Property    | Type              | Meaning                                                                                  |
-| ----------- | ----------------- | ---------------------------------------------------------------------------------------- |
-| `tag`       | string            | The beat or round, left.                                                                 |
-| `text`      | string            | The words, already translated.                                                           |
-| `look`      | `log` / `history` | `log` (default): the pause moment. `history`: a ruled line (Inspect), `role="listitem"`. |
-| `data-stop` | string            | The Undo target's focus stop key (log look). Cleared when there is no `action`.          |
-| `action`    | unknown           | What a tap raises. With one, the log look is outlined, marked ↶ and 44px tall.           |
+| Property    | Type              | Meaning                                                                                     |
+| ----------- | ----------------- | ------------------------------------------------------------------------------------------- |
+| `tag`       | string            | The beat or round, left.                                                                    |
+| `text`      | string            | The words, already translated.                                                              |
+| `look`      | `log` / `history` | `log` (default): the pause moment. `history`: a ruled line (Inspect), `role="listitem"`.    |
+| `data-stop` | string            | The Undo target's focus stop key (log look). Null (no attribute) when there is no `action`. |
+| `action`    | unknown           | What a tap raises. With one, the log look is outlined, marked ↶ and 44px tall.              |
 
 ## Events
 
