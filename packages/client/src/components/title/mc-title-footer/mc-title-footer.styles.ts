@@ -62,6 +62,20 @@ export const McTitleFooterStyles = css`
       )
       bottom / 100% 1px no-repeat;
   }
+  /* Not quiet like the version beside it: a player should see at a glance that this is the beta site. */
+  .badge {
+    font-weight: 800;
+    font-size: var(--mc-small-9, 9px);
+    letter-spacing: 1.2px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-transform: uppercase;
+    padding: 1px 5px;
+    margin-top: -2px;
+    border-radius: 3px;
+    color: #ffffff;
+    background: var(--mc-fill-red);
+  }
   .version {
     font-weight: 800;
     font-size: var(--mc-small-9, 9px);
