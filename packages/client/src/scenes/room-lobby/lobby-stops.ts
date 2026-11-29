@@ -47,3 +47,15 @@ export function firstSeatAction(order: readonly string[]): string | null {
   const after = order.slice(order.indexOf(LOBBY_STOP.seatsMore) + 1);
   return after.find((key) => /^(seat|play|give|deck):/.test(key)) ?? null;
 }
+
+export function dropStopsUnder(order: string[], stops: Map<string, FocusStop>, panel: Rect): void {
+  for (const key of [...order]) {
+    if (key.startsWith("chat-")) continue;
+    const stop = stops.get(key);
+    if (!stop) continue;
+    const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
+    if (!pointInRect(rect.x + rect.width / 2, rect.y + rect.height / 2, panel)) continue;
+    stops.delete(key);
+    order.splice(order.indexOf(key), 1);
+  }
+}
