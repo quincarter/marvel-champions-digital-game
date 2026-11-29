@@ -78,9 +78,11 @@ const cardScansDrawn = (page: Page): Promise<number> =>
 
 async function inspectAndClose(page: Page, key: string, cardName: string): Promise<void> {
   await scrollStopIntoView(page, key, "CampaignBriefing");
-  const before = await stopRect(page, key);
   await clickStop(page, key, "CampaignBriefing");
   await expect.poll(async () => (await screens(page)).includes("InspectOverlay"), { message: key }).toBe(true);
+  // The press focused the stop, and a focused stop is scrolled fully into view under the footer (`ensureVisible`): that is
+  // where it rests, and where it must be again once Inspect has closed.
+  const before = await stopRect(page, key);
   await expect.poll(async () => (await findText(page, cardName, "InspectOverlay")).length).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect.poll(async () => (await screens(page)).includes("InspectOverlay")).toBe(false);
