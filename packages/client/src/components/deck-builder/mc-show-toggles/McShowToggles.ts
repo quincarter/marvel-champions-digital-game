@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McShowTogglesStyles } from "./mc-show-toggles.styles.js";
@@ -40,7 +41,9 @@ export class McShowToggles extends BuilderElement {
     return html`<div class="row">
       <div class="label">${model.label}</div>
       <div class="chips">
-        ${model.toggles.map(
+        ${repeat(
+          model.toggles,
+          (toggle) => toggle.id,
           (toggle) =>
             html`<mc-button
               kind="secondary"

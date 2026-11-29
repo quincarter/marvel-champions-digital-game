@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { FeatureElement } from "../../../dom/feature-element.js";
 import { McDeckOptionsStyles } from "./mc-deck-options.styles.js";
@@ -75,8 +76,18 @@ export class McDeckOptions extends FeatureElement<DeckOptionsEventDetail> {
           </div>
         </div>
       </div>
-      ${primary.map((button) => this.#button(button))}
-      <div class="grid">${rest.map((button) => this.#button(button))}</div>
+      ${repeat(
+        primary,
+        (button) => button.id,
+        (button) => this.#button(button),
+      )}
+      <div class="grid">
+        ${repeat(
+          rest,
+          (button) => button.id,
+          (button) => this.#button(button),
+        )}
+      </div>
       ${model.notes.map((note) => html`<p class="note" role="status">${note}</p>`)}
       <mc-button
         slot="footer"

@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatModel, SeatPairModel, SeatSummaryModel } from "../seats.types.js";
 import "../mc-seat-card/mc-seat-card.js";
@@ -48,10 +49,13 @@ export class McSeatsTable extends SeatsElement {
   override render() {
     return html`
       <div class="seats">
-        ${this.seats.map((seat) =>
-          this.compact
-            ? html`<mc-seat-chip .model=${seat}></mc-seat-chip>`
-            : html`<mc-seat-card .model=${seat}></mc-seat-card>`,
+        ${repeat(
+          this.seats,
+          (seat) => seat.index,
+          (seat) =>
+            this.compact
+              ? html`<mc-seat-chip .model=${seat}></mc-seat-chip>`
+              : html`<mc-seat-card .model=${seat}></mc-seat-card>`,
         )}
       </div>
       ${

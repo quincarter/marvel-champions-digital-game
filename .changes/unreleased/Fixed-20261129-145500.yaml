@@ -1,0 +1,3 @@
+kind: Fixed
+body: A feature page binds no tap part while disconnected or outside its render root, and the title footer and banner keep their buttons keyed by id
+time: 2026-11-29T14:55:00.0000000-05:00

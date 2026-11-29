@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McDialog } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McSearchHelpStyles } from "./mc-search-help.styles.js";
@@ -66,7 +67,11 @@ export class McSearchHelp extends BuilderElement {
     const model = this.model;
     if (!model) return nothing;
     return html`<mc-dialog tall .heading=${model.title} .width=${720}>
-      ${model.rows.map((row, index) => this.#row(model, row, index))}
+      ${repeat(
+        model.rows,
+        (row) => (row.kind === "query" ? row.query : `${row.kind}:${row.text}`),
+        (row, index) => this.#row(model, row, index),
+      )}
       <mc-button
         slot="footer"
         class="back"

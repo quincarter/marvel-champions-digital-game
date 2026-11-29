@@ -33,6 +33,21 @@ describe("mc-title-banner", () => {
     ]);
   });
 
+  it("keeps a button element through a reorder, so a press in flight stays on its action", async () => {
+    const el = await banner();
+    const install = el.shadowRoot!.querySelector('[data-stop="update-install"]')!;
+    el.input = {
+      ...el.input!,
+      buttons: [
+        { key: "update-install", label: "Actualizar", kind: "primary" },
+        { key: "update-notes", label: "Novedades ↗", kind: "secondary" },
+      ],
+    };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-stop="update-install"]')).toBe(install);
+    expect(el.shadowRoot!.querySelector(".actions")!.firstElementChild).toBe(install);
+  });
+
   it("raises mc-press when a button is clicked as the route does", async () => {
     const el = await banner();
     let pressed = 0;

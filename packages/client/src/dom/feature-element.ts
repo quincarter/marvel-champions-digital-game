@@ -81,6 +81,9 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
    * released when the part is no longer one of this element's own or this element is disconnected.
    */
   protected tapPart(part: Element, press: () => void, action = false): void {
+    // The lifecycle is enforced here, so a subclass cannot bypass `updated()`'s reconciliation: nothing binds while this
+    // element is disconnected, or for a part outside its current render root (a detached or foreign node).
+    if (!this.isConnected || !this.renderRoot?.contains(part)) return;
     const bound = this.#bound.get(part);
     if (bound) {
       bound.press = press;

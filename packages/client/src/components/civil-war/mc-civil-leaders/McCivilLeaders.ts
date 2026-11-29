@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { LeaderChoice } from "../../../view/civil-war-builder-model.js";
 import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
@@ -52,7 +53,9 @@ export class McCivilLeaders extends LitElement {
 
   override render() {
     const pictures = this.pictures;
-    return html`${this.leaders.map(
+    return html`${repeat(
+      this.leaders,
+      (leader) => leader.action,
       (leader) =>
         html`<div class="leader">
           <mc-press-card

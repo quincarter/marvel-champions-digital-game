@@ -1,5 +1,6 @@
 import { PRESS_EVENT, tapped, type PressDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import type { TitleFooterInput } from "./mc-title-footer.types.js";
 import { McTitleFooterStyles } from "./mc-title-footer.styles.js";
 import "../../sync/mc-sync-chip/mc-sync-chip.js";
@@ -46,7 +47,9 @@ export class McTitleFooter extends LitElement {
       <div class="line">
         <span class="note">${input.note}</span>
         <div class="right">
-          ${input.links.map(
+          ${repeat(
+            input.links,
+            (link) => link.key,
             (link) =>
               html`<div
                 class="link"
