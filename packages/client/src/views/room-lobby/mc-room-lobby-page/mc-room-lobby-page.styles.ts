@@ -175,6 +175,8 @@ export const McRoomLobbyPageStyles = [
 
     /* The keyboard is up over a narrow layout's Chat tab: the tab strip and the chat take everything. */
     :host([compact]) {
+      /* The header is gone, so the dark mode tab that hangs from the top centre would sit on the tab strip: clear it. */
+      padding-top: 26px;
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: "tabs" "seats";
     }
