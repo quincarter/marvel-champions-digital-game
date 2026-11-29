@@ -219,12 +219,13 @@ setRoomStartRefusedHandler(() => {
     );
   if (from) goToScreen(from, SCENES.roomLobby, { startRefused: "lobby-changed" });
 });
-const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
-// The router and the loop sleep, above the scene loader's own wrap of start (`router/install-router.ts`).
+// The router and the loop sleep first, so the scene loader wraps the bridge's wrappers: a start the loader defers behind a
+// chunk wakes the loop and commits its route when it really runs (`router/install-router.ts`).
 const routing = installRouting(game, {
   ScenePlugin: Phaser.Scenes.ScenePlugin,
   Systems: Phaser.Scenes.Systems,
 });
+const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
 // Installed custom packs join the card pool and a new game's engine deps (`packs/active-packs.ts`). Not awaited: the
 // base game is playable at once, and a pack is validated in a worker. A dynamic import keeps the validator out of the first load.
 // A shared replay's link waits on this first load before opening its file (`packs/startup-packs.ts`).

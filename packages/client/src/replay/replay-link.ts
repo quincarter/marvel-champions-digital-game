@@ -104,7 +104,7 @@ export async function fetchReplay(
 export function replayLinkOf(
   id: string,
   native: boolean,
-  location: { readonly origin: string; readonly pathname: string } = globalThis.location,
+  location: { readonly origin: string; readonly pathname?: string } = globalThis.location,
 ): string {
   const base = native ? WEB_VERSION_URL : `${location.origin}/`;
   return `${base}#replay=${id}`;

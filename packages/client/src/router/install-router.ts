@@ -6,7 +6,9 @@
  * stacks wrappers or listeners on the first.
  */
 import type Phaser from "phaser";
+import { onRoomState } from "../platform/room.js";
 import { appSession } from "../session.js";
+import { setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { mayRest } from "./loop-rest.js";
@@ -43,10 +45,16 @@ export function installRouting(
       // A state change reaches a host through the store, with no input event of its own.
       const offStore = appSession().store.subscribe(wake);
       const offRouter = router.onChange(wake);
+      // The room's lobby, seats and activity arrive from a socket, with no input event of their own.
+      const offRoom = onRoomState(wake);
+      // A screen change with no input behind it (a timer, a finished fetch) still needs the loop for its fade.
+      const offScreen = setScreenChangeHook(wake);
       return () => {
         poke = () => {};
         offStore();
         offRouter();
+        offRoom();
+        offScreen();
       };
     },
   );

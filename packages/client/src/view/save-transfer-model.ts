@@ -90,9 +90,10 @@ export const codeTextOf = formatTransferCode;
 /** The link a QR code carries; the fragment never reaches a server. */
 export function receiveLinkOf(
   code: TransferCode,
-  location: { readonly origin: string; readonly pathname: string },
+  location: { readonly origin: string; readonly pathname?: string },
 ): string {
-  return `${location.origin}${location.pathname}#${receiveFragmentOf(code)}`;
+  // The site root, whatever screen's path the page is on (`view/site-root.ts`).
+  return `${location.origin}/#${receiveFragmentOf(code)}`;
 }
 
 export interface Countdown {

@@ -8,6 +8,7 @@
  */
 
 import type { CardLanguage } from "../art/card-language.js";
+import { fromSiteRoot } from "./site-root.js";
 import { LANDING_URL } from "../site/site-urls.js";
 import { RELEASE_NOTICE_VERSION } from "./release-notice.js";
 
@@ -34,7 +35,7 @@ export function releaseReportUrl(
   const path = language === "es" ? SPANISH_REPORT_PATH : RELEASE_REPORT_PATH;
   if (native) return `${SITE_URL}${path}`;
   try {
-    return new URL(path, pageUrl).href;
+    return fromSiteRoot(path, pageUrl);
   } catch {
     return `${SITE_URL}${path}`;
   }
@@ -54,7 +55,7 @@ export function releaseHistoryUrl(
   const path = `releases/index.html?lang=${language}#v${version}`;
   if (native) return `${SITE_URL}${path}`;
   try {
-    return new URL(path, pageUrl).href;
+    return fromSiteRoot(path, pageUrl);
   } catch {
     return `${SITE_URL}${path}`;
   }

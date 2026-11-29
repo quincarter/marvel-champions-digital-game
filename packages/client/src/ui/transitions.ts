@@ -34,6 +34,16 @@ import { isStartPending, LAZY_SCENE_KEYS, sceneLoader } from "../scenes/scene-lo
 import { needed } from "../scenes/scene-order.js";
 import { holdLabelsOnMain, labelsWaitingForPaint, prewarmTextPainter } from "./lazy-text.js";
 
+let onScreenChange: () => void = () => {};
+
+/** Called as a screen change begins, so a sleeping loop (`router/loop-sleep.ts`) is awake for its fade and start. */
+export function setScreenChangeHook(hook: () => void): () => void {
+  onScreenChange = hook;
+  return () => {
+    if (onScreenChange === hook) onScreenChange = () => {};
+  };
+}
+
 type Fadeable = Phaser.GameObjects.GameObject & { alpha: number; y: number; setAlpha(value: number): unknown };
 
 export interface OverlayEntrance {
@@ -397,6 +407,7 @@ export function goToScreen(
   // a bare "back to Title" would replay the Decks screen's "Play this deck" hand-off and bounce straight to Take
   // your seats again, forever. Every screen change passes an object, empty when the caller has nothing to say.
   data ??= {};
+  onScreenChange();
   // The chunk of the screen being left for is still arriving (`scenes/scene-loader.ts`): a second tap must not queue a second start.
   if (isStartPending(scene.scene) || preloading.has(scene)) return false;
   // The next screen's labels are painted in the text worker; start it now if it ended, so the fade covers its start.

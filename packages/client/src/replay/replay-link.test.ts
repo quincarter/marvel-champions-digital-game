@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { watchBaseOf } from "../platform/live-watch.js";
 import { fetchReplay, replayLinkOf, takeReplayLink, uploadReplay, type ReplayLinkDeps } from "./replay-link.js";
 
 const ID = "AbCdEf123_-x";
@@ -98,6 +99,12 @@ describe("replay links", () => {
     const here = { origin: "https://preview--site.netlify.app", pathname: "/" };
     expect(replayLinkOf(ID, false, here)).toBe(`https://preview--site.netlify.app/#replay=${ID}`);
     expect(replayLinkOf(ID, true, here)).toBe(`https://marvel.champions-digital-game.com/#replay=${ID}`);
+  });
+
+  test("links to the site root from any screen's path", () => {
+    const deep = { origin: "https://preview--site.netlify.app", pathname: "/decks/builder" };
+    expect(replayLinkOf(ID, false, deep)).toBe(`https://preview--site.netlify.app/#replay=${ID}`);
+    expect(watchBaseOf(false, deep)).toBe("https://preview--site.netlify.app/");
   });
 
   test("reads a #replay= link once and clears it from the address", () => {

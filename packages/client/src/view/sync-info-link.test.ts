@@ -7,7 +7,9 @@ describe("syncInfoUrl", () => {
     expect(syncInfoUrl("https://deploy-preview-354--x.netlify.app/#link=abc", false)).toBe(
       "https://deploy-preview-354--x.netlify.app/sync-info.html",
     );
-    expect(syncInfoUrl("https://example.org/game/index.html", false)).toBe("https://example.org/game/sync-info.html");
+    // A screen has a path of its own (`router/routes.ts`): the page is at the site root whatever the address says.
+    expect(syncInfoUrl("https://example.org/decks/builder?lang=es", false)).toBe("https://example.org/sync-info.html");
+    expect(syncInfoUrl("https://example.org/campaign/run#x", false)).toBe("https://example.org/sync-info.html");
   });
 
   test("in the native apps it is the production site", () => {

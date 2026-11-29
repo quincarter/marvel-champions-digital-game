@@ -10,6 +10,14 @@ import { routeForScene } from "./routes.js";
 /** Scenes that run under every screen and draw nothing that moves on their own: the loader's text and the music. */
 const QUIET: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 
+/** Toast scenes that animate and place themselves in `update()`, with no tween or timer: while one is up, the loop runs. */
+const ANIMATING: ReadonlySet<string> = new Set([SCENES.padToast, SCENES.roomToast, SCENES.backfillToast]);
+
+/** A scene that is always launched but only moves while it shows something says so (the achievement popup). */
+interface KeepsLoopAwake {
+  readonly keepsLoopAwake?: boolean;
+}
+
 interface ClockLike {
   readonly _active?: readonly unknown[];
   readonly _pendingInsertion?: readonly unknown[];
@@ -43,6 +51,7 @@ export function mayRest(game: Phaser.Game): boolean {
       // An overlay, a table scene, a dev demo: still drawn by Phaser, so it keeps the loop.
       return false;
     }
+    if (ANIMATING.has(key) || (scene as unknown as KeepsLoopAwake).keepsLoopAwake === true) return false;
     if (sceneBusy(scene)) return false;
   }
   if (!panelUp || labelsWaitingForPaint() > 0) return false;

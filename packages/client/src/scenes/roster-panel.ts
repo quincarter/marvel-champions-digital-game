@@ -14,6 +14,7 @@
  * returning something the caller has to remember to merge in.
  */
 import { t } from "../i18n/translate.js";
+import { fromSiteRoot } from "../view/site-root.js";
 import type Phaser from "phaser";
 import type { CardId } from "@mc/content";
 import { type PictureFocus } from "../art/pictures.js";
@@ -468,8 +469,8 @@ function shelfCardSpec(rect: Rect, options: ShelfCardOptions): CardFaceSpec {
     height: rect.height,
     resolution: currentTextResolution(),
     desktop: isDesktopType(),
-    artUrl: options.artUrl === null ? null : new URL(options.artUrl, document.baseURI).href,
-    ...(options.artFallbackUrl ? { artFallbackUrl: new URL(options.artFallbackUrl, document.baseURI).href } : {}),
+    artUrl: options.artUrl === null ? null : fromSiteRoot(options.artUrl, document.baseURI),
+    ...(options.artFallbackUrl ? { artFallbackUrl: fromSiteRoot(options.artFallbackUrl, document.baseURI) } : {}),
     artFit: options.artFit ?? "cover",
     artFocusY: options.artFocusY ?? 0.34,
     ...(options.artFocus ? { artFocus: options.artFocus } : {}),

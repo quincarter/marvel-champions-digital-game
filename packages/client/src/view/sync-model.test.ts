@@ -31,9 +31,9 @@ describe("the recovery code as shown", () => {
 });
 
 describe("the link", () => {
-  test("is the page address with the link fragment, which never reaches a server", () => {
-    expect(syncLinkUrlOf({ room: "ABCDEFGH", key: KEY }, { origin: "https://x.test", pathname: "/play/" })).toBe(
-      `https://x.test/play/#link=ABCDEFGH.${KEY}`,
+  test("is the site root with the link fragment, which never reaches a server, from any screen's path", () => {
+    expect(syncLinkUrlOf({ room: "ABCDEFGH", key: KEY }, { origin: "https://x.test", pathname: "/online/lobby" })).toBe(
+      `https://x.test/#link=ABCDEFGH.${KEY}`,
     );
   });
 });

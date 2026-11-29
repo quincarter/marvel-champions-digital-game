@@ -131,6 +131,11 @@ export class AchievementToastScene extends Phaser.Scene {
   }
 
   /** An opened list is up, opening or closing: every other screen's keys and buttons are held meanwhile (`conflictPromptOwnsInput`). */
+  /** Moves in `update()` while it shows or queues a popup: the loop must run (`router/loop-rest.ts`). */
+  get keepsLoopAwake(): boolean {
+    return this.#showing !== null || this.#queue.length > 0;
+  }
+
   get listHeld(): boolean {
     return this.#list !== null;
   }

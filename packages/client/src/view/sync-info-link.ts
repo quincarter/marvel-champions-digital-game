@@ -6,6 +6,7 @@
  */
 
 import { GAME_URL } from "../site/site-urls.js";
+import { fromSiteRoot } from "./site-root.js";
 
 export const SYNC_INFO_PATH = "sync-info.html";
 export const SYNC_INFO_SITE_URL = `${GAME_URL}${SYNC_INFO_PATH}`;
@@ -15,7 +16,7 @@ export const SYNC_INFO_LABEL = "More information ↗";
 export function syncInfoUrl(pageUrl: string, native: boolean): string {
   if (native) return SYNC_INFO_SITE_URL;
   try {
-    return new URL(SYNC_INFO_PATH, pageUrl).href;
+    return fromSiteRoot(SYNC_INFO_PATH, pageUrl);
   } catch {
     return SYNC_INFO_SITE_URL;
   }

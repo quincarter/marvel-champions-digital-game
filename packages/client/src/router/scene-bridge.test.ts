@@ -196,6 +196,51 @@ describe("the scene bridge commits a route when its scene starts", () => {
   });
 });
 
+describe("entry points", () => {
+  it("commits a start with no key (a screen restarting itself) and wakes the loop", () => {
+    const { manager, Plugin, classes, game } = rig();
+    manager.add(SCENES.decks);
+    manager.get(SCENES.decks).status = "running";
+    const router = fresh();
+    const wake = vi.fn();
+    installSceneBridge(game, router, classes, wake);
+    new Plugin(SCENES.decks).start();
+    expect(wake).toHaveBeenCalledTimes(1);
+    manager.flush();
+    expect(router.current.id).toBe("decks");
+  });
+
+  it("notes a start made straight on the manager, and wakes the loop", () => {
+    const { manager, classes, game } = rig();
+    manager.add(SCENES.credits);
+    const router = fresh();
+    const wake = vi.fn();
+    installSceneBridge(game, router, classes, wake);
+    manager.start(SCENES.credits);
+    expect(wake).toHaveBeenCalledTimes(1);
+    expect(router.current.id).toBe("credits");
+  });
+
+  it("tells listeners once when a requested route's scene starts: the echo is not a second change", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    const seen: string[] = [];
+    router.onChange((change) => seen.push(change.route.id));
+    goToScreen.mockImplementationOnce(() => {
+      new Plugin(SCENES.title).start(SCENES.decks);
+      return true;
+    });
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    manager.flush();
+    new Plugin(SCENES.decks).start(SCENES.decks);
+    manager.flush();
+    expect(seen).toEqual(["decks"]);
+  });
+});
+
 describe("the bridge as the router's driver", () => {
   it("opens a requested route from the screen that is up, and reports what goToScreen answered", () => {
     const { manager, classes, game } = rig();

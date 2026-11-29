@@ -4,6 +4,7 @@
  * `OffscreenCanvas`; elsewhere on the main thread, the same way (`art/grayscale.ts`).
  */
 import { canvasOf } from "./bitmap-canvas.js";
+import { fromSiteRoot } from "../view/site-root.js";
 import { bakedSizeOf, grayscalePixels, type Size } from "./grayscale.js";
 
 export interface BakeRequest {
@@ -127,7 +128,7 @@ export async function decodedBakedPicture(url: string, slot: Size, gray: boolean
   const baker = bakeWorker();
   if (!baker) return bakeOnMain(url, slot, gray);
   const id = nextId++;
-  const absolute = new URL(url, document.baseURI).href;
+  const absolute = fromSiteRoot(url, document.baseURI);
   const answer = await new Promise<WorkerAnswer>((resolve) => {
     let heard = answers;
     let timer: ReturnType<typeof setTimeout>;
