@@ -59,7 +59,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
 
   create(data: TeamUpSplashData): void {
     this.#data = data;
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       const w = window as unknown as { __mcTeamUpSplashLog?: SplashLogEntry[] };
       const log = (w.__mcTeamUpSplashLog ??= []);
       this.#logEntry = { label: data.label, drawn: false, closed: false };
@@ -162,7 +162,7 @@ export class TeamUpSplashOverlay extends Phaser.Scene {
       this.#cancelTimer = afterWallMs(TEAM_UP_SPLASH_MS, () => this.#close());
     }
 
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcTeamUpSplashDebug?: unknown }).__mcTeamUpSplashDebug = {
         picture: () => picture,
         title: () => layout.title,

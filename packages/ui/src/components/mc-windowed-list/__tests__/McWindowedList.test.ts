@@ -1,7 +1,7 @@
 import { html } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "../mc-windowed-list";
-import { windowOf } from "../McWindowedList";
+import { clampScroll, windowOf } from "../McWindowedList";
 import type { SizeDetail, WindowDetail } from "../mc-windowed-list.types";
 
 afterEach(() => document.body.replaceChildren());
@@ -27,6 +27,11 @@ describe("windowOf", () => {
     expect(windowOf(100, 1000, 300, 5000)).toEqual({ start: 48, end: 55 });
     expect(windowOf(100, 3, 300, 0)).toEqual({ start: 0, end: 3 });
     expect(windowOf(100, 0, 300, 0)).toEqual({ start: 0, end: 0 });
+  });
+  it("clamps a scroll offset to the content, so a shrunk list keeps its last rows", () => {
+    expect(clampScroll(100, 3, 300, 5000)).toBe(0);
+    expect(clampScroll(100, 10, 300, 5000)).toBe(700);
+    expect(windowOf(100, 10, 300, 5000)).toEqual({ start: 5, end: 10 });
   });
 });
 
@@ -144,5 +149,45 @@ describe("mc-windowed-list", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("keeps a valid window when a filter shrinks a deeply scrolled list, before any scroll event", async () => {
+    const el = await list(1000);
+    el.scrollTop = 50000;
+    el.dispatchEvent(new Event("scroll"));
+    await el.updateComplete;
+    const told: WindowDetail[] = [];
+    el.addEventListener("mc-window", (e) => told.push(e.detail));
+    el.count = 4;
+    await el.updateComplete;
+    expect(built(el)).toEqual([0, 1, 2, 3]);
+    expect(el.window).toEqual({ start: 0, end: 4 });
+    expect(told.at(-1)).toEqual({ start: 0, end: 4 });
+  });
+
+  it("keys each item by itemKey, so a press that began on a card still reaches that card after a reorder", async () => {
+    const el = document.createElement("mc-windowed-list");
+    Object.defineProperty(el, "clientHeight", { value: 300, configurable: true });
+    Object.defineProperty(el, "clientWidth", { value: 400, configurable: true });
+    let ids = ["a", "b", "c", "d"];
+    const pressed: string[] = [];
+    el.count = 4;
+    el.rowHeight = 100;
+    el.columns = 2;
+    el.itemKey = (index) => ids[index];
+    el.renderItem = (index) => {
+      const id = ids[index]!;
+      return html`<button data-id=${id} @click=${() => pressed.push(id)}>${id}</button>`;
+    };
+    el.version = ids;
+    document.body.append(el);
+    await el.updateComplete;
+    const b = el.shadowRoot!.querySelector<HTMLButtonElement>('[data-id="b"]')!;
+    // A model update between pointerdown and pointerup: b and a swap places within the row.
+    ids = ["b", "a", "c", "d"];
+    el.version = ids;
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('[data-id="b"]')).toBe(b);
+    b.click();
+    expect(pressed).toEqual(["b"]);
   });
 });

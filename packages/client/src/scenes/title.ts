@@ -239,7 +239,7 @@ export class TitleScene extends Phaser.Scene {
     void steamAdd();
     feeds.start();
     // Dev-only visual-QA hook (never read by product code): puts saves, an update, a status or a replay problem on the Title.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcTitleDemo?: unknown }).__mcTitleDemo = (
         patch: Partial<TitleFeeds> & { status?: string; problem?: string },
       ): void => {
@@ -380,7 +380,7 @@ export class TitleScene extends Phaser.Scene {
     page.input = titlePageInputOf(facts);
     glyphs.settled();
     // Dev-only e2e hook: the platform whose mark the Continue row drew (never read by product code).
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcContinuePlatform?: string | null }).__mcContinuePlatform =
         facts.continue?.mark?.platform ?? null;
     }

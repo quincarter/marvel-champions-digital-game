@@ -125,7 +125,7 @@ export class RoundDebriefScene extends Phaser.Scene {
 
     // Headless click-through hook only (never referenced by product code) — mirrors `how-to-win.ts`'s own
     // `__mcHowToWinDebug`.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcRoundDebriefDebug?: unknown }).__mcRoundDebriefDebug = {
         content: () => content,
         layout: () => layout,

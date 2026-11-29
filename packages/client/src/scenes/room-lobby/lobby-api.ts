@@ -49,7 +49,7 @@ export function recordCall(call: string): void {
   ((globalThis as { __mcRoomCalls?: string[] }).__mcRoomCalls ??= []).push(call);
 }
 
-export const PREVIEW_API: RoomApi | null = import.meta.env.DEV
+export const PREVIEW_API: RoomApi | null = __MC_TEST_HOOKS__
   ? (Object.fromEntries(
       Object.keys(REAL_API).map((name) => [name, (...args: unknown[]) => recordCall(`${name}(${args.join(",")})`)]),
     ) as unknown as RoomApi)

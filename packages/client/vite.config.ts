@@ -45,6 +45,8 @@ export default defineConfig(({ command }) => ({
   // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
   // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev every one the dev server serves.
   define: {
+    // The dev and test hooks (`src/build-info.d.ts`): on the dev server, never in a build.
+    __MC_TEST_HOOKS__: JSON.stringify(command === "serve"),
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
