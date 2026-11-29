@@ -11,7 +11,8 @@
 # Run it by hand from the Actions tab to get the installers as workflow
 # artifacts. pr-platform-builds.yml calls it for a pull request labelled
 # `Windows` or `MacOS`, with only that OS's targets and without the checks and
-# tests below (the CI workflow runs those on every pull request).
+# tests below (the CI workflow runs those on every pull request). A pull
+# request's Windows build bundles only the -setup.exe, not the .msi.
 #
 # The macOS bundle is signed and notarized when the APPLE_* secrets are set
 # (README, "macOS signing"); without them it is unsigned and Gatekeeper blocks
@@ -234,7 +235,10 @@ jobs:
           COMMIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           projectPath: packages/client
-          args: ${{ matrix.args }}
+          # A pull request's Windows build bundles only the NSIS -setup.exe: testers need one installer, and the .msi
+          # doubled the artifact to ~2.5 GB. A manual run still builds both, as a release does.
+          args: >-
+            ${{ matrix.args }}${{ github.event_name == 'pull_request' && matrix.artifact == 'windows-x64' && ' --bundles nsis' || '' }}
 
       # The same names a release gives them (scripts/lib/release-collector.mjs).
       - name: Stage installers under their release names
