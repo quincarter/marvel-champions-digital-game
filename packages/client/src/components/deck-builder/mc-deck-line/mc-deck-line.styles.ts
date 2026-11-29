@@ -39,6 +39,8 @@ export const McDeckLineStyles = [
       flex: none;
       width: 44px;
       height: 28px;
+      /* A dense list's stepper is 28px by design (the line itself is the touch target on a phone). */
+      --mc-button-min-height: 28px;
       --mc-button-size: 16px;
     }
     /* Wrapped, not cut: a campaign note says why a line is pinned, and the end is the point. */

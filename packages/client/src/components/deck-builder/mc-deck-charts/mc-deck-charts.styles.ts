@@ -17,6 +17,7 @@ export const McDeckChartsStyles = [
     /* The wide rail's tabs are shorter than a touch target: only a mouse reaches them there. */
     .tabs mc-button {
       height: 30px;
+      --mc-button-min-height: 30px;
     }
     mc-bar-chart {
       --chart-height: 90px;
