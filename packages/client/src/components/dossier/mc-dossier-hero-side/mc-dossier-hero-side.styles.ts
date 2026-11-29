@@ -48,7 +48,7 @@ export const McDossierHeroSideStyles = css`
   }
   .stat {
     display: grid;
-    grid-template-columns: 110px 40px minmax(0, 1fr);
+    grid-template-columns: 110px 72px minmax(0, 1fr);
     align-items: center;
     column-gap: 10px;
     min-height: 40px;

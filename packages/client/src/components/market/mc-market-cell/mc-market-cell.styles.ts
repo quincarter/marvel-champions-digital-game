@@ -91,7 +91,7 @@ export const McMarketCellStyles = css`
     font-size: var(--mc-small-10);
   }
   .name {
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .detail {
     grid-area: detail;
