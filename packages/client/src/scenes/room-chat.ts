@@ -13,6 +13,7 @@ import type { RoomChatEvent } from "../components/room-chat/room-chat.types.js";
 import type { RoomChatDialogModel } from "../components/room-dialogs/room-dialogs.types.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, roomState, say, type RoomState } from "../platform/room.js";
+import { chatLineModels } from "../view/room-chat-lines.js";
 import { chatChanged, chatMark, lastChatLines, markChatRead, type ChatMark } from "../view/room-chat-unread.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
@@ -103,12 +104,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     const model: RoomChatDialogModel = {
       heading: t("chat.title"),
       lines: {
-        lines: lastChatLines(this.#state.chat, CHAT_LINES_SHOWN).map((line, index) => ({
-          id: String(index),
-          who: line.name ?? "?",
-          text: line.text,
-          mine: line.mine === true,
-        })),
+        lines: chatLineModels(lastChatLines(this.#state.chat, CHAT_LINES_SHOWN)),
         empty: t("chat.empty"),
         toEnd: this.#toEnd,
         label: t("chat.title"),
