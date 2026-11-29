@@ -20,6 +20,7 @@ import "@mc/ui";
 import "../views/epic/mc-epic-sheet/mc-epic-sheet.js";
 import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { SceneRender } from "../dom/scene-render.js";
+import { sceneOpen } from "./scene-open.js";
 import { collectStops } from "../dom/element-stops.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { EPIC_EVENT, type EpicEvent } from "../components/epic/epic.types.js";
@@ -56,7 +57,7 @@ const record = (call: string): void => {
 type CaretField = HTMLElement & { readonly focused?: boolean; blurInput?: () => void; focusInput?: () => void };
 
 export class EpicSheetOverlay extends OverlayScene<"mc-epic-sheet"> {
-  readonly #render = new SceneRender(() => this.sys.isActive());
+  readonly #render = new SceneRender(() => sceneOpen(this));
   #data: EpicSheetData = { kind: "tables" };
   #state: RoomState = roomState();
   #hover: HoverPreview | null = null;

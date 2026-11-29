@@ -25,6 +25,7 @@ import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
+import { sceneOpen } from "./scene-open.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { readConsent } from "../global-stats/global-consent.js";
@@ -71,7 +72,7 @@ export interface SettingsSceneData {
 }
 
 export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
-  readonly #render = new SceneRender(() => this.sys.isActive());
+  readonly #render = new SceneRender(() => sceneOpen(this));
   #route: FocusRoute | null = null;
   /** Whether the Resolution list was open the last time the page was drawn. */
   #listDrawnOpen = false;

@@ -179,6 +179,32 @@ describe("settleElements cancellation, timeout and errors", () => {
     expect(onError.mock.calls[0]![0]).toEqual(new Error("render failed"));
   });
 
+  it("reports a child's real failure promptly while a sibling never resolves, not the generic timeout", async () => {
+    const onError = vi.fn();
+    const root = document.createElement("div");
+    root.append(document.createElement("settle-hangs"), document.createElement("settle-throws"));
+    document.body.append(root);
+    const started = Date.now();
+    await expect(settleElements(root, () => true, { timeoutMs: 5000, onError })).resolves.toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(onError.mock.calls[0]![0]).toEqual(new Error("render failed"));
+  });
+
+  it("reports every child that rejected, each once", async () => {
+    const onError = vi.fn();
+    const root = document.createElement("div");
+    root.append(
+      document.createElement("settle-throws"),
+      document.createElement("settle-hangs"),
+      document.createElement("settle-throws"),
+    );
+    document.body.append(root);
+    await expect(settleElements(root, () => true, { timeoutMs: 5000, onError })).resolves.toBe(false);
+    expect(onError).toHaveBeenCalledTimes(2);
+    expect(onError.mock.calls.every(([error]) => String(error).includes("render failed"))).toBe(true);
+  });
+
   it("leaves no timer or listener behind after it settles", async () => {
     const controller = new AbortController();
     const remove = vi.spyOn(controller.signal, "removeEventListener");
