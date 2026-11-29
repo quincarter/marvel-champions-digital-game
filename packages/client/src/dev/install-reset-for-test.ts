@@ -31,10 +31,10 @@ export function installResetForTest(game: Phaser.Game): void {
   // needs: every other page, a fresh e2e page among them, runs with the browser's own timers, fetch and IndexedDB.
   if ((globalThis as { __mcLivePage?: boolean }).__mcLivePage !== true) return;
   // From now on the page's timers, fetches and IndexedDB transactions are tracked, so a reset can wait them out.
-  const drain = installDrainTracker(
-    window as unknown as DrainTarget,
-    typeof IDBDatabase === "undefined" ? null : IDBDatabase,
-  );
+  const drain = installDrainTracker(window as unknown as DrainTarget, {
+    idbDatabase: typeof IDBDatabase === "undefined" ? null : IDBDatabase,
+    response: typeof Response === "undefined" ? null : Response,
+  });
   (globalThis as { __mcResetForTest?: (options?: ResetForTestOptions) => Promise<string> }).__mcResetForTest = (
     options,
   ) => {
@@ -68,20 +68,23 @@ export function installResetForTest(game: Phaser.Game): void {
             return stopping.map((scene) => scene.sys.settings.key);
           };
           (document.activeElement as HTMLElement | null)?.blur?.();
-          // Stop the screens, then wait out the work in flight once they are down: the timers, fetches and IndexedDB
-          // transactions armed before then (`async-drain.ts`), and the frames after. Whatever that work launches (a
-          // screen opened from a late callback) is stopped in turn, and its work waited out; a page that will not go
-          // quiet in a few rounds fails the reset, so the test fails and the next one gets a fresh context.
-          let stopped = await stopAll();
+          // Everything in flight now is the old screens' work, and so is everything started while they stop and shut
+          // down, and everything that work starts in turn (`async-drain.ts`): the reset waits until none of it is left.
+          // Whatever it opens (a screen launched from a late callback) is stopped in turn and its work waited out. A
+          // page that will not go quiet fails the reset, so the test fails and the next one gets a fresh context.
+          drain.markOld();
           for (let round = 0; ; round++) {
-            await drain.settled(drain.snapshot(), DRAIN_WAIT_MS).catch((error: Error) => {
+            const stopped = await drain.whileOld(async () => {
+              const keys = await stopAll();
+              await nextFrame();
+              await nextFrame();
+              return keys;
+            });
+            if (round > 0 && stopped.length === 0) break;
+            if (round >= 4) throw new Error(`__mcResetForTest: screens keep opening: ${stopped.join(", ")}`);
+            await drain.drained(DRAIN_WAIT_MS).catch((error: Error) => {
               throw new Error(`__mcResetForTest: the stopped screens' work did not finish: ${error.message}`);
             });
-            await nextFrame();
-            await nextFrame();
-            stopped = await stopAll();
-            if (stopped.length === 0) break;
-            if (round >= 3) throw new Error(`__mcResetForTest: screens keep opening: ${stopped.join(", ")}`);
           }
         },
         localStorage,
