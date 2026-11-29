@@ -23,7 +23,8 @@ export interface RoomApi {
   readonly denySeat: (seat: string, participant: string) => void;
   readonly takeOverSeat: (seat: string) => void;
   readonly giveBackSeat: (seat: string) => void;
-  readonly say: (text: string) => void;
+  /** Posts the line to the room worker: false when it was not even posted (local acceptance, not delivery). */
+  readonly say: (text: string) => boolean | void;
   readonly setLobby: typeof setLobby;
   readonly setCompetitive: typeof setCompetitive;
   readonly setTeam: typeof setTeam;

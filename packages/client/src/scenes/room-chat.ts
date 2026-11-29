@@ -8,6 +8,7 @@
  * field is one element for the dialog's life, so a line arriving or a resize keeps the caret and selection.
  */
 import "../components/room-dialogs/mc-room-chat-dialog/mc-room-chat-dialog.js";
+import { chatSendBlock } from "../view/room-chat-send.js";
 import { acceptSend, type RoomChatEvent } from "../components/room-chat/room-chat.types.js";
 import type { RoomChatDialogModel } from "../components/room-dialogs/room-dialogs.types.js";
 import { t } from "../i18n/translate.js";
@@ -83,8 +84,9 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
   /** Says the line; false when nothing was sent (an empty line), so the compose row keeps its draft. */
   #send(event: RoomChatEvent): boolean {
     const text = event.text.trim();
-    if (text === "") return false;
-    say(text);
+    // The same guard as the lobby's chat: not while the link is down (the socket would drop it), the draft stays.
+    if (text === "" || chatSendBlock(this.#state.connection) !== null) return false;
+    if (!say(text)) return false;
     // Cleared before the redraw: a second press must not send it again.
     this.#value = "";
     this.#draw();
