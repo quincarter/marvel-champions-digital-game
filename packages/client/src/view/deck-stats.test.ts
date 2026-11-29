@@ -291,3 +291,17 @@ describe("deckListGroupsOf: cards that start the game outside the deck (Bluefire
     expect(isSetupCard(shield, cap)).toBe(false);
   });
 });
+
+describe("deckStatsOf: the pool's id index is kept per pool (Decks idle cost, #1078)", () => {
+  const deck: Pick<Deck, "cards"> = { cards: [{ cardId: cardId("01089"), quantity: 2 }] };
+
+  test("asking again of the same pool gives the same answer", () => {
+    expect(deckStatsOf(deck, CORE_CARDS)).toEqual(deckStatsOf(deck, CORE_CARDS));
+  });
+
+  test("a new pool object (a pack loaded) is indexed afresh, not read from the old pool's index", () => {
+    const without = CORE_CARDS.filter((card) => (card.id as string) !== "01089");
+    expect(deckStatsOf(deck, without).missingCardIds).toEqual([cardId("01089")]);
+    expect(deckStatsOf(deck, CORE_CARDS).missingCardIds).toEqual([]);
+  });
+});

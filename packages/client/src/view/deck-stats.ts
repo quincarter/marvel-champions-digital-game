@@ -78,6 +78,20 @@ export interface DeckStats {
 
 const cardsOf = (pool: CardPool) => (Array.isArray(pool) ? pool : Object.values(pool));
 
+/**
+ * The id index of a pool, built once per pool object (a pool is replaced, never mutated, when a pack loads): every deck
+ * row of the list asks for it, and each used to rebuild a map of the whole ~4k-card pool.
+ */
+const indexes = new WeakMap<object, ReadonlyMap<string, AnyCard>>();
+function indexOf(pool: CardPool): ReadonlyMap<string, AnyCard> {
+  let index = indexes.get(pool);
+  if (!index) {
+    index = new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+    indexes.set(pool, index);
+  }
+  return index;
+}
+
 const PLAYER_CARD_TYPES: ReadonlySet<string> = new Set<PlayerCardType>([
   "ally",
   "event",
@@ -108,7 +122,7 @@ const CORE_ASPECTS: ReadonlySet<CoreAspect> = new Set<CoreAspect>([
 
 /** `deck`'s stats against `pool` — a real card pool (a list, or `GameState.cardPool`-shaped record). */
 export function deckStatsOf(deck: Pick<Deck, "cards">, pool: CardPool): DeckStats {
-  const byId = new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+  const byId = indexOf(pool);
 
   let totalCards = 0;
   let permanentCards = 0;
@@ -342,7 +356,7 @@ export function deckListGroupsOf(
   /** The language of the group titles: English unless a translated screen asks (#390). */
   lang: CardLanguage = "en",
 ): readonly DeckListGroup[] {
-  const byId = new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+  const byId = indexOf(pool);
   const buckets = new Map<string, DeckListEntry[]>();
   const costRanks = new Map<string, number>();
   const identity = deck.identityCardId === undefined ? undefined : byId.get(deck.identityCardId as string);
@@ -418,7 +432,7 @@ export function outsideDeckGroupsOf(
   lang: CardLanguage = "en",
 ): readonly DeckListGroup[] {
   const all: readonly AnyCard[] = cardsOf(pool);
-  const byId = new Map(all.map((card) => [card.id as string, card]));
+  const byId = indexOf(pool);
   const identity = byId.get(identityCardId as string);
   if (identity?.type !== "hero_identity") return [];
   const entryOf = (card: AnyCard, quantity: number): DeckListEntry => ({

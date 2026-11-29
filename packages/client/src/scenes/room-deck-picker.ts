@@ -167,6 +167,8 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     // A pad leaves a field it put the caret in (before the route, as the other screens do).
     for (const key of [SEARCH, IMPORT_FIELD]) {
       bindTextFieldEscape(this, () => {
+        // Asked about every frame: a field is looked for (a walk of the whole page) only while one has the caret.
+        if (!this.#typing) return null;
         const field = this.#field(key);
         return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
       });

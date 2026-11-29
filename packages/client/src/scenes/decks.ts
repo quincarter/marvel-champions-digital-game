@@ -178,6 +178,8 @@ export class DecksScene extends Phaser.Scene {
       bindTextFieldEscape(
         this,
         () => {
+          // Asked about every frame: a field is looked for (a walk of the whole page) only while one has the caret.
+          if (!this.#typing) return null;
           const field = this.#field(key);
           return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
         },
