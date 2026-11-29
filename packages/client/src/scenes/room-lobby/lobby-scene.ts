@@ -16,7 +16,7 @@ import { cancelPressesWithin, type McTextField } from "@mc/ui";
 import { PackLeases, refreshPackArt } from "../../art/pack-art.js";
 import { lobbyMeanings, staleLobbyButtons } from "../../components/room-lobby/room-lobby.meanings.js";
 import type { LobbyEvent, LobbyPageModel } from "../../components/room-lobby/room-lobby.types.js";
-import { RenderBinding } from "../../dom/render-binding.js";
+import { SceneRender } from "../../dom/scene-render.js";
 import { bindRegionCards, type RegionCards } from "../../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
@@ -85,7 +85,7 @@ export class RoomLobbyScene extends Phaser.Scene {
   #route: FocusRoute | null = null;
   #glyphs: ControlGlyphs | null = null;
   #cardUi: RegionCards | null = null;
-  readonly #render = new RenderBinding({ alive: () => this.#alive });
+  readonly #render = new SceneRender(() => this.#alive);
   #model: LobbyPageModel | null = null;
   #stops = new Map<string, FocusStop>();
   #meanings = new Map<string, string>();
@@ -170,6 +170,7 @@ export class RoomLobbyScene extends Phaser.Scene {
   create(): void {
     const st = this.#st;
     this.#alive = true;
+    this.#render.reopen();
     this.#typing = false;
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     setSeatNote(null);
@@ -235,7 +236,7 @@ export class RoomLobbyScene extends Phaser.Scene {
       this.#alive = false;
       if (this.scene.isActive(SCENES.roomModePicker)) this.scene.stop(SCENES.roomModePicker);
       this.scale.off("resize", this.#redraw);
-      this.#render.cancel();
+      this.#render.close();
       this.#cardUi?.destroy();
       this.#cardUi = null;
       this.#glyphs?.dispose();
@@ -348,17 +349,15 @@ export class RoomLobbyScene extends Phaser.Scene {
     if (!page) return;
     // Only the latest tab asked for, on the page still mounted, once it really rendered: a rapid second switch (or a failed
     // settle) never restores a scroll or moves the focus for the wrong tab.
-    void this.#render.after(
-      "tab",
-      page,
-      () => {
-        const list = page.scroller(tab);
-        const top = this.#listScroll.get(tab);
-        if (list && top !== undefined) list.scrollTop = top;
-        if (focusKey) this.#route?.focusKey(focusKey);
-      },
-      () => this.#st.tab === tab && this.#mounted?.element === page,
-    );
+    // `after` waits on the turn the draw above just began: a rapid second tab switch begins a newer turn, so the first never
+    // restores a scroll or moves the focus, and neither does a settle that failed or a page that is no longer mounted.
+    void this.#render.after(page, () => {
+      if (this.#st.tab !== tab || this.#mounted?.element !== page) return;
+      const list = page.scroller(tab);
+      const top = this.#listScroll.get(tab);
+      if (list && top !== undefined) list.scrollTop = top;
+      if (focusKey) this.#route?.focusKey(focusKey);
+    });
   }
 
   #draw(): void {
@@ -388,15 +387,11 @@ export class RoomLobbyScene extends Phaser.Scene {
     mounted.region.setRect({ x: 0, y: 0, width, height });
     mounted.element.covered = st.covered;
     mounted.element.model = model;
-    void this.#render.after(
-      "draw",
-      mounted.element,
-      () => {
-        this.#leases.end();
-        this.#afterRender(mounted, model);
-      },
-      () => this.#mounted === mounted,
-    );
+    this.#render.render(mounted.element, () => {
+      if (this.#mounted !== mounted) return;
+      this.#leases.end();
+      this.#afterRender(mounted, model);
+    });
   }
 
   /** After the page has rendered: drop presses armed for another meaning, hand the route its stops, refresh the hover. */
