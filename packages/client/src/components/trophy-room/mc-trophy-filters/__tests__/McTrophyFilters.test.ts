@@ -31,8 +31,14 @@ async function mount(m: TrophyFiltersModel = model): Promise<McTrophyFilters> {
   return el;
 }
 
-const stops = (el: McTrophyFilters): string[] =>
-  [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")].map((node) => node.dataset.stop!);
+/** Every focus stop in the bar, in order, including the shared chip groups' own (their shadow trees). */
+const stopNodes = (el: McTrophyFilters): HTMLElement[] =>
+  [...el.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop], mc-filter-chips")].flatMap((node) =>
+    node.localName === "mc-filter-chips" ? [...node.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")] : [node],
+  );
+const stops = (el: McTrophyFilters): string[] => stopNodes(el).map((node) => node.dataset.stop!);
+const stopOf = (el: McTrophyFilters, stop: string): HTMLElement =>
+  stopNodes(el).find((node) => node.dataset.stop === stop)!;
 
 describe("mc-trophy-filters", () => {
   it("is two buttons while folded: the Filters button and Expand all", async () => {
@@ -44,7 +50,7 @@ describe("mc-trophy-filters", () => {
   it("adds a chip per sort and the two directions while open, the chosen ones selected", async () => {
     const el = await mount({ ...model, open: true, sort: "name", descending: true });
     expect(stops(el)).toEqual(["filters-toggle", "expand-all", "sort:category", "sort:name", "dir:asc", "dir:desc"]);
-    const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement & { selected: boolean }>("mc-chip")];
+    const chips = stopNodes(el).slice(2) as (HTMLElement & { selected: boolean })[];
     expect(chips.map((chip) => chip.selected)).toEqual([false, true, false, true]);
   });
 
@@ -53,19 +59,33 @@ describe("mc-trophy-filters", () => {
     const heard = vi.fn();
     el.addEventListener("mc-trophy-room", (event) => heard((event as CustomEvent).detail));
     const press = (stop: string): void => {
-      el.shadowRoot!.querySelector<HTMLElement>(`[data-stop="${stop}"]`)!.dispatchEvent(
-        new CustomEvent("mc-press", { bubbles: true, composed: true }),
-      );
+      stopOf(el, stop).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     };
     press("filters-toggle");
     press("expand-all");
-    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="sort:name"]')!.click();
-    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="dir:desc"]')!.click();
+    for (const stop of ["sort:name", "dir:desc"]) stopOf(el, stop).dispatchEvent(new CustomEvent("mc-press"));
     expect(heard.mock.calls.map((call) => call[0])).toEqual([
       { type: "filters-toggle" },
       { type: "expand-all" },
       { type: "sort", sort: "name" },
       { type: "direction", descending: true },
     ]);
+  });
+
+  it("composes the shared keyed chip groups: a chip keeps its element when the sorts change, and a foreign pick is ignored", async () => {
+    const el = await mount({ ...model, open: true });
+    const before = stopOf(el, "sort:name");
+    el.model = { ...model, open: true, sort: "name", sorts: [...model.sorts].reverse() };
+    await el.updateComplete;
+    for (const group of el.shadowRoot!.querySelectorAll("mc-filter-chips")) {
+      await (group as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    }
+    expect(stopOf(el, "sort:name")).toBe(before);
+    const heard = vi.fn();
+    el.addEventListener("mc-trophy-room", heard);
+    el.shadowRoot!.querySelector("mc-filter-chips")!.dispatchEvent(
+      new CustomEvent("mc-filter-pick", { detail: { id: "nope" }, bubbles: true, composed: true }),
+    );
+    expect(heard).not.toHaveBeenCalled();
   });
 });

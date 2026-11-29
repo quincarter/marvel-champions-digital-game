@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { repeat } from "lit/directives/repeat.js";
+import "../../filter-chips/mc-filter-chips/mc-filter-chips.js";
+import type { FilterPickDetail } from "../../filter-chips/mc-filter-chips/mc-filter-chips.types.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { TrophyRoomElement } from "../shared/TrophyRoomElement.js";
@@ -15,7 +16,9 @@ import type { McTrophyFiltersProps, TrophyFiltersModel } from "./mc-trophy-filte
  * chips. The chosen chip is filled and its word says so. Stops: `filters-toggle`, `expand-all`, `sort:<id>`,
  * `dir:asc`, `dir:desc`.
  *
- * Needs `@mc/ui` defined (`mc-hint-button`, `mc-chip`).
+ * The chip rows are the shared `mc-filter-chips` group (keyed by id, one `mc-filter-pick` each); what a pick means is decided here.
+ *
+ * Needs `@mc/ui` defined (`mc-hint-button`).
  *
  * @element mc-trophy-filters
  * @prop model - The bar (`TrophyFiltersModel`).
@@ -56,6 +59,19 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
     ></mc-hint-button>`;
   }
 
+  // The shared group says which chip (by id) was pressed; what that means (a sort, a direction) is this view's.
+  #sorted = (event: CustomEvent<FilterPickDetail>): void => {
+    event.stopPropagation();
+    const sort = this.model?.sorts.find((candidate) => candidate.id === event.detail.id);
+    if (sort) this.emit({ type: "sort", sort: sort.id });
+  };
+
+  #directed = (event: CustomEvent<FilterPickDetail>): void => {
+    event.stopPropagation();
+    const id = event.detail.id;
+    if (id === "asc" || id === "desc") this.emit({ type: "direction", descending: id === "desc" });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
@@ -65,33 +81,23 @@ export class McTrophyFilters extends TrophyRoomElement implements McTrophyFilter
       </div>
       ${
         m.open
-          ? html`<div class="chips" role="group">
-                ${repeat(
-                  m.sorts,
-                  (sort) => sort.id,
-                  (sort) =>
-                    html`<mc-chip
-                      .stop=${`sort:${sort.id}`}
-                      label=${sort.label}
-                      ?selected=${m.sort === sort.id}
-                      .action=${{ type: "sort", sort: sort.id } satisfies TrophyRoomEventDetail}
-                    ></mc-chip>`,
-                )}
-              </div>
-              <div class="chips" role="group">
-                <mc-chip
-                  .stop=${"dir:asc"}
-                  label=${m.ascendingLabel}
-                  ?selected=${!m.descending}
-                  .action=${{ type: "direction", descending: false } satisfies TrophyRoomEventDetail}
-                ></mc-chip>
-                <mc-chip
-                  .stop=${"dir:desc"}
-                  label=${m.descendingLabel}
-                  ?selected=${m.descending}
-                  .action=${{ type: "direction", descending: true } satisfies TrophyRoomEventDetail}
-                ></mc-chip>
-              </div>`
+          ? html`<mc-filter-chips
+                class="chips"
+                .chips=${m.sorts}
+                .selected=${m.sort}
+                stop-prefix="sort:"
+                @mc-filter-pick=${this.#sorted}
+              ></mc-filter-chips>
+              <mc-filter-chips
+                class="chips"
+                .chips=${[
+                  { id: "asc", label: m.ascendingLabel },
+                  { id: "desc", label: m.descendingLabel },
+                ]}
+                .selected=${m.descending ? "desc" : "asc"}
+                stop-prefix="dir:"
+                @mc-filter-pick=${this.#directed}
+              ></mc-filter-chips>`
           : nothing
       }`;
   }

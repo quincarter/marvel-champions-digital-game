@@ -179,4 +179,40 @@ describe("ScrollRegionController", () => {
     el.scroller!.dispatchEvent(new Event("scroll"));
     expect(el.memory.get("a")).toBe(20);
   });
+
+  it("skips an update that finishes after the host left, and does it when the host comes back", async () => {
+    const el = await mount();
+    scrollTo(el, 50);
+    const rendered = el.rendered.mock.calls.length;
+    el.items = ["y", "z"];
+    el.remove();
+    await el.updateComplete;
+    // The queued update drew a new scroller while detached: it is not listened to, restored or announced.
+    expect(el.rendered.mock.calls.length).toBe(rendered);
+    const detached = el.scroller!;
+    detached.scrollTop = 999;
+    detached.dispatchEvent(new Event("scroll"));
+    expect(el.memory.get("a")).toBe(50);
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.rendered.mock.calls.length).toBe(rendered + 1);
+    expect(el.scroller!.scrollTop).toBe(50);
+    scrollTo(el, 61);
+    expect(el.memory.get("a")).toBe(61);
+  });
+
+  it("a reset asked after the key changed leaves the previous list's scroller and place alone, and the update applies it", async () => {
+    const el = await mount();
+    scrollTo(el, 70);
+    el.memory.keep("b", 30);
+    el.listId = "b";
+    el.region.reset();
+    // Still list a's scroller: not moved (a real scroll from the move would write 0 over a's 70).
+    expect(el.scroller!.scrollTop).toBe(70);
+    expect(el.memory.get("a")).toBe(70);
+    expect(el.memory.get("b")).toBe(0);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(0);
+    expect(el.memory.get("a")).toBe(70);
+  });
 });
