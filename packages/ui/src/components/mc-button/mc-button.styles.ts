@@ -19,17 +19,17 @@ export const McButtonStyles = css`
     --line: var(--mc-line-ink);
     --ink-alpha: 1;
   }
-  /* Primary, secondary and onInk buttons never collapse below 44px: the host and the button inside both carry the floor
-     (the button's height: 100% resolves against an auto host as auto, so the host's own floor alone would not reach it). */
+  /* Primary, secondary and onInk buttons never collapse below 44px. A hugging chip, a quiet or a rail button has no floor
+     of its own, and a wrapper (a hint button) may set one on the host from outside. */
   :host(:not([hug]):not([kind="quiet"]):not([kind="rail"])) {
-    min-block-size: var(--mc-min-h);
-  }
-  :host(:not([hug]):not([kind="quiet"]):not([kind="rail"])) button {
     min-block-size: var(--mc-min-h);
   }
   button {
     all: unset;
     box-sizing: border-box;
+    /* The button's height: 100% resolves against an auto host as auto, so the host's floor alone would not reach it: the
+       button takes the host's own, whoever set it. */
+    min-block-size: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
