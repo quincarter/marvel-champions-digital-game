@@ -33,8 +33,10 @@ describe("mc-seats-footer", () => {
     const seen: SeatsEvent[] = [];
     element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
     expect(stops(element)).toEqual(["deck-check", "play"]);
-    element.shadowRoot!.querySelector<HTMLElement>('[data-stop="deck-check"]')!.click();
-    element.shadowRoot!.querySelector<HTMLElement>('[data-stop="play"]')!.click();
+    for (const key of ["deck-check", "play"])
+      element.shadowRoot!.querySelector<HTMLElement>(`[data-stop="${key}"]`)!.dispatchEvent(
+        new CustomEvent("mc-press", { bubbles: true, composed: true }),
+      );
     expect(seen).toEqual([
       { type: "action", action: "deck-check" },
       { type: "action", action: "play" },
@@ -46,14 +48,15 @@ describe("mc-seats-footer", () => {
       foot({ playLabel: "Pick a hero", playBlocked: "Pick a hero first", deckCheckBlocked: "Pick a hero first" }),
     );
     expect(stops(element)).toEqual([]);
-    const deck = element.shadowRoot!.querySelector<HTMLElement>(".deck-check")!;
+    const deck = element.shadowRoot!.querySelector(".deck-check") as HTMLElement & { reason: string };
     expect(deck.hasAttribute("disabled")).toBe(true);
-    expect(deck.title).toBe("Pick a hero first");
+    expect(deck.reason).toBe("Pick a hero first");
     const play = element.shadowRoot!.querySelector<HTMLElement>(".play")!;
-    expect(play.getAttribute("aria-disabled")).toBe("true");
+    expect(play.hasAttribute("disabled")).toBe(true);
+    expect(play.hasAttribute("pressable")).toBe(true);
     const seen: SeatsEvent[] = [];
     element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
-    play.click();
+    play.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     expect(seen).toEqual([{ type: "action", action: "play" }]);
   });
 
@@ -62,9 +65,10 @@ describe("mc-seats-footer", () => {
     element.wide = true;
     await element.updateComplete;
     expect(element.hasAttribute("wide")).toBe(true);
-    expect(element.shadowRoot!.querySelector("mc-glyph")).toBeNull();
+    const play = () => element.shadowRoot!.querySelector(".play") as HTMLElement & { glyph: unknown };
+    expect(play().glyph).toBeNull();
     element.model = foot({ playGlyph: { specs: [], height: 20, ground: "ink", openness: 1 } });
     await element.updateComplete;
-    expect(element.shadowRoot!.querySelector("mc-glyph")).not.toBeNull();
+    expect(play().glyph).not.toBeNull();
   });
 });
