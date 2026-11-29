@@ -83,4 +83,28 @@ describe("mc-chat-compose", () => {
     expect(el.send("button")).toBe(true);
     expect(events).toEqual([{ type: "send", via: "button" }]);
   });
+
+  it("refuses an edit past max (280 by default): it is put back to the draft and never reported", async () => {
+    const el = await mount({ value: "kept" });
+    const typed: string[] = [];
+    el.addEventListener("mc-input", (event) => typed.push((event as CustomEvent<{ value: string }>).detail.value));
+    expect(el.max).toBe(280);
+    const field = input(el);
+    field.value = "x".repeat(281);
+    field.dispatchEvent(new Event("input"));
+    expect(typed).toEqual([]);
+    expect(field.value).toBe("kept");
+    field.value = "x".repeat(280);
+    field.dispatchEvent(new Event("input"));
+    expect(typed).toEqual(["x".repeat(280)]);
+  });
+
+  it("takes any length when max is 0", async () => {
+    const el = await mount({ max: 0 });
+    const typed: string[] = [];
+    el.addEventListener("mc-input", (event) => typed.push((event as CustomEvent<{ value: string }>).detail.value));
+    input(el).value = "x".repeat(400);
+    input(el).dispatchEvent(new Event("input"));
+    expect(typed).toHaveLength(1);
+  });
 });
