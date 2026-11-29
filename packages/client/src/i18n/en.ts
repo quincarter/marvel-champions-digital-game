@@ -928,6 +928,7 @@ export const en = {
   "room.off": "Off",
   "room.chat.placeholder": "Say something",
   "room.chat.send": "Send",
+  "room.chat.notSent": "Reconnecting, not sent.",
   "room.chat.close": "Close",
   "room.chat.popout": "Pop out",
   "room.chat.popoutBlocked": "The pop-out window was blocked.",
