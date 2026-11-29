@@ -5,7 +5,9 @@
 #     tag, so its version and rules fingerprint match that release's installers and app players and web players can
 #     share a room. release-on-merge.yml calls it once "Publish Release" has made the release GitHub's latest; a draft
 #     release published by hand gets it through the `release: released` trigger (a release that workflow publishes
-#     starts no other workflow); a run by hand takes a tag, to redeploy or roll back.
+#     starts no other workflow), but only once it is a full release and GitHub's latest: a draft that workflow cut is
+#     marked a pre-release, so publishing it with that box still ticked deploys nothing, and an older release
+#     published by hand never rolls the live game back. A run by hand takes any tag, to redeploy or roll back.
 #   - beta: the one beta site (the Worker `mc-game-beta`, the `beta` environment of the same config), rebuilt from main
 #     on every merge and replaced in place, never one site per merge. CI (netlify-deploy.yml, deploy-game-beta) calls
 #     it. Its Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
@@ -40,7 +42,7 @@ on:
           - release
           - beta
       ref:
-        description: "A release tag (vX.Y.Z) for release; main (or a main commit) for beta"
+        description: "A release tag (vX.Y.Z) for release; main for beta (only main's head deploys)"
         required: true
         type: string
 
@@ -52,7 +54,9 @@ jobs:
     name: Build and deploy the ${{ inputs.channel || 'release' }} site
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # One deploy at a time per Worker, and never one cancelled half way through its upload.
+    # One deploy at a time per Worker. The live game's run is never cancelled; a beta run is cancelled with its CI
+    # run when a newer push to main starts one (netlify-deploy.yml's own concurrency), which is harmless: wrangler only
+    # switches the Worker's live version once the upload is done.
     concurrency:
       group: mc-game-deploy-${{ inputs.channel || 'release' }}
       cancel-in-progress: false
@@ -79,13 +83,31 @@ jobs:
               exit 1
               ;;
           esac
+      # A release published by hand deploys only if it is GitHub's latest, so publishing an older one (a retried or
+      # late hotfix) never puts the live game below the installers. Calls from release-on-merge.yml come after
+      # "Publish Release" marks it latest, and a run by hand may name any tag (a rollback).
+      - name: Check that the release is GitHub's latest
+        id: latest
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$REF" ]; then
+            echo "::notice::$REF isn't GitHub's latest release ($latest); not deploying it over the live game."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check for Cloudflare secrets
         id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+          if [ "${{ steps.latest.outputs.deploy }}" = "false" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::No Cloudflare secrets yet; skipping the $CHANNEL game deploy."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
@@ -118,7 +140,8 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: pnpm --filter @mc/client game:build:cloudflare
       # The beta site is main as it stands: a build for a commit main has since moved past is not deployed over the
-      # newer one, whose own run (queued behind this one in the concurrency group) builds it.
+      # newer one, whose own run builds it. A newer push usually cancels this run first (above); this catches the rest,
+      # such as a run by hand.
       - name: Check that main hasn't moved on
         id: current
         if: steps.secrets.outputs.ready == 'true'

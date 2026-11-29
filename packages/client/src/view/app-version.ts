@@ -2,9 +2,9 @@
  * The Title footer's version stamp: which build of the client the player is actually running.
  *
  * A native app (Tauri desktop, Capacitor mobile) is built from a release tag, so it is exactly the release it's
- * stamped with. The web app is rebuilt by Netlify on every push to `main`, and a merged change reaches it long before
- * the release PR that names it — so on the web the release version alone would under-state it. There, the build's
- * commit rides along as semver build metadata: `v0.7.0+a1b2c3d` is "0.7.0, plus whatever landed up to a1b2c3d".
+ * stamped with. A Netlify preview or a local web build runs whatever its branch holds, ahead of the release PR that
+ * names it, so there the release version alone would under-state it: the build's commit rides along as semver build
+ * metadata, `v0.7.0+a1b2c3d` being "0.7.0, plus whatever landed up to a1b2c3d".
  *
  * The two web channels CI deploys (`buildChannel()`, CONTRIBUTING.md "Deploy channels") say it their own way: the live
  * site is built from the release tag, so it is exactly that release (`v1.0.0`); the beta site is main as it stands, and

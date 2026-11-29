@@ -50,7 +50,8 @@ export const sameBuild = (a: RoomBuild | undefined, b: RoomBuild | undefined): b
 export function buildGapOf(mine: RoomBuild | undefined, host: RoomBuild | undefined): BuildGap | null {
   if (!mine || !host || sameBuild(mine, host)) return null;
   // A build read off an older room's settings may lack a version: it cannot be ordered. Nor can the beta site's
-  // `1.0.0-<commit>` (`view/app-version.ts`, `channelVersionOf`): semver puts it before 1.0.0, but it is main, ahead of that release.
+  // `1.0.0-<commit>` (`view/app-version.ts`, `channelVersionOf`): semver puts it before 1.0.0, but it is main, ahead
+  // of that release.
   const order =
     typeof mine.appVersion === "string" &&
     typeof host.appVersion === "string" &&

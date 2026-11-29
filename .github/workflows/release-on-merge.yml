@@ -621,7 +621,8 @@ jobs:
 
   # The live game (the Worker `mc-game`), built from the release tag now that the release is published, so the web
   # runs exactly the version and rules the installers do (game-deploy.yml; main goes to the beta site instead). A draft
-  # release (the publish input off) gets it when published by hand, through that workflow's `release: released` trigger.
+  # release (the publish input off) gets it when published by hand as a full release (pre-release box cleared) that is
+  # GitHub's latest, through that workflow's `release: released` trigger.
   game:
     name: Live game
     needs: [check-and-cut-release, finalize-release]
