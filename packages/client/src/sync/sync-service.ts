@@ -87,6 +87,8 @@ export interface SyncServiceDeps {
   readonly onSaveDataChanged?: (listener: (reason: SaveDataChangeReason) => void) => () => void;
   readonly document?: EventSource & { readonly visibilityState: string };
   readonly window?: EventSource;
+  /** The native app's resume and pause (`platform/app-state.ts`), for the scheduler. */
+  readonly appState?: (listener: (active: boolean) => void) => () => void;
   readonly timers?: Timers;
   readonly now?: () => number;
 }
@@ -145,6 +147,7 @@ export class SyncService {
       onSaveDataChanged: deps.onSaveDataChanged ?? onSaveDataChanged,
       ...(deps.document ? { document: deps.document } : {}),
       ...(deps.window ? { window: deps.window } : {}),
+      ...(deps.appState ? { appState: deps.appState } : {}),
       ...(deps.timers ? { timers: deps.timers } : {}),
       ...(deps.now ? { now: deps.now } : {}),
     });

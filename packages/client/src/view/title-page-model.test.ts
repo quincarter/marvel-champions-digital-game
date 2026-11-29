@@ -133,6 +133,12 @@ describe("titlePageInputOf", () => {
     expect(phone.notice!.message).toContain("v1.2.3");
   });
 
+  it("carries the sync chip to the footer only when the facts give one", () => {
+    expect(titlePageInputOf(facts()).footer.sync).toBeNull();
+    const sync = { status: "Synced just now", attention: false, label: "Sync now", busy: false };
+    expect(titlePageInputOf(facts({ footer: { ...facts().footer, sync } })).footer.sync).toEqual(sync);
+  });
+
   it("carries the footer's badge only when the facts give one", () => {
     expect(titlePageInputOf(facts()).footer.badge).toBeNull();
     expect(titlePageInputOf(facts({ footer: { ...facts().footer, badge: "Beta" } })).footer.badge).toBe("Beta");
