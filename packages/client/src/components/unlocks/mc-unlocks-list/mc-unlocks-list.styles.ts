@@ -10,7 +10,9 @@ export const McUnlocksListStyles = css`
     height: 100%;
     overflow-y: auto;
     overscroll-behavior: contain;
+    /* The scrollbar's room is taken from the shell's gutter, not from the rows: the switches above run to the same edge. */
     padding-right: 14px;
+    margin-right: -14px;
   }
   .section {
     margin: 14px 0 4px;
@@ -44,8 +46,8 @@ export const McUnlocksListStyles = css`
   .wave[data-open] .wave-status {
     opacity: 1;
   }
+  /* The same switch row as the two switches above the list, at the same edges (no indent of its own). */
   mc-switch-row {
     display: block;
-    padding-left: 12px;
   }
 `;
