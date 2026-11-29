@@ -12,12 +12,27 @@ import type { IssueModes } from "../engine/campaign-storage.js";
 import { applyPlayModeOption, modesOfChoice, playModeRows, reconcileSkirmish } from "./play-mode-options.js";
 import type { OptionChip, SetupOptionRow } from "./setup-options.js";
 
+/** A chip's word where it is one of the four the Briefing says in the player's language; any other label is shown as written. */
+export type ModeChipWord = "standard" | "expert" | "off" | "on";
+
+/** The row's state as data, so the Briefing says it in the player's language without reading the English `meta`. */
+export interface ModeRowState {
+  /** The Difficulty row: the Expert set is added. */
+  readonly expert?: boolean;
+  /** The Heroic row: the level, 0 for off. */
+  readonly level?: number;
+  /** The Skirmish row: on, and the one stage chosen (null: the scenario's own rule or every stage). */
+  readonly on?: boolean;
+  readonly stage?: string | null;
+}
+
 /** One row of the Briefing's mode section: a name, its line of state, and the row's chips. */
 export interface IssueModeRow {
   readonly id: string;
   readonly name: string;
   readonly meta: string;
-  readonly chips: readonly OptionChip[];
+  readonly state: ModeRowState;
+  readonly chips: readonly (OptionChip & { readonly word?: ModeChipWord })[];
 }
 
 /** The villain the issue is played against, where a Fear No Evil issue chose one by its set (`SessionConfig.villainSetId`). */
@@ -31,17 +46,27 @@ function skirmishOfferFor(scenarioId: string, modes: IssueModes, villainSetId: I
   }
 }
 
-const chipsOf = (row: SetupOptionRow): readonly OptionChip[] => {
+const chipsOf = (row: SetupOptionRow): IssueModeRow["chips"] => {
   const { control } = row;
-  if (control.kind === "groups") return control.groups.flatMap((group) => group.chips);
+  if (control.kind === "groups")
+    return control.groups.flatMap((group) =>
+      group.chips.map((chip) => (chip.action === "skirmish:off" ? { ...chip, word: "off" as const } : chip)),
+    );
   if (control.kind === "stepper")
     return [control.down, { action: "", label: control.valueLabel, selected: false, enabled: false }, control.up];
   const on = row.active;
   return [
-    { action: on ? control.action : "", label: "Off", selected: !on, enabled: on },
-    { action: on ? "" : control.action, label: "On", selected: on, enabled: !on },
+    { action: on ? control.action : "", label: "Off", word: "off", selected: !on, enabled: on },
+    { action: on ? "" : control.action, label: "On", word: "on", selected: on, enabled: !on },
   ];
 };
+
+const stateOf = (id: string, modes: IssueModes): ModeRowState =>
+  id === "heroic"
+    ? { level: modes.heroic ?? 0 }
+    : id === "skirmish"
+      ? { on: Boolean(modes.skirmish), stage: modes.skirmish?.villainVersion ?? null }
+      : {};
 
 /** The Standard/Expert chips, then Heroic, then Skirmish where the scenario offers it. */
 export function issueModeRowsOf(
@@ -59,12 +84,19 @@ export function issueModeRowsOf(
       id: "expert",
       name: "Difficulty",
       meta: expert ? "Expert set added" : "Standard set only",
+      state: { expert },
       chips: [
-        { action: "expert:off", label: "Standard", selected: !expert, enabled: true },
-        { action: "expert:on", label: "Expert", selected: expert, enabled: true },
+        { action: "expert:off", label: "Standard", word: "standard", selected: !expert, enabled: true },
+        { action: "expert:on", label: "Expert", word: "expert", selected: expert, enabled: true },
       ],
     },
-    ...rows.map((row) => ({ id: row.id, name: row.name, meta: row.meta, chips: chipsOf(row) })),
+    ...rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      meta: row.meta,
+      state: stateOf(row.id, modes),
+      chips: chipsOf(row),
+    })),
   ];
 }
 

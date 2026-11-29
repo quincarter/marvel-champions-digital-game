@@ -10,15 +10,17 @@ const rows = [
     id: "expert",
     name: "Difficulty",
     meta: "Standard set only",
+    state: { expert: false },
     chips: [
-      { label: "Standard", action: "expert:off", selected: true, enabled: true },
-      { label: "Expert", action: "expert:on", selected: false, enabled: true },
+      { label: "Standard", word: "standard" as const, action: "expert:off", selected: true, enabled: true },
+      { label: "Expert", word: "expert" as const, action: "expert:on", selected: false, enabled: true },
     ],
   },
   {
     id: "heroic",
     name: "Heroic level",
     meta: "Off",
+    state: { level: 0 },
     chips: [
       { label: "-", action: "heroic:down", selected: false, enabled: false },
       { label: "0", action: "", selected: true, enabled: false },
