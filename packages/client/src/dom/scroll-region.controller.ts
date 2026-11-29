@@ -69,6 +69,11 @@ export class ScrollRegionController implements ReactiveController {
   }
 
   hostDisconnected(): void {
+    // Best effort at the last moment: where the scroller still reports a live offset (it is still connected, as in a test DOM
+    // or when only a parent was moved) it is kept under the key and memory it was restored against, in case a programmatic
+    // scroll has not yet raised its `scroll` event. A browser that has already detached it reads 0 and is skipped (`isConnected`),
+    // never written; the scroll events and `hostUpdate` are the guarantee there.
+    if (this.#element?.isConnected) this.#memory?.keep(this.#key, this.#element.scrollTop);
     this.#connected = false;
     this.#attach(null);
   }

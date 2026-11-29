@@ -1,3 +1,4 @@
+import { repeat } from "lit/directives/repeat.js";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { McStatsAspectsDonutStyles } from "./mc-stats-aspects-donut.styles.js";
@@ -40,7 +41,9 @@ export class McStatsAspectsDonut extends LitElement implements McStatsAspectsDon
         .slices=${this.shares.map((share) => ({ value: share.games, color: share.fill }))}
       ></mc-donut-chart>
       <ul>
-        ${this.shares.map(
+        ${repeat(
+          this.shares,
+          (share) => share.aspect,
           (share) =>
             html`<li>
               <span class="swatch" style=${styleMap({ "--swatch": share.fill })}></span>
