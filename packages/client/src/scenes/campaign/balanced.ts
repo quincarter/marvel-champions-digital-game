@@ -75,13 +75,16 @@ export class CampaignBalancedScene extends Phaser.Scene {
       this.#hints = null;
     });
     host.element.addEventListener(BALANCED_EVENT, (event) => this.#heard(event.detail));
-    host.draw();
-    // Play as normal is where a controller or keyboard starts; a mouse or touch has no ring to show.
-    void host.after(() => {
-      if (!this.#firstDraw) return;
-      this.#firstDraw = false;
-      const mode = inputDevice().mode;
-      if (mode === "pad" || mode === "keyboard") host.route.focusKey("mode-normal");
+    // The host draws only for a running scene, which this one is from its first update.
+    this.events.once(Phaser.Scenes.Events.UPDATE, () => {
+      host.draw();
+      // Play as normal is where a controller or keyboard starts; a mouse or touch has no ring to show.
+      void host.after(() => {
+        if (!this.#firstDraw) return;
+        this.#firstDraw = false;
+        const mode = inputDevice().mode;
+        if (mode === "pad" || mode === "keyboard") host.route.focusKey("mode-normal");
+      });
     });
     fadeScreenIn(this);
   }
