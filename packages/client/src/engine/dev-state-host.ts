@@ -4,7 +4,7 @@
  * The app's host builds every game from a `SessionConfig`, and the campaign is not registered in the client yet, so
  * there is no menu path to a game with a mission area (docs/phase7-wave8.md). A dev jump (`scenes/boot.ts`,
  * `?screen=board&fixture=mission`) builds the state with the cards package's own test builder and hands it here. It is
- * reached only through a dynamic import behind `import.meta.env.DEV`, so a production build never pulls it in. It keeps
+ * reached only through a dynamic import behind `__MC_TEST_HOOKS__`, so a production build never pulls it in. It keeps
  * no storage: nothing here saves, resumes or rewinds.
  */
 
