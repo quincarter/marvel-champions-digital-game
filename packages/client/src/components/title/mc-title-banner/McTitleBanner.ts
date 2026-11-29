@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import type { TitleBannerInput } from "./mc-title-banner.types.js";
 import { McTitleBannerStyles } from "./mc-title-banner.styles.js";
 
@@ -32,7 +33,9 @@ export class McTitleBanner extends LitElement {
         <div class="detail">${input.detail}</div>
       </div>
       <div class="actions">
-        ${input.buttons.map(
+        ${repeat(
+          input.buttons,
+          (button) => button.key,
           (button) =>
             html`<mc-button plain data-stop=${button.key} kind=${button.kind} .label=${button.label}></mc-button>`,
         )}
