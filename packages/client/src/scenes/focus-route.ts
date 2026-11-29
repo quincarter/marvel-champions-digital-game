@@ -581,8 +581,9 @@ export class FocusRoute {
       this.#ringHidden = false;
       this.#drawRing();
       // With a stop focused the press only brings the ring back; A never presses what the player cannot see, nor the
-      // screen's primary (Start covers "forward"). With nothing focused a direction moves as usual.
-      if (intent === "activate" || (reveals && this.#focus !== null)) return;
+      // screen's primary (Start covers "forward"). With nothing focused (a screen that just redrew its stops, so there
+      // was no ring to hide) a direction moves as usual and A acts as the primary.
+      if (this.#focus !== null && (intent === "activate" || reveals)) return;
     }
     switch (intent) {
       case "next":
