@@ -7,6 +7,7 @@
  */
 import type Phaser from "phaser";
 import { onRoomState } from "../platform/room.js";
+import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
 import { setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
@@ -17,6 +18,11 @@ import type { McApp } from "./mc-app.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
 /** Tests that drive scenes by calling into them make no input event; this wakes the loop for them (`e2e/helpers.ts`). */
+/** The music scene's one loop-driven deadline (`audio/music-controller.ts`). */
+interface MusicEnd {
+  msUntilTrackEnd?(): number | null;
+}
+
 export interface WakeHook {
   __mcWake?: () => void;
 }
@@ -40,6 +46,7 @@ export function installRouting(
     game,
     window.location.search,
     () => mayRest(game),
+    () => (game.scene.getScene(SCENES.music) as MusicEnd | null)?.msUntilTrackEnd?.() ?? null,
     (wake) => {
       poke = wake;
       // A state change reaches a host through the store, with no input event of its own.

@@ -68,6 +68,7 @@ describe("installLoopSleep", () => {
         game,
         "?loopsleep=off",
         () => false,
+        () => null,
         () => () => {},
         target,
       ),
@@ -82,6 +83,7 @@ describe("installLoopSleep", () => {
       game,
       "",
       () => false,
+      () => null,
       () => {
         triggers++;
         return () => {
@@ -104,6 +106,7 @@ describe("installLoopSleep", () => {
       game,
       "",
       () => false,
+      () => null,
       () => () => {},
       target,
     )!;
@@ -115,6 +118,7 @@ describe("installLoopSleep", () => {
       game,
       "",
       () => false,
+      () => null,
       () => () => {},
       target,
     )!;
@@ -129,6 +133,7 @@ describe("installLoopSleep", () => {
       game,
       "",
       () => false,
+      () => null,
       () => () => {},
       target,
     )!;

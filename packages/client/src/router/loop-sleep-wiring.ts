@@ -23,6 +23,10 @@ const WAKE_EVENTS = [
   "gamepadconnected",
   "gamepaddisconnected",
   "orientationchange",
+  "touchend",
+  "pointercancel",
+  "input",
+  "scroll",
 ] as const;
 /** Whether the address turns the sleep off (`?loopsleep=off`); on otherwise, in every build, the e2e one included. */
 export const loopSleepWanted = (search: string): boolean => new URLSearchParams(search).get("loopsleep") !== "off";
@@ -51,6 +55,7 @@ export function installLoopSleep(
   game: Phaser.Game,
   search: string,
   mayRest: () => boolean,
+  wakeIn: () => number | null,
   onActivity: (poke: () => void) => () => void,
   target: WakeTarget | undefined = typeof window === "undefined" ? undefined : window,
 ): InstalledLoopSleep | null {
@@ -58,6 +63,7 @@ export function installLoopSleep(
   const sleeper = new LoopSleep({
     loop: game.loop,
     mayRest,
+    wakeIn,
     now: () => performance.now(),
     setTimer: (fn, ms) => {
       const id = target.setTimeout(fn, ms);

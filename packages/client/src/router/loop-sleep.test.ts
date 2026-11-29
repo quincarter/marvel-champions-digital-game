@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { IDLE_MS, LoopSleep, PULSE_FRAMES, PULSE_MS } from "./loop-sleep.js";
 
-function rig(mayRest = true) {
+function rig(mayRest = true, wakeIn?: () => number | null) {
   let now = 0;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const frames: (() => void)[] = [];
@@ -18,6 +18,7 @@ function rig(mayRest = true) {
   const sleeper = new LoopSleep({
     loop,
     mayRest: () => state.mayRest,
+    ...(wakeIn ? { wakeIn } : {}),
     now: () => now,
     setTimer: (fn, ms) => {
       const timer = { at: now + ms, fn, live: true };
@@ -155,6 +156,18 @@ describe("LoopSleep", () => {
     expect(frames).toHaveLength(1);
     sleeper.dispose();
     expect(frames).toHaveLength(0);
+  });
+
+  it("wakes for a deadline that falls before the next heartbeat, then keeps the usual beat", () => {
+    let due: number | null = 300;
+    const { loop, advance } = rig(true, () => due);
+    advance(IDLE_MS);
+    expect(loop.running).toBe(false);
+    advance(299);
+    expect(loop.running).toBe(false);
+    advance(1);
+    expect(loop.running).toBe(true);
+    due = null;
   });
 
   it("leaves the loop awake when it is disposed, and stops watching", () => {

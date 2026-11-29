@@ -71,15 +71,46 @@ test.describe("routes and the address", () => {
 });
 
 test.describe("the loop sleep", () => {
-  test("the loop sleeps on a panel screen when idle and wakes on input", async ({ page }) => {
+  const running = (page: Page): Promise<boolean> =>
+    page.evaluate(() => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running);
+
+  /** Samples the loop for `ms`; true when it never went to sleep. */
+  const awakeFor = async (page: Page, ms: number): Promise<boolean> => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (!(await running(page))) return false;
+      await page.waitForTimeout(50);
+    }
+    return true;
+  };
+
+  test("the loop sleeps on a panel screen when idle and wakes on input at once, and stays awake after it", async ({
+    page,
+  }) => {
     await installPageHelpers(page);
     await quietGuide(page);
     await page.goto("/decks?unlock=all");
     await waitForScene(page, "Decks");
-    const running = (): Promise<boolean> =>
-      page.evaluate(() => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running);
-    await waitFor(async () => ((await running()) ? null : true), "the loop goes to sleep", 20_000);
+    await waitFor(async () => ((await running(page)) ? null : true), "the loop goes to sleep", 20_000);
     await page.mouse.move(200, 200);
-    await waitFor(async () => ((await running()) ? true : null), "the loop wakes on a pointer move", 5_000);
+    expect(await running(page), "awake as soon as the pointer moves, not at the next heartbeat").toBe(true);
+    expect(await awakeFor(page, 1_000), "and it stays awake for the quiet time that follows").toBe(true);
+  });
+
+  test("the loop stays awake while a toast is up, and sleeps once it is gone", async ({ page }) => {
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto("/?unlock=all");
+    await waitForScene(page, "Title");
+    await page.evaluate(() => {
+      const game = (window as unknown as { __mcGame: { scene: { start(key: string, data?: object): void } } }).__mcGame;
+      game.scene.start("PadToast", { message: { heading: "Controller connected", holdMs: 3_500 } });
+    });
+    await waitFor(
+      async () => ((await activeScenes(page)).includes("PadToast") ? true : null),
+      "the toast is up",
+      10_000,
+    );
+    expect(await awakeFor(page, 3_000), "no sleep mid-toast").toBe(true);
   });
 });

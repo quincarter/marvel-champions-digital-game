@@ -40,6 +40,11 @@ export interface LoopSleepDeps {
   readonly setTimer: (fn: () => void, ms: number) => () => void;
   /** Calls `fn` once, after the loop has drawn `count` more frames; returns the way to cancel it. */
   readonly afterFrames: (count: number, fn: () => void) => () => void;
+  /**
+   * Milliseconds until something only the loop can finish is due (a shuffled song ending: Phaser notices that in its own
+   * update), or null. The heartbeat comes no later than that, so the next song starts without a gap.
+   */
+  readonly wakeIn?: () => number | null;
   readonly idleMs?: number;
   readonly pulseMs?: number;
 }
@@ -185,6 +190,12 @@ export class LoopSleep {
           this.#arm(this.#idleMs);
         }
       });
-    }, this.#pulseMs);
+    }, this.#nextBeat());
+  }
+
+  /** The heartbeat's delay: the usual one, or sooner when a deadline falls before it. */
+  #nextBeat(): number {
+    const due = this.#deps.wakeIn?.() ?? null;
+    return due === null ? this.#pulseMs : Math.max(0, Math.min(this.#pulseMs, due));
   }
 }

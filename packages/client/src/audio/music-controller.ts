@@ -274,6 +274,17 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     this.#requestTrack(track);
   }
 
+  /**
+   * Milliseconds until the shuffled song that is playing ends, or null. Phaser notices a finished sound in its own
+   * update, so a sleeping loop (`router/loop-sleep.ts`) wakes by then and the next song starts with no gap.
+   */
+  msUntilTrackEnd(): number | null {
+    const sound = this.#currentSound as { isPlaying?: boolean; duration?: number; seek?: number } | null;
+    if (!sound || this.#paused || this.#mode !== "shuffle") return null;
+    if (!sound.isPlaying || typeof sound.duration !== "number" || typeof sound.seek !== "number") return null;
+    return Math.max(0, (sound.duration - sound.seek) * 1000);
+  }
+
   playTrack(track: Track): void {
     this.#mode = this.#shuffleOn ? "shuffle" : "jukebox";
     this.#queue = this.#queue.filter((queued) => queued.key !== track.key);
