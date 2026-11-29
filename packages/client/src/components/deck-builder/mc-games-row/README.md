@@ -15,7 +15,7 @@ One card From your games suggests (issue 529, C2): its picture (a tap opens Insp
 | --------------- | ----------------------------- |
 | mc-deck-builder | add / remove { cardId }, open |
 
-Focus stops: games:<label>:<card id>
+Focus stops: games:<section>:<add|remove>:<card id>
 
 Uses: mc-card-art (@mc/ui), mc-button (@mc/ui)
 
