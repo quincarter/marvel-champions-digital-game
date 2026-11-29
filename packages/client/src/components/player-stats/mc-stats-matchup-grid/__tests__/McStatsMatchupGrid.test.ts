@@ -93,4 +93,48 @@ describe("mc-stats-matchup-grid", () => {
     await el.updateComplete;
     expect(el.shadowRoot!.children.length).toBe(0);
   });
+
+  const tapCell = (el: HTMLElement, row: number, column: number): void => {
+    const cell = el.shadowRoot!.querySelector(`.cell[data-row="${row}"][data-column="${column}"]`)!;
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+    cell.dispatchEvent(new PointerEvent("pointerdown", at));
+    cell.dispatchEvent(new PointerEvent("pointerup", at));
+  };
+  const cursors = (el: HTMLElement): StatsEventDetail[] => {
+    const seen: StatsEventDetail[] = [];
+    el.addEventListener("mc-player-stats", (e) => {
+      if (e.detail.type === "grid-cursor") seen.push(e.detail);
+    });
+    return seen;
+  };
+
+  it("takes a tap on a cell once the grid arrives after an empty first render", async () => {
+    const el = document.createElement("mc-stats-matchup-grid");
+    document.body.append(el);
+    await el.updateComplete;
+    const seen = cursors(el);
+    el.grid = grid;
+    await el.updateComplete;
+    tapCell(el, 1, 2);
+    expect(seen).toEqual([{ type: "grid-cursor", row: 1, column: 2 }]);
+  });
+
+  it("keeps exactly one tap listener across grid to null to grid and across a reconnect", async () => {
+    const el = await make();
+    const seen = cursors(el);
+    el.grid = null;
+    await el.updateComplete;
+    el.grid = grid;
+    await el.updateComplete;
+    tapCell(el, 1, 0);
+    expect(seen).toEqual([{ type: "grid-cursor", row: 1, column: 0 }]);
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    tapCell(el, 0, 2);
+    expect(seen).toEqual([
+      { type: "grid-cursor", row: 1, column: 0 },
+      { type: "grid-cursor", row: 0, column: 2 },
+    ]);
+  });
 });
