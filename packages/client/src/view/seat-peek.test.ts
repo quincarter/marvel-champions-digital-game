@@ -8,6 +8,8 @@ import {
   seatPeekLabel,
   seatPeekQuestionPrefix,
   seatPeekSlot,
+  seatShortcutAllowed,
+  seatShortcutOfPad,
 } from "./seat-peek.js";
 
 const seats = (count: number) => ({
@@ -42,6 +44,24 @@ describe("the rail's Act combos: RB + a face button by seat order (#1079)", () =
     // Never one of View's slots, so one press never means both.
     expect([0, 1, 2, 3].some((seat) => seatActSlot(seat) === seatPeekSlot(seat))).toBe(false);
     expect(seatIndexOfSlot(seatActSlot(0))).toBeNull();
+  });
+});
+
+describe("the rail shortcuts' one rule for pad and keyboard (#1079 review)", () => {
+  it("reads LB as View and RB as Act, by the face button's seat (after any Nintendo swap)", () => {
+    expect(seatShortcutOfPad("lb", 1)).toEqual({ kind: "view", seat: 1 });
+    expect(seatShortcutOfPad("rb", 3)).toEqual({ kind: "act", seat: 3 });
+    expect(seatShortcutOfPad("rb", 8)).toBeNull();
+  });
+
+  it("gives an open direct pick the press, and keeps a replay to View", () => {
+    const view = { kind: "view", seat: 1 } as const;
+    const act = { kind: "act", seat: 1 } as const;
+    expect(seatShortcutAllowed(act, { pickOpen: false, replay: false })).toBe(true);
+    expect(seatShortcutAllowed(act, { pickOpen: true, replay: false })).toBe(false);
+    expect(seatShortcutAllowed(view, { pickOpen: true, replay: false })).toBe(false);
+    expect(seatShortcutAllowed(view, { pickOpen: false, replay: true })).toBe(true);
+    expect(seatShortcutAllowed(act, { pickOpen: false, replay: true })).toBe(false);
   });
 });
 

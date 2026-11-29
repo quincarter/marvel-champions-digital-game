@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { settle, waitFor } from "./helpers.js";
+import { activeScenes, settle, waitFor } from "./helpers.js";
 import { PAD, installPad, padHold, padRelease, padTap, padWake } from "./pad-e2e-helpers.js";
 import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
@@ -57,6 +57,17 @@ test("F2 views the second hero's side, Shift+F2 acts for them, and Esc brings th
   test.setTimeout(120_000);
   const errors = trackErrors(page);
   const { p2 } = await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+
+  // Under Pause the table's keys are off: F2 views nobody (and the browser's Help never opens over it).
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await activeScenes(page)).includes("PauseOverlay") ? true : null), "Pause", 10000);
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Shift+F2");
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  expect(await store(page, (s) => [s.peekSeat, s.offTurnSeat])).toEqual([null, null]);
+  await page.keyboard.press("Escape");
+  await waitFor(async () => (!(await activeScenes(page)).includes("PauseOverlay") ? true : null), "Pause shut", 10000);
   await settle(page, { quietMs: 600, maxMs: 4000 });
 
   await page.keyboard.press("F2");
@@ -117,5 +128,57 @@ test("LB + B views the second hero's side and RB + B acts for them, on a pad", a
     10000,
   );
   expect(await store(page, (s) => s.perspectiveId)).toBe(p2);
+  expect(errors).toEqual([]);
+});
+
+test("with Act on the rail, RB keeps its other jobs on a pad: LT + RB, RT + RB, and RB on a seat with no hero", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  await padWake(page);
+  const focused = (): Promise<string | null> =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ??
+        null,
+    );
+  const untouched = async (what: string): Promise<void> => {
+    expect(await store(page, (s) => [s.peekSeat, s.offTurnSeat]), what).toEqual([null, null]);
+  };
+
+  // RB + X: seat 3 has no hero. The combo is used up: nothing acts, and RB's release is no zone jump either.
+  let before = await focused();
+  await padHold(page, PAD.rb);
+  await padTap(page, PAD.x);
+  await padRelease(page, PAD.rb);
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  await untouched("RB + X with no third hero");
+  expect(await focused(), "no zone jump after a used RB").toBe(before);
+
+  // RT + RB pages the abilities layer: no Act, no zone jump.
+  before = await focused();
+  await padHold(page, PAD.rt);
+  await padTap(page, PAD.rb);
+  await padRelease(page, PAD.rt);
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  await untouched("RT + RB");
+  expect(await focused(), "RT + RB is no zone jump").toBe(before);
+
+  // LT + RB is still End turn: Spider-Man has actions left, so it asks first.
+  await padHold(page, PAD.lt);
+  await padTap(page, PAD.rb);
+  await padRelease(page, PAD.lt);
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("EndTurnConfirmOverlay") ? true : null),
+    "End turn asks first",
+    10000,
+  );
+  await untouched("LT + RB");
+  await padTap(page, PAD.b);
   expect(errors).toEqual([]);
 });

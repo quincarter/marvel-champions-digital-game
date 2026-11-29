@@ -386,6 +386,9 @@ export class SessionStore {
     this.#listeners.clear();
   }
 
+  /** Counts seat changes (taking a seat off turn, a peek, Back): a seat request answered after a newer one is dropped. */
+  #seatRequest = 0;
+
   /**
    * Shows another seat's side of the table during the active player's turn, with that seat's legal Actions
    * (`notYourTurn`). Only a seat `offTurnSeats` named; the next update puts the board back on whoever must act.
@@ -396,8 +399,17 @@ export class SessionStore {
     // In a room, only a hero this device holds right now (#1019 review).
     const room = seatContext();
     if (room && heldElsewhere(room.room, playerId, room.seatGame)) return false;
-    const actions = await this.#host.legalActions(playerId);
-    if (this.#state.version !== version || !hasOffTurnAction(actions)) return false;
+    // The latest seat change wins (#1079 review): a quick second press, for this hero or another, or a peek or a Back
+    // made while the host works out this one's actions, leaves a late answer here with nothing to change.
+    const request = ++this.#seatRequest;
+    let actions: Awaited<ReturnType<EngineHost["legalActions"]>>;
+    try {
+      actions = await this.#host.legalActions(playerId);
+    } catch {
+      return false;
+    }
+    if (request !== this.#seatRequest || this.#state.version !== version || !hasOffTurnAction(actions)) return false;
+    if (this.#state.inFlight || !this.#state.offTurnSeats.includes(playerId)) return false;
     this.#set({
       ...this.#state,
       offTurnSeat: playerId,
@@ -413,6 +425,7 @@ export class SessionStore {
    * board belongs to (`perspectiveId`) is the way back: peeking at it ends the peek.
    */
   peekAtSeat(playerId: PlayerId): boolean {
+    this.#seatRequest++;
     const { game, perspectiveId } = this.#state;
     if (!game || !game.players.some((player) => player.playerId === playerId)) return false;
     if (playerId === perspectiveId) {
@@ -433,6 +446,7 @@ export class SessionStore {
 
   /** Back to the seat the board belongs to, from any looked-at seat. */
   endSeatPeek(): void {
+    this.#seatRequest++;
     if (this.#state.peekSeat === null) return;
     this.#set({ ...this.#state, peekSeat: null });
   }
@@ -452,6 +466,7 @@ export class SessionStore {
 
   /** Back to whoever must act, with the legal actions the host prefetched for them. */
   leaveOffTurnSeat(): void {
+    this.#seatRequest++;
     const { game, offTurnSeat } = this.#state;
     if (!game || offTurnSeat === null) return;
     this.#set({

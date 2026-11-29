@@ -185,7 +185,13 @@ import {
   pickSlotOfDigit,
   pickWindow,
 } from "../view/pick-assign.js";
-import { seatActSlot, seatPeekSlot } from "../view/seat-peek.js";
+import {
+  seatActSlot,
+  seatPeekSlot,
+  seatShortcutAllowed,
+  seatShortcutOfPad,
+  type SeatShortcut,
+} from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
@@ -917,12 +923,16 @@ export class BoardScene extends Phaser.Scene {
         if (bumper === "rb") return acts;
         return views || acts;
       },
+      pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        const slot = padPickSlotOf(bumper, index);
-        if (slot === null) return;
-        if (this.#controller.pickIds() !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
-        else (this.#frame.seatViews.get(slot) ?? this.#frame.seatActs.get(slot))?.();
+        if (this.#controller.pickIds() !== null) {
+          const slot = padPickSlotOf(bumper, index);
+          if (slot !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
+          return;
+        }
+        const shortcut = seatShortcutOfPad(bumper, index);
+        if (shortcut) this.#pressSeatShortcut(shortcut);
       },
     };
     bindKeyboard(this, binding);
@@ -2755,19 +2765,29 @@ export class BoardScene extends Phaser.Scene {
         case "ability":
           this.#useAbilityInSlot(shortcut.slot);
           break;
-        case "seatView": {
-          // The team rail's View on that seat, only while the rail draws it (#1079).
-          const slot = seatPeekSlot(shortcut.seat);
-          (slot === null ? undefined : this.#frame.seatViews.get(slot))?.();
+        case "seatView":
+          this.#pressSeatShortcut({ kind: "view", seat: shortcut.seat });
           break;
-        }
-        case "seatAct": {
-          const slot = seatActSlot(shortcut.seat);
-          (slot === null ? undefined : this.#frame.seatActs.get(slot))?.();
+        case "seatAct":
+          this.#pressSeatShortcut({ kind: "act", seat: shortcut.seat });
           break;
-        }
       }
     });
+  }
+
+  /**
+   * The team rail's View or Act on a seat, from LB / RB + a face button or F1-F4 / Shift+F1-F4 (#1079): one path for
+   * both devices. The rule (`seatShortcutAllowed`) gives an open direct pick the press and keeps a replay read-only;
+   * the button must be on the rail as drawn now, and the store checks the seat again when it acts.
+   */
+  #pressSeatShortcut(shortcut: SeatShortcut): void {
+    if (
+      !seatShortcutAllowed(shortcut, { pickOpen: this.#controller.pickIds() !== null, replay: this.#replay !== null })
+    )
+      return;
+    const slot = shortcut.kind === "view" ? seatPeekSlot(shortcut.seat) : seatActSlot(shortcut.seat);
+    if (slot === null) return;
+    (shortcut.kind === "view" ? this.#frame.seatViews : this.#frame.seatActs).get(slot)?.();
   }
 
   /**

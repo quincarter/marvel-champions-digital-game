@@ -75,4 +75,6 @@ export const REPLAY_READING_KEYS: ReadonlySet<BoardKeyAction["kind"]> = new Set(
   "evidence",
   "discard",
   "deckLeft",
+  // The team rail's View reads a seat's side; its Act never runs in a replay (`seatShortcutAllowed`).
+  "seatView",
 ]);

@@ -67,6 +67,12 @@ export interface IntentBinding {
    * only when no face button was used, so a quick tap keeps its old meaning and a held one never also jumps.
    */
   pickModifiers?(bumper?: PickBumper): boolean;
+  /**
+   * True while a direct pick is open, when a screen's bumpers are also modifiers for something else (the Board's seat
+   * combos): an unused bumper held long then still fires its own meaning on release only during a pick. Left out,
+   * `pickModifiers()` stands in.
+   */
+  pickOpen?(): boolean;
   /** The bumper held as a pick modifier, or null once it is let go (the glyphs drop its half of the combo). */
   onBumper?(bumper: PickBumper | null): void;
   /** A face button (standard-layout index 0-3) pressed under a held pick bumper. */
@@ -401,6 +407,14 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
         if (binding.onLayerPress(layer, meaning) !== false) return;
       }
     }
+    // A face button under a bumper held as a modifier is that bumper's combo even if what it would press has gone since
+    // the bumper went down (the offer withdrawn mid-hold): the screen finds nothing to do, and the face button never
+    // falls through to its own Select / Cancel / Inspect (#1079 review).
+    if (bumperHold.held() !== null && meaning >= 0 && meaning <= 3) {
+      const modifier = bumperHold.face();
+      if (modifier !== null) binding.onBumperPick?.(modifier, meaning);
+      return;
+    }
     if (binding.pickModifiers?.()) {
       const bumper = pickBumperOf(meaning);
       // Asked per bumper: a screen may make only one of them a modifier (the Board's seat combos are LB's alone).
@@ -408,13 +422,6 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
         // The first bumper down is the modifier; a second is swallowed (it would be a zone jump under a combo).
         if (bumperHold.press(pad.index, meaning, bumper, scene.time.now) === "held") binding.onBumper?.(bumper);
         return;
-      }
-      if (meaning >= 0 && meaning <= 3) {
-        const modifier = bumperHold.face();
-        if (modifier !== null) {
-          binding.onBumperPick?.(modifier, meaning);
-          return;
-        }
       }
     }
     const intent = gamepadIntentFor(meaning);
@@ -428,7 +435,8 @@ export function bindGamepad(scene: Phaser.Scene, binding: IntentBinding): void {
   gamepad.on("up", (pad: Phaser.Input.Gamepad.Gamepad, button: Phaser.Input.Gamepad.Button) => {
     if (bumperHold.held() !== null) {
       const meaning = meaningOfButton(pad, button);
-      const result = bumperHold.release(pad.index, meaning, scene.time.now, binding.pickModifiers?.() === true);
+      const pickOpen = binding.pickOpen ? binding.pickOpen() : binding.pickModifiers?.() === true;
+      const result = bumperHold.release(pad.index, meaning, scene.time.now, pickOpen);
       if (result.released) {
         binding.onBumper?.(null);
         // A quick tap alone keeps its old meaning, now that it is let go.
