@@ -76,6 +76,31 @@ describe("mc-tip-chip", () => {
     expect(label(on)).toBe("✓ Justice");
   });
 
+  it("says a mouse entering and leaving the i, and nothing for a touch, even after the chip is re-attached", async () => {
+    const chip = await mount();
+    const seen: unknown[] = [];
+    chip.addEventListener("mc-info-hover", (e) => seen.push((e as CustomEvent).detail));
+    const move = (type: string, pointerType: string) => {
+      const event = new Event(type);
+      Object.assign(event, { pointerType });
+      chip.infoElement!.dispatchEvent(event);
+    };
+    move("pointerenter", "mouse");
+    move("pointerleave", "mouse");
+    move("pointerenter", "touch");
+    expect(seen).toEqual([
+      { key: "aspect:justice", over: true },
+      { key: "aspect:justice", over: false },
+    ]);
+    const parent = chip.parentElement!;
+    chip.remove();
+    parent.append(chip);
+    await chip.updateComplete;
+    seen.length = 0;
+    move("pointerenter", "mouse");
+    expect(seen).toEqual([{ key: "aspect:justice", over: true }]);
+  });
+
   it("shows the i as chosen while its tip is open", async () => {
     const chip = await mount({ infoOpen: true });
     expect(chip.infoElement!.hasAttribute("selected")).toBe(true);

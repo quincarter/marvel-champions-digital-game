@@ -31,6 +31,25 @@ describe("mc-aspect-picker", () => {
     expect(stopKeys(el)).toEqual(["aspect:aggression", "aspect:justice"]);
   });
 
+  it("says a mouse over an i as aspect-hover from the chip's own event, also for a chip drawn later", async () => {
+    const el = await mount<McAspectPicker>("mc-aspect-picker", { model: model() });
+    const seen = builderEvents(el);
+    const hover = (aspect: string, over: boolean) =>
+      inner(el, `mc-tip-chip[data-aspect="${aspect}"]`)!.dispatchEvent(
+        new CustomEvent("mc-info-hover", { detail: { key: aspect, over }, bubbles: true, composed: true }),
+      );
+    hover("justice", true);
+    el.model = model({ chips: [chip("leadership"), chip("justice")] });
+    await el.updateComplete;
+    hover("leadership", true);
+    hover("leadership", false);
+    expect(seen).toEqual([
+      { type: "aspect-hover", aspect: "justice", over: true },
+      { type: "aspect-hover", aspect: "leadership", over: true },
+      { type: "aspect-hover", aspect: "leadership", over: false },
+    ]);
+  });
+
   it("says which aspect was pressed, and which one's tip", async () => {
     const el = await mount<McAspectPicker>("mc-aspect-picker", { model: model() });
     const seen = builderEvents(el);

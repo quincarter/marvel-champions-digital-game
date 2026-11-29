@@ -231,7 +231,8 @@ describe("mc-deck-builder-page", () => {
     const seen = builderEvents(el);
     press(stop(el, "back"));
     press(stop(el, "filters-toggle"));
-    expect(seen).toEqual([{ type: "back" }, { type: "filters-toggle" }]);
+    press(stop(el, "identity-card"));
+    expect(seen).toEqual([{ type: "back" }, { type: "filters-toggle" }, { type: "identity-card" }]);
   });
 
   it("opens the aspect tip's plate over the screen, and its link is the first thing the route can reach", async () => {

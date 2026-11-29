@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles } from "@mc/ui";
+import "../../filter-chips/mc-filter-chips/mc-filter-chips.js";
+import type { FilterPickDetail } from "../../filter-chips/mc-filter-chips/mc-filter-chips.types.js";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McTypeFiltersStyles } from "./mc-type-filters.styles.js";
 import type { TypeFiltersModel } from "./mc-type-filters.types.js";
@@ -7,7 +8,8 @@ import type { TypeFiltersModel } from "./mc-type-filters.types.js";
 /**
  * # Type filters
  * The pool's type chips: "All" plus every card type the pool holds, one chosen (the chosen chip is the ink fill). They wrap
- * as the column narrows and share each row's width.
+ * as the column narrows and share each row's width. The chips are the shared `mc-filter-chips` group (keyed by id, so an
+ * armed press survives the card types changing); this element translates its neutral pick to the builder's event.
  *
  * Focus stops: `type:<id>`.
  *
@@ -16,7 +18,7 @@ import type { TypeFiltersModel } from "./mc-type-filters.types.js";
  * @fires mc-deck-builder - `type-filter` `{ id }`.
  */
 export class McTypeFilters extends BuilderElement {
-  static override styles = [ThemeStyles, McTypeFiltersStyles];
+  static override styles = [McTypeFiltersStyles];
 
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
@@ -27,21 +29,21 @@ export class McTypeFilters extends BuilderElement {
     this.model = null;
   }
 
+  readonly #picked = (event: CustomEvent<FilterPickDetail>): void => {
+    event.stopPropagation();
+    this.emit({ type: "type-filter", id: event.detail.id });
+  };
+
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    return html`<div class="label">${model.label}</div>
-      <div class="chips">
-        ${model.chips.map(
-          (chip) =>
-            html`<mc-button
-              kind="secondary"
-              data-stop=${`type:${chip.id}`}
-              .label=${chip.label}
-              ?selected=${chip.selected}
-              @mc-press=${this.send({ type: "type-filter", id: chip.id })}
-            ></mc-button>`,
-        )}
-      </div>`;
+    const selected = model.chips.find((chip) => chip.selected)?.id ?? "";
+    return html`<mc-filter-chips
+      stop-prefix="type:"
+      .heading=${model.label}
+      .chips=${model.chips}
+      .selected=${selected}
+      @mc-filter-pick=${this.#picked}
+    ></mc-filter-chips>`;
   }
 }

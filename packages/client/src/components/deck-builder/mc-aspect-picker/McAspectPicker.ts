@@ -22,7 +22,6 @@ export class McAspectPicker extends BuilderElement {
   static override properties: PropertyDeclarations = { model: { attribute: false } };
 
   declare model: AspectPickerModel | null;
-  readonly #hovered = new WeakSet<Element>();
 
   constructor() {
     super();
@@ -36,22 +35,6 @@ export class McAspectPicker extends BuilderElement {
     if (!chip) return null;
     await chip.updateComplete;
     return chip.infoElement;
-  }
-
-  protected override updated(): void {
-    // A mouse over an "i" (a finger never hovers) says so, so the scene can open its tip after a pause.
-    for (const chip of this.renderRoot.querySelectorAll<McTipChip>("mc-tip-chip")) {
-      void chip.updateComplete.then(() => {
-        const info = chip.infoElement;
-        if (!info || this.#hovered.has(info)) return;
-        this.#hovered.add(info);
-        const tell = (over: boolean) => (event: PointerEvent) => {
-          if (event.pointerType === "mouse") this.emit({ type: "aspect-hover", aspect: chip.value, over });
-        };
-        info.addEventListener("pointerenter", tell(true));
-        info.addEventListener("pointerleave", tell(false));
-      });
-    }
   }
 
   override render() {
@@ -76,6 +59,11 @@ export class McAspectPicker extends BuilderElement {
               @mc-activate=${(event: Event) => {
                 event.stopPropagation();
                 this.emit({ type: "aspect", aspect: chip.aspect });
+              }}
+              @mc-info-hover=${(event: CustomEvent<{ key: string; over: boolean }>) => {
+                // A mouse over an "i" (the chip says so itself; a finger never hovers): the scene opens its tip after a pause.
+                event.stopPropagation();
+                this.emit({ type: "aspect-hover", aspect: chip.aspect, over: event.detail.over });
               }}
               @mc-info=${(event: Event) => {
                 event.stopPropagation();
