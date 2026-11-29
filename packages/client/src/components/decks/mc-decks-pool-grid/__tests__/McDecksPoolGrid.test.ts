@@ -64,15 +64,18 @@ async function mount(over: Partial<McDecksPoolGrid> = {}) {
   await grid.updateComplete;
   return grid;
 }
-const listOf = (grid: McDecksPoolGrid) => grid.shadowRoot!.querySelector("mc-windowed-list") as unknown as ListLike;
+const listOf = (grid: McDecksPoolGrid) => grid.scroller as unknown as ListLike;
 const cellsOf = (grid: McDecksPoolGrid) =>
   listOf(grid).shadowRoot!.querySelectorAll<HTMLElement & { copies: number; cardId: string }>("mc-pool-card");
 
 describe("mc-decks-pool-grid", () => {
-  it("is built on the one windowed list: it draws only the cards of its window, in columns from its width", async () => {
+  it("is built on the one measured list: it draws only the cards of its window, in columns from its width", async () => {
     layout();
     const grid = await mount();
-    expect(grid.shadowRoot!.querySelectorAll("mc-windowed-list")).toHaveLength(1);
+    expect(grid.shadowRoot!.querySelectorAll("mc-measured-list")).toHaveLength(1);
+    expect(
+      grid.shadowRoot!.querySelector("mc-measured-list")!.shadowRoot!.querySelectorAll("mc-windowed-list"),
+    ).toHaveLength(1);
     const cells = cellsOf(grid);
     expect(cells.length).toBeGreaterThan(0);
     expect(cells.length).toBeLessThan(100);
@@ -151,6 +154,71 @@ describe("mc-decks-pool-grid", () => {
   it("draws nothing for an empty pool", async () => {
     layout();
     const grid = await mount({ count: 0 });
-    expect(grid.shadowRoot!.querySelector("mc-windowed-list")).toBeNull();
+    expect(grid.scroller).toBeNull();
+  });
+});
+
+describe("mc-decks-pool-grid over the shared measured list", () => {
+  const press = (cell: Element) =>
+    cell.dispatchEvent(new CustomEvent("mc-pressed", { detail: { action: "x" }, bubbles: true, composed: true }));
+  const nextFrame = async (grid: McDecksPoolGrid) => {
+    await grid.updateComplete;
+    await grid.updateComplete;
+  };
+
+  it("keys each cell by its card id, so a press that began on a card ends on it after a reorder", async () => {
+    layout();
+    let order = ["c0", "c1", "c2", "c3", "c4", "c5"];
+    const at = (index: number) => card(Number(order[index]!.slice(1)));
+    const grid = await mount({ count: 6, cardAt: at });
+    const pressed: unknown[] = [];
+    grid.addEventListener("mc-decks", (event) => pressed.push((event as CustomEvent).detail));
+    const c1 = grid
+      .shadowRoot!.querySelector("mc-measured-list")!
+      .shadowRoot!.querySelector("mc-windowed-list")!
+      .shadowRoot!.querySelector('[data-key="cell:c1"]')!;
+    // The model changes between pointerdown and pointerup: the same cards, in another order.
+    order = ["c1", "c0", "c3", "c2", "c5", "c4"];
+    grid.cardAt = at;
+    await nextFrame(grid);
+    expect(listOf(grid).shadowRoot!.querySelector('[data-key="cell:c1"]')).toBe(c1);
+    press(c1);
+    expect(pressed).toEqual([{ type: "card", cardId: "c1", via: "press" }]);
+  });
+
+  it("stamps the cell's key from its card id, whatever the column count", async () => {
+    const view = layout();
+    const grid = await mount({ count: 30 });
+    const keys = () => [...cellsOf(grid)].map((cell) => cell.dataset.key);
+    expect(keys()[1]).toBe("cell:c1");
+    view.resize(1400);
+    await nextFrame(grid);
+    expect(keys()[1]).toBe("cell:c1");
+    expect(keys().every((key) => /^cell:c\d+$/.test(key!))).toBe(true);
+  });
+
+  it("keeps a valid window when a filter shrinks the pool under a deep scroll, before any scroll event", async () => {
+    layout();
+    const grid = await mount({ count: 2000 });
+    listOf(grid).scrollTop = 40000;
+    listOf(grid).dispatchEvent(new Event("scroll"));
+    await nextFrame(grid);
+    expect(cellsOf(grid)[0]!.cardId).not.toBe("c0");
+    grid.count = 5;
+    grid.cardAt = (index) => card(index + 900);
+    await nextFrame(grid);
+    expect([...cellsOf(grid)].map((cell) => cell.cardId)).toEqual(["c900", "c901", "c902", "c903", "c904"]);
+  });
+
+  it("says where a card that is not built is, and brings it into view for the pad", async () => {
+    layout();
+    const grid = await mount({ count: 2000 });
+    const rect = grid.cellRect(1500);
+    expect(rect.y).toBeGreaterThan(1000);
+    expect(rect.width).toBeGreaterThan(0);
+    grid.scrollToIndex(1500);
+    listOf(grid).dispatchEvent(new Event("scroll"));
+    await nextFrame(grid);
+    expect([...cellsOf(grid)].some((cell) => cell.cardId === "c1500")).toBe(true);
   });
 });
