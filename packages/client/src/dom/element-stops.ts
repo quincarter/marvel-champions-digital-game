@@ -8,7 +8,7 @@
  * and scrolls itself into view when focus lands on it.
  */
 import type { FocusStop } from "../scenes/focus-route.js";
-import { composedSelfAndElements } from "./composed-tree.js";
+import { composedElements, composedSelfAndElements } from "./composed-tree.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
 import { revealInRegion } from "./scroll-region.controller.js";
 import type { Rect } from "../view/layout.js";
@@ -124,9 +124,19 @@ export function composedContains(ancestor: Node, node: Node): boolean {
  */
 export function focusStopElement(element: HTMLElement): void {
   if (isTextEntry(element) || typeof (element as { focusInput?: () => void }).focusInput === "function") return;
-  const active = deepActiveElement();
-  if (active && composedContains(element, active)) return;
+  const held = (): boolean => {
+    const active = deepActiveElement();
+    return active !== null && composedContains(element, active);
+  };
+  if (held()) return;
   element.focus({ preventScroll: true });
+  if (held()) return;
+  // A stop that is a wrapper (a tile whose button is inside it) is not focusable itself: its first focusable part is.
+  for (const part of composedElements(element)) {
+    if (!(part instanceof HTMLElement) || !part.matches("button:not([disabled]), a[href], [tabindex]")) continue;
+    part.focus({ preventScroll: true });
+    if (held()) return;
+  }
 }
 
 /** What Enter does on `element`: a field takes the caret, anything else is pressed. */

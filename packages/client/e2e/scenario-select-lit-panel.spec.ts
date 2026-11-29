@@ -137,6 +137,43 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 15_000);
 });
 
+test("after a click, walking with the keys leaves one ring: real focus follows the route and its native outline is skipped", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a pointer and a keyboard");
+  test.setTimeout(120_000);
+  await openScreen(page);
+  await page.locator('#mc-ui [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
+  for (let i = 0; i < 3; i += 1) await pressKey(page, "ArrowRight");
+  await waitFor(
+    async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
+    "the ring shows",
+    8000,
+  );
+  const state = await page.evaluate(() => {
+    let active: Element | null = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const rings = Array.from(document.querySelectorAll<HTMLElement>("#mc-ui .mc-focus-ring")).filter(
+      (ring) => ring.style.display !== "none",
+    ).length;
+    const route = (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> })
+      .__mcFocusState.ScenarioSelect!();
+    const style = active ? getComputedStyle(active) : null;
+    return {
+      rings,
+      focus: route.focus,
+      marked: active?.hasAttribute("data-route-ring") ?? false,
+      outline: style ? `${style.outlineStyle} ${style.outlineWidth}` : null,
+      activeIsStop: !!active && !!route.focus,
+    };
+  });
+  expect(state.rings).toBe(1);
+  expect(state.focus).not.toBeNull();
+  // Real focus is on the control the ring frames, marked as the ring's own, so its native outline is not drawn too.
+  expect(state.marked).toBe(true);
+  expect(state.outline === null || state.outline.startsWith("none") || state.outline.endsWith(" 0px")).toBe(true);
+});
+
 test("a right-click inspects a tile and a hover shows the card popover (desktop)", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "a mouse feature");
   test.setTimeout(120_000);

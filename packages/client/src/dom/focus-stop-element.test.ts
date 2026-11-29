@@ -40,3 +40,21 @@ describe("focusStopElement: the route gives its stop real DOM focus", () => {
     expect(deepActiveElement()).toBe(other.button);
   });
 });
+
+describe("focusStopElement on a wrapper stop", () => {
+  it("focuses the first focusable part inside a wrapper that is not focusable itself", () => {
+    document.body.innerHTML = "";
+    const stale = document.createElement("button");
+    const wrapper = document.createElement("div");
+    const inner = document.createElement("div");
+    const tap = document.createElement("button");
+    inner.attachShadow({ mode: "open" }).append(tap);
+    wrapper.append(inner);
+    document.body.append(stale, wrapper);
+    // A real browser does not focus a div; stand in for that.
+    wrapper.focus = () => {};
+    stale.focus();
+    focusStopElement(wrapper);
+    expect(deepActiveElement()).toBe(tap);
+  });
+});
