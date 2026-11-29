@@ -69,8 +69,6 @@ export function pageInputOf(
     summary: {
       rows: m.summaryRows,
       seedText: s.seedText,
-      watchable: s.watchable,
-      room,
       villain: m.cw ? null : villainOf(m.scenario, m.villainName, leases),
     },
     deal: {
@@ -80,6 +78,7 @@ export function pageInputOf(
       status: s.status || (m.dealBlocked ?? ""),
       // Start deals, so the pad shows its glyph on Deal; the keyboard has no key for it.
       glyph: padGlyphsShown(glyphs.snapshot) ? glyphs.glyph("deal", ["pause"], "ink", DEAL_HEIGHT) : undefined,
+      watch: room ? null : { checked: s.watchable },
       footerLine: footerLineOf({
         villainName: m.villainName,
         stage: m.preview?.villainStageLabel ?? null,

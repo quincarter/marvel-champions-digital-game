@@ -5,11 +5,11 @@ export const McCheckRowStyles = [
   PressBaseStyles,
   css`
     :host {
-      min-height: 60px;
+      min-height: var(--mc-check-row-height, 60px);
     }
     .row {
       height: 100%;
-      min-height: 60px;
+      min-height: var(--mc-check-row-height, 60px);
       display: flex;
       align-items: center;
       gap: 11px;

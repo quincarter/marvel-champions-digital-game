@@ -41,6 +41,9 @@ export const McSetupDealBarStyles = [
       padding: 8px 16px 14px;
       gap: 6px;
     }
+    mc-check-row {
+      --mc-check-row-height: 44px;
+    }
     :host([mode="phone"]) .deal {
       --chip-line: var(--mc-fill-red);
       outline: 1.5px solid var(--mc-text-paper);
