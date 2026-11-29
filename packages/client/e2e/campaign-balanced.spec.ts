@@ -31,6 +31,24 @@ const texts = async (page: Page): Promise<string[]> =>
 
 const count = (all: readonly string[], wanted: string): number => all.filter((t) => t === wanted).length;
 
+/**
+ * The extra-challenge toggles as the page holds them (each a native switch with aria-checked), on screen or scrolled out of sight: the
+ * visible-text reader only sees what a scrolling body shows, and on a phone most toggles are below the fold.
+ */
+async function switches(page: Page): Promise<{ on: number; total: number }> {
+  return page.evaluate(() => {
+    const found: Element[] = [];
+    const walk = (root: ParentNode): void => {
+      for (const el of Array.from(root.querySelectorAll("*"))) {
+        if (el.getAttribute("role") === "switch") found.push(el);
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(document);
+    return { on: found.filter((el) => el.getAttribute("aria-checked") === "true").length, total: found.length };
+  });
+}
+
 /** A finger (phone) or mouse (desktop) drag from `from` to `to`, lifted at `to`. */
 async function drag(page: Page, phone: boolean, from: { x: number; y: number }, to: { x: number; y: number }) {
   const steps = 10;
@@ -119,13 +137,11 @@ test("issue #609: without the GMW Fixes mod, the Cover signs a Normal run; the p
   await waitFor(async () => ((await hasStop(page, TOGGLES[0]!, "CampaignBalanced")) ? true : null), "the toggles");
   await settle(page);
   for (const key of TOGGLES) expect(await hasStop(page, key, "CampaignBalanced"), key).toBe(true);
-  const off = await texts(page);
-  expect(count(off, "OFF")).toBe(TOGGLES.length);
-  expect(count(off, "ON")).toBe(0);
+  expect(await switches(page), "every toggle starts off").toEqual({ on: 0, total: TOGGLES.length });
 
   // A toggle turns on with a press.
   await revealAndPress(page, "toggle-milanoExhausted");
-  await waitFor(async () => (count(await texts(page), "ON") === 1 ? true : null), "the toggle reads ON");
+  await waitFor(async () => ((await switches(page)).on === 1 ? true : null), "the toggle reads ON");
 
   // The credit opens its link.
   await revealAndPress(page, "credit");
@@ -209,13 +225,13 @@ test("issue #609: on a phone, a swipe that lifts over a toggle or the credit pre
   const cy = rect.y + rect.height / 2;
   await drag(page, true, { x: cx, y: Math.min(size.height - 100, cy + 50) }, { x: cx, y: cy });
   await settle(page);
-  expect(count(await texts(page), "ON"), "no toggle flipped by the lift").toBe(0);
+  expect((await switches(page)).on, "no toggle flipped by the lift").toBe(0);
   const opened = await page.evaluate(() => (window as unknown as { __opened: string[] }).__opened);
   expect(opened, "no link opened by the lift").toEqual([]);
 
   // A real tap still works.
   await clickStop(page, TOGGLES[1]!, "CampaignBalanced");
-  await waitFor(async () => (count(await texts(page), "ON") === 1 ? true : null), "a tap flips the toggle");
+  await waitFor(async () => ((await switches(page)).on === 1 ? true : null), "a tap flips the toggle");
 });
 
 test("issue #609: the pane fills the right side and, on a big screen, Rebalance needs no scroll", async ({
