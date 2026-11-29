@@ -29,6 +29,10 @@ export class ScrollRegionController implements ReactiveController {
   #memory: ScrollMemory | null = null;
   #version: unknown = undefined;
   #seen = false;
+  /** Whether the host is attached now: an update that finishes after a detach reconciles and notifies nothing. */
+  #connected = false;
+  /** An update finished while detached and was skipped: the reconnect owes it (the restore and the notification). */
+  #pending = false;
 
   constructor(host: ReactiveControllerHost, options: ScrollRegionOptions) {
     this.#options = options;
@@ -36,6 +40,13 @@ export class ScrollRegionController implements ReactiveController {
   }
 
   hostConnected(): void {
+    this.#connected = true;
+    if (this.#pending) {
+      // An update was skipped while detached: it is done now, as the update it was.
+      this.#pending = false;
+      this.hostUpdated();
+      return;
+    }
     // A re-attached host has no update coming: pick its scroller up again now.
     if (!this.#seen) return;
     const scroller = this.#options.scroller();
@@ -46,10 +57,16 @@ export class ScrollRegionController implements ReactiveController {
   }
 
   hostDisconnected(): void {
+    this.#connected = false;
     this.#attach(null);
   }
 
   hostUpdated(): void {
+    if (!this.#connected) {
+      // A queued update finished after the host left: its scroller is detached, so it is not attached, restored or announced.
+      this.#pending = true;
+      return;
+    }
     const options = this.#options;
     const scroller = options.scroller();
     const key = options.key();
@@ -70,11 +87,16 @@ export class ScrollRegionController implements ReactiveController {
     options.rendered?.();
   }
 
-  /** Sends the list to its top and remembers it there. */
+  /**
+   * Sends the list to its top and remembers it there. The attached scroller is moved only while it still belongs to the key
+   * and memory asked for: when either has changed since the last update it is still the previous list's, and moving it would
+   * raise a scroll that overwrites that list's saved place with zero. The next update restores the reset place instead.
+   */
   reset(): void {
     const key = this.#options.key();
-    this.#options.memory().reset(key);
-    if (this.#element) this.#element.scrollTop = 0;
+    const memory = this.#options.memory();
+    memory.reset(key);
+    if (this.#element && key === this.#key && memory === this.#memory) this.#element.scrollTop = 0;
   }
 
   #restore(scroller: HTMLElement): void {

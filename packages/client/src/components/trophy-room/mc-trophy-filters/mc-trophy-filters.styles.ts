@@ -22,10 +22,10 @@ export const McTrophyFiltersStyles = css`
   .expand {
     flex: 0 0 min(160px, 40%);
   }
-  .chips mc-chip {
-    flex: 1 1 0;
-    min-width: 0;
+  mc-filter-chips {
     --chip-height: 44px;
     --chip-size: 14px;
+    --chip-min: 0px;
+    --chips-wrap: nowrap;
   }
 `;
