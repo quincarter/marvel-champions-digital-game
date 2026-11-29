@@ -67,4 +67,20 @@ describe("mc-chat-compose", () => {
     el.shadowRoot!.querySelector<HTMLElement>('[data-stop="chat-send"]')!.click();
     expect(events).toEqual([]);
   });
+
+  it("refuses Send and Enter the moment disabled is set, before the child has redrawn", async () => {
+    const el = await mount();
+    const events = seen(el);
+    const button = el.shadowRoot!.querySelector<HTMLElement & { disabled: boolean }>('[data-stop="chat-send"]')!;
+    el.disabled = true;
+    // No await: the child button is still enabled for this turn.
+    expect(button.disabled).toBe(false);
+    button.click();
+    enter(el);
+    expect(el.send("button")).toBe(false);
+    expect(events).toEqual([]);
+    el.disabled = false;
+    expect(el.send("button")).toBe(true);
+    expect(events).toEqual([{ type: "send", via: "button" }]);
+  });
 });

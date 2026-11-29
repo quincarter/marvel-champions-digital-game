@@ -21,7 +21,7 @@ import { ActivationGate } from "../dom/activation-gate.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, hostRoom, joinRoom, rejoinRoom, onlineName, leaveRoom } from "../platform/room.js";
@@ -92,7 +92,7 @@ export class OnlineScene extends Phaser.Scene {
   /** The public "Live now" rooms last fetched (empty when offline or the fetch failed), and the poll that refreshes them. */
   #live: LiveRoomEntry[] = [];
   #stopPoll: LiveRoomsPoll | null = null;
-  #syncing = false;
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
 
   constructor() {
     super(SCENES.online);
@@ -130,6 +130,7 @@ export class OnlineScene extends Phaser.Scene {
     this.scale.on("resize", this.#draw, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#render.cancel();
       this.#off?.();
       this.#off = null;
       this.#hostGame.stop();
@@ -410,17 +411,20 @@ export class OnlineScene extends Phaser.Scene {
 
   /** Reads the page's stops once it has drawn, its parts included, and hands the route the keys in focus order. */
   #queueStops(): void {
-    if (this.#syncing || !this.#page) return;
-    this.#syncing = true;
+    if (!this.#page) return;
     const { element, region } = this.#page;
-    void settleElements(element).then(() => {
-      this.#syncing = false;
-      if (!this.#alive || this.#page?.element !== element) return;
-      const stops = focusStopsOf(element, (target) => region.rectOf(target));
-      const rows = collectStops(element)
-        .map((stop) => stop.key)
-        .filter((key) => key.startsWith("live:"));
-      this.#route?.set([...ORDER, ...rows], stops);
-    });
+    // The latest request wins, and the stops are read only once the page really settled and is still the mounted one.
+    void this.#render.after(
+      "stops",
+      element,
+      () => {
+        const stops = focusStopsOf(element, (target) => region.rectOf(target));
+        const rows = collectStops(element)
+          .map((stop) => stop.key)
+          .filter((key) => key.startsWith("live:"));
+        this.#route?.set([...ORDER, ...rows], stops);
+      },
+      () => this.#page?.element === element,
+    );
   }
 }
