@@ -26,8 +26,8 @@ function region() {
   return {
     element,
     rectOf: () => ({ x: 1, y: 2, width: 3, height: 4 }),
-    forwardMouseMoves: vi.fn(),
-    setHoles: vi.fn(),
+    forwardMouseMoves: vi.fn(() => () => undefined),
+    setHoles: vi.fn(() => () => undefined),
   };
 }
 
