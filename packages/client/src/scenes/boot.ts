@@ -20,7 +20,7 @@ import type { SetCardsData } from "./set-cards.js";
 import type { devScreenJump as DevScreenJump } from "./boot-dev-jump.js";
 import { takeReplayLink } from "../replay/replay-link.js";
 import { takeWatchLink } from "../live/watch-link.js";
-import { takeJoinLink } from "../live/join-link.js";
+import { joinAppLinkOf, takeJoinLink } from "../live/join-link.js";
 import { clearRoomAddress, roomLinkOf } from "../platform/room-address.js";
 import { gameLinkOf } from "../platform/game-address.js";
 import type { RejoinData } from "./rejoin.js";
@@ -75,9 +75,22 @@ export class BootScene extends Phaser.Scene {
       sharedLink && sharedLink !== "invalid" && offersDesktopApp()
         ? () => launchAppLink(replayLink ? appReplayLinkOf(sharedLink) : appWatchLinkOf(sharedLink))
         : null;
+    // A room's join link on the web version on a desktop (#880): the room may be on the installed app, so the page asks
+    // first (the same screen, with "Open in the desktop app" and "Continue in the browser") instead of joining at once.
+    const joinAppLink = joinAppLinkOf(joinLink, offersDesktopApp());
+    const goJoin = (): void => {
+      if (!joinLink) return;
+      goToScreen(
+        this,
+        SCENES.online,
+        (joinLink === "invalid" ? { invalidLink: true } : { join: joinLink }) satisfies OnlineData,
+      );
+    };
     const replayScreen = sharedLink
       ? new SharedReplayLoading(this, () => goToScreen(this, SCENES.title), openInApp, watchLink !== null)
-      : null;
+      : joinAppLink
+        ? new SharedReplayLoading(this, goJoin, () => launchAppLink(joinAppLink), false, goJoin)
+        : null;
     const replay = replayLink
       ? loadSharedReplay(replayLink, undefined, () => replayScreen?.loadingMods())
       : watchLink
@@ -115,6 +128,10 @@ export class BootScene extends Phaser.Scene {
         this.scene.launch(SCENES.achievementToast);
         // Device sync's watcher (`scenes/sync-prompt.ts`): the conflict prompt and "Checking your other devices…".
         this.scene.launch(SCENES.syncPrompt);
+        if (joinAppLink && replayScreen && !jump) {
+          replayScreen.ready();
+          return;
+        }
         if (replay && replayScreen && !jump) {
           // Drawn again now that the fonts are in, with its button: Title can start from here.
           replayScreen.ready();
@@ -132,11 +149,7 @@ export class BootScene extends Phaser.Scene {
           // Always Title. The first-run "New to the fight?" chooser comes after the player presses New game
           // (`scenes/title.ts#newGame`, `docs/guided-mode.md` §3.9), never before Title.
           if (joinLink) {
-            goToScreen(
-              this,
-              SCENES.online,
-              (joinLink === "invalid" ? { invalidLink: true } : { join: joinLink }) satisfies OnlineData,
-            );
+            goJoin();
             return;
           }
           if (roomLink) {

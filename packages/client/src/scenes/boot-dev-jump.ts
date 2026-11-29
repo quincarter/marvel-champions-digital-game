@@ -476,11 +476,28 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
       ...(params.get("plan") === "none" ? { tablePlan: null } : {}),
     });
     // `&mismatch=1`: the guest is on another build than the host (the guest's own view), or a seat holder is (the host's).
+    // `&mismatch=rules`: the same, as the same version on other rules code: the host is on the Windows app, the guest on the web version.
     const preview =
-      params.get("mismatch") === "1"
+      params.get("mismatch") === "1" || params.get("mismatch") === "rules"
         ? {
             ...lobby,
             buildMatches: lobby.role === "host" ? lobby.buildMatches : false,
+            ...(params.get("mismatch") === "rules"
+              ? {
+                  buildGap: "rules" as const,
+                  settings: lobby.settings ? { ...lobby.settings, appVersion: "1.0.0" } : null,
+                  participants: lobby.participants.map((p) =>
+                    p.me
+                      ? {
+                          ...p,
+                          buildMatches: false,
+                          buildGap: "rules" as const,
+                          device: { platform: "web" as const, form: "desktop" as const },
+                        }
+                      : p,
+                  ),
+                }
+              : {}),
             seats: lobby.seats.map((s, i) => (i === 0 && lobby.role === "host" ? { ...s, mismatch: true } : s)),
           }
         : lobby;

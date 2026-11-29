@@ -113,7 +113,12 @@ test("a test leaves storage, IndexedDB, settings, language, theme, listeners and
       // Later work: a write a second on, a fetch that writes when it answers, an IndexedDB write, and a screen that
       // opens from a timer after the reset has stopped everything.
       setTimeout(() => localStorage.setItem("mc-late-second", "1"), 1000);
-      void fetch("/").then(() => localStorage.setItem("mc-late-fetch", "1"));
+      // A timer that arms another, which writes: no screen opens, the reset must still wait for the second one.
+      setTimeout(() => setTimeout(() => localStorage.setItem("mc-late-chained", "1"), 800), 300);
+      // A fetch whose body is read, then written from.
+      void fetch("/")
+        .then((response) => response.text())
+        .then(() => setTimeout(() => localStorage.setItem("mc-late-fetch", "1"), 200));
       const open = indexedDB.open("mc-live-isolation");
       open.onsuccess = () => {
         const tx = open.result.transaction("rows", "readwrite");
@@ -281,4 +286,54 @@ test("the e2e build is a production build with only the test hooks on", async ({
   await openLive(page);
   const flags = await page.evaluate(() => (window as unknown as { __mcBuildFlags: unknown }).__mcBuildFlags);
   expect(flags).toEqual({ dev: false, prod: true, testHooks: true });
+});
+
+/** What a page's timers do, in the page: run on a live page (tracked) and on a fresh page (native), they must agree. */
+async function timerBehaviour(page: Page) {
+  return page.evaluate(async () => {
+    const seen: unknown[] = [];
+    const first = setTimeout(
+      function (this: unknown, a: unknown, b: unknown) {
+        seen.push(this === window, a, b);
+      },
+      5,
+      "a",
+      2,
+    );
+    const second = setTimeout(() => seen.push("cancelled by clearTimeout"), 5);
+    const third = setTimeout(() => seen.push("cancelled by clearInterval"), 5);
+    clearTimeout(second);
+    clearInterval(third);
+    const interval = setInterval(() => seen.push("interval"), 5);
+    (window as unknown as { __mcStringTimer?: number }).__mcStringTimer = 0;
+    setTimeout("window.__mcStringTimer = 1", 5);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    clearInterval(interval);
+    return {
+      firstIsNumber: typeof first === "number",
+      idsIncrease: second > first && third > second,
+      seen: seen.filter((x) => x !== "interval"),
+      intervalRan: seen.includes("interval"),
+      stringRan: (window as unknown as { __mcStringTimer?: number }).__mcStringTimer,
+      fetchIsNative: typeof fetch === "function" && (await fetch("/")).ok,
+    };
+  });
+}
+
+test("a live page's timers behave as a fresh page's: receiver, arguments, ids, cancelling, intervals", async ({
+  livePage: page,
+}, testInfo) => {
+  await openLive(page);
+  const live = await timerBehaviour(page);
+  expect(live).toMatchObject({ seen: [true, "a", 2], intervalRan: true, stringRan: 1, fetchIsNative: true });
+  // A fresh context of the same browser: no live mark, so the app installs no tracking and its timers are native.
+  const fresh = await page.context().browser()!.newContext({ baseURL: testInfo.project.use.baseURL });
+  try {
+    const other = await fresh.newPage();
+    await other.goto("/?unlock=all");
+    expect(await other.evaluate(() => "__mcResetForTest" in window)).toBe(false);
+    expect(await timerBehaviour(other)).toEqual(live);
+  } finally {
+    await fresh.close();
+  }
 });

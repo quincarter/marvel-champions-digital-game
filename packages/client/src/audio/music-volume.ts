@@ -27,7 +27,7 @@ import {
 } from "../platform/app-volume.js";
 import { steppedVolume, volumeAtTrack } from "../view/music-player.js";
 
-/** How long after the player's own change the mixer's echo is ignored, ms. */
+/** How long after the player's own write the mixer's echo of it can still be expected, ms. */
 const MIXER_ECHO_MS = 1000;
 
 /** One surface's handle on the shared volume. */
@@ -92,7 +92,8 @@ export class VolumeSurface {
 export class MusicVolumeStore {
   readonly #surfaces = new Map<VolumeSurface, () => void>();
   #volume = 100;
-  #changedAt = 0;
+  /** The values this store wrote to the mixer that its echo has not yet confirmed, with when each was written. */
+  #echoes: { readonly volume: number; readonly at: number }[] = [];
   #owner: VolumeSurface | null = null;
   /** The volume when the current drag was claimed: what a cancel goes back to in the Windows app. */
   #beginVolume = 100;
@@ -159,8 +160,7 @@ export class MusicVolumeStore {
     if (followsWindowsMixer()) {
       // The drag wrote every move to the mixer, so the mixer must be written back too, not merely read.
       this.#volume = this.#beginVolume;
-      this.#changedAt = Date.now();
-      this.#version++;
+      this.#wrote(this.#volume);
       writeMixerVolume(this.#volume);
     } else {
       this.#volume = clampMusicVolume(session.settings.musicVolume);
@@ -185,8 +185,9 @@ export class MusicVolumeStore {
     this.#volume = clampMusicVolume(mixer ? (knownMixerVolume() ?? 100) : appSession().settings.musicVolume);
     if (!mixer) return;
     const show = (read: number | null): void => {
-      if (this.#surfaces.size === 0 || read === null || read === this.#volume || this.#owner !== null) return;
-      if (Date.now() - this.#changedAt < MIXER_ECHO_MS) return;
+      if (this.#surfaces.size === 0 || read === null || this.#owner !== null) return;
+      // The echo is taken (and so used up) even when it matches what is shown, so it cannot swallow a later change.
+      if (this.#isEcho(read) || read === this.#volume) return;
       this.#volume = read;
       this.#notify();
     };
@@ -200,13 +201,35 @@ export class MusicVolumeStore {
     });
   }
 
+  /** Notes a write to the mixer: its echo is expected, and any read still on its way is now stale. */
+  #wrote(volume: number): void {
+    this.#version++;
+    // The mixer reports a value once however often it was written, so a repeat is one expected echo.
+    this.#echoes = this.#echoes.filter((echo) => echo.volume !== volume);
+    this.#echoes.push({ volume, at: Date.now() });
+  }
+
+  /**
+   * Whether a mixer notification is the echo of one of this store's own recent writes: only the exact value written, within
+   * the window, and a match clears that expectation and every older one. Any other value is a genuine change from outside
+   * and is shown, even a moment after a write (the watcher sends only on a change, so dropping it would leave the slider
+   * wrong until the next one).
+   */
+  #isEcho(volume: number): boolean {
+    const now = Date.now();
+    this.#echoes = this.#echoes.filter((echo) => now - echo.at < MIXER_ECHO_MS);
+    const at = this.#echoes.findIndex((echo) => echo.volume === volume);
+    if (at < 0) return false;
+    this.#echoes.splice(0, at + 1);
+    return true;
+  }
+
   /** Heard now; saved only when `save`. The mixer is the Windows app's own slider. */
   #apply(volume: number, save: boolean): void {
     const session = appSession();
     this.#volume = clampMusicVolume(volume);
     if (followsWindowsMixer()) {
-      this.#changedAt = Date.now();
-      this.#version++;
+      this.#wrote(this.#volume);
       writeMixerVolume(this.#volume);
     } else {
       const next = { ...session.settings, musicVolume: this.#volume };

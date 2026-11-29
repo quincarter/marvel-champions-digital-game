@@ -8,7 +8,7 @@ import {
 import { ROOM_MODE_FEATURE } from "../../../components/room-mode/shared/room-mode-events.feature.js";
 import "../../../components/room-mode/mc-room-mode-tile/mc-room-mode-tile.js";
 import "../../../components/room-mode/mc-room-mode-info/mc-room-mode-info.js";
-import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
+import { dialogButton, ownedDialogDismiss, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McRoomModePickerStyles } from "./mc-room-mode-picker.styles.js";
 import type { RoomModePickerModel } from "./mc-room-mode-picker.types.js";
 
@@ -57,8 +57,7 @@ export class McRoomModePicker extends LitElement {
       .heading=${m.title}
       .width=${1160}
       @mc-dialog-dismiss=${(event: Event) => {
-        event.stopPropagation();
-        this.dispatchEvent(roomModeEvent({ type: "cancel" }));
+        if (ownedDialogDismiss(event)) this.dispatchEvent(roomModeEvent({ type: "cancel" }));
       }}
       @mc-activate=${this.#activate}
     >

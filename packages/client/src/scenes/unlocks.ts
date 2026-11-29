@@ -21,6 +21,7 @@ import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
+import { sceneOpen } from "./scene-open.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { t } from "../i18n/translate.js";
@@ -77,7 +78,7 @@ const rowOf = (row: UnlockListRow): UnlocksListRow =>
       };
 
 export class UnlocksOverlay extends Phaser.Scene {
-  readonly #render = new SceneRender(() => this.sys.isActive());
+  readonly #render = new SceneRender(() => sceneOpen(this));
   #route: FocusRoute | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-unlocks-page"]> | null = null;
   #glyphs!: ControlGlyphs;

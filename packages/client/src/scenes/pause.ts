@@ -21,6 +21,7 @@ import { renderNow } from "../dom/dom-region.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
+import { sceneOpen } from "./scene-open.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
@@ -74,7 +75,7 @@ const COVERING_SCENES = [
 ];
 
 export class PauseOverlay extends Phaser.Scene {
-  readonly #render = new SceneRender(() => this.sys.isActive());
+  readonly #render = new SceneRender(() => sceneOpen(this));
   #page: Page | null = null;
   #scrim: Phaser.GameObjects.Graphics | null = null;
   #shield: Phaser.GameObjects.Zone | null = null;

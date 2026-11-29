@@ -32,6 +32,18 @@ export function ownedDialogKey(event: Event, owned: readonly string[]): string |
   return key;
 }
 
+/**
+ * Whether an `mc-dialog-dismiss` (scrim tap, swipe) is the listening dialog's own, stopping it when it is. The event bubbles
+ * and is composed, so a nested dialog's dismiss with no handler of its own reaches its parent: the dialog owns a dismissal
+ * only when it is the nearest `mc-dialog` on the event's path. A nested one's is left alone and unstopped.
+ */
+export function ownedDialogDismiss(event: Event): boolean {
+  const nearest = event.composedPath().find((node) => node instanceof Element && node.localName === "mc-dialog");
+  if (!nearest || nearest !== event.currentTarget) return false;
+  event.stopPropagation();
+  return true;
+}
+
 /** Every button key a list of dialog buttons carries (the dialog's allowlist for `ownedDialogKey`). */
 export const dialogKeys = (buttons: readonly (PopupButton | null | undefined)[]): string[] =>
   buttons.filter((button): button is PopupButton => !!button).map((button) => button.key);
