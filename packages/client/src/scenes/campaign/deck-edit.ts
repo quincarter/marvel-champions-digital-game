@@ -10,6 +10,9 @@
  * `SCENES.deckBuilder`. It never judges the deck itself — `campaignDeckEditModel`/`validateDeck`, read inside the
  * builder, own every verdict.
  *
+ * What it shows while it works is the campaign status page (`status/status.ts`): a wait, or an error with Back (and Try again when
+ * a storage or engine failure could pass), so it never sticks on a blank screen.
+ *
  * **Once the deck is frozen (MC16 p. 5), this hands off to `SCENES.campaignFrozenDeck` instead** — a read-only
  * summary (design tile 20) in place of the builder. The branch reads `frozenNonCampaignCardsOf`'s own result, not
  * `current.campaignId`: any future box whose `DECK_FREEZE_POLICY` marks it `"mandatory"` gets this same swap for
@@ -19,13 +22,11 @@ import Phaser from "phaser";
 import { deckId, type Deck } from "@mc/content";
 import { CAMPAIGNS } from "@mc/cards";
 import { surface } from "../../tokens.js";
-import { cssOf, textStyle } from "../../ui/theme.js";
-import { typeRole } from "../../tokens.js";
-import { drawTopBar } from "../../ui/campaign-chrome.js";
-import { destroyChildren } from "../../ui/destroy-children.js";
+import { cssOf } from "../../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
 import { campaignRecordOf } from "../../campaign/pack-campaigns.js";
 import { campaignService } from "../../session.js";
+import { t } from "../../i18n/translate.js";
 import {
   campaignDeckContextOf,
   deckFreezePolicyOf,
@@ -36,14 +37,16 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { SCENES } from "../keys.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 import type { CampaignDeckEditData } from "./routes.js";
-import { FocusRoute, type FocusStop } from "../focus-route.js";
-import type { GlyphHints } from "../../ui/glyph-hints.js";
-import { createHints } from "./pad-hints.js";
+import { LOADING, statusScreenOf } from "./status/status.js";
 
 export class CampaignDeckEditScene extends Phaser.Scene {
   #data: CampaignDeckEditData | null = null;
-  #hints: GlyphHints | null = null;
-  #route: FocusRoute | null = null;
+  // The status screens (loading, a run that is gone, a load that failed) have one control; B and A leave through it.
+  readonly #screen = statusScreenOf(this, {
+    title: () => t("deckEdit.title"),
+    back: () => this.#goBack(),
+    retry: () => this.#retry(),
+  });
 
   constructor() {
     super(SCENES.campaignDeckEdit);
@@ -51,64 +54,58 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   create(data: CampaignDeckEditData): void {
     this.#data = data;
-    this.#hints = createHints(this);
-    // The status screens (loading, a run that is gone) have one control; B and A leave through it.
-    this.#route = new FocusRoute(this, { onCancel: () => this.#goBack(), primary: () => "back" });
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    this.#drawStatus("Loading…");
+    this.#screen.open();
+    this.#screen.show(LOADING);
     fadeScreenIn(this);
     void this.#load(data);
   }
 
   #goBack(): void {
     const data = this.#data;
-    if (data) goToScreen(this, data.returnTo.key, data.returnTo.data);
+    if (!data) return;
+    this.#screen.host.leave();
+    goToScreen(this, data.returnTo.key, data.returnTo.data);
   }
 
-  #drawStatus(message: string): void {
-    this.#hints?.reset();
-    destroyChildren(this);
-    this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    const top = drawTopBar(this, {
-      backLabel: "◂ Back",
-      onBack: () => this.#goBack(),
-      hints: this.#hints,
-      title: "Edit deck",
-    });
-    if (top.backRect) {
-      const stops = new Map<string, FocusStop>([["back", { rect: top.backRect, activate: () => this.#goBack() }]]);
-      this.#route?.set(["back"], stops);
-    }
-    this.add
-      .text(0, 0, message, textStyle(typeRole.body, surface.ink.hex))
-      .setPosition(24, 96)
-      .setWordWrapWidth(this.scale.gameSize.width - 48);
+  #retry(): void {
+    if (!this.#data) return;
+    this.#screen.show(LOADING);
+    void this.#load(this.#data);
+  }
+
+  #fail(message: string, retry = false): void {
+    this.#screen.show({ kind: "error", message, retry });
   }
 
   async #load(data: CampaignDeckEditData): Promise<void> {
-    const record = await campaignService().load(data.runId);
-    if (!record) {
-      this.#drawStatus("This campaign run could not be found.");
-      return;
+    const { signal } = this.#screen.host;
+    try {
+      await this.#open(data, signal);
+    } catch {
+      // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
+      if (!signal.aborted) this.#fail(t("deckEdit.failed"), true);
     }
+  }
+
+  async #open(data: CampaignDeckEditData, signal: AbortSignal): Promise<void> {
+    const record = await campaignService().load(data.runId);
+    if (signal.aborted) return;
+    if (!record) return this.#fail(t("deckEdit.notFound"));
     // A composed attempt freezes the log's own snapshot; editing a deck under it would go stale the moment the
     // Briefing recomposes, so the attempt is thrown away first (campaign-service.ts's `discardAttempt`) and the
     // Briefing composes the issue again on the way back.
     const discarded = record.attempt ? await campaignService().discardAttempt(record) : record;
+    if (signal.aborted) return;
     // A save from before the freeze opt-in moved off `localStorage` (`deck-freeze-choice.ts`) folds its seat's
     // legacy key into the record the first time it loads here — see `campaign-service.ts`'s doc comment.
     const current = await campaignService().migrateLegacyDeckFreezeOptIn(discarded);
+    if (signal.aborted) return;
 
     const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
-    if (!seat) {
-      this.#drawStatus(`This campaign has no seat ${data.seatNumber}.`);
-      return;
-    }
+    if (!seat) return this.#fail(t("deckEdit.noSeat", { number: data.seatNumber }));
     const content = campaignRecordOf(current.campaignId as string, current);
-    if (!content) {
-      this.#drawStatus(`This build cannot edit a deck for "${current.campaignId as string}".`);
-      return;
-    }
+    if (!content) return this.#fail(t("deckEdit.noContent", { box: current.campaignId as string }));
 
     const definition = CAMPAIGNS[current.campaignId as string];
     const policy = deckFreezePolicyOf(current.campaignId as string);
@@ -131,9 +128,10 @@ export class CampaignDeckEditScene extends Phaser.Scene {
     );
     const identity = campaignPool().find((card) => (card.id as string) === (seat.identityCardId as string));
     const identityName = identity ? cardDisplayName(identity) : (seat.identityCardId as string);
-    const title = `${current.name} — Seat ${data.seatNumber}: ${identityName}`;
+    const title = t("deckEdit.seatTitle", { name: current.name, number: data.seatNumber, hero: identityName });
 
     if (frozenNonCampaignCards) {
+      this.#screen.host.leave();
       this.scene.start(SCENES.campaignFrozenDeck, {
         runId: data.runId,
         seatNumber: data.seatNumber,
@@ -162,6 +160,7 @@ export class CampaignDeckEditScene extends Phaser.Scene {
       grants: seat.grants,
       ...(optionalFreezeEligible ? { optionalFreeze: { eligible: true as const } } : {}),
     };
+    this.#screen.host.leave();
     this.scene.start(SCENES.deckBuilder, { deck, campaign });
   }
 }

@@ -80,6 +80,7 @@ describe("regionTakesEvents", () => {
       "mc-saga",
       "mc-cover",
       "mc-roster",
+      "mc-campaign-status",
     ]);
   });
 });
