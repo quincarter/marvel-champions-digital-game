@@ -5,7 +5,7 @@
  * - `mc-card-hover` `{ cardId, face?, rect }` when a mouse moves onto the picture; `mc-card-hover-end` when it leaves.
  * - `mc-card-inspect` `{ cardId, face? }` on a press-and-hold or a right-click.
  */
-import { onHold } from "./tap.js";
+import { bindActivation } from "./press/activation.js";
 
 /** Which card a picture shows, and which face when it is not the card's default (a villain stage, a scheme's B side). */
 export interface CardRef {
@@ -60,11 +60,17 @@ export function sameCardRef(a: CardRef | null, b: CardRef | null): boolean {
 
 /**
  * Makes `element` a card picture for `card()` (null: none now): the mouse over it raises the hover events and a hold
- * inspects. Returns the function that undoes it (call it when the element goes). A finger never raises a hover.
+ * inspects. Inspect goes through the one activation path (`bindActivation`, hold-only: it takes no tap), so the nearest
+ * owner of a hold or a context menu delivers it exactly once and a picture inside a control with a hold of its own never
+ * adds a second one; `{ inspect: false }` is the hover-only variant, for a picture whose control owns Inspect. Returns the function that undoes it (call it when the element goes). A finger never raises a hover.
  * The end event names the card announced at enter, never the one the getter reads now, so a picture that is recycled
  * for another card (or undone while hovered) still clears the hover it raised.
  */
-export function watchCard(element: HTMLElement, card: () => CardRef | null): CardWatch {
+export function watchCard(
+  element: HTMLElement,
+  card: () => CardRef | null,
+  options: { readonly inspect?: boolean } = {},
+): CardWatch {
   let hovered: CardRef | null = null;
   // The card under the finger when it went down: a hold delivers it, and only while it is still that card.
   let armed: CardRef | null = null;
@@ -97,18 +103,25 @@ export function watchCard(element: HTMLElement, card: () => CardRef | null): Car
     armed = card();
   };
   element.addEventListener("pointerdown", arm);
-  const stopHold = onHold(element, () => {
-    const ref = card();
-    const pressed = armed;
-    armed = null;
-    // A recycled picture (another card or face after the press began) inspects nothing: the user pressed the old one.
-    if (ref && (pressed === null || sameCardRef(pressed, ref))) raise<CardRef>(element, "mc-card-inspect", ref);
-  });
+  const activation =
+    options.inspect === false
+      ? null
+      : bindActivation(element, {
+          onHold: () => {
+            const ref = card();
+            const pressed = armed;
+            armed = null;
+            // A recycled picture (another card or face after the press began) inspects nothing: the user pressed the old one.
+            if (!ref || (pressed !== null && !sameCardRef(pressed, ref))) return false;
+            raise<CardRef>(element, "mc-card-inspect", ref);
+            return true;
+          },
+        });
   const stop = (() => {
     element.removeEventListener("pointerenter", enter);
     element.removeEventListener("pointerleave", leave);
     element.removeEventListener("pointerdown", arm);
-    stopHold();
+    activation?.dispose();
     over = false;
     end();
   }) as CardWatch;
