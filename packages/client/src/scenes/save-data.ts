@@ -28,7 +28,7 @@ import type {
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { t } from "../i18n/translate.js";
@@ -78,6 +78,7 @@ export interface SaveDataSceneData {
 }
 
 export class SaveDataOverlay extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.sys.isActive() });
   #route: FocusRoute | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-save-data-page"]> | null = null;
   #glyphs!: ControlGlyphs;
@@ -157,6 +158,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     });
     subscribed = true;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       unsubscribe();
       unbind();
       this.#glyphs.dispose();
@@ -421,7 +423,7 @@ export class SaveDataOverlay extends Phaser.Scene {
     region.setRect({ x: 0, y: 0, width, height });
     element.model = model;
     this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
-    void settleElements(element).then(() => {
+    void this.#render.after("draw", element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       const keys = ["back", ...order, ...(status?.exportLabel ? ["status-export"] : [])];

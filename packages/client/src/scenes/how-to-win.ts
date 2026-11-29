@@ -45,7 +45,7 @@ import { startTutorialGame } from "../guide/start-tutorial.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -73,6 +73,7 @@ const BAR_HEIGHT = 56;
 const CLOSE_HINT_HEIGHT = 30;
 
 export class HowToWinScene extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
   #backTo: "chooser" | "howToPlay" | "title" = "title";
   #route: FocusRoute | null = null;
   #starting = false;
@@ -114,6 +115,7 @@ export class HowToWinScene extends Phaser.Scene {
     });
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       this.#alive = false;
       this.scale.off("resize", this.#compose, this);
       offArt();
@@ -314,7 +316,7 @@ export class HowToWinScene extends Phaser.Scene {
     if (this.#syncing || !this.#page) return;
     this.#syncing = true;
     const { element } = this.#page;
-    void settleElements(element).then(() => {
+    void this.#render.after("draw", element, () => {
       this.#syncing = false;
       if (this.#alive) this.#syncStops();
     });

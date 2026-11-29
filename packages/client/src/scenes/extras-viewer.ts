@@ -27,7 +27,7 @@ import { withPromoToggled } from "../art/promo-art.js";
 import { appSession } from "../session.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import type { ViewerEventDetail } from "../components/viewer/shared/viewer-events.types.js";
 import type { ViewerPageModel } from "../views/extras-viewer/mc-extras-viewer-page/mc-extras-viewer-page.types.js";
@@ -49,6 +49,7 @@ const PHONE_WIDTH = 600;
 type Page = MountedElement<HTMLElementTagNameMap["mc-extras-viewer-page"]>;
 
 export class ExtrasViewerScene extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
   #entry: ExtrasEntry | null = null;
   #slide = 0;
   #route: FocusRoute | null = null;
@@ -100,6 +101,7 @@ export class ExtrasViewerScene extends Phaser.Scene {
       },
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       this.#alive = false;
       this.scale.off("resize", onResize, this);
       offLanguage();
@@ -232,7 +234,11 @@ export class ExtrasViewerScene extends Phaser.Scene {
     if (this.#motion.leaving || !this.#alive || !mounted || !entry) return;
     mounted.element.model = this.#modelOf(entry);
     const draw = ++this.#drawn;
-    void settleElements(mounted.element).then(() => draw === this.#drawn && this.#alive && this.#wire(mounted, entry));
+    void this.#render.after(
+      "draw",
+      mounted.element,
+      () => draw === this.#drawn && this.#alive && this.#wire(mounted, entry),
+    );
   }
 
   #wire({ element, region }: Page, entry: ExtrasEntry): void {

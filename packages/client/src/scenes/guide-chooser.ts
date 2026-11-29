@@ -43,7 +43,7 @@ import type { ScenarioSelectData } from "./scenario-select.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import type { LearnEventDetail } from "../components/learn/shared/learn-events.types.js";
@@ -58,6 +58,7 @@ type Page = MountedElement<HTMLElementTagNameMap["mc-guide-chooser-page"]>;
 const BACK_HEIGHT = 52;
 
 export class GuideChooserScene extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
   #glyphs!: ControlGlyphs;
   #route: FocusRoute | null = null;
   #selected: GuideChooserValue = "full";
@@ -83,6 +84,7 @@ export class GuideChooserScene extends Phaser.Scene {
       if (this.sys.isActive()) this.#compose();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       this.#alive = false;
       this.scale.off("resize", this.#compose, this);
       unsubscribeLanguage();
@@ -177,7 +179,7 @@ export class GuideChooserScene extends Phaser.Scene {
     if (this.#syncing || !this.#page) return;
     this.#syncing = true;
     const { element, region } = this.#page;
-    void settleElements(element).then(() => {
+    void this.#render.after("draw", element, () => {
       this.#syncing = false;
       if (!this.#alive || !this.#route) return;
       this.#route.set(

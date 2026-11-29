@@ -20,7 +20,7 @@ import type { ControlsEventDetail, ControlsTabId } from "../components/controls/
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { t } from "../i18n/translate.js";
@@ -66,6 +66,7 @@ function connectedPad(): Gamepad | null {
 }
 
 export class ControlsOverlay extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.sys.isActive() });
   #route: FocusRoute | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-controls-page"]> | null = null;
   #glyphs!: ControlGlyphs;
@@ -133,6 +134,7 @@ export class ControlsOverlay extends Phaser.Scene {
         this.#scroller()?.scrollBy({ top: direction * Math.max(120, (this.#scroller()?.clientHeight ?? 0) - 60) }),
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       this.scale.off("resize", redraw, this);
       this.events.off(Phaser.Scenes.Events.UPDATE, pollInput);
       offLanguage();
@@ -256,7 +258,7 @@ export class ControlsOverlay extends Phaser.Scene {
       backGlyph: hintGlyphOf(backGlyph),
     });
     this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
-    void settleElements(element).then(() => {
+    void this.#render.after("draw", element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       // The Hint size row steps with left and right on the pad and keyboard.

@@ -44,7 +44,7 @@ import { appSession } from "../session.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { rulesPageModelOf, RULES_TABS, type RulesModelResult } from "./rules/page-model.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
@@ -79,6 +79,7 @@ export interface RulesSceneData {
 type Page = MountedElement<HTMLElementTagNameMap["mc-rules-page"]>;
 
 export class RulesOverlay extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.#alive });
   #activeTab: RulesTab = "glossary";
   #query = "";
   #scope: RulesScope = "table";
@@ -152,6 +153,7 @@ export class RulesOverlay extends Phaser.Scene {
     });
     resetHoverCards(this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       this.#alive = false;
       offLanguage();
       offArt();
@@ -305,7 +307,7 @@ export class RulesOverlay extends Phaser.Scene {
     mounted.element.model = this.#result.model;
     this.#leases.end();
     const draw = ++this.#drawn;
-    void settleElements(mounted.element).then(() => draw === this.#drawn && this.#alive && this.#wire(mounted));
+    void this.#render.after("draw", mounted.element, () => draw === this.#drawn && this.#alive && this.#wire(mounted));
   }
 
   /** After a render: the list's scroll, the route's stops and the dev hook. */

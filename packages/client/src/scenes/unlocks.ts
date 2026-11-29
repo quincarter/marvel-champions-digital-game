@@ -20,7 +20,7 @@ import "../views/unlocks/mc-unlocks-page/mc-unlocks-page.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { RenderBinding } from "../dom/render-binding.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { t } from "../i18n/translate.js";
@@ -77,6 +77,7 @@ const rowOf = (row: UnlockListRow): UnlocksListRow =>
       };
 
 export class UnlocksOverlay extends Phaser.Scene {
+  readonly #render = new RenderBinding({ alive: () => this.sys.isActive() });
   #route: FocusRoute | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-unlocks-page"]> | null = null;
   #glyphs!: ControlGlyphs;
@@ -128,6 +129,7 @@ export class UnlocksOverlay extends Phaser.Scene {
     this.scale.on("resize", onResize, this);
     const offLanguage = onLanguageChange(onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#render.cancel();
       unbind();
       this.#glyphs.dispose();
       this.scale.off("resize", onResize, this);
@@ -223,7 +225,7 @@ export class UnlocksOverlay extends Phaser.Scene {
       sections: this.#guide ? progressionGuideOf() : [],
     };
     this.#motion.enter(this, { scrim: [], panels: this.#anchor ? [this.#anchor] : [] });
-    void settleElements(element).then(() => {
+    void this.#render.after("draw", element, () => {
       if (stamp !== this.#stamp || !this.#mounted) return;
       const stops = focusStopsOf(element, (target) => region.rectOf(target));
       const order = ["back", "guide"];
