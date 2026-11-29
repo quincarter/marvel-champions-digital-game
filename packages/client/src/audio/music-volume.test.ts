@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   mixer: false,
   mixerKnown: null as number | null,
   mixerWrites: [] as number[],
+  mixerRead: null as null | (() => Promise<number | null>),
   mixerListeners: new Set<(change: { volume: number | null; muted: boolean | null }) => void>(),
 }));
 
@@ -26,8 +27,12 @@ vi.mock("../session.js", () => ({
 vi.mock("../platform/app-volume.js", () => ({
   followsWindowsMixer: () => state.mixer,
   knownMixerVolume: () => state.mixerKnown,
-  readMixerVolume: () => Promise.resolve(state.mixerKnown),
-  writeMixerVolume: (volume: number) => state.mixerWrites.push(volume),
+  readMixerVolume: () => (state.mixerRead ? state.mixerRead() : Promise.resolve(state.mixerKnown)),
+  // As the real one does: a write is what the mixer then holds, so `knownMixerVolume` follows it at once.
+  writeMixerVolume: (volume: number) => {
+    state.mixerKnown = volume;
+    state.mixerWrites.push(volume);
+  },
   onMixerChange: (listener: Change) => {
     state.mixerListeners.add(listener);
     return () => state.mixerListeners.delete(listener);
@@ -42,6 +47,7 @@ beforeEach(() => {
   state.mixer = false;
   state.mixerKnown = null;
   state.mixerWrites = [];
+  state.mixerRead = null;
   state.mixerListeners.clear();
 });
 
@@ -164,5 +170,89 @@ describe("MusicVolumeStore", () => {
     expect(store.value).toBe(65);
     surface.close();
     expect(state.mixerListeners.size).toBe(0);
+  });
+
+  describe("in the Windows app", () => {
+    beforeEach(() => {
+      state.mixer = true;
+      state.mixerKnown = 30;
+    });
+
+    it("a cancelled drag writes the volume from when it began back to the mixer, whatever a competing change did", () => {
+      const store = new MusicVolumeStore();
+      const other = vi.fn();
+      const surface = store.subscribe(vi.fn());
+      const watcher = store.subscribe(other);
+      expect(surface.begin()).toBe(true);
+      surface.change(55);
+      surface.change(80);
+      // The mixer is changed from outside mid-drag: ignored while the slider is in the hand.
+      [...state.mixerListeners][0]!({ volume: 5, muted: false });
+      expect(store.value).toBe(80);
+      surface.cancel();
+      expect(state.mixerWrites).toEqual([55, 80, 30]);
+      expect(state.mixerKnown).toBe(30);
+      expect(store.value).toBe(30);
+      expect(store.dragging).toBe(false);
+      surface.close();
+      watcher.close();
+    });
+
+    it("the owner closing mid-drag restores the begin volume in the mixer too", () => {
+      const store = new MusicVolumeStore();
+      const surface = store.subscribe(vi.fn());
+      surface.begin();
+      surface.change(90);
+      surface.close();
+      expect(state.mixerWrites).toEqual([90, 30]);
+      expect(state.mixerKnown).toBe(30);
+    });
+
+    it("a committed drag is not rolled back", () => {
+      const store = new MusicVolumeStore();
+      const surface = store.subscribe(vi.fn());
+      surface.begin();
+      surface.change(70);
+      surface.commit();
+      surface.cancel();
+      expect(state.mixerWrites).toEqual([70, 70]);
+      expect(store.value).toBe(70);
+      surface.close();
+    });
+
+    it("drops the initial read that resolves after a newer mixer notification", async () => {
+      let resolve!: (volume: number | null) => void;
+      state.mixerRead = () => new Promise((done) => (resolve = done));
+      const store = new MusicVolumeStore();
+      const surface = store.subscribe(vi.fn());
+      [...state.mixerListeners][0]!({ volume: 20, muted: false });
+      expect(store.value).toBe(20);
+      resolve(75);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(store.value).toBe(20);
+      surface.close();
+    });
+
+    it("drops a read from a closed subscription that resolves after a reopen, and one overtaken by a write", async () => {
+      const resolvers: ((volume: number | null) => void)[] = [];
+      state.mixerRead = () => new Promise((done) => resolvers.push(done));
+      const store = new MusicVolumeStore();
+      store.subscribe(vi.fn()).close();
+      state.mixerKnown = 40;
+      const reopened = store.subscribe(vi.fn());
+      expect(store.value).toBe(40);
+      resolvers[0]!(90);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(store.value).toBe(40);
+      reopened.change(60);
+      state.mixerKnown = 60;
+      resolvers[1]!(10);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(store.value).toBe(60);
+      reopened.close();
+    });
   });
 });
