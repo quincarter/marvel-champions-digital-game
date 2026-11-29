@@ -23,12 +23,12 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { surface } from "../../tokens.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
 import { campaignSagaRows, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
 import { altsOf } from "../../view/campaign-saga-copy.js";
 import { rememberSagaVolumesView } from "../../platform/saga-view.js";
-import { goToCampaignStart } from "./start-route.js";
+import { campaignStartTarget } from "./start-route.js";
 import { SCENES } from "../keys.js";
 import { refreshUnlocks, unlocks } from "../../progression/progression.js";
 import { onLanguageChange } from "../../language-change.js";
@@ -89,7 +89,7 @@ export class CampaignSagaScene extends Phaser.Scene {
       // Start and A with nothing focused: the featured volume's one big button.
       primary: () => (this.#host.stops.has("cta") ? "cta" : this.#host.stops.has("retry") ? "retry" : null),
       blocked: () => this.scene.isActive(SCENES.unlockConfirm) || this.#abandoning,
-      onCancel: () => this.#leaveTo(() => goToScreen(this, SCENES.title)),
+      onCancel: () => this.#go(SCENES.title, {}),
       // LB / RB: the list or the grid, where the screen offers both.
       onTab: () => this.#host.stops.get("volumes-view")?.activate(),
       onPage: (direction) =>
@@ -134,11 +134,12 @@ export class CampaignSagaScene extends Phaser.Scene {
     return this.#host.alive ? this.#host.element.scroller : null;
   }
 
-  /** Hands over to another screen: the visit's lifetime ends first, so nothing in flight touches this one afterwards. */
-  #leaveTo(go: () => void): void {
-    this.#host.leave();
-    go();
-  }
+  /**
+   * Asks for another screen through the host: input and draws stop while the request is out, and only an accepted one ends the visit.
+   * A refused one gives the screen back.
+   */
+  readonly #go = (key: string, data: object): Promise<boolean> =>
+    this.#host.navigate(() => requestScreen(this, key, data));
 
   /** What the page said (a tap, or the focus route's click on a stop). */
   #heard(detail: SagaEvent): void {
@@ -147,7 +148,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     const row = this.#featuredRow();
     switch (detail.type) {
       case "back":
-        return this.#leaveTo(() => goToScreen(this, SCENES.title));
+        return void this.#go(SCENES.title, {});
       case "volume":
         return this.#feature(detail.number);
       case "cta":
@@ -158,7 +159,7 @@ export class CampaignSagaScene extends Phaser.Scene {
               this,
               row,
               cta,
-              () => this.#host.leave(),
+              (key, data) => void this.#go(key, data),
               () => void this.#load(true),
             );
         }
@@ -167,10 +168,9 @@ export class CampaignSagaScene extends Phaser.Scene {
         const alt = row ? altsOf(row, this.#state.confirmAbandon)[detail.index] : undefined;
         if (row && alt?.enabled)
           pressAlt(
-            this,
             row,
             alt,
-            () => this.#host.leave(),
+            (key, data) => void this.#go(key, data),
             (target) => this.#startOver(target),
           );
         return;
@@ -238,8 +238,14 @@ export class CampaignSagaScene extends Phaser.Scene {
     gatePanels([page], true);
     void guarded(this.#host.signal, () => campaignService().abandon(runId), {
       onDone: () => {
-        this.#host.leave();
-        goToCampaignStart(this, row.volume.campaignId);
+        // The run is archived. A new run starts on the roster; if that hand-over is refused the page is given back.
+        const target = campaignStartTarget(row.volume.campaignId);
+        void this.#go(target.key, target.data).then((accepted) => {
+          if (accepted) return;
+          this.#abandoning = false;
+          gatePanels([page], false);
+          void this.#load(true);
+        });
       },
       onError: () => {
         this.#abandoning = false;

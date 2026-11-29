@@ -1,24 +1,31 @@
-/** What the Cover's buttons say and do: the big button by the run's state, and where each of the others goes. Navigation only. */
-import type Phaser from "phaser";
+/**
+ * What the Cover's buttons say and where they go: the big button by the run's state, and the screen each of the others asks for. A
+ * press resolves to a screen (`CoverTarget`) and the scene asks for it through its host, which can refuse.
+ */
 import { t } from "../../../i18n/translate.js";
-import { goToScreen } from "../../../ui/transitions.js";
 import type { CoverEvent } from "../../../components/cover/cover.types.js";
 import type { CoverModel } from "../../../view/campaign-cover-model.js";
 import { SCENES } from "../../keys.js";
-import { goToCampaignStart } from "../start-route.js";
+import { campaignStartTarget } from "../start-route.js";
+
+/** A screen to hand over to, and what it is given. */
+export interface CoverTarget {
+  readonly key: string;
+  readonly data: object;
+}
 
 export interface CoverCta {
   readonly title: string;
   readonly subtitle?: string;
   readonly enabled: boolean;
   /** Where the button goes; absent for the dead end ("Campaign over"). */
-  readonly go?: (scene: Phaser.Scene, runId: string | null) => void;
+  readonly go?: (runId: string | null) => CoverTarget;
 }
 
 /** The big button for the run's state: sign a fresh roster, read the next issue, read the finale, or the lost / over notes. */
 export function ctaOf(model: CoverModel): CoverCta {
   if (!model.hasRun) {
-    return { title: t("cover.cta.sign"), enabled: true, go: (scene) => goToCampaignStart(scene, model.campaignId) };
+    return { title: t("cover.cta.sign"), enabled: true, go: () => campaignStartTarget(model.campaignId) };
   }
   if (model.canReadIssue && model.issueNumber !== null) {
     const subtitle =
@@ -29,14 +36,14 @@ export function ctaOf(model: CoverModel): CoverCta {
       title: t("cover.cta.read", { number: model.issueNumber }),
       ...(subtitle !== undefined ? { subtitle } : {}),
       enabled: true,
-      go: (scene, runId) => goToScreen(scene, SCENES.campaignOpener, { runId }),
+      go: (runId) => ({ key: SCENES.campaignOpener, data: { runId } }),
     };
   }
   if (model.finished === "won") {
     return {
       title: t("cover.cta.finale"),
       enabled: true,
-      go: (scene, runId) => goToScreen(scene, SCENES.campaignFinale, { runId }),
+      go: (runId) => ({ key: SCENES.campaignFinale, data: { runId } }),
     };
   }
   if (model.finished === "lost") {
@@ -44,43 +51,37 @@ export function ctaOf(model: CoverModel): CoverCta {
       title: t("cover.cta.lost"),
       ...(model.lostLine ? { subtitle: model.lostLine } : {}),
       enabled: true,
-      go: (scene, runId) => goToScreen(scene, SCENES.campaignRun, { runId }),
+      go: (runId) => ({ key: SCENES.campaignRun, data: { runId } }),
     };
   }
   return { title: t("cover.cta.over"), enabled: false };
 }
 
-/** Does what a press on the Cover's `event` means. `marketOpenNow`: the runner's very next question is the Market's. */
-export function pressCover(
-  scene: Phaser.Scene,
+/** The screen a press on the Cover means (null: nothing to hand over to). `marketOpenNow`: the runner's very next question is the Market's. */
+export function targetOf(
   event: CoverEvent,
   model: CoverModel,
   runId: string | null,
   marketOpenNow: boolean,
-): void {
+): CoverTarget | null {
   switch (event.type) {
     case "back":
-      goToScreen(scene, SCENES.campaignSaga);
-      return;
+      return { key: SCENES.campaignSaga, data: {} };
     case "cta":
-      ctaOf(model).go?.(scene, runId);
-      return;
+      return ctaOf(model).go?.(runId) ?? null;
     case "dossier":
-      goToScreen(scene, SCENES.campaignDossier, { runId });
-      return;
+      return { key: SCENES.campaignDossier, data: { runId } };
     case "market":
       // A box with a Market trades the Issues button for THE MARKET; Issues is still the Dossier's own Issues tab.
-      if (marketOpenNow) goToScreen(scene, SCENES.campaignMarket, { runId, answers: [] });
-      else goToScreen(scene, SCENES.campaignBriefing, { runId });
-      return;
+      return marketOpenNow
+        ? { key: SCENES.campaignMarket, data: { runId, answers: [] } }
+        : { key: SCENES.campaignBriefing, data: { runId } };
     case "issues":
-      goToScreen(scene, SCENES.campaignRun, { runId });
-      return;
+      return { key: SCENES.campaignRun, data: { runId } };
     case "expert":
-      goToCampaignStart(scene, model.campaignId, true);
-      return;
+      return campaignStartTarget(model.campaignId, true);
     case "retry":
       // The scene reloads the run itself; nothing to navigate to.
-      return;
+      return null;
   }
 }

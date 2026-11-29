@@ -79,4 +79,23 @@ describe("routeUnfoldedGame under a visit guard", () => {
     expect(await routeUnfoldedGame(scene, record)).toBe(true);
     expect(requestScreen).toHaveBeenCalledOnce();
   });
+
+  it("runs two resumes one after the other, and drops the second if its visit ended while it waited", async () => {
+    store.listSaves.mockResolvedValue([{ id: "g" }]);
+    const first = deferred<void>();
+    store.resume.mockReturnValueOnce(first.promise).mockResolvedValue(undefined);
+    let secondAlive = true;
+    const a = routeUnfoldedGame(scene, record, { alive: () => true, navigate: async (go) => (await go()) !== false });
+    const b = routeUnfoldedGame(scene, record, {
+      alive: () => secondAlive,
+      navigate: async (go) => (await go()) !== false,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.resume).toHaveBeenCalledTimes(1);
+    secondAlive = false;
+    first.resolve();
+    await Promise.all([a, b]);
+    expect(store.resume).toHaveBeenCalledTimes(1);
+    expect(requestScreen).toHaveBeenCalledTimes(1);
+  });
 });
