@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { PlayerId } from "@mc/engine";
 import { padPickBinding } from "./pick-assign.js";
-import { seatIndexOfSlot, seatPeekChips, seatPeekLabel, seatPeekQuestionPrefix, seatPeekSlot } from "./seat-peek.js";
+import {
+  seatActSlot,
+  seatIndexOfSlot,
+  seatPeekChips,
+  seatPeekLabel,
+  seatPeekQuestionPrefix,
+  seatPeekSlot,
+} from "./seat-peek.js";
 
 const seats = (count: number) => ({
   players: Array.from({ length: count }, (_unused, index) => ({ playerId: `p${index + 1}` as PlayerId })),
@@ -22,6 +29,19 @@ describe("the seat combos: LB + a face button by seat order", () => {
     for (const index of [0, 1, 2, 3]) expect(seatIndexOfSlot(seatPeekSlot(index))).toBe(index);
     expect(seatIndexOfSlot(0)).toBeNull();
     expect(seatIndexOfSlot(null)).toBeNull();
+  });
+});
+
+describe("the rail's Act combos: RB + a face button by seat order (#1079)", () => {
+  it("seat 1 to 4 wear RB + A, B, X, Y beside View's LB; a fifth wears nothing", () => {
+    expect([0, 1, 2, 3].map((seat) => padPickBinding(seatActSlot(seat)!))).toEqual(
+      [0, 1, 2, 3].map((index) => ({ modifier: "rb", index })),
+    );
+    expect(seatActSlot(4)).toBeNull();
+    expect(seatActSlot(-1)).toBeNull();
+    // Never one of View's slots, so one press never means both.
+    expect([0, 1, 2, 3].some((seat) => seatActSlot(seat) === seatPeekSlot(seat))).toBe(false);
+    expect(seatIndexOfSlot(seatActSlot(0))).toBeNull();
   });
 });
 

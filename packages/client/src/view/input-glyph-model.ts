@@ -8,7 +8,7 @@
 import type { Settings } from "../settings.js";
 import { gamepadButtonFor } from "./gamepad.js";
 import { glyphSetOf, type InputModeState } from "./input-mode.js";
-import { shortcutCaps, shortcutOf, type KeyboardHand, type ShortcutId } from "./input-shortcuts.js";
+import { seatShortcutId, shortcutCaps, shortcutOf, type KeyboardHand, type ShortcutId } from "./input-shortcuts.js";
 import {
   LAYER_BUTTONS,
   LAYER_TRIGGER_INDEX,
@@ -19,6 +19,7 @@ import {
   type PickModifier,
 } from "./pad-layer-bindings.js";
 import { padPickBinding } from "./pick-assign.js";
+import { seatActSlot, seatPeekSlot } from "./seat-peek.js";
 import {
   faceColorOf,
   padGlyphOf,
@@ -254,6 +255,28 @@ export function seatPeekGlyphSpecs(
       : null;
   }
   return pickGlyphSpecs(slot, state, settings, held);
+}
+
+/**
+ * The glyphs on the team rail's View or Act for seat `seatIndex` (0-based, seat order), #1079: on a pad LB (View) or
+ * RB (Act) + the seat's face button, and the bare face button while that bumper is held; on the keyboard the seat's
+ * F key (View) or Shift + it (Act). Null past the fourth seat or with no glyphs.
+ */
+export function seatRailGlyphSpecs(
+  button: "view" | "act",
+  seatIndex: number,
+  state: InputModeState,
+  settings: GlyphSettings,
+  held: PickModifier | null,
+): readonly GlyphSpec[] | null {
+  const set = glyphSetOf(state, settings.inputGlyphs, settings.glyphSource ?? "auto");
+  if (set === null) return null;
+  if (set === "keyboard") {
+    const id = seatShortcutId(button === "view" ? "viewSeat" : "actSeat", seatIndex);
+    return id === null ? null : glyphsForShortcut(id, state, settings);
+  }
+  const slot = button === "view" ? seatPeekSlot(seatIndex) : seatActSlot(seatIndex);
+  return slot === null ? null : pickGlyphSpecs(slot, state, settings, held);
 }
 
 /** The glyphs of the "more" hint on a keyboard's paged pick: the zone key. A pad never pages its picks (null). */

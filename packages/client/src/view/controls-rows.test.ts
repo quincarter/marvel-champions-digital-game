@@ -89,6 +89,21 @@ describe("controls rows", () => {
     });
   });
 
+  it("lists the team rail's View and Act combos: LB or RB, then the seat faces (#1079)", () => {
+    const rows = padRowsOf("xbox", false);
+    expect(rows.find((r) => r.id === "viewSeat")!.glyphs.map((g) => g.label)).toEqual(["LB", "A", "B", "X", "Y"]);
+    expect(rows.find((r) => r.id === "actSeat")!.glyphs.map((g) => g.label)).toEqual(["RB", "A", "B", "X", "Y"]);
+    const table = keyboardGroupsOf("left").find((g) => g.id === "table")!.rows;
+    expect(table.find((r) => r.id === "viewSeat")!.glyphs.map((g) => g.label)).toEqual(["F1", "F2", "F3", "F4"]);
+    expect(table.find((r) => r.id === "actSeat")!.glyphs.map((g) => g.label)).toEqual([
+      "Shift",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+    ]);
+  });
+
   it("describes the layout in one caption line", () => {
     expect(controllerCaptionOf("nintendo", pro, true)).toContain("A (right) confirms");
     expect(controllerCaptionOf("xbox", deck, false)).toContain("Steam Input");

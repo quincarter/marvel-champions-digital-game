@@ -1,0 +1,121 @@
+import { expect, test, type Page } from "@playwright/test";
+import { settle, waitFor } from "./helpers.js";
+import { PAD, installPad, padHold, padRelease, padTap, padWake } from "./pad-e2e-helpers.js";
+import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
+import { openApp } from "./wave6-helpers-b.js";
+import { SHOT, boardUp } from "./x-men-helpers.js";
+
+/**
+ * The other heroes' View and Act from a controller and the keyboard (#1079, asked for by GarethMagis on Discord). View
+ * is LB + the seat's face button or F1-F4, Act RB + the face button or Shift+F1-F4. Played on the off-turn dev game
+ * (`store/dev-off-turn-game.ts`): Spider-Man's turn, with Deadpool (seat 2, so B and F2) holding an Action.
+ */
+
+const store = <T>(page: Page, read: (s: any) => T): Promise<T> =>
+  page.evaluate(async (source) => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
+    return new Function("s", `return (${source})(s)`)(appSession().store.state);
+  }, read.toString()) as Promise<T>;
+
+async function openOffTurnGame(page: Page): Promise<{ p1: string; p2: string }> {
+  await installWave6Helpers(page);
+  await openApp(page);
+  await page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as { appSession: () => { store: unknown } };
+    const { startOffTurnDevGame } = (await import(/* @vite-ignore */ "/src/store/dev-off-turn-game.ts")) as unknown as {
+      startOffTurnDevGame: (store: unknown) => Promise<void>;
+    };
+    await startOffTurnDevGame(appSession().store);
+    const scenes = (
+      window as unknown as {
+        __mcGame: {
+          scene: {
+            getScenes: (a: boolean) => { sys: { settings: { key: string } } }[];
+            stop: (k: string) => void;
+            start: (k: string) => void;
+          };
+        };
+      }
+    ).__mcGame.scene;
+    for (const s of scenes.getScenes(true)) scenes.stop(s.sys.settings.key);
+    scenes.start("Board");
+  });
+  await boardUp(page);
+  await waitFor(
+    async () => ((await store(page, (s) => s.offTurnSeats.length)) > 0 ? true : null),
+    "the off-turn offer",
+    15000,
+  );
+  const [p1, p2] = await store(page, (s) => s.game.players.map((p: { playerId: string }) => p.playerId));
+  return { p1: p1!, p2: p2! };
+}
+
+test("F2 views the second hero's side, Shift+F2 acts for them, and Esc brings the board back", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a keyboard is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  const { p2 } = await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+
+  await page.keyboard.press("F2");
+  await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === p2 ? true : null), "Deadpool's side", 10000);
+  if (SHOT) await page.screenshot({ path: `${SHOT}/seat-rail-keyboard-view.png` });
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === null ? true : null), "back", 10000);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+
+  await page.keyboard.press("Shift+F2");
+  await waitFor(
+    async () => ((await store(page, (s) => s.offTurnSeat)) === p2 ? true : null),
+    "the board takes Deadpool's seat",
+    10000,
+  );
+  expect(await store(page, (s) => s.perspectiveId)).toBe(p2);
+  expect(errors).toEqual([]);
+});
+
+test("LB + B views the second hero's side and RB + B acts for them, on a pad", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  const { p2 } = await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  await padWake(page);
+
+  // With Act on the rail RB is a modifier too, but a quick tap of it alone still jumps zones and acts for nobody.
+  const focused = (): Promise<string | null> =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __mcBoardDebug?: { focusedKey(): string | null } }).__mcBoardDebug?.focusedKey() ??
+        null,
+    );
+  const before = await focused();
+  await padTap(page, PAD.rb);
+  await waitFor(async () => ((await focused()) !== before ? true : null), "RB's tap jumps to the next zone", 10000);
+  expect(await store(page, (s) => s.offTurnSeat)).toBeNull();
+  await padTap(page, PAD.lb);
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+
+  await padHold(page, PAD.lb);
+  await padTap(page, PAD.b);
+  await padRelease(page, PAD.lb);
+  await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === p2 ? true : null), "Deadpool's side", 10000);
+  await padTap(page, PAD.b);
+  await waitFor(async () => ((await store(page, (s) => s.peekSeat)) === null ? true : null), "back", 10000);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+
+  if (SHOT) await page.screenshot({ path: `${SHOT}/seat-rail-pad.png` });
+  await padHold(page, PAD.rb);
+  await padTap(page, PAD.b);
+  await padRelease(page, PAD.rb);
+  await waitFor(
+    async () => ((await store(page, (s) => s.offTurnSeat)) === p2 ? true : null),
+    "the board takes Deadpool's seat",
+    10000,
+  );
+  expect(await store(page, (s) => s.perspectiveId)).toBe(p2);
+  expect(errors).toEqual([]);
+});

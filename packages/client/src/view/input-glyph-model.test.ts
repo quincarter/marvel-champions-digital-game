@@ -9,6 +9,7 @@ import {
   OpennessAnimator,
   pickGlyphSpecs,
   seatPeekGlyphSpecs,
+  seatRailGlyphSpecs,
   pickMoreGlyphSpecs,
   type GlyphSettings,
   type GlyphSpec,
@@ -225,5 +226,28 @@ describe("seat look-at glyphs (view/seat-peek.ts)", () => {
     expect(labels(seatPeekGlyphSpecs(1, 13, xbox, settings, null))).toEqual(["LB", "B"]);
     expect(labels(seatPeekGlyphSpecs(1, 13, xbox, settings, "lb"))).toEqual(["B"]);
     expect(seatPeekGlyphSpecs(4, null, keyboard, settings, null)).toBeNull();
+  });
+});
+
+describe("seatRailGlyphSpecs (#1079)", () => {
+  const labels = (specs: ReturnType<typeof seatRailGlyphSpecs>) => specs?.map((g) => g.label);
+
+  test("View wears LB and Act RB with the seat's face button on a pad; the bumper alone drops while held", () => {
+    const xbox = padState(XBOX);
+    expect(labels(seatRailGlyphSpecs("view", 1, xbox, settings, null))).toEqual(["LB", "B"]);
+    expect(labels(seatRailGlyphSpecs("act", 1, xbox, settings, null))).toEqual(["RB", "B"]);
+    expect(labels(seatRailGlyphSpecs("act", 2, xbox, settings, "rb"))).toEqual(["X"]);
+    expect(seatRailGlyphSpecs("act", 2, xbox, settings, "lb")).toBeNull();
+    expect(seatRailGlyphSpecs("act", 4, xbox, settings, null)).toBeNull();
+  });
+
+  test("the seat's F key, and Shift + it for Act, on the keyboard", () => {
+    expect(labels(seatRailGlyphSpecs("view", 0, keyboard, settings, null))).toEqual(["F1"]);
+    expect(labels(seatRailGlyphSpecs("act", 3, keyboard, settings, null))).toEqual(["Shift", "F4"]);
+    expect(labels(seatRailGlyphSpecs("act", 0, keyboard, { ...settings, keyboardHand: "right" }, null))).toEqual([
+      "Shift",
+      "F1",
+    ]);
+    expect(seatRailGlyphSpecs("view", 0, keyboard, { ...settings, inputGlyphs: false }, null)).toBeNull();
   });
 });

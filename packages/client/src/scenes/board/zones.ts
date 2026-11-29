@@ -78,9 +78,11 @@ import {
 } from "../../view/environment-layout.js";
 import { gameDeps } from "../../content/game-deps.js";
 import { otherSeatAbilityCards, type OtherSeatAbilityCard } from "../../view/other-seat-abilities.js";
-import { seatPeekSlot } from "../../view/seat-peek.js";
-import { pickGlyphSpecs } from "../../view/input-glyph-model.js";
+import { seatActSlot, seatPeekSlot } from "../../view/seat-peek.js";
+import { seatRailGlyphSpecs } from "../../view/input-glyph-model.js";
 import { glyphsFitLayout } from "../../view/glyph-placement.js";
+import { glyphSetOf } from "../../view/input-mode.js";
+import type { GlyphSet } from "../../ui/glyph-hints.js";
 import { seatLineOffsets, teamLayout, type TeamLayout } from "../../view/team-layout.js";
 import {
   encounterPileSlots,
@@ -1902,6 +1904,18 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
   );
   if (layout.header) label(scene, rect.x + 8, rect.y + 6, "other heroes", typeRole.label, surface.ink.hex, ink.label);
 
+  // The seat chips' glyphs differ in width by input (a pad combo, an F key, Shift + an F key): the rail is laid out for
+  // the set the hints last drew, and drawn again when that changes.
+  const fits = glyphsFitLayout(ctx.tabbed);
+  ctx.hints.onSnapshot((snapshot) => {
+    const now = glyphSetOf(snapshot.state, snapshot.settings.inputGlyphs, snapshot.settings.glyphSource);
+    const size = snapshot.settings.glyphSize;
+    if (now === railGlyphSet && size === railGlyphSize) return;
+    railGlyphSet = now;
+    railGlyphSize = size;
+    if (fits) ctx.requestDraw();
+  });
+  const glyphSet = fits ? railGlyphSet : null;
   model.team.forEach((seat, index) => {
     const row = layout.rows[index]!;
     // Registered like any card on the table: a beat on this hero ("−4")
@@ -1929,9 +1943,11 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       !ctx.actionsHeld &&
       ctx.controller.selection.kind === "idle" &&
       appSession().store.state.offTurnSeat === null;
-    // The row's text keeps clear of the chips at its right end, and of View's combo glyph left of it.
-    const chips = (acts ? 70 : 0) + (views ? 70 : 0);
-    const chipReserve = chips + (views && glyphsFitLayout(ctx.tabbed) ? 46 : 0);
+    // The row's text keeps clear of the chips at its right end, and of each one's shortcut glyph left of it (#1079).
+    // A narrow rail (a tablet's) narrows the chips and the glyphs before it gives up Act's glyph.
+    const fit = seatChipFit(drawn.width, views, acts, glyphSet, railGlyphSize);
+    const chips = (acts ? fit.chip + fit.gap : 0) + (views ? fit.chip + fit.gap : 0) + fit.actGap;
+    const chipReserve = chips + fit.leadGap;
     if (seat.eliminated) drawEliminatedSeat(scene, drawn, seat, layout.rowStyle);
     else drawLiveSeat(ctx, drawn, seat, layout.rowStyle, chipReserve, chips);
     ctx.makeTapTarget(drawn, seat.identityInstanceId, () => ctx.inspect(seat.identityInstanceId));
@@ -1940,22 +1956,21 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     const oneLine = layout.rowStyle === "one-line";
     const chipAt = (fromRight: number): Rect =>
       oneLine
-        ? { x: drawn.x + drawn.width - 66 - fromRight, y: drawn.y + 1, width: 64, height: drawn.height - 2 }
-        : { x: drawn.x + drawn.width - 70 - fromRight, y: drawn.y + drawn.height - 28, width: 64, height: 24 };
+        ? {
+            x: drawn.x + drawn.width - fit.chip - 2 - fromRight,
+            y: drawn.y + 1,
+            width: fit.chip,
+            height: drawn.height - 2,
+          }
+        : {
+            x: drawn.x + drawn.width - fit.chip - fit.gap - fromRight,
+            y: drawn.y + drawn.height - 28,
+            width: fit.chip,
+            height: 24,
+          };
     // One person plays every seat: View shows this seat's side of the table, hand and all, to read (`view/seat-peek.ts`).
-    if (views) drawSeatView(ctx, chipAt(acts ? 70 : 0), seat.playerId);
-    if (acts) {
-      const chip = chipAt(0);
-      ctx.frame.buttons.push(
-        new McButton(scene, {
-          kind: "secondary",
-          label: "Act",
-          type: typeRole.label,
-          rect: chip,
-          onClick: () => void appSession().store.takeOffTurnSeat(seat.playerId),
-        }),
-      );
-    }
+    if (views) drawSeatView(ctx, chipAt(acts ? fit.chip + fit.gap + fit.actGap : 0), seat.playerId, fit.glyph);
+    if (acts) drawSeatAct(ctx, chipAt(0), seat.playerId, fit.actGap > 0 || !views ? fit.glyph : null);
     const strip = layout.chips[index];
     if (strip)
       drawSeatChips(
@@ -1976,7 +1991,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
  * The team rail's View (or Back, on the row of the seat a peek left): it shows that seat's side of the table to read,
  * and wears the seat's combo, LB + a face button by seat order, which presses it from the pad.
  */
-function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId): void {
+function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: number | null): void {
   const { store } = appSession();
   const game = store.state.game;
   if (!game) return;
@@ -1993,18 +2008,108 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId): vo
     onClick: look,
   });
   ctx.frame.buttons.push(button);
-  const slot = seatPeekSlot(game.players.findIndex((player) => player.playerId === playerId));
+  const seatIndex = game.players.findIndex((player) => player.playerId === playerId);
+  const slot = seatPeekSlot(seatIndex);
   if (slot === null) return;
   ctx.frame.seatViews.set(slot, look);
-  if (!glyphsFitLayout(ctx.tabbed)) return;
+  if (glyph !== null) drawSeatRailGlyph(ctx, chip, "view", seatIndex, glyph);
+}
+
+/** Width a seat chip's shortcut glyph takes at height 14: a pad combo, an F key, or Shift and an F key. */
+function seatGlyphWidth(set: GlyphSet | null, button: "view" | "act"): number {
+  if (set === "pad") return 46;
+  if (set === "keyboard") return button === "view" ? 30 : 74;
+  return 0;
+}
+
+interface SeatChipFit {
+  /** Each chip's width. */
+  readonly chip: number;
+  /** The space after each chip, the row's right edge included. */
+  readonly gap: number;
+  /** The room between View and Act for Act's glyph (0: none drawn there). */
+  readonly actGap: number;
+  /** The room left of the first chip for its glyph. */
+  readonly leadGap: number;
+  /** The glyphs' height, or null when none are drawn. */
+  readonly glyph: number | null;
+}
+
+/**
+ * How the team rail's View and Act chips fit a row `width` wide with their glyphs (#1079): full size where they fit,
+ * then narrower chips (down to their words) and smaller glyphs, and on a row too narrow even for that, View's glyph
+ * alone, as before Act had one.
+ */
+function seatChipFit(
+  width: number,
+  views: boolean,
+  acts: boolean,
+  set: GlyphSet | null,
+  /** The hint size setting, percent: the glyphs draw at that share of their base height. */
+  percent: number,
+): SeatChipFit {
+  const count = (views ? 1 : 0) + (acts ? 1 : 0);
+  if (set === null || count === 0) return { chip: 64, gap: 6, actGap: 0, leadGap: 0, glyph: null };
+  const lead = views ? "view" : "act";
+  for (const [chip, glyph, gap] of [
+    [64, 14, 6],
+    [52, 14, 6],
+    [44, 12, 4],
+    [40, 11, 3],
+  ] as const) {
+    const scale = (glyph / 14) * (percent / 100);
+    const leadGap = Math.ceil(seatGlyphWidth(set, lead) * scale) + gap;
+    const actGap = views && acts ? Math.ceil(seatGlyphWidth(set, "act") * scale) + gap : 0;
+    if (count * (chip + gap) + actGap + leadGap <= width - gap) return { chip, gap, actGap, leadGap, glyph };
+  }
+  return {
+    chip: 64,
+    gap: 6,
+    actGap: 0,
+    leadGap: Math.ceil((seatGlyphWidth(set, lead) * percent) / 100) + 4,
+    glyph: 14,
+  };
+}
+
+/** The glyph set the hints last drew (null: none, on touch or with hints off), which the team rail is laid out for. */
+let railGlyphSet: GlyphSet | null = null;
+/** The hint size (percent) the team rail is laid out for: a larger hint takes more room beside each chip. */
+let railGlyphSize = 100;
+
+/**
+ * The team rail's Act, on a seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): it takes the board to
+ * that seat. It wears RB + the seat's face button on a pad and Shift + the seat's F key on the keyboard (#1079).
+ */
+function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: number | null): void {
+  const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
+  ctx.frame.buttons.push(
+    new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
+  );
+  const game = appSession().store.state.game;
+  if (!game) return;
+  const seatIndex = game.players.findIndex((player) => player.playerId === playerId);
+  const slot = seatActSlot(seatIndex);
+  if (slot === null) return;
+  ctx.frame.seatActs.set(slot, act);
+  if (glyph !== null) drawSeatRailGlyph(ctx, chip, "act", seatIndex, glyph);
+}
+
+/** A seat chip's shortcut glyph, left of the chip: its combo on a pad, its chord on the keyboard. */
+function drawSeatRailGlyph(
+  ctx: BoardDrawContext,
+  chip: Rect,
+  button: "view" | "act",
+  seatIndex: number,
+  height: number,
+): void {
   ctx.hints.custom(
     // Under a hold layer the triggers mean other things, and a direct pick owns the combos while it is open.
-    (set, snapshot, layer, held) =>
-      set === "pad" && layer === null && ctx.controller.pickIds() === null
-        ? pickGlyphSpecs(slot, snapshot.state, snapshot.settings, held)
+    (_set, snapshot, layer, held) =>
+      layer === null && ctx.controller.pickIds() === null
+        ? seatRailGlyphSpecs(button, seatIndex, snapshot.state, snapshot.settings, held)
         : null,
-    14,
-    ({ width, height }) => (chip.height < height ? null : { x: chip.x - width - 4, y: chip.y + chip.height / 2 }),
+    height,
+    ({ width, height }) => (chip.height < height ? null : { x: chip.x - width - 3, y: chip.y + chip.height / 2 }),
     { ground: "ink" },
   );
 }

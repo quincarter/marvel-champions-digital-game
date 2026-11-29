@@ -76,7 +76,10 @@ export type BoardKeyAction =
   | { readonly kind: "discard" }
   | { readonly kind: "deckLeft" }
   /** The `slot`th (0-based) usable ability on your cards in play (`view/ability-slots.ts`). */
-  | { readonly kind: "ability"; readonly slot: 0 | 1 | 2 | 3 };
+  | { readonly kind: "ability"; readonly slot: 0 | 1 | 2 | 3 }
+  /** The team rail's View or Act on seat `seat` (0-based, seat order). */
+  | { readonly kind: "seatView"; readonly seat: 0 | 1 | 2 | 3 }
+  | { readonly kind: "seatAct"; readonly seat: 0 | 1 | 2 | 3 };
 
 const BOARD_IDS: Readonly<Partial<Record<ShortcutId, BoardKeyAction>>> = {
   // Zones first: R/F are zones on the Board and Peek / Expand on the decision popup (the Board is blocked then).
@@ -99,6 +102,14 @@ const BOARD_IDS: Readonly<Partial<Record<ShortcutId, BoardKeyAction>>> = {
   ability2: { kind: "ability", slot: 1 },
   ability3: { kind: "ability", slot: 2 },
   ability4: { kind: "ability", slot: 3 },
+  viewSeat1: { kind: "seatView", seat: 0 },
+  viewSeat2: { kind: "seatView", seat: 1 },
+  viewSeat3: { kind: "seatView", seat: 2 },
+  viewSeat4: { kind: "seatView", seat: 3 },
+  actSeat1: { kind: "seatAct", seat: 0 },
+  actSeat2: { kind: "seatAct", seat: 1 },
+  actSeat3: { kind: "seatAct", seat: 2 },
+  actSeat4: { kind: "seatAct", seat: 3 },
 };
 
 /**

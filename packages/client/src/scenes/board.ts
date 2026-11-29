@@ -185,6 +185,7 @@ import {
   pickSlotOfDigit,
   pickWindow,
 } from "../view/pick-assign.js";
+import { seatActSlot, seatPeekSlot } from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
@@ -906,15 +907,22 @@ export class BoardScene extends Phaser.Scene {
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // While a direct pick is open LB / RB are modifiers too, and a quick tap of one keeps its zone jump on release.
-      // The team rail's View buttons make LB one as well: LB + a face button views that seat (`view/seat-peek.ts`).
-      pickModifiers: (bumper) =>
-        this.#controller.pickIds() !== null || (this.#frame.seatViews.size > 0 && bumper !== "rb"),
+      // The team rail's View buttons make LB one as well: LB + a face button views that seat (`view/seat-peek.ts`), and
+      // its Act buttons make RB one: RB + the seat's face button acts for it (#1079).
+      pickModifiers: (bumper) => {
+        if (this.#controller.pickIds() !== null) return true;
+        const views = this.#frame.seatViews.size > 0;
+        const acts = this.#frame.seatActs.size > 0;
+        if (bumper === "lb") return views;
+        if (bumper === "rb") return acts;
+        return views || acts;
+      },
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
         const slot = padPickSlotOf(bumper, index);
         if (slot === null) return;
         if (this.#controller.pickIds() !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
-        else this.#frame.seatViews.get(slot)?.();
+        else (this.#frame.seatViews.get(slot) ?? this.#frame.seatActs.get(slot))?.();
       },
     };
     bindKeyboard(this, binding);
@@ -2671,6 +2679,8 @@ export class BoardScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       // Phaser replays a frame's queue on every key event, so a chord (Shift+Enter) arrives more than once.
       if (!firstDelivery(event)) return;
+      // F1 to F4 are the team rail's seat keys (#1079): never the browser's Help or Find over the table, a popup or a replay.
+      if (/^F[1-4]$/.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) event.preventDefault();
       if (binding.blocked() || inputOwnedElsewhere(this) || typingInTextField(event)) return;
       const hand = currentKeyboardHand();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
@@ -2745,6 +2755,17 @@ export class BoardScene extends Phaser.Scene {
         case "ability":
           this.#useAbilityInSlot(shortcut.slot);
           break;
+        case "seatView": {
+          // The team rail's View on that seat, only while the rail draws it (#1079).
+          const slot = seatPeekSlot(shortcut.seat);
+          (slot === null ? undefined : this.#frame.seatViews.get(slot))?.();
+          break;
+        }
+        case "seatAct": {
+          const slot = seatActSlot(shortcut.seat);
+          (slot === null ? undefined : this.#frame.seatActs.get(slot))?.();
+          break;
+        }
       }
     });
   }
