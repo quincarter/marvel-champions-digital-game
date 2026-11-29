@@ -46,7 +46,12 @@ export class McDecksList extends DecksElement {
   protected override updated(changed: PropertyValues): void {
     const model = this.model;
     const scroller = this.scroller;
-    if (!model || !scroller || !changed.has("model")) return;
+    if (!model || !scroller) {
+      // Nothing to scroll: a reveal still waiting for its frame has nothing to act on.
+      this.#scroll.cancel();
+      return;
+    }
+    if (!changed.has("model")) return;
     const reveal = model.reveal;
     this.#scroll.apply({
       scroller,

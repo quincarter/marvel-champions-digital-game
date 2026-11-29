@@ -14,8 +14,8 @@ export interface KeyedScrollRequest {
  * # Keyed scroll
  * The reusable keyed reveal / reset a list that scrolls itself needs, as a reactive controller. A changed `resetKey` sends
  * the scroller to its top; a changed reveal key brings one item into view, a frame later (the item draws one child render
- * behind its list). Each request owns a token: a newer reset or reveal, a different scroller, a detach or a removed item
- * cancels the one still waiting for its frame, so a reveal queued for an earlier render never scrolls after the list was
+ * behind its list). Each request owns a token: a newer reset or reveal, a request that withdraws the reveal (`null`), a
+ * different scroller, a detach or a removed item cancels the one still waiting for its frame, so a reveal queued for an earlier render never scrolls after the list was
  * reset. Only the given scroller moves (`scrollIntoView` would move every ancestor scroller too).
  */
 export class KeyedScroll implements ReactiveController {
@@ -23,6 +23,8 @@ export class KeyedScroll implements ReactiveController {
   #revealKey = -1;
   #token = 0;
   #frame: number | null = null;
+  /** The scroller the pending reveal (and the keys) were read against. */
+  #scroller: HTMLElement | null = null;
 
   constructor(host: ReactiveControllerHost) {
     host.addController(this);
@@ -30,6 +32,7 @@ export class KeyedScroll implements ReactiveController {
 
   hostDisconnected(): void {
     this.cancel();
+    this.#scroller = null;
   }
 
   /** Drops the reveal still waiting for its frame. */
@@ -40,6 +43,9 @@ export class KeyedScroll implements ReactiveController {
   }
 
   apply({ scroller, resetKey, reveal }: KeyedScrollRequest): void {
+    // A request for another scroller, or one that withdraws the reveal, owns nothing the pending frame was armed for.
+    if (scroller !== this.#scroller || !reveal) this.cancel();
+    this.#scroller = scroller;
     if (resetKey !== this.#resetKey) {
       this.#resetKey = resetKey;
       this.cancel();
