@@ -1,7 +1,7 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import { McBriefingPickCardStyles } from "./mc-briefing-pick-card.styles.js";
 import type { PickCardModel } from "./mc-briefing-pick-card.types.js";
@@ -19,7 +19,7 @@ import type { PickCardModel } from "./mc-briefing-pick-card.types.js";
  * @attr badge - The magnifier badge on the picture.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingPickCard extends LitElement {
+export class McBriefingPickCard extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingPickCardStyles];
 
   static override properties: PropertyDeclarations = {
@@ -37,7 +37,6 @@ export class McBriefingPickCard extends LitElement {
     this.card = null;
     this.stop = "";
     this.badge = false;
-    new BriefingRelay(this);
   }
 
   override render() {

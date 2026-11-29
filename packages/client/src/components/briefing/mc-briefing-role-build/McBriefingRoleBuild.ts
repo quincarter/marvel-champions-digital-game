@@ -1,4 +1,5 @@
-import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type PictureSource } from "@mc/ui";
 import { artLanguageNow } from "../../../art/art-source.js";
@@ -15,7 +16,7 @@ import {
   type RoleBuildView,
 } from "../../../view/campaign-role-build-model.js";
 import type { CoreAspect } from "@mc/content";
-import { raiseBriefing, type BriefingStepDetail } from "../briefing.types.js";
+import { type BriefingStepDetail } from "../briefing.types.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import "../mc-briefing-confirm-bar/mc-briefing-confirm-bar.js";
 import "../mc-briefing-role-build-card/mc-briefing-role-build-card.js";
@@ -40,7 +41,7 @@ const NONE: PictureSource = { src: null };
  * @prop model - `RoleBuildCallModel`.
  * @fires mc-briefing - `{ type: "answer", picked: [id | none] }`, or an `inspect`.
  */
-export class McBriefingRoleBuild extends LitElement {
+export class McBriefingRoleBuild extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingRoleBuildStyles];
 
   static override properties: PropertyDeclarations = {
@@ -84,10 +85,10 @@ export class McBriefingRoleBuild extends LitElement {
     else if (detail.type === "back") this.state = backFromRoleBuild(this.state);
     else if (detail.type === "confirm") {
       const id = confirmedRoleBuildCard(this.state, view);
-      if (id !== null) raiseBriefing(this, { type: "answer", picked: [id] });
+      if (id !== null) this.emit({ type: "answer", picked: [id] });
     } else if (detail.type === "read") {
       const card = view.all.find((one) => one.id === this.state.selected);
-      if (card) raiseBriefing(this, { type: "inspect", cardId: card.id, name: card.name });
+      if (card) this.emit({ type: "inspect", cardId: card.id, name: card.name });
     } else return;
     event.stopPropagation();
   }
@@ -174,7 +175,7 @@ export class McBriefingRoleBuild extends LitElement {
         .label=${t(`briefing.call.build.decline_${view.noun}`)}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          raiseBriefing(this, { type: "answer", picked: [] });
+          this.emit({ type: "answer", picked: [] });
         }}
       ></mc-button>`;
   }

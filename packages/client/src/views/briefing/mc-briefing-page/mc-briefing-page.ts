@@ -1,4 +1,5 @@
-import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { BriefingElement } from "../../../components/briefing/shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.js";
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
@@ -13,8 +14,6 @@ import "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-pi
 import "../../../components/briefing/mc-briefing-shield/mc-briefing-shield.js";
 import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js";
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
-import { BriefingRelay } from "../../../components/briefing/shared/BriefingRelay.js";
-import { raiseBriefing } from "../../../components/briefing/briefing.types.js";
 import type { McBriefingCall } from "../../../components/briefing/mc-briefing-call/McBriefingCall.js";
 import { BriefingResponsive } from "../responsive.styles.js";
 import { McBriefingPageStyles } from "./mc-briefing-page.styles.js";
@@ -36,7 +35,7 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @attr phone - Set from the model: the phone arrangement.
  * @fires mc-briefing - `BriefingDetail`, from any section.
  */
-export class McBriefingPage extends LitElement {
+export class McBriefingPage extends BriefingElement {
   static override styles = [ThemeStyles, BriefingResponsive, McBriefingPageStyles];
 
   static override properties: PropertyDeclarations = {
@@ -52,7 +51,6 @@ export class McBriefingPage extends LitElement {
     super();
     this.model = null;
     this.phone = false;
-    new BriefingRelay(this);
   }
 
   protected override willUpdate(): void {
@@ -174,7 +172,7 @@ export class McBriefingPage extends LitElement {
         ?compact=${m.phone}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          raiseBriefing(this, { type: "back" });
+          this.emit({ type: "back" });
         }}
       ></mc-top-bar>
       <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>

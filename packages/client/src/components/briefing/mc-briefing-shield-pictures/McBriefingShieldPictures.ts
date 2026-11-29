@@ -1,6 +1,6 @@
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import { McBriefingShieldPicturesStyles } from "./mc-briefing-shield-pictures.styles.js";
 import type { ShieldPicture } from "./mc-briefing-shield-pictures.types.js";
@@ -17,7 +17,7 @@ import type { ShieldPicture } from "./mc-briefing-shield-pictures.types.js";
  * @attr phone - Smaller pictures.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingShieldPictures extends LitElement {
+export class McBriefingShieldPictures extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingShieldPicturesStyles];
 
   static override properties: PropertyDeclarations = {
@@ -35,7 +35,6 @@ export class McBriefingShieldPictures extends LitElement {
     this.cards = [];
     this.keyBase = "shield";
     this.phone = false;
-    new BriefingRelay(this);
   }
 
   override render() {

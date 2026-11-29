@@ -1,7 +1,7 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import "../mc-briefing-framed-row/mc-briefing-framed-row.js";
 import "../mc-briefing-inspect-chip/mc-briefing-inspect-chip.js";
 import "../mc-briefing-kicker/mc-briefing-kicker.js";
@@ -17,7 +17,7 @@ import type { MissionRowModel } from "./mc-briefing-mission-row.types.js";
  * @prop row - `MissionRowModel`.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingMissionRow extends LitElement {
+export class McBriefingMissionRow extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingMissionRowStyles];
 
   static override properties: PropertyDeclarations = {
@@ -29,7 +29,6 @@ export class McBriefingMissionRow extends LitElement {
   constructor() {
     super();
     this.row = null;
-    new BriefingRelay(this);
   }
 
   override render() {

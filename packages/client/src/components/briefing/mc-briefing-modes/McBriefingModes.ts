@@ -1,9 +1,9 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import type { IssueModeRow } from "../../../view/campaign-modes-model.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import { McBriefingModesStyles } from "./mc-briefing-modes.styles.js";
 import { modeRowTextIn } from "./modes-text.js";
@@ -18,7 +18,7 @@ import { modeRowTextIn } from "./modes-text.js";
  * @prop rows - `IssueModeRow[]`.
  * @fires mc-briefing - `{ type: "set-mode", action }`.
  */
-export class McBriefingModes extends LitElement {
+export class McBriefingModes extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingModesStyles];
 
   static override properties: PropertyDeclarations = {
@@ -30,7 +30,6 @@ export class McBriefingModes extends LitElement {
   constructor() {
     super();
     this.rows = [];
-    new BriefingRelay(this);
   }
 
   override render() {

@@ -1,9 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
-import { raiseBriefing } from "../briefing.types.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import { McBriefingOptionsStyles } from "./mc-briefing-options.styles.js";
 import type { OptionsModel } from "./mc-briefing-options.types.js";
@@ -20,7 +19,7 @@ import type { OptionsModel } from "./mc-briefing-options.types.js";
  * @prop model - `OptionsModel`.
  * @fires mc-briefing - `{ type: "answer", picked }`, or an `inspect` from a card picture.
  */
-export class McBriefingOptions extends LitElement {
+export class McBriefingOptions extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingOptionsStyles];
 
   static override properties: PropertyDeclarations = {
@@ -36,11 +35,10 @@ export class McBriefingOptions extends LitElement {
     super();
     this.model = null;
     this.picking = [];
-    new BriefingRelay(this);
   }
 
   #answer(picked: readonly string[]): void {
-    raiseBriefing(this, { type: "answer", picked });
+    this.emit({ type: "answer", picked });
   }
 
   #stop = (event: Event): void => event.stopPropagation();

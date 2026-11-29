@@ -1,6 +1,6 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import { sectionTextIn } from "../shared/section-text.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
@@ -18,7 +18,7 @@ import { McBriefingPoolRowStyles } from "./mc-briefing-pool-row.styles.js";
  * @prop row - `PoolRowModel`.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingPoolRow extends LitElement {
+export class McBriefingPoolRow extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingPoolRowStyles];
 
   static override properties: PropertyDeclarations = {
@@ -30,7 +30,6 @@ export class McBriefingPoolRow extends LitElement {
   constructor() {
     super();
     this.row = null;
-    new BriefingRelay(this);
   }
 
   override render() {

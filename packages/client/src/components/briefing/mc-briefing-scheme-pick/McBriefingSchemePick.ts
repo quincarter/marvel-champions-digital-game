@@ -1,8 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
-import { raiseBriefing } from "../briefing.types.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import "../mc-briefing-framed-row/mc-briefing-framed-row.js";
 import "../mc-briefing-pick-card/mc-briefing-pick-card.js";
@@ -21,7 +21,7 @@ import type { SchemePickModel } from "./mc-briefing-scheme-pick.types.js";
  * @prop model - `SchemePickModel`.
  * @fires mc-briefing - `{ type: "answer", picked: [name] }`, or an `inspect` from a picture.
  */
-export class McBriefingSchemePick extends LitElement {
+export class McBriefingSchemePick extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingSchemePickStyles];
 
   static override properties: PropertyDeclarations = {
@@ -61,7 +61,7 @@ export class McBriefingSchemePick extends LitElement {
                 .label=${t("briefing.call.pick").toLocaleUpperCase()}
                 @mc-press=${(event: Event) => {
                   event.stopPropagation();
-                  raiseBriefing(this, { type: "answer", picked: [row.name] });
+                  this.emit({ type: "answer", picked: [row.name] });
                 }}
               ></mc-button>
             </div>

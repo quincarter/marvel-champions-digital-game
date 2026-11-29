@@ -1,10 +1,10 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type PictureSource } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
 import type { RoleBuildCardView, RoleBuildView } from "../../../view/campaign-role-build-model.js";
-import { raiseBriefing, raiseStep } from "../briefing.types.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
+import { raiseStep } from "../briefing.types.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import { costLineOf } from "./cost-line.js";
@@ -25,7 +25,7 @@ const NONE: PictureSource = { src: null };
  * @fires mc-briefing-step - `{ type: "take", id }`.
  * @fires mc-briefing - `{ type: "inspect", cardId, name, choice }`, from a picture, a name or Inspect.
  */
-export class McBriefingRoleBuildList extends LitElement {
+export class McBriefingRoleBuildList extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingRoleBuildListStyles];
 
   static override properties: PropertyDeclarations = {
@@ -37,7 +37,6 @@ export class McBriefingRoleBuildList extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new BriefingRelay(this);
   }
 
   #card(card: RoleBuildCardView) {
@@ -71,7 +70,7 @@ export class McBriefingRoleBuildList extends LitElement {
             .label=${t("decks.card.inspect")}
             @mc-press=${(event: Event) => {
               event.stopPropagation();
-              raiseBriefing(this, { type: "inspect", ...this.#card(card) });
+              this.emit({ type: "inspect", ...this.#card(card) });
             }}
           ></mc-button>
           <mc-button
