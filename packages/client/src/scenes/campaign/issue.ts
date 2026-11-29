@@ -18,7 +18,7 @@ import { t } from "../../i18n/translate.js";
 import { campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignIssueModel, type CampaignIssueModel } from "../../view/campaign-issue-model.js";
 import "../../views/issue/mc-issue-page/mc-issue-page.js";
 import { SCENES } from "../keys.js";
@@ -100,12 +100,13 @@ export class CampaignIssueScene extends Phaser.Scene {
         return model?.nextFinishedNodeId ? this.#openNode(model.nextFinishedNodeId) : undefined;
       case "reread":
         if (!model) return;
-        this.#host.leave();
-        return goToScreen(this, SCENES.campaignOpener, {
-          runId: data.runId,
-          nodeId: model.nodeId,
-          returnTo: { key: SCENES.campaignIssue, data: { runId: data.runId, nodeId: model.nodeId } },
-        });
+        return void this.#host.navigate(() =>
+          requestScreen(this, SCENES.campaignOpener, {
+            runId: data.runId,
+            nodeId: model.nodeId,
+            returnTo: { key: SCENES.campaignIssue, data: { runId: data.runId, nodeId: model.nodeId } },
+          }),
+        );
     }
   }
 
@@ -137,15 +138,15 @@ export class CampaignIssueScene extends Phaser.Scene {
   }
 
   #back(): void {
-    if (!this.#data) return;
-    this.#host.leave();
-    goToScreen(this, SCENES.campaignRun, { runId: this.#data.runId });
+    const data = this.#data;
+    if (!data) return;
+    void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId: data.runId }));
   }
 
   #openNode(nodeId: string): void {
-    if (!this.#data) return;
-    this.#host.leave();
-    goToScreen(this, SCENES.campaignIssue, { runId: this.#data.runId, nodeId });
+    const data = this.#data;
+    if (!data) return;
+    void this.#host.navigate(() => requestScreen(this, SCENES.campaignIssue, { runId: data.runId, nodeId }));
   }
 
   #scrollBy(top: number): void {

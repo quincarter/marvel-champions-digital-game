@@ -23,7 +23,7 @@ import { deckId, type Deck } from "@mc/content";
 import { CAMPAIGNS } from "@mc/cards";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignRecordOf } from "../../campaign/pack-campaigns.js";
 import { campaignService } from "../../session.js";
 import { t } from "../../i18n/translate.js";
@@ -66,8 +66,7 @@ export class CampaignDeckEditScene extends Phaser.Scene {
   #goBack(): void {
     const data = this.#data;
     if (!data) return;
-    this.#screen.host.leave();
-    goToScreen(this, data.returnTo.key, data.returnTo.data);
+    void this.#screen.host.navigate(() => requestScreen(this, data.returnTo.key, data.returnTo.data));
   }
 
   #retry(): void {
@@ -135,12 +134,13 @@ export class CampaignDeckEditScene extends Phaser.Scene {
     const title = t("deckEdit.seatTitle", { name: current.name, number: data.seatNumber, hero: identityName });
 
     if (frozenNonCampaignCards) {
-      this.#screen.host.leave();
-      this.scene.start(SCENES.campaignFrozenDeck, {
-        runId: data.runId,
-        seatNumber: data.seatNumber,
-        returnTo: data.returnTo,
-        title: identityName,
+      await this.#screen.host.navigate(() => {
+        this.scene.start(SCENES.campaignFrozenDeck, {
+          runId: data.runId,
+          seatNumber: data.seatNumber,
+          returnTo: data.returnTo,
+          title: identityName,
+        });
       });
       return;
     }
@@ -164,7 +164,8 @@ export class CampaignDeckEditScene extends Phaser.Scene {
       grants: seat.grants,
       ...(optionalFreezeEligible ? { optionalFreeze: { eligible: true as const } } : {}),
     };
-    this.#screen.host.leave();
-    this.scene.start(SCENES.deckBuilder, { deck, campaign });
+    await this.#screen.host.navigate(() => {
+      this.scene.start(SCENES.deckBuilder, { deck, campaign });
+    });
   }
 }

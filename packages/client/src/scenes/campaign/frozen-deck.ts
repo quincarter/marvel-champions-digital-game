@@ -26,7 +26,7 @@ import { t } from "../../i18n/translate.js";
 import { campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import {
   campaignDeckContextOf,
   campaignDeckEditModel,
@@ -105,8 +105,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
       case "market": {
         const data = this.#data;
         if (!data) return;
-        this.#host.leave();
-        return goToScreen(this, SCENES.campaignBriefing, { runId: data.runId });
+        return void this.#host.navigate(() => requestScreen(this, SCENES.campaignBriefing, { runId: data.runId }));
       }
       case "retry": {
         const data = this.#data;
@@ -121,8 +120,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
   #goBack(): void {
     const data = this.#data;
     if (!data) return;
-    this.#host.leave();
-    goToScreen(this, data.returnTo.key, data.returnTo.data);
+    void this.#host.navigate(() => requestScreen(this, data.returnTo.key, data.returnTo.data));
   }
 
   #scrollBy(top: number): void {
@@ -170,11 +168,12 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
     if (!frozenNonCampaignCards) {
       // The deck isn't (or is no longer) frozen — a stale link, or the freeze rule changed under this record.
       // `deck-edit.ts` owns the real branch; hand it straight back so it can route to the ordinary builder.
-      this.#host.leave();
-      this.scene.start(SCENES.campaignDeckEdit, {
-        runId: data.runId,
-        seatNumber: data.seatNumber,
-        returnTo: data.returnTo,
+      await this.#host.navigate(() => {
+        this.scene.start(SCENES.campaignDeckEdit, {
+          runId: data.runId,
+          seatNumber: data.seatNumber,
+          returnTo: data.returnTo,
+        });
       });
       return;
     }
