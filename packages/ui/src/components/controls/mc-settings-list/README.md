@@ -6,10 +6,11 @@ owner draws itself, in named slots (a slider, a button). Pause's Table and Guide
 ```ts
 html`<mc-settings-list
   .rows=${[
-    { kind: "heading", text: "Table" },
-    { kind: "choice", caption: "Card size", options },
+    { kind: "heading", id: "table", text: "Table" },
+    { kind: "choice", id: "card-size", caption: "Card size", options },
     {
       kind: "switch",
+      id: "sound",
       stop: "table:sound",
       title: "Sound",
       detail: "",
@@ -18,16 +19,16 @@ html`<mc-settings-list
       unavailable: false,
       action,
     },
-    { kind: "slot", name: "hint-size" },
+    { kind: "slot", id: "hint-size", name: "hint-size" },
   ]}
 >
   <my-slider slot="hint-size"></my-slider>
 </mc-settings-list>`;
 ```
 
-| Property | Type              | Meaning            |
-| -------- | ----------------- | ------------------ |
-| `rows`   | `McSettingsRow[]` | The rows, in order |
+| Property | Type              | Meaning                                                                              |
+| -------- | ----------------- | ------------------------------------------------------------------------------------ |
+| `rows`   | `McSettingsRow[]` | The rows, in order; each has a required stable unique `id` (a duplicate is left out) |
 
 Row kinds: `heading { text }`, `choice { caption?, heading?, detail?, dimmed?, look?, options }`,
 `switch { stop, title, detail, state, on, unavailable, action }`, `slot { name }`.

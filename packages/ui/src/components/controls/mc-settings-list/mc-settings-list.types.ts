@@ -41,12 +41,12 @@ export interface McSettingsSlot {
 }
 
 /**
- * Any row, with an optional stable, non-localized `id`: it keys the row, so its element (and a press in flight) follows it
- * through a reorder. Left out, the key is derived from what names the row (a switch's stop, a slot's name, a choice's
- * first stop, a heading's text).
+ * Any row, with a required stable, unique, non-localized `id` from its owner (a settings key, never a stop, a label or a
+ * position): it keys the row, so its element (and a press in flight) follows it through a reorder or a change to its own
+ * options. A duplicate id is reported and the later row left out.
  */
 export type McSettingsRow = (McSettingsHeading | McSettingsChoice | McSettingsSwitch | McSettingsSlot) & {
-  readonly id?: string;
+  readonly id: string;
 };
 
 export interface McSettingsListProps {
