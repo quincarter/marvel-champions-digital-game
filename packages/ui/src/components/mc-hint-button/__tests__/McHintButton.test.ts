@@ -47,3 +47,11 @@ describe("mc-hint-button", () => {
     expect(presses).toBe(1);
   });
 });
+
+describe("mc-hint-button tap height", () => {
+  it("keeps a 44px floor on the host and its button, hugging or not (a bar's end slot sizes it from its content)", async () => {
+    const { McHintButtonStyles } = await import("../mc-hint-button.styles.js");
+    const css = McHintButtonStyles.cssText;
+    expect(css.match(/min-block-size:\s*var\(--mc-button-min-height,\s*44px\)/g)).toHaveLength(2);
+  });
+});

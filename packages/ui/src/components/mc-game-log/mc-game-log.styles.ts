@@ -53,6 +53,7 @@ export const McGameLogStyles = css`
     top: 6px;
     width: 150px;
     height: 38px;
+    --mc-button-min-height: 0px;
   }
   mc-button.close {
     width: 100%;
