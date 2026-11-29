@@ -26,13 +26,21 @@ export function coveredBottom(view: VisibleViewport): number {
  * The covered strip, from whichever source knows. The Android app drops the keyboard's insets so the WebView never
  * shrinks (KeyboardOverlay.java, #537): the visual viewport then reports nothing, and the app tells the page the
  * keyboard's height itself (native, CSS px; null when not the native shell or no report yet). A native report wins
- * when there is one; the web and iOS read the visual viewport.
+ * when there is one.
+ *
+ * Chrome on Android honours `interactive-widget=overlays-content` (index.html), which leaves both viewports at full
+ * height, so the visual viewport reports nothing there either: the keyboard's height comes from the VirtualKeyboard API
+ * (`virtual`: `navigator.virtualKeyboard.boundingRect.height`, null where the browser has none). iOS Safari ignores the
+ * meta and shrinks the visual viewport instead. Where both speak, the larger strip is the one that hides something.
  */
 export function coveredHeight(sources: {
   readonly native: number | null;
   readonly viewport: VisibleViewport | null;
+  readonly virtual?: number | null;
 }): number {
-  const { native, viewport } = sources;
+  const { native, viewport, virtual = null } = sources;
   if (native !== null) return native >= KEYBOARD_MIN_PX ? Math.round(native) : 0;
-  return viewport ? coveredBottom(viewport) : 0;
+  const fromViewport = viewport ? coveredBottom(viewport) : 0;
+  const fromVirtual = virtual !== null && virtual >= KEYBOARD_MIN_PX ? Math.round(virtual) : 0;
+  return Math.max(fromViewport, fromVirtual);
 }
