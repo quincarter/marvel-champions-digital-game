@@ -303,4 +303,50 @@ describe("CampaignHost", () => {
     expect(h.signal.aborted).toBe(false);
     expect(paint).toHaveBeenCalledTimes(2);
   });
+
+  it("load: the latest request of a key wins, an older one is stale and its signal is aborted", async () => {
+    const { host: h } = host();
+    h.open();
+    const resolvers: ((value: string) => void)[] = [];
+    const signals: AbortSignal[] = [];
+    const request = () =>
+      h.load("run", (signal) => {
+        signals.push(signal);
+        return new Promise<string>((resolve) => resolvers.push(resolve));
+      });
+    const first = request();
+    const second = request();
+    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[1]!.aborted).toBe(false);
+    resolvers[0]!("old");
+    resolvers[1]!("new");
+    expect(await first).toEqual({ status: "stale" });
+    expect(await second).toEqual({ status: "ok", value: "new" });
+  });
+
+  it("load: different keys do not cancel each other, and a rejection of the latest is an error outcome", async () => {
+    const { host: h } = host();
+    h.open();
+    const a = h.load("a", async () => 1);
+    const b = h.load("b", async () => 2);
+    expect(await a).toEqual({ status: "ok", value: 1 });
+    expect(await b).toEqual({ status: "ok", value: 2 });
+    const error = new Error("down");
+    expect(await h.load("a", () => Promise.reject(error))).toEqual({ status: "error", error });
+  });
+
+  it("load: a request that returns after the visit ended is stale, and the visit ending aborts its signal", async () => {
+    const { host: h, emit } = host();
+    h.open();
+    let signal!: AbortSignal;
+    let finish!: (value: string) => void;
+    const pending = h.load("run", (s) => {
+      signal = s;
+      return new Promise<string>((resolve) => (finish = resolve));
+    });
+    emit("shutdown");
+    expect(signal.aborted).toBe(true);
+    finish("late");
+    expect(await pending).toEqual({ status: "stale" });
+  });
 });
