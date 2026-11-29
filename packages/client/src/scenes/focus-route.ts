@@ -74,6 +74,11 @@ export interface FocusStop {
   readonly rect: Rect | (() => Rect);
   /** What Enter does. A control that can't be used right now does nothing — exactly what a tap on it does. */
   readonly activate: () => void;
+  /**
+   * A control drawn but not usable right now (Sync now during its cooldown): still a stop, so focus doesn't jump as it
+   * comes and goes, and said so to the e2e hook (`__mcFocusRoutes`), which a spec can wait on.
+   */
+  readonly disabled?: boolean;
   /** What `I` does, when the stop shows a card. */
   readonly inspect?: () => void;
   /**
@@ -430,10 +435,12 @@ export class FocusRoute {
    * Dev-only e2e hooks (never referenced by product code): `window.__mcFocusState[sceneKey]()` is the focused key and
    * whether the ring is drawn; `window.__mcFocusRoutes[sceneKey]()` lists this scene's current stops — key and
    * on-screen rect, in route order — so a Playwright run can click a control by what it is rather than by pixel
-   * guesses, and read which controls exist right now (a disabled button has no stop).
+   * guesses, and read which controls exist right now (a disabled button has no stop, or one marked `disabled`).
    */
   #publishForE2e(): void {
-    const w = window as unknown as { __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect }[]> };
+    const w = window as unknown as {
+      __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect; disabled?: true }[]>;
+    };
     w.__mcFocusRoutes ??= {};
     const state = window as unknown as {
       __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean; ringRect: Rect | null }>;
@@ -446,8 +453,9 @@ export class FocusRoute {
     });
     w.__mcFocusRoutes[this.#scene.sys.settings.key] = () =>
       this.#order.map((key) => {
-        const rect = this.#stopOf(key)!.rect;
-        return { key, rect: typeof rect === "function" ? rect() : rect };
+        const stop = this.#stopOf(key)!;
+        const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
+        return stop.disabled ? { key, rect, disabled: true as const } : { key, rect };
       });
     // `window.__mcFocusReveal[sceneKey](key)` scrolls a stop into view in its scroller, as a player's wheel or swipe
     // does, so a press aimed at its rect lands when the window is shorter than the page.
