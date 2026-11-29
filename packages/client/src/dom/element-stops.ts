@@ -8,6 +8,7 @@
  * and scrolls itself into view when focus lands on it.
  */
 import type { FocusStop } from "../scenes/focus-route.js";
+import { composedSelfAndElements } from "./composed-tree.js";
 import type { Rect } from "../view/layout.js";
 
 export interface ElementStop {
@@ -38,8 +39,9 @@ export function participates(element: HTMLElement): boolean {
 }
 
 /**
- * Every `[data-stop]` under `root` that takes part in focus (`participates`), in document order, through open shadow
- * roots. `includeHidden` lists the hidden ones too (a diagnostic, a test).
+ * Every `[data-stop]` under `root` that takes part in focus (`participates`), in composed document order: through open
+ * shadow roots, and through slots (an assigned node, or the slot's fallback when nothing is assigned; never a light child no
+ * slot takes in). `includeHidden` lists the hidden ones too (a diagnostic, a test).
  */
 export function collectStops(root: ParentNode, options: { readonly includeHidden?: boolean } = {}): ElementStop[] {
   const all = collectAllStops(root);
@@ -54,21 +56,13 @@ export function duplicateStopKeys(stops: readonly ElementStop[]): string[] {
   return [...duplicate];
 }
 
+/** Every `[data-stop]` part of the rendered tree (`composed-tree.ts`): a light child no slot draws is not one. */
 function collectAllStops(root: ParentNode): ElementStop[] {
   const found: ElementStop[] = [];
-  const visit = (node: ParentNode): void => {
-    for (const element of node.querySelectorAll<HTMLElement>("*")) {
-      const key = keyOf(element);
-      if (key.length > 0) found.push({ key, element, rect: () => element.getBoundingClientRect() });
-      if (element.shadowRoot) visit(element.shadowRoot);
-    }
-  };
-  if (root instanceof HTMLElement) {
-    const key = keyOf(root);
-    if (key.length > 0) found.push({ key, element: root, rect: () => root.getBoundingClientRect() });
-    if (root.shadowRoot) visit(root.shadowRoot);
+  for (const node of composedSelfAndElements(root)) {
+    const key = keyOf(node);
+    if (key.length > 0) found.push({ key, element: node as HTMLElement, rect: () => node.getBoundingClientRect() });
   }
-  visit(root);
   return found;
 }
 
@@ -133,15 +127,23 @@ export function focusStopsOf(
   const stops = new Map<string, FocusStop>();
   const participating = collectStops(root);
   // The page boundary: a key must name one participating stop, else which control Enter presses would be an accident of order.
+  // A colliding key is excluded outright (no control takes it) and reported, so the page fails visibly rather than
+  // activating whichever came first; once one of them goes, the survivor is a stop again and a new collision is reported anew.
   const said = reported.get(root) ?? new Set<string>();
   reported.set(root, said);
-  for (const key of duplicateStopKeys(participating)) {
+  const colliding = new Set(duplicateStopKeys(participating));
+  for (const key of said) if (!colliding.has(key)) said.delete(key);
+  for (const key of colliding) {
     if (said.has(key)) continue;
     said.add(key);
     if (options.onDuplicate) options.onDuplicate(key);
-    else console.warn(`focus stop "${key}" is on more than one visible control; the first one is used`);
+    else
+      console.warn(
+        `focus stop "${key}" is on more than one visible control; none of them is a stop until it is named once`,
+      );
   }
   for (const { key, element } of participating) {
+    if (colliding.has(key)) continue;
     if (stops.has(key)) continue;
     const inspect = (element as { inspect?: () => void }).inspect;
     stops.set(key, {

@@ -23,7 +23,7 @@ import type { McTitlePage } from "../views/title/mc-title-page/mc-title-page.js"
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import type { DomRegion } from "../dom/dom-region.js";
 import { mountElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { setGuideRunLevelOverride } from "../guide/guide-store.js";
@@ -124,8 +124,8 @@ export class TitleScene extends Phaser.Scene {
   #problem: { readonly text: string; readonly until: number } | null = null;
   #region: DomRegion<McTitlePage> | null = null;
   #page: McTitlePage | null = null;
-  /** Counts rebuilds, so one overtaken while the page rendered does not wire stale stops. */
-  #drawn = 0;
+  /** The render turn: a rebuild overtaken while the page rendered, a render that failed to settle, or a shutdown wires nothing. */
+  readonly #turns = new SceneRender(() => this.sys.isActive());
   #banner: TitleBanner | null = null;
   #popups = { language: false, music: false };
   #lastReplace = 0;
@@ -155,6 +155,7 @@ export class TitleScene extends Phaser.Scene {
     }
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     const feeds = new TitleFeeds(this, () => this.#rebuild(true));
+    this.#turns.reopen();
     this.#feeds = feeds;
     feeds.reset();
     this.#starting = false;
@@ -170,6 +171,7 @@ export class TitleScene extends Phaser.Scene {
     );
     this.events.on(Phaser.Scenes.Events.UPDATE, this.#tick, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.#turns.close();
       stopWatching();
       this.events.off(Phaser.Scenes.Events.UPDATE, this.#tick, this);
       this.#glyphs?.dispose();
@@ -399,11 +401,9 @@ export class TitleScene extends Phaser.Scene {
       gameIds,
       civilWarScenario,
     );
-    const draw = ++this.#drawn;
-    void settleElements(page).then(() => {
-      if (draw !== this.#drawn || !this.sys.isActive()) return;
-      this.#wire(facts.mode === "wide", gameIds, civilWarScenario !== null, facts.promo !== "none");
-    });
+    this.#turns.render(page, () =>
+      this.#wire(facts.mode === "wide", gameIds, civilWarScenario !== null, facts.promo !== "none"),
+    );
   }
 
   /** After a render: the route's stops (live rects, from the page's own `data-stop` parts), the chrome slots, the ground. */
