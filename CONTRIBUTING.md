@@ -94,7 +94,14 @@ E2E_PREBUILT=1 pnpm e2e <spec> ...
 
 # Debug a spec against the Vite dev server (source maps, edits picked up)
 E2E_DEV_SERVER=1 pnpm e2e <spec>
+
+# Reuse an e2e build server you left running on the port (it must serve the dist-e2e/ on disk)
+E2E_REUSE_SERVER=1 pnpm e2e <spec>
 ```
+
+A build run never reuses a server it finds on its port: one already there fails the run, so a leftover dev server or
+a preview of an older build can't be tested in place of a fresh build. `E2E_REUSE_SERVER=1` reuses it only after it
+proves it serves the `dist-e2e/` on disk (its `e2e-build.json` id).
 
 Every test gets a fresh browser context and page, as Playwright gives it. Add `--trace off` when you are not debugging: traces slow every test down.
 

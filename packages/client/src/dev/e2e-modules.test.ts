@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { e2eModulePaths, requestedSource, testHookMarkersIn } from "./e2e-modules.js";
+import {
+  e2eManifestOf,
+  e2eModulePaths,
+  requestedSource,
+  reusedServerProblem,
+  testHookMarkersIn,
+  type E2eBundleFile,
+} from "./e2e-modules.js";
 
 const CLIENT = new URL("../../", import.meta.url).pathname.replace(/^\/(?=[A-Za-z]:\/)/, "").replace(/\/$/, "");
 
@@ -62,3 +69,67 @@ describe("testHookMarkersIn", () => {
     expect(testHookMarkersIn("const game = new Phaser.Game(config);")).toEqual([]);
   });
 });
+
+describe("e2eManifestOf", () => {
+  const html = {
+    type: "chunk",
+    fileName: "assets/main.js",
+    isEntry: true,
+    facadeModuleId: "C:\\app\\index.html",
+  } as const;
+  const session: E2eBundleFile = {
+    type: "chunk",
+    fileName: "assets/e2e-0.js",
+    isEntry: true,
+    facadeModuleId: "C:/app/src/session.ts",
+  };
+  const tokens: E2eBundleFile = {
+    type: "chunk",
+    fileName: "assets/e2e-1.js",
+    isEntry: true,
+    facadeModuleId: "C:/app/src/tokens.ts",
+  };
+  const wanted = ["C:/app/src/session.ts", "C:/app/src/tokens.ts"];
+
+  it("maps every requested module in the client bundle, the one with the primary HTML entry", () => {
+    const manifest = e2eManifestOf([html, { ...session, exports: ["appSession"] }, tokens], wanted);
+    expect(manifest).toEqual({
+      "C:/app/src/session.ts": { file: "assets/e2e-0.js", exports: ["appSession"] },
+      "C:/app/src/tokens.ts": { file: "assets/e2e-1.js", exports: [] },
+    });
+  });
+
+  it("skips a worker's sub-build, which has no HTML entry", () => {
+    const worker: E2eBundleFile = {
+      type: "chunk",
+      fileName: "assets/engine.worker.js",
+      isEntry: true,
+      facadeModuleId: "C:/app/w.ts",
+    };
+    expect(e2eManifestOf([worker], wanted)).toBeNull();
+  });
+
+  it("fails when the client bundle is missing one requested module, or all of them", () => {
+    expect(() => e2eManifestOf([html, session], wanted)).toThrow(/no entry chunk for:\n {2}C:\/app\/src\/tokens\.ts/);
+    expect(() => e2eManifestOf([html], wanted)).toThrow(/session\.ts[\s\S]*tokens\.ts/);
+  });
+});
+
+describe("reusedServerProblem", () => {
+  const build = JSON.stringify({ id: "b1" });
+
+  it("accepts a server that serves the e2e build on disk", () => {
+    expect(reusedServerProblem(build, build)).toBeNull();
+  });
+
+  it("refuses a dev server or another app, which has no build id", () => {
+    expect(reusedServerProblem(null, build)).toMatch(/not an e2e build/);
+    expect(reusedServerProblem("<!doctype html>", build)).toMatch(/not an e2e build/);
+  });
+
+  it("refuses a preview of another build, and a run with no build on disk", () => {
+    expect(reusedServerProblem(JSON.stringify({ id: "b0" }), build)).toMatch(/another e2e build/);
+    expect(reusedServerProblem(build, null)).toMatch(/no e2e build on disk/);
+  });
+});
+
