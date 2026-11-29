@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McRewardsStripStyles } from "./mc-rewards-strip.styles.js";
@@ -32,7 +33,9 @@ export class McRewardsStrip extends BuilderElement {
     const model = this.model;
     if (!model || model.rewards.length === 0) return nothing;
     return html`<div class="label">${model.label}</div>
-      ${model.rewards.map(
+      ${repeat(
+        model.rewards,
+        (reward) => reward.cardId,
         (reward, at) =>
           html`<div class="reward">
             <div class="words">

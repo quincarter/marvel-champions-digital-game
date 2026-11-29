@@ -1,4 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { SideChoice } from "../../../view/civil-war-builder-model.js";
 import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
@@ -35,7 +36,9 @@ export class McCivilSides extends LitElement {
 
   override render() {
     const pictures = this.pictures;
-    return html`${this.sides.map(
+    return html`${repeat(
+      this.sides,
+      (side) => side.action,
       (side, index) =>
         html`<mc-press-card
           .stop=${side.action}
