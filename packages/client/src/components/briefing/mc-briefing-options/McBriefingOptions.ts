@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { BriefingElement } from "../shared/BriefingElement.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
@@ -35,6 +35,19 @@ export class McBriefingOptions extends BriefingElement {
     super();
     this.model = null;
     this.picking = [];
+  }
+
+  /** The model changed under the same question (the offer is the engine's): a choice no longer offered is dropped. */
+  protected override willUpdate(changed: PropertyValues): void {
+    if (!changed.has("model")) return;
+    const kept = this.#offered(this.picking);
+    if (kept.length !== this.picking.length) this.picking = kept;
+  }
+
+  /** `ids` that are among the options the model offers now. */
+  #offered(ids: readonly string[]): readonly string[] {
+    const offered = new Set(this.model?.options.map((option) => option.id));
+    return ids.filter((id) => offered.has(id));
   }
 
   #answer(picked: readonly string[]): void {
@@ -81,7 +94,8 @@ export class McBriefingOptions extends BriefingElement {
         ></mc-button>
       </div>`;
     }
-    const ready = this.picking.length === m.count;
+    const picked = this.#offered(this.picking);
+    const ready = picked.length === m.count;
     return html`<div class=${m.options.some((option) => option.card) ? "grid cards" : "grid"}>
         ${repeat(
           m.options,
@@ -124,7 +138,7 @@ export class McBriefingOptions extends BriefingElement {
               .glyph=${ready ? m.confirmGlyph : null}
               @mc-press=${(event: Event) => {
                 this.#stop(event);
-                if (ready) this.#answer(this.picking);
+                if (ready) this.#answer(this.#offered(this.picking));
               }}
             ></mc-hint-button>`
           : nothing
