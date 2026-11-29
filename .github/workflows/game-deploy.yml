@@ -5,9 +5,11 @@
 #     tag, so its version and rules fingerprint match that release's installers and app players and web players can
 #     share a room. release-on-merge.yml calls it once "Publish Release" has made the release GitHub's latest; a draft
 #     release published by hand gets it through the `release: released` trigger (a release that workflow publishes
-#     starts no other workflow), but only once it is a full release and GitHub's latest: a draft that workflow cut is
-#     marked a pre-release, so publishing it with that box still ticked deploys nothing, and an older release
-#     published by hand never rolls the live game back. A run by hand takes any tag, to redeploy or roll back.
+#     starts no other workflow), but only once it is a full release: a draft that workflow cut is marked a
+#     pre-release, so publishing it with that box still ticked deploys nothing. However it starts, a release deploy
+#     goes ahead only while its tag is GitHub's latest release, checked before the build and again just before the
+#     upload, so an older run (a queued one, a rerun, an older release published by hand) never deploys over a newer
+#     release. Only a run by hand with `rollback` ticked may deploy an older tag.
 #   - beta: the one beta site (the Worker `mc-game-beta`, the `beta` environment of the same config), rebuilt from main
 #     on every merge and replaced in place, never one site per merge. CI (netlify-deploy.yml, deploy-game-beta) calls
 #     it. Its Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
@@ -29,6 +31,11 @@ on:
         description: "What to build: the release tag (vX.Y.Z) for release, the main commit for beta"
         required: true
         type: string
+      rollback:
+        description: "Deploy the release tag even if it isn't GitHub's latest (callers never set it)"
+        required: false
+        default: false
+        type: boolean
   release:
     types: [released]
   workflow_dispatch:
@@ -45,6 +52,11 @@ on:
         description: "A release tag (vX.Y.Z) for release; main for beta (only main's head deploys)"
         required: true
         type: string
+      rollback:
+        description: "Release only: deploy the tag even if it isn't GitHub's latest release (a rollback)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -63,6 +75,7 @@ jobs:
     env:
       CHANNEL: ${{ inputs.channel || 'release' }}
       REF: ${{ inputs.ref || github.event.release.tag_name }}
+      ROLLBACK: ${{ inputs.rollback == true }}
       MC_CARD_LANGS: en,es
       VITE_SYNC_URL: >-
         ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
@@ -83,12 +96,12 @@ jobs:
               exit 1
               ;;
           esac
-      # A release published by hand deploys only if it is GitHub's latest, so publishing an older one (a retried or
-      # late hotfix) never puts the live game below the installers. Calls from release-on-merge.yml come after
-      # "Publish Release" marks it latest, and a run by hand may name any tag (a rollback).
+      # A release deploys only while its tag is GitHub's latest release (every path but a run by hand with `rollback`),
+      # so it never puts the live game below the installers. Checked here, to skip the build, and again just before the
+      # upload (below), since a newer release can be published while this one builds or waits in the queue.
       - name: Check that the release is GitHub's latest
         id: latest
-        if: github.event_name == 'release'
+        if: env.CHANNEL == 'release' && env.ROLLBACK != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -139,15 +152,24 @@ jobs:
       - name: Build
         if: steps.secrets.outputs.ready == 'true'
         run: pnpm --filter @mc/client game:build:cloudflare
-      # The beta site is main as it stands: a build for a commit main has since moved past is not deployed over the
-      # newer one, whose own run builds it. A newer push usually cancels this run first (above); this catches the rest,
-      # such as a run by hand.
-      - name: Check that main hasn't moved on
+      # The last check before the upload, so nothing older lands over something newer that arrived during the build:
+      #  - release: the tag must still be GitHub's latest release (unless this is a rollback run by hand);
+      #  - beta: the build must still be main's head; the newer commit's own run deploys it. A newer push usually
+      #    cancels this run first (above); this catches the rest, such as a run by hand.
+      - name: Check that nothing newer arrived
         id: current
         if: steps.secrets.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$CHANNEL" != "beta" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          if [ "$CHANNEL" = "release" ]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            if [ "$ROLLBACK" != "true" ] && [ "$latest" != "$REF" ]; then
+              echo "::notice::$latest was published during the build; not deploying $REF over it."
+              echo "deploy=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "deploy=true" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           now=$(git ls-remote origin refs/heads/main | cut -f1)

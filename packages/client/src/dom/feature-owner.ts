@@ -6,11 +6,12 @@
  * with its feature's event name. A control is authored by one host INSTANCE:
  *
  * - the control that is itself a host (an element raising its own press);
- * - else the nearest host up the chain of shadow roots the control sits in (through components that are not hosts, such as
- *   an `@mc/ui` filter bar's own tree). That is a fact of where the template put it and does not change when the control
- *   is slotted somewhere else, so a parent's control slotted into a child feature is the parent's;
- * - else, only for a host that registered with `lightDom: true`, the nearest such host above it in its light tree (a page
- *   that authors its own slotted children). A host that did not opt in never owns a light-DOM control.
+ * - else the host of the shadow root the control sits in, if that is one (the authoring root wins over any light-DOM
+ *   ancestor, even an opted-in one). That is a fact of where the template put it and does not change when the control is
+ *   slotted somewhere else, so a parent's control slotted into a child feature, opted in or not, is the parent's;
+ * - else, only for a host that registered with `lightDom: true`, the nearest such host above it in the same tree (a page
+ *   that authors its own light-DOM children). A host that did not opt in never owns a light-DOM control. Where neither
+ *   applies the walk goes up through components that are not hosts (an `@mc/ui` filter bar's own tree) and asks again.
  *
  * Nested hosts of the same feature are separate instances: the nearer one owns what is in its tree, and the outer one
  * owns nothing the inner one authored, whatever the event name. A control nobody authored (a page's own tree with no
@@ -43,14 +44,15 @@ export function authoringHost(control: Element): { readonly host: Element; reado
   if (self) return { host: control, feature: self.event };
   let node: Element = control;
   for (;;) {
+    // The authoring shadow root wins: a template that put the control into an opted-in host's light DOM still authored it.
+    const root = node.getRootNode();
+    const rooted = root instanceof ShadowRoot ? hosts.get(root.host) : undefined;
+    if (rooted) return { host: (root as ShadowRoot).host, feature: rooted.event };
     for (let up = node.parentElement; up; up = up.parentElement) {
       const entry = hosts.get(up);
       if (entry?.lightDom) return { host: up, feature: entry.event };
     }
-    const root = node.getRootNode();
     if (!(root instanceof ShadowRoot)) return null;
-    const entry = hosts.get(root.host);
-    if (entry) return { host: root.host, feature: entry.event };
     node = root.host;
   }
 }

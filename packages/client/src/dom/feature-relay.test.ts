@@ -340,6 +340,31 @@ describe("FeatureRelay does not take a press nobody authored", () => {
   });
 });
 
+describe("FeatureRelay ownership when the inner host opted into its light DOM", () => {
+  class LightInner extends LitElement {
+    readonly relay = new FeatureRelay<ChildBack>(this, CHILD_BACK, { lightDom: true });
+  }
+  class OuterOfLight extends LitElement {
+    readonly relay = new FeatureRelay<ParentBack>(this, PARENT_BACK);
+    override render() {
+      return html`<test-light-inner><div id="slotted"></div></test-light-inner>`;
+    }
+  }
+  if (!customElements.get("test-light-inner")) customElements.define("test-light-inner", LightInner);
+  if (!customElements.get("test-outer-of-light")) customElements.define("test-outer-of-light", OuterOfLight);
+
+  it("gives a control the outer's template slotted into an opted-in inner host to the outer", async () => {
+    const outer = document.createElement("test-outer-of-light") as OuterOfLight;
+    document.body.append(outer);
+    await outer.updateComplete;
+    const heard: string[] = [];
+    document.body.addEventListener("mc-test-parent-back", () => heard.push("parent"));
+    document.body.addEventListener("mc-test-child-back", () => heard.push("child"));
+    outer.shadowRoot!.querySelector("#slotted")!.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual(["parent"]);
+  });
+});
+
 // A generic event a section cannot translate is never consumed by it: validate first, then stop, for every source.
 describe("FeatureRelay also-events are validated before they are consumed", () => {
   class AlsoInner extends LitElement {

@@ -100,6 +100,11 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
   }
 
   protected override updated(_changed?: PropertyValues): void {
+    // A scheduled update can finish after the disconnect: bind nothing then (the reconnect draws again and binds afresh).
+    if (!this.isConnected) {
+      this.#unbindAll();
+      return;
+    }
     const current = new Set(this.renderRoot.querySelectorAll<HTMLElement>("[data-action]"));
     for (const [part, entry] of [...this.#bound]) {
       // An action part must still be one of the current `data-action` parts; any part must still be in this render root.

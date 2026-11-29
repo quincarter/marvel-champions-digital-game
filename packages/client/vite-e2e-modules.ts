@@ -2,10 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
+import { randomUUID } from "node:crypto";
 import {
+  E2E_BUILD_ID_FILE,
   E2E_MODULES_MANIFEST as MANIFEST,
+  e2eManifestOf,
   e2eModulePaths as pathsIn,
-  posix,
   requestedSource as sourceOf,
   testHookMarkersIn,
 } from "./src/dev/e2e-modules.js";
@@ -97,18 +99,18 @@ export function e2eModulesPlugin(): Plugin {
         return;
       }
       if (entries.length === 0) return;
-      const wanted = new Set(entries);
-      const modules: Record<string, { file: string; exports: string[] }> = {};
-      for (const chunk of Object.values(bundle)) {
-        if (chunk.type !== "chunk" || !chunk.isEntry || !chunk.facadeModuleId) continue;
-        const source = posix(chunk.facadeModuleId);
-        if (wanted.has(source)) modules[source] = { file: chunk.fileName, exports: chunk.exports };
+      // Only the client bundle (the one with the primary HTML entry) gets the manifest, and it must map every module;
+      // a worker's own sub-build has none of them and is skipped (`e2eManifestOf`).
+      let modules: ReturnType<typeof e2eManifestOf>;
+      try {
+        modules = e2eManifestOf(Object.values(bundle), entries);
+      } catch (error) {
+        this.error((error as Error).message);
       }
-      // A worker's own sub-build has none of the entries; the client build must have all of them.
-      if (Object.keys(modules).length === 0) return;
-      const unmapped = entries.filter((path) => !modules[path]);
-      if (unmapped.length > 0) this.error(`e2e build: no entry chunk for:\n  ${unmapped.join("\n  ")}`);
+      if (!modules) return;
       this.emitFile({ type: "asset", fileName: MANIFEST, source: JSON.stringify(modules, null, 1) });
+      // This build's identity, for a run that reuses a server on its port (`reusedServerProblem`).
+      this.emitFile({ type: "asset", fileName: E2E_BUILD_ID_FILE, source: JSON.stringify({ id: randomUUID() }) });
     },
     configurePreviewServer(server) {
       if (!e2e) return;

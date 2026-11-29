@@ -36,4 +36,16 @@ describe("mc-online-host", () => {
     chip(busy).click();
     expect(none).not.toHaveBeenCalled();
   });
+
+  it("refuses a second press in the busy transition, before the chip has redrawn", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-online", (event) => heard((event as CustomEvent).detail));
+    chip(el).click();
+    // The scene sets the section busy; the chip has not rendered its disabled state yet.
+    el.disabled = true;
+    expect((chip(el) as unknown as { disabled: boolean }).disabled).toBe(false);
+    chip(el).click();
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ type: "host" });
+  });
 });
