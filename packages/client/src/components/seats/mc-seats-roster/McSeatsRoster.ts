@@ -128,11 +128,7 @@ export class McSeatsRoster extends SeatsElement {
     }
     if (model.mode === "grid") {
       const shelf = model.shelves[0];
-      return html`<mc-hero-row
-        data-shelf=${shelf?.id ?? "pack"}
-        wrap
-        .tiles=${shelf?.tiles ?? []}
-      >
+      return html`<mc-hero-row data-shelf=${shelf?.id ?? "pack"} wrap .tiles=${shelf?.tiles ?? []}>
         <div slot="head" class="grid-head">
           ${
             model.drillBack
