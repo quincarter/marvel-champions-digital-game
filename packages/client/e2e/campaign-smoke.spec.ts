@@ -222,8 +222,12 @@ for (const volume of OPEN_VOLUMES) {
     const briefing = await visibleTexts(page);
     const handled = briefing.find((t) => /^handled for you$/i.test(t.text.trim()));
     expect(handled, "briefing has a Handled for you section").toBeTruthy();
-    const briefersLine = (texts: typeof briefing): number =>
-      texts.filter((t) => t.y > 70 && t.y < handled!.y && t.text.trim().length >= 25).length;
+    // Measured against the heading where it is now: once the issue is drawn the speech bubble stands above "Handled for you"
+    // and pushes it down, so the heading's position from before the calls is not the line to compare with.
+    const briefersLine = (texts: typeof briefing): number => {
+      const heading = texts.find((t) => /^handled for you$/i.test(t.text.trim())) ?? handled!;
+      return texts.filter((t) => t.y > 70 && t.y < heading.y && t.text.trim().length >= 25).length;
+    };
     // A box whose issue is drawn during the briefing (Fear No Evil's choice graph: the progression draw and the
     // group's pick come after "first playthrough?") has no issue to speak for until those are answered.
     const drawsIssueInBriefing = volume.id === "fne";
