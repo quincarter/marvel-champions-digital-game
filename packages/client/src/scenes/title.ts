@@ -23,6 +23,7 @@ import type { McTitlePage } from "../views/title/mc-title-page/mc-title-page.js"
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import type { DomRegion } from "../dom/dom-region.js";
 import { mountElement } from "../dom/element-region.js";
+import { sceneOpen } from "../dom/scene-open.js";
 import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import type { SaveMeta } from "../engine/game-storage.js";
@@ -125,7 +126,7 @@ export class TitleScene extends Phaser.Scene {
   #region: DomRegion<McTitlePage> | null = null;
   #page: McTitlePage | null = null;
   /** The render turn: a rebuild overtaken while the page rendered, a render that failed to settle, or a shutdown wires nothing. */
-  readonly #turns = new SceneRender(() => this.sys.isActive());
+  readonly #turns = new SceneRender(() => sceneOpen(this));
   #banner: TitleBanner | null = null;
   #popups = { language: false, music: false };
   #lastReplace = 0;
