@@ -359,7 +359,7 @@ for (const size of sizes) {
       const tile = v.modular.sections.flatMap((s) => s.tiles).find((t) => t.selected)!;
       // The tile's own "Cards" tab (as on Set up the table) opens the sheet; the tile itself still toggles the set.
       await page
-        .locator('#mc-ui [data-scene="CivilWarBuilder"] mc-setup-set-tile')
+        .locator('#mc-ui [data-scene="CivilWarBuilder"] mc-set-tile')
         .filter({ hasText: tile.name })
         .first()
         .locator(".tab")
