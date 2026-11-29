@@ -482,6 +482,8 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
   #offset = "";
   #z = -1;
   #destroyed = false;
+  /** Called when the panel is drawn again after being hidden (a scene above it closed, the scene woke). */
+  onShown: (() => void) | null = null;
   readonly #overlay: boolean;
   readonly #shownUnder: ReadonlySet<string>;
   readonly #passive: boolean;
@@ -666,8 +668,11 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       this.#wrap.style.transform = offset;
     }
     if (shown !== this.#shown) {
+      const wasHidden = this.#shown === false;
       this.#shown = shown;
       this.#wrap.style.visibility = shown ? "visible" : "hidden";
+      // A page read while it was hidden (a scene above it covered it) has no stops: its scene reads it again now.
+      if (shown && wasHidden) this.onShown?.();
     }
     // Input lost (covered, or a pop-up above that leaves the panel drawn) or hidden: a press-and-hold being timed must
     // not fire an Inspect from under the modal, nor a tap armed before it opened release into the panel.
