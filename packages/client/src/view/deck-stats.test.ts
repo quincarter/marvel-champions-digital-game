@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import {
   CORE_CARDS,
   CORE_STARTER_DECKS,
@@ -17,8 +17,11 @@ import {
   deckStatsOf,
   filterDeckListGroups,
   isSetupCard,
+  outsideDeckGroupsOf,
+  poolIndexOf,
 } from "./deck-stats.js";
 import { POOL_CARDS } from "../content/pool-cards.js";
+import { currentCardsById, currentPool } from "../content/pool.js";
 import { POOL_STARTER_DECKS } from "../content/pool.js";
 
 const sumQuantities = (deck: Deck): number => deck.cards.reduce((total, entry) => total + entry.quantity, 0);
@@ -292,16 +295,46 @@ describe("deckListGroupsOf: cards that start the game outside the deck (Bluefire
   });
 });
 
-describe("deckStatsOf: the pool's id index is kept per pool (Decks idle cost, #1078)", () => {
+describe("the pool id index (Decks idle cost, #1078)", () => {
   const deck: Pick<Deck, "cards"> = { cards: [{ cardId: cardId("01089"), quantity: 2 }] };
+  const identity = CORE_CARDS.find((card) => card.type === "hero_identity")!;
 
-  test("asking again of the same pool gives the same answer", () => {
-    expect(deckStatsOf(deck, CORE_CARDS)).toEqual(deckStatsOf(deck, CORE_CARDS));
+  test("the app pool reuses the pool module's own index: none is built however many decks and helpers ask", () => {
+    const pool = currentPool();
+    const mapped = vi.spyOn(pool, "map");
+    try {
+      expect(poolIndexOf(pool)).toBe(currentCardsById());
+      for (let row = 0; row < 25; row += 1) {
+        deckStatsOf(deck, pool);
+        deckListGroupsOf(deck, pool);
+        outsideDeckGroupsOf(identity.id, pool);
+      }
+      expect(mapped).not.toHaveBeenCalled();
+    } finally {
+      mapped.mockRestore();
+    }
   });
 
-  test("a new pool object (a pack loaded) is indexed afresh, not read from the old pool's index", () => {
-    const without = CORE_CARDS.filter((card) => (card.id as string) !== "01089");
-    expect(deckStatsOf(deck, without).missingCardIds).toEqual([cardId("01089")]);
-    expect(deckStatsOf(deck, CORE_CARDS).missingCardIds).toEqual([]);
+  test("any other pool is indexed afresh on every call, so one edited in place is read as it now is", () => {
+    const list = [...CORE_CARDS];
+    expect(deckStatsOf(deck, list).missingCardIds).toEqual([]);
+    const at = list.findIndex((card) => (card.id as string) === "01089");
+    const original = list[at]!;
+    list.splice(at, 1);
+    expect(deckStatsOf(deck, list).missingCardIds).toEqual([cardId("01089")]);
+    list.splice(at, 0, original);
+    expect(deckStatsOf(deck, list).missingCardIds).toEqual([]);
+    expect(poolIndexOf(list)).not.toBe(poolIndexOf(list));
+  });
+
+  test("a record shaped like game state is indexed by card id, and a card replaced under the same id is the one read", () => {
+    const record: Record<string, (typeof CORE_CARDS)[number]> = {};
+    for (const card of CORE_CARDS) record[card.id as string] = card;
+    expect(deckStatsOf(deck, record).countsByType.resource).toBe(2);
+    const other = CORE_CARDS.find((card) => card.type === "event")!;
+    record["01089"] = { ...other, id: cardId("01089") } as (typeof CORE_CARDS)[number];
+    const stats = deckStatsOf(deck, record);
+    expect(stats.countsByType.resource).toBeUndefined();
+    expect(stats.countsByType.event).toBe(2);
   });
 });

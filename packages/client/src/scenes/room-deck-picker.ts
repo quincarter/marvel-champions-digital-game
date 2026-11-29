@@ -19,6 +19,7 @@ import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
+import { ActiveCaret } from "../dom/active-caret.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
 import {
   ROOM_PICKER_EVENT,
@@ -50,7 +51,7 @@ import { bindPickerFields, IMPORT_FIELD, SEARCH_FIELD } from "./room-deck-picker
 import { PickerImport } from "./room-deck-picker/picker-import.js";
 import { pickerPageModelOf } from "./room-deck-picker/picker-page-model.js";
 import { sendDeck } from "./room-deck-picker/picker-send.js";
-import { bindTextFieldEscape } from "./text-field-escape.js";
+import { bindCaretEscape } from "./text-field-escape.js";
 
 /** How long a note about what the room refused stays above the list. */
 const NOTE_MS = 6000;
@@ -81,7 +82,8 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   #rows: readonly PickerRow[] = [];
   #alive = false;
   #leaving = false;
-  #typing = false;
+  /** The field with the caret, kept from the focus events of the fields (`dom/active-caret.ts`). */
+  #caret: ActiveCaret | null = null;
   #picking = false;
   /** Bumped on every visit and every pick: an answer that arrives for an older one is ignored. */
   #pickGen = 0;
@@ -112,7 +114,8 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     this.#note = null;
     this.#imp.reset();
     this.#leaving = false;
-    this.#typing = false;
+    this.#caret?.dispose();
+    this.#caret = null;
     this.#picking = false;
     this.#pickGen += 1;
     this.#view = readPickerView();
@@ -143,8 +146,9 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     const { region, element } = mounted;
     this.#leases.watch(element);
     element.addEventListener(ROOM_PICKER_EVENT, (event) => this.#handle(event.detail));
+    const caret = new ActiveCaret(element);
+    this.#caret = caret;
     bindPickerFields(element, {
-      typing: (typing) => (this.#typing = typing),
       text: (field, text) => {
         if (this.#picking) return;
         if (field === SEARCH) {
@@ -160,22 +164,15 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       },
     });
     resetHoverCards(this);
-    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "hero" }, blocked: () => this.#typing });
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "hero" }, blocked: () => caret.active });
     this.#cards = this.#cardUi.cards;
     this.#hover = this.#cardUi.hover;
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
     // A pad leaves a field it put the caret in (before the route, as the other screens do).
-    for (const key of [SEARCH, IMPORT_FIELD]) {
-      bindTextFieldEscape(this, () => {
-        // Asked about every frame: a field is looked for (a walk of the whole page) only while one has the caret.
-        if (!this.#typing) return null;
-        const field = this.#field(key);
-        return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
-      });
-    }
+    bindCaretEscape(this, caret);
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
-      blocked: () => this.#typing || this.#picking,
+      blocked: () => caret.active || this.#picking,
       onCancel: () => this.#backOrClose(),
       primary: () => null,
       // The right stick, PageUp / PageDown and Home / End scroll what the focus is on: the details body from its own
@@ -195,6 +192,8 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       if (this.sys.isActive()) this.#compose();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      caret.dispose();
+      this.#caret = null;
       this.#alive = false;
       this.#turns.close();
       this.#imp.reset();
@@ -383,7 +382,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     const page = this.#mounted?.element;
     if (on && page) {
       cancelPressesWithin(page);
-      this.#typing = false;
+      this.#caret?.release();
     }
     this.#compose();
   }

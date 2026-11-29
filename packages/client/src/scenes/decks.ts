@@ -25,7 +25,8 @@ import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
-import { bindStopFocus, collectStops } from "../dom/element-stops.js";
+import { ActiveCaret } from "../dom/active-caret.js";
+import { bindStopFocus } from "../dom/element-stops.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
 import { refreshUnlocks } from "../progression/progression.js";
@@ -46,7 +47,7 @@ import { DecksBook } from "./decks/decks-book.js";
 import { buildDecksPage, type PageBuild } from "./decks/decks-page-model.js";
 import { poolDocuments } from "./decks/decks-pool-model.js";
 import { DecksState, type DecksSceneData } from "./decks/decks-state.js";
-import { bindTextFieldEscape } from "./text-field-escape.js";
+import { bindCaretEscape } from "./text-field-escape.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 
@@ -54,8 +55,6 @@ export type { DecksSceneData } from "./decks/decks-state.js";
 
 /** How long a finished load waits for the others before the screen redraws. */
 const REBUILD_COALESCE_MS = 40;
-
-type CaretElement = HTMLElement & { readonly focused?: boolean; blurInput?: () => void };
 
 export class DecksScene extends Phaser.Scene {
   #st = new DecksState();
@@ -69,7 +68,6 @@ export class DecksScene extends Phaser.Scene {
   #stops = new Map<string, FocusStop>();
   #build: PageBuild | null = null;
   #rebuildTimer: ReturnType<typeof setTimeout> | null = null;
-  #typing = false;
   #alive = false;
   /** Every render's settle: only a settled, current render of an open scene is wired. */
   readonly #turns = new SceneRender(() => this.#alive);
@@ -84,7 +82,6 @@ export class DecksScene extends Phaser.Scene {
     const st = this.#st;
     this.#alive = true;
     this.#turns.reopen();
-    this.#typing = false;
     this.#build = null;
     this.#stops = new Map();
     st.data = data;
@@ -132,18 +129,14 @@ export class DecksScene extends Phaser.Scene {
     element.addEventListener(DECKS_EVENT, (event) => {
       this.#actions.handle(event.detail);
     });
-    const typing = (event: CustomEvent<{ focused: boolean }>): void => {
-      this.#typing = event.detail.focused;
-    };
-    element.addEventListener("mc-search-focus", typing);
-    element.addEventListener("mc-field-focus", typing);
+    const caret = new ActiveCaret(element);
     resetHoverCards(this);
     this.#cards = new CardEvents(region);
     this.#cards.onInspect = (cardId, face) =>
       this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
     this.#hover = new HoverPreview(this, {
       cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
+      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => caret.active }),
     });
     region.forwardMouseMoves(() => this.#hover?.suppress());
     region.setHoles(() => {
@@ -157,6 +150,7 @@ export class DecksScene extends Phaser.Scene {
     const languageOff = onLanguageChange(() => this.sys.isActive() && this.#rebuild());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      caret.dispose();
       this.#turns.close();
       this.scale.off("resize", this.#rebuild, this);
       artOff();
@@ -174,18 +168,7 @@ export class DecksScene extends Phaser.Scene {
     });
     // A pad that put the caret in a field can take it out again (B, A or Start), bound before the route.
     const covered = (): boolean => this.scene.isActive(SCENES.inspect);
-    for (const key of ["deck-search", "pool-search", "paste-field", "marvelcdb-field"]) {
-      bindTextFieldEscape(
-        this,
-        () => {
-          // Asked about every frame: a field is looked for (a walk of the whole page) only while one has the caret.
-          if (!this.#typing) return null;
-          const field = this.#field(key);
-          return field ? { focused: field.focused ?? false, blur: () => field.blurInput?.() } : null;
-        },
-        covered,
-      );
-    }
+    bindCaretEscape(this, caret, covered);
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       // B leaves for Title, as the Back button does (a field being typed in owns the keys, so this is not reached then).
@@ -203,7 +186,7 @@ export class DecksScene extends Phaser.Scene {
       onTrigger: (trigger) => this.#actions.setPaneTab(trigger === "lt" ? "deck" : "games"),
       // X (G / H on the keyboard) opens Your stats.
       onToggle: () => this.#stops.get("player-stats")?.activate(),
-      blocked: () => this.scene.isActive(SCENES.inspect) || this.scene.isActive(SCENES.deckActions) || this.#typing,
+      blocked: () => this.scene.isActive(SCENES.inspect) || this.scene.isActive(SCENES.deckActions) || caret.active,
       onPage: (direction) => {
         const scroller = this.#pageScroller();
         scroller?.scrollBy({ top: direction * scroller.clientHeight * 0.85 });
@@ -247,14 +230,6 @@ export class DecksScene extends Phaser.Scene {
       this.#rebuildTimer = null;
       if (this.sys.isActive()) this.#rebuild();
     }, REBUILD_COALESCE_MS);
-  }
-
-  /** A stop element's field (a search or a text field), found through the collected stops, never by a selector. */
-  #field(key: string): CaretElement | null {
-    const page = this.#mounted?.element;
-    return page
-      ? ((collectStops(page).find((stop) => stop.key === key)?.element as CaretElement | undefined) ?? null)
-      : null;
   }
 
   /** The list the pad paging and right stick scroll: the pool on the Cards tab, else the deck list. */

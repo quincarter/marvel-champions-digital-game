@@ -208,6 +208,39 @@ test("Decks: A on the search field puts the caret in, B takes it out, and the D-
   expect(errors).toEqual([]);
 });
 
+test("Decks: a redraw under a field with the caret (a resize to the phone layout) leaves the pad free, and B still works", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "decks", "Decks");
+  const typing = (): Promise<boolean> =>
+    page.evaluate(() => {
+      let element: Element | null = document.activeElement;
+      while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+      return element?.tagName === "INPUT";
+    });
+  if ((await focusOf(page, "Decks")) !== "deck-search") {
+    await walkTo(page, "Decks", "filters-toggle");
+    await walkTo(page, "Decks", "deck-search", "ArrowLeft");
+  }
+  await press(page, A, typing);
+  expect(await typing()).toBe(true);
+  // The layout changes under the caret: the page is redrawn, and the field may be replaced by the narrow layout one.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(800);
+  if (await typing()) await press(page, B, async () => !(await typing()));
+  expect(await typing()).toBe(false);
+  // Nothing is left holding the route: the D-pad moves the ring, and B (not eaten by a stale caret) goes back to Title.
+  const here = await focusOf(page, "Decks");
+  await press(page, DPAD_DOWN, async () => (await focusOf(page, "Decks")) !== here);
+  expect(await focusOf(page, "Decks")).not.toBe(here);
+  await press(page, B, async () => !(await activeScenes(page)).includes("Decks"));
+  await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "B returns to Title", 15_000);
+  expect(errors).toEqual([]);
+});
+
 test("Deck builder: B with unsaved changes asks to Leave, and a second B leaves", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
