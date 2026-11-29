@@ -181,6 +181,24 @@ describe("FeatureElement", () => {
     expect(liveTaps.size).toBe(1);
   });
 
+  it("binds no part by hand while disconnected or for a node outside its render root", async () => {
+    const el = document.createElement("test-screen-element") as TestScreenElement;
+    document.body.append(el);
+    await el.updateComplete;
+    expect(liveTaps.size).toBe(1);
+    const foreign = document.createElement("i");
+    document.body.append(foreign);
+    el.bind(foreign);
+    const detached = document.createElement("i");
+    el.bind(detached);
+    expect(liveTaps.size).toBe(1);
+    const inside = document.createElement("i");
+    el.shadowRoot!.append(inside);
+    el.remove();
+    el.bind(inside);
+    expect(liveTaps.size).toBe(0);
+  });
+
   it("raises only payloads of its own feature through emitChecked", () => {
     const el = document.createElement("test-screen-element") as TestScreenElement;
     document.body.append(el);

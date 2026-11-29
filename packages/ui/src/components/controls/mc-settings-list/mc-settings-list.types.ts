@@ -40,7 +40,14 @@ export interface McSettingsSlot {
   readonly name: string;
 }
 
-export type McSettingsRow = McSettingsHeading | McSettingsChoice | McSettingsSwitch | McSettingsSlot;
+/**
+ * Any row, with an optional stable, non-localized `id`: it keys the row, so its element (and a press in flight) follows it
+ * through a reorder. Left out, the key is derived from what names the row (a switch's stop, a slot's name, a choice's
+ * first stop, a heading's text).
+ */
+export type McSettingsRow = (McSettingsHeading | McSettingsChoice | McSettingsSwitch | McSettingsSlot) & {
+  readonly id?: string;
+};
 
 export interface McSettingsListProps {
   rows: readonly McSettingsRow[];
