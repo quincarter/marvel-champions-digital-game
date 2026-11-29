@@ -34,9 +34,9 @@ describe("mc-seats-footer", () => {
     element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
     expect(stops(element)).toEqual(["deck-check", "play"]);
     for (const key of ["deck-check", "play"])
-      element.shadowRoot!.querySelector<HTMLElement>(`[data-stop="${key}"]`)!.dispatchEvent(
-        new CustomEvent("mc-press", { bubbles: true, composed: true }),
-      );
+      element
+        .shadowRoot!.querySelector<HTMLElement>(`[data-stop="${key}"]`)!
+        .dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     expect(seen).toEqual([
       { type: "action", action: "deck-check" },
       { type: "action", action: "play" },
