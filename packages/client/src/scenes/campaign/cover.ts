@@ -31,6 +31,7 @@ import { onLanguageChange } from "../../language-change.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { targetOf, type CoverTarget } from "./cover/actions.js";
 import { coverLoadStateOf } from "./cover/load-state.js";
+import { walletFieldsOf } from "../../view/campaign-dossier-model.js";
 import { coverPageModelOf } from "./cover/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignCoverData } from "./routes.js";
@@ -52,8 +53,6 @@ export class CampaignCoverScene extends Phaser.Scene {
   #campaignId = "";
   /** Whether the runner's very next question is Market-shaped: read without writing the run (`previewNextChoice`). */
   #marketOpenNow = false;
-  /** A request counter: only the newest load may build the model. */
-  #request = 0;
   /** The save would not open: the page offers a retry. */
   #problem: "error" | "missing" | null = null;
   readonly #host: CampaignHost<"mc-cover-page"> = new CampaignHost(this, {
@@ -123,66 +122,59 @@ export class CampaignCoverScene extends Phaser.Scene {
   }
 
   /**
-   * Reads the run and the shelf, and builds the model. Every await is checked against this visit (`host.signal`) and this request
-   * (a language switch or a retry starts another), and the campaign and run are the ones it was asked about, never what a later
-   * visit set. Nothing here writes the run: the Market button's availability is a read-only preview.
+   * Reads the run and the shelf under the host's visit-scoped load: a newer read of the cover (a language switch, a retry) wins and an
+   * ended visit gets nothing, so the answer never builds a model for a later visit or navigates it. The campaign and run are the ones
+   * it was asked about. Nothing here writes the run: the Market button's availability is a read-only preview.
    */
   async #load(): Promise<void> {
-    const signal = this.#host.signal;
-    const request = ++this.#request;
     const campaignId = this.#campaignId;
     const runId = this.#runId;
-    const current = (): boolean => !signal.aborted && request === this.#request && this.sys.isActive();
-    let record: CampaignRecord | null = null;
-    let summaries: Awaited<ReturnType<ReturnType<typeof campaignService>["storage"]["list"]>> = [];
-    let failed = false;
-    try {
-      [record, summaries] = await Promise.all([
+    const outcome = await this.#host.load("cover", async (signal) => {
+      const [record, summaries] = await Promise.all([
         runId ? campaignService().load(runId) : Promise.resolve<CampaignRecord | null>(null),
         campaignService().storage.list(),
       ]);
-      if (!current()) return;
+      if (signal.aborted) return null;
       if (
         record &&
         (await routeUnfoldedGame(this, record, {
-          alive: () => this.#host.alive && current(),
+          alive: () => this.#host.alive && !signal.aborted,
           navigate: (go) => this.#host.navigate(go),
         }))
       )
-        return;
-      if (!current()) return;
-    } catch {
-      if (!current()) return;
-      failed = true;
-      record = null;
-    }
+        return null;
+      let marketOpenNow = false;
+      const definition = campaignDefinitionIn(campaignId, record ?? undefined);
+      if (record && definition && walletFieldsOf(definition)) {
+        // Whether the runner's very next question is Market-shaped, read without writing the run.
+        try {
+          const nextNodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
+          const choice = nextNodeId ? await campaignService().previewNextChoice(record) : null;
+          marketOpenNow = choice !== null && isMarketPendingChoice(choice, cardOf);
+        } catch {
+          marketOpenNow = false;
+        }
+      }
+      return { record, summaries, marketOpenNow };
+    });
+    // A newer read answers, or the visit ended, or the game was resumed and the screen handed over: nothing to build.
+    if (outcome.status === "stale" || (outcome.status === "ok" && outcome.value === null)) return;
+    const read = outcome.status === "ok" ? outcome.value : null;
+    const record = read?.record ?? null;
     // A run that was asked for and has no save is a missing save, never a fresh campaign.
-    const loadState = coverLoadStateOf(runId, record, failed);
+    const loadState = coverLoadStateOf(runId, record, outcome.status === "error");
     const content = campaignRecordOf(campaignId, record ?? undefined);
     const definition = campaignDefinitionIn(campaignId, record ?? undefined);
-    const model = coverModelOf({
+    this.#model = coverModelOf({
       campaignId,
       boxCode: content?.boxCode ?? "",
       name: content?.name ?? campaignId,
       record,
       definition,
-      expertUnlocked: wonStandardOf(campaignId, summaries),
+      expertUnlocked: wonStandardOf(campaignId, read?.summaries ?? []),
       identityNameOf,
     });
-    let marketOpenNow = false;
-    if (record && model.market) {
-      // Whether the runner's very next question is Market-shaped, read without writing the run.
-      try {
-        const nextNodeId = record.attempt?.nodeId ?? record.position.nextNodeId;
-        const choice = nextNodeId ? await campaignService().previewNextChoice(record) : null;
-        marketOpenNow = choice !== null && isMarketPendingChoice(choice, cardOf);
-      } catch {
-        marketOpenNow = false;
-      }
-      if (!current()) return;
-    }
-    this.#model = model;
-    this.#marketOpenNow = marketOpenNow;
+    this.#marketOpenNow = read?.marketOpenNow ?? false;
     this.#problem = loadState === "ready" ? null : loadState;
     this.#host.draw();
   }

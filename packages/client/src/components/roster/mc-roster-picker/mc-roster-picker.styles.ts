@@ -57,21 +57,6 @@ export const McRosterPickerStyles = css`
   }
   .decks {
     flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .decks p {
-    margin: 0;
-    font-weight: 700;
-    font-size: 13px;
-    opacity: 0.75;
-  }
-  .decks mc-button {
-    flex: none;
-    height: 36px;
-    --mc-button-size: 11px;
   }
   .note {
     margin: 4px 0 0;

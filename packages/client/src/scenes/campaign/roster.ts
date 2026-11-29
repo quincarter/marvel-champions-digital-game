@@ -45,13 +45,13 @@ import { rosterPageModelOf, type RosterPageBuild } from "./roster/page-model.js"
 import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
-import { guarded } from "./visit-guard.js";
+import { runTransaction } from "./shared/transaction.js";
 import { PickerSearch } from "./roster/picker-search.js";
 import { SavedDecks } from "./roster/saved-decks.js";
 import type { CampaignRosterData } from "./routes.js";
 
 /** The keys of the picker's own controls, in the order the focus walks them ahead of the deck rows. */
-const PICKER_HEAD = ["pick-close", "pick-remove", "pick-retry", "pick-search"];
+const PICKER_HEAD = ["pick-close", "pick-remove", "retry", "pick-search"];
 
 export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
@@ -106,10 +106,10 @@ export class CampaignRosterScene extends Phaser.Scene {
       // Start and A with nothing focused: Sign & open issue #1 (never behind the open deck picker).
       primary: () => (this.#state.pickerSeat === null ? "cta" : null),
       onCancel: () => this.#onCancel(),
-      onPage: (direction) => this.#scrollBy(direction * (this.#host.element.scroller?.clientHeight ?? 0) * 0.9),
+      onPage: (direction) => this.#scrollBy(direction * (this.#scrollerNow()?.clientHeight ?? 0) * 0.9),
       onScroll: (_dx, dy) => this.#scrollBy(dy),
       onHomeEnd: (edge) => {
-        const scroller = this.#host.element.scroller;
+        const scroller = this.#scrollerNow();
         if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
       },
     }),
@@ -169,7 +169,6 @@ export class CampaignRosterScene extends Phaser.Scene {
     state.swaps = [];
     state.kept = [];
     state.model = rosterModelOf(state.seats, currentPool());
-    state.saved.reset();
     void this.#loadSavedDecks();
     // Installed packs load a moment after boot, and again after an install or removal: a pack hero joins the picker (and
     // its seat's legality is checked again) when they do (#978).
@@ -179,8 +178,13 @@ export class CampaignRosterScene extends Phaser.Scene {
     fadeScreenIn(this);
   }
 
+  /** The scroller that holds the control the route is on (the picker's list, else the page's body). */
+  #scrollerNow(): HTMLElement | null {
+    return this.#host.alive ? this.#host.element.scrollerFor(this.#host.focusedElement()) : null;
+  }
+
   #scrollBy(top: number): void {
-    if (this.#host.alive) this.#host.element.scroller?.scrollBy({ top });
+    this.#scrollerNow()?.scrollBy({ top });
   }
 
   /** What the page said (a tap, or the focus route's click on a stop). */
@@ -225,14 +229,19 @@ export class CampaignRosterScene extends Phaser.Scene {
     this.#state.search.documents(documents, searchKeyOf(currentPoolKey(), documents));
   }
 
-  /** Reads the saved decks for this visit (`SavedDecks`: reset per visit, the state said, a retry on failure). */
-  #loadSavedDecks(): Promise<void> {
-    const signal = this.#host.signal;
-    return this.#state.saved.load(
-      () => deckStorage().list(),
-      () => !signal.aborted && this.#host.alive,
-      () => this.#host.alive && this.#host.draw(),
-    );
+  /**
+   * Reads the saved decks under the host's visit-scoped load (a newer read, or the visit ending, drops an older answer). The list was
+   * reset for this visit and says it is being read; a failed read says so with Try again and keeps no stale decks.
+   */
+  async #loadSavedDecks(): Promise<void> {
+    const saved = this.#state.saved;
+    saved.reset();
+    this.#host.draw();
+    const outcome = await this.#host.load("saved-decks", () => deckStorage().list());
+    if (outcome.status === "stale") return;
+    if (outcome.status === "ok") saved.ready(outcome.value);
+    else saved.fail();
+    this.#host.draw();
   }
 
   #resetPickerSearch(): void {
@@ -358,9 +367,10 @@ export class CampaignRosterScene extends Phaser.Scene {
   }
 
   /**
-   * Writes the run. While it is pending the page is held (nothing on it takes a press, a key or a touch, and the route is blocked), so
-   * the screen cannot be left under the write; the answer belongs to this visit, and one that comes back after a leave or a reopen is
-   * dropped. A failure lifts the hold and says why.
+   * Writes the run as a transaction: the run is written, then the hand-over to the opener is asked for. While it is pending the page is
+   * held (nothing on it takes a press, a key or a touch, and the route is blocked). A failed write lifts the hold and says why. If the
+   * write worked and the hand-over is refused, the run just made is archived again (no orphan run behind a screen that did not
+   * move) and the page is given back with a line saying so. An answer after the visit ended does nothing.
    */
   #sign(): void {
     const state = this.#state;
@@ -375,9 +385,14 @@ export class CampaignRosterScene extends Phaser.Scene {
     // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
     const seats = this.#effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
     const tableRules = tableRulesOf(appSession().settings);
-    void guarded(
-      this.#host.signal,
-      () =>
+    const release = (error: string): void => {
+      state.signing = false;
+      state.error = error;
+      gatePanels([page], false);
+      this.#host.draw();
+    };
+    void runTransaction({
+      apply: () =>
         campaignService().start({
           campaignId: state.campaignId,
           seats,
@@ -387,26 +402,15 @@ export class CampaignRosterScene extends Phaser.Scene {
           seed: rollSeed(),
           ...(tableRules ? { tableRules } : {}),
         }),
-      {
-        onDone: (record) => {
-          // The run is written. If the hand-over to the opener is refused the page is given back (the run exists: signing again would make another).
-          void this.#host
-            .navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id }))
-            .then((accepted) => {
-              if (accepted) return;
-              state.signing = false;
-              state.error = t("roster.error.fallback");
-              gatePanels([page], false);
-              this.#host.draw();
-            });
-        },
-        onError: (error) => {
-          state.signing = false;
-          state.error = error instanceof Error ? error.message : t("roster.error.fallback");
-          gatePanels([page], false);
-          this.#host.draw();
-        },
+      proceed: (record) => this.#host.navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id })),
+      rollback: async (record) => {
+        await campaignService().abandon(record.id);
       },
-    );
+      alive: () => this.#host.alive && !this.#host.signal.aborted,
+    }).then((result) => {
+      if (result.status === "failed")
+        release(result.error instanceof Error ? result.error.message : t("roster.error.fallback"));
+      else if (result.status === "refused") release(t("roster.error.fallback"));
+    });
   }
 }

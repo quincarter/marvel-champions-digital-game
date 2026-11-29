@@ -2,6 +2,7 @@ import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles, type McSearchDetail } from "@mc/ui";
 import { FeatureElement } from "../../../dom/feature-element.js";
+import "../../campaign/mc-campaign-status/mc-campaign-status.js";
 import "../mc-roster-pick-row/mc-roster-pick-row.js";
 import type { McRosterPickRow } from "../mc-roster-pick-row/McRosterPickRow.js";
 import { ROSTER_FEATURE } from "../roster.feature.js";
@@ -127,22 +128,16 @@ export class McRosterPicker extends FeatureElement<RosterEvent> {
         }
         ${
           m.decks
-            ? html`<div class="decks" role=${m.decks.status === "failed" ? "alert" : "status"}>
-                <p>${m.decks.message}</p>
-                ${
-                  m.decks.status === "failed"
-                    ? html`<mc-button
-                        kind="secondary"
-                        data-stop="pick-retry"
-                        .label=${m.decks.retryLabel.toLocaleUpperCase()}
-                        @mc-press=${(event: Event) => {
-                          event.stopPropagation();
-                          this.emit({ type: "retry-decks" });
-                        }}
-                      ></mc-button>`
-                    : nothing
-                }
-              </div>`
+            ? html`<mc-campaign-status
+                class="decks"
+                kind=${m.decks.status === "failed" ? "error" : "loading"}
+                message=${m.decks.message}
+                retry-label=${m.decks.status === "failed" ? m.decks.retryLabel.toLocaleUpperCase() : ""}
+                @mc-campaign-retry=${(event: Event) => {
+                  event.stopPropagation();
+                  this.emit({ type: "retry-decks" });
+                }}
+              ></mc-campaign-status>`
             : nothing
         }
         ${m.note ? html`<p class="note">${m.note}</p>` : nothing}

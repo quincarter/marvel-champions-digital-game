@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import { scrollerHolding } from "../../../dom/scroll-target.js";
 import "../../../components/saga/mc-saga-actions/mc-saga-actions.js";
 import "../../../components/saga/mc-saga-art/mc-saga-art.js";
 import "../../../components/saga/mc-saga-card/mc-saga-card.js";
@@ -11,6 +12,8 @@ import "../../../components/campaign/mc-campaign-pips/mc-campaign-pips.js";
 import { SAGA_FEATURE } from "../../../components/saga/saga.feature.js";
 import type { SagaEvent } from "../../../components/saga/saga.types.js";
 import type { McSagaVolumes } from "../../../components/saga/mc-saga-volumes/McSagaVolumes.js";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { SagaResponsive } from "../responsive.styles.js";
 import { McSagaPageStyles } from "./mc-saga-page.styles.js";
 import type { SagaPageModel } from "./mc-saga-page.types.js";
@@ -70,13 +73,23 @@ export class McSagaPage extends LitElement {
     this.fallback = typeof CSS !== "undefined" && !CSS.supports("animation-timeline", "scroll()");
   }
 
-  /** The scroller the stick and the page keys move: the stacked page, else the wide shelf's list. */
+  /** The scrolling parts: the stacked page, and the wide shelf's list. */
+  get scrollers(): HTMLElement[] {
+    const root = this.renderRoot;
+    return [
+      root.querySelector<HTMLElement>(".page"),
+      root.querySelector<McSagaVolumes>("mc-saga-volumes")?.scroller ?? null,
+    ].filter((part): part is HTMLElement => part !== null);
+  }
+
+  /** The first scroller (what the stick moves with nothing focused). */
   get scroller(): HTMLElement | null {
-    return (
-      this.renderRoot.querySelector<HTMLElement>(".page") ??
-      this.renderRoot.querySelector<McSagaVolumes>("mc-saga-volumes")?.scroller ??
-      null
-    );
+    return this.scrollers[0] ?? null;
+  }
+
+  /** The scroller that holds `target` (the control the focus route is on), else the first. */
+  scrollerFor(target: Element | null): HTMLElement | null {
+    return scrollerHolding(target, this.scrollers);
   }
 
   override disconnectedCallback(): void {
@@ -139,22 +152,6 @@ export class McSagaPage extends LitElement {
     art.style.translate = frame.translate;
   }
 
-  #failed(failed: { readonly message: string; readonly retryLabel: string }) {
-    return html`<div class="failed" role="alert">
-      <p>${failed.message}</p>
-      <mc-button
-        kind="primary"
-        display
-        data-stop="retry"
-        .label=${failed.retryLabel.toLocaleUpperCase()}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.#relay.say({ type: "retry" });
-        }}
-      ></mc-button>
-    </div>`;
-  }
-
   #toggle(m: SagaPageModel) {
     return m.toggle
       ? html`<mc-button
@@ -196,8 +193,7 @@ export class McSagaPage extends LitElement {
           </section>
         </div>
       </div>
-      ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}
-      <div class="bar"><mc-saga-cta .model=${f.cta} .size=${18}></mc-saga-cta></div>`;
+      ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}`;
   }
 
   #wide(m: SagaPageModel) {
@@ -215,26 +211,40 @@ export class McSagaPage extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     const bar = m.topBar;
-    return html`<mc-top-bar
-        .heading=${bar.title}
-        .right=${bar.right}
-        .backLabel=${bar.backLabel}
-        .backName=${bar.backName}
-        .backGlyph=${bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.#relay.say({ type: "back" });
-        }}
-      ></mc-top-bar>
+    return html`<mc-campaign-page
+      .heading=${bar.title}
+      .right=${bar.right}
+      .backLabel=${bar.backLabel}
+      .backName=${bar.backName}
+      .backGlyph=${bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${(event: Event) => {
+        event.stopPropagation();
+        this.#relay.say({ type: "back" });
+      }}
+      @mc-campaign-retry=${(event: Event) => {
+        event.stopPropagation();
+        this.#relay.say({ type: "retry" });
+      }}
+    >
       ${
         m.failed
-          ? this.#failed(m.failed)
+          ? html`<mc-campaign-status
+              kind="error"
+              message=${m.failed.message}
+              retry-label=${m.failed.retryLabel.toLocaleUpperCase()}
+            ></mc-campaign-status>`
           : m.stacked
             ? this.#stacked(m)
             : html`<div class="body">${this.#wide(m)}</div>
                 ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}`
-      }`;
+      }
+      ${
+        !m.failed && m.stacked
+          ? html`<div slot="actions" class="bar"><mc-saga-cta .model=${m.featured.cta} .size=${18}></mc-saga-cta></div>`
+          : nothing
+      }
+    </mc-campaign-page>`;
   }
 }
 

@@ -5,6 +5,7 @@ import "../../../components/cover/mc-cover-actions/mc-cover-actions.js";
 import "../../../components/cover/mc-cover-title/mc-cover-title.js";
 import { COVER_FEATURE } from "../../../components/cover/cover.feature.js";
 import type { CoverEvent, CoverPageModel } from "../../../components/cover/cover.types.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
 import { McCoverPageStyles } from "./mc-cover-page.styles.js";
 
 /** The room the phone's chip leaves for the dark mode toggle that hangs at the top centre, beside Back. */
@@ -104,19 +105,16 @@ export class McCoverPage extends LitElement {
         m.actions
           ? html`<mc-cover-actions class="actions" .model=${m.actions}></mc-cover-actions>`
           : m.error
-            ? html`<div class="actions failed" role="alert">
-                <p>${m.error.message}</p>
-                <mc-button
-                  kind="primary"
-                  display
-                  data-stop="retry"
-                  .label=${m.error.retryLabel.toLocaleUpperCase()}
-                  @mc-press=${(event: Event) => {
-                    event.stopPropagation();
-                    this.#relay.say({ type: "retry" });
-                  }}
-                ></mc-button>
-              </div>`
+            ? html`<mc-campaign-status
+                class="actions"
+                kind="error"
+                message=${m.error.message}
+                retry-label=${m.error.retryLabel.toLocaleUpperCase()}
+                @mc-campaign-retry=${(event: Event) => {
+                  event.stopPropagation();
+                  this.#relay.say({ type: "retry" });
+                }}
+              ></mc-campaign-status>`
             : nothing
       }`;
   }

@@ -1,7 +1,7 @@
 import { css } from "lit";
 
 /**
- * The page: the box art faded across it, the ink bar, then the body (the banner, the Team-Up strip, the four seats and the note; the
+ * The page, in the shared campaign frame (the box art, the ink bar, the content, the action slot): the body (the banner, the Team-Up strip, the four seats and the note; the
  * seats fill what height is left, a 2 by 2 grid on a phone) and the ink action bar with the one sign button, with the deck picker over
  * all of it. Layout is flow and grid; the body scrolls where the parts do not fit.
  */
@@ -14,19 +14,6 @@ export const McRosterPageStyles = css`
     height: 100%;
     overflow: hidden;
     background: var(--mc-fill-paper);
-  }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
   }
   .body {
     position: relative;

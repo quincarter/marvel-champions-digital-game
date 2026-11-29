@@ -37,10 +37,10 @@ import { t } from "../../i18n/translate.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { pressAlt, pressCta } from "./saga/actions.js";
 import { ctaOfRow } from "./saga/models.js";
-import { SagaLoader } from "./saga/loader.js";
+import { applyFailure, applyRows } from "./saga/loader.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
-import { guarded } from "./visit-guard.js";
+import { runTransaction } from "./shared/transaction.js";
 import type { CampaignSagaData } from "./routes.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
@@ -64,14 +64,6 @@ export class CampaignSagaScene extends Phaser.Scene {
   };
   /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
-  /** The loads, in order: of overlapping ones only the newest writes the state (`saga/loader.ts`). */
-  readonly #loader = new SagaLoader({
-    state: this.#state,
-    fetchRows: () => this.#fetchRows(),
-    alive: () => !this.#host.signal.aborted && this.sys.isActive(),
-    changed: () => this.#host.draw(),
-    failedLine: () => t("saga.loadFailed"),
-  });
   readonly #host: CampaignHost<"mc-saga-page"> = new CampaignHost(this, {
     tag: "mc-saga-page",
     ready: () => (this.#state.rows.length > 0 || this.#state.loadFailed) && this.#hints !== null,
@@ -131,7 +123,7 @@ export class CampaignSagaScene extends Phaser.Scene {
   }
 
   #scroller(): HTMLElement | null {
-    return this.#host.alive ? this.#host.element.scroller : null;
+    return this.#host.alive ? this.#host.element.scrollerFor(this.#host.focusedElement()) : null;
   }
 
   /**
@@ -206,8 +198,16 @@ export class CampaignSagaScene extends Phaser.Scene {
     });
   }
 
-  #load(force: boolean): Promise<void> {
-    return this.#loader.load(force);
+  /**
+   * Reads the shelf under the host's visit-scoped load: of overlapping reads (a pack change, a language switch, an unlock) only the
+   * newest of an open visit answers, so an older, slower one never overwrites newer state.
+   */
+  async #load(force: boolean): Promise<void> {
+    const outcome = await this.#host.load("rows", () => this.#fetchRows());
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") applyFailure(this.#state, t("saga.loadFailed"));
+    else if (!applyRows(this.#state, outcome.value, force)) return;
+    this.#host.draw();
   }
 
   #feature(number: number): void {
@@ -236,23 +236,25 @@ export class CampaignSagaScene extends Phaser.Scene {
     this.#abandoning = true;
     const page = this.#host.element;
     gatePanels([page], true);
-    void guarded(this.#host.signal, () => campaignService().abandon(runId), {
-      onDone: () => {
-        // The run is archived. A new run starts on the roster; if that hand-over is refused the page is given back.
-        const target = campaignStartTarget(row.volume.campaignId);
-        void this.#go(target.key, target.data).then((accepted) => {
-          if (accepted) return;
-          this.#abandoning = false;
-          gatePanels([page], false);
-          void this.#load(true);
-        });
-      },
-      onError: () => {
-        this.#abandoning = false;
-        gatePanels([page], false);
+    const target = campaignStartTarget(row.volume.campaignId);
+    // Archive the run, then hand over to a new roster; a hand-over that is refused cannot un-archive, so the shelf is read again.
+    void runTransaction({
+      apply: () => campaignService().abandon(runId),
+      proceed: () => this.#go(target.key, target.data),
+      rollback: async () => this.#release(page),
+      alive: () => this.#host.alive && !this.#host.signal.aborted,
+    }).then(async (result) => {
+      if (result.status === "failed") {
+        this.#release(page);
         this.#state.error = t("saga.abandonFailed");
         this.#host.draw();
-      },
+      } else if (result.status === "refused") await this.#load(true);
     });
+  }
+
+  /** Gives the page back after an archive that did not lead to a new screen. */
+  #release(page: HTMLElement): void {
+    this.#abandoning = false;
+    gatePanels([page], false);
   }
 }

@@ -89,7 +89,7 @@ describe("mc-roster-picker", () => {
       model: { ...model, decks: { status: "loading", message: "Reading your saved decks…", retryLabel: "Try again" } },
     });
     expect(wordsOf(reading)).toContain("Reading your saved decks…");
-    expect(find(reading, "[data-stop='pick-retry']")).toBeNull();
+    expect(find(reading, "[data-stop='retry']")).toBeNull();
     const failed = await mount("mc-roster-picker", {
       model: {
         ...model,
@@ -98,7 +98,7 @@ describe("mc-roster-picker", () => {
     });
     const seen = events(failed);
     expect(find(failed, "[role='alert']")).not.toBeNull();
-    press(find(failed, "[data-stop='pick-retry']")!);
+    press(find(failed, "[data-stop='retry']")!);
     expect(seen).toEqual([{ type: "retry-decks" }]);
   });
 
