@@ -15,6 +15,7 @@
  * by campaign id. A box with no such pairing (MC10) never freezes in the first place (`DECK_FREEZE_POLICY` has no
  * entry for it), so this module is only ever asked about a box that has one.
  */
+import { t } from "../i18n/translate.js";
 import type { AnyCard, CardId, CoreAspect, DeckCardEntry } from "@mc/content";
 import type { CampaignDefinition, CampaignGrant, CampaignLog, CampaignPendingChoice } from "@mc/engine";
 import { issueNumberOf } from "../campaign/story.js";
@@ -78,20 +79,19 @@ export interface FrozenDeckModel {
   readonly caption: string;
 }
 
-export const FROZEN_BANNER_REASON =
-  "Expert campaign rule: aspect and basic cards stay exactly as they were when the run began. Only campaign cards can still go in.";
-
-export const FROZEN_DECK_CAPTION =
-  "On Standard this screen is the normal deck builder, with campaign cards pinned. The freeze banner only appears in Expert.";
+/** The banner's words and the caption, read in the language of the moment (they were constants before the screen was translated). */
+export const frozenBannerReason = (): string => t("frozen.bannerReason");
+export const frozenDeckCaption = (): string => t("frozen.caption");
 
 /** The printed freeze rule's own citation, by box — MC16 p. 5 (mandatory) / MC27 p. 6 (optional); see `DECK_FREEZE_POLICY` in `campaign-deck-edit-model.ts`. */
-const FREEZE_CITATION_BY_CAMPAIGN: Readonly<Record<string, string>> = {
-  gmw: "MC16 p. 5",
-  sm: "MC27 p. 6",
+const FREEZE_CITATION_BY_CAMPAIGN: Readonly<Record<string, { readonly box: string; readonly page: number }>> = {
+  gmw: { box: "MC16", page: 5 },
+  sm: { box: "MC27", page: 6 },
 };
 
 function freezeCitationOf(campaignId: string): string {
-  return FREEZE_CITATION_BY_CAMPAIGN[campaignId] ?? "campaign rulebook";
+  const cite = FREEZE_CITATION_BY_CAMPAIGN[campaignId];
+  return cite ? t("frozen.citation", { box: cite.box, page: cite.page }) : t("frozen.citationFallback");
 }
 
 /** `deckStatsOf`'s per-aspect grouping, folded into the one non-basic/non-hero/non-pool aspect a frozen deck ever carries. */
@@ -144,7 +144,7 @@ function faceNoteOf(pool: readonly AnyCard[], cardId: CardId, face: string | nul
   if (!face) return "";
   const card = pool.find((candidate) => (candidate.id as string) === (cardId as string));
   const subtitle = (card as { readonly flipSide?: { readonly subtitle?: string } } | undefined)?.flipSide?.subtitle;
-  return `On its ${subtitle ?? "Enhanced"} side. `;
+  return t("frozen.faceNote", { face: subtitle ?? t("frozen.faceDefault") });
 }
 
 function marketStatusOf(input: FrozenDeckModelInput): FrozenDeckMarketStatus {
@@ -170,12 +170,14 @@ function marketHintOf(input: FrozenDeckModelInput): FrozenDeckMarketHint | null 
   if (!wallet) return null;
   const balance = input.seatFields[wallet.currencyField];
   const units = balance?.kind === "number" ? balance.value : 0;
-  const word = units === 1 ? "unit" : "units";
   const catalog = marketCatalogOf(input.pool).filter(
     (card) => !input.grantedCardIdsCampaignWide.has(card.id as string as CardId),
   );
   const affordable = catalog.find((card) => ((card as { readonly unitCost?: number }).unitCost ?? Infinity) <= units);
-  return { balanceLabel: `${units} ${word} saved`, affordableCardName: affordable?.name ?? null };
+  return {
+    balanceLabel: units === 1 ? t("frozen.balanceOne") : t("frozen.balanceMany", { units }),
+    affordableCardName: affordable?.name ?? null,
+  };
 }
 
 /** The frozen-deck screen's whole view: `campaign-deck-edit-model.ts`'s row-level verdicts, folded into the summary this screen shows in place of the deck builder. */
@@ -192,29 +194,29 @@ export function frozenDeckModelOf(input: FrozenDeckModelInput): FrozenDeckModel 
     {
       id: "heroSet",
       count: frozenStats.countsByAspect.hero,
-      label: "Hero set",
-      sublabel: "This hero's own cards — always in.",
+      label: t("frozen.row.heroSet"),
+      sublabel: t("frozen.row.heroSetSub"),
       locked: true,
     },
     {
       id: "aspect",
       count: chosenAspectCountOf(frozenStats.countsByAspect),
-      label: aspectNames.length > 0 ? aspectLabelOf(aspectNames) : "Aspect",
-      sublabel: "Can't swap or change aspect.",
+      label: aspectNames.length > 0 ? aspectLabelOf(aspectNames) : t("frozen.row.aspect"),
+      sublabel: t("frozen.row.aspectSub"),
       locked: true,
     },
     {
       id: "basic",
       count: frozenStats.countsByAspect.basic,
-      label: "Basic",
-      sublabel: "Can't swap.",
+      label: t("frozen.row.basic"),
+      sublabel: t("frozen.row.basicSub"),
       locked: true,
     },
     {
       id: "campaignCards",
       count: split.pinned,
-      label: hasMarket ? "Market cards" : "Campaign cards",
-      sublabel: hasMarket ? "Buy more between issues." : "Only campaign cards can still change.",
+      label: hasMarket ? t("frozen.row.market") : t("frozen.row.campaign"),
+      sublabel: hasMarket ? t("frozen.row.marketSub") : t("frozen.row.campaignSub"),
       locked: false,
     },
   ];
@@ -231,8 +233,8 @@ export function frozenDeckModelOf(input: FrozenDeckModelInput): FrozenDeckModel 
       boughtIssueNumber,
       note:
         boughtIssueNumber !== null
-          ? `${faceNote}Granted after #${boughtIssueNumber} · doesn't count toward deck size.`
-          : `${faceNote}Doesn't count toward deck size.`,
+          ? `${faceNote}${t("frozen.granted", { number: boughtIssueNumber })}`
+          : `${faceNote}${t("frozen.grantedUnknown")}`,
       citation,
       face: grant.face ?? null,
     };
@@ -240,7 +242,7 @@ export function frozenDeckModelOf(input: FrozenDeckModelInput): FrozenDeckModel 
 
   return {
     frozenSinceIssueNumber,
-    bannerReason: FROZEN_BANNER_REASON,
+    bannerReason: frozenBannerReason(),
     totalCards: split.counted + split.pinned,
     countedCards: split.counted,
     campaignCardCount: split.pinned,
@@ -249,7 +251,7 @@ export function frozenDeckModelOf(input: FrozenDeckModelInput): FrozenDeckModel 
     hasMarket,
     market: marketStatusOf(input),
     marketHint: marketHintOf(input),
-    caption: FROZEN_DECK_CAPTION,
+    caption: frozenDeckCaption(),
   };
 }
 
@@ -262,10 +264,10 @@ export function frozenDeckMarketCta(market: FrozenDeckMarketStatus): {
     case "openNow":
       return { enabled: true, reason: null };
     case "answerBriefingFirst":
-      return { enabled: false, reason: "Answer this issue's setup in the Briefing first." };
+      return { enabled: false, reason: t("frozen.market.answerFirst") };
     case "opensAtIssue":
-      return { enabled: false, reason: `Market opens when you set up issue #${market.issueNumber}.` };
+      return { enabled: false, reason: t("frozen.market.opensAt", { number: market.issueNumber }) };
     case "noneRemaining":
-      return { enabled: false, reason: "No more Market visits remain in this campaign." };
+      return { enabled: false, reason: t("frozen.market.none") };
   }
 }
