@@ -305,25 +305,38 @@ export class CampaignService {
    * re-runs from the same RNG state and reproduces itself.
    */
   async discardAttempt(record: CampaignRecord): Promise<CampaignRecord> {
-    const attempt = record.attempt;
-    if (!attempt) return record;
-    const { attempt: _dropped, ...rest } = record;
-    const before = attempt.logBefore;
-    return this.#put(
-      record,
-      {
-        ...rest,
-        seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign })
-          .seats,
-        shared: before.shared,
-        hidden: before.hidden,
-        // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
-        removedFromCampaign: record.removedFromCampaign,
-        position: before.position,
-        rng: before.rng,
-      },
-      { composedAgain: true },
-    );
+    if (!record.attempt) return record;
+    return this.#put(record, this.#rolledBack(record), { composedAgain: true });
+  }
+
+  /** The log of `record` as it stood before its composed attempt (the snapshot the attempt was composed from); pure. */
+  #rolledBack(record: CampaignRecord): CampaignLog {
+    const { attempt, ...rest } = record;
+    const before = attempt!.logBefore;
+    return {
+      ...rest,
+      seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign }).seats,
+      shared: before.shared,
+      hidden: before.hidden,
+      // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
+      removedFromCampaign: record.removedFromCampaign,
+      position: before.position,
+      rng: before.rng,
+    };
+  }
+
+  /**
+   * What composing the next issue would ask, read-only: the next unanswered choice, or null when the issue composes without
+   * one. Nothing is written and `record` is not touched: a composed attempt is looked past in memory (as `discardAttempt`
+   * would roll it back), and the answers and RNG the stored record holds stay as they are. A screen that only wants to know
+   * what the next question is (the Cover's Market button) uses this, never `compose` / `discardAttempt`.
+   */
+  async previewNextChoice(record: CampaignRecord): Promise<CampaignPendingChoice | null> {
+    const base = record.attempt ? (this.#rolledBack(record) as CampaignRecord) : record;
+    const definition = this.definitionFor(base);
+    const modes = { ...base.modes, ...base.issueModes };
+    const result = resolveBetweenGames(definition, base, this.#depsFor(base), modes, []);
+    return result.kind === "pending" ? result.choice : null;
   }
 
   /**

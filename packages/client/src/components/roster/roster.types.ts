@@ -88,7 +88,7 @@ export interface RosterStampModel {
 /** One deck of the picker. */
 export interface RosterPickRowModel {
   readonly kind: "row";
-  /** The focus stop's key (`pick-3`, or `pick-rec-0` for a recommended hero). */
+  /** The focus stop's key (`pick-deck:<deck id>`: the same deck keeps the same stop whatever the search, the recommendations or the packs reorder). */
   readonly stop: string;
   readonly deckId: string;
   readonly cardId: string;
@@ -113,6 +113,8 @@ export interface RosterPickHeadingModel {
 export type RosterPickEntry = RosterPickHeadingModel | RosterPickRowModel;
 
 export interface RosterPickerModel {
+  /** The seat the picker is for (1-based): where the focus returns when it closes. */
+  readonly seat: number;
   readonly title: string;
   readonly closeLabel: string;
   /** "Remove from this seat"; null for an empty seat. */

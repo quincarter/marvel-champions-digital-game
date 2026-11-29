@@ -34,4 +34,6 @@ export interface SagaPageModel {
   readonly allVolumes: string;
   /** The footnote under the wide shelf. */
   readonly note: string;
+  /** What went wrong (Start over could not archive the run), said in red above the foot; null for none. */
+  readonly error: string | null;
 }

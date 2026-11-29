@@ -10,4 +10,5 @@ export const COVER_FEATURE = defineFeature<CoverEvent>(COVER_EVENT, {
   market: {},
   issues: {},
   expert: {},
+  retry: {},
 });

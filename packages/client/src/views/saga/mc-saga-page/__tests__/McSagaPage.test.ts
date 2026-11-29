@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import { findAll, mount, wordsOf } from "../../../../components/campaign/test-support.js";
 import { volume } from "../../../../components/saga/test-support.js";
@@ -44,6 +44,7 @@ const model = (stacked: boolean): SagaPageModel => ({
   toggle: stacked ? { label: "List view" } : null,
   allVolumes: "All volumes",
   note: "Sealed volumes open when you win the one before.",
+  error: null,
 });
 
 const stops = (el: Element): string[] =>
@@ -78,6 +79,51 @@ describe("mc-saga-page", () => {
     findAll(el, "[data-stop='volumes-view']")[0]!.click();
     findAll(el, "[data-stop='back']")[0]!.click();
     expect(seen).toEqual([{ type: "toggle-view" }, { type: "back" }]);
+  });
+});
+
+describe("mc-saga-page lifecycle", () => {
+  it("says an archive that failed, in an alert", async () => {
+    const el = await mount("mc-saga-page", { model: { ...model(true), error: "Could not archive this run." } });
+    expect(findAll(el, "p.error[role='alert']")).toHaveLength(1);
+    expect(wordsOf(el)).toContain("Could not archive this run.");
+  });
+
+  it("paints the art from the page's scroll where animations are not linked to scroll, one frame at a time", async () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+    const caf = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => undefined);
+    const el = await mount<McSagaPage>("mc-saga-page", { model: model(true), fallback: true });
+    const page = findAll(el, ".page")[0]!;
+    Object.defineProperty(page, "scrollTop", { value: 150, configurable: true });
+    page.dispatchEvent(new Event("scroll"));
+    page.dispatchEvent(new Event("scroll"));
+    // The second scroll cancelled the first frame: only one paint is waiting.
+    expect(caf).toHaveBeenCalled();
+    frames.at(-1)!(0);
+    const art = findAll(el, ".art-wrap")[0]!;
+    expect(art.style.opacity).not.toBe("");
+    raf.mockRestore();
+    caf.mockRestore();
+  });
+
+  it("drops the scroll paint and the observer when it leaves the document, and survives wide and stacked swapping", async () => {
+    const caf = vi.spyOn(globalThis, "cancelAnimationFrame");
+    const el = await mount<McSagaPage>("mc-saga-page", { model: model(true), fallback: true });
+    for (const stacked of [false, true, false, true]) {
+      el.model = model(stacked);
+      await el.updateComplete;
+    }
+    el.remove();
+    expect(caf).toHaveBeenCalled();
+    // Back in the document it draws again without a stale frame or observer.
+    document.body.append(el);
+    await el.updateComplete;
+    expect(findAll(el, ".page")).toHaveLength(1);
+    el.model = model(false);
+    await el.updateComplete;
+    expect(findAll(el, ".page")).toHaveLength(0);
+    caf.mockRestore();
   });
 });
 

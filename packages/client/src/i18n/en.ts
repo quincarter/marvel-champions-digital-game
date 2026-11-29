@@ -2964,6 +2964,7 @@ export const en = {
   "saga.lock.notBuilt": "Not in this build yet",
   "saga.packNote.missing": "The pack is not installed: this run plays from the copy saved with it.",
   "saga.packNote.version": "This run plays pack version {kept}; version {installed} is installed.",
+  "saga.abandonFailed": "Could not archive this run. Try again.",
   "campaign.incompat.noContent": 'this build has no "{box}" campaign content yet',
   "campaign.incompat.oldLog": "this campaign was saved in an older log format ({saved}; this build reads {current})",
   "campaign.incompat.changed":
@@ -2996,6 +2997,8 @@ export const en = {
   "cover.cta.finale": "Read the finale",
   "cover.cta.lost": "Campaign lost",
   "cover.cta.over": "Campaign over",
+  "cover.loadFailed": "Could not open this campaign's save.",
+  "cover.retry": "Try again",
   "roster.title": "Sign the roster",
   "roster.mode.expert": "Expert",
   "roster.back": "◂ Cover",

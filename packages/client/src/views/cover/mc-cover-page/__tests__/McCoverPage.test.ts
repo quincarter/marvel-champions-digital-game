@@ -24,9 +24,30 @@ const model = (phone: boolean): CoverPageModel => ({
     second: null,
     expert: { label: "Expert campaign", subtitle: "Ready to sign", enabled: true, chevron: true },
   },
+  error: null,
 });
 
 describe("mc-cover-page", () => {
+  it("says the save would not open and offers one retry instead of the buttons", async () => {
+    const el = await mount("mc-cover-page", {
+      model: {
+        ...model(false),
+        actions: null,
+        error: { message: "Could not open this save.", retryLabel: "Try again" },
+      },
+    });
+    expect(wordsOf(el)).toContain("Could not open this save.");
+    expect(
+      findAll(el, "[data-stop]")
+        .map((node) => node.getAttribute("data-stop"))
+        .sort(),
+    ).toEqual(["back", "retry"]);
+    const seen: CoverEvent[] = [];
+    el.addEventListener("mc-cover", (event) => seen.push((event as CustomEvent<CoverEvent>).detail));
+    findAll(el, "[data-stop='retry']")[0]!.click();
+    expect(seen).toEqual([{ type: "retry" }]);
+  });
+
   it("says each part once: the chip, the title, the tag, the blurb and the buttons", async () => {
     const el = await mount("mc-cover-page", { model: model(false) });
     const words = wordsOf(el);

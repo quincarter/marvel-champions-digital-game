@@ -9,7 +9,7 @@ import type { PipState } from "../campaign/mc-campaign-pips/mc-campaign-pips.typ
  */
 export const COVER_EVENT = "mc-cover";
 
-export type CoverEvent = { readonly type: "back" | "cta" | "dossier" | "market" | "issues" | "expert" };
+export type CoverEvent = { readonly type: "back" | "cta" | "dossier" | "market" | "issues" | "expert" | "retry" };
 
 declare global {
   interface FeatureEvents {
@@ -58,5 +58,8 @@ export interface CoverPageModel {
   readonly blurb: string;
   readonly backLabel: string;
   readonly backGlyph: HintGlyph | null;
-  readonly actions: CoverActionsModel;
+  /** The foot of buttons; null while the save could not be read (`error`). */
+  readonly actions: CoverActionsModel | null;
+  /** The save would not open: what to say, and the retry button's words. */
+  readonly error: { readonly message: string; readonly retryLabel: string } | null;
 }

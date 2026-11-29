@@ -4,7 +4,9 @@
  * blocked and why are that model's; nothing is judged here.
  */
 import type { RosterPickEntry, RosterPickerModel } from "../../../components/roster/roster.types.js";
-import { currentCardsById } from "../../../content/pool.js";
+import { artLanguageNow } from "../../../art/art-source.js";
+import { currentCardsById, currentPoolKey } from "../../../content/pool.js";
+import { recsKeyOf } from "./recs-key.js";
 import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
@@ -19,6 +21,9 @@ import {
 import { deckReasonText } from "../../../view/deck-reason.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { rosterPairCatalog, type RosterState } from "./state.js";
+
+/** The focus stop of a deck's row: its deck id, so it names the same deck through every reorder, filter and pack change. */
+export const pickStopOf = (deckId: string): string => `pick-deck:${deckId}`;
 
 export interface PickerBuild {
   readonly model: RosterPickerModel;
@@ -40,6 +45,7 @@ export function pickerModelOf(
     unlocks().deckLock(deck),
   );
   const base = {
+    seat,
     title: t("roster.picker.title", { number: seat }),
     closeLabel: t("roster.picker.close"),
     remove: state.seats[seat - 1] ? t("roster.picker.remove") : null,
@@ -53,7 +59,13 @@ export function pickerModelOf(
     clearLabel: t("deckPicker.searchClear"),
   };
   // From seat 2 on, with someone else seated: a pinned "Recommended" group, then everyone else; both A to Z.
-  const recsKey = [seat, ...state.seats.map((deck) => deck?.id ?? "-"), options.length].join("|");
+  const recsKey = recsKeyOf({
+    poolKey: currentPoolKey(),
+    language: artLanguageNow(),
+    seat,
+    seats: state.seats,
+    options,
+  });
   if (state.pickerRecs?.key !== recsKey) {
     state.pickerRecs = {
       key: recsKey,
@@ -66,12 +78,12 @@ export function pickerModelOf(
     options,
     state.pickerRecs.recs,
     currentCardsById(),
-    "",
+    // Until the worker answers (or after the words it ranks by changed) the text itself filters, so a stale ranking never shows.
+    state.pickerQuery.trim() !== "" && state.pickerRanking === null ? state.pickerQuery.trim() : "",
     state.pickerQuery.trim() === "" ? null : state.pickerRanking,
   );
   if (entries.length === 0)
     return { options, model: { ...base, search, note: t("roster.picker.noMatch"), entries: [] } };
-  let recommended = 0;
   const rows: RosterPickEntry[] = entries.map((entry) => {
     if (entry.kind === "heading") return { kind: "heading", text: entry.text };
     const option = options[entry.optionIndex]!;
@@ -79,7 +91,7 @@ export function pickerModelOf(
     const hero = heroPictureOf(identity, leases);
     return {
       kind: "row",
-      stop: entry.recommended ? `pick-rec-${recommended++}` : `pick-${entry.optionIndex}`,
+      stop: pickStopOf(option.deck.id as string),
       deckId: option.deck.id as string,
       cardId: option.identityId,
       picture:

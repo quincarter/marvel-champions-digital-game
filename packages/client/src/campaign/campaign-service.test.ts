@@ -303,6 +303,25 @@ describe("CampaignService", () => {
     await expect(campaigns.setSeatDeck(edited, 1, ROSTER[1]!.deck)).rejects.toThrow(/locked/);
   });
 
+  test("previewing the next choice writes nothing: a composed attempt, its RNG and the stored record stay as they are", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await campaigns.compose(signed);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
+    const stored = JSON.stringify(await campaigns.load(composed.record.id));
+    const before = JSON.stringify(composed.record);
+    // Twice, as a language switch would.
+    await campaigns.previewNextChoice(composed.record);
+    await campaigns.previewNextChoice(composed.record);
+    expect(JSON.stringify(composed.record)).toBe(before);
+    expect(JSON.stringify(await campaigns.load(composed.record.id))).toBe(stored);
+    expect((await campaigns.load(composed.record.id))?.attempt).toBeDefined();
+    // And the same for a record with no attempt yet.
+    const fresh = JSON.stringify(await campaigns.load(signed.id));
+    expect(await campaigns.previewNextChoice(signed)).toBeNull();
+    expect(JSON.stringify(await campaigns.load(signed.id))).toBe(fresh);
+  });
+
   test("starting a run over retires that run's game in progress and no other; dropping a composed issue retires nothing", async () => {
     const games = new MemoryGameStorage();
     const campaigns = service(games);

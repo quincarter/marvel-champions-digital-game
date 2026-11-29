@@ -3,10 +3,10 @@
  * (desktop and a sideways tablet) or, stacked under it, tiles or a list (phone and an upright tablet) of all the boxes in
  * release order (`SAGA_VOLUMES`).
  *
- * The whole screen is one page element over the canvas (`views/saga/mc-saga-page`, mounted with `dom/element-region.ts`): it
- * composes the Saga's elements (`components/saga/`), takes one typed model and raises one typed event, `mc-saga`
- * (`components/saga/saga.types.ts`). This scene is the thin owner: the focus route, the key and pad glyphs, loading, the two
- * smaller buttons' navigation and Start over's second tap.
+ * The whole screen is one page element over the canvas (`views/saga/mc-saga-page`): it composes the Saga's elements
+ * (`components/saga/`), takes one typed model and raises one typed event, `mc-saga` (`components/saga/saga.types.ts`). This scene is
+ * the thin owner: the shared campaign host (`shared/campaign-host.ts`: mount, render turns, art leases, focus route, visit
+ * lifetime), loading, the two smaller buttons' navigation and Start over's second tap and its archive.
  *
  * All data — status, unlock, pips, roster names — comes from `view/campaign-saga-model.ts` and its words from
  * `view/campaign-saga-copy.ts`; nothing here computes legality or unlock itself.
@@ -14,7 +14,6 @@
 import Phaser from "phaser";
 import "@mc/ui";
 import "../../views/saga/mc-saga-page/mc-saga-page.js";
-import type { McSagaPage } from "../../views/saga/mc-saga-page/mc-saga-page.js";
 import { SAGA_EVENT, type SagaEvent } from "../../components/saga/saga.types.js";
 import { customSagaVolumes } from "../../campaign/pack-campaigns.js";
 import { loadedPacks } from "../../packs/pack-registry.js";
@@ -29,21 +28,18 @@ import { campaignService } from "../../session.js";
 import { campaignSagaRows, defaultFeaturedVolume, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
 import { altsOf } from "../../view/campaign-saga-copy.js";
 import { rememberSagaVolumesView } from "../../platform/saga-view.js";
-import { FocusRoute, type FocusStop } from "../focus-route.js";
 import { goToCampaignStart } from "./start-route.js";
 import { SCENES } from "../keys.js";
 import { refreshUnlocks, unlocks } from "../../progression/progression.js";
-import { onArtChange, onLanguageChange } from "../../language-change.js";
-import { domFocusRing } from "../../dom/dom-ring.js";
+import { onLanguageChange } from "../../language-change.js";
 import { gatePanels } from "../../dom/busy-gate.js";
-import { mountElement, type MountedElement } from "../../dom/element-region.js";
-import { settleElements } from "../../dom/element-settle.js";
-import { bindStopFocus, focusStopsOf } from "../../dom/element-stops.js";
-import { PictureLeases } from "../../dom/picture-leases.js";
+import { t } from "../../i18n/translate.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { pressAlt, pressCta } from "./saga/actions.js";
 import { ctaOfRow } from "./saga/models.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
+import { CampaignHost } from "./shared/campaign-host.js";
+import { guarded } from "./visit-guard.js";
 import type { CampaignSagaData } from "./routes.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
@@ -56,41 +52,30 @@ const identityNameOf = (id: string): string => {
 const ORDER = ["back", "cta", "alt-0", "alt-1", "volumes-view"];
 
 export class CampaignSagaScene extends Phaser.Scene {
-  #route: FocusRoute | null = null;
   #hints: BriefingHints | null = null;
-  #page: MountedElement<McSagaPage> | null = null;
-  #unbind: (() => void) | null = null;
-  #leases = new PictureLeases();
-  #stops = new Map<string, FocusStop>();
-  readonly #state: SagaState = { rows: [], featured: 1, confirmAbandon: false, volumesChosen: null };
-  #alive = false;
+  readonly #state: SagaState = { rows: [], featured: 1, confirmAbandon: false, volumesChosen: null, error: null };
+  /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
-  /** Bumped on every compose: a page that finished rendering for an older one does not hand the route its stops. */
-  #version = 0;
-
-  constructor() {
-    super(SCENES.campaignSaga);
-  }
-
-  create(_data: CampaignSagaData): void {
-    this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    this.#alive = true;
-    this.#abandoning = false;
-    this.#leases = new PictureLeases();
-    this.#state.rows = [];
-    this.#state.confirmAbandon = false;
-    this.#state.volumesChosen = null;
-    this.#stops = new Map();
-    this.scale.on("resize", this.#compose, this);
-    this.#hints = new BriefingHints(this, () => this.#compose());
-    this.#route = new FocusRoute(this, {
-      ring: domFocusRing,
+  readonly #host: CampaignHost<"mc-saga-page"> = new CampaignHost(this, {
+    tag: "mc-saga-page",
+    ready: () => this.#state.rows.length > 0 && this.#hints !== null,
+    paint: (page, leases) => {
+      const model = sagaPageModelOf({
+        scene: this,
+        state: this.#state,
+        leases,
+        glyphs: { back: this.#hints!.glyph("back"), cta: this.#hints!.glyph("open") },
+      });
+      if (model) page.model = model;
+    },
+    arrange: (keys) => [...ORDER.filter((key) => keys.includes(key)), ...keys.filter((key) => !ORDER.includes(key))],
+    route: () => ({
       // Start and A with nothing focused: the featured volume's one big button.
-      primary: () => (this.#stops.has("cta") ? "cta" : null),
+      primary: () => (this.#host.stops.has("cta") ? "cta" : null),
       blocked: () => this.scene.isActive(SCENES.unlockConfirm) || this.#abandoning,
-      onCancel: () => goToScreen(this, SCENES.title),
+      onCancel: () => this.#leaveTo(() => goToScreen(this, SCENES.title)),
       // LB / RB: the list or the grid, where the screen offers both.
-      onTab: () => this.#stops.get("volumes-view")?.activate(),
+      onTab: () => this.#host.stops.get("volumes-view")?.activate(),
       onPage: (direction) =>
         this.#scroller()?.scrollBy({ top: direction * (this.#scroller()?.clientHeight ?? 0) * 0.9 }),
       onScroll: (_dx, dy) => this.#scroller()?.scrollBy({ top: dy }),
@@ -98,28 +83,30 @@ export class CampaignSagaScene extends Phaser.Scene {
         const scroller = this.#scroller();
         if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
       },
-    });
-    // A cover that resolves later (its pack has loaded) draws the screen again; so does a language switch (#390), after it reads the rows' words again.
-    const offArt = onArtChange(() => {
-      if (this.sys.isActive()) this.#compose();
-    });
-    const offLanguage = onLanguageChange(() => {
-      if (this.sys.isActive()) void this.#load(true);
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#alive = false;
-      this.scale.off("resize", this.#compose, this);
-      offArt();
-      offLanguage();
-      this.#unbind?.();
-      this.#unbind = null;
+    }),
+  });
+
+  constructor() {
+    super(SCENES.campaignSaga);
+  }
+
+  create(_data: CampaignSagaData): void {
+    this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
+    const host = this.#host;
+    this.#abandoning = false;
+    this.#state.rows = [];
+    this.#state.confirmAbandon = false;
+    this.#state.volumesChosen = null;
+    this.#state.error = null;
+    host.open();
+    this.#hints = new BriefingHints(this, () => host.draw());
+    host.own(() => {
       this.#hints?.dispose();
       this.#hints = null;
-      this.#leases.dispose();
-      this.#page = null;
-      this.#route = null;
     });
-    this.#mount();
+    host.element.addEventListener(SAGA_EVENT, (event) => this.#heard(event.detail));
+    // A language switch (#390) reads the rows' words again.
+    host.own(onLanguageChange(() => void this.#load(true)));
     void this.#load(false);
     // Installed packs load a moment after boot, and again after an install or removal in the Mod Store.
     rebuildOnPackChange(this, () => void this.#load(false));
@@ -127,31 +114,13 @@ export class CampaignSagaScene extends Phaser.Scene {
   }
 
   #scroller(): HTMLElement | null {
-    return this.#page?.element.scroller ?? null;
+    return this.#host.alive ? this.#host.element.scroller : null;
   }
 
-  /** Mounts the page and wires what it says. */
-  #mount(): void {
-    const { width, height } = this.scale.gameSize;
-    const mounted = mountElement(this, "mc-saga-page", { x: 0, y: 0, width, height });
-    this.#page = mounted;
-    const { element } = mounted;
-    // A pack picture blob URL went stale before its lazy image loaded: the leases read it again, once (mc-image-error).
-    this.#leases.watch(element);
-    element.addEventListener(SAGA_EVENT, (event) => this.#heard(event.detail));
-    // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen's own tap.
-    let pressing = false;
-    element.addEventListener(
-      "pointerdown",
-      () => {
-        pressing = true;
-        setTimeout(() => (pressing = false), 0);
-      },
-      true,
-    );
-    this.#unbind = bindStopFocus(element, (key) => {
-      if (!pressing) this.#route?.focusKey(key);
-    });
+  /** Hands over to another screen: the visit's lifetime ends first, so nothing in flight touches this one afterwards. */
+  #leaveTo(go: () => void): void {
+    this.#host.leave();
+    go();
   }
 
   /** What the page said (a tap, or the focus route's click on a stop). */
@@ -161,18 +130,32 @@ export class CampaignSagaScene extends Phaser.Scene {
     const row = this.#featuredRow();
     switch (detail.type) {
       case "back":
-        return goToScreen(this, SCENES.title);
+        return this.#leaveTo(() => goToScreen(this, SCENES.title));
       case "volume":
         return this.#feature(detail.number);
       case "cta":
         if (row) {
           const cta = ctaOfRow(row);
-          if (cta.enabled) pressCta(this, row, cta, () => void this.#load(true));
+          if (cta.enabled)
+            pressCta(
+              this,
+              row,
+              cta,
+              () => this.#host.leave(),
+              () => void this.#load(true),
+            );
         }
         return;
       case "alt": {
         const alt = row ? altsOf(row, this.#state.confirmAbandon)[detail.index] : undefined;
-        if (row && alt?.enabled) pressAlt(this, row, alt, (target) => this.#startOver(target));
+        if (row && alt?.enabled)
+          pressAlt(
+            this,
+            row,
+            alt,
+            () => this.#host.leave(),
+            (target) => this.#startOver(target),
+          );
         return;
       }
       case "toggle-view": {
@@ -180,7 +163,7 @@ export class CampaignSagaScene extends Phaser.Scene {
         const next = stackedViewOf(this.#state, frame.phone) === "grid" ? "list" : "grid";
         this.#state.volumesChosen = next;
         rememberSagaVolumesView(next);
-        this.#compose();
+        this.#host.draw();
         const scroller = this.#scroller();
         if (scroller) scroller.scrollTop = 0;
         return;
@@ -193,8 +176,14 @@ export class CampaignSagaScene extends Phaser.Scene {
   }
 
   async #load(force: boolean): Promise<void> {
-    const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
-    if (!this.sys.isActive()) return;
+    const signal = this.#host.signal;
+    let summaries;
+    try {
+      [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
+    } catch {
+      return;
+    }
+    if (signal.aborted || !this.sys.isActive()) return;
     const unlocked = unlocks();
     const rows = campaignSagaRows(summaries, {
       customVolumes: customSagaVolumes(loadedPacks(), summaries),
@@ -210,70 +199,46 @@ export class CampaignSagaScene extends Phaser.Scene {
     const keepFeatured = built && rows.some((row) => row.volume.number === this.#state.featured);
     this.#state.rows = rows;
     if (!keepFeatured) this.#state.featured = defaultFeaturedVolume(this.#state.rows);
-    this.#compose();
+    this.#host.draw();
   }
 
   #feature(number: number): void {
     if (this.#state.featured === number) return;
     this.#state.featured = number;
     this.#state.confirmAbandon = false;
-    this.#compose();
+    this.#state.error = null;
+    this.#host.draw();
   }
 
-  /** Builds the page model from the state and hands it to the page; then reads its stops once it has rendered. */
-  #compose(): void {
-    const page = this.#page;
-    if (!this.#alive || !page || !this.#hints || this.#state.rows.length === 0) return;
-    const version = ++this.#version;
-    this.#leases.begin();
-    const model = sagaPageModelOf({
-      scene: this,
-      state: this.#state,
-      leases: this.#leases,
-      glyphs: { back: this.#hints.glyph("back"), cta: this.#hints.glyph("open") },
-    });
-    if (!model) return;
-    const { width, height } = campaignFrame(this);
-    page.region.setRect({ x: 0, y: 0, width, height });
-    page.element.model = model;
-    void settleElements(page.element).then(() => {
-      this.#leases.end();
-      if (this.#alive && version === this.#version) this.#syncStops();
-    });
-  }
-
-  /** Hands the route the page's stops, in the order the focus walks them. */
-  #syncStops(): void {
-    const page = this.#page;
-    if (!page) return;
-    const all = focusStopsOf(page.element, (target) => page.region.rectOf(target));
-    const keys = [...all.keys()];
-    const order = [...ORDER.filter((key) => all.has(key)), ...keys.filter((key) => !ORDER.includes(key))];
-    this.#stops = new Map(order.map((key) => [key, all.get(key)!]));
-    this.#route?.set(order, this.#stops);
-  }
-
-  /** Start over asks twice; the second archives the run and opens a new roster. */
+  /**
+   * Start over asks twice; the second archives the run and opens a new roster. The archive is this visit's: a leave or a reopen while
+   * it is pending drops its answer. It keeps the page's hold until the next screen takes over, and a failure lifts it and says so (a
+   * second tap on Start over tries again).
+   */
   #startOver(row: SagaVolumeRow): void {
     if (!this.#state.confirmAbandon) {
       this.#state.confirmAbandon = true;
-      this.#compose();
+      this.#host.draw();
       return;
     }
     this.#state.confirmAbandon = false;
     const runId = row.runId;
     if (!runId) return;
-    // Nothing on the page takes a press while the run is archived: a second tap on Start over must not run it twice.
+    this.#state.error = null;
     this.#abandoning = true;
-    gatePanels([this.#page?.element], true);
-    void campaignService()
-      .abandon(runId)
-      .then(() => {
-        if (this.sys.isActive()) goToCampaignStart(this, row.volume.campaignId);
-      })
-      .finally(() => {
+    const page = this.#host.element;
+    gatePanels([page], true);
+    void guarded(this.#host.signal, () => campaignService().abandon(runId), {
+      onDone: () => {
+        this.#host.leave();
+        goToCampaignStart(this, row.volume.campaignId);
+      },
+      onError: () => {
         this.#abandoning = false;
-        if (this.sys.isActive()) gatePanels([this.#page?.element], false);
-      });
+        gatePanels([page], false);
+        this.#state.error = t("saga.abandonFailed");
+        this.#host.draw();
+      },
+    });
   }
 }
