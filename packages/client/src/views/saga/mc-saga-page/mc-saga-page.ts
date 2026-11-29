@@ -1,0 +1,215 @@
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { ThemeStyles } from "@mc/ui";
+import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/saga/mc-saga-actions/mc-saga-actions.js";
+import "../../../components/saga/mc-saga-art/mc-saga-art.js";
+import "../../../components/saga/mc-saga-card/mc-saga-card.js";
+import "../../../components/saga/mc-saga-cta/mc-saga-cta.js";
+import "../../../components/saga/mc-saga-head/mc-saga-head.js";
+import "../../../components/saga/mc-saga-volumes/mc-saga-volumes.js";
+import "../../../components/campaign/mc-campaign-pips/mc-campaign-pips.js";
+import { SAGA_FEATURE } from "../../../components/saga/saga.feature.js";
+import type { SagaEvent } from "../../../components/saga/saga.types.js";
+import type { McSagaVolumes } from "../../../components/saga/mc-saga-volumes/McSagaVolumes.js";
+import { SagaResponsive } from "../responsive.styles.js";
+import { McSagaPageStyles } from "./mc-saga-page.styles.js";
+import type { SagaPageModel } from "./mc-saga-page.types.js";
+
+/** Where the art has got to for a scroll of `top` over a range of `range`: ease-out fade and shrink, a linear half-speed move. */
+export function artFrameOf(
+  top: number,
+  range: number,
+  reduced: boolean,
+): { opacity: string; scale: string; translate: string } {
+  const p = range <= 0 ? 1 : Math.min(1, Math.max(0, top / range));
+  const eased = 1 - (1 - p) * (1 - p);
+  return {
+    opacity: String(1 - eased),
+    scale: reduced ? "" : String(1 - 0.1 * eased),
+    translate: reduced ? "" : `0 ${p * range * 0.5}px`,
+  };
+}
+
+/**
+ * # Campaign Saga (page)
+ * The whole screen as one element that only composes sections: the ink top bar, then either the featured card beside the shelf of
+ * volumes (a wide screen) or, on a phone and an upright tablet, one page that scrolls as a whole: the featured art on top, which
+ * fades, shrinks and moves away at half the scroll's speed, the card's head and its two buttons pinned under the bar, the rest of the
+ * card, then ALL VOLUMES with its tiles / rows switch and every volume; the one big button stays in the ink action bar. Where the
+ * browser cannot link animations to scroll, the same values are set from the page's scroll; with reduced motion the art only fades.
+ * The scene mounts it in a `DomRegion`, sets `model`, and listens for `mc-saga` (a `SagaEvent`); every control is a `data-stop`.
+ *
+ * @element mc-saga-page
+ * @prop model - `SagaPageModel`.
+ * @attr phone - Set from the model: tighter gutters.
+ * @fires mc-saga - `SagaEvent`, from any section.
+ */
+export class McSagaPage extends LitElement {
+  static override styles = [ThemeStyles, SagaResponsive, McSagaPageStyles];
+
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    phone: { type: Boolean, reflect: true },
+    fallback: { type: Boolean, reflect: true },
+  };
+
+  declare model: SagaPageModel | null;
+  declare phone: boolean;
+  declare fallback: boolean;
+  readonly #relay = new FeatureRelay<SagaEvent>(this, SAGA_FEATURE);
+  #frame = 0;
+  #pinnedWatch: ResizeObserver | null = null;
+  #watched: HTMLElement | null = null;
+
+  constructor() {
+    super();
+    this.model = null;
+    this.phone = false;
+    // Animations linked to scroll are missing in iOS and Linux WebKit.
+    this.fallback = typeof CSS !== "undefined" && !CSS.supports("animation-timeline", "scroll()");
+  }
+
+  /** The scroller the stick and the page keys move: the stacked page, else the wide shelf's list. */
+  get scroller(): HTMLElement | null {
+    return (
+      this.renderRoot.querySelector<HTMLElement>(".page") ??
+      this.renderRoot.querySelector<McSagaVolumes>("mc-saga-volumes")?.scroller ??
+      null
+    );
+  }
+
+  override disconnectedCallback(): void {
+    cancelAnimationFrame(this.#frame);
+    this.#pinnedWatch?.disconnect();
+    this.#pinnedWatch = null;
+    super.disconnectedCallback();
+  }
+
+  protected override willUpdate(): void {
+    this.phone = this.model?.phone ?? false;
+  }
+
+  protected override updated(_changed: PropertyValues): void {
+    // A focused row scrolls into view below the pinned card, not under it.
+    const page = this.renderRoot.querySelector<HTMLElement>(".page");
+    const pinned = this.renderRoot.querySelector<HTMLElement>(".pinned");
+    this.#pinnedWatch?.disconnect();
+    this.#pinnedWatch = null;
+    if (page && pinned && typeof ResizeObserver !== "undefined") {
+      const place = (): void => void (page.style.scrollPaddingTop = `${pinned.offsetHeight}px`);
+      place();
+      this.#pinnedWatch = new ResizeObserver(place);
+      this.#pinnedWatch.observe(pinned);
+    }
+    if (page !== this.#watched) {
+      this.#watched = page;
+      if (page) this.#scrolled(page);
+    }
+  }
+
+  #scrolled(page: HTMLElement): void {
+    if (!this.fallback) return;
+    const paint = (): void => {
+      const art = this.renderRoot.querySelector<HTMLElement>(".art-wrap");
+      if (!art) return;
+      const reduced = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const frame = artFrameOf(page.scrollTop, art.offsetHeight, reduced);
+      art.style.opacity = frame.opacity;
+      art.style.scale = frame.scale;
+      art.style.translate = frame.translate;
+    };
+    page.addEventListener(
+      "scroll",
+      () => {
+        cancelAnimationFrame(this.#frame);
+        this.#frame = requestAnimationFrame(paint);
+      },
+      { passive: true },
+    );
+    paint();
+  }
+
+  #toggle(m: SagaPageModel) {
+    return m.toggle
+      ? html`<mc-button
+          class="toggle"
+          kind="secondary"
+          data-stop="volumes-view"
+          .label=${m.toggle.label}
+          @mc-press=${(event: Event) => {
+            event.stopPropagation();
+            this.#relay.say({ type: "toggle-view" });
+          }}
+        ></mc-button>`
+      : nothing;
+  }
+
+  #stacked(m: SagaPageModel) {
+    const f = m.featured;
+    return html`<div class="body">
+        <div class="page" data-part="saga-volumes">
+          <div class="art-wrap" data-part="saga-art"><mc-saga-art compact .model=${f.art}></mc-saga-art></div>
+          <div class="pinned" data-part="saga-pinned">
+            <mc-saga-head compact .model=${f.head}></mc-saga-head>
+            <mc-saga-actions compact .alts=${f.alts}></mc-saga-actions>
+          </div>
+          ${
+            f.sub || (f.alts.length > 0 && f.foot)
+              ? html`<div class="tail">
+                  ${f.sub ? html`<p class="sub">${f.sub}</p>` : nothing}
+                  ${f.alts.length > 0 && f.foot ? html`<p class="foot">${f.foot}</p>` : nothing}
+                </div>`
+              : nothing
+          }
+          <section class="shelf">
+            <div class="heading">
+              <mc-section-header label=${m.allVolumes} .size=${14}></mc-section-header>
+              ${this.#toggle(m)}
+            </div>
+            <mc-saga-volumes inline .model=${m.volumes}></mc-saga-volumes>
+          </section>
+        </div>
+      </div>
+      <div class="bar"><mc-saga-cta .model=${f.cta} .size=${18}></mc-saga-cta></div>`;
+  }
+
+  #wide(m: SagaPageModel) {
+    return html`<div class="wide">
+      <mc-saga-card .model=${m.featured}></mc-saga-card>
+      <section class="shelf-col">
+        <mc-section-header label=${m.allVolumes} .size=${18}></mc-section-header>
+        <mc-saga-volumes .model=${m.volumes}></mc-saga-volumes>
+        <p class="note">${m.note}</p>
+      </section>
+    </div>`;
+  }
+
+  override render() {
+    const m = this.model;
+    if (!m) return nothing;
+    const bar = m.topBar;
+    return html`<mc-top-bar
+        .heading=${bar.title}
+        .right=${bar.right}
+        .backLabel=${bar.backLabel}
+        .backName=${bar.backName}
+        .backGlyph=${bar.backGlyph}
+        ?compact=${m.phone}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.#relay.say({ type: "back" });
+        }}
+      ></mc-top-bar>
+      ${m.stacked ? this.#stacked(m) : html`<div class="body">${this.#wide(m)}</div>`}`;
+  }
+}
+
+if (!customElements.get("mc-saga-page")) {
+  customElements.define("mc-saga-page", McSagaPage);
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "mc-saga-page": McSagaPage;
+  }
+}

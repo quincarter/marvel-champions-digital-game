@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import { findAll, mount, wordsOf } from "../../../../components/campaign/test-support.js";
+import { volume } from "../../../../components/saga/test-support.js";
+import type { SagaEvent, SagaFeaturedModel } from "../../../../components/saga/saga.types.js";
+import { artFrameOf, type McSagaPage } from "../mc-saga-page.js";
+import type { SagaPageModel } from "../mc-saga-page.types.js";
+
+afterEach(() => document.body.replaceChildren());
+
+const featured: SagaFeaturedModel = {
+  art: { picture: null, glyph: "1", tag: "VOL. 1", complete: null, adjusted: null },
+  head: {
+    status: "In progress · MC10",
+    right: "",
+    name: "The Rise of Red Skull",
+    pips: ["current", "empty"],
+    pipsLabel: "",
+  },
+  sub: "Spider-Man",
+  foot: "Starting over archives this run.",
+  cta: { label: "Continue ▸", enabled: true, reason: null, glyph: null },
+  alts: [
+    { label: "Dossier", enabled: true, reason: null },
+    { label: "Start over", enabled: true, reason: null },
+  ],
+};
+
+const model = (stacked: boolean): SagaPageModel => ({
+  stacked,
+  phone: stacked,
+  topBar: { backLabel: "◂ Title", backName: "Title", title: "The saga", right: "1 of 12 complete", backGlyph: null },
+  featured,
+  volumes: {
+    view: "grid",
+    columns: 4,
+    fit: !stacked,
+    volumes: [volume],
+    custom: [],
+    customHeading: "Custom",
+    more: "More",
+  },
+  toggle: stacked ? { label: "List view" } : null,
+  allVolumes: "All volumes",
+  note: "Sealed volumes open when you win the one before.",
+});
+
+const stops = (el: Element): string[] =>
+  findAll(el, "[data-stop]")
+    .map((node) => node.getAttribute("data-stop") ?? "")
+    .sort();
+
+describe("mc-saga-page", () => {
+  it("lays the wide screen out as the card beside the shelf, with no switch and no action bar", async () => {
+    const el = await mount("mc-saga-page", { model: model(false) });
+    expect(findAll(el, "mc-saga-card")).toHaveLength(1);
+    expect(findAll(el, ".bar mc-saga-cta")).toHaveLength(0);
+    expect(stops(el)).toEqual(["alt-0", "alt-1", "back", "cta", "vol-3"]);
+  });
+
+  it("lays the stacked screen out as one page: the art, the pinned card, the switch and the shelf, the big button in the bar", async () => {
+    const el = await mount<McSagaPage>("mc-saga-page", { model: model(true) });
+    expect(el.hasAttribute("phone")).toBe(true);
+    expect(findAll(el, "[data-part='saga-art']")).toHaveLength(1);
+    expect(findAll(el, "[data-part='saga-pinned']")).toHaveLength(1);
+    expect(findAll(el, ".page [data-stop='cta']")).toHaveLength(0);
+    expect(findAll(el, ".bar mc-saga-cta")).toHaveLength(1);
+    expect(stops(el)).toEqual(["alt-0", "alt-1", "back", "cta", "vol-3", "volumes-view"]);
+    expect(wordsOf(el).toLocaleUpperCase()).toContain("ALL VOLUMES");
+    expect(el.scroller?.getAttribute("data-part")).toBe("saga-volumes");
+  });
+
+  it("raises one typed event for the switch and for Back", async () => {
+    const el = await mount("mc-saga-page", { model: model(true) });
+    const seen: SagaEvent[] = [];
+    el.addEventListener("mc-saga", (event) => seen.push((event as CustomEvent<SagaEvent>).detail));
+    findAll(el, "[data-stop='volumes-view']")[0]!.click();
+    findAll(el, "[data-stop='back']")[0]!.click();
+    expect(seen).toEqual([{ type: "toggle-view" }, { type: "back" }]);
+  });
+});
+
+describe("artFrameOf", () => {
+  it("is whole at the top and gone at the end of its range", () => {
+    expect(artFrameOf(0, 300, false)).toEqual({ opacity: "1", scale: "1", translate: "0 0px" });
+    const end = artFrameOf(300, 300, false);
+    expect(end.opacity).toBe("0");
+    expect(end.translate).toBe("0 150px");
+  });
+
+  it("fades with an ease-out and moves linearly at half speed", () => {
+    const mid = artFrameOf(150, 300, false);
+    expect(Number(mid.opacity)).toBeCloseTo(0.25);
+    expect(mid.translate).toBe("0 75px");
+  });
+
+  it("only fades with reduced motion", () => {
+    const frame = artFrameOf(150, 300, true);
+    expect(frame.scale).toBe("");
+    expect(frame.translate).toBe("");
+  });
+});
