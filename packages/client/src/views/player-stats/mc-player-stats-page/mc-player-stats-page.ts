@@ -18,6 +18,7 @@ import "../../../components/player-stats/mc-stats-source-switch/mc-stats-source-
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { statsEvent } from "../../../components/player-stats/shared/stats-events.types.js";
 import "../../../components/player-stats/mc-stats-tabs/mc-stats-tabs.js";
+import "../../../components/sync/mc-sync-chip/mc-sync-chip.js";
 import "../../../components/player-stats/mc-stats-controls/mc-stats-controls.js";
 import "../../../components/player-stats/mc-stats-list/mc-stats-list.js";
 import "../../../components/player-stats/mc-stats-matchup-side/mc-stats-matchup-side.js";
@@ -104,6 +105,19 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
         }
       </mc-top-bar>
       <div class="body">
+        ${
+          head.sync
+            ? html`<mc-sync-chip
+                class="sync"
+                .input=${head.sync}
+                @mc-pressed=${(event: Event) => {
+                  // The chip's own press, said as the screen's event (the page is not a feature relay of its own).
+                  event.stopPropagation();
+                  this.dispatchEvent(statsEvent({ type: "sync" }));
+                }}
+              ></mc-sync-chip>`
+            : nothing
+        }
         ${
           model.tabs
             ? html`<mc-stats-tabs

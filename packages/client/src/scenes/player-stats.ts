@@ -38,6 +38,8 @@ import type { MatchupKind, MatchupView } from "../view/matchup-grid.js";
 import type { PlayerStats } from "../view/player-stats-model.js";
 import type { StatsEventDetail } from "../components/player-stats/shared/stats-events.types.js";
 import { appSession } from "../session.js";
+import { onSyncApplied } from "../sync/sync-events.js";
+import { watchSyncChip, type SyncChipWatch } from "../sync/sync-chip-watch.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import type { PastGamesSceneData } from "./past-games.js";
@@ -72,6 +74,8 @@ export class PlayerStatsScene extends Phaser.Scene {
   #backdrop!: StatsBackdrop;
   /** Everyone's numbers and sharing. */
   readonly #everyone = new StatsEveryone();
+  /** Device sync's chip at the top of the body (`sync/sync-chip-watch.ts`), while the screen is open. */
+  #sync: SyncChipWatch | null = null;
 
   constructor() {
     super(SCENES.playerStats);
@@ -102,6 +106,10 @@ export class PlayerStatsScene extends Phaser.Scene {
       redraw: () => this.#compose(),
       reload: () => void this.#load(),
     });
+    // A sync that brings in games from another device counts them at once (the screen used to wait to be reopened), and
+    // the chip's words follow the sync's state.
+    this.#offArt.push(onSyncApplied(() => void this.#load()));
+    this.#sync = watchSyncChip(() => this.#compose());
     const mounted = mountStatsPage(this, {
       overlay: under !== null,
       pictures: this.#pictures,
@@ -142,6 +150,8 @@ export class PlayerStatsScene extends Phaser.Scene {
       this.#pictures.dispose();
       for (const off of this.#offArt) off();
       this.#offArt = [];
+      this.#sync?.stop();
+      this.#sync = null;
       this.#glyphs.dispose();
       this.#hover?.destroy();
       this.#hover = null;
@@ -363,6 +373,8 @@ export class PlayerStatsScene extends Phaser.Scene {
         return this.#filter(detail.filter);
       case "share":
         return void this.#share();
+      case "sync":
+        return this.#sync?.syncNow();
       case "hero-step":
         return this.#stepHero(detail.direction, false);
       case "focus-step":
@@ -436,6 +448,7 @@ export class PlayerStatsScene extends Phaser.Scene {
       width,
       glyphs: this.#glyphs,
       looks: pictures,
+      sync: this.#sync?.chip() ?? null,
     });
     const model = statsPageModelOf(input);
     this.#glyphs.settled();

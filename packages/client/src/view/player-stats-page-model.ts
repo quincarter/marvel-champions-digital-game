@@ -4,6 +4,7 @@
  * saves are read). Pure: the scene hands in its state, the saves' fold, and the pictures and glyphs it leases and builds;
  * nothing here knows Phaser, the engine or a layout. The layout is CSS in the elements.
  */
+import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 import type { ControlGlyph, TabRailTab } from "@mc/ui";
 import type { StatsControlRow } from "../components/player-stats/mc-stats-controls/mc-stats-controls.types.js";
 import type { StatsBlock } from "../components/player-stats/mc-stats-list/mc-stats-list.types.js";
@@ -77,6 +78,8 @@ export interface StatsPageInput {
   readonly backGlyph: ControlGlyph | undefined;
   readonly tabsGlyph: ControlGlyph | undefined;
   readonly sourceGlyph: ControlGlyph | undefined;
+  /** Device sync's chip, or null when this device is not synced. */
+  readonly sync?: SyncChipInput | null;
 }
 
 /** The scroll key a tab keeps its place under. */
@@ -111,6 +114,7 @@ export function statsPageModelOf(input: StatsPageInput): StatsPageModel {
     everyoneLabel: width < NARROW_SWITCH ? t("stats.source.all") : t("stats.source.everyone"),
     backGlyph: input.backGlyph,
     sourceGlyph: input.sourceGlyph,
+    sync: input.sync ?? null,
   };
   if (!stats) {
     return {
