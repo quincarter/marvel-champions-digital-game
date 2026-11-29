@@ -24,3 +24,24 @@ export interface SetTileInput {
   /** The set's cards as a small overlapped fan (the Civil War builder's tile shows up to three), first in front; `picture` is its first. */
   readonly fan?: readonly SetPicture[];
 }
+
+/** How the tile lays itself out: the page sets it from the screen width. */
+export type SetTileMode = "wide" | "phone";
+
+/**
+ * What a set tile says: one `mc-set-tile` event (bubbling, composed). The tile knows nothing of the screen that holds it
+ * (Set up the table, the Civil War builder): that screen's section listens and maps `toggle` and `cards` to its own event.
+ */
+export const SET_TILE_EVENT = "mc-set-tile";
+
+export type SetTileEventDetail =
+  /** A tap on the tile (never raised by a barred set). */
+  | { readonly type: "toggle"; readonly id: string }
+  /** The picture, the Cards tab or a hold: open the set's cards. */
+  | { readonly type: "cards"; readonly id: string };
+
+declare global {
+  interface FeatureEvents {
+    [SET_TILE_EVENT]: SetTileEventDetail;
+  }
+}

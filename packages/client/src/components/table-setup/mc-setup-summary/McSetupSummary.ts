@@ -1,4 +1,4 @@
-import { watchCard, type McFieldFocusDetail, type McInputDetail } from "@mc/ui";
+import { CardWatchController, type McFieldFocusDetail, type McInputDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { t } from "../../../i18n/translate.js";
 import { setupEvent, type SetupMode } from "../shared/setup-events.types.js";
@@ -31,34 +31,16 @@ export class McSetupSummary extends LitElement {
 
   declare input: SummaryInput | null;
   declare mode: SetupMode;
-  #watched: HTMLElement | null = null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
     this.input = null;
     this.mode = "wide";
     setupRelay(this);
-  }
-
-  protected override updated(): void {
-    const pic = this.renderRoot.querySelector<HTMLElement>(".villain .pic");
-    if (pic === this.#watched) return;
-    this.#unwatch?.();
-    this.#watched = pic;
-    this.#unwatch = pic
-      ? watchCard(pic, () => {
-          const id = this.input?.villain?.cardId;
-          return id ? { cardId: id } : null;
-        })
-      : null;
-  }
-
-  override disconnectedCallback(): void {
-    this.#unwatch?.();
-    this.#unwatch = null;
-    this.#watched = null;
-    super.disconnectedCallback();
+    new CardWatchController(this, ".villain .pic", () => {
+      const id = this.input?.villain?.cardId;
+      return id ? { cardId: id } : null;
+    });
   }
 
   /** The scene's hand on the field: Enter on the seed stop puts the caret in it. */

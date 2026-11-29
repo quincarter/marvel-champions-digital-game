@@ -12,7 +12,7 @@ import type { RosterKeys } from "./seats-roster-model.js";
 
 /** The stops that are the filters (search, the chips and their "i"), and the ones that are the list. */
 const FILTER_STOP = /^(hero-search-toggle|hero-search|filters-toggle|hero-chip:.*|hero-chip-info:.*|aspect-tip-link)$/;
-const LIST_STOP = /^(rec-toggle|drill-back|hero-clear|hero:.*|hero-rec:.*|hero-shelf:.*)$/;
+const LIST_STOP = /^(rec-toggle|drill-back|hero-clear|hero:.*|hero-rec:.*|hero-shelf:.*|hero-shelf-all:.*)$/;
 
 /** The deck id a hero tile's focus stop names (`hero:<id>` or `hero-rec:<id>`), or null for any other stop. */
 export function deckIdOfStop(key: string): string | null {
