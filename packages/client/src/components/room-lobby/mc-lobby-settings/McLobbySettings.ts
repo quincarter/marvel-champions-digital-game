@@ -102,7 +102,18 @@ export class McLobbySettings extends LitElement {
                 (group) =>
                   html`<section class="group">
                     ${group.heading ? html`<mc-section-heading .label=${group.heading}></mc-section-heading>` : nothing}
-                    ${group.items.map((item) => this.#item(item))}
+                    ${repeat(
+                      group.items,
+                      (item) =>
+                        "stop" in item
+                          ? item.stop
+                          : item.kind === "mod"
+                            ? `mod:${item.name}`
+                            : item.kind === "text"
+                              ? `text:${item.text}`
+                              : item.kind,
+                      (item) => this.#item(item),
+                    )}
                   </section>`,
               )}`
         }
