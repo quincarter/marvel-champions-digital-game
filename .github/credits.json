@@ -33,9 +33,10 @@
     "v0.54.0": ["@bluefireF5ran asked for #978.", "GarethMagis reported #991 on Discord."],
     "v1.1.0": [
       "@bluefireF5ran contributed the Elektra and Iron Fist card scans.",
-      "GarethMagis reported #1017 and #1018 on Discord.",
+      "GarethMagis reported #1017, #1018 and the Rise of Red Skull main scheme A sides on Discord.",
       "Stay Humble Eh reported the memory growth on a Mac on Discord.",
-      "kitkat reported the Retroid Pocket controls on Discord and tested the fix."
+      "kitkat reported the Retroid Pocket controls on Discord and tested the fix.",
+      "Borja reported progress syncing slowly between devices on Discord."
     ]
   },
   "exclude": []

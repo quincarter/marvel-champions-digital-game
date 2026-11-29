@@ -1,6 +1,6 @@
 ## Chi Flows Faster
 
-Elektra and Iron Fist are playable, with their precon decks, their obligation and nemesis sets, and English and Spanish card scans from @bluefireF5ran (#699). The menu screens are moving off the game's canvas onto plain web pages drawn over it: the same look, with less drawing work for the game, and each one reads in Spanish as it moves. Online rooms get Each player Undo, a sound for the host and kept host settings, thanks to GarethMagis; the Fear No Evil scenarios get Skirmish (#995, @andy-xxvii27); memory grows more slowly in long games; and your reports are fixed, from @bluefireF5ran's 26-game rules audit (#1012, #1006) to @FirePenguin17's Crushing Blow (#1028) and engaged minions (#1001) and @VladsEpitaph's Make the Call (#1050), and the Android app now reads handheld controllers like the Retroid Pocket's, thanks to kitkat.
+Elektra and Iron Fist are playable, with their precon decks, their obligation and nemesis sets, and English and Spanish card scans from @bluefireF5ran (#699). Every menu and list screen has moved off the game's canvas onto plain web pages drawn over it: the same look, with less drawing work for the game, and each one reads in Spanish. Online rooms get Each player Undo, a sound for the host and kept host settings, thanks to GarethMagis; the Fear No Evil scenarios get Skirmish (#995, @andy-xxvii27); memory grows more slowly in long games; and your reports are fixed, from @bluefireF5ran's 26-game rules audit (#1012, #1006) to @FirePenguin17's Crushing Blow (#1028) and engaged minions (#1001) and @VladsEpitaph's Make the Call (#1050), and the Android app now reads handheld controllers like the Retroid Pocket's, thanks to kitkat, and progress syncs sooner between devices, thanks to Borja.
 
 **[Read the full v1.1.0 report on the site ↗](https://champions-digital-game.com/releases/v1.1.0/)**: Elektra and Iron Fist, faster menus with the same look, more of the game in Spanish, smoother online rooms, Skirmish at Fear No Evil, lighter memory and the fixes you asked for.
 
@@ -30,7 +30,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 
 ---
 
-## [v1.1.0] - 2026-11-27
+## [v1.1.0] - 2026-11-29
 
 ### Added
 
@@ -42,6 +42,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Controller and keyboard button glyphs on the Lit panels, as one shared component drawn as inline SVG, folding away while the mouse moves as before.
 - The v1.1.0 release report has its own page on the site, at /releases/v1.1.0/
 - Shared panel components in @mc/ui: section header, empty state, picture tile, search field, filter chip and filter bar, with the Trophy Room and Past games using the first two
+- A Threat bar setting under Cards picks how a scheme's threat bar shows its count: on a box (as before), on a taller bar, beside the bar, or outlined with no box.
 
 ### Changed
 
@@ -75,6 +76,54 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Decks and Collection's top bar, tabs and deck list (search, filters, deck rows with their hero pictures) are now a Lit panel over the canvas, in English and Spanish; the card pool, stats rail and Import/Export box keep their Phaser drawing.
 - The deck builder's search cheat sheet and pack and wave picker are Lit pop-up panels, same look, with native scrolling lists
 - The deck builder is now a panel over the canvas with the same layout: the search and deck name are real text fields, every list scrolls natively, and the card pool only builds the rows on screen, so it opens and scrolls faster with thousands of cards.
+- Take your seats and its Pick a deck sheet are now Lit panels over the canvas with a shelf roster that loads small copies of the hero pictures
+- Scenario select draws as Lit panels over the canvas (the shelves are a new shelf roster panel), and its villain pictures load as small build-time copies, only for the tiles near the view
+- Deck check draws as Lit panels over the canvas, with the deck's cards as a natively scrolling card sections panel and the kit's stat tiles, bar chart and line list
+- Deck Check is a page element made of small custom elements (header, aspect segments with their tip plate, type filter, cost curve, deck list panel, card sections) instead of one sheet, with the same look, stops, hover and Spanish; the stat tile, chart bar and tip plate are shared elements
+- Set up the table is rebuilt as custom elements: a page that only composes its sections (difficulty, modular sets, seating, game summary, encounter deck), each made of smaller elements, with the same look at every screen size.
+- Choose a scenario is rebuilt as custom elements, a page that composes filters, shelves, stat strip, stages panel and actions sections, laid out in CSS with its focus stops marked on the parts
+- Take your seats is now built from custom elements (the seats and their Team-Up pairs, the filters, the hero roster, the hero detail panel and the Pick a deck sheet), so its layout follows the screen size with native scrolling, and Pick a deck opens over the page instead of as its own screen
+- Set up the table is now Lit panels over the canvas, built from five sections (difficulty, modular sets, seating, the encounter deck and the game you'll get), with the first player token in a panel of its own that glides to a newly picked seat, and its text is in Spanish.
+- The Title's language list and Report an issue dialog are custom elements (a language option row, a tested report step), and the rank names read in comic-book Spanish
+- The Music player is composed of its own elements (now playing, controls, track list in the client; volume slider and track row in the UI package), speaks one typed event, and is laid out by CSS
+- Decks and Collection is rebuilt as composed custom elements (header, deck list, card pool, stats rail, community rail, games view) over one page element
+- The Title screen is rebuilt as custom elements: one page composing the notice bar, logo, icon row, menu, rank card and footer (and the update banner, In-progress games and Play online panels on a wide screen), laid out by CSS, with the same look in Spanish and dark mode.
+- Your stats is rebuilt as composed custom elements (header, tabs, controls, list, overview tiles, Matchups grid, shelves and tiles) under one page, replacing the mc-sheet node list and the Phaser Matchups grid
+- How to win, How to play and the first-run guide chooser are now built from composed Lit elements, with the same look, text and keyboard and pad route
+- Rebuilt the Mod Store as composed Lit elements (header, tabs, finders, pack tiles, pack page, first-run notice) with the same look and keys; the heads-up about mods is now part of the store page
+- Extras, the Extras reader, the viewer, the side-story reader and the Rules reference are rebuilt as composed custom elements, with a shared reader frame, contents list and search hits list in the UI package
+- Past games and the Trophy Room are now built from composed custom elements (a page of section elements) instead of one panel sheet, with the same look, and a top bar that takes a control at its right end
+- Pause is now built from composed custom elements, its menu column scrolls and compacts on a short screen such as a phone held sideways so Concede never draws over Rules reference, and its Concede confirm is a dialog over the sheet
+- The Deck builder is rebuilt as composed Lit custom elements (a page of section elements, a windowed pool list, new stepper, windowed list and card art elements in the UI package), with the same layout, search, filters, tabs, focus stops and card hover
+- Every screen's title now clears the dark mode toggle the same way: one shared top bar drops the whole title to its own row under the toggle on a phone or when it would not fit beside it, instead of shrinking or cutting it (the Rules title on a phone and the Spanish How to play title no longer sit under it or lose letters)
+- The Deck builder search cheat sheet and pack and wave picker are now elements in a dialog (a new UI dialog element), and the title clears the dark mode toggle and the deck panel reads in light text again
+- Rebuild the online room's Ask for a change, Give a hero and in-game chat pop-ups as custom elements, with a real text field in place of the canvas one
+- Rebuilt the room deck picker, Cards that can't be played and Epic Multiplayer's sheet as custom elements, with the decks and deck details laid out in CSS
+- The online room lobby is being rebuilt as Lit custom elements; its contract (one event, the section models and the focus-stop names) and the shared lobby button are in place
+- Play online, its name prompt, the Rejoining sheet and the game mode picker are now built as Lit elements (a page, dialogs, a "Live now" list, mode boxes), with the room code and name as real text fields and the Live now list scrolling natively
+- Rebuilt Inspect (the card panel, Rules & state and the phone sheet), the game log's close button and the End turn, Unlock, Concede and Only one option pop-ups as Lit elements, with the card picture still drawn in the canvas
+- Rebuild Settings, Controls, Save data, Unlocks, the Civil War builder and Art and credits as composed Lit elements, and remove the old panel-builder drawing code from them
+- The online room lobby is now one Lit page element (header, tabs, seats, Epic, Competitive, settings, chat and footer sections) in place of the drawn sheet, and its layout is CSS
+- The room lobby settings, chat and Chat pill are Lit elements
+- Fold the two steppers into one mc-stepper with chip and button variants, and move every screen's press relay and element base onto one FeatureRelay and FeatureElement
+- Move the design tokens to one stylesheet on the document root and compose component styles from shared layers instead of per-screen base styles
+- Delete the Phaser sheet builder layer and mc-sheet now that every panel screen is Lit elements
+- Fold the pause confirm into an ink tone of mc-dialog, one card-watch controller in @mc/ui, tokens as a plain tokens.css, and add the shared component catalog and style layers to ARCHITECTURE.md
+- The dark mode tab and the music, language and report buttons are one Lit chrome layer above every screen, so no panel is cut away around the toggle
+- Every toast and the Now playing pill are Lit in the chrome layer, so nothing is cut out of a panel; a tap on a Title icon presses it and never stops at focus
+- Fold the near-duplicate Lit elements: one stat tile with six variants, one search bar, one button row, one settings list, one fact and one confirm prompt with an ink tone
+- Merge the near-duplicate panel rows into shared @mc/ui elements: mc-answer-row, mc-log-line, mc-aspect-stamps and mc-keyword-card, a seat look on mc-deck-row, and a card-id on the picture tile and media row
+- Every pop-up scene (confirms, notices, pickers, room dialogs, language, music, report, Inspect) shares one overlay scene base, and Take your seats raises its presses through the shared relay
+- Panel review fixes: one render-settle helper, shared track, link and progress rows, typed screen events, dialogs that hold focus and carry an accessible name, and no stale card hover or actions left on a recycled element.
+- Pull requests build the Windows, macOS, Linux, Android and iOS apps only when labelled with that platform (Windows, MacOS, Linux, Android, iOS), and only on the top pull request of a stack
+- The new panel controls share one activation path (tap, click, Enter and Space, hold, disabled), say checked, pressed and disabled to screen readers, and place tip plates again when their anchor or text reflows.
+- The e2e suite runs against a production build with only the test hooks on (vite build --mode e2e, served by vite preview), the hooks sit behind a new **MC_TEST_HOOKS** flag in place of import.meta.env.DEV, and every other build fails if it carries a hook
+- Set up the table, Seats and the deck builder panels take review fixes: a feature-neutral set tile with its own event, one press relay for the builder parts, and a shared keyed filter chip group with a translated neutral pick
+- Rooms and the remaining screens take review fixes: one settings page shell and switch row, a single music volume store, a neutral search results list, and owned dialog and top bar actions
+- The deck builder and Decks & Collection card pools share one measured, virtualized list.
+- Set up the table keeps "Let people watch this game" pinned just above Deal it out, so it is always in view instead of down the scrolling list (phone) or clipped in the sidebar (short desktop windows)
+- Dialog button and dismissal ownership lives in one shared place
+- The live web game now updates only when a release is published, built from the release tag, so web and app players on the same version can share a room; every merge to main goes to one beta site at beta.champions-digital-game.com instead, labelled 1.0.0-<commit> with a Beta badge
 
 ### Fixed
 
@@ -102,6 +151,50 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Make the Call puts in the 0-cost ally you picked (a Rise of Red Skull campaign ally) for free, instead of the first ally in a discard pile with cards spent for it (#1050)
 - Releases no longer rewrite the card-data SCHEMA_VERSION to the release number; it stays 1.0.0 and changes only on a breaking card-data shape change
 - The Android app now reads controllers that Android has no layout for, such as a Retroid Pocket's built-in controls, instead of detecting them and ignoring their buttons.
+- Deck lists in Spanish name each precon and its hero in Spanish (Capitana Marvel, Hulka, mazo inicial de la Caja básica) in the room deck picker, Decks, Take your seats, Deck Check and the lobby
+- The Title's language list, music player and Report an issue dialog now open over the menu instead of hiding it, the icon row sits under the Report dialog's scrim, and the music player and Report dialog read fully in Spanish
+- Polish pass on the rebuilt screens: pop-ups have their swipe-down handle and 70% scrim back, Stats "You / All" is translated, Spanish seat chips fit, the Mod Store Beta tag sits beside its title, the room lobby has its art backdrop back and a clear Chat pill, "Abrir aparte" and a Give list that scrolls into view, Inspect shows the guide stamp over a visible Play button, the music player's PAUSE has room, Settings, Controls, Unlocks and Save data are panels with a close button again, and Civil War set tiles show their three-card fan.
+- Phone fixes for the Lit panels: the deck builder pool is two larger columns on a phone and the Decks card pool shares its card element, a search also lists other aspects' cards (dimmed, not addable), a deck's options pop-up keeps the Decks list under it, and the scenario stages sheet is one column with no empty ink
+- The Decks options pop-up is translated, Deck Check's card cells share the pool card, and a disabled copy stepper is faded with a dashed edge
+- Fix the Title following dark mode's theme icon, Unlocks and the Trophy Room sheet not closing or scrolling, the Title keeping more rows on screen on short windows, and stats card pictures opening the hover
+- Second outside review of the Lit panels: pop-up input is owned per overlay, one typed feature descriptor and payload schema for every screen event, one windowed list under both pool grids, the overlay panel is the dialog, and e2e helpers press once
+- Room lobby buttons, tab scroll, header key order and the Trophy Room sheet close are fixed, and the seats list scrolls instead of squeezing Set up the table.
+- The Rise of Red Skull's None Shall Pass, Attack on Mount Athena, The Getaway and The Mad Doctor main schemes showed their B side on both sides in Inspect: the A side scans are in place now, in English and Spanish where a Spanish A scan exists (None Shall Pass shows the English A side in Spanish). Thanks to GarethMagis for the report.
+- Dialog, tip plate, term tip and log line now render once per change: the grab answer is read before the first render, the tip placement is written to the plate's style, and an unset log line stop is null
+- Compose the shared selectable semantics on the press card, the one stepper (with translated arrow names) on the option card, and keep an option chip's own control when its choices change
+- Read focus stops and settle waits over the rendered slot tree, drop a focus key two controls share, and let the title scene wire only a settled, current render
+- Dark mode: the replay bar's arrows and the top bar's step arrows are drawn bright again instead of dark on dark, and a disabled control's label and icon keep 3:1 against its fill in both themes
+- A card pool press keeps its own card through a list update, and a filter that shrinks a scrolled pool keeps a valid window.
+- A slot's fallback is no longer treated as drawn behind assigned text.
+- A late intersection report no longer makes a reinserted hero tile load its picture early.
+- Nested dialogs only act on their own buttons, cancelling a volume drag restores the starting volume, and a late mixer read no longer overwrites a newer volume.
+- On a phone, the on-screen keyboard no longer hides the text field you are typing in (chat, names, codes, search, rename): the panel ends above the keyboard, and the focus ring shows only for a keyboard or controller and never over a pop-up
+- Buttons on the Lit panels no longer squash to a thin strip when a bar, flex row or grid cell sizes them from their content (the Unlocks door in the top bar, the room lobby's Set up the table): primary, secondary and on-ink buttons and hint buttons keep a 44px tap height, a primary call to action keeps one 22px label in paper ink at every size, and the Unlocks campaign rows line up with the switches above them.
+- A pop-up inside another pop-up now closes only itself: its scrim tap or swipe no longer closes the dialog behind it
+- The shared card list keeps each card's element when it changes row and holds only the cards of its window, however far it has scrolled.
+- A page that waits on one child that never renders now reports another child's real render failure at once instead of the generic timeout.
+- A room's join link opened in a desktop browser now offers "Open in the desktop app" (and "Continue in the browser"), and a build mismatch in a room names the real cause, for example the host on the Windows app and you on the web version, which runs different code.
+- The Windows volume slider now shows a change you make in the Windows mixer right after moving the slider, instead of ignoring it for a second
+- The Civil War set sheet closes only on its own dismissal, never on one from a pop-up inside it
+- Your progress catches up across synced devices sooner: the Title footer and Your stats show the sync status with a Sync now button, Your stats and the Trophy room recount when a sync brings in games, and the Android and iOS apps sync when they come back to the front or go to the background (reported by Borja on Discord).
+- The aspect tip stays open while the mouse rests on its info mark and while it crosses to the tip, closing once it leaves the region around both
+- A pad's A press on a screen that just redrew its stops after a mouse press now acts as the primary instead of only bringing the ring back
+- The controller filters-fold spec pages a hero row that overflows the roster by more than one card
+- The Wonder Man overpay spec declines Ionic Physiology's prompt on the desktop too, as the sheet takes the next press
+- The Title reads its controls again when a screen over it closes, so a sync status that landed under Settings no longer leaves the Title with no pad or keyboard stops
+- Scenario Select's chips toggle once from a keyboard or pad press and its search uses the shared search bar; the deck list keeps a pressed minus on its card when the list changes, the deck line frees its name control when it redraws without a card, and the Civil War set sheet is translated
+- Save data's Sync now comes back by itself when its two-minute cooldown ends by the clock, even if the timer was held up
+- The sync specs move the page's clock past Sync now's two-minute cooldown before pressing it again
+- A swipe in the short-landscape Title spec travels the touch slop beyond the scroll it asks for
+- Swipe a phone's stats tab row into view with a finger, since a wheel does not scroll a touch page's row
+- Close Save data and Settings before reading the Title's stops in the second-browser sync spec
+- The stepper gives its chip middle and arrows the same action and disabled rules as its button variant, a nested feature host no longer takes a control authored in an outer feature, and a feature page no longer rebinds its parts after it is removed
+- A tab rail press is checked against the current tabs, the segment bar has an accessible name, and a scene render turn ends a pending wait on replacement or close and reports a throwing wiring callback
+- The online Join and Host buttons, the Save data Receive field and button, and the past games filter tabs now decide from the current state before acting (a second press while a room opens or a save is fetching does nothing, and a foreign tab press is left alone), and the stats tab row brings the chosen tab into view through the tab rail itself
+- Interactive lists in the shared panels (settings rows, confirm buttons, answer chips, footer links, language menu, report steps) are keyed by a stable id, so a press follows its item through a reorder
+- A feature page binds no tap part while disconnected or outside its render root, and the title footer and banner keep their buttons keyed by id
+- The lobby chat keys its window buttons by stop, the chat transcript is a labelled polite log that announces new lines only, the Mod Store scroll regions ignore updates that finish after they detach and a reset no longer overwrites the previous list's saved place, and the trophy sort and direction rows use the shared filter chip group
+- The lobby footer and chat buttons share one keyed button sequence, search results and pack actions key their rows by stable ids and resolve presses against the current list, the stats list and the Mod Store share one scroll region controller, and the stats bars carry translated summaries for screen readers
 
 ### Engine
 
@@ -128,6 +221,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - @bluefireF5ran reported #1006 and #1012.
 - @FirePenguin17 reported #1001 and #1028.
 - @VladsEpitaph reported #1050.
-- GarethMagis reported #1017 and #1018 on Discord.
+- Borja reported progress syncing slowly between devices on Discord.
+- GarethMagis reported #1017, #1018 and the Rise of Red Skull main scheme A sides on Discord.
 - kitkat reported the Retroid Pocket controls on Discord and tested the fix.
 - Stay Humble Eh reported the memory growth on a Mac on Discord.
