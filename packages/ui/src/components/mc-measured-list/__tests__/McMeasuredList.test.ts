@@ -42,10 +42,9 @@ async function mount(rig: Rig, ids: string[], pressed: string[] = []) {
   const state = { ids };
   el.count = ids.length;
   el.layout = layout;
-  el.itemKey = (index) => state.ids[index];
-  el.renderItem = (index) => {
+  el.itemAt = (index) => {
     const id = state.ids[index]!;
-    return html`<button data-id=${id} @click=${() => pressed.push(id)}>${id}</button>`;
+    return { key: id, template: html`<button data-id=${id} @click=${() => pressed.push(id)}>${id}</button>` };
   };
   el.version = state.ids;
   document.body.append(el);
