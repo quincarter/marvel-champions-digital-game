@@ -24,6 +24,38 @@ function page(): HTMLElement {
   return host;
 }
 
+describe("collectStops over the composed tree", () => {
+  function slotted() {
+    const host = document.createElement("section");
+    host.attachShadow({
+      mode: "open",
+    }).innerHTML = `<slot name="shown"></slot><slot id="fallback"><button data-stop="fallback">Fallback</button></slot>`;
+    document.body.append(host);
+    return host;
+  }
+  const button = (key: string, slot?: string) => {
+    const el = document.createElement("button");
+    el.dataset.stop = key;
+    if (slot) el.slot = slot;
+    return el;
+  };
+
+  it("does not see a light-DOM child no slot draws, and finds one a slot assigns", () => {
+    const host = slotted();
+    host.append(button("orphan", "nowhere"), button("assigned", "shown"));
+    expect(collectStops(host, { includeHidden: true }).map((s) => s.key)).toEqual(["assigned", "fallback"]);
+    expect(focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 })).has("orphan")).toBe(false);
+  });
+
+  it("draws a slot's fallback only while nothing is assigned to it", () => {
+    const host = slotted();
+    expect(collectStops(host).map((s) => s.key)).toEqual(["fallback"]);
+    host.append(button("filled"));
+    // The default slot is the fallback one: an unnamed light child is assigned, so the fallback is no longer drawn.
+    expect(collectStops(host).map((s) => s.key)).toEqual(["filled"]);
+  });
+});
+
 describe("collectStops", () => {
   it("finds every [data-stop] in document order, through shadow roots, and skips an empty key", () => {
     expect(collectStops(page()).map((s) => s.key)).toEqual(["back", "difficulty:expert", "seed"]);
@@ -224,17 +256,35 @@ describe("which stops take part, and one key one stop", () => {
     expect(collectStops(host, { includeHidden: true }).map((s) => s.element.id)).toEqual(["hidden", "visible"]);
   });
 
-  it("reports a key two visible controls share, once per page, and still picks the first", () => {
+  it("reports a key two visible controls share once per page, and gives it to neither", () => {
     const host = twoHosts(() => undefined);
     const heard = vi.fn();
-    const first = focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: heard });
-    focusStopsOf(host, () => ({ x: 0, y: 0, width: 1, height: 1 }), { onDuplicate: heard });
+    const toGame = () => ({ x: 0, y: 0, width: 1, height: 1 });
+    const first = focusStopsOf(host, toGame, { onDuplicate: heard });
+    focusStopsOf(host, toGame, { onDuplicate: heard });
     expect(heard).toHaveBeenCalledTimes(1);
     expect(heard).toHaveBeenCalledWith("go");
+    // An ambiguous key activates nothing: which control Enter pressed would be an accident of order.
+    expect(first.has("go")).toBe(false);
+  });
+
+  it("makes the survivor a stop again when one of two colliding controls is removed or replaced", () => {
+    const host = twoHosts(() => undefined);
+    const heard = vi.fn();
+    const toGame = () => ({ x: 0, y: 0, width: 1, height: 1 });
+    expect(focusStopsOf(host, toGame, { onDuplicate: heard }).has("go")).toBe(false);
+    host.shadowRoot!.querySelector("#hidden")!.remove();
     const clicked: string[] = [];
-    host.shadowRoot!.querySelector("#hidden")!.addEventListener("click", () => clicked.push("first"));
-    first.get("go")!.activate();
-    expect(clicked).toEqual(["first"]);
+    host.shadowRoot!.querySelector("#visible")!.addEventListener("click", () => clicked.push("visible"));
+    const after = focusStopsOf(host, toGame, { onDuplicate: heard });
+    after.get("go")!.activate();
+    expect(clicked).toEqual(["visible"]);
+    // A replacement that collides again is a new collision, reported anew.
+    const again = document.createElement("button");
+    again.dataset.stop = "go";
+    host.shadowRoot!.append(again);
+    expect(focusStopsOf(host, toGame, { onDuplicate: heard }).has("go")).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("says nothing for a page whose keys are all different", () => {
