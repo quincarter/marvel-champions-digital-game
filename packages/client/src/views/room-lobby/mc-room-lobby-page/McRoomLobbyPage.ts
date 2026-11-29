@@ -1,10 +1,14 @@
-import { ThemeStyles } from "@mc/ui";
+import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import "../../../components/room-lobby/mc-lobby-footer/mc-lobby-footer.js";
 import "../../../components/room-lobby/mc-lobby-frame/mc-lobby-frame.js";
 import "../../../components/room-lobby/mc-lobby-header/mc-lobby-header.js";
 import "../../../components/room-lobby/mc-lobby-tabs/mc-lobby-tabs.js";
-import { deepQuery } from "../../../components/room-lobby/room-lobby.deep.js";
+import type { McLobbyChat } from "../../../components/room-lobby/mc-lobby-chat/McLobbyChat.js";
+import type { McLobbyCompetitive } from "../../../components/room-lobby/mc-lobby-competitive/McLobbyCompetitive.js";
+import type { McLobbyEpic } from "../../../components/room-lobby/mc-lobby-epic/McLobbyEpic.js";
+import type { McLobbySeats } from "../../../components/room-lobby/mc-lobby-seats/McLobbySeats.js";
+import type { McLobbySettings } from "../../../components/room-lobby/mc-lobby-settings/McLobbySettings.js";
 import type { LobbyPageModel, LobbySeatsPanelModel } from "../../../components/room-lobby/room-lobby.types.js";
 import { McRoomLobbyPageStyles } from "./mc-room-lobby-page.styles.js";
 
@@ -45,9 +49,26 @@ export class McRoomLobbyPage extends LitElement {
     this.covered = 0;
   }
 
-  /** The `list:<key>` scroll region of a panel (through the sections' shadow roots), or null while it is not drawn. */
+  /** The scroll region of a panel, from the section's own typed `scroller`; null while the panel is not drawn. */
   scroller(key: "seats" | "settings" | "chat"): HTMLElement | null {
-    return deepQuery(this.renderRoot, `[data-key="list:${key}"]`);
+    const root = this.renderRoot;
+    switch (key) {
+      case "seats":
+        return (
+          root.querySelector<McLobbySeats | McLobbyEpic | McLobbyCompetitive>(
+            "mc-lobby-seats, mc-lobby-epic, mc-lobby-competitive",
+          )?.scroller ?? null
+        );
+      case "settings":
+        return root.querySelector<McLobbySettings>("mc-lobby-settings")?.scroller ?? null;
+      case "chat":
+        return root.querySelector<McLobbyChat>("mc-lobby-chat")?.scroller ?? null;
+    }
+  }
+
+  /** The chat's text field while the chat panel shows, from the chat section's own `compose`. */
+  chatField(): McTextField | null {
+    return this.renderRoot.querySelector<McLobbyChat>("mc-lobby-chat")?.compose?.field ?? null;
   }
 
   protected override willUpdate(changed: PropertyValues): void {

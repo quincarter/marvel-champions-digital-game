@@ -22,16 +22,4 @@ export const McLobbyChatPillStyles = css`
     color: var(--mc-text-paper);
     pointer-events: none;
   }
-  /* A small opaque card with its own box, so nothing under it is pressed through it. */
-  .card {
-    padding: 8px 10px;
-    background: var(--mc-fill-parchment);
-    border: 3px solid var(--mc-line-ink);
-    box-shadow: 6px 6px 0 var(--mc-fill-ink);
-  }
-  .words {
-    margin: 0 0 8px;
-    font-size: 12px;
-    font-weight: 700;
-  }
 `;

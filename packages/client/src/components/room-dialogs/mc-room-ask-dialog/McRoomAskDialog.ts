@@ -1,5 +1,6 @@
 import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { dialogButton, dialogKeys, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { roomDialogEvent, type RoomAskModel } from "../room-dialogs.types.js";
 import { McRoomAskDialogStyles } from "./mc-room-ask-dialog.styles.js";
 
@@ -32,15 +33,16 @@ export class McRoomAskDialog extends LitElement {
     return this.renderRoot.querySelector<McTextField>("mc-text-field");
   }
 
-  #press = (event: CustomEvent<{ key: string }>): void => {
-    event.stopPropagation();
-    this.dispatchEvent(roomDialogEvent({ type: "press", key: event.detail.key }));
+  #press = (event: Event): void => {
+    const m = this.model;
+    const key = m ? ownedDialogKey(event, dialogKeys([m.cancel, m.send])) : null;
+    if (key) this.dispatchEvent(roomDialogEvent({ type: "press", key }));
   };
 
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-dialog .heading=${m.heading} .width=${520}>
+    return html`<mc-dialog .heading=${m.heading} .width=${520} @mc-activate=${this.#press}>
       <p class="body">${m.body}</p>
       <mc-text-field
         class="field"
@@ -49,12 +51,7 @@ export class McRoomAskDialog extends LitElement {
         .value=${m.value}
         .placeholder=${m.placeholder}
       ></mc-text-field>
-      <div slot="footer" class="buttons">
-        <mc-popup-button .button=${m.cancel} .glyph=${m.glyphs[m.cancel.key] ?? null} @mc-activate=${this.#press}>
-        </mc-popup-button>
-        <mc-popup-button .button=${m.send} .glyph=${m.glyphs[m.send.key] ?? null} @mc-activate=${this.#press}>
-        </mc-popup-button>
-      </div>
+      <div slot="footer" class="buttons">${dialogButton(m.cancel, m.glyphs)} ${dialogButton(m.send, m.glyphs)}</div>
     </mc-dialog>`;
   }
 }

@@ -15,8 +15,6 @@ import Phaser from "phaser";
 import type { CardId } from "@mc/content";
 import { cancelPressesWithin, type McTextField } from "@mc/ui";
 import { PackLeases, refreshPackArt } from "../../art/pack-art.js";
-import type { McChatCompose } from "../../components/room-chat/mc-chat-compose/McChatCompose.js";
-import { deepQuery } from "../../components/room-lobby/room-lobby.deep.js";
 import { lobbyMeanings, staleLobbyButtons } from "../../components/room-lobby/room-lobby.meanings.js";
 import type { LobbyEvent, LobbyPageModel } from "../../components/room-lobby/room-lobby.types.js";
 import { CardEvents } from "../../dom/card-events.js";
@@ -24,7 +22,7 @@ import { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { domFocusRing } from "../../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../../dom/element-region.js";
 import { settleElements } from "../../dom/element-settle.js";
-import { bindStopFocus, scrollerOf } from "../../dom/element-stops.js";
+import { bindStopFocus, collectStops, scrollerOf } from "../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../language-change.js";
 import {
   onChatPopout,
@@ -435,7 +433,7 @@ export class RoomLobbyScene extends Phaser.Scene {
     const page = this.#mounted?.element;
     if (!page) return;
     const focused = this.#route?.focused;
-    const stop = focused ? deepQuery(page.renderRoot, `[data-stop="${focused}"]`) : null;
+    const stop = focused ? (collectStops(page.renderRoot).find((s) => s.key === focused)?.element ?? null) : null;
     const list =
       (stop ? scrollerOf(stop) : null) ?? page.scroller("seats") ?? page.scroller("settings") ?? page.scroller("chat");
     list?.scrollBy({ top: pixels });
@@ -443,11 +441,7 @@ export class RoomLobbyScene extends Phaser.Scene {
 
   /** The chat's text field, while the chat shows. */
   #field(): McTextField | null {
-    const page = this.#mounted?.element;
-    const chat = page
-      ? deepQuery<HTMLElement & { compose?: McChatCompose | null }>(page.renderRoot, "mc-lobby-chat")
-      : null;
-    return chat?.compose?.field ?? null;
+    return this.#mounted?.element.chatField() ?? null;
   }
 }
 

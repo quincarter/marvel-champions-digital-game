@@ -50,15 +50,6 @@ export const McLobbyChatStyles = css`
     font-size: 14px;
     opacity: 0.85;
   }
-  .popped {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    align-items: flex-start;
-  }
-  .popped mc-lobby-button {
-    width: 160px;
-  }
   .lines {
     flex: 1;
     min-height: 40px;
