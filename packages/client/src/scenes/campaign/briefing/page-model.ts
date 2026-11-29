@@ -25,6 +25,34 @@ import { briefingViewFor } from "./view-of.js";
 const countOf = (row: BriefingView["decks"][number]): string =>
   row.pinnedCount > 0 ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount }) : `${row.deckSize}`;
 
+/** A run that would not load: the top bar (Back works) and the message with Try again, independent of any record. */
+function faultModelOf(scene: Phaser.Scene, state: BriefingState, hints: BriefingHints): BriefingPageModel {
+  const frame = campaignFrame(scene);
+  return {
+    phone: frame.phone,
+    topBar: {
+      backLabel: frame.phone ? "◂" : t("briefing.back"),
+      title: t("briefing.loadFailed.title").toLocaleUpperCase(),
+      right: "",
+      backGlyph: hints.glyph("back"),
+    },
+    art: { picture: null, paneGround: "transparent" },
+    plan: { hasPool: false, seatCall: false, callOwnsScroll: false },
+    speaker: null,
+    pool: null,
+    handled: { rows: [], waiting: null },
+    decks: { rows: [], note: "", waiting: null },
+    sections: NO_SECTIONS,
+    call: null,
+    composing: null,
+    actionBar: { editLabel: "", openLabel: "", canOpen: false, openGlyph: null, reason: null, watch: null },
+    strip: null,
+    error: null,
+    seatPicker: null,
+    fault: { message: state.loadError ?? "", retry: t("briefing.retry") },
+  };
+}
+
 export interface PageModelInput {
   readonly scene: Phaser.Scene;
   readonly state: BriefingState;
@@ -38,7 +66,7 @@ export interface PageModelInput {
 export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
   const { scene, state, leases, hints } = input;
   const record = state.record;
-  if (!record) return null;
+  if (!record) return state.loadError === null ? null : faultModelOf(scene, state, hints);
   const frame = campaignFrame(scene);
   const phone = frame.phone;
   const problems = input.deckProblems(record);

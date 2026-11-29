@@ -3125,6 +3125,8 @@ export const en = {
   "briefing.retry": "Try again",
   "briefing.error.compose": "Could not set up this issue: {reason}",
   "briefing.error.edit": "Could not open that deck: {reason}",
+  "briefing.error.load": "Could not open this run: {reason}",
+  "briefing.loadFailed.title": "Briefing",
   "briefing.composing": "Composing this issue…",
   "briefing.call.heading": "Your call",
   "briefing.waiting.composing": "Setting up this issue…",

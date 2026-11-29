@@ -15,7 +15,7 @@ import { campaignCardsById, campaignPool } from "../../../content/campaign-pool.
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { goToScreen } from "../../../ui/transitions.js";
+import { requestScreen } from "../../../ui/transitions.js";
 import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
 import { easierStartIsOn } from "../../../view/campaign-easier-start-model.js";
 import { awaitsIssuePick, currentNodeIdOf, issueNumberOfRecord } from "../../../view/campaign-issue-pick.js";
@@ -26,56 +26,79 @@ import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import type { CampaignOpenerData } from "../routes.js";
 import type { BriefingState } from "./context.js";
 
+/** What the flow needs from the screen's host (`shared/campaign-host.ts`). */
+export interface BriefingFlowHost {
+  /** The visit's lifetime: once it aborts nothing started in it may touch the scene or the state again. */
+  readonly signal: AbortSignal;
+  /** Draws the screen again. */
+  draw(): void;
+  /** A hand-over that can be refused: the screen is given back when the transition is not accepted. */
+  navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean>;
+}
+
 export class BriefingFlow {
   readonly #scene: Phaser.Scene;
   readonly #state: BriefingState;
-  readonly #redraw: () => void;
-  readonly #leaveScene: () => void;
-  /** The visit's lifetime (`CampaignHost.signal`): once it aborts nothing started in it may touch the scene or the state again. */
-  readonly #signal: AbortSignal;
+  readonly #host: BriefingFlowHost;
   /** What a rejected compose puts back: the offer the answer cleared, and the answers before it. */
   #undo: { pending: BriefingState["pending"]; answers: BriefingState["answers"] } | null = null;
 
-  /**
-   * `redraw` draws the screen again; `leave` is called just before the scene hands over to another (it stops listening to
-   * the screen's size, so nothing redraws under the fade).
-   */
-  constructor(scene: Phaser.Scene, state: BriefingState, redraw: () => void, leave: () => void, signal: AbortSignal) {
-    this.#signal = signal;
+  constructor(scene: Phaser.Scene, state: BriefingState, host: BriefingFlowHost) {
     this.#scene = scene;
     this.#state = state;
-    this.#redraw = redraw;
-    this.#leaveScene = leave;
+    this.#host = host;
   }
 
-  /** Hands over to another scene: this visit is done, so anything still in flight is cancelled. */
-  #leave(): void {
-    this.#leaveScene();
+  #redraw(): void {
+    this.#host.draw();
   }
 
   get #alive(): boolean {
-    return !this.#signal.aborted && this.#scene.sys.isActive();
+    return !this.#host.signal.aborted && this.#scene.sys.isActive();
   }
 
+  /** A hand-over to another screen: the host blocks the screen while it runs and gives it back when it is not accepted. */
+  #go(key: string, data?: object): Promise<boolean> {
+    return this.#host.navigate(() => requestScreen(this.#scene, key, data));
+  }
+
+  /** Loads the run; a failure is shown (with Try again and Back) instead of leaving a blank page. */
   async load(): Promise<void> {
+    const state = this.#state;
+    state.loadError = null;
+    try {
+      await this.#load();
+    } catch (error) {
+      if (!this.#alive) return;
+      state.loadError = t("briefing.error.load", { reason: error instanceof Error ? error.message : String(error) });
+      this.#redraw();
+    }
+  }
+
+  async #load(): Promise<void> {
     const state = this.#state;
     const service = campaignService();
     const loaded = await service.load(state.data.runId);
     if (!this.#alive) return;
-    if (loaded && (await routeUnfoldedGame(this.#scene, loaded))) return;
+    // The same visit guards the replay of an unfolded game: it neither resumes nor navigates once the visit has ended.
+    const guard = {
+      alive: () => this.#alive,
+      navigate: (go: () => boolean | void | Promise<boolean | void>) => this.#host.navigate(go),
+    };
+    if (loaded && (await routeUnfoldedGame(this.#scene, loaded, guard))) return;
     if (!this.#alive) return;
     // An issue composed before removed cards left decks on their own is composed again, without them.
     const record = loaded ? await service.discardStaleAttempt(loaded) : null;
     if (!this.#alive) return;
     if (!record) {
-      goToScreen(this.#scene, SCENES.campaignSaga);
+      await this.#go(SCENES.campaignSaga);
       return;
     }
     const definition = service.definitionFor(record);
     // A `choice` graph (Fear No Evil) has no next node until the group has drawn and picked one, and that draw is
     // part of composing this briefing: only a finished run has nowhere left to go.
     if (!currentNodeIdOf(record) && !awaitsIssuePick(definition, record)) {
-      goToScreen(this.#scene, SCENES.campaignDossier, { runId: record.id });
+      await this.#go(SCENES.campaignDossier, { runId: record.id });
       return;
     }
     appSession().music?.playInterlude(record.campaignId as string);
@@ -136,12 +159,16 @@ export class BriefingFlow {
       // A Market-shaped choice (`view/campaign-market-model.ts`) gets its own screen, never this generic panel —
       // detected by shape (every option prices in the campaign's currency field), never by `campaignId`.
       if (isMarketPendingChoice(result.choice, (id) => campaignCardsById().get(id))) {
-        this.#leave();
-        goToScreen(this.#scene, SCENES.campaignMarket, {
+        const went = await this.#go(SCENES.campaignMarket, {
           runId: record.id,
           answers: state.answers,
           ...(state.data.replaySeed === undefined ? {} : { replaySeed: state.data.replaySeed }),
         });
+        // Not accepted: the question shows here, as any other, so the page is never left with nothing to answer.
+        if (!went && this.#alive) {
+          state.pending = result.choice;
+          this.#redraw();
+        }
         return;
       }
       state.pending = result.choice;
@@ -155,8 +182,7 @@ export class BriefingFlow {
       const picked = currentNodeIdOf(result.record);
       const unread = state.nodeAtLoad === null && picked !== state.data.openerReadNodeId;
       if (unread && picked !== null && (state.story?.comicBeats?.length ?? 0) > 0) {
-        this.#leave();
-        goToScreen(this.#scene, SCENES.campaignOpener, {
+        const went = await this.#go(SCENES.campaignOpener, {
           runId: result.record.id,
           nodeId: picked,
           returnTo: {
@@ -167,16 +193,22 @@ export class BriefingFlow {
             },
           },
         } satisfies CampaignOpenerData);
-        return;
+        if (went || !this.#alive) return;
       }
     }
     this.#redraw();
   }
 
-  /** Try again after a rejected compose with no offer to answer again. */
+  /** Try again after a failed load, or a rejected compose with no offer to answer again. */
   retry(): void {
-    this.#state.startError = null;
-    this.#state.composeFailed = false;
+    const state = this.#state;
+    state.startError = null;
+    // The run itself never loaded: load it again. Otherwise the issue's compose is what failed.
+    if (state.record === null) {
+      void this.load();
+      return;
+    }
+    state.composeFailed = false;
     void this.compose();
   }
 
@@ -251,8 +283,7 @@ export class BriefingFlow {
     }
     // The player may have left (Back, a restart on another run) while the attempt was being discarded.
     if (!this.#alive) return;
-    this.#leave();
-    goToScreen(this.#scene, SCENES.campaignDeckEdit, {
+    const went = await this.#go(SCENES.campaignDeckEdit, {
       runId: state.data.runId,
       seatNumber: target,
       returnTo: {
@@ -264,8 +295,17 @@ export class BriefingFlow {
         },
       },
     });
+    if (!went && this.#alive) {
+      state.editing = false;
+      this.#redraw();
+    }
   }
 
+  /**
+   * Opens the issue, or picks up the game already on the table. Guarded: a rejection anywhere (the saves, the resume, the
+   * launch config, the start) shows its message, gives the screen back (Open works again, which is the retry), and never leaves
+   * `starting` set; the visit is checked after every await, before the next side effect on the shared store.
+   */
   async openIssue(): Promise<void> {
     const state = this.#state;
     const record = state.record;
@@ -273,61 +313,82 @@ export class BriefingFlow {
     state.starting = true;
     state.startError = null;
     this.#redraw();
-    const { store } = appSession();
-    // This issue is already on the table (left by a refresh or Back to title): pick that game up, never deal anew.
-    // Not on Rewind's "Same hands", which deals the issue again on purpose.
-    const playing = state.data.replaySeed === undefined ? gameInProgressOf(record, await store.listSaves()) : null;
-    if (playing) {
-      await store.resume(playing.id);
+    const fail = (message: string): void => {
+      state.starting = false;
+      state.startError = message;
+      this.#redraw();
+    };
+    try {
+      const { store } = appSession();
+      // This issue is already on the table (left by a refresh or Back to title): pick that game up, never deal anew.
+      // Not on Rewind's "Same hands", which deals the issue again on purpose.
+      const saves = state.data.replaySeed === undefined ? await store.listSaves() : [];
       if (!this.#alive) return;
-      if (store.state.status !== "failed") {
-        this.#leave();
-        goToScreen(this.#scene, store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board);
+      const playing = state.data.replaySeed === undefined ? gameInProgressOf(record, saves) : null;
+      if (playing) {
+        await store.resume(playing.id);
+        if (!this.#alive) return;
+        if (store.state.status !== "failed") {
+          const board = store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board;
+          if (!(await this.#go(board)) && this.#alive) fail(t("briefing.error.setup"));
+          return;
+        }
+      }
+      const composed = campaignService().launchConfig(record);
+      const replaySeed = state.data.replaySeed;
+      const config = replaySeed === undefined ? composed : { ...composed, seed: replaySeed };
+      await store.start(state.watchable ? { ...config, watchable: true } : config);
+      if (!this.#alive) return;
+      if (store.state.status === "failed") {
+        fail(
+          store.state.setupError?.illegalDecks[0]
+            ? t("briefing.error.illegalDeck")
+            : (store.state.error ?? t("briefing.error.setup")),
+        );
         return;
       }
+      if (!(await this.#go(SCENES.setupDeal)) && this.#alive) fail(t("briefing.error.setup"));
+    } catch (error) {
+      if (!this.#alive) return;
+      fail(error instanceof Error ? error.message : t("briefing.error.setup"));
     }
-    if (!this.#alive) return;
-    const composed = campaignService().launchConfig(record);
-    const replaySeed = state.data.replaySeed;
-    const config = replaySeed === undefined ? composed : { ...composed, seed: replaySeed };
-    await store.start(state.watchable ? { ...config, watchable: true } : config);
-    if (!this.#alive) return;
-    if (store.state.status === "failed") {
-      state.starting = false;
-      state.startError = store.state.setupError?.illegalDecks[0]
-        ? t("briefing.error.illegalDeck")
-        : (store.state.error ?? t("briefing.error.setup"));
-      this.#redraw();
-      return;
-    }
-    this.#leave();
-    goToScreen(this.#scene, SCENES.setupDeal);
   }
 
-  /** One mode chip: stores the modes and composes the issue again under them. */
+  /**
+   * One mode chip: stores the modes and composes the issue again under them. Transactional: the answers the attempt already
+   * holds, and the opener's node, are committed only once the new modes are stored, so a rejection leaves the state as it was
+   * and a retry never adds the same answers twice.
+   */
   async setIssueMode(action: string): Promise<void> {
     const state = this.#state;
     const record = state.record;
     if (!record?.attempt || state.starting || state.toggling || state.editing) return;
     const { scenarioId, villainSetId } = campaignService().launchConfig(record);
-    // The calls this issue already answered ride along, as they do through a deck edit (`editDecks`): composing again
-    // never asks them twice, and an issue picked on this visit does not replay its comic.
-    state.answers = [...state.answers, ...answersOfAttempt(record.attempt)];
-    state.data = { ...state.data, openerReadNodeId: record.attempt.nodeId };
+    const attempt = record.attempt;
     state.toggling = true;
     state.startError = null;
     this.#redraw();
+    let saved: CampaignRecord;
     try {
-      state.record = await campaignService().setIssueModes(
+      saved = await campaignService().setIssueModes(
         record,
         applyIssueMode(scenarioId, record.issueModes ?? {}, action, villainSetId),
       );
     } catch (error) {
-      state.startError = error instanceof Error ? error.message : t("briefing.error.mode");
-    } finally {
+      if (!this.#alive) return;
       state.toggling = false;
+      state.startError = error instanceof Error ? error.message : t("briefing.error.mode");
+      this.#redraw();
+      return;
     }
-    if (this.#alive) void this.compose();
+    if (!this.#alive) return;
+    // The calls this issue already answered ride along, as they do through a deck edit (`editDecks`): composing again
+    // never asks them twice, and an issue picked on this visit does not replay its comic.
+    state.answers = [...state.answers, ...answersOfAttempt(attempt)];
+    state.data = { ...state.data, openerReadNodeId: attempt.nodeId };
+    state.record = saved;
+    state.toggling = false;
+    void this.compose();
   }
 
   /** Flips the toggle (stored on the run, off by default) and redraws; nothing is composed again. */
@@ -339,11 +400,12 @@ export class BriefingFlow {
     state.startError = null;
     this.#redraw();
     try {
-      state.record = await campaignService().setEasierStart(record, !easierStartIsOn(record));
+      const saved = await campaignService().setEasierStart(record, !easierStartIsOn(record));
+      if (this.#alive) state.record = saved;
     } catch (error) {
-      state.startError = error instanceof Error ? error.message : t("briefing.error.easier");
+      if (this.#alive) state.startError = error instanceof Error ? error.message : t("briefing.error.easier");
     } finally {
-      state.toggling = false;
+      if (this.#alive) state.toggling = false;
     }
     if (this.#alive) this.#redraw();
   }
