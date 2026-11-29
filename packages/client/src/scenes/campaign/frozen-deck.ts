@@ -46,6 +46,8 @@ const cardOf = (id: string): AnyCard | undefined => campaignCardsById().get(id);
 
 export class CampaignFrozenDeckScene extends Phaser.Scene {
   #data: CampaignFrozenDeckData | null = null;
+  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
+  #request = 0;
   #model: FrozenDeckModel | null = null;
   #status: StatusState | null = LOADING;
   #campaignId = "";
@@ -134,18 +136,20 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
 
   async #load(data: CampaignFrozenDeckData): Promise<void> {
     const { signal } = this.#host;
+    const request = ++this.#request;
+    const live = (): boolean => !signal.aborted && request === this.#request;
     try {
-      await this.#open(data, signal);
+      await this.#open(data, live);
     } catch {
       // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (!signal.aborted) this.#fail(t("frozen.failed"), true);
+      if (live()) this.#fail(t("frozen.failed"), true);
     }
   }
 
-  async #open(data: CampaignFrozenDeckData, signal: AbortSignal): Promise<void> {
+  async #open(data: CampaignFrozenDeckData, live: () => boolean): Promise<void> {
     const service = campaignService();
     const record = await service.load(data.runId);
-    if (signal.aborted) return;
+    if (!live()) return;
     if (!record) return this.#fail(t("frozen.notFound"));
     // The summary reflects the log a fresh Briefing visit would recompose from: a composed-but-unplayed attempt is looked past in
     // memory (its snapshot's seats and position), not discarded, because this screen does not write the run.
@@ -180,7 +184,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
     // A one-shot, throwaway peek at the runner's very next question — see the file header. Never persisted.
     const nextNodeId = current.attempt?.nodeId ?? current.position.nextNodeId;
     const nextPending = nextNodeId ? await service.previewNextChoice(record) : null;
-    if (signal.aborted) return;
+    if (!live()) return;
 
     const grantedCardIdsCampaignWide = new Set<CardId>(
       current.seats.flatMap((candidate) => candidate.grants.map((grant) => grant.cardId)),

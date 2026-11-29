@@ -41,6 +41,8 @@ import { LOADING, statusScreenOf } from "./status/status.js";
 
 export class CampaignDeckEditScene extends Phaser.Scene {
   #data: CampaignDeckEditData | null = null;
+  /** Latest wins: a retry starts a load that makes an older one still in flight do nothing. */
+  #request = 0;
   // The status screens (loading, a run that is gone, a load that failed) have one control; B and A leave through it.
   readonly #screen = statusScreenOf(this, {
     title: () => t("deckEdit.title"),
@@ -80,27 +82,29 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   async #load(data: CampaignDeckEditData): Promise<void> {
     const { signal } = this.#screen.host;
+    const request = ++this.#request;
+    const live = (): boolean => !signal.aborted && request === this.#request;
     try {
-      await this.#open(data, signal);
+      await this.#open(data, live);
     } catch {
       // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
-      if (!signal.aborted) this.#fail(t("deckEdit.failed"), true);
+      if (live()) this.#fail(t("deckEdit.failed"), true);
     }
   }
 
-  async #open(data: CampaignDeckEditData, signal: AbortSignal): Promise<void> {
+  async #open(data: CampaignDeckEditData, live: () => boolean): Promise<void> {
     const record = await campaignService().load(data.runId);
-    if (signal.aborted) return;
+    if (!live()) return;
     if (!record) return this.#fail(t("deckEdit.notFound"));
     // A composed attempt freezes the log's own snapshot; editing a deck under it would go stale the moment the
     // Briefing recomposes, so the attempt is thrown away first (campaign-service.ts's `discardAttempt`) and the
     // Briefing composes the issue again on the way back.
     const discarded = record.attempt ? await campaignService().discardAttempt(record) : record;
-    if (signal.aborted) return;
+    if (!live()) return;
     // A save from before the freeze opt-in moved off `localStorage` (`deck-freeze-choice.ts`) folds its seat's
     // legacy key into the record the first time it loads here — see `campaign-service.ts`'s doc comment.
     const current = await campaignService().migrateLegacyDeckFreezeOptIn(discarded);
-    if (signal.aborted) return;
+    if (!live()) return;
 
     const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
     if (!seat) return this.#fail(t("deckEdit.noSeat", { number: data.seatNumber }));
