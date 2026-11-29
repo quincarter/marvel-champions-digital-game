@@ -4,6 +4,11 @@ export interface TitleFooterInput {
   readonly note: string;
   /** The build stamp at the right end, quiet. */
   readonly version: string;
+  /**
+   * A small stamp just before the version, for a build that isn't the release (the beta site's "Beta"), so the player
+   * knows which site they are on. Absent on the release.
+   */
+  readonly badge?: string | null;
   /** The links left of the version, each an underlined word with a touch-sized target. */
   readonly links: readonly TitleFooterLink[];
   /** A line above the right end ("Power saving mode is on"), when there is one. */
