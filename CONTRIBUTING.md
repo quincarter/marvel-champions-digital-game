@@ -123,8 +123,9 @@ so the same code is not tested twice. `pnpm e2e:verify` runs the same gate ahead
 - **Deploy the game** (`.github/workflows/game-deploy.yml`): builds the client as the Netlify production build does,
   with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
   (`pnpm --filter @mc/client game:build:cloudflare`), and deploys it to Cloudflare on one of the two channels below
-  (`packages/client/wrangler.game.jsonc`). CI's "Beta site" job calls it on every push to `main`; Release on Merge to
-  Main calls it for the live game once a release is published. It skips until the Cloudflare secrets below exist, and
+  (`packages/client/wrangler.game.jsonc`). It deploys the beta site whenever a CI run for a push to `main` ends (a
+  `workflow_run`, outside CI's cancellable run, so a newer push can't cancel it); Release on Merge to Main calls it
+  for the live game once a release is published. It skips until the Cloudflare secrets below exist, and
   "All checks" ignores it. Pull requests keep their Netlify previews.
 - **Deploy the sync Worker** (a job in the CI workflow): deploys `packages/sync-worker` to Cloudflare, production on
   `main` and the staging Worker on pull requests. It skips until the Cloudflare secrets below exist, and "All checks"

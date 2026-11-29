@@ -9,8 +9,11 @@
 #     pre-release, so publishing it with that box still ticked deploys nothing. Only a run by hand with `rollback`
 #     ticked deploys the tag it names; every other run deploys GitHub's latest release (below).
 #   - beta: the one beta site (the Worker `mc-game-beta`, the `beta` environment of the same config), rebuilt from main
-#     on every merge and replaced in place, never one site per merge. CI (netlify-deploy.yml, deploy-game-beta) calls
-#     it. Its Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
+#     and replaced in place, never one site per merge. It runs when a CI run (netlify-deploy.yml) for a push to main
+#     ends, however it ends (`workflow_run`): passed, failed, or cancelled by a newer push. That run's own
+#     cancel-in-progress group can't touch this one, and CI has ended, so its "Tests passed" check is final; the run
+#     then deploys the newest main commit whose tests passed, which may be an older one when the newest failed. Its
+#     Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
 #     src/view/app-version.ts), so rooms tell it apart from the release.
 #
 # Every run reconciles to the desired state rather than deploying what it was started for
@@ -45,6 +48,11 @@ on:
         type: boolean
   release:
     types: [released]
+  # The beta site, after every CI run for a push to main (above).
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       channel:
@@ -72,17 +80,19 @@ permissions:
 
 jobs:
   deploy:
-    name: Build and deploy the ${{ inputs.channel || 'release' }} site
+    name: Build and deploy the ${{ inputs.channel || (github.event_name == 'workflow_run' && 'beta') || 'release' }} site
+    # A CI run for a push to main only (`branches: [main]` alone would also match a pull request from a fork's main).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # One deploy at a time per Worker. A running deploy is never cancelled here (a beta run is cancelled with its CI run
     # when a newer push starts one, which is harmless: wrangler switches the live version only once the upload is done);
     # a pending one may be dropped for a newer arrival, which is why every run reconciles (above).
     concurrency:
-      group: mc-game-deploy-${{ inputs.channel || 'release' }}
+      group: mc-game-deploy-${{ inputs.channel || (github.event_name == 'workflow_run' && 'beta') || 'release' }}
       cancel-in-progress: false
     env:
-      CHANNEL: ${{ inputs.channel || 'release' }}
+      CHANNEL: ${{ inputs.channel || (github.event_name == 'workflow_run' && 'beta') || 'release' }}
       REF: ${{ inputs.ref || github.event.release.tag_name }}
       ROLLBACK: ${{ inputs.rollback == true }}
       MC_CARD_LANGS: en,es

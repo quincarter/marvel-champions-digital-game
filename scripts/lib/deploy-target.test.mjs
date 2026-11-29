@@ -129,6 +129,35 @@ test("beta: A running, B pending, an older rerun C replacing B: the beta site st
   assert.ok(log.includes("dropped B"));
 });
 
+// The beta deploy runs when a CI run for a push to main ends, however it ends (game-deploy.yml's `workflow_run`), and
+// CI's cancellation of an older run can't reach it. `ciEnds` is that event: one deploy run, reconciling for itself.
+
+test("beta: A passes, B's push cancels A's CI run, B fails: A still deploys", () => {
+  const { live } = simulate("beta", ({ world, runOne }) => {
+    // A's tests passed; B landed and its CI cancelled A's run, which still ends and so starts a deploy.
+    world.mainCommits = main("bbb:pending", "aaa:success");
+    runOne({ name: "A's CI ended (cancelled)", ref: "aaa" });
+    // B's tests fail; its CI run ends too, and its deploy reconciles to A again.
+    world.mainCommits = main("bbb:failure", "aaa:success");
+    runOne({ name: "B's CI ended (failed)", ref: "bbb" });
+  });
+  assert.equal(live, "aaa");
+});
+
+test("beta: a gate that completes late still deploys the newest commit once its CI run ends", () => {
+  const { live, log } = simulate("beta", ({ world, runOne }) => {
+    world.mainCommits = main("aaa:success");
+    runOne({ name: "A's CI ended", ref: "aaa" });
+    // B's tests finished before lint, so "Tests passed" was still pending while other jobs ran; a deploy started then
+    // would pass B over. The deploy starts only when B's CI run has ended, with the gate final.
+    world.mainCommits = main("bbb:pending", "aaa:success");
+    world.mainCommits = main("bbb:success", "aaa:success");
+    runOne({ name: "B's CI ended", ref: "bbb" });
+  });
+  assert.equal(live, "bbb");
+  assert.ok(log.includes("B's CI ended: built bbb, deploy"));
+});
+
 test("a run whose target is still current deploys it", () => {
   assert.equal(
     uploadDecision({ channel: "release", rollback: false, built: "v1.0.0" }, { latestRelease: "v1.0.0" }),

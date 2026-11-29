@@ -4,7 +4,8 @@
 # an already-built `dist` with the Netlify CLI is not a Netlify build, so it costs no build minutes; Actions minutes
 # are free for this public repo. Netlify dedupes uploads by file hash, so the card art only uploads when it changes.
 #
-#   push to main   -> Netlify production deploy (the old address), and the beta site on Cloudflare (deploy-game-beta)
+#   push to main   -> Netlify production deploy (the old address); once this run ends, game-deploy.yml deploys the
+#                     beta site on Cloudflare (a `workflow_run` of its own, which this run's cancellation can't stop)
 #   pull request   -> preview deploy at https://pr-<number>--<site>.netlify.app, linked in a PR comment
 #
 # The live game on Cloudflare deploys only on a release, from its tag (release-on-merge.yml, game-deploy.yml).
@@ -365,30 +366,11 @@ jobs:
           pnpm --filter @mc/client site:build:moved
           pnpm --filter @mc/client site:build:landing
 
-  # The beta site on Cloudflare (game-deploy.yml, the `beta` environment of wrangler.game.jsonc: the Worker
-  # `mc-game-beta`): one site, rebuilt from this commit and replaced in place on every push to main, labelled
-  # `1.0.0-<commit>` with a "Beta" badge. The live game (`mc-game`) no longer deploys from main: release-on-merge.yml
-  # deploys it from the release tag once a release is published, so its version and rules fingerprint match the
-  # installers (CONTRIBUTING.md, "Deploy channels"). Pull requests keep their Netlify previews and skip this job. Not
-  # required: the gate ignores its result.
-  deploy-game-beta:
-    name: Beta site
-    needs: tests
-    if: github.event_name == 'push'
-    permissions:
-      contents: read
-      actions: write
-    uses: ./.github/workflows/game-deploy.yml
-    with:
-      channel: beta
-      ref: ${{ github.sha }}
-    secrets: inherit
-
   # A needed job's result covers every job inside it, so `tests` stands for the whole of tests.yml, matrix shards
   # included. The first step fails if a job is added to this file without being added to `needs`.
   gate:
     name: All checks
-    needs: [lint, yaml, changelog, tests, tests-passed, deploy, deploy-sync, deploy-landing, deploy-game-beta]
+    needs: [lint, yaml, changelog, tests, tests-passed, deploy, deploy-sync, deploy-landing]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -411,11 +393,11 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # The two deploy jobs count only through their build steps, and the site pages' build passes too when the
-          # pull request touches none of their files (needed=false); the sync Worker deploy and the beta site's
-          # Cloudflare deploy don't count; a skipped job passes.
+          # pull request touches none of their files (needed=false); the sync Worker deploy doesn't count; a skipped
+          # job passes.
           bad=$(echo "$NEEDS" | jq -r '
             to_entries[]
-            | select(.key != "deploy-sync" and .key != "deploy-game-beta")
+            | select(.key != "deploy-sync")
             | select(if .key == "deploy" then .value.outputs.build != "success"
                      elif .key == "deploy-landing" then
                        .value.outputs.needed != "false" and .value.outputs.build != "success"
