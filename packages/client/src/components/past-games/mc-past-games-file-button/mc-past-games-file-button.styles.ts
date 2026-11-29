@@ -28,6 +28,6 @@ export const McPastGamesFileButtonStyles = css`
     pointer-events: none;
   }
   :host([disabled]) .icon {
-    opacity: 0.4;
+    opacity: var(--mc-disabled-alpha, 0.5);
   }
 `;
