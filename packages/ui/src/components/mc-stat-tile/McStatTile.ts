@@ -38,6 +38,7 @@ export class McStatTile extends LitElement implements McStatTileProps {
     detail: { type: String },
     lines: { attribute: false },
     parts: { attribute: false },
+    summary: { type: String },
     record: { type: String },
     rate: { type: String },
     fraction: { type: Number },
@@ -56,6 +57,8 @@ export class McStatTile extends LitElement implements McStatTileProps {
   declare detail: string;
   declare lines: readonly StatTileFigure[];
   declare parts: readonly SegmentBarPart[];
+  /** `split`: what a screen reader says for the whole bar, already translated (empty: the parts' own words and counts). */
+  declare summary: string;
   declare record: string;
   declare rate: string;
   declare fraction: number;
@@ -75,6 +78,7 @@ export class McStatTile extends LitElement implements McStatTileProps {
     this.detail = "";
     this.lines = [];
     this.parts = [];
+    this.summary = "";
     this.record = "";
     this.rate = "";
     this.fraction = 0;
@@ -113,7 +117,7 @@ export class McStatTile extends LitElement implements McStatTileProps {
           </dl>`;
       case "split":
         return html`<span class="caption">${this.label}</span>
-          <mc-segment-bar .parts=${this.parts} .height=${28} labels></mc-segment-bar>
+          <mc-segment-bar .parts=${this.parts} .summary=${this.summary} .height=${28} labels></mc-segment-bar>
           <div class="body">${this.detail}</div>`;
       case "record":
         return html`<div class="top">
