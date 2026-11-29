@@ -201,4 +201,17 @@ describe("settleElements over the rendered tree", () => {
     never.slot = "shown";
     await expect(settleElements(host, () => true, { timeoutMs: 100, onError: () => undefined })).resolves.toBe(false);
   });
+
+  it("does not wait for a fallback behind assigned text", async () => {
+    const host = document.createElement("div");
+    host.attachShadow({ mode: "open" }).innerHTML = `<slot><div id="fallback"></div></slot>`;
+    const fallback = host.shadowRoot!.querySelector("#fallback") as unknown as { updateComplete: Promise<unknown> };
+    fallback.updateComplete = new Promise(() => undefined);
+    host.append("assigned text");
+    document.body.append(host);
+    await expect(settleElements(host, () => true, { timeoutMs: 200 })).resolves.toBe(true);
+    // With nothing assigned the fallback is drawn, so the settle waits on it.
+    host.replaceChildren();
+    await expect(settleElements(host, () => true, { timeoutMs: 100, onError: () => undefined })).resolves.toBe(false);
+  });
 });
