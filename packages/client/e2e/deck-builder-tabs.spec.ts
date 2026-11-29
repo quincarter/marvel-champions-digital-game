@@ -77,7 +77,9 @@ test.describe("deck builder tabs on a phone", () => {
     // fold, not an always-open block.
     const firstCard = (await stops(page)).find((s) => s.key.startsWith("card:"))!;
     // Under the identity row (issue #920), the search and the Filters chip.
-    expect(firstCard.rect.y).toBeLessThan(330);
+    // The shared top bar (Back and the dark mode toggle on one row, the title on the next) is ~25px taller than the old
+    // header, so the same stack of rows now ends at ~358; still the top half of the screen.
+    expect(firstCard.rect.y).toBeLessThan(380);
     expect(await hasKey(page, "type:ally")).toBe(false);
 
     // Start the deck small so the count is visibly short of the minimum, then add from the pool.
@@ -122,7 +124,7 @@ test.describe("deck builder tabs on a phone", () => {
     // Each tab keeps its own scroll, and this one was swiped down to Clear: back up to the name.
     await swipe(page, { x: viewport.width / 2, y: 200 }, { x: viewport.width / 2, y: viewport.height - 180 });
     await swipe(page, { x: viewport.width / 2, y: 200 }, { x: viewport.width / 2, y: viewport.height - 180 });
-    const nameField = page.locator('mc-search-field[data-key="name"] input');
+    const nameField = page.locator('mc-search-field[data-stop="name"] input');
     await expect(nameField).toBeVisible();
     await nameField.fill("Tabs deck");
     expect(await findText(page, "Tabs deck", "DeckBuilder")).toBeDefined();

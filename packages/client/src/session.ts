@@ -209,7 +209,7 @@ export function appSession(): AppSession {
 
 /**
  * Dev jumps only (`scenes/boot.ts`, `?screen=board&fixture=mission`): swaps the engine host and its store for ones that
- * play a state the app's own `SessionConfig` route cannot build. Never called outside `import.meta.env.DEV`.
+ * play a state the app's own `SessionConfig` route cannot build. Never called outside `__MC_TEST_HOOKS__`.
  */
 export function useDevHost(host: EngineHost): void {
   const current = appSession();
@@ -287,11 +287,11 @@ const devDefinitions = new Map<string, CampaignDefinition>();
 /**
  * Registers a synthetic `CampaignDefinition` the shipped `@mc/cards` registry doesn't carry, so `campaignService()`
  * can load a dev/test fixture's own run through the same `definitionFor`/`compose` path a real box uses. Gated on
- * `import.meta.env.DEV` (a no-op call in a production build, same guard `main.ts`'s `__mcCampaign` console helper
+ * `__MC_TEST_HOOKS__` (a no-op call in a production build, same guard `main.ts`'s `__mcCampaign` console helper
  * already uses) rather than trusting a caller to only ever reach this from dev code.
  */
 export function registerDevCampaignDefinition(definition: CampaignDefinition): void {
-  if (!import.meta.env.DEV) return;
+  if (!__MC_TEST_HOOKS__) return;
   devDefinitions.set(definition.campaignId as string, definition);
 }
 

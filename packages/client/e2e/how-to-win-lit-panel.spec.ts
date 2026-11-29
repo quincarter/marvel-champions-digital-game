@@ -3,7 +3,7 @@ import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * How to win draws as a Lit panel over the canvas (`mc-sheet`, `src/dom/sheet-builder.ts`): its text is found under its
+ * How to win draws as a Lit panel over the canvas (Lit elements): its text is found under its
  * scene, the three card scans are pictures in the panel, the "threat" term opens its tooltip (a mouse over it on a
  * desktop, a tap on a phone), the keyboard walks the same stops with the ring drawn in the DOM, Escape closes the
  * tooltip first and then leaves, and a mouse over a card scan shows the card hover popover.
@@ -61,7 +61,7 @@ test("How to win is a Lit panel: three card scans, the keyboard walks to the ter
   // The tooltip's link opens the Rules reference at the glossary.
   await pressKey(page, "Enter");
   await waitForText(page, "RULES GLOSSARY", { sceneKey: "HowToWin" });
-  await page.locator(`${panel} [data-key="tip-link"]`).click();
+  await page.locator(`${panel} [data-stop="tip-link"]`).click();
   await waitFor(async () => ((await activeScenes(page)).includes("RulesOverlay") ? true : null), "Rules opens", 10_000);
   await pressKey(page, "Escape");
   await waitFor(

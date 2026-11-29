@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { test as base, type Page } from "@playwright/test";
+import { clickStop } from "./wave6-helpers-a.js";
 import { WebSocket, WebSocketServer } from "ws";
 import { GameRoomLogic, sha256Hex, type RoomSocket } from "../../sync-worker/src/game-room.js";
 import type { Participant } from "../../sync-worker/src/room-protocol.js";
@@ -90,7 +91,7 @@ const tryListen = (server: Server, port: number): Promise<boolean> =>
 export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 240_000): Promise<RoomServer> {
   const rooms = new Map<string, { logic: GameRoomLogic; token: string }>();
   const sent: Sent[] = [];
-  const clients = new Set<{ close(code?: number, reason?: string): void }>();
+  const clients = new Set<{ terminate(): void }>();
   let creates = 0;
   let sockets = 0;
   let newest: string | null = null;
@@ -257,7 +258,9 @@ export async function startRoomServer(options: RoomServerOptions = {}, waitMs = 
     },
     stop: () =>
       new Promise((resolve) => {
-        for (const client of clients) client.close();
+        // `terminate`, not `close`: a close handshake waits on a peer that may already be gone, and one socket left
+        // open keeps the port bound for the next spec.
+        for (const client of clients) client.terminate();
         server.closeAllConnections();
         server.close(() => resolve());
       }),
@@ -307,3 +310,12 @@ export const test = base.extend<{ room: RoomServer; roomOptions: RoomServerOptio
     { timeout: 300_000, auto: true },
   ],
 });
+
+/**
+ * Opens a room's join link as a guest does on the web version on a desktop: the page asks first ("Open in the desktop
+ * app" or "Continue in the browser", `scenes/boot.ts`), and a guest who wants the browser presses Continue.
+ */
+export async function openJoinLink(page: Page, code: string): Promise<void> {
+  await page.goto(`/#join=${code}`);
+  await clickStop(page, "replay-link-action", "Boot", 30000);
+}

@@ -9,6 +9,7 @@ import {
   fakeSyncServer,
   gameCount,
   openSyncScreen,
+  skipSyncCooldown,
   putDeck,
   storedSyncCode,
   syncStop,
@@ -104,6 +105,7 @@ test("set up shows the recovery code once and needs the acknowledge; the status 
 
   // The service going away is said in words, and changes wait.
   cloud.down = true;
+  await skipSyncCooldown(page);
   await press(page, SYNC_DATA, "sync:now");
   await waitForSyncText(page, "Offline, changes waiting");
   cloud.down = false;
@@ -158,6 +160,7 @@ test("a second browser joins with the recovery code and receives a deck and a ga
   await press(b, SYNC_DATA, "join-go");
   await waitForSyncText(b, "Sync is on");
   expect(await storedSyncCode(b)).toBe(code);
+  await skipSyncCooldown(b);
   await press(b, SYNC_DATA, "sync:now");
   await waitFor(async () => ((await deckNames(b)).includes("Web Slinger Deck") ? true : null), "A's deck arrived on B");
   await waitForSyncText(b, "Status: Synced");
@@ -165,7 +168,18 @@ test("a second browser joins with the recovery code and receives a deck and a ga
   // B's Title reads its saves again after the sync: Continue is there without a reload.
   await clickStop(b, "back", SYNC_DATA);
   await settle(b);
-  await pressKey(b, "Escape");
+  // Escape backs out one overlay at a time (Save data, then Settings): a Title drawn under them offers no stops.
+  await waitFor(
+    async () => {
+      const open = await activeScenes(b);
+      if (!open.includes("SettingsOverlay") && !open.includes("SaveDataOverlay")) return true;
+      await pressKey(b, "Escape");
+      await settle(b, { quietMs: 300, maxMs: 1500 });
+      return null;
+    },
+    "Save data and Settings closed",
+    15000,
+  );
   await waitFor(
     async () => ((await routeStops(b, "Title"))?.stops.some((s) => s.key === "continue") ? true : null),
     "B's Title offers Continue for A's game",
@@ -219,9 +233,11 @@ test("a game both browsers changed asks which copy to keep", async ({ page, cont
   // Each plays on from the same point, differently.
   await appendCommand(page, "play-on-a");
   await appendCommand(b, "play-on-b");
+  await skipSyncCooldown(page);
   await press(page, SYNC_DATA, "sync:now");
   await waitForSyncText(page, "Status: Synced");
 
+  await skipSyncCooldown(b);
   await press(b, SYNC_DATA, "sync:now");
   await waitForScene(b, "SyncConflictOverlay");
   await waitForSyncText(b, "Which copy do you want to keep?", "SyncConflictOverlay");

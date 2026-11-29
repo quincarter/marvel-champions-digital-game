@@ -202,7 +202,7 @@ import { PlayAreaScroll } from "../view/play-area-row.js";
 import {
   bindGamepad,
   bindKeyboard,
-  conflictPromptOwnsInput,
+  inputOwnedElsewhere,
   currentKeyboardHand,
   type IntentBinding,
 } from "./board/input.js";
@@ -671,7 +671,7 @@ export class BoardScene extends Phaser.Scene {
     this.#watchGuideHint();
     this.#walkthroughLaunching = false;
     // Dev only: `?padhold=lt|rt` (`boot-dev-jump.ts`) shows a layer's sheet with no real trigger, for screenshots.
-    const devHold = import.meta.env.DEV ? (globalThis as { __devPadHold?: unknown }).__devPadHold : undefined;
+    const devHold = __MC_TEST_HOOKS__ ? (globalThis as { __devPadHold?: unknown }).__devPadHold : undefined;
     this.#padLayer = devHold === "lt" || devHold === "rt" ? devHold : null;
     this.#layerPage = 0;
     this.#layerAssign = null;
@@ -1006,7 +1006,7 @@ export class BoardScene extends Phaser.Scene {
     // Headless click-through hook only (never referenced by product code) — mirrors every other `?screen=…demo`
     // scene's own `__mc*Debug` accessor (`scenes/guide-panel-demo.ts`, `scenes/guide-callout-demo.ts`, …), so a
     // real guided game can be driven with real pointer coordinates instead of hardcoded pixel guesses.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcBoardDebug?: unknown }).__mcBoardDebug = {
         focusRect: (key: string) => this.#frame.focusRects.get(key) ?? null,
         logTickerRect: () => this.#logTickerRect,
@@ -1773,7 +1773,7 @@ export class BoardScene extends Phaser.Scene {
 
   #withDebugSideSchemes(model: BoardModel): BoardModel {
     const pad = this.#debugPad;
-    if (!import.meta.env.DEV || !pad) return model;
+    if (!__MC_TEST_HOOKS__ || !pad) return model;
     let padded = model;
     const firstSide = model.sideSchemes[0];
     if (pad.sideSchemes !== undefined && firstSide) {
@@ -1910,6 +1910,7 @@ export class BoardScene extends Phaser.Scene {
       cardScale,
       largeSchemes: this.#drawnSettings.largeSchemes,
       schemeStack: this.#drawnSettings.schemeStack,
+      threatMeterStyle: this.#drawnSettings.threatMeterStyle,
       requestDraw: () => {
         this.#scrollDirty = true;
       },
@@ -2670,7 +2671,7 @@ export class BoardScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       // Phaser replays a frame's queue on every key event, so a chord (Shift+Enter) arrives more than once.
       if (!firstDelivery(event)) return;
-      if (binding.blocked() || conflictPromptOwnsInput(this) || typingInTextField(event)) return;
+      if (binding.blocked() || inputOwnedElsewhere(this) || typingInTextField(event)) return;
       const hand = currentKeyboardHand();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
       if (this.#replay) {

@@ -38,7 +38,7 @@ import { destroyChildren } from "../ui/destroy-children.js";
 import { GlyphHints, type CustomSpecs } from "../ui/glyph-hints.js";
 import { onTap, tapId } from "../ui/tap.js";
 import { fitTight, McButton, paintPanel } from "../ui/widgets.js";
-import { skin, textStyle, type WidgetKind } from "../ui/theme.js";
+import { markColor, skin, textStyle, type WidgetKind } from "../ui/theme.js";
 import { padButtonGlyph } from "../view/input-glyph-model.js";
 import { detectPlatform } from "../platform/platform.js";
 import { deliverReplayLink, isAbort, shareFailureKey, shareLinkOf } from "../replay/replay-share.js";
@@ -266,7 +266,7 @@ class IconButton {
     this.#g.clear();
     paintPanel(this.#g, this.#rect, this.#kind, state);
     const s = skin(this.#kind, state);
-    paintIcon(this.#g, this.#icon, this.#rect, s.text, s.textAlpha);
+    paintIcon(this.#g, this.#icon, this.#rect, markColor(s.text), s.textAlpha);
   }
 
   destroy(): void {
@@ -373,9 +373,9 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       this.#hints.dispose();
       this.#clear();
       this.#host = null;
-      if (import.meta.env.DEV) delete (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug;
+      if (__MC_TEST_HOOKS__) delete (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug;
     });
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug = {
         state: () => ({
           position: this.#state?.position ?? 0,

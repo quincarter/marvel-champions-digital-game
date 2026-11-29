@@ -374,7 +374,7 @@ export const roomState = (): RoomState => state;
 
 /** Dev only (`scenes/boot-dev-jump.ts`): shows a made-up room to the screens, as if the room worker had sent it. */
 export function previewRoomState(next: RoomState): void {
-  if (import.meta.env.DEV) publish(next);
+  if (__MC_TEST_HOOKS__) publish(next);
 }
 setSeatContextSource(() => state);
 
@@ -648,9 +648,15 @@ function scenarioName(id: string | undefined): string | undefined {
   return id ? currentScenarios().find((s) => (s.id as string) === id)?.name : undefined;
 }
 
-/** Sends a chat line (the room trims, caps and rate limits it). */
-export function say(text: string): void {
-  if (postRoomCommand({ kind: "room-say", text }) && text.trim() !== "") playTracker = trackChatSent(playTracker);
+/**
+ * Posts a chat line to the room worker (the room trims, caps and rate limits it). True means the worker took the command:
+ * local acceptance only. Whether the socket then delivered it is not reported, so callers guard on the connection first
+ * (`view/room-chat-send.ts`) and do not claim delivery.
+ */
+export function say(text: string): boolean {
+  const posted = postRoomCommand({ kind: "room-say", text });
+  if (posted && text.trim() !== "") playTracker = trackChatSent(playTracker);
+  return posted;
 }
 
 /**

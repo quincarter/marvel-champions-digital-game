@@ -1,0 +1,3 @@
+kind: Changed
+body: Fold the two steppers into one mc-stepper with chip and button variants, and move every screen's press relay and element base onto one FeatureRelay and FeatureElement
+time: 2026-11-28T09:13:04.2827798-05:00

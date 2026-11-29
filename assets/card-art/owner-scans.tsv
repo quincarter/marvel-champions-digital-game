@@ -343,9 +343,11 @@ code	pack	name	saved
 04059	trors	Crossbones	2026-10-28
 04060	trors	Crossbones	2026-10-28
 04061	trors	Attack on Mount Athena	2026-10-28
+04061b	trors	Attack on Mount Athena	2026-11-28
 04062	trors	The Infinity Stone	2026-10-28
 04062b	trors	The Infinity Stone	2026-10-28
 04063	trors	The Getaway	2026-10-28
+04063b	trors	The Getaway	2026-11-28
 04064	trors	Crossbones' Machine Gun	2026-10-28
 04065	trors	Crossbones' Armor	2026-10-28
 04066	trors	Hydra Bomber	2026-10-28
@@ -361,7 +363,8 @@ code	pack	name	saved
 04076	trors	Absorbing Man	2026-10-28
 04077	trors	Absorbing Man	2026-10-28
 04078	trors	Absorbing Man	2026-10-28
-04079b	trors	None Shall Pass	2026-10-28
+04079	trors	None Shall Pass	2026-11-28
+04079b	trors	None Shall Pass	2026-11-28
 04080	trors	Dense Forest	2026-10-28
 04081	trors	Snowy Hillside	2026-10-28
 04083	trors	Abandoned Facility	2026-10-28
@@ -396,6 +399,7 @@ code	pack	name	saved
 04112	trors	The Island of Dr. Zola	2026-10-28
 04112b	trors	The Island of Dr. Zola	2026-10-28
 04113	trors	The Mad Doctor	2026-10-28
+04113b	trors	The Mad Doctor	2026-11-28
 04114	trors	Ultimate Bio-Servant	2026-10-28
 04115	trors	Zola's Mutate	2026-10-28
 04116	trors	Berserk Mutate	2026-10-28

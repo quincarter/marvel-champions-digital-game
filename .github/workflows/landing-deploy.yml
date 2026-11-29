@@ -1,11 +1,10 @@
 # Every deploy of the landing page (champions-digital-game.com, the assets-only Worker `mc-landing`) runs here, in one
 # concurrency group, so two never overlap:
 #
-#   - CI (netlify-deploy.yml, deploy-landing-main) calls it on every push to main, once that push's site builds pass;
-#   - release-on-merge.yml calls it after "Publish Release". The push that merged the release PR built the page while
-#     that release was still a draft, and the page holds back news and report screenshots newer than GitHub's latest
-#     release (src/site/landing/published.ts) and bakes in the latest release's downloads, so it needs this second
-#     build to show the new version;
+#   - release-on-merge.yml calls it after "Publish Release". The page holds back news and report screenshots newer than
+#     GitHub's latest release (src/site/landing/published.ts) and bakes in the latest release's downloads, so a release
+#     is what changes it. A merge to main no longer deploys it (CI only builds it, on a pull request that changes its
+#     files: netlify-deploy.yml, deploy-landing);
 #   - it runs by hand from the Actions tab (or `gh workflow run landing-deploy.yml`) after a draft release is published.
 #   - it runs twice a day on a schedule, so the download stats page (/stats/), which counts GitHub's release downloads
 #     at build time, stays current. A scheduled run first compares GitHub's counts with the ones the live site

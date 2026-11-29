@@ -86,16 +86,19 @@ export function openShelfItems<T>(shelves: readonly Shelf<T>[]): readonly T[] {
 
 /**
  * The list's focus keys in reading order: each shelf's header stop (`<headerPrefix>:<shelfId>`), then its cards'
- * stops (`<cardPrefix>:<itemId>`) unless it is folded, which skips them.
+ * stops (`<cardPrefix>:<itemId>`) unless it is folded, which skips them. `headerExtras` names a shelf's other header
+ * stops (its "See all"), which come right after the header's own.
  */
 export function shelfFocusKeys<T>(
   shelves: readonly Shelf<T>[],
   headerPrefix: string,
   cardPrefix: string,
   idOf: (item: T) => string,
+  headerExtras: (shelf: Shelf<T>) => readonly string[] = () => [],
 ): readonly string[] {
   return shelves.flatMap((shelf) => [
     `${headerPrefix}:${shelf.id}`,
+    ...headerExtras(shelf),
     ...(shelf.collapsed ? [] : shelf.items.map((item) => `${cardPrefix}:${idOf(item)}`)),
   ]);
 }

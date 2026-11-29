@@ -9,6 +9,8 @@
 // The three families, bundled rather than linked from Google Fonts, so a
 // packaged app (Tauri/Capacitor) draws in its own faces offline and never races
 // a CDN. Exactly the faces `WEB_FONTS` (tokens.ts) waits for.
+import "@mc/ui";
+import "@mc/ui/tokens.css";
 import "@fontsource/bangers/400.css";
 import "@fontsource/public-sans/400.css";
 import "@fontsource/public-sans/700.css";
@@ -376,7 +378,7 @@ recoverTextOnContextRestore(game);
  * fire a widget's `pointerup` when a screenshot can't be trusted. Stripped from
  * production builds.
  */
-if (import.meta.env.DEV) {
+if (__MC_TEST_HOOKS__) {
   (globalThis as unknown as { __mcGame?: Phaser.Game }).__mcGame = game;
   // Campaign screens in a known state without playing four games first (`campaign/dev-fixtures.ts`):
   //   const run = await __mcCampaign.seed("afterIssue2"); __mcGame.scene.start("CampaignRun", { runId: run.id });

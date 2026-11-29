@@ -13,6 +13,8 @@ import {
   addCard,
   aspectCountFor,
   browsablePool,
+  foldOutsideAspects,
+  outsideAspectMatches,
   packFilterChoices,
   sortPool,
   stepChoice,
@@ -107,6 +109,27 @@ describe("newDeck / setAspects / setName", () => {
 
     const withAspect = setAspects(deck, ["justice"]);
     expect(legalityOf(withAspect, CORE_CARDS).ok).toBe(false); // still too few cards
+  });
+});
+
+describe("outsideAspectMatches", () => {
+  test("a justice deck's search for an aggression card finds it, tagged with its aspect", () => {
+    const outside = outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" });
+    expect([...outside.keys()].map((c) => c.name)).toEqual(["Get Ready"]);
+    expect([...outside.values()]).toEqual([(outside.keys().next().value as { aspect: string }).aspect]);
+    expect([...outside.values()]).not.toContain("justice");
+    // The legal list still leaves it out: the pool lists it only after the legal matches.
+    expect(browsablePool(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" })).toEqual([]);
+  });
+
+  test("leaves out what the deck can hold, and what no deck of this hero could", () => {
+    // Basic and chosen-aspect cards are the legal list's; Spider-Man's own cards are offered, not outside.
+    const names = (text: string) =>
+      [...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text }).keys()].map((c) => c.name);
+    expect(names("energy")).not.toContain("Energy");
+    expect(names("web-shooter")).not.toContain("Web-Shooter");
+    // An encounter card is nobody's deck card.
+    expect(outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "rhino" }).size).toBe(0);
   });
 });
 
@@ -493,5 +516,43 @@ describe("legalityOf", () => {
     }
     const verdict = legalityOf(deck, CORE_CARDS);
     expect(verdict).toEqual({ ok: true });
+  });
+});
+
+describe("foldOutsideAspects", () => {
+  test("a held card the aspect change made illegal comes up in both lists but is listed once, marked outside", () => {
+    // Spider-Man holds an Aggression card, then the deck switches to Justice: browsablePool keeps the held card.
+    const [outsideCard, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const folded = foldOutsideAspects([outsideCard], [[outsideCard, aspect]]);
+    expect(folded.cards.map((c) => c.id)).toEqual([outsideCard.id]);
+    expect([...folded.aspects]).toEqual([[outsideCard.id, aspect]]);
+  });
+
+  test("a reprint of the held card under another id is folded into the held printing", () => {
+    const [card, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const reprint = { ...card, id: "99999z" } as typeof card;
+    const folded = foldOutsideAspects([card], [[reprint, aspect]]);
+    expect(folded.cards).toHaveLength(1);
+    expect(folded.cards[0]!.id).toBe(card.id);
+    expect(folded.aspects.has(card.id as string)).toBe(true);
+    expect(folded.aspects.has("99999z")).toBe(false);
+  });
+
+  test("outside cards the deck does not hold are appended once each after the legal ones", () => {
+    const [card, aspect] = [
+      ...outsideAspectMatches(CORE_CARDS, spiderMan, ["justice"], { text: "ready", type: "event" }),
+    ][0]!;
+    const folded = foldOutsideAspects(
+      [],
+      [
+        [card, aspect],
+        [card, aspect],
+      ],
+    );
+    expect(folded.cards).toHaveLength(1);
   });
 });

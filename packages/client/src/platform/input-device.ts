@@ -70,14 +70,22 @@ export function notePadInput(pad: PadIdentity): void {
   dispatch({ kind: "pad", pad });
 }
 
+/** A key an on-screen keyboard sent (an IME composition or a key it cannot name), not a keyboard coming into use. */
+export function isSoftKey(event: Pick<KeyboardEvent, "key" | "keyCode">): boolean {
+  return event.key === "Unidentified" || event.keyCode === 229;
+}
+
 /** Binds the window's keyboard and pointer events. Called once from `main.ts`; a second call is a no-op. */
 export function installInputDeviceTracking(target: Window = window): void {
   if (installed) return;
   installed = true;
   // The Escape a phone's back gesture sends is not the keyboard coming into use: the touch glyphs stay.
-  target.addEventListener("keydown", (event) => !isPlatformBack(event) && dispatch({ kind: "key" }), {
-    capture: true,
-  });
+  // Nor is a phone's on-screen keyboard: it reports its keys as "Unidentified" (keyCode 229) while a finger is the input.
+  target.addEventListener(
+    "keydown",
+    (event) => !isPlatformBack(event) && !isSoftKey(event) && dispatch({ kind: "key" }),
+    { capture: true },
+  );
   target.addEventListener(
     "pointermove",
     (event: PointerEvent) => {

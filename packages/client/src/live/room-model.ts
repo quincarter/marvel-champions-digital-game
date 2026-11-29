@@ -5,7 +5,7 @@
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { compareVersions } from "../engine/app-version.js";
+import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
   NO_ROOM,
@@ -49,9 +49,14 @@ export const sameBuild = (a: RoomBuild | undefined, b: RoomBuild | undefined): b
 /** How `mine` differs from the host's build, for the words that say who should update; null when they match. */
 export function buildGapOf(mine: RoomBuild | undefined, host: RoomBuild | undefined): BuildGap | null {
   if (!mine || !host || sameBuild(mine, host)) return null;
-  // A build read off an older room's settings may lack a version: it cannot be ordered.
+  // A build read off an older room's settings may lack a version: it cannot be ordered. Nor can the beta site's
+  // `1.0.0-<commit>` (`view/app-version.ts`, `channelVersionOf`): semver puts it before 1.0.0, but it is main, ahead
+  // of that release.
   const order =
-    typeof mine.appVersion === "string" && typeof host.appVersion === "string"
+    typeof mine.appVersion === "string" &&
+    typeof host.appVersion === "string" &&
+    !isBetaVersion(mine.appVersion) &&
+    !isBetaVersion(host.appVersion)
       ? compareVersions(mine.appVersion, host.appVersion)
       : null;
   if (order === -1) return "hostNewer";
@@ -110,6 +115,8 @@ export class RoomModel {
   #lobby: LobbyState | null = null;
   #chat: RoomChatLine[] = [];
   #chatLive = 0;
+  /** The next line's `seq`: only rises, whatever is evicted or replaced. */
+  #chatSeq = 0;
   #hostActivity: RoomHostActivity | null = null;
   #villainCursor: RoomVillainCursor | null = null;
   #tablePlan: TablePlan | null = null;
@@ -342,11 +349,23 @@ export class RoomModel {
   onMessage(message: ServerMessage): boolean {
     if (message.ch === "chat") {
       if (message.kind === "backlog") {
-        this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => ({ ...line, mine: line.from === this.meId }));
+        // A reconnect re-sends history: a line already held (same sender, time and words) keeps its `seq`, so only the
+        // truly new lines are new to the screen (and to a screen reader's log). Each held line is matched once.
+        const held = new Map<string, number[]>();
+        for (const line of this.#chat) {
+          const key = `${line.from}|${line.at}|${line.text}`;
+          held.set(key, [...(held.get(key) ?? []), line.seq]);
+        }
+        this.#chat = message.lines.slice(-MAX_CHAT_KEPT).map((line) => {
+          const seq = held.get(`${line.from}|${line.at}|${line.text}`)?.shift() ?? this.#chatSeq++;
+          return { ...line, mine: line.from === this.meId, seq };
+        });
         return true;
       }
       const { v: _v, ch: _ch, kind: _kind, ...line } = message;
-      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId }].slice(-MAX_CHAT_KEPT);
+      this.#chat = [...this.#chat, { ...line, mine: line.from === this.meId, seq: this.#chatSeq++ }].slice(
+        -MAX_CHAT_KEPT,
+      );
       this.#chatLive += 1;
       return true;
     }

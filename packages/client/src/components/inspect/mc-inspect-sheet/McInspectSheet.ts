@@ -1,0 +1,144 @@
+import { glyphLabelShift } from "@mc/ui";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../mc-inspect-sections/mc-inspect-sections.js";
+import "../mc-inspect-actions/mc-inspect-actions.js";
+import { sayInspect } from "../shared/inspect-events.types.js";
+import type { InspectSheetInput } from "../shared/inspect.types.js";
+import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
+
+/**
+ * # Inspect sheet
+ * The phone's bottom sheet over the dimmed board: a grab handle, one natively scrolling body, and an ink footer. The body
+ * is the scan (a full-width picture over the text on a portrait phone, a small thumbnail beside it on a sideways one), the
+ * name, type line and live stats, the notes and chips, the card's words, then Team-Up, campaign and Right now callouts,
+ * the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a choice, or the
+ * abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text grows the sheet to
+ * the whole screen. The picture box (`artArea`) is left for the scene to draw the scan through the region's hole; the
+ * scene reads `scroller` to follow the body's scroll.
+ *
+ * @element mc-inspect-sheet
+ * @prop input - `InspectSheetInput`.
+ * @attr expanded - Reflected from the input: the sheet fills the screen.
+ * @attr stacked - Reflected from the input: the scan spans the sheet.
+ * @fires mc-inspect-page - `{ type: "close" | "side" | "expand" }`; the sections and actions raise the rest.
+ */
+export class McInspectSheet extends LitElement {
+  static override styles = McInspectSheetStyles;
+
+  static override properties: PropertyDeclarations = {
+    input: { attribute: false },
+    expanded: { type: Boolean, reflect: true },
+    stacked: { type: Boolean, reflect: true },
+  };
+
+  declare input: InspectSheetInput | null;
+  declare expanded: boolean;
+  declare stacked: boolean;
+
+  constructor() {
+    super();
+    this.input = null;
+    this.expanded = false;
+    this.stacked = false;
+  }
+
+  /** The body's scroller: the scene follows it with the picture, and the pad's stick scrolls it. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".body");
+  }
+
+  /** The picture's box, for the scene to draw the scan in. */
+  get artArea(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".art");
+  }
+
+  protected override willUpdate(): void {
+    const input = this.input;
+    if (!input) return;
+    this.expanded = input.expanded;
+    this.stacked = input.stacked;
+    this.style.setProperty("--art-aspect", String(input.card.artAspect));
+    this.style.setProperty("--sheet-body", input.card.largeText ? "16px" : "13px");
+  }
+
+  #quiet(input: InspectSheetInput) {
+    const shift = (glyph: InspectSheetInput["closeGlyph"]): string =>
+      `--mc-label-shift:${glyphLabelShift(glyph ?? undefined)}px`;
+    if (input.hidden)
+      return html`<mc-button
+        kind="onInk"
+        wrap
+        data-stop="close"
+        .label=${input.closeLabel}
+        @mc-press=${() => sayInspect(this, { type: "close" })}
+      ></mc-button>`;
+    return html`<mc-button
+        kind="onInk"
+        wrap
+        data-stop="expand"
+        .label=${input.expandLabel}
+        @mc-press=${() => sayInspect(this, { type: "expand" })}
+      ></mc-button>
+      <div class="glyphed">
+        <mc-button
+          kind="onInk"
+          wrap
+          data-stop="close"
+          style=${shift(input.closeGlyph)}
+          .label=${input.closeLabel}
+          @mc-press=${() => sayInspect(this, { type: "close" })}
+        ></mc-button>
+        <mc-glyph-hint .glyph=${input.closeGlyph}></mc-glyph-hint>
+      </div>
+      ${
+        input.side
+          ? html`<div class="glyphed">
+              <mc-button
+                kind="onInk"
+                wrap
+                data-stop="side"
+                style=${shift(input.side.glyph)}
+                .label=${input.side.label}
+                @mc-press=${() => sayInspect(this, { type: "side" })}
+              ></mc-button>
+              <mc-glyph-hint .glyph=${input.side.glyph}></mc-glyph-hint>
+            </div>`
+          : nothing
+      }`;
+  }
+
+  override render() {
+    const input = this.input;
+    if (!input) return nothing;
+    const card = input.card;
+    return html`<section class="sheet">
+      <div class="handle"><span class="pill"></span></div>
+      <div class="body scroller">
+        <div class="top">
+          <div class="art" role="img" aria-label=${card.name}>
+            ${card.artMissing ? html`<span class="missing">${card.artMissing}</span>` : nothing}
+          </div>
+          <div class="col">
+            <h2 class="name"><span>${card.name}</span></h2>
+            <p class="type">${card.typeLine}</p>
+            ${card.stats ? html`<p class="stats">${card.stats}</p>` : nothing}
+            <mc-inspect-sections .input=${input.header} style="--inspect-gap: 7px"></mc-inspect-sections>
+            <p class="rules">${card.rulesText}</p>
+            ${
+              card.printed
+                ? html`<h4 class="errata">${card.printed.label}</h4>
+                    <p class="printed">${card.printed.text}</p>`
+                : nothing
+            }
+            ${card.flavor ? html`<p class="flavor">${card.flavor}</p>` : nothing}
+          </div>
+        </div>
+        <mc-inspect-sections .input=${input.sections} style="--inspect-gap: 11px"></mc-inspect-sections>
+      </div>
+      <footer class="foot">
+        <mc-inspect-actions compact .input=${input.actions}></mc-inspect-actions>
+        <div class="quiet" data-count=${input.hidden ? 1 : input.side ? 3 : 2}>${this.#quiet(input)}</div>
+      </footer>
+    </section>`;
+  }
+}

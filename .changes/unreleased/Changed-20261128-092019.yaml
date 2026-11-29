@@ -1,0 +1,3 @@
+kind: Changed
+body: Move the design tokens to one stylesheet on the document root and compose component styles from shared layers instead of per-screen base styles
+time: 2026-11-28T09:20:19.7013652-05:00

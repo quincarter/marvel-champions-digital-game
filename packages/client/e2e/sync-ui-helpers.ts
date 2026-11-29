@@ -61,6 +61,12 @@ export function fakeSyncServer(options: { promptAnswered?: boolean } = {}): Fake
     async install(target) {
       // The one-time "Set up cross-device sync?" question (#276) would sit over Title and block these flows, so a
       // device is marked as already asked unless the spec is about the question itself.
+      // The page's clock can be moved on (`skipSyncCooldown`): Sync now is unavailable for two minutes after a sync, by design.
+      await target.addInitScript(() => {
+        const real = Date.now.bind(Date);
+        (window as unknown as { __mcClockSkew: number }).__mcClockSkew = 0;
+        Date.now = () => real() + (window as unknown as { __mcClockSkew: number }).__mcClockSkew;
+      });
       if (options.promptAnswered !== false)
         await target.addInitScript(() => {
           try {
@@ -320,4 +326,75 @@ export async function typeIntoJoinField(page: Page, text: string): Promise<void>
     if (held === text) return;
   }
   throw new Error("the join field never took the typed code");
+}
+
+/** How many times a sync that lands during the wait may move the cooldown's deadline before the helper gives up. */
+const MAX_COOLDOWN_ADVANCES = 3;
+
+/**
+ * When the page says Sync now is next available (the production `syncNowAvailableAt`, read through the page's own
+ * modules, over the sync service's status and the last press) with the page's clock; `availableAt` is minus infinity
+ * when there has been no sync or press. Null while a sync is in flight (its landing would move the deadline) or when
+ * there is no fake clock to move.
+ */
+async function cooldownOf(page: Page): Promise<{ availableAt: number; now: number } | null> {
+  return page.evaluate(async () => {
+    const w = window as unknown as { __mcClockSkew?: number };
+    if (typeof w.__mcClockSkew !== "number") return null;
+    const wiring = (await import("/src/sync/sync-wiring.ts")) as unknown as {
+      syncService: () => { status: { get(): { state: string; lastSyncedAt: number | null } } };
+    };
+    const watch = (await import("/src/sync/sync-chip-watch.ts")) as unknown as {
+      lastSyncNowPress: () => number | null;
+    };
+    const model = (await import("/src/view/sync-chip-model.ts")) as unknown as {
+      syncNowAvailableAt: (
+        status: { state: string; lastSyncedAt: number | null },
+        lastPressAt: number | null,
+      ) => number;
+    };
+    const status = wiring.syncService().status.get();
+    if (status.state === "syncing") return null;
+    return { availableAt: model.syncNowAvailableAt(status, watch.lastSyncNowPress()), now: Date.now() };
+  });
+}
+
+/**
+ * Makes Sync now usable: returns at once when it already is, else moves the page's clock past Sync now's cooldown
+ * (`view/sync-chip-model.ts`), as waiting would, and returns once the screen draws the button usable (its stop no
+ * longer `disabled`), which it does on its own one-second tick. The clock moves to just past the page's own deadline,
+ * once. If a sync lands during the wait and moves the deadline, the deadline is read again and the clock moves once
+ * more to the new one, at most `MAX_COOLDOWN_ADVANCES` times in all: how far the clock moves depends on the syncs that
+ * finished, never on how many times the screen was polled. Only on a page with the fake server's clock
+ * (`fakeSyncServer`).
+ */
+export async function skipSyncCooldown(page: Page, scene = SYNC_DATA): Promise<void> {
+  const fake = await page.evaluate(
+    () => typeof (window as unknown as { __mcClockSkew?: number }).__mcClockSkew === "number",
+  );
+  if (!fake) throw new Error("skipSyncCooldown: this page has no fake clock (fakeSyncServer) to move");
+  let advances = 0;
+  let movedTo = Number.NEGATIVE_INFINITY;
+  await waitFor(
+    async () => {
+      const stop = (await routeStops(page, scene))?.stops.find((s) => s.key === "sync:now") as
+        | { disabled?: boolean }
+        | undefined;
+      const cooldown = await cooldownOf(page);
+      if (cooldown && cooldown.availableAt <= cooldown.now) return stop && !stop.disabled ? true : null;
+      // Move only to a deadline not yet moved to: the first read, or one a sync that landed has pushed later.
+      if (cooldown && cooldown.availableAt > movedTo) {
+        if (advances >= MAX_COOLDOWN_ADVANCES) throw new Error("skipSyncCooldown: syncs kept moving the cooldown");
+        advances += 1;
+        movedTo = cooldown.availableAt;
+        const by = cooldown.availableAt - cooldown.now + 1000;
+        await page.evaluate((ms) => {
+          (window as unknown as { __mcClockSkew: number }).__mcClockSkew += ms;
+        }, by);
+      }
+      return null;
+    },
+    `${scene} Sync now usable after the cooldown`,
+    15000,
+  );
 }

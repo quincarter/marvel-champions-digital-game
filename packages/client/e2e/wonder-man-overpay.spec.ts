@@ -177,9 +177,9 @@ test("Wonder Man: Mr. Hollywood overpays only once the cost is covered, and Acti
   const pay = await waitForBoardText(page, /^pay$/i, "Pay is offered");
   await press(page, phone, pay.x, pay.y);
   if (await choiceUp(page)) await answerChoice(page, 0);
-  // Ionic Physiology can then offer its optional response (on the phone's full-screen sheet it is asked after the
-  // target): this test is about the payment, so it declines.
-  if (phone && (await choiceUp(page))) await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
+  // Ionic Physiology can then offer its optional response (it is asked after the target, on the desktop's docked sheet
+  // as on the phone's full-screen one, and the sheet takes the next press): this test is about the payment, so it declines.
+  if (await choiceUp(page)) await clickText(page, "Decline", { sceneKey: "ChoiceOverlay" });
   await settle(page);
 
   // A cost-0 card that reads overpaid.*: the pay step is offered with the plain default, and Mr. Hollywood overpays it.

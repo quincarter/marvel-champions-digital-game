@@ -619,7 +619,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         });
       },
     });
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       // The e2e hover check: every card picture the popover can open over, and which one it shows.
       (window as unknown as { __mcVillainHoverDebug?: unknown }).__mcVillainHoverDebug = {
         hits: () => {
@@ -675,7 +675,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       this.#closeTimer = null;
       // Clear the headless click-through hook with the scene — otherwise a script that polls
       // `__mcVillainPhaseDebug` after this overlay closes would keep reading the last frame's rects.
-      if (import.meta.env.DEV) {
+      if (__MC_TEST_HOOKS__) {
         delete (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug;
         delete (window as unknown as { __mcVillainHoverDebug?: unknown }).__mcVillainHoverDebug;
       }
@@ -2072,7 +2072,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     // Headless click-through hook only (never referenced by product code) — mirrors `scenes/board.ts`'s own
     // `__mcBoardDebug`, so a script can find the footer "Continue" button's real screen rect instead of a
     // hardcoded pixel guess or re-deriving `villainPhaseLayout`'s own math.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => (finished ? layout.footer : null),
         skipRect: () => layout.skip,
@@ -2185,7 +2185,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ]),
     );
     this.#decisionDock = layout.sheet;
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => null,
@@ -2366,7 +2366,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         : {}),
     });
     this.#route?.set(villainDefendFocusOrder(view.options.map((option) => option.optionId)), stops);
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => null,
@@ -2462,7 +2462,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     this.#padExpand = () => this.#expandRecap();
     this.#route?.set(villainPhaseFocusOrder(true, [], undefined, true, true), stops);
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => layout.cta,
         skipRect: () => null,
@@ -2496,7 +2496,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     });
     // The recap is finished by definition, so Start player phase is first in the route.
     this.#route?.set(villainPhaseFocusOrder(true, [], undefined, true), stops);
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => layout.cta,
         skipRect: () => layout.hide,
@@ -3470,7 +3470,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ["flip", ...villainRailFocusOrder(inline?.map((o) => o.optionId) ?? [], stops.has("next")), "log"],
       stops,
     );
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => layout.skip,
@@ -3747,7 +3747,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
       ],
       stops,
     );
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => null,
@@ -3807,7 +3807,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
         ["back"],
         new Map([["back", { rect: backRect, activate: () => (this.#logPanel.jumpToLatest() ? undefined : back()) }]]),
       );
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => null,
@@ -3835,7 +3835,7 @@ export class VillainPhaseOverlay extends Phaser.Scene {
     this.#padPeek = show;
     this.#hintButton(handle, ["peek"], "ink");
     this.#route?.set(["show"], new Map([["show", { rect, activate: show }]]));
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcVillainPhaseDebug?: unknown }).__mcVillainPhaseDebug = {
         continueRect: () => null,
         skipRect: () => null,

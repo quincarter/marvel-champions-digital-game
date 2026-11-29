@@ -32,18 +32,11 @@ async function clickStop(page: Page, hookName: string, key: string): Promise<voi
   await settle(page);
 }
 
-/** Presses a control every 2.5 s until one of the named scenes is up (a press during layout does nothing). */
+/** Presses a control once and waits for one of the named scenes to be up (it is never pressed a second time). */
 async function pressUntilScene(page: Page, hookName: string, key: string, ...scenes: string[]): Promise<void> {
-  let last = 0;
+  await clickStop(page, hookName, key);
   await waitFor(
-    async () => {
-      if ((await activeScenes(page)).some((s) => scenes.includes(s))) return true;
-      if (Date.now() - last > 2500) {
-        last = Date.now();
-        await clickStop(page, hookName, key);
-      }
-      return null;
-    },
+    async () => ((await activeScenes(page)).some((s) => scenes.includes(s)) ? true : null),
     `${scenes.join(" or ")} after "${key}"`,
     45000,
   );

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clickText, findText, trackPageErrors, waitForText } from "./helpers.js";
-import { routeStops } from "./wave6-helpers-a.js";
+import { revealStop, routeStops } from "./wave6-helpers-a.js";
 import { openApp, startGame } from "./wave6-helpers-b.js";
 
 /**
@@ -146,7 +146,9 @@ test("the banner can be closed for that release: it stays closed on the next vis
  * store autosaves), `unlock=all` gives Civil War!, and the stubbed release gives the banner.
  */
 const FIT_SIZES = [
-  { width: 360, height: 740 },
+  // The shortest phone: with every optional row up the page is taller than the window and scrolls (the page's one
+  // scroller), so each control is checked where scrolling it into view puts it, not all at once.
+  { width: 360, height: 740, scrolls: true },
   { width: 390, height: 844 },
   { width: 1024, height: 768 },
   { width: 1440, height: 900 },
@@ -179,7 +181,9 @@ for (const size of FIT_SIZES) {
     for (const key of ["continue", "new-game", "campaign", "civil-war", "settings", "release-notes"])
       expect(keys, `${key} is a stop`).toContain(key);
     for (const stop of stops) {
-      const r = stop.rect;
+      if ("scrolls" in size) await revealStop(page, stop.key, "Title");
+      const r =
+        "scrolls" in size ? (await routeStops(page, "Title"))!.stops.find((s) => s.key === stop.key)!.rect : stop.rect;
       expect(r.x, `${stop.key} left`).toBeGreaterThanOrEqual(0);
       expect(r.y, `${stop.key} top`).toBeGreaterThanOrEqual(0);
       expect(r.x + r.width, `${stop.key} right`).toBeLessThanOrEqual(size.width);

@@ -9,7 +9,7 @@ import type { GlobalLoad } from "../global-stats/global-stats-client.js";
 import { globalSectionsOf } from "../global-stats/global-stats-model.js";
 import type { GlobalConsent } from "../global-stats/global-consent.js";
 import type { StatsNames, StatsSection } from "./player-stats-model.js";
-import type { StatsTab, StatsTabEntry } from "./player-stats-layout.js";
+import type { StatsTab, StatsTabEntry } from "./player-stats-tabs.js";
 
 /** Settings, spelled with the on-screen labels (tab "More", row "Save data", this row). */
 export const globalRowTitle = (): string => t("global.globalRowTitle");
@@ -22,7 +22,6 @@ export const globalRowButton = (consent: GlobalConsent): string =>
 export const globalRowFailed = (): string => t("global.globalRowFailed");
 
 export type StatsSource = "you" | "everyone";
-export const SOURCE_LABELS: Readonly<Record<StatsSource, string>> = { you: "You", everyone: "Everyone" };
 
 /** The Your stats tabs that can show everyone's numbers, and the global section each reads. */
 const GLOBAL_SECTION_OF: Partial<Record<StatsTab, string>> = {

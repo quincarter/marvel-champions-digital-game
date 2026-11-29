@@ -70,11 +70,63 @@ describe("mc-tab-rail", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it("checks a press against the tabs as they are now, not as last drawn", async () => {
+    const rail = await mount({
+      tabs: [
+        { id: "a", label: "A" },
+        { id: "b", label: "B" },
+        { id: "c", label: "C" },
+      ],
+    });
+    const seen: unknown[] = [];
+    rail.addEventListener("mc-activate", (event) => seen.push((event as CustomEvent).detail));
+    const cells = rail.shadowRoot!.querySelectorAll("mc-button");
+    // Removed and disabled in the model, before the rail has drawn again.
+    rail.tabs = [
+      { id: "a", label: "A", disabled: "Not now" },
+      { id: "c", label: "C" },
+    ];
+    cells[1]!.dispatchEvent(new CustomEvent("mc-press"));
+    cells[0]!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(seen).toEqual([]);
+    cells[2]!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(seen).toEqual([{ key: "tab:c", id: "c" }]);
+  });
+
   it("sizes the labels when asked and leaves the button size alone otherwise", async () => {
     const rail = await mount({ tabs: [{ id: "a", label: "A" }], size: 11 });
     expect(rail.shadowRoot!.querySelector("mc-button")!.getAttribute("style")).toContain("--mc-button-size:11px");
     rail.size = 0;
     await rail.updateComplete;
     expect(rail.shadowRoot!.querySelector("mc-button")!.getAttribute("style") ?? "").not.toContain("--mc-button-size");
+  });
+
+  it("reveals the chosen cell along a scroller after its own render, never the previous selection", async () => {
+    const scroller = document.createElement("div");
+    document.body.append(scroller);
+    const rail = document.createElement("mc-tab-rail");
+    rail.tabs = [
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ];
+    rail.selected = "a";
+    scroller.append(rail);
+    await rail.updateComplete;
+    Object.defineProperty(scroller, "scrollWidth", { value: 400, configurable: true });
+    Object.defineProperty(scroller, "clientWidth", { value: 100, configurable: true });
+    scroller.getBoundingClientRect = () => ({ left: 0, right: 100 }) as DOMRect;
+    for (const cell of rail.shadowRoot!.querySelectorAll<HTMLElement>("mc-button")) {
+      cell.getBoundingClientRect = () => {
+        const at = (cell.dataset.key === "tab:b" ? 300 : 0) - scroller.scrollLeft;
+        return { left: at, right: at + 100 } as DOMRect;
+      };
+    }
+    // The selection changes and the reveal is asked in the same tick: the rail has not rendered yet, so a read of
+    // the cells now would find "a" (already in view); after its own render it finds "b".
+    rail.selected = "b";
+    expect(await rail.revealSelected(scroller)).toBe(true);
+    expect(scroller.scrollLeft).toBe(300);
+    // Already in view: nothing moves.
+    expect(await rail.revealSelected(scroller)).toBe(false);
   });
 });

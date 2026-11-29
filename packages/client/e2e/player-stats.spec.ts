@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickText, findText, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, findText, isPhonePage, settle, waitFor } from "./helpers.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
 
 /**
@@ -103,7 +103,15 @@ async function tabStop(page: Page, key: string): Promise<{ key: string; rect: Re
     const room = filters ? filters.rect.x - 8 : screen;
     const stop = stops.find((s) => s.key === key)!;
     if (stop.rect.x >= 0 && stop.rect.x + stop.rect.width <= room - 8) return stop;
-    await page.mouse.move(room / 2, stop.rect.y + stop.rect.height / 2);
+    const at = stop.rect.y + stop.rect.height / 2;
+    if (isPhonePage(page)) {
+      // A finger moves a phone's row (a mouse wheel does not scroll a touch page's sideways row).
+      const dir = stop.rect.x > 0 ? -1 : 1;
+      await swipe(page, { x: room / 2 - dir * 60, y: at }, { x: room / 2 + dir * 60, y: at });
+      await page.waitForTimeout(900);
+      continue;
+    }
+    await page.mouse.move(room / 2, at);
     await page.mouse.wheel(stop.rect.x > 0 ? 120 : -120, 0);
     await page.waitForTimeout(200);
   }
@@ -249,7 +257,7 @@ test("Matchups: four views behind the toggle, and a shelf opens that villain's F
 
   await press(page, phone, (await stopsOf(page)).find((s) => s.key === "row:shelf:1")!.rect);
   await waitFor(has("tile:0"), "the shelf opens Focus", 10_000);
-  expect((await findText(page, "Tried".toUpperCase(), "PlayerStats")).length, "Klaw's loss").toBeGreaterThan(0);
+  expect((await findText(page, "Tried", "PlayerStats")).length, "Klaw's loss").toBeGreaterThan(0);
 });
 
 test("Matchups: every view's pictures open the card hover", async ({ page }, info) => {
@@ -295,15 +303,18 @@ test("Matchups: a swipe pans the grid, and a swipe lifted over a chip does not p
 
   const body = (await stopsOf(page)).find((s) => s.key === "grid:cell")!.rect;
   const counts = (await stopsOf(page)).find((s) => s.key === "grid:counts")!.rect;
-  await swipe(
-    page,
-    { x: page.viewportSize()!.width - 30, y: body.y + 220 },
-    { x: 150, y: counts.y + counts.height / 2 },
-  );
+  const width = page.viewportSize()!.width;
+  // A finger dragging up and left pans the grid right and down: it pans both ways.
+  await swipe(page, { x: width - 30, y: body.y + 220 }, { x: 150, y: body.y + 60 });
   await waitFor(async () => ((await gridOf(page))!.pan.x > 0 ? true : null), "the swipe pans", 5_000);
   await page.waitForTimeout(400);
+  const panned = (await gridOf(page))!;
+  expect(panned.pan.y, "it pans both ways").toBeGreaterThan(0);
+  // A drag back down and left, lifted over the Counts chip: the grid pans on, and the chip is not pressed.
+  await swipe(page, { x: width - 30, y: body.y + 100 }, { x: 150, y: counts.y + counts.height / 2 });
+  await page.waitForTimeout(400);
   const after = (await gridOf(page))!;
-  expect(after.pan.y, "it pans both ways").toBeGreaterThan(0);
+  expect(after.pan.x, "the second swipe panned on").toBeGreaterThan(panned.pan.x);
   expect(after.counts, "the lift over Counts pressed nothing").toBe(false);
 });
 
@@ -319,7 +330,7 @@ test("Matchups: a swipe of the Focus tiles lifted over the stepper does not step
   const x = next.x + next.width / 2;
   await swipe(page, { x, y: page.viewportSize()!.height - 40 }, { x, y: next.y + next.height / 2 });
   await page.waitForTimeout(400);
-  expect((await findText(page, "RHINO", "PlayerStats")).length, "still on Rhino").toBeGreaterThan(0);
+  expect((await findText(page, "Rhino", "PlayerStats")).length, "still on Rhino").toBeGreaterThan(0);
 });
 
 test("from the Trophy Room: the record, then a tab with a tap and the next with RB", async ({ page }, info) => {
@@ -452,7 +463,7 @@ test("the filter chips narrow every tab: Rhino only is 4–1", async ({ page }, 
     "Rhino's games only",
     15_000,
   );
-  expect((await findText(page, "RHINO", "PlayerStats")).length, "the chip names it").toBeGreaterThan(0);
+  expect((await findText(page, "Rhino", "PlayerStats")).length, "the chip names it").toBeGreaterThan(0);
   const clear = await waitFor(
     async () => (await stopsOf(page)).find((s) => s.key === "filter:clear") ?? null,
     "Clear",
@@ -521,7 +532,7 @@ test("two filter chips pressed back to back both hold, whichever fold answers la
     15_000,
   );
   await settle(page);
-  expect((await findText(page, "SPIDER-MAN", "PlayerStats")).length, "the hero chip kept").toBeGreaterThan(0);
+  expect((await findText(page, "Spider-Man", "PlayerStats")).length, "the hero chip kept").toBeGreaterThan(0);
   expect((await findText(page, "4–1", "PlayerStats")).length, "still both").toBeGreaterThan(0);
 });
 

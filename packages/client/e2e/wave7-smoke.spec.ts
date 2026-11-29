@@ -107,7 +107,8 @@ async function villainLineOnSetup(page: Page): Promise<string> {
   const label = texts.find((t) => t.scene === "Setup" && /^villain$/i.test(t.text.trim()));
   if (!label) throw new Error("Table setup shows no VILLAIN line");
   const value = texts
-    .filter((t) => t.scene === "Setup" && Math.abs(t.y - label.y) < 6 && t.x > label.x + 10)
+    // On the label's line: the value (right-aligned, so it can wrap to two lines) spans the label's height.
+    .filter((t) => t.scene === "Setup" && Math.abs(t.y - label.y) < Math.max(6, t.h / 2) && t.x > label.x + 10)
     .sort((a, b) => a.x - b.x)[0];
   if (!value) throw new Error("Table setup's VILLAIN line has no value");
   return value.text.trim();

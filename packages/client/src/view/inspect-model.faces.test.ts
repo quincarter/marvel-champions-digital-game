@@ -10,7 +10,7 @@ import { LocalEngineHost } from "../engine/local-host.js";
 import type { SessionConfig } from "../engine/host.js";
 import { SessionStore } from "../store/session-store.js";
 import { facedownPileOf, inspectModel } from "./inspect-model.js";
-import { thumbSizeFor } from "./inspect-layout.js";
+import { thumbSizeFor } from "./inspect-mode.js";
 
 const RHINO_SOLO: SessionConfig = {
   scenarioId: "rhino",

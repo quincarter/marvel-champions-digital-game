@@ -1,0 +1,3 @@
+kind: Fixed
+body: "Buttons on the Lit panels no longer squash to a thin strip when a bar, flex row or grid cell sizes them from their content (the Unlocks door in the top bar, the room lobby's Set up the table): primary, secondary and on-ink buttons and hint buttons keep a 44px tap height, a primary call to action keeps one 22px label in paper ink at every size, and the Unlocks campaign rows line up with the switches above them."
+time: 2026-11-28T23:45:00.000000-05:00

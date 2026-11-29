@@ -170,6 +170,7 @@ export function roomLobbyFixture(
     text: `Message number ${i + 1}: who takes which hero, and are we playing the standard Rhino set?`,
     at: i,
     mine: i % 3 === 0,
+    seq: i,
   }));
   return {
     ...NO_ROOM,

@@ -59,16 +59,53 @@ pnpm test
 
 ### End-to-end tests
 
-`packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser
-against its own Vite dev server.
+`packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser.
+It runs against the **e2e build**: `pnpm --filter @mc/client build:e2e` (`vite build --mode e2e`) builds the client
+once into `packages/client/dist-e2e/`, and `vite preview` serves it. It is a production build (`import.meta.env.PROD`
+true, `DEV` false) with one switch on, `__MC_TEST_HOOKS__` (`src/build-info.d.ts`), which is also on for the dev server
+and Vitest and off in every shipped build. `DEV` keeps meaning a development build. The switch turns on, exactly:
+
+- the test and debug hooks: every `window.__mc*` object (`__mcGame`, `__mcCampaign`, `__mcFocusState`, the screens'
+  `__mc*Debug` hooks), the `?screen=` dev jumps and their fixtures (`scenes/boot-dev-jump.ts`,
+  `src/store/dev-*.ts`, `campaign/dev-fixtures.ts`), the dev demo scenes (`scenes/scene-table.ts`), and the dev-only
+  address switches (`?padfake`, `?padhold`, `?nativelang`, the room previews);
+- the Mod Store's local catalog (`public/packs/index.json` in place of the live one, `packs/catalog.ts`), so the Mod
+  Store specs read the packs `pnpm packs:fetch` put on disk.
+
+The e2e build also adds the `/src/...` and `/@fs/...` modules specs import in the page, as extra entries the preview
+server answers (`vite-e2e-modules.ts`; the build fails if a module a spec names is missing or gets no entry, or if the
+build is not a production one). Two dev-only behaviours stay on `DEV` and so follow production in the e2e build: how an
+unknown glossary id shows (`view/term-text-model.ts`) and Discord presence trusting unrecorded packs
+(`platform/discord-presence.ts`).
+
+Nothing else differs: minification, chunking, the workers and every production code path are the shipped build's. The
+other way round is checked on every build: a `vite build` that is not the e2e one fails if any chunk names a test hook
+(any `__mc<Name>` identifier, or code from a dev-only file: `src/dev/`, a `dev-*.ts` file or `boot-dev-jump.ts`;
+`testHookLeaksIn` in `packages/client/src/dev/e2e-modules.ts`, checked by `vite-e2e-modules.ts`). Name a new hook
+`__mc<Name>` and a new dev-only file `dev-<name>.ts`, and the check covers them.
 
 ```bash
 # Install Chromium once
 pnpm --filter @mc/client exec playwright install --with-deps chromium
 
-# Run the suite
+# Run the suite (builds the e2e bundle first, a minute or two)
 pnpm e2e
+
+# Rerun specs on unchanged code without building again
+E2E_PREBUILT=1 pnpm e2e <spec> ...
+
+# Debug a spec against the Vite dev server (source maps, edits picked up)
+E2E_DEV_SERVER=1 pnpm e2e <spec>
+
+# Reuse an e2e build server you left running on the port (it must serve the dist-e2e/ on disk)
+E2E_REUSE_SERVER=1 pnpm e2e <spec>
 ```
+
+A build run never reuses a server it finds on its port: one already there fails the run, so a leftover dev server or
+a preview of an older build can't be tested in place of a fresh build. `E2E_REUSE_SERVER=1` reuses it only after it
+proves it serves the `dist-e2e/` on disk (its `e2e-build.json` id).
+
+Every test gets a fresh browser context and page, as Playwright gives it. Add `--trace off` when you are not debugging: traces slow every test down.
 
 It does not run in CI. The pre-push hook runs it on what you are about to push whenever the push changes `packages/`
 or `pnpm-lock.yaml`, refuses the push if it fails or if the working tree differs from the commit, and remembers a pass
@@ -83,16 +120,56 @@ so the same code is not tested twice. `pnpm e2e:verify` runs the same gate ahead
 - **Release on Merge to Main** (`.github/workflows/release-on-merge.yml`): keeps the release pull request current and
   publishes the release when it merges.
 - **E2E** (`.github/workflows/e2e.yml`): dispatch only.
-- **Build and deploy the game to Cloudflare** (a job in the CI workflow, `main` only): builds the client as the
-  Netlify production build does, with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
-  (`pnpm --filter @mc/client game:build:cloudflare`), and deploys it to the `mc-game` Worker
-  (`packages/client/wrangler.game.jsonc`), the game at https://marvel.champions-digital-game.com. It skips until the
-  Cloudflare secrets below exist, and "All checks" ignores it. Pull requests keep their Netlify previews.
+- **Deploy the game** (`.github/workflows/game-deploy.yml`): builds the client as the Netlify production build does,
+  with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
+  (`pnpm --filter @mc/client game:build:cloudflare`), and deploys it to Cloudflare on one of the two channels below
+  (`packages/client/wrangler.game.jsonc`). It deploys the beta site whenever a CI run for a push to `main` ends (a
+  `workflow_run`, outside CI's cancellable run, so a newer push can't cancel it); Release on Merge to Main calls it
+  for the live game once a release is published. It skips until the Cloudflare secrets below exist, and
+  "All checks" ignores it. Pull requests keep their Netlify previews.
 - **Deploy the sync Worker** (a job in the CI workflow): deploys `packages/sync-worker` to Cloudflare, production on
   `main` and the staging Worker on pull requests. It skips until the Cloudflare secrets below exist, and "All checks"
   ignores it.
 - **Platform builds** (`.github/workflows/pr-platform-builds.yml`): a pull request's native builds, only for the
   platforms it is labelled with (below). None of them is required.
+
+### Deploy channels
+
+The web game has two sites on Cloudflare, so the live site always runs exactly what the installers run and players on
+the web and in the apps can share a room:
+
+| Channel     | Address                                   | Worker         | Deploys                                                | Version shown                       |
+| ----------- | ----------------------------------------- | -------------- | ------------------------------------------------------ | ----------------------------------- |
+| **Release** | https://marvel.champions-digital-game.com | `mc-game`      | when a release is published, built from its tag        | `v1.0.0`, the same as the apps      |
+| **Beta**    | https://beta.champions-digital-game.com   | `mc-game-beta` | on every push to `main`, replacing the last beta build | `v1.0.0-abc1234`, with a Beta badge |
+
+- There is one beta site, overwritten in place: a merge never makes a site of its own. Its room version is
+  `<version>-<commit>`, so a room tells a beta player from a release player and says they are on different versions;
+  its join, watch and replay links point at the beta address, since they hang off the page's own origin. Saves and mod
+  packs still see the plain release version, so the beta reads the same saves and installs the same packs.
+- The build reads its channel from `MC_CHANNEL` (`release` or `beta`; `packages/client/vite.config.ts`,
+  `src/view/app-version.ts`). Netlify previews and local builds have none and keep the `v1.0.0+abc1234` stamp.
+- The beta address is set once, as the `beta` environment's custom domain in `wrangler.game.jsonc`. The sync Worker's
+  `ALLOWED_ORIGINS` lists it too, and a test (`packages/client/src/site/beta-site.test.ts`) fails if the two
+  drift.
+- Every deploy run reconciles: it builds GitHub's latest release (for beta, the newest main commit whose CI "Tests
+  passed" check succeeded; a newer one still running or failed is passed over) as it stands when the run starts, not
+  the tag or commit that started it, and if a newer one arrives during the build it starts a fresh run for it
+  (`scripts/lib/deploy-target.mjs`). So a queued, dropped or rerun deploy always ends on the latest. To redeploy the
+  latest release, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f channel=release -f ref=latest`);
+  to roll back to an older one, `-f ref=vX.Y.Z -f rollback=true`. A draft release published by hand as a full
+  release deploys the live game when it is published.
+- **A hotfix ships as a patch release.** Merge the fix to `main` (it reaches the beta site at once), then cut a patch:
+  `gh workflow run release-on-merge.yml -f bump=patch` regenerates the release PR as `vX.Y.(Z+1)`, and merging it tags
+  the release, builds the installers and, once the release is published, deploys the live game from that tag. Nothing
+  reaches the live site any other way.
+- The sync Worker is not on these channels: it still deploys from `main`. The landing page
+  (https://champions-digital-game.com, `landing-deploy.yml`) deploys after a release is published, twice a day to
+  refresh the download stats at `/stats/`, and by hand, but not on a merge. CI builds the site pages on a pull request
+  only when it changes a file they are built from (`scripts/site-build-needed.mjs`, which traces the imports from
+  `vite.site.config.ts` and the pages and adds the data the config reads; `--list` prints them all). Neither is the old
+  Netlify address: with the repository variable `SITE_MOVED` set to `true` (it is), its production deploy is the
+  "we have moved" page, not a playable build, so no web build of `main` still calls itself the plain release.
 
 ### Platform builds on a pull request
 

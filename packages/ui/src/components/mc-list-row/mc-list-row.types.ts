@@ -9,3 +9,9 @@ export interface McListRowModel {
   /** The current row (the song playing): an ink ground with paper words. */
   readonly active: boolean;
 }
+
+declare global {
+  interface HTMLElementEventMap {
+    "mc-activate": CustomEvent<{ readonly key: string }>;
+  }
+}

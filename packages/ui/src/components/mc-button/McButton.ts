@@ -1,6 +1,7 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import { onTap } from "../../shared/tap.js";
+import { PressController } from "../../shared/press/press.controller.js";
 import type { McButtonKind } from "../../shared/button.types.js";
 import { McButtonStyles } from "./mc-button.styles.js";
 
@@ -13,7 +14,9 @@ import { McButtonStyles } from "./mc-button.styles.js";
  * @element mc-button
  * @attr kind - primary | secondary | quiet | onInk | rail (a tab cell: parchment, an ink fill when selected)
  * @attr selected - The control's on / chosen state.
+ * @attr hug - The button is as wide as its word (a chip): the label is never shrunk to fit, the button pads it instead.
  * @attr still - No label slide when a glyph makes room (reduced motion).
+ * @attr accessible-label - What a screen reader says when the label is a symbol (translated by the owner).
  * @attr disabled - Unavailable: kept in place, dimmed, presses do nothing. `reason` says why, as a tooltip.
  * @attr pressable - With `disabled`: still dimmed, but a tap raises `mc-press` (the screen says why it does nothing).
  * @attr framed - The inner paper frame an "on" switch carries.
@@ -35,7 +38,9 @@ export class McButton extends LitElement {
     plain: { type: Boolean, reflect: true },
     wrap: { type: Boolean, reflect: true },
     still: { type: Boolean, reflect: true },
+    hug: { type: Boolean, reflect: true },
     reason: { type: String },
+    accessibleLabel: { type: String, attribute: "accessible-label" },
   };
 
   declare kind: McButtonKind;
@@ -50,9 +55,12 @@ export class McButton extends LitElement {
   declare wrap: boolean;
   /** No label slide (reduced motion). */
   declare still: boolean;
+  declare hug: boolean;
   declare reason: string;
-  #stopTap: (() => void) | null = null;
+  /** What assistive technology reads when the visible words are a symbol (`<`, `-`): already translated; empty reads the words. */
+  declare accessibleLabel: string;
   #resize: ResizeObserver | null = null;
+  #frame = 0;
 
   constructor() {
     super();
@@ -66,19 +74,34 @@ export class McButton extends LitElement {
     this.plain = false;
     this.wrap = false;
     this.still = false;
+    this.hug = false;
     this.reason = "";
+    this.accessibleLabel = "";
   }
+
+  /**
+   * The one activation path (`shared/press/activation.ts`), as every `McPress` control: a tap, the focus route's `click()`
+   * (`detail` 0) and a click an assistive technology dispatches on the inner `<button>` all raise `mc-press`, the
+   * compatibility event this element keeps (`McPress` controls raise `mc-pressed` with an `action`). Its inner `<button>`
+   * answers Enter and Space itself, so the controller does not also listen for keys.
+   */
+  protected readonly activation = new PressController(this, {
+    enabled: () => !this.disabled || this.pressable,
+    onPress: () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
+  });
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.#stopTap = onTap(
-      this,
-      () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
-      { enabled: () => !this.disabled || this.pressable },
-    );
     // The label is fitted to the button's own width, so a button sized after the fact (by its sheet) refits.
     if (typeof ResizeObserver !== "undefined") {
-      this.#resize = new ResizeObserver(() => this.#fit());
+      // Fitting the label can change the button's own size: refit a frame later, never inside the observer's delivery
+      // (that is the "ResizeObserver loop completed with undelivered notifications" error).
+      this.#resize = new ResizeObserver(() => {
+        cancelAnimationFrame(this.#frame);
+        this.#frame = requestAnimationFrame(() => {
+          if (this.isConnected) this.#fit();
+        });
+      });
       // Fitted against the fallback font until the web fonts are in: fit again then.
       void document.fonts?.ready.then(() => {
         if (this.isConnected) this.#fit();
@@ -89,14 +112,22 @@ export class McButton extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#stopTap?.();
-    this.#stopTap = null;
+    cancelAnimationFrame(this.#frame);
     this.#resize?.disconnect();
     this.#resize = null;
   }
 
   override updated(): void {
     this.#fit();
+  }
+
+  /**
+   * The host is not focusable itself: real focus goes to its inner button. A focus route that moves to this stop
+   * (`stop.element.focus()`) would otherwise leave the browser's focus on the previous stop, whose own Enter handler
+   * then answers the key meant for this one.
+   */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLButtonElement>("button")?.focus(options);
   }
 
   /**
@@ -107,8 +138,12 @@ export class McButton extends LitElement {
     const label = this.renderRoot.querySelector<HTMLElement>(".label");
     if (!label || this.clientWidth === 0) return;
     label.style.fontSize = "";
+    // A hugging button takes its width from the word, so there is nothing to fit it to.
+    if (this.hug) return;
     const style = getComputedStyle(label);
-    const floor = parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
+    // A primary call to action shrinks to fit only down to a size still read at a glance.
+    const floor =
+      this.kind === "primary" && this.display ? 14 : parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
     const room = this.clientWidth - 16;
     let size = parseFloat(style.fontSize);
     if (this.wrap) {
@@ -130,6 +165,7 @@ export class McButton extends LitElement {
     return html`<button
       type="button"
       tabindex="-1"
+      aria-label=${ifDefined(this.accessibleLabel || undefined)}
       aria-pressed=${this.selected ? "true" : "false"}
       aria-disabled=${this.disabled ? "true" : "false"}
       title=${this.disabled && this.reason ? this.reason : ""}

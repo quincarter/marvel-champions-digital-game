@@ -229,6 +229,11 @@ export interface RoomVillainCursor {
 
 export interface RoomChatLine extends ChatLine {
   readonly mine: boolean;
+  /**
+   * This session's own monotonic number for the line, given when it arrives (the protocol carries no id): a line keeps it as
+   * older ones are evicted from the kept window, so a list can key on it and a screen reader hears only the new line.
+   */
+  readonly seq: number;
 }
 
 /** The last thing the room turned down, for the UI to word. `seq` rises with each, so the same reason twice still shows. */

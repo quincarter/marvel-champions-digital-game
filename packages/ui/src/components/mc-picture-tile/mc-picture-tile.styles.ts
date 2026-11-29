@@ -6,6 +6,10 @@ export const McPictureTileStyles = css`
     display: block;
     pointer-events: none;
   }
+  /* A tile that stands for a card listens for the mouse (the card hover popover and Inspect): it takes pointer events. */
+  :host([card-id]:not([card-id=""])) {
+    pointer-events: auto;
+  }
   .tile {
     position: relative;
     width: 100%;

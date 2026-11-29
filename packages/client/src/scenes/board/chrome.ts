@@ -502,7 +502,7 @@ function drawWatchBadge(
   g.lineTo(cx - eyeWidth / 4, middle + 5);
   g.closePath();
   g.strokePath();
-  g.fillStyle(surface.paper.hex, 1).fillCircle(cx, middle, 3);
+  g.fillStyle(surface.paperOnInk.hex, 1).fillCircle(cx, middle, 3);
   // A hit zone so a hover or long press names it: "3 watching".
   const left = cx - eyeWidth / 2;
   options.onWatchRect?.({ x: left - 4, y: bar.y, width: right - left + 8, height: bar.height });

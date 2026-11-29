@@ -28,3 +28,8 @@ export function drawArtBackdrop(scene: Phaser.Scene, width: number, height: numb
   drawPicture(scene, backdropArt(width, height), rect, onReady, { focusY: 0.35 });
   scene.add.rectangle(0, 0, width, height, surface.paper.hex, BACKDROP_WASH).setOrigin(0, 0);
 }
+
+/** The session's backdrop picture as a URL, for a screen built from elements that lays it under its own wash in CSS (Play online). */
+export function backdropUrl(width: number, height: number): string | null {
+  return backdropArt(width, height)?.url ?? null;
+}

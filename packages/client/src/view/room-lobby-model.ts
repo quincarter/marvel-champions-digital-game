@@ -5,6 +5,7 @@
  */
 import { lobbyUndoFor, type LobbyMod, type LobbyUndo, type RoomDevice } from "@mc/sync-worker/room-protocol";
 import { aspectName } from "./aspect-stamp.js";
+import { deckNameIn, localHeroName } from "./deck-names.js";
 import { en } from "../i18n/en.js";
 import { t, tPlural, type MessageKey, type PluralBase } from "../i18n/translate.js";
 import type { RoomStartResult, SeatDeckRefusal } from "../live/room-start.js";
@@ -21,6 +22,12 @@ import type {
 } from "../live/room-state.js";
 
 export type { LobbyMod };
+
+/** A reason a control is off: a plain message key, or words with the names of the two builds filled in. */
+export type Reason = MessageKey | Words;
+
+/** A reason in the player's language. */
+export const reasonText = (reason: Reason): string => (typeof reason === "string" ? t(reason) : wordsText(reason));
 
 export interface Words {
   /** A message key, or a plural base (`room.start.openSeats`) whose `params.count` picks the form. */
@@ -109,7 +116,8 @@ export function refusalWords(refusal: RoomRefusal | null, state: RoomState): Wor
   if (refusal.reason === "build-mismatch") {
     // A guest is told who is behind; the host is told it is the other player's build (the refusal names no one).
     if (state.role === "host") return { key: "room.refusal.buildMismatchHost" };
-    return { key: state.buildGap ? myBuildReason(state) : "room.refusal.buildMismatch" };
+    const mine = state.buildGap ? myBuildReason(state) : "room.refusal.buildMismatch";
+    return typeof mine === "string" ? { key: mine } : mine;
   }
   return {
     key: REFUSAL_KEYS[refusal.reason],
@@ -182,7 +190,7 @@ export interface SeatAction {
   readonly labelKey: MessageKey;
   readonly enabled: boolean;
   /** Why it is off, in words. */
-  readonly reason?: MessageKey;
+  readonly reason?: Reason;
   /** For `remove`: whose seat it is taken from. */
   readonly participant?: string;
 }
@@ -191,7 +199,7 @@ export interface RequestRow {
   readonly participant: string;
   readonly name: string;
   readonly approvable: boolean;
-  readonly reason?: MessageKey;
+  readonly reason?: Reason;
 }
 
 /** A seat's deck as every device sees it (never the card list). */
@@ -222,7 +230,7 @@ export interface DeckButtonView {
   readonly kind: DeckButtonKind;
   readonly labelKey: MessageKey;
   readonly enabled: boolean;
-  readonly reason?: MessageKey;
+  readonly reason?: Reason;
 }
 
 export interface SeatRowView {
@@ -296,9 +304,9 @@ function deckViewOf(deck: RoomSeat["deck"]): SeatDeckView | null {
   if (!deck) return null;
   return {
     cardId: deck.hero,
-    heroName: deck.heroName,
+    heroName: localHeroName(deck.hero, deck.heroName),
     aspects: deck.aspects.map((a) => aspectName(a)).join(" + "),
-    name: deck.name,
+    name: deckNameIn(deck.name, deck.hero, deck.aspects),
     cards: deck.cards,
     preset: deck.preset === true,
     mods: deck.mods,
@@ -306,17 +314,50 @@ function deckViewOf(deck: RoomSeat["deck"]): SeatDeckView | null {
 }
 
 /** The words for my own build differing from the host's: who is behind, or that it is the same version on another build. */
-export function myBuildReason(state: RoomState): MessageKey {
+export function myBuildReason(state: RoomState): Reason {
   if (state.buildGap === "hostOlder") return "room.seat.hostOlder";
-  if (state.buildGap === "rules") return "room.seat.differentBuild";
+  if (state.buildGap === "rules") {
+    // Same version, different rules code: say which side runs the app and which the web version when both said so (an
+    // older client sends no device, so it gets the generic words).
+    const host = state.participants.find((p) => p.role === "host")?.device;
+    const me = state.participants.find((p) => p.me)?.device;
+    const pair = buildPairOf(host, me);
+    const version = state.settings?.appVersion ?? "";
+    if (pair === "appHost" && host) {
+      return { key: "room.seat.buildAppHost", params: { platform: platformName(host), version } };
+    }
+    if (pair === "webHost" && me) {
+      return { key: "room.seat.buildWebHost", params: { platform: platformName(me), version } };
+    }
+    return "room.seat.differentBuild";
+  }
   if (state.buildGap === "other") return "room.seat.otherVersion";
   return "room.seat.differentVersion";
 }
 
+/**
+ * Which side of a same-version build gap runs the installed app and which the web version: "appHost" (the host is on the
+ * app, the guest on the web), "webHost" (the reverse), or null when either did not say or both are the same kind.
+ */
+export function buildPairOf(host: RoomDevice | undefined, guest: RoomDevice | undefined): "appHost" | "webHost" | null {
+  if (!host || !guest || (host.platform === "web") === (guest.platform === "web")) return null;
+  return host.platform === "web" ? "webHost" : "appHost";
+}
+
+const platformName = (device: RoomDevice): string => t(`room.device.${device.platform}` as MessageKey);
+
 /** The same for a guest's build, read by the host. */
-function theirBuildReason(who: { readonly buildGap?: BuildGap }): MessageKey {
+function theirBuildReason(
+  who: { readonly buildGap?: BuildGap; readonly device?: RoomDevice },
+  host?: RoomDevice,
+): Reason {
   if (who.buildGap === "hostOlder") return "room.seat.theirNewer";
-  if (who.buildGap === "rules") return "room.seat.theirBuild";
+  if (who.buildGap === "rules") {
+    const pair = buildPairOf(host, who.device);
+    if (pair === "appHost") return "room.seat.theirBuildWeb";
+    if (pair === "webHost") return "room.seat.theirBuildApp";
+    return "room.seat.theirBuild";
+  }
   if (who.buildGap === "other") return "room.seat.theirOther";
   return "room.seat.theirVersion";
 }
@@ -328,7 +369,7 @@ function deckButton(state: RoomState, seat: RoomSeat): DeckButtonView | null {
   if (!kind) return null;
   const labelKey: MessageKey =
     kind === "preset" ? "room.deck.set" : seat.deck ? "room.deck.change" : "room.deck.choose";
-  let reason: MessageKey | undefined;
+  let reason: Reason | undefined;
   if (state.connection !== "connected") reason = "room.seat.notConnected";
   else if (kind === "choose" && (!state.buildMatches || seat.mismatch)) reason = myBuildReason(state);
   // The holder chose their own deck: a preset would be refused, so the host takes the seat back first.
@@ -358,7 +399,7 @@ function seatAction(state: RoomState, seat: RoomSeat, ctx: SeatContext): SeatAct
   const kind = asks ? "ask" : "take";
   const labelKey: MessageKey = asks ? "room.seat.ask" : "room.seat.take";
   const multi = state.settings?.multiSeat ?? false;
-  let reason: MessageKey | undefined;
+  let reason: Reason | undefined;
   if (state.connection !== "connected") reason = "room.seat.notConnected";
   else if (!state.buildMatches) reason = myBuildReason(state);
   else if (!multi && state.mySeats.length > 0) reason = "room.seat.oneEach";
@@ -413,9 +454,9 @@ export function seatRows(state: RoomState, ctx: SeatContext): readonly SeatRowVi
     requests: isHost
       ? seat.requests.map((request) => {
           const who = state.participants.find((p) => p.id === request.participant);
-          let reason: MessageKey | undefined;
+          let reason: Reason | undefined;
           if (!who) reason = "room.seat.requesterGone";
-          else if (!who.buildMatches) reason = theirBuildReason(who);
+          else if (!who.buildMatches) reason = theirBuildReason(who, state.participants.find((p) => p.me)?.device);
           else if (seat.holder !== null) reason = "room.seat.alreadyHeld";
           else if (!multi && who.seats.length > 0) reason = "room.seat.theyHoldOne";
           return {
@@ -449,11 +490,17 @@ export function startBlock(state: RoomState, ctx: StartContext): Words | null {
   const mismatched = state.seats.find((s) => s.mismatch);
   if (mismatched) {
     const holder = state.participants.find((p) => p.id === mismatched.holder);
+    const pair =
+      holder?.buildGap === "rules" ? buildPairOf(state.participants.find((p) => p.me)?.device, holder.device) : null;
     const key: MessageKey =
       holder?.buildGap === "hostOlder"
         ? "room.start.holderNewer"
         : holder?.buildGap === "rules"
-          ? "room.start.differentBuild"
+          ? pair === "appHost"
+            ? "room.start.buildWeb"
+            : pair === "webHost"
+              ? "room.start.buildApp"
+              : "room.start.differentBuild"
           : holder?.buildGap === "other"
             ? "room.start.otherVersion"
             : "room.start.versionMismatch";

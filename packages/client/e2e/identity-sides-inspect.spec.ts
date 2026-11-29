@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { findText, settle, waitFor } from "./helpers.js";
-import { installWave6Helpers, trackErrors, visibleTexts } from "./wave6-helpers-a.js";
+import { settle, waitFor } from "./helpers.js";
+import { installWave6Helpers, trackErrors } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import { press } from "./x-men-helpers.js";
 
@@ -13,17 +13,38 @@ import { press } from "./x-men-helpers.js";
 
 const squash = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
+/** Inspect is the `mc-inspect-page` element in the panel layer: its words are DOM, through shadow roots. */
+const PAGE = '#mc-ui [data-scene="InspectOverlay"] mc-inspect-page';
+
 const inspectTexts = async (page: Page): Promise<string> =>
   squash(
-    (await visibleTexts(page))
-      .filter((t) => t.scene === "InspectOverlay")
-      .map((t) => t.text)
-      .join(" "),
+    await page.evaluate((selector) => {
+      const words: string[] = [];
+      const visit = (node: ParentNode): void => {
+        for (const child of node.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) words.push(child.textContent ?? "");
+          else if (child instanceof Element) {
+            if (child.shadowRoot) visit(child.shadowRoot);
+            visit(child);
+          }
+        }
+      };
+      const root = document.querySelector(selector);
+      if (root) {
+        if (root.shadowRoot) visit(root.shadowRoot);
+        visit(root);
+      }
+      return words.join(" ");
+    }, PAGE),
   );
 
+/** The side toggle, once it offers `label`: its centre in the page. */
 const toggleAt = (page: Page, label: string) =>
   waitFor(
-    async () => (await findText(page, label, "InspectOverlay"))[0] ?? null,
+    async () => {
+      const box = await page.locator(`${PAGE} [data-stop="side"]`).filter({ hasText: label }).first().boundingBox();
+      return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+    },
     `the "${label}" button on the Inspect sheet`,
     15_000,
   );
@@ -86,6 +107,6 @@ test("issue #532: Inspect on a hero in the picker steps through Hero, Alter-Ego 
   }
 
   // Picking from the sheet still works on any side.
-  expect((await findText(page, "Take this seat", "InspectOverlay")).length).toBeGreaterThan(0);
+  await expect(page.locator(PAGE).getByText("Take this seat").first()).toBeVisible();
   expect(errors).toEqual([]);
 });

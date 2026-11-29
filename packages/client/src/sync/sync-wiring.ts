@@ -16,6 +16,7 @@ import { gameLabelOf, type ContinueLabelNames } from "../view/continue-label.js"
 import type { SessionConfig } from "../engine/host.js";
 import { reloadGuidePrefsFromStorage } from "../guide/guide-store.js";
 import { dropUnlockCaches, refreshUnlocks } from "../progression/progression.js";
+import { onAppStateChange } from "../platform/app-state.js";
 import { OpenGameTracker } from "./open-game.js";
 import { emitSyncApplied } from "./sync-events.js";
 import { IdbLocalSaveData } from "./sync-local.js";
@@ -66,6 +67,7 @@ export function syncService(): SyncService {
     onTable: () => gameOnScreen(),
     document,
     window,
+    appState: (listener) => onAppStateChange(listener),
   });
   return service;
 }

@@ -10,7 +10,7 @@ import {
 } from "./wave6-helpers-a.js";
 
 /**
- * The lobby's seat list and chat list scroll, and the end of a swipe must never press whatever control the finger
+ * The lobby's seat list and chat list (native scroll regions of the page element's sections) scroll, and the end of a swipe must never press whatever control the finger
  * lifts over (issue #227, the no-tap-on-lift rule; issue #880). Run against the dev preview of the lobby
  * (`?screen=room-lobby&as=host`, `view/room-lobby-fixture.ts`), whose presses are recorded in `__mcRoomCalls` rather
  * than sent: after a swipe that lifts on a button the record is empty, and a tap on the same button is in it.
@@ -88,13 +88,20 @@ test("a swipe of the seat list that lifts on Set deck opens nothing; a tap opens
   await page.goto("/?screen=room-lobby&as=host&v=open");
   await waitForScene(page, "RoomLobby");
   await settle(page);
-  const button = ((await routeStops(page, "RoomLobby"))?.stops ?? []).find((stop) => stop.key === "deck:s1");
-  expect(button, "the first seat's Set deck button").toBeTruthy();
-  const target = { x: button!.rect.x + button!.rect.width / 2, y: button!.rect.y + button!.rect.height / 2 };
+  // The seat list scrolls (a card keeps its height), so bring the button into view before aiming at it.
+  const deck = page.locator('#mc-ui [data-scene="RoomLobby"] [data-stop="deck:s1"]').first();
+  await deck.scrollIntoViewIfNeeded();
+  await settle(page);
+  const box = (await deck.boundingBox())!;
+  expect(box, "the first seat's Set deck button").toBeTruthy();
+  const target = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await swipe(page, { x: target.x - 60, y: target.y - 80 }, target);
   await waitForScene(page, "RoomLobby");
-  const now = ((await routeStops(page, "RoomLobby"))?.stops ?? []).find((stop) => stop.key === "deck:s1")!;
-  await page.touchscreen.tap(now.rect.x + now.rect.width / 2, now.rect.y + now.rect.height / 2);
+  // The swipe pulled the list down to its top; a player scrolls the button back into view before tapping it.
+  await deck.scrollIntoViewIfNeeded();
+  await settle(page);
+  const now = (await deck.boundingBox())!;
+  await page.touchscreen.tap(now.x + now.width / 2, now.y + now.height / 2);
   await settle(page);
   await waitForScene(page, "RoomDeckPicker");
   expect(errors).toEqual([]);
