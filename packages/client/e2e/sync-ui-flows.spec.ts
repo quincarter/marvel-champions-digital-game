@@ -18,6 +18,7 @@ import {
   gameCount,
   gameIds,
   openSyncScreen,
+  skipSyncCooldown,
   storedSyncCode,
   syncStop,
   typeIntoJoinField,
@@ -158,6 +159,7 @@ test("a conflict about another game waits while a game is on the table, then ask
   // Both play the shared game on; then B opens a different game and sits at its table.
   await appendCommand(page, "play-on-a");
   await appendCommand(b, "play-on-b", shared);
+  await skipSyncCooldown(page);
   await press(page, SYNC_DATA, "sync:now");
   await waitForSyncText(page, "Status: Synced");
   await clickStop(b, "back", SYNC_DATA);

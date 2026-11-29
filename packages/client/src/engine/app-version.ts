@@ -54,3 +54,6 @@ export function compareVersions(a: string, b: string): -1 | 0 | 1 | null {
 export function isNewerVersion(version: string | undefined | null, than: string): boolean {
   return typeof version === "string" && compareVersions(version, than) === 1;
 }
+
+/** Whether a room version is a beta site's (`1.0.0-abc1234`): it runs ahead of its release, so it can't be ordered. */
+export const isBetaVersion = (version: string): boolean => /^v?\d+\.\d+\.\d+-[0-9a-f]{7,40}$/.test(version);

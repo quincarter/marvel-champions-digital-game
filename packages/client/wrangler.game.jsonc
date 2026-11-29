@@ -4,9 +4,10 @@
 // first; nothing else reaches it unless no asset matches.
 //
 // `pnpm --filter @mc/client game:build:cloudflare` builds `dist/` and copies in cloudflare/game/_headers and _redirects
-// (the cache headers and the release-page redirects that netlify.toml gives the Netlify site). CI deploys it on every
-// push to main (netlify-deploy.yml, "Build and deploy the game to Cloudflare") once the CLOUDFLARE_API_TOKEN and
-// CLOUDFLARE_ACCOUNT_ID secrets exist.
+// (the cache headers and the release-page redirects that netlify.toml gives the Netlify site). CI deploys it on two
+// channels (game-deploy.yml, CONTRIBUTING.md "Deploy channels") once the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
+// secrets exist: the top level is the live game, deployed only when a release is published, from its tag; the `beta`
+// environment below is the one beta site, rebuilt from main and replaced in place on every merge.
 //
 // The build carries every card scan in both languages: about 10,300 files and 1.6 GB, under the free plan's 20,000
 // files, with nothing near its 25 MiB a file (docs/custom-content-packs.md §4.1). A third card language would pass
@@ -34,4 +35,16 @@
   // domain misbehaves. Nobody plays there, so its saves never compete with the real address's.
   "workers_dev": true,
   "preview_urls": false,
+  "env": {
+    // The beta site: main as it stands, labelled `1.0.0-<commit>` with a "Beta" badge (src/view/app-version.ts). Its
+    // own Worker, so a merge never touches the live game. The script, assets and settings above carry over; the name
+    // and the domain don't. This hostname is the one place the beta address is set: change it here (and in the sync
+    // Worker's ALLOWED_ORIGINS, which src/site/beta-site.test.ts checks against it) to move the beta site. A Workers
+    // custom domain, like the live game's, so Cloudflare issues the hostname its own certificate and DNS record on the
+    // first deploy.
+    "beta": {
+      "name": "mc-game-beta",
+      "routes": [{ "pattern": "beta.champions-digital-game.com", "custom_domain": true }],
+    },
+  },
 }

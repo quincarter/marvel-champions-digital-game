@@ -5,7 +5,7 @@
  */
 import type { Participant, RoomBuild, ServerMessage, TableInfo } from "@mc/sync-worker/room-protocol";
 import { FIRST_TABLE } from "@mc/sync-worker/room-protocol";
-import { compareVersions } from "../engine/app-version.js";
+import { compareVersions, isBetaVersion } from "../engine/app-version.js";
 import {
   MAX_CHAT_KEPT,
   NO_ROOM,
@@ -49,9 +49,14 @@ export const sameBuild = (a: RoomBuild | undefined, b: RoomBuild | undefined): b
 /** How `mine` differs from the host's build, for the words that say who should update; null when they match. */
 export function buildGapOf(mine: RoomBuild | undefined, host: RoomBuild | undefined): BuildGap | null {
   if (!mine || !host || sameBuild(mine, host)) return null;
-  // A build read off an older room's settings may lack a version: it cannot be ordered.
+  // A build read off an older room's settings may lack a version: it cannot be ordered. Nor can the beta site's
+  // `1.0.0-<commit>` (`view/app-version.ts`, `channelVersionOf`): semver puts it before 1.0.0, but it is main, ahead
+  // of that release.
   const order =
-    typeof mine.appVersion === "string" && typeof host.appVersion === "string"
+    typeof mine.appVersion === "string" &&
+    typeof host.appVersion === "string" &&
+    !isBetaVersion(mine.appVersion) &&
+    !isBetaVersion(host.appVersion)
       ? compareVersions(mine.appVersion, host.appVersion)
       : null;
   if (order === -1) return "hostNewer";

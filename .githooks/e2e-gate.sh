@@ -26,8 +26,8 @@ if ! git diff --quiet "$sha" -- packages pnpm-lock.yaml; then
   exit 1
 fi
 
-# A port nobody is listening on: the config reuses a server it finds on its port outside CI, and a dev server left
-# running by another checkout would have the suite test that checkout's code instead of this one.
+# A port nobody is listening on: the config refuses a server it finds on its port (unless E2E_REUSE_SERVER), and a
+# dev server left running by another checkout would otherwise stop this run before it starts.
 port="$(node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})')"
 report="$(mktemp -t e2e-gate.XXXXXX)"
 trap 'rm -f "$report"' EXIT

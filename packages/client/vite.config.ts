@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
 import { artCopyPlugin } from "./vite-roster-art.js";
+import { e2eModulesPlugin } from "./vite-e2e-modules.js";
 import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
@@ -35,24 +36,44 @@ function buildCommit(): string {
   }
 }
 
+/**
+ * Which web channel this build is for (`MC_CHANNEL`, set by CI's game deploys: game-deploy.yml): "release" for the live
+ * site, built from a release tag; "beta" for the one beta site, rebuilt from main on every merge. Anything else (a
+ * Netlify preview, a local or native build) is "". `src/view/app-version.ts` reads it through `buildChannel()`.
+ */
+function buildChannel(): string {
+  const channel = process.env.MC_CHANNEL?.trim();
+  return channel === "release" || channel === "beta" ? channel : "";
+}
+
 /** The rules fingerprint (`rules-fingerprint.ts`): engine, cards, content, mod SDK and session-to-game client code, for live rooms' build check. */
 function rulesFingerprint(): string {
   const packages = fileURLToPath(new URL("../", import.meta.url));
   return rulesFingerprintOf(RULES_ROOTS.map((p) => `${packages}${p}`));
 }
 
-export default defineConfig(({ command }) => ({
+/**
+ * `vite build --mode e2e` (`pnpm build:e2e`) is the bundle the Playwright suite runs against (`playwright.config.ts`):
+ * a production build (`import.meta.env.PROD` true, `DEV` false) with the dev and test hooks turned on
+ * (`__MC_TEST_HOOKS__`, `src/build-info.d.ts`: the `window.__mc*` hooks, the `?screen=` jumps, the dev fixtures). It
+ * goes to its own `dist-e2e/`, so the shipped `dist/` (a plain `vite build`) never has them.
+ */
+export const E2E_MODE = "e2e";
+
+export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
-  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev every one the dev server serves.
+  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
+  // `vite preview` serves the same way) every one the dev server serves.
   define: {
-    // The dev and test hooks (`src/build-info.d.ts`): on the dev server, never in a build.
-    __MC_TEST_HOOKS__: JSON.stringify(command === "serve"),
+    // The dev and test hooks (`src/build-info.d.ts`): on the dev server and in the e2e build, in no shipped build.
+    __MC_TEST_HOOKS__: JSON.stringify(command === "serve" || mode === E2E_MODE),
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
+    __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
     // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
     __CARD_LANGS__: JSON.stringify(
-      (command !== "build"
+      (command !== "build" || mode === E2E_MODE
         ? servedLanguages()
         : bundleMode() === "pool"
           ? carriedLanguagesOf()
@@ -60,7 +81,7 @@ export default defineConfig(({ command }) => ({
       ).join(","),
     ),
   },
-  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin()],
+  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin(), e2eModulesPlugin()],
   worker: { format: "es" },
   optimizeDeps: {
     // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,
@@ -78,6 +99,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: "es2022",
+    ...(mode === E2E_MODE ? { outDir: "dist-e2e" } : {}),
     // The app, and the chat's light pop-out page (`chat-popout.html`, opened beside the lobby on a desktop).
     rollupOptions: {
       input: {
@@ -93,6 +115,7 @@ export default defineConfig(({ command }) => ({
     // Never watch the Tauri build tree: cargo rewrites executables under
     // src-tauri/target while a desktop build runs, and a watch handle on one
     // of them fails with EBUSY on Windows and takes the whole dev server down.
-    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**"] },
+    // Nor the e2e build's output (`pnpm build:e2e`), which a dev server beside it would otherwise reload on.
+    watch: { ignored: ["**/src-tauri/**", "**/android/**", "**/ios/**", "**/dist-e2e/**"] },
   },
 }));

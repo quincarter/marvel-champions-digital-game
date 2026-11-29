@@ -74,6 +74,8 @@ content-packs/community/
 # The site pages' builds (vite.site.config.ts)
 packages/client/dist-moved/
 packages/client/dist-landing/
+# The Playwright suite's own build (`pnpm --filter @mc/client build:e2e`: production code with the dev hooks kept)
+packages/client/dist-e2e/
 
 # e2e run logs
 packages/client/*.log

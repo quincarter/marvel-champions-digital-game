@@ -6,6 +6,13 @@
 declare const __BUILD_COMMIT__: string;
 
 /**
+ * Set the same way: the web channel this bundle was built for (`MC_CHANNEL`): "release" (the live site, from a release
+ * tag), "beta" (the beta site, from main) or "" (anything else). Read it through `view/app-version.ts`'s
+ * `buildChannel()`, which guards for Vitest.
+ */
+declare const __BUILD_CHANNEL__: string;
+
+/**
  * Set the same way: the language of the card scans this bundle carries (`MC_CARD_LANG`, default "en"). Read it through
  * `art/card-language.ts`'s `cardLanguage()`.
  */

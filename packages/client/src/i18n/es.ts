@@ -69,6 +69,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.savesStuckReload": "Recargar",
   "title.rankUp": "¡NUEVO RANGO!",
   "title.releaseNotes": "Novedades ↗",
+  "title.betaBadge": "Beta",
   "title.news.tag": "NUEVO",
   "title.news.text": "Novedades de {version}",
   "title.news.link": "Saber más ↗",

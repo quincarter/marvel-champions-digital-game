@@ -13,7 +13,7 @@ import { powerSavingState } from "../platform/power-saving.js";
 import { syncServiceUrl } from "../save-data/transfer-config.js";
 import { lifetimeChampionPoints, unlocks } from "../progression/progression.js";
 import { CLIENT_VERSION } from "../version.js";
-import { appVersionText, buildCommit } from "../view/app-version.js";
+import { appVersionText, buildCommit, channelBadgeOf } from "../view/app-version.js";
 import { cardPoolCoverageOf, cardPoolCoverageText } from "../view/card-pool-coverage.js";
 import { colorScheme } from "../view/color-scheme.js";
 import { CIVIL_WAR_CYCLE_ID, CIVIL_WAR_TITLE_LABEL, civilWarTitleEntryOf } from "../view/civil-war-entry.js";
@@ -100,6 +100,8 @@ export function titleFactsOf(source: TitleFactsSource): TitleFactsResult {
     footer: {
       cards: cardPoolCoverageText(cardPoolCoverageOf(POOL_CARDS, POOL_DEPS)),
       version: appVersionText(CLIENT_VERSION, detectPlatform(), buildCommit(), cardLanguage(), feeds.steam !== null),
+      // "Beta" on the beta site, so a player knows which site they are on.
+      badge: channelBadgeOf(),
       // A phone's top row has no room for the Discord icon: the footer carries the link instead.
       discordLink: mode === "phone",
       aside: powerSavingFooterOf(detected, applied),

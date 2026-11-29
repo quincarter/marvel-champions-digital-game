@@ -10,6 +10,7 @@
  * page with it: games in progress are saved as they go, and Boot is the one place that knows how to open a link.
  */
 import { detectPlatform, type Platform } from "./platform.js";
+import { buildChannel, type BuildChannel } from "./build-channel.js";
 import { GAME_URL } from "../site/site-urls.js";
 
 /** The desktop app's link scheme (`src-tauri/tauri.conf.json`, `plugins.deep-link`). */
@@ -71,13 +72,16 @@ export function launchAppLink(link: string, doc: Document = document): void {
 
 /**
  * Whether to offer "Open in the desktop app": the web version on a desktop browser. Not in an app (it is the app), and
- * not on a phone or tablet, which has no desktop app to open.
+ * not on a phone or tablet, which has no desktop app to open. Nor on the beta site (`build-channel.ts`): the desktop
+ * app is a release, so a beta room, live game or replay would only meet a build mismatch there.
  */
 export function offersDesktopApp(
   platform: Platform = detectPlatform(),
   userAgent: string = globalThis.navigator?.userAgent ?? "",
   touchPoints: number = globalThis.navigator?.maxTouchPoints ?? 0,
+  channel: BuildChannel = buildChannel(),
 ): boolean {
+  if (channel === "beta") return false;
   if (platform !== "web" || /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return false;
   // iPadOS Safari reads as a Mac by default ("Macintosh … Safari"); no Mac has a touch screen.
   if (/Macintosh/i.test(userAgent) && touchPoints > 1) return false;

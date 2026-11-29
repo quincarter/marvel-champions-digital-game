@@ -46,8 +46,9 @@ test("the screen is Lit panels: its words are found, and a tile draws the small 
   await expect(pictures.first()).toHaveAttribute("loading", "lazy");
   const sources = await pictures.evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
   expect(sources.length).toBeGreaterThan(0);
-  // A villain's scene art is the roster-size copy, never the full-bleed original under art/scenarios/.
-  const scenes = sources.filter((src) => /\/scenarios\//.test(src));
+  // A villain's scene art is the roster-size copy, never the full-bleed original under art/scenarios/. The dev server
+  // serves it under `@art-copy/roster/scenarios/`; a build emits it as `assets/scenarios-<name>-<hash>.webp`.
+  const scenes = sources.filter((src) => /\/scenarios[/-]/.test(src));
   expect(scenes.length).toBeGreaterThan(0);
   for (const src of scenes) expect(src).toMatch(/(@art-copy\/roster\/|\.webp)/);
   expect(errors).toEqual([]);
