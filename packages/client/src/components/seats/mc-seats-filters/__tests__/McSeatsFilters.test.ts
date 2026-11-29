@@ -137,6 +137,27 @@ describe("mc-seats-filters", () => {
       expect(element.anchor).toBe(stop(element, "hero-chip-info:justice"));
     });
 
+    it("drops a stale anchor lookup answered with a detached part after a same-id re-render", async () => {
+      const { element } = await mount(model({ tip, tipChipId: "aspect:justice" }));
+      const real = stop(element, "hero-chip-info:justice");
+      expect(element.anchor).toBe(real);
+      const chips = element.shadowRoot!.querySelector("mc-seats-chips") as unknown as {
+        infoElementOf?: (id: string) => Promise<HTMLElement | null>;
+      };
+      const stale = document.createElement("span");
+      let answer: (value: HTMLElement | null) => void = () => undefined;
+      chips.infoElementOf = () => new Promise((resolve) => (answer = resolve));
+      element.model = model({ tip, tipChipId: "aspect:justice" });
+      await element.updateComplete;
+      delete chips.infoElementOf;
+      element.model = model({ tip, tipChipId: "aspect:justice" });
+      await settle(element);
+      answer(stale);
+      await settle(element);
+      expect(element.anchor).toBe(stop(element, "hero-chip-info:justice"));
+      expect(element.anchor!.isConnected).toBe(true);
+    });
+
     it("raises the lesson link, and shuts on a tap anywhere else without pressing what is beneath", async () => {
       const { element, seen } = await mount(model({ tip, tipChipId: "aspect:justice" }));
       stop(element, "aspect-tip-link").click();
