@@ -2,11 +2,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { find, findAll, mount, press, row, wordsOf } from "../../test-support.js";
 import type { RosterEvent, RosterPickerModel } from "../../roster.types.js";
+import type { McRosterPicker } from "../McRosterPicker.js";
 import "../mc-roster-picker.js";
 
 afterEach(() => document.body.replaceChildren());
 
 const model: RosterPickerModel = {
+  seat: 2,
   title: "Seat #2",
   closeLabel: "Close",
   remove: "Remove from this seat",
@@ -15,7 +17,7 @@ const model: RosterPickerModel = {
   entries: [
     { kind: "heading", text: "Available heroes" },
     row,
-    { ...row, stop: "pick-4", deckId: "deck-2", name: "Captain Marvel" },
+    { ...row, stop: "pick-deck:deck-2", deckId: "deck-2", name: "Captain Marvel" },
   ],
 };
 
@@ -29,7 +31,7 @@ describe("mc-roster-picker", () => {
   it("is the whole route: close, remove, the field, then the rows", async () => {
     const el = await mount("mc-roster-picker", { model });
     const keys = findAll(el, "[data-stop]").map((node) => node.getAttribute("data-stop"));
-    expect(keys.sort()).toEqual(["pick-3", "pick-4", "pick-close", "pick-remove", "pick-search"]);
+    expect(keys.sort()).toEqual(["pick-close", "pick-deck:deck-1", "pick-deck:deck-2", "pick-remove", "pick-search"]);
     expect(wordsOf(el)).toContain("SEAT #2");
   });
 
@@ -61,6 +63,24 @@ describe("mc-roster-picker", () => {
     );
     expect(seen).toEqual([{ type: "search", value: "spider" }]);
     expect(find(el, "[data-stop='pick-remove']")).toBeNull();
+  });
+
+  it("keeps a deck's stop through a reorder and a filter, so the route's focus never lands on another deck", async () => {
+    const other = { ...row, stop: "pick-deck:deck-2", deckId: "deck-2", name: "Captain Marvel" };
+    const el = await mount<McRosterPicker>("mc-roster-picker", { model: { ...model, entries: [row, other] } });
+    const stopOf = (deckId: string): string | null =>
+      findAll<HTMLElement & { model: { deckId: string } }>(el, "mc-roster-pick-row")
+        .find((node) => node.model.deckId === deckId)
+        ?.getAttribute("data-stop") ?? null;
+    expect(stopOf("deck-2")).toBe("pick-deck:deck-2");
+    el.model = { ...model, entries: [other, row] };
+    await el.updateComplete;
+    expect(stopOf("deck-2")).toBe("pick-deck:deck-2");
+    expect(stopOf("deck-1")).toBe("pick-deck:deck-1");
+    el.model = { ...model, entries: [other] };
+    await el.updateComplete;
+    expect(stopOf("deck-2")).toBe("pick-deck:deck-2");
+    expect(stopOf("deck-1")).toBeNull();
   });
 
   it("closes on a tap on the scrim", async () => {

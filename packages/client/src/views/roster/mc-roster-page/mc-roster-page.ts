@@ -1,4 +1,4 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
@@ -37,6 +37,8 @@ export class McRosterPage extends LitElement {
   declare model: RosterPageModel | null;
   declare phone: boolean;
   readonly #relay = new FeatureRelay<RosterEvent>(this, ROSTER_FEATURE);
+  /** The seat whose picker is open: where the focus returns when it closes. */
+  #openSeat: number | null = null;
 
   constructor() {
     super();
@@ -58,6 +60,21 @@ export class McRosterPage extends LitElement {
     this.phone = this.model?.phone ?? false;
   }
 
+  protected override updated(changed: PropertyValues): void {
+    if (!changed.has("model")) return;
+    const open = this.model?.picker ?? null;
+    if (open && this.#openSeat === null) {
+      // The picker is a modal: the real focus goes into it, and the page behind is inert (see render).
+      this.#openSeat = open.seat;
+      void this.picker?.updateComplete.then(() => this.picker?.focusFirst());
+    } else if (!open && this.#openSeat !== null) {
+      // It closed: the focus goes back to the seat that opened it.
+      const seat = this.#openSeat;
+      this.#openSeat = null;
+      this.renderRoot.querySelector<HTMLElement>(`[data-stop='seat-${seat}']`)?.focus();
+    }
+  }
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
@@ -65,6 +82,7 @@ export class McRosterPage extends LitElement {
     const sign = m.sign;
     return html`${m.art ? html`<mc-picture-tile class="page-art" .picture=${{ ...m.art, cover: { x: 0.5, y: 0.2 } }} .frame=${0}></mc-picture-tile>` : nothing}
       <mc-top-bar
+        ?inert=${!!m.picker}
         .heading=${bar.title}
         .right=${bar.right}
         .backLabel=${bar.backLabel}
@@ -76,7 +94,7 @@ export class McRosterPage extends LitElement {
           this.#relay.say({ type: "back" });
         }}
       ></mc-top-bar>
-      <div class="body">
+      <div class="body" ?inert=${!!m.picker}>
         ${m.banner ? html`<mc-campaign-caption .text=${m.banner}></mc-campaign-caption>` : nothing}
         <mc-roster-pairs ?phone=${m.phone} .columns=${m.phone ? 2 : 4} .pairs=${m.pairs}></mc-roster-pairs>
         <div class="seats">
@@ -88,8 +106,8 @@ export class McRosterPage extends LitElement {
         </div>
         <mc-roster-note ?phone=${m.phone} .model=${m.note}></mc-roster-note>
       </div>
-      ${m.error ? html`<p class="error">${m.error}</p>` : nothing}
-      <div class="bar">
+      ${m.error ? html`<p class="error" role="alert" ?inert=${!!m.picker}>${m.error}</p>` : nothing}
+      <div class="bar" ?inert=${!!m.picker}>
         <mc-hint-button
           class="sign"
           kind="primary"

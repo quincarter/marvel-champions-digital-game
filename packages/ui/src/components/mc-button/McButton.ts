@@ -162,8 +162,10 @@ export class McButton extends LitElement {
     // A primary call to action shrinks to fit only down to a size still read at a glance.
     const floor =
       this.kind === "primary" && this.display ? 14 : parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
-    // A row keeps its padding and the chevron's room clear as well.
-    const room = this.clientWidth - (this.row ? (this.chevron ? 64 : 40) : 16);
+    // The room the label really has: a row's text box (the stylesheet has already taken its padding, a glyph's inset and the
+    // chevron out of it), else the button less its padding. No width formula is repeated here.
+    const text = this.row ? this.renderRoot.querySelector<HTMLElement>(".text") : null;
+    const room = text ? text.clientWidth : this.clientWidth - 16;
     let size = parseFloat(style.fontSize);
     if (this.wrap) {
       // Two lines at most: a step smaller until the label's height fits the button.

@@ -100,23 +100,25 @@ export class McCoverPage extends LitElement {
         <mc-stamp slot="tag" class="tag" tone="caution" label=${m.tagline}></mc-stamp>
       </mc-cover-title>
       <p class="blurb">${m.blurb}</p>
-      ${m.actions
-        ? html`<mc-cover-actions class="actions" .model=${m.actions}></mc-cover-actions>`
-        : m.error
-          ? html`<div class="actions failed" role="alert">
-              <p>${m.error.message}</p>
-              <mc-button
-                kind="primary"
-                display
-                data-stop="retry"
-                .label=${m.error.retryLabel.toLocaleUpperCase()}
-                @mc-press=${(event: Event) => {
-                  event.stopPropagation();
-                  this.#relay.say({ type: "retry" });
-                }}
-              ></mc-button>
-            </div>`
-          : nothing}`;
+      ${
+        m.actions
+          ? html`<mc-cover-actions class="actions" .model=${m.actions}></mc-cover-actions>`
+          : m.error
+            ? html`<div class="actions failed" role="alert">
+                <p>${m.error.message}</p>
+                <mc-button
+                  kind="primary"
+                  display
+                  data-stop="retry"
+                  .label=${m.error.retryLabel.toLocaleUpperCase()}
+                  @mc-press=${(event: Event) => {
+                    event.stopPropagation();
+                    this.#relay.say({ type: "retry" });
+                  }}
+                ></mc-button>
+              </div>`
+            : nothing
+      }`;
   }
 }
 

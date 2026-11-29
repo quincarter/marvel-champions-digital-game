@@ -184,6 +184,26 @@ export const McSagaPageStyles = css`
     min-height: 100cqh;
     padding: 18px var(--gutter) var(--gutter);
   }
+  .error {
+    flex: none;
+    margin: 0;
+    padding: 6px var(--gutter);
+    font-weight: 800;
+    font-size: var(--mc-small-12);
+    letter-spacing: 1.2px;
+    color: var(--mc-text-red);
+    background: var(--mc-fill-paper);
+  }
+  .error {
+    flex: none;
+    margin: 0;
+    padding: 6px var(--gutter);
+    font-weight: 800;
+    font-size: var(--mc-small-12);
+    letter-spacing: 1.2px;
+    color: var(--mc-text-red);
+    background: var(--mc-fill-paper);
+  }
   .bar {
     flex: none;
     display: flex;

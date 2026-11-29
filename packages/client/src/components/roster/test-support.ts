@@ -5,7 +5,7 @@ export * from "../campaign/test-support.js";
 
 export const row: RosterPickRowModel = {
   kind: "row",
-  stop: "pick-3",
+  stop: "pick-deck:deck-1",
   deckId: "deck-1",
   cardId: "01001a",
   picture: null,
