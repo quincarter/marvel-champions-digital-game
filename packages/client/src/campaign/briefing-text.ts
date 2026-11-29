@@ -10,6 +10,7 @@ import type { CardLanguage } from "../art/card-language.js";
 import type { BriefingNoteCopy } from "../view/campaign-briefing-model.js";
 import { BRIEFING_LINE_ES } from "./briefing-copy-es.js";
 import { BRIEFING_NOTES_ES } from "./briefing-notes-es.js";
+import { BRIEFING_NOTE_SOURCES } from "./briefing-notes-sources.js";
 import { HANDLED_WORDS_ES, SETUP_CALL_COPY_ES } from "./briefing-calls-es.js";
 import type { HandledWords, SetupCallCopy, StoryLine } from "./story.js";
 
@@ -38,7 +39,8 @@ export function citationIn(citation: string, lang: CardLanguage = artLanguageNow
 /**
  * An issue's own "Handled for you" rows (`IssueStory.briefingNotes`) in `lang`: each row keeps its status and
  * citation and takes the Spanish words. Undefined stays undefined (the generic rows are built elsewhere), and an issue
- * whose Spanish rows are missing or do not line up with the English keeps the English rows.
+ * whose Spanish rows are missing, or whose English rows are no longer the ones they were written for
+ * (`briefing-notes-sources.ts`), keeps the English rows.
  */
 export function briefingNotesIn(
   campaignId: string,
@@ -48,7 +50,10 @@ export function briefingNotesIn(
 ): readonly BriefingNoteCopy[] | undefined {
   if (notes === undefined || lang === "en") return notes;
   const es = BRIEFING_NOTES_ES[`${campaignId}/${nodeId}`];
-  if (!es || es.length !== notes.length) return notes;
+  const sources = BRIEFING_NOTE_SOURCES[`${campaignId}/${nodeId}`];
+  // The Spanish rows go with the English rows they were written for, by title and order, not by count alone.
+  if (!es || !sources || es.length !== notes.length || notes.some((note, index) => note.title !== sources[index]))
+    return notes;
   return notes.map((note, index) => {
     const words = es[index]!;
     const citation = note.citation === undefined ? {} : { citation: citationIn(note.citation, lang) };

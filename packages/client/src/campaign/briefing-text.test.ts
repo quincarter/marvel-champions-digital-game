@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BRIEFING_LINE_ES } from "./briefing-copy-es.js";
 import { BRIEFING_NOTES_ES } from "./briefing-notes-es.js";
+import { BRIEFING_NOTE_SOURCES } from "./briefing-notes-sources.js";
 import { HANDLED_WORDS_ES, SETUP_CALL_COPY_ES } from "./briefing-calls-es.js";
 import { briefingLineIn, briefingNotesIn, citationIn, handledWordsIn, setupCallCopyIn } from "./briefing-text.js";
 import { SAGA_VOLUMES, storyFor, type HandledWords, type StoryLine } from "./story.js";
@@ -131,5 +132,20 @@ describe("the Briefing's Spanish", () => {
     expect(handledWordsIn("pack-x", words, "es")).toBe(words);
     expect(handledWordsIn("trors", undefined, "es")).toBeUndefined();
     expect(handledWordsIn("fne", words, "en")).toBe(words);
+  });
+
+  it("pairs Spanish rows with their English rows by title, so a reorder or a replacement shows the English", () => {
+    for (const { id, story } of storiesOf()) {
+      for (const issue of story.issues) {
+        const key = `${id}/${issue.nodeId}`;
+        if (!BRIEFING_NOTES_ES[key]) continue;
+        const notes = issue.briefingNotes!;
+        expect(BRIEFING_NOTE_SOURCES[key], key).toEqual(notes.map((note) => note.title));
+        const reordered = [...notes].reverse();
+        if (notes.length > 1) expect(briefingNotesIn(id, issue.nodeId, reordered, "es"), key).toBe(reordered);
+        const replaced = notes.map((note, index) => (index === 0 ? { ...note, title: "Another row" } : note));
+        expect(briefingNotesIn(id, issue.nodeId, replaced, "es"), key).toBe(replaced);
+      }
+    }
   });
 });
