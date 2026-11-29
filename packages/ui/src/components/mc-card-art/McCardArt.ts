@@ -17,6 +17,7 @@ import { McCardArtStyles } from "./mc-card-art.styles.js";
  * @prop face - Which face of the card to show when it is not the default one.
  * @attr frame - The ink frame's width in px (2; 0 for none).
  * @attr ground - spent | ink | parchment (parchment).
+ * @attr hover-only - Raise the hover events only: no `mc-card-inspect`, for a picture inside a part that owns the hold.
  * @fires mc-card-hover - The mouse moved onto the picture (`watchCard`).
  * @fires mc-card-hover-end - The mouse left it.
  * @fires mc-card-inspect - A hold or a right-click.
@@ -31,12 +32,14 @@ export class McCardArt extends LitElement {
     face: { attribute: false },
     frame: { type: Number },
     ground: { type: String },
+    hoverOnly: { type: Boolean, attribute: "hover-only" },
   };
 
   declare picture: PictureSource | null;
   declare cardId: string;
   declare face: unknown;
   declare frame: number;
+  declare hoverOnly: boolean;
   declare ground: "spent" | "ink" | "parchment";
   constructor() {
     super();
@@ -45,10 +48,13 @@ export class McCardArt extends LitElement {
     this.face = undefined;
     this.frame = 2;
     this.ground = "parchment";
+    this.hoverOnly = false;
     // The one card watcher (`HostCardWatch`, shared with `mc-picture-tile`): binds while a card is named and re-reads it
     // after every update, so a cell reused for another card or face swaps the hover under a resting mouse.
-    new HostCardWatch(this, () =>
-      this.cardId ? { cardId: this.cardId, ...(this.face !== undefined ? { face: this.face } : {}) } : null,
+    new HostCardWatch(
+      this,
+      () => (this.cardId ? { cardId: this.cardId, ...(this.face !== undefined ? { face: this.face } : {}) } : null),
+      () => this.hoverOnly,
     );
   }
 

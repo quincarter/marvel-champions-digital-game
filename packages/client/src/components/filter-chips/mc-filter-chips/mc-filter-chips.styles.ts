@@ -1,6 +1,9 @@
 import { css } from "lit";
 
-/** The chips' size is the caller's: `--chip-height` and `--chip-min` (the flex basis), `--chip-size` the label's size. */
+/**
+ * The chips' size is the caller's: `--chip-height` and `--chip-min` (the flex basis), `--chip-grow` (1), `--chip-size` the
+ * label's size, `--chips-wrap` (wrap: nowrap puts them on one row). A chip is `::part(chip)` for anything else.
+ */
 export const McFilterChipsStyles = css`
   :host {
     display: block;
@@ -16,11 +19,11 @@ export const McFilterChipsStyles = css`
   }
   .chips {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: var(--chips-wrap, wrap);
     gap: 6px;
   }
   mc-button {
-    flex: 1 1 var(--chip-min, 64px);
+    flex: var(--chip-grow, 1) 1 var(--chip-min, 64px);
     height: var(--chip-height, 44px);
     min-width: 0;
     --mc-button-size: var(--chip-size, var(--mc-small-9, 9px));

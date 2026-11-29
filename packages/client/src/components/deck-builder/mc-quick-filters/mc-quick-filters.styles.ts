@@ -17,13 +17,9 @@ export const McQuickFiltersStyles = [
       gap: 6px;
     }
     .group {
-      display: flex;
-      gap: 6px;
-    }
-    .group mc-button {
-      flex: 1 1 0;
-      height: 44px;
-      min-width: 0;
+      --chips-wrap: nowrap;
+      --chip-min: 0px;
+      --chip-height: 44px;
     }
     mc-stepper {
       width: 100%;
@@ -37,9 +33,9 @@ export const McQuickFiltersStyles = [
       .costs {
         flex: 0 0 auto;
       }
-      .costs mc-button {
-        flex: none;
-        width: 36px;
+      .costs {
+        --chip-grow: 0;
+        --chip-min: 36px;
       }
       .icons {
         flex: 1 1 auto;

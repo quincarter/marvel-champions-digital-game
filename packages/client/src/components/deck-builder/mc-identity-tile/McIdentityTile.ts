@@ -8,6 +8,8 @@ import type { IdentityTileModel } from "./mc-identity-tile.types.js";
  * # Identity tile
  * A hero on the picker: the hero's own art over a name bar. A tap anywhere on it picks the hero; a hold, a right-click or
  * the route's Inspect opens the hero's card (a mouse over the art opens the card popover). It is the `identity:<id>` stop.
+ * The tile's press controller is the one owner of that Inspect: the art is hover-only, so a hold on the picture raises the
+ * hero Inspect once and never also a card Inspect.
  *
  * @element mc-identity-tile
  * @prop model - The hero (`IdentityTileModel`).
@@ -38,7 +40,7 @@ export class McIdentityTile extends McPress {
     const model = this.model;
     if (!model) return nothing;
     return html`<div class="art">
-        <mc-card-art .picture=${model.picture} card-id=${model.id} .frame=${0}></mc-card-art>
+        <mc-card-art hover-only .picture=${model.picture} card-id=${model.id} .frame=${0}></mc-card-art>
       </div>
       <div class="bar"><span>${model.name}</span></div>`;
   }

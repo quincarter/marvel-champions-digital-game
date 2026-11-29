@@ -54,4 +54,39 @@ describe("mc-deck-line", () => {
     expect(minus.reason).toBe("Granted by the campaign");
     expect(inner(el, ".note")!.textContent).toBe("One of your 50.");
   });
+
+  /** The hover events a mouse resting on the line raises, in order, as `hover:<card>` and `end:<card>`. */
+  const hovers = (el: McDeckLine): string[] => {
+    const seen: string[] = [];
+    el.addEventListener("mc-card-hover", (event) => seen.push(`hover:${(event as CustomEvent).detail.cardId}`));
+    el.addEventListener("mc-card-hover-end", (event) => seen.push(`end:${(event as CustomEvent).detail.cardId}`));
+    return seen;
+  };
+  const mouseEnter = (el: HTMLElement) =>
+    el.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse", bubbles: false }));
+
+  it("moves the hover to the new card when the line is reused for another under a resting mouse", async () => {
+    const el = await mount<McDeckLine>("mc-deck-line", { model: line() });
+    const seen = hovers(el);
+    mouseEnter(el);
+    el.model = line({ cardId: "01023", name: "Swing Kick" });
+    await el.updateComplete;
+    expect(seen).toEqual(["hover:01022", "end:01022", "hover:01023"]);
+  });
+
+  it("raises the hover for a card that comes back after the model was null, and again after a reattach", async () => {
+    const el = await mount<McDeckLine>("mc-deck-line", { model: line() });
+    const seen = hovers(el);
+    el.model = null;
+    await el.updateComplete;
+    el.model = line();
+    await el.updateComplete;
+    mouseEnter(el);
+    expect(seen).toEqual(["hover:01022"]);
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    mouseEnter(el);
+    expect(seen).toEqual(["hover:01022", "end:01022", "hover:01022"]);
+  });
 });

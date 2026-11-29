@@ -16,17 +16,53 @@ afterEach(() => document.body.replaceChildren());
 const activate = (target: EventTarget, key: unknown): CustomEvent =>
   new CustomEvent("mc-activate", { detail: { key }, bubbles: true, composed: true, cancelable: true });
 
+const popup = (key: string, disabled?: string): HTMLElement => {
+  const el = document.createElement("mc-popup-button") as HTMLElement & { button: unknown };
+  el.button = { key, label: key, kind: "primary", ...(disabled === undefined ? {} : { disabled }) };
+  return el;
+};
+
 describe("ownedDialogKey", () => {
-  it("takes and stops only a key the dialog owns, and leaves anything else untouched", () => {
-    const own = activate(document, "send");
-    expect(ownedDialogKey(own, ["send", "cancel"])).toBe("send");
-    const foreign = activate(document, "mystery");
-    let stopped = false;
-    foreign.stopPropagation = () => (stopped = true);
-    expect(ownedDialogKey(foreign, ["send", "cancel"])).toBeNull();
-    expect(stopped).toBe(false);
-    expect(ownedDialogKey(activate(document, undefined), ["send"])).toBeNull();
-    expect(ownedDialogKey(new Event("mc-activate"), ["send"])).toBeNull();
+  function host(owned: readonly string[]): { own: HTMLElement; seen: (string | null)[]; above: Event[] } {
+    const outer = document.createElement("div");
+    const root = outer.attachShadow({ mode: "open" });
+    const wrap = document.createElement("div");
+    root.append(wrap);
+    const own = popup("cancel");
+    wrap.append(own);
+    const seen: (string | null)[] = [];
+    const above: Event[] = [];
+    document.body.addEventListener("mc-activate", (event) => above.push(event));
+    wrap.addEventListener("mc-activate", (event) => seen.push(ownedDialogKey(event, owned)));
+    document.body.append(outer);
+    return { own, seen, above };
+  }
+
+  it("takes and stops a press from the dialog own enabled button with an allowed key", () => {
+    const { own, seen, above } = host(["send", "cancel"]);
+    own.dispatchEvent(activate(own, "cancel"));
+    expect(seen).toEqual(["cancel"]);
+    expect(above).toEqual([]);
+  });
+
+  it("leaves a nested popup button with an identical key, a disabled button and an unlisted key untouched", () => {
+    const { own, seen, above } = host(["cancel"]);
+    const wrap = own.parentElement!;
+    // A nested reusable control draws its own popup button, in a root of its own, with the same key.
+    const nestedHost = document.createElement("div");
+    const nestedRoot = nestedHost.attachShadow({ mode: "open" });
+    const nested = popup("cancel");
+    nestedRoot.append(nested);
+    wrap.append(nestedHost);
+    nested.dispatchEvent(activate(nested, "cancel"));
+    const disabled = popup("cancel", "Not now");
+    wrap.append(disabled);
+    disabled.dispatchEvent(activate(disabled, "cancel"));
+    own.dispatchEvent(activate(own, "mystery"));
+    wrap.dispatchEvent(activate(wrap, "cancel"));
+    own.dispatchEvent(activate(own, undefined));
+    expect(seen).toEqual([null, null, null, null, null]);
+    expect(above).toHaveLength(5);
   });
 
   it("lists the keys of the buttons that are there", () => {
@@ -56,9 +92,15 @@ describe("dialogs built on the shared adapter", () => {
     el.addEventListener("mc-online-name", (event) => seen.push((event as CustomEvent<{ type: string }>).detail.type));
     const dialog = el.shadowRoot!.querySelector("mc-dialog")!;
     dialog.dispatchEvent(activate(dialog, "something-else"));
-    expect(seen).toEqual([]);
+    // A press on the dialog itself with an allowed key is not a button press, so it never continues.
     dialog.dispatchEvent(activate(dialog, "continue"));
-    dialog.dispatchEvent(activate(dialog, "cancel"));
+    expect(seen).toEqual([]);
+    for (const key of ["continue", "cancel"]) {
+      const b = [...el.shadowRoot!.querySelectorAll<HTMLElement & { button: { key: string } }>("mc-popup-button")].find(
+        (candidate) => candidate.button.key === key,
+      )!;
+      b.dispatchEvent(activate(b, key));
+    }
     expect(seen).toEqual(["continue", "cancel"]);
   });
 
@@ -89,7 +131,9 @@ describe("dialogs built on the shared adapter", () => {
     ] as const) {
       const seen: unknown[] = [];
       el.addEventListener("mc-room-dialog", (event) => seen.push((event as CustomEvent).detail));
-      const target = el.shadowRoot!.querySelector("mc-popup-button")!;
+      const target = [
+        ...el.shadowRoot!.querySelectorAll<HTMLElement & { button: { key: string } }>("mc-popup-button"),
+      ].find((b) => b.button.key === key)!;
       target.dispatchEvent(activate(target, "not-mine"));
       expect(seen).toEqual([]);
       target.dispatchEvent(activate(target, key));
