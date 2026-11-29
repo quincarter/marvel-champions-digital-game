@@ -23,12 +23,15 @@ export const McSeatsFooterStyles = css`
   }
   .deck-check {
     width: 140px;
+    --mc-button-size: 16px;
   }
   :host([wide]) .deck-check {
     width: auto;
   }
+  /* Takes what the row has left after Check and shrinks below its word's width (the label ellipsizes), so a longer Spanish
+     label or a pad glyph never pushes the row past a narrow screen. */
   .play {
-    flex: 1 0 auto;
+    flex: 1 1 0;
     min-width: 0;
   }
   :host([wide]) .play {

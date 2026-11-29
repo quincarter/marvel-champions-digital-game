@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
 import "../mc-seats-footer.js";
 import type { McSeatsFooter } from "../McSeatsFooter.js";
 import type { SeatsEvent, SeatsFooterModel } from "../../seats.types.js";
@@ -33,10 +34,9 @@ describe("mc-seats-footer", () => {
     const seen: SeatsEvent[] = [];
     element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
     expect(stops(element)).toEqual(["deck-check", "play"]);
-    for (const key of ["deck-check", "play"])
-      element
-        .shadowRoot!.querySelector<HTMLElement>(`[data-stop="${key}"]`)!
-        .dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    // The route's Enter / A is a `click()` on the stop (no pointer behind it): the shared button's own activation path.
+    element.shadowRoot!.querySelector<HTMLElement>('[data-stop="deck-check"]')!.click();
+    element.shadowRoot!.querySelector<HTMLElement>('[data-stop="play"]')!.click();
     expect(seen).toEqual([
       { type: "action", action: "deck-check" },
       { type: "action", action: "play" },
@@ -56,7 +56,9 @@ describe("mc-seats-footer", () => {
     expect(play.hasAttribute("pressable")).toBe(true);
     const seen: SeatsEvent[] = [];
     element.addEventListener("mc-seats", (event) => seen.push((event as CustomEvent<SeatsEvent>).detail));
-    play.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    // A blocked Play is still pressable (the scene says why) and raises exactly one press; the disabled Deck check none.
+    play.click();
+    deck.click();
     expect(seen).toEqual([{ type: "action", action: "play" }]);
   });
 

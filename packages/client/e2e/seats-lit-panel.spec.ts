@@ -211,3 +211,69 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Take your seats footer", () => {
+  const foot = (page: Page, which: "deck-check" | "play") =>
+    page.locator(`#mc-ui [data-scene="Seats"] mc-seats-footer .${which}`);
+
+  test("real clicks: a blocked Play raises exactly one press and says why, a disabled Deck check raises none", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    // Empty the only seat: Play has no hero (blocked, still pressable) and Deck check is disabled.
+    await page.locator('#mc-ui [data-scene="Seats"] [data-stop^="seat-clear:"]').first().click();
+    await waitFor(async () => ((await seats(page)).every((hero) => !hero) ? true : null), "the seat is empty");
+    await expect(foot(page, "deck-check")).toHaveAttribute("disabled", "");
+    await expect(foot(page, "play")).toHaveAttribute("pressable", "");
+    const reason = await foot(page, "play").evaluate((el) => (el as unknown as { reason: string }).reason);
+    expect(reason.length).toBeGreaterThan(0);
+    await page.evaluate(() => {
+      const w = window as unknown as { __footerPresses: string[] };
+      w.__footerPresses = [];
+      const footer = document
+        .querySelector('#mc-ui [data-scene="Seats"] mc-seats-page')!
+        .shadowRoot!.querySelector("mc-seats-footer")!;
+      footer.addEventListener("mc-seats", (event) =>
+        w.__footerPresses.push(((event as CustomEvent).detail as { action?: string }).action ?? "?"),
+      );
+    });
+    await foot(page, "deck-check").click({ force: true });
+    await foot(page, "play").click();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { __footerPresses: string[] }).__footerPresses)).toEqual([
+      "play",
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  for (const size of [
+    { name: "se", width: 375, height: 667 },
+    { name: "pixel", width: 412, height: 924 },
+  ]) {
+    test(`on a ${size.name} phone in Spanish both buttons sit whole inside the screen (${size.width}x${size.height})`, async ({
+      page,
+    }, info) => {
+      test.skip(info.project.name !== "phone", "a phone");
+      test.setTimeout(120_000);
+      const errors = trackPageErrors(page);
+      await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await open(page);
+      const boxes = [];
+      for (const which of ["deck-check", "play"] as const) {
+        await expect(foot(page, which)).toBeVisible();
+        const box = await foot(page, which).boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThan(0);
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(size.width + 1);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        boxes.push(box!);
+      }
+      expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x + 1);
+      expect(errors).toEqual([]);
+    });
+  }
+});
