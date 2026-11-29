@@ -22,6 +22,13 @@ export const TitlePageStyles = [
       height: 100%;
       --title-text: var(--mc-text-ink);
       --notice-height: 40px;
+      /* The menu column, the Play online panel beside it and the gap between: the one place their widths live. The side
+         layout's picture track, the logo rule and the two columns all read them, so changing one keeps the picture's
+         share right (the contract the canvas shares: view/title-online-panel.ts's ONLINE_SIDE_WIDTH and _GAP). */
+      --title-menu-width: 520px;
+      --title-promo-width: 300px;
+      --title-col-gap: 28px;
+      --title-block-width: calc(var(--title-menu-width) + var(--title-col-gap) + var(--title-promo-width));
     }
     .body {
       display: grid;
@@ -29,9 +36,12 @@ export const TitlePageStyles = [
       min-height: 0;
     }
     :host([placement="side"]) .body {
-      /* The picture keeps the usual 45% on a wide screen and gives way only when the menu and the Play online panel need
-         the room (sideArtWidth); the menu block is centred in what is left. */
-      grid-template-columns: minmax(0, min(45%, calc(100% - 848px - 2 * var(--pad) - 4px))) 4px minmax(0, 1fr);
+      /* The picture keeps the usual 45% on a wide screen and gives way only when the menu block and the panel's padding
+         need the room; the block is centred in what is left. */
+      grid-template-columns: minmax(
+          0,
+          min(45%, calc(100% - var(--title-block-width) - 2 * var(--pad) - 4px))
+        ) 4px minmax(0, 1fr);
     }
     :host([mode="phone"]) .body {
       display: block;
@@ -102,11 +112,11 @@ export const TitlePageStyles = [
       --title-text: var(--mc-text-paper);
     }
     .head {
-      width: min(100%, 520px);
+      width: min(100%, var(--title-menu-width));
       margin: 0 auto;
     }
     :host([placement="side"]) .head {
-      width: min(100%, 848px);
+      width: min(100%, var(--title-block-width));
     }
     /* The one scroller: a window too short for every row scrolls everything under the logo rule, the footer included. */
     .scroll {
@@ -126,16 +136,16 @@ export const TitlePageStyles = [
     }
     .cols {
       display: grid;
-      grid-template-columns: minmax(0, 520px);
+      grid-template-columns: minmax(0, var(--title-menu-width));
       grid-template-rows: auto auto 1fr;
       justify-content: center;
-      column-gap: 28px;
+      column-gap: var(--title-col-gap);
       row-gap: var(--gap);
       flex: 1 0 auto;
       width: 100%;
     }
     :host([placement="side"]) .cols {
-      grid-template-columns: minmax(0, 520px) 300px;
+      grid-template-columns: minmax(0, var(--title-menu-width)) var(--title-promo-width);
     }
     .cols > mc-title-menu {
       --menu-gap: var(--gap);

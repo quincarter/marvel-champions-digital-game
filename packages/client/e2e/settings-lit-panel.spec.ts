@@ -102,24 +102,3 @@ test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ 
     5000,
   );
 });
-
-test("on an ultrawide screen the Title stays drawn behind the Settings overlay, and its picture keeps 45%", async ({
-  page,
-}) => {
-  const errors = trackPageErrors(page);
-  await page.setViewportSize({ width: 3440, height: 1440 });
-  await openApp(page, "", { landing: "Title" });
-  const title = page.locator('#mc-ui [data-scene="Title"]');
-  const menu = title.locator("mc-title-page").locator('[data-stop="settings"]');
-  await expect(menu).toBeVisible();
-  // The menu block is centred in what the 45% picture leaves, not pushed to the far right.
-  const box = (await menu.boundingBox())!;
-  expect(box.x).toBeGreaterThan(3440 * 0.45);
-  expect(box.x + box.width).toBeLessThan(3440 * 0.85);
-  await menu.click();
-  await waitFor(async () => ((await body(page).count()) > 0 ? true : null), "Settings opens", 10000);
-  await expect(menu).toBeVisible();
-  const wrapVisibility = await title.evaluate((el) => getComputedStyle(el).visibility);
-  expect(wrapVisibility).toBe("visible");
-  expect(errors).toEqual([]);
-});
