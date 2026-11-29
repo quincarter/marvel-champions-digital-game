@@ -13,6 +13,7 @@ const input = (over: Partial<DealBarInput> = {}): DealBarInput => ({
   blocked: null,
   status: "",
   footerLine: "RHINO · STAGE I",
+  watch: { checked: false },
   ...over,
 });
 
@@ -54,6 +55,23 @@ describe("mc-setup-deal-bar", () => {
     expect(wide.el.shadowRoot!.querySelector(".line")).toBeNull();
     const phone = await make(input(), "phone");
     expect(phone.el.shadowRoot!.querySelector(".line")!.textContent).toBe("RHINO · STAGE I");
+  });
+
+  it("holds the watch toggle just above Deal, wide or phone, and none in a room", async () => {
+    const phone = await make(input({ watch: { checked: true } }), "phone");
+    const rows = [...phone.el.shadowRoot!.querySelectorAll("[data-stop]")];
+    expect(rows.map((r) => r.getAttribute("data-stop"))).toEqual(["watch", "deal-it-out"]);
+    expect(rows[0]!.hasAttribute("checked")).toBe(true);
+    (rows[0] as HTMLElement).click();
+    expect(phone.seen).toEqual([{ type: "watch" }]);
+    const wide = await make(input(), "wide");
+    expect([...wide.el.shadowRoot!.querySelectorAll("[data-stop]")].map((r) => r.getAttribute("data-stop"))).toEqual([
+      "watch",
+      "deal-it-out",
+    ]);
+    expect(
+      (await make(input({ watch: null }), "phone")).el.shadowRoot!.querySelector('[data-stop="watch"]'),
+    ).toBeNull();
   });
 
   it("says Back to the room in a room, and draws nothing without an input", async () => {

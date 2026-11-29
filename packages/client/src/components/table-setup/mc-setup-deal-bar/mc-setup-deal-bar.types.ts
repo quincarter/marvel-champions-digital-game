@@ -10,6 +10,8 @@ export interface DealBarInput {
   readonly blocked: string | null;
   /** The line over Deal (a seed that is not a number, a failed setup); empty for none. */
   readonly status: string;
+  /** The watch toggle ("Let people watch this game"); null in a room, whose game is always watchable. */
+  readonly watch: { readonly checked: boolean } | null;
   /** The phone footer's one summary line ("Rhino - Stage I - Standard - 1 hero - 1 modular"). */
   readonly footerLine: string;
   /** The pad's Start glyph on Deal (a keyboard or pad in use); none on touch and with a mouse. */
