@@ -147,7 +147,8 @@ export const HOLD_SLOP_PX = 12;
  * `HOLD_SLOP_PX` of where it began when the timer fires, as the client's `view/hold-gesture.ts` decides: a rolling
  * fingertip still holds) and for a right-click: the gesture a card shares for "look at this" (Inspect). The release
  * that ends a hold that fired never also taps, however long the press lasted after it fired. Returns the function that
- * stops listening.
+ * stops listening. A `handler` that returns false delivered nothing (it was disabled by then): the release is then left
+ * to whoever it belongs to, and is consumed only after an Inspect actually went out.
  */
 const holdCancels = new Map<Element, () => void>();
 
@@ -156,7 +157,22 @@ export function cancelHold(element: Element): void {
   holdCancels.get(element)?.();
 }
 
-export function onHold(element: HTMLElement, handler: (event: Event) => void): () => void {
+/**
+ * Who may start a hold. Both are asked at the event itself, so an owner that is not the nearest never times a hold or
+ * consumes a release it has no hold for.
+ */
+export interface HoldGate {
+  /** Asked at the press: false times no hold for it (an ancestor of the control that owns the press). */
+  readonly arm?: (event: PointerEvent) => boolean;
+  /** Asked at the context-menu event: false leaves it alone (another owner took it; nothing is prevented). */
+  readonly menu?: (event: Event) => boolean;
+}
+
+export function onHold(
+  element: HTMLElement,
+  handler: (event: Event) => boolean | void,
+  gate: HoldGate = {},
+): () => void {
   let press: {
     id: number;
     x: number;
@@ -179,6 +195,7 @@ export function onHold(element: HTMLElement, handler: (event: Event) => void): (
     if (event.button !== 0) return;
     end();
     fired = null;
+    if (gate.arm && !gate.arm(event)) return;
     const held = { id: event.pointerId, x: event.clientX, y: event.clientY };
     const offsets = event
       .composedPath()
@@ -199,8 +216,7 @@ export function onHold(element: HTMLElement, handler: (event: Event) => void): (
       // A captured touch suppresses pointerleave: a finger that rolled just off the card (within the slop) or out of
       // the scroll viewport that clips it is no longer on the card, so no Inspect.
       if (!pointOnControl(element, now.clips, now.lastX, now.lastY)) return;
-      fired = held.id;
-      handler(event);
+      if (handler(event) !== false) fired = held.id;
     }, HOLD_MS);
     press = { ...held, lastX: held.x, lastY: held.y, timer, offsets, clips };
   };
@@ -223,6 +239,7 @@ export function onHold(element: HTMLElement, handler: (event: Event) => void): (
     }
   };
   const menu = (event: Event): void => {
+    if (gate.menu && !gate.menu(event)) return;
     event.preventDefault();
     // A long press on a touch screen raises this too, after the hold already fired.
     if (fired !== null) return;

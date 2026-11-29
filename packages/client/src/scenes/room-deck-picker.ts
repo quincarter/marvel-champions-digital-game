@@ -18,7 +18,7 @@ import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, collectStops, focusStopsOf } from "../dom/element-stops.js";
 import {
   ROOM_PICKER_EVENT,
@@ -96,7 +96,8 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   /** Which deck the details last showed, so a new one reads from its top. */
   #shown: string | null = null;
   #listFromTop = false;
-  #built = 0;
+  /** Every render's settle: only a settled, current render is wired, and a closed scene finishes nothing. */
+  readonly #turns = new SceneRender(() => this.#alive);
 
   constructor() {
     super(SCENES.roomDeckPicker);
@@ -125,6 +126,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
 
   create(): void {
     this.#alive = true;
+    this.#turns.reopen();
     // The deck worker boots and takes the packs while the player is still choosing, so Pick does not wait on it.
     if (!this.#preview) warmDeckWorker();
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
@@ -192,6 +194,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#turns.close();
       this.#imp.reset();
       this.#picking = false;
       this.#pickGen += 1;
@@ -313,8 +316,10 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   /** Puts the caret in a field once the page has drawn it. */
   async #focusField(key: string): Promise<void> {
     const page = this.#mounted?.element;
-    if (page) await settleElements(page);
-    (this.#field(key) as (CaretField & { focusInput?: () => void }) | null)?.focusInput?.();
+    if (page)
+      await this.#turns.after(page, () =>
+        (this.#field(key) as (CaretField & { focusInput?: () => void }) | null)?.focusInput?.(),
+      );
   }
 
   /** Opens the details of a deck; switching decks with one already open just swaps it. */
@@ -326,8 +331,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
 
   async #focusAfterRender(key: string): Promise<void> {
     const page = this.#mounted?.element;
-    if (page) await settleElements(page);
-    this.#route?.focusKey(key);
+    if (page) await this.#turns.after(page, () => this.#route?.focusKey(key));
   }
 
   #setView(mode: PickerViewMode): void {
@@ -449,9 +453,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
     });
     this.#rows = rows;
     element.model = model;
-    const stamp = ++this.#built;
-    void settleElements(element).then(() => {
-      if (stamp !== this.#built || !this.#alive) return;
+    this.#turns.render(element, () => {
       this.#leases.end();
       this.#glyphs.settled();
       this.#afterRender(open, model.presentation === "sheet");
