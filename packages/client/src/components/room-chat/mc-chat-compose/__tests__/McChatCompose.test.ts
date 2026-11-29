@@ -36,15 +36,35 @@ describe("mc-chat-compose", () => {
     expect(events).toEqual([{ type: "send", via: "button" }]);
   });
 
-  it("sends on Enter in the field, and not while Send is off", async () => {
+  const input = (el: McChatCompose): HTMLInputElement =>
+    el.shadowRoot!.querySelector("mc-text-field")!.shadowRoot!.querySelector("input")!;
+  const enter = (el: McChatCompose, init: KeyboardEventInit = {}): void => {
+    input(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true, ...init }));
+  };
+
+  it("sends on a real Enter in the input, once per press (repeated Enter sends each time)", async () => {
     const el = await mount();
     const events = seen(el);
-    const field = el.shadowRoot!.querySelector("mc-text-field")!;
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", composed: true }));
-    expect(events).toEqual([{ type: "send", via: "enter" }]);
-    el.disabled = true;
-    await el.updateComplete;
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", composed: true }));
-    expect(events).toHaveLength(1);
+    enter(el);
+    enter(el);
+    expect(events).toEqual([
+      { type: "send", via: "enter" },
+      { type: "send", via: "enter" },
+    ]);
+  });
+
+  it("does not send on the Enter that ends an IME composition", async () => {
+    const el = await mount();
+    const events = seen(el);
+    enter(el, { isComposing: true });
+    expect(events).toEqual([]);
+  });
+
+  it("sends nothing from Enter or from Send while it is disabled", async () => {
+    const el = await mount({ disabled: true });
+    const events = seen(el);
+    enter(el);
+    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="chat-send"]')!.click();
+    expect(events).toEqual([]);
   });
 });
