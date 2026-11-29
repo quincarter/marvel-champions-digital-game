@@ -291,7 +291,7 @@ export class HowToPlayScene extends Phaser.Scene {
 
   /** Dev e2e hook (never referenced by product code): each row's rect on screen right now (scroll applied), so a script can click a row that is in view. */
   #publishDebug(modules: HowToPlayModules): void {
-    if (!import.meta.env.DEV) return;
+    if (!__MC_TEST_HOOKS__) return;
     const rectOf = (key: string): Rect => {
       const rect = this.#stops.get(key)?.rect;
       return (typeof rect === "function" ? rect() : rect) ?? { x: 0, y: 0, width: 0, height: 0 };

@@ -73,7 +73,7 @@ export class TermTextDemoScene extends Phaser.Scene {
 
     // Headless click-through hook only (never referenced by product code): the term zones are canvas-drawn, so a
     // test driving real pointer events needs their screen rects rather than a DOM selector.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcTermTextDebug?: unknown }).__mcTermTextDebug = {
         terms: [top, body].flatMap((block, blockIndex) =>
           block.debugTermRects().map((rect) => ({ blockIndex, ...rect })),

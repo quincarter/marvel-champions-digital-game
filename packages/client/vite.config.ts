@@ -55,6 +55,8 @@ export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
   // `vite preview` serves the same way) every one the dev server serves.
   define: {
+    // The dev and test hooks (`src/build-info.d.ts`): on the dev server, never in a build.
+    __MC_TEST_HOOKS__: JSON.stringify(command === "serve"),
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),

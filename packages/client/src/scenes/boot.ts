@@ -43,7 +43,7 @@ const BOOT_PROGRESS_WAIT_MS = 6000;
  * and each jump's data). A production build never loads that module and always boots to Title.
  */
 async function devScreenJump(): ReturnType<typeof DevScreenJump> {
-  if (!import.meta.env.DEV) return null;
+  if (!__MC_TEST_HOOKS__) return null;
   return (await import("./boot-dev-jump.js")).devScreenJump();
 }
 

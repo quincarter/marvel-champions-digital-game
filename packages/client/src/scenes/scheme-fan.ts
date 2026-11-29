@@ -290,7 +290,7 @@ export class SchemeFanOverlay extends Phaser.Scene {
     this.#hover?.onDraw();
     this.#motion.enter(this, { scrim: [scrim], panels: [ground, heading] });
     this.#flyOut(cards, layout);
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSchemeFanDebug?: unknown }).__mcSchemeFanDebug = {
         list: () => list,
         // Each card's rect on screen now, in stack order; null for one scrolled out of the window.

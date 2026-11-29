@@ -146,7 +146,7 @@ export class ControlsOverlay extends Phaser.Scene {
       window.removeEventListener("gamepaddisconnected", redraw);
       this.#mounted = null;
     });
-    if (import.meta.env.DEV) this.#exposeDebug();
+    if (__MC_TEST_HOOKS__) this.#exposeDebug();
     this.#draw();
   }
 

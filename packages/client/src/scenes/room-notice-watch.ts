@@ -95,7 +95,7 @@ export function startRoomNoticeWatch(game: Phaser.Game): () => void {
     // A guest asked the host for an Undo or a change: always heard, so the host does not leave them waiting.
     if (requestsForHostToAnswer(before, state).length > 0) appSession().music?.playEffect("room-enter");
   });
-  if (import.meta.env.DEV) {
+  if (__MC_TEST_HOOKS__) {
     // Dev hook: `window.__mcRoomToast("joined", "quin", "android")` shows a toast (screenshots use it with --eval).
     (window as unknown as Record<string, unknown>)["__mcRoomToast"] = (
       kind = "joined",

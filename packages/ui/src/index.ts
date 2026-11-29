@@ -113,7 +113,15 @@ export { McCardArt } from "./components/mc-card-art/mc-card-art.js";
 export { McPoolCard } from "./components/mc-pool-card/mc-pool-card.js";
 export type { CardArtProps } from "./components/mc-card-art/mc-card-art.types.js";
 export { McWindowedList } from "./components/mc-windowed-list/mc-windowed-list.js";
-export { windowOf } from "./components/mc-windowed-list/McWindowedList.js";
+export { clampScroll, windowOf } from "./components/mc-windowed-list/McWindowedList.js";
+export { McMeasuredList } from "./components/mc-measured-list/mc-measured-list.js";
+export { MEASURED_FALLBACK_WIDTH } from "./components/mc-measured-list/McMeasuredList.js";
+export type {
+  MeasuredItem,
+  MeasuredItemAt,
+  MeasuredLayout,
+  MeasuredLayoutFor,
+} from "./components/mc-measured-list/mc-measured-list.types.js";
 export type {
   SizeDetail,
   ViewportBox,

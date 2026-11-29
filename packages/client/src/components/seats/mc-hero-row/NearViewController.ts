@@ -119,6 +119,9 @@ export class NearViewController implements ReactiveController {
           if (this.#tileObserver !== tiles) return;
           let changed = false;
           for (const entry of entries) {
+            // A report queued for a tile this observer has since stopped watching (it was removed, or its key was
+            // reinserted as a new tile) says nothing about the tiles there now.
+            if (!this.#watched.has(entry.target) || !entry.target.isConnected) continue;
             const id = (entry.target as HTMLElement).dataset.key;
             if (id === undefined || entry.isIntersecting === this.#inView.has(id)) continue;
             if (entry.isIntersecting) this.#inView.add(id);

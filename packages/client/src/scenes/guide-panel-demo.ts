@@ -109,7 +109,7 @@ export class GuidePanelDemoScene extends Phaser.Scene {
 
     // Headless click-through hook only (never referenced by product code) — mirrors
     // `scenes/guide-callout-demo.ts`'s own `__mcGuideCalloutDebug`.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcGuidePanelDebug?: unknown }).__mcGuidePanelDebug = {
         setContent: (key: ContentKey) => {
           this.#contentKey = key;

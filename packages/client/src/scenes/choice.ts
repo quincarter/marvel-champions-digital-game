@@ -548,7 +548,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     // Headless click-through hook only (never referenced by product code) — mirrors `scenes/board.ts`'s own
     // `__mcBoardDebug`, so a guided run's defend-choice step (guided mode G5c) can be driven with a real pointer
     // click on Black Cat's own option rect instead of a hardcoded pixel guess.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcChoiceDebug?: unknown }).__mcChoiceDebug = {
         optionRect: (optionId: string) =>
           this.#covered() ? null : this.#screenRect(choiceFocusKey({ kind: "option", optionId })),
@@ -1217,7 +1217,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       fitText(source, Math.max(60, titleRight - titleLeft), typeRole.label.size);
     }
 
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       const shownPeek = peekRect;
       const shownCollapse = collapseRect;
       (window as unknown as { __mcChoicePeekDebug?: unknown }).__mcChoicePeekDebug = {
@@ -1791,7 +1791,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       this.#focusRects.set(key, rect);
       this.#registerSeatPick(rect, index, seat.slot, look);
     });
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcChoicePeekDebug?: unknown }).__mcChoicePeekDebug = {
         seatRects: () => layout.seats,
         peeking: () => true,
@@ -2048,7 +2048,7 @@ export class ChoiceOverlay extends Phaser.Scene {
       );
       this.#padExpand = host.collapse;
     }
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcChoicePeekDebug?: unknown }).__mcChoicePeekDebug = {
         peeking: () => false,
         peekRect: () => headerControls.peek,

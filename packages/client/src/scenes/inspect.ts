@@ -156,12 +156,12 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       this.#unscroll?.();
       artOff();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
-      if (import.meta.env.DEV) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
+      if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
     });
 
     // Headless click-through hook only (never referenced by product code): a guided run's paying-for-cards step can be
     // driven with a real pointer click on the Play button instead of a hardcoded pixel guess.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug = {
         playRect: () => this.#lastPlayRect,
         guidePickInstanceId: () => this.#guidePickInstanceId,

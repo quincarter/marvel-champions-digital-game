@@ -142,9 +142,9 @@ export class RoomLobbyScene extends Phaser.Scene {
   }
 
   init(data: RoomLobbyData): void {
-    const preview = import.meta.env.DEV && data?.preview !== undefined;
+    const preview = __MC_TEST_HOOKS__ && data?.preview !== undefined;
     this.#st.reset(preview, preview ? data.preview! : roomState());
-    this.#openModes = import.meta.env.DEV && data?.openModes === true;
+    this.#openModes = __MC_TEST_HOOKS__ && data?.openModes === true;
     this.#listScroll.clear();
     this.#mounted = null;
     this.#model = null;
@@ -251,7 +251,7 @@ export class RoomLobbyScene extends Phaser.Scene {
         recordCall(`chooseMode(${mode})`),
       );
     }
-    if (st.preview && import.meta.env.DEV) {
+    if (st.preview && __MC_TEST_HOOKS__) {
       // Dev e2e hook: a live room update (a seat's holder changes) while a press is armed, with nothing sent.
       (window as unknown as { __mcLobbyPatchSeat?: unknown }).__mcLobbyPatchSeat = (
         id: string,
