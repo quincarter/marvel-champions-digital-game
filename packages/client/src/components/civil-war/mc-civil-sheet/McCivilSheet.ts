@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ownedDialogDismiss } from "../../../dom/dialog-actions.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { SetSheetView } from "../../../view/civil-war-builder-art.js";
 import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
@@ -70,7 +71,11 @@ export class McCivilSheet extends LitElement {
       event.stopPropagation();
       this.#say({ type: "sheet", id: null });
     };
-    return html`<mc-dialog .heading=${sheet.name} tall @mc-dialog-dismiss=${close}>
+    // A dismissal is this sheet's own only when it came from this dialog, never from one nested in it.
+    const dismiss = (event: Event): void => {
+      if (ownedDialogDismiss(event)) this.#say({ type: "sheet", id: null });
+    };
+    return html`<mc-dialog .heading=${sheet.name} tall @mc-dialog-dismiss=${dismiss}>
       <p slot="intro" class="intro">
         ${sheet.totalCards} cards, ${sheet.cards.length} different. Tap a card to read it.
       </p>

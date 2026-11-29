@@ -1,6 +1,6 @@
 import { ThemeStyles, type McInputDetail, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
+import { dialogButton, ownedDialogDismiss, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McOnlineNameDialogStyles } from "./mc-online-name-dialog.styles.js";
 import { onlineNameEvent, type OnlineNameDialogModel } from "./mc-online-name-dialog.types.js";
 
@@ -46,8 +46,7 @@ export class McOnlineNameDialog extends LitElement {
       .heading=${m.title}
       .width=${520}
       @mc-dialog-dismiss=${(event: Event) => {
-        event.stopPropagation();
-        this.dispatchEvent(onlineNameEvent({ type: "cancel" }));
+        if (ownedDialogDismiss(event)) this.dispatchEvent(onlineNameEvent({ type: "cancel" }));
       }}
       @mc-activate=${(event: Event) => {
         const key = ownedDialogKey(event, ["cancel", "continue"]);

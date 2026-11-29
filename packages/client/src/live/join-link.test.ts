@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { joinTargetOf, takeJoinLink } from "./join-link.js";
+import { joinAppLinkOf, joinTargetOf, takeJoinLink } from "./join-link.js";
 
 const at = (hash: string) => {
   const replaceState = vi.fn();
@@ -24,5 +24,16 @@ describe("takeJoinLink", () => {
     expect(takeJoinLink(at("#join=zzz").location, at("").history)).toBe("invalid");
     expect(takeJoinLink(at("#watch=x").location, at("").history)).toBeNull();
     expect(joinTargetOf("AB1234")).toBeNull();
+  });
+});
+
+describe("joinAppLinkOf", () => {
+  it("offers the desktop app's join link on the web version on a desktop", () => {
+    expect(joinAppLinkOf("ABC234", true)).toBe("marvelchampions://join/ABC234");
+  });
+  it("joins at once on a phone, in an app, or for a link that names no room", () => {
+    expect(joinAppLinkOf("ABC234", false)).toBeNull();
+    expect(joinAppLinkOf("invalid", true)).toBeNull();
+    expect(joinAppLinkOf(null, true)).toBeNull();
   });
 });
