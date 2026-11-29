@@ -39,7 +39,7 @@ export abstract class FeatureElement<D extends FeatureDetail> extends LitElement
 
   override connectedCallback(): void {
     // Made once, here and not in the constructor, so a subclass's own `feature` and `pressRelay` are set when it reads them.
-    registerFeatureHost(this, this.feature.event);
+    registerFeatureHost(this, this.feature.event, { lightDom: this.pressRelay?.lightDom });
     if (!this.#relay && this.pressRelay) this.#relay = new FeatureRelay<D>(this, this.feature, this.pressRelay);
     super.connectedCallback();
     // Bindings were released at the disconnect: draw again so the parts are bound afresh.
