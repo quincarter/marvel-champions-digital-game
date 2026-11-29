@@ -2,7 +2,7 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScrollMemory } from "./scroll-memory.js";
-import { ScrollRegionController, scrollRegionBy } from "./scroll-region.controller.js";
+import { ScrollRegionController, revealInRegion, scrollRegionBy } from "./scroll-region.controller.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -303,5 +303,18 @@ describe("ScrollRegionController", () => {
     await el.updateComplete;
     scrollRegionBy(first, { top: 5 });
     expect(el.memory.get("a")).toBe(0);
+  });
+
+  it("reveals an item in a followed scroller alone and records the offset at once, and leaves other scrollers to the caller", async () => {
+    const el = await mount({ listId: "a" });
+    const item = document.createElement("div");
+    el.scroller!.append(item);
+    el.scroller!.getBoundingClientRect = () => ({ top: 0, bottom: 100 }) as DOMRect;
+    item.getBoundingClientRect = () =>
+      ({ top: 180 - el.scroller!.scrollTop, bottom: 220 - el.scroller!.scrollTop, height: 40 }) as DOMRect;
+    expect(revealInRegion(el.scroller!, item)).toBe(true);
+    expect(el.scroller!.scrollTop).toBe(120);
+    expect(el.memory.get("a")).toBe(120);
+    expect(revealInRegion(document.createElement("div"), item)).toBe(false);
   });
 });
