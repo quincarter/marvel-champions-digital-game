@@ -1,6 +1,6 @@
 # mc-pause-results
 
-What Pause's search found, in groups: Settings switches and choices that change in place, and rows that open their page.
+Pause's search answer: the feature-neutral `mc-search-results` list inside Pause's relay.
 
 ## Usage
 

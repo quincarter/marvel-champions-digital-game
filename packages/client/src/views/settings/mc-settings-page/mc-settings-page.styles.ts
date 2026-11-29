@@ -1,25 +1,23 @@
 import { css } from "lit";
 
-/** An ink panel under the ink bar: one column at most 640px wide (the panel Settings always was), the body scrolling. */
+/** Settings' own part of the shared shell: one column at most 640px wide, the tab rail or search field above the scrolling body. */
 export const McSettingsPageStyles = css`
   :host {
     display: block;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    color: var(--mc-text-paper);
-    --gutter: 16px;
   }
   *,
   *::before,
   *::after {
     box-sizing: inherit;
   }
-  /* The panel's header: 60px, a boxed close at the right of its title, a paper rule under it. */
-  .bar {
-    flex: none;
-    --mc-top-bar-height: 60px;
-    border-bottom: 2px solid color-mix(in srgb, var(--mc-fill-paper) 40%, transparent);
+  mc-settings-shell {
+    --shell-column: 640px;
+    --shell-gutter: 16px;
+    --shell-pad-top: 0;
+    --shell-gap: 0;
   }
   .end {
     display: inline-flex;
@@ -30,19 +28,11 @@ export const McSettingsPageStyles = css`
     width: 44px;
     height: 44px;
   }
-  .column {
-    flex: 1 1 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
+  .tabs {
     width: 100%;
     max-width: 640px;
     margin: 0 auto;
-    padding: 12px var(--gutter) 0;
-  }
-  .tabs {
-    flex: none;
-    margin-bottom: 12px;
+    padding: 12px 16px;
   }
   mc-tab-rail,
   mc-search-field {
@@ -57,17 +47,8 @@ export const McSettingsPageStyles = css`
   .hint mc-glyph-hint {
     position: relative;
   }
-  .body {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-bottom: 24px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    * {
-      transition: none !important;
-      animation: none !important;
-    }
+  mc-search-results,
+  mc-settings-sections {
+    padding-bottom: 8px;
   }
 `;

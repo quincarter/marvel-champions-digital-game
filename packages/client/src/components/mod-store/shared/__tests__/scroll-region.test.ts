@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+import { html, LitElement, type PropertyDeclarations } from "lit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ScrollMemory } from "../scroll-memory.js";
+import { ScrollRegionController } from "../scroll-region.controller.js";
+
+afterEach(() => document.body.replaceChildren());
+
+class ScrollProbe extends LitElement {
+  static override properties: PropertyDeclarations = {
+    listId: { type: String },
+    items: { attribute: false },
+    memory: { attribute: false },
+  };
+  declare listId: string;
+  declare items: readonly string[];
+  declare memory: ScrollMemory;
+  rendered = vi.fn();
+  region: ScrollRegionController;
+
+  constructor() {
+    super();
+    this.listId = "a";
+    this.items = ["x"];
+    this.memory = new ScrollMemory();
+    this.region = new ScrollRegionController(this, {
+      scroller: () => this.renderRoot.querySelector<HTMLElement>(".scroller"),
+      key: () => this.listId,
+      memory: () => this.memory,
+      version: () => this.items,
+      rendered: () => this.rendered(),
+    });
+  }
+
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<HTMLElement>(".scroller");
+  }
+
+  override render() {
+    return this.items.length === 0 ? html`<p>empty</p>` : html`<div class="scroller">${this.items.join(",")}</div>`;
+  }
+}
+if (!customElements.get("scroll-probe")) customElements.define("scroll-probe", ScrollProbe);
+
+async function mount(props: Partial<ScrollProbe> = {}): Promise<ScrollProbe> {
+  const el = document.createElement("scroll-probe") as ScrollProbe;
+  Object.assign(el, props);
+  document.body.append(el);
+  await el.updateComplete;
+  return el;
+}
+
+const scrollTo = (el: ScrollProbe, top: number): void => {
+  el.scroller!.scrollTop = top;
+  el.scroller!.dispatchEvent(new Event("scroll"));
+};
+
+describe("ScrollMemory", () => {
+  it("is bounded: the list scrolled least recently is forgotten first", () => {
+    const memory = new ScrollMemory(2);
+    memory.keep("a", 10);
+    memory.keep("b", 20);
+    memory.keep("a", 11);
+    memory.keep("c", 30);
+    expect(memory.size).toBe(2);
+    expect(memory.get("b")).toBe(0);
+    expect(memory.get("a")).toBe(11);
+    expect(memory.get("c")).toBe(30);
+  });
+
+  it("does not remember an unnamed list, and clear drops everything", () => {
+    const memory = new ScrollMemory();
+    memory.keep("", 50);
+    expect(memory.size).toBe(0);
+    memory.keep("a", 5);
+    memory.clear();
+    expect(memory.get("a")).toBe(0);
+  });
+
+  it("is per owner: two memories never share an offset", () => {
+    const one = new ScrollMemory();
+    const two = new ScrollMemory();
+    one.keep("grid:all", 99);
+    expect(two.get("grid:all")).toBe(0);
+  });
+});
+
+describe("ScrollRegionController", () => {
+  it("remembers a scroll under the list's key and puts it back when the key comes round again", async () => {
+    const el = await mount();
+    scrollTo(el, 120);
+    expect(el.memory.get("a")).toBe(120);
+    el.listId = "b";
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(0);
+    scrollTo(el, 40);
+    el.listId = "a";
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(120);
+  });
+
+  it("a reset sends the list to its top and remembers it there (a filter reset)", async () => {
+    const el = await mount();
+    scrollTo(el, 70);
+    el.region.reset();
+    expect(el.scroller!.scrollTop).toBe(0);
+    expect(el.memory.get("a")).toBe(0);
+  });
+
+  it("puts the place back when the content changes or goes from empty to populated", async () => {
+    const el = await mount();
+    el.memory.keep("a", 33);
+    el.items = [];
+    await el.updateComplete;
+    expect(el.scroller).toBeNull();
+    el.items = ["y", "z"];
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(33);
+  });
+
+  it("says rendered once per update, whatever drew", async () => {
+    const el = await mount();
+    const before = el.rendered.mock.calls.length;
+    el.items = ["a", "b"];
+    await el.updateComplete;
+    el.listId = "other";
+    await el.updateComplete;
+    expect(el.rendered.mock.calls.length - before).toBe(2);
+  });
+
+  it("stops listening when the host leaves and listens again, restoring the place, when it returns", async () => {
+    const el = await mount();
+    scrollTo(el, 50);
+    const scroller = el.scroller!;
+    el.remove();
+    scroller.scrollTop = 999;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(el.memory.get("a")).toBe(50);
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(50);
+    scrollTo(el, 60);
+    expect(el.memory.get("a")).toBe(60);
+  });
+
+  it("a content shrink clamps the place to what the list can show, and the clamp is what is kept", async () => {
+    const el = await mount();
+    scrollTo(el, 500);
+    // happy-dom does not clamp; the browser does, and then raises a scroll with the clamped place.
+    el.scroller!.scrollTop = 20;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    expect(el.memory.get("a")).toBe(20);
+  });
+});

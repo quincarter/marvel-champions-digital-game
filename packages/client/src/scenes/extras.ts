@@ -51,7 +51,7 @@ import type { ExtrasViewerData } from "./extras-viewer.js";
 import type { ExtrasReaderData } from "./extras-reader.js";
 import type { SideStoryReaderData } from "./side-story-reader.js";
 import type { ExtrasEventDetail } from "../components/extras/shared/extras-events.types.js";
-import { MusicVolume } from "./extras/music-volume.js";
+import { musicVolume } from "../audio/music-volume.js";
 import { extrasPageModelOf } from "./extras/page-model.js";
 import { onLanguageChange } from "../language-change.js";
 
@@ -89,7 +89,8 @@ export class ExtrasScene extends Phaser.Scene {
   #promoUnder: string | null = null;
   #page: Page | null = null;
   #glyphs!: ControlGlyphs;
-  #volume = new MusicVolume(() => this.#requestRedraw());
+  /** Ends the subscription to the shared music volume. */
+  #offVolume: (() => void) | null = null;
   /** The tiles drawn now, for a tap by id. */
   #views = new Map<string, ExtrasTileView>();
   #unbind: (() => void) | null = null;
@@ -113,8 +114,7 @@ export class ExtrasScene extends Phaser.Scene {
       if (this.#alive) this.#compose();
     });
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
-    this.#volume = new MusicVolume(() => this.#requestRedraw());
-    this.#volume.start();
+    this.#offVolume = musicVolume.subscribe(() => this.#requestRedraw());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       blocked: () => this.scene.isActive(SCENES.extrasViewer),
@@ -145,7 +145,8 @@ export class ExtrasScene extends Phaser.Scene {
       offLanguage();
       this.#unsubscribe?.();
       this.#unsubscribe = null;
-      this.#volume.stop();
+      this.#offVolume?.();
+      this.#offVolume = null;
       this.#glyphs.dispose();
       this.#page = null;
     });
@@ -222,9 +223,9 @@ export class ExtrasScene extends Phaser.Scene {
       case "player":
         return this.#player(detail.action);
       case "volume":
-        return this.#volume.slide(detail.share, detail.commit);
+        return musicVolume.slide(detail.share, detail.commit);
       case "volume-step":
-        return this.#volume.step(detail.direction);
+        return musicVolume.step(detail.direction);
     }
   }
 
@@ -335,7 +336,7 @@ export class ExtrasScene extends Phaser.Scene {
       width,
       phone,
       withSlider: hasDesktopWindow() || formFactorFor(width, height) === "desktop",
-      volume: this.#volume.value,
+      volume: musicVolume.value,
       backGlyph,
       tabsHint,
       onViews: (views) => (this.#views = new Map(views.map((view) => [view.id, view]))),

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-pack-gallery.js";
-import { keepScroll } from "../../shared/list-scroll.js";
+import { ScrollMemory } from "../../shared/scroll-memory.js";
 import { mount } from "../../shared/__tests__/test-mount.js";
 import type { McPackGallery } from "../McPackGallery.js";
 import type { GalleryTileModel } from "../../mc-pack-card/mc-pack-card.types.js";
@@ -39,8 +39,14 @@ describe("mc-pack-gallery", () => {
   });
 
   it("puts a pack's scroll place back when its list id comes round again", async () => {
-    keepScroll("gallery:b", 120);
-    const el = await mount<McPackGallery>("mc-pack-gallery", { heading: "", listId: "gallery:a", sections: [] });
+    const scrollMemory = new ScrollMemory();
+    scrollMemory.keep("gallery:b", 120);
+    const el = await mount<McPackGallery>("mc-pack-gallery", {
+      heading: "",
+      listId: "gallery:a",
+      sections: [],
+      scrollMemory,
+    });
     el.listId = "gallery:b";
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(120);

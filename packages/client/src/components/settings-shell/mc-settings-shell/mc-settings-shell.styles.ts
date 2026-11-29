@@ -1,0 +1,53 @@
+import { css } from "lit";
+
+/** The menu pages' shared frame: the bar's 60px and paper rule, and one body that scrolls (or hands scrolling to its content). */
+export const McSettingsShellStyles = css`
+  :host {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    color: var(--mc-text-paper);
+    --shell-gutter: 24px;
+  }
+  :host([compact]) {
+    --shell-gutter: 16px;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: inherit;
+  }
+  .bar {
+    flex: none;
+    --mc-top-bar-height: 60px;
+    border-bottom: 2px solid color-mix(in srgb, var(--mc-fill-paper) 40%, transparent);
+  }
+  .body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--shell-pad-top, 16px) var(--shell-gutter) var(--shell-gutter);
+  }
+  :host([fixed]) .body {
+    overflow: visible;
+  }
+  .content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--shell-gap, 16px);
+    width: 100%;
+    max-width: var(--shell-column, 760px);
+    margin: 0 auto;
+  }
+  :host([fixed]) .content {
+    height: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+`;

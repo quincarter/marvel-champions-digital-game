@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-pack-grid.js";
-import { keepScroll, keptScroll } from "../../shared/list-scroll.js";
+import { ScrollMemory } from "../../shared/scroll-memory.js";
 import { mount } from "../../shared/__tests__/test-mount.js";
 import type { McPackGrid } from "../McPackGrid.js";
 import type { PackTileModel } from "../../mc-pack-tile/mc-pack-tile.types.js";
@@ -33,8 +33,9 @@ describe("mc-pack-grid", () => {
   });
 
   it("keeps a list's scroll place under its id and puts it back when that list comes round again", async () => {
-    keepScroll("grid:heroes", 180);
-    const el = await mount<McPackGrid>("mc-pack-grid", { tiles: [tileOf("a")], listId: "grid:all" });
+    const scrollMemory = new ScrollMemory();
+    scrollMemory.keep("grid:heroes", 180);
+    const el = await mount<McPackGrid>("mc-pack-grid", { tiles: [tileOf("a")], listId: "grid:all", scrollMemory });
     el.listId = "grid:heroes";
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(180);
@@ -42,11 +43,17 @@ describe("mc-pack-grid", () => {
   });
 
   it("sends the list to its top when a new filter raises scrollFrom", async () => {
-    const el = await mount<McPackGrid>("mc-pack-grid", { tiles: [tileOf("a")], listId: "grid:all", scrollFrom: 0 });
-    keepScroll("grid:all", 90);
+    const scrollMemory = new ScrollMemory();
+    const el = await mount<McPackGrid>("mc-pack-grid", {
+      tiles: [tileOf("a")],
+      listId: "grid:all",
+      scrollFrom: 0,
+      scrollMemory,
+    });
+    scrollMemory.keep("grid:all", 90);
     el.scrollFrom = 1;
     await el.updateComplete;
-    expect(keptScroll("grid:all")).toBe(0);
+    expect(scrollMemory.get("grid:all")).toBe(0);
     el.remove();
   });
 });

@@ -1,5 +1,6 @@
 import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
 import "../../../components/save-data/mc-save-data-actions/mc-save-data-actions.js";
 import "../../../components/save-data/mc-save-data-confirm/mc-save-data-confirm.js";
 import "../../../components/save-data/mc-save-data-receive/mc-save-data-receive.js";
@@ -68,22 +69,18 @@ export class McSaveDataPage extends LitElement {
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${640} .label=${m.bar.title}
-      ><mc-top-bar
-        class="bar"
-        variant="close"
-        back-stop="back"
-        .heading=${m.bar.title}
-        .backLabel=${m.bar.backLabel}
-        .backGlyph=${m.bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${() => this.dispatchEvent(saveDataEvent({ type: "back" }))}
-      ></mc-top-bar>
-      <div class="body" data-key="body">
-        <div class="content">
-          ${this.#step(m)} ${m.status ? html`<mc-save-data-status .input=${m.status}></mc-save-data-status>` : nothing}
-        </div>
-      </div></mc-overlay-panel
-    >`;
+    return html`<mc-settings-shell
+      .heading=${m.bar.title}
+      .backLabel=${m.bar.backLabel}
+      .backGlyph=${m.bar.backGlyph}
+      ?compact=${m.phone}
+      body-key="body"
+      @mc-shell-back=${(event: Event) => {
+        event.stopPropagation();
+        this.dispatchEvent(saveDataEvent({ type: "back" }));
+      }}
+    >
+      ${this.#step(m)} ${m.status ? html`<mc-save-data-status .input=${m.status}></mc-save-data-status>` : nothing}
+    </mc-settings-shell>`;
   }
 }

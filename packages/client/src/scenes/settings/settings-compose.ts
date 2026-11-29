@@ -2,7 +2,7 @@
  * Small pure pieces of Settings' page: the search results in the groups Pause's search shows, and where a search result puts
  * the ring on a row.
  */
-import type { PauseResultsInput } from "../../components/pause/pause.types.js";
+import type { SearchResultsInput } from "../../components/search-results/mc-search-results/mc-search-results.types.js";
 import { t } from "../../i18n/translate.js";
 import { groupPauseResults } from "../../view/pause-search.js";
 import type { SettingsSearchResult } from "../../view/settings-search.js";
@@ -17,7 +17,7 @@ export function firstStopOf(item: SettingsItem, id: string): string {
 }
 
 /** What the search found, in the groups Pause's search shows, each result a row that opens its page. */
-export function resultsInputOf(results: readonly SettingsSearchResult[]): PauseResultsInput {
+export function resultsInputOf(results: readonly SettingsSearchResult[]): SearchResultsInput {
   return {
     note: results.length === 0 ? t("settings.noResults") : "",
     groups: groupPauseResults(results).map((group) => ({

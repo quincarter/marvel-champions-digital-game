@@ -1,8 +1,9 @@
-import { html, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { keepScroll, restoreScroll } from "../shared/list-scroll.js";
+import { ScrollMemory } from "../shared/scroll-memory.js";
+import { ScrollRegionController } from "../shared/scroll-region.controller.js";
 import "../mc-creator-row/mc-creator-row.js";
 import { McCreatorListStyles } from "./mc-creator-list.styles.js";
 import type { McCreatorListProps } from "./mc-creator-list.types.js";
@@ -24,12 +25,14 @@ export class McCreatorList extends ModStoreElement implements McCreatorListProps
     intro: { type: String },
     empty: { type: String },
     credits: { attribute: false },
+    scrollMemory: { attribute: false },
   };
 
   declare size: ModStoreSize;
   declare intro: string;
   declare empty: string;
   declare credits: readonly CreatorModel[];
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
@@ -37,6 +40,14 @@ export class McCreatorList extends ModStoreElement implements McCreatorListProps
     this.intro = "";
     this.empty = "";
     this.credits = [];
+    this.scrollMemory = new ScrollMemory();
+    new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => "credits",
+      memory: () => this.scrollMemory,
+      version: () => this.credits,
+      rendered: () => this.emitRendered(),
+    });
   }
 
   /** The native scroller: what the pad's stick and paging move. */
@@ -44,21 +55,12 @@ export class McCreatorList extends ModStoreElement implements McCreatorListProps
     return this.renderRoot.querySelector<HTMLElement>(".scroller");
   }
 
-  protected override updated(changed: PropertyValues): void {
-    if (changed.has("credits")) restoreScroll("credits", this.scroller);
-    this.emitRendered();
-  }
-
   override render() {
     return html`<p class="intro">${this.intro}</p>
       ${
         this.credits.length === 0
           ? html`<p class="empty">${this.empty}</p>`
-          : html`<div
-              class="scroller list"
-              data-key="list:credits"
-              @scroll=${(event: Event) => keepScroll("credits", (event.target as HTMLElement).scrollTop)}
-            >
+          : html`<div class="scroller list" data-key="list:credits">
               ${repeat(
                 this.credits,
                 (credit) => credit.name,
