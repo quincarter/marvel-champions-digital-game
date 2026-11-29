@@ -29,7 +29,9 @@ export const TitlePageStyles = [
       min-height: 0;
     }
     :host([placement="side"]) .body {
-      grid-template-columns: minmax(0, 1fr) 4px calc(848px + 2 * var(--pad));
+      /* The picture keeps the usual 45% on a wide screen and gives way only when the menu and the Play online panel need
+         the room (sideArtWidth); the menu block is centred in what is left. */
+      grid-template-columns: minmax(0, min(45%, calc(100% - 848px - 2 * var(--pad) - 4px))) 4px minmax(0, 1fr);
     }
     :host([mode="phone"]) .body {
       display: block;
