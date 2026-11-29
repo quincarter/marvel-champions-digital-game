@@ -221,7 +221,10 @@ setRoomStartRefusedHandler(() => {
 });
 const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
 // The router and the loop sleep, above the scene loader's own wrap of start (`router/install-router.ts`).
-const routing = installRouting(game, Phaser.Scenes.ScenePlugin);
+const routing = installRouting(game, {
+  ScenePlugin: Phaser.Scenes.ScenePlugin,
+  Systems: Phaser.Scenes.Systems,
+});
 // Installed custom packs join the card pool and a new game's engine deps (`packs/active-packs.ts`). Not awaited: the
 // base game is playable at once, and a pack is validated in a worker. A dynamic import keeps the validator out of the first load.
 // A shared replay's link waits on this first load before opening its file (`packs/startup-packs.ts`).

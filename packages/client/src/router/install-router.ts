@@ -12,7 +12,7 @@ import { appRouter } from "./app-router.js";
 import { mayRest } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
 import type { McApp } from "./mc-app.js";
-import { installSceneBridge } from "./scene-bridge.js";
+import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
 /** Tests that drive scenes by calling into them make no input event; this wakes the loop for them (`e2e/helpers.ts`). */
 export interface WakeHook {
@@ -21,7 +21,7 @@ export interface WakeHook {
 
 export function installRouting(
   game: Phaser.Game,
-  ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
+  classes: SceneClasses,
 ): { readonly dispose: () => void; readonly address: () => string } {
   const router = appRouter();
   const app = document.querySelector<McApp>("mc-app");
@@ -33,7 +33,7 @@ export function installRouting(
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};
-  undo.push(installSceneBridge(game, router, ScenePlugin, () => poke()));
+  undo.push(installSceneBridge(game, router, classes, () => poke()));
   const sleep = installLoopSleep(
     game,
     window.location.search,

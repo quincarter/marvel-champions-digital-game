@@ -1,33 +1,31 @@
 /**
- * The app's router: which route is current, and the address that says so. No Phaser and no Lit in here (the shell element
- * `mc-app` and the scene bridge are its two users), so the rules are plain TypeScript a test drives with a fake address.
+ * The app's router, and the one owner of navigation state. No Phaser and no Lit in here (the shell element `mc-app` and
+ * the scene bridge are its two users), so the rules are plain TypeScript a test drives with a fake address.
  *
- * Two directions meet here:
- *  - **A scene started** (`noteScene`): the screens still navigate with `scene.start`, so the bridge reports each start and
- *    the address follows.
- *  - **Something asked for a route** (`navigate`): the address is set and listeners are told with `source: "route"`; the
- *    bridge starts that route's scene. Later layers' Lit pages render from the same change.
+ * A navigation has two moments, and they are kept apart:
+ *  - **Requested** (`navigate`): something asked for a route. The request goes to the driver (the scene bridge), which
+ *    answers whether it accepted it: a transition that is already leaving, or a chunk still arriving, refuses. A refused
+ *    request changes nothing; an accepted one is `pending`, and nothing else moves yet.
+ *  - **Committed** (`commit`): the route's scene actually started. Only then does `current` change, the address get
+ *    written and listeners (the shell, the loop sleep) hear of it. A screen's own `scene.start`, a queued start, a
+ *    `switch` all end in the same commit, so the address can never name a screen that is not up, however fast the
+ *    requests come.
  *
- * Route changes only ever `replaceState` (`routes.ts`, header), and keep the query and hash.
+ * Route changes only ever `replaceState` (`routes.ts`, header), and keep the query and hash as the address tracker last
+ * recorded them (`address-tracker.ts`).
  */
 import { addressString } from "./address-tracker.js";
-import {
-  addressFor,
-  coldStartRoute,
-  routeForPath,
-  routeForScene,
-  TITLE_ROUTE,
-  type AddressParts,
-  type RouteDef,
-} from "./routes.js";
-
-export type RouteSource = "scene" | "route";
+import { addressFor, coldStartRoute, TITLE_ROUTE, type AddressParts, type RouteDef } from "./routes.js";
 
 export interface RouteChange {
+  /** The route whose scene is now up. */
   readonly route: RouteDef;
   readonly previous: RouteDef;
-  readonly source: RouteSource;
-  /** Hand-off data for the screen (`navigate(route, data)`); the scene's own start data is not seen here. */
+}
+
+/** A route asked for and not yet up. */
+export interface PendingNavigation {
+  readonly route: RouteDef;
   readonly data?: object;
 }
 
@@ -38,12 +36,17 @@ export interface AddressEnv {
 
 type Listener = (change: RouteChange) => void;
 
+/** Opens `route`'s screen; true when it was accepted (the screen will start), false when it was refused. */
+export type NavigationDriver = (route: RouteDef, data?: object) => boolean;
+
 export class AppRouter {
   readonly #env: AddressEnv | undefined;
-  /** The address as last written, not `location`: after a Back popstate `location` is an older entry's (`address-tracker.ts`). */
-  #parts: () => AddressParts;
   readonly #listeners = new Set<Listener>();
+  /** The address as last written, not `location`: after a Back popstate `location` is an older entry's. */
+  #parts: () => AddressParts;
+  #driver: NavigationDriver | null = null;
   #current: RouteDef;
+  #pending: PendingNavigation | null = null;
   /** The route the address named at load, until Boot takes it. */
   #cold: RouteDef | null;
 
@@ -51,7 +54,8 @@ export class AppRouter {
     this.#env = env;
     this.#parts = () => env?.location ?? { pathname: "/", search: "", hash: "" };
     const path = env?.location.pathname ?? "/";
-    this.#current = routeForPath(path) ?? TITLE_ROUTE;
+    // Boot is up first: nothing is committed until a screen actually starts, whatever path the address names.
+    this.#current = TITLE_ROUTE;
     this.#cold = coldStartRoute(path);
   }
 
@@ -60,15 +64,30 @@ export class AppRouter {
     this.#parts = parts;
   }
 
+  /** Who opens a requested route's screen. Returns the way to remove it. */
+  drive(driver: NavigationDriver): () => void {
+    this.#driver = driver;
+    return () => {
+      if (this.#driver === driver) this.#driver = null;
+    };
+  }
+
+  /** The committed route: the screen that is up. */
   get current(): RouteDef {
     return this.#current;
   }
 
-  /** The address of the current route, with the query and hash as they are now: what the Back trap puts back on. */
+  /** The route asked for and not up yet, or null. A later request replaces it; a commit or a refusal clears it. */
+  get pending(): PendingNavigation | null {
+    return this.#pending;
+  }
+
+  /** The address of the current route, with the query and hash as last written. */
   get address(): string {
     return addressFor(this.#current, this.#parts());
   }
 
+  /** Hears each committed change: the route's scene is up and the address names it. */
   onChange(listener: Listener): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
@@ -84,25 +103,30 @@ export class AppRouter {
     return route;
   }
 
-  /** A screen scene is starting: the address follows it. Scenes with no route (overlays, dev demos) change nothing. */
-  noteScene(sceneKey: string): void {
-    const route = routeForScene(sceneKey);
-    if (!route) return;
-    this.#set(route, "scene");
+  /**
+   * Asks for `route`. Returns whether the driver accepted it. A refusal (no driver, a transition already leaving, a
+   * chunk still arriving) leaves the current route, the address and any earlier pending request exactly as they were.
+   */
+  navigate(route: RouteDef, data?: object): boolean {
+    const request: PendingNavigation = { route, ...(data ? { data } : {}) };
+    const previous = this.#pending;
+    this.#pending = request;
+    const accepted = this.#driver?.(route, data) ?? false;
+    if (!accepted && this.#pending === request) this.#pending = previous;
+    return accepted;
   }
 
-  /** Goes to `route`: the address changes and listeners (the scene bridge) open its screen. */
-  navigate(route: RouteDef, data?: object): void {
-    this.#set(route, "route", data);
-  }
-
-  #set(route: RouteDef, source: RouteSource, data?: object): void {
+  /**
+   * A routed screen's scene started: it is now the current route, and the address follows. Called by the scene bridge for
+   * every committed screen start, whoever asked for it (a screen's own `scene.start`, `navigate`, a queued start).
+   */
+  commit(route: RouteDef): void {
     const previous = this.#current;
+    this.#pending = null;
     this.#current = route;
     this.#writeAddress();
-    // A scene start that matches the route `navigate` just set is the echo of it, not a new change.
-    if (source === "scene" && previous === route) return;
-    const change: RouteChange = { route, previous, source, ...(data ? { data } : {}) };
+    if (previous === route) return;
+    const change: RouteChange = { route, previous };
     for (const listener of [...this.#listeners]) listener(change);
   }
 

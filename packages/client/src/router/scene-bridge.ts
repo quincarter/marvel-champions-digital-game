@@ -1,91 +1,145 @@
 /**
  * Joins the router to the Phaser scene hosts that still draw every screen (layer 1 of the Lit routing rewrite).
  *
- *  - **Scene to route.** A screen navigates with `scene.start(key, data)`, through the Scene Plugin or `game.scene`. Both
- *    are wrapped (above `scenes/scene-loader.ts`'s own wrap), and a start that names a routed screen tells the router, so
- *    the address follows. The call goes on unchanged: nothing about a screen's own navigation, fade or data differs.
- *  - **Route to scene.** A route asked for with `router.navigate(route, data)` opens its scene: through `goToScreen`
- *    from the screen that is up (the same fade and chunk preload as any screen change), or a plain start when no screen
- *    is up yet.
+ * One lifecycle signal commits a route: a routed screen's scene **actually starting** (`Systems.start`, or `Systems.wake`
+ * for a screen that `switch` brings back). Everything funnels there, so a start that Phaser queues, that the scene loader
+ * defers behind a chunk import, that fails to load, or that a screen made on its own all do the right thing without the
+ * bridge intercepting any entry point to guess:
+ *  - a request that never produces a start never commits, and the address never names a screen that is not up;
+ *  - `start`, `switch`, a queued start and a start after a deferred import all commit when, and only when, they happen.
  *
- * Later layers replace a route's scene with a Lit page; this file shrinks as they do.
+ * A routed scene is a *screen* when it starts while no other routed screen is running or paused: `scene.start` stops the
+ * caller first, and `switch` puts it to sleep, so both leave none. A routed scene launched or run over a screen that stays
+ * up (Your stats over Settings over Title) is an overlay, and changes nothing. A direct `game.scene.start(key)` (the
+ * console, the dev jumps, a test) is a screen start whatever else is up.
+ *
+ * The other direction, `router.navigate(route, data)`, is the driver installed here: it opens the route through
+ * `goToScreen` from the screen that is up (the same fade and chunk preload as any screen change) and reports whether
+ * that was accepted. Later layers replace a route's scene with a Lit page; this file shrinks as they do.
+ *
+ * Every wrapper is removed by the returned teardown, so installing twice (a second game) never stacks.
  */
 import type Phaser from "phaser";
 import { goToScreen } from "../ui/transitions.js";
+import type { AppRouter } from "./app-router.js";
 import { routeForScene } from "./routes.js";
-import type { AppRouter, RouteChange } from "./app-router.js";
 
 type Key = string | Phaser.Scene | undefined;
-type StartMethod = (this: unknown, key: Key, ...rest: unknown[]) => unknown;
+type Method = (this: unknown, ...args: unknown[]) => unknown;
 
-/** Scene Plugin calls that Phaser queues for the next step. */
-const OTHER_OPS = ["launch", "run", "stop", "switch", "pause", "resume", "sleep", "wake", "bringToTop", "remove"];
-
-/** The first running scene that is a routed screen, or undefined when none is up (Boot's first frames). */
-function screenUp(game: Phaser.Game): Phaser.Scene | undefined {
-  return game.scene.getScenes(true).find((scene) => routeForScene(scene.sys.settings.key) !== undefined);
+/** The Phaser classes whose prototypes carry the scene lifecycle; passed in so this file imports no Phaser value. */
+export interface SceneClasses {
+  readonly ScenePlugin: typeof Phaser.Scenes.ScenePlugin;
+  readonly Systems: typeof Phaser.Scenes.Systems;
 }
 
-/**
- * Installs both directions. `ScenePlugin` is passed in (not imported) so this file stays out of the entry chunk's Phaser
- * value imports, as `installSceneLoader` does. Returns the way to undo it, for tests.
- */
+/** Scene Plugin calls that Phaser queues for the next step: each only wakes a sleeping loop. */
+const QUEUED_OPS = [
+  "start",
+  "launch",
+  "run",
+  "stop",
+  "switch",
+  "pause",
+  "resume",
+  "sleep",
+  "wake",
+  "bringToTop",
+  "remove",
+];
+
+interface SceneLike {
+  readonly sys: { isActive(): boolean; isPaused(): boolean; readonly settings: { readonly key: string } };
+}
+
+/** The first running scene that is a routed screen, or undefined when none is up (Boot's first frames). */
+const screenUp = (game: Phaser.Game): Phaser.Scene | undefined =>
+  game.scene.getScenes(true).find((scene) => routeForScene(scene.sys.settings.key) !== undefined);
+
 export function installSceneBridge(
   game: Phaser.Game,
   router: AppRouter,
-  ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
+  classes: SceneClasses,
   /** Told of every queued scene operation: Phaser runs them on the next step, so a sleeping loop must wake first. */
   onSceneOp: () => void = () => {},
 ): () => void {
   const undo: (() => void)[] = [];
-
-  // The other queued operations only wake the loop; they change no route.
-  const others = ScenePlugin.prototype as unknown as Record<string, StartMethod | undefined>;
-  for (const name of OTHER_OPS) {
-    const original = others[name];
-    if (!original) continue;
-    others[name] = function (this: unknown, key: Key, ...rest: unknown[]): unknown {
-      onSceneOp();
-      return original.call(this, key, ...rest);
-    };
+  const wrap = (target: object, name: string, make: (original: Method) => Method): void => {
+    const holder = target as Record<string, Method | undefined>;
+    const original = holder[name];
+    if (!original) return;
+    holder[name] = make(original);
     undo.push(() => {
-      others[name] = original;
+      holder[name] = original;
     });
+  };
+
+  for (const name of QUEUED_OPS) {
+    wrap(
+      classes.ScenePlugin.prototype,
+      name,
+      (original) =>
+        function (this: unknown, ...args) {
+          onSceneOp();
+          return original.apply(this, args);
+        },
+    );
   }
 
-  const plugin = ScenePlugin.prototype as unknown as { start: StartMethod };
-  const pluginStart = plugin.start;
-  plugin.start = function (this: unknown, key: Key, ...rest: unknown[]): unknown {
-    const target = key === undefined ? (this as { key?: string }).key : key;
-    onSceneOp();
-    if (typeof target === "string") router.noteScene(target);
-    return pluginStart.call(this, key, ...rest);
-  };
-  undo.push(() => {
-    plugin.start = pluginStart;
-  });
+  // Keys started straight on the manager: a screen start whatever else is running.
+  const explicit = new Set<string>();
+  wrap(
+    game.scene,
+    "start",
+    (original) =>
+      function (this: unknown, ...args) {
+        onSceneOp();
+        const key = args[0] as Key;
+        if (typeof key === "string") explicit.add(key);
+        return original.apply(this, args);
+      },
+  );
 
-  const manager = game.scene as unknown as { start: StartMethod };
-  const managerStart = manager.start;
-  manager.start = function (this: unknown, key: Key, ...rest: unknown[]): unknown {
-    onSceneOp();
-    if (typeof key === "string") router.noteScene(key);
-    return managerStart.call(this, key, ...rest);
+  /** The scene is up: commit its route when it is a screen rather than an overlay. */
+  const started = (sys: SceneLike["sys"]): void => {
+    const key = sys.settings.key;
+    const route = routeForScene(key);
+    if (!route) return;
+    const direct = explicit.delete(key);
+    const overlay =
+      !direct &&
+      (game.scene.scenes as unknown as SceneLike[]).some(
+        (other) =>
+          other.sys.settings.key !== key &&
+          routeForScene(other.sys.settings.key) !== undefined &&
+          (other.sys.isActive() || other.sys.isPaused()),
+      );
+    if (!overlay) router.commit(route);
   };
-  undo.push(() => {
-    manager.start = managerStart;
-  });
+  for (const name of ["start", "wake"]) {
+    wrap(
+      classes.Systems.prototype,
+      name,
+      (original) =>
+        function (this: unknown, ...args) {
+          const result = original.apply(this, args);
+          started(this as SceneLike["sys"]);
+          return result;
+        },
+    );
+  }
 
   undo.push(
-    router.onChange((change: RouteChange) => {
-      if (change.source !== "route") return;
+    router.drive((route, data) => {
       const from = screenUp(game);
-      if (from) goToScreen(from, change.route.scene, change.data);
-      else game.scene.start(change.route.scene, change.data);
+      if (from) return goToScreen(from, route.scene, data);
+      game.scene.start(route.scene, data);
+      return true;
     }),
   );
 
   return () => {
-    for (const fn of undo.reverse()) fn();
+    for (const fn of undo.splice(0).reverse()) fn();
+    explicit.clear();
   };
 }

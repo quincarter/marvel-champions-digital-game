@@ -382,19 +382,23 @@ const isText = (object: Phaser.GameObjects.GameObject): object is Phaser.GameObj
  * just sat on its own faded-in frame forever. Found live (agent C, Aftermath's
  * loss → Rewind hand-off, played back through a real concede rather than
  * guessed at).
+ *
+ * Returns whether the change was accepted: false when it was ignored (a start already waiting on its chunk, or a fade
+ * already leaving), true when the screen is leaving or about to. The router needs the answer to tell a requested
+ * navigation from one that will happen (`router/app-router.ts`).
  */
 export function goToScreen(
   scene: Phaser.Scene,
   key: string,
   data?: object,
   durationMs: number = motion.screenFadeMs,
-): void {
+): boolean {
   // Phaser keeps a scene's last start data when `start` gets none (`Systems#start` only assigns a truthy `data`), so
   // a bare "back to Title" would replay the Decks screen's "Play this deck" hand-off and bounce straight to Take
   // your seats again, forever. Every screen change passes an object, empty when the caller has nothing to say.
   data ??= {};
   // The chunk of the screen being left for is still arriving (`scenes/scene-loader.ts`): a second tap must not queue a second start.
-  if (isStartPending(scene.scene) || preloading.has(scene)) return;
+  if (isStartPending(scene.scene) || preloading.has(scene)) return false;
   // The next screen's labels are painted in the text worker; start it now if it ended, so the fade covers its start.
   prewarmTextPainter();
   // The next screen's code first, while this one is still up and answering: fading out and then waiting on a chunk
@@ -419,25 +423,26 @@ export function goToScreen(
         preloading.delete(scene);
         leaveScreen(scene, key, data, durationMs);
       });
-    return;
+    return true;
   }
-  leaveScreen(scene, key, data, durationMs);
+  return leaveScreen(scene, key, data, durationMs);
 }
 
-/** `goToScreen` once the next screen's code is in. */
-function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs: number): void {
+/** `goToScreen` once the next screen's code is in; false when a fade is already leaving. */
+function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs: number): boolean {
   // Still on the void, waiting to fade in: there is nothing on screen to fade out.
   const hold = holds.get(scene);
   if (reduced() || durationMs <= 0 || hold) {
     hold?.cancel();
     scene.scene.start(key, data);
-    return;
+    return true;
   }
   const camera = scene.cameras.main;
-  if (camera.fadeEffect.isRunning && camera.fadeEffect.direction) return;
+  if (camera.fadeEffect.isRunning && camera.fadeEffect.direction) return false;
   const { r, g, b } = rgbOf(surface.void.hex);
   camera.once("camerafadeoutcomplete", () => scene.scene.start(key, data));
   camera.fadeOut(durationMs, r, g, b);
+  return true;
 }
 
 /** Screens whose `goToScreen` is waiting on the next screen's code, so a second tap meanwhile is ignored. */

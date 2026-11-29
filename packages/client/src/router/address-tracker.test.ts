@@ -4,6 +4,7 @@ import { trapHistoryBack } from "../platform/back-gesture.js";
 import { SCENES } from "../scenes/keys.js";
 import { trackAddress } from "./address-tracker.js";
 import { AppRouter } from "./app-router.js";
+import { routeForScene } from "./routes.js";
 
 /** A browser's session history: entries, one current, `back()` moving to the entry beneath and firing popstate. */
 function browser(start: string) {
@@ -63,7 +64,7 @@ describe("the live address across a browser Back", () => {
     router.follow(tracker.parts);
     let backs = 0;
     trapHistoryBack(() => (backs++, "escape"), b.win as unknown as Parameters<typeof trapHistoryBack>[1], tracker.live);
-    router.noteScene(SCENES.board);
+    router.commit(routeForScene(SCENES.board)!);
     setPlaceParam("game", "save_1", b.location, b.history);
     expect(b.url()).toBe("/table?game=save_1");
     b.history.back();
@@ -77,7 +78,7 @@ describe("the live address across a browser Back", () => {
     const router = new AppRouter(b);
     router.follow(tracker.parts);
     trapHistoryBack(() => "escape", b.win as unknown as Parameters<typeof trapHistoryBack>[1], tracker.live);
-    router.noteScene(SCENES.title);
+    router.commit(routeForScene(SCENES.title)!);
     clearPlaceParam("game", b.location, b.history);
     b.history.back();
     expect(b.url()).toBe("/");
@@ -89,13 +90,13 @@ describe("the live address across a browser Back", () => {
     const router = new AppRouter(b);
     router.follow(tracker.parts);
     trapHistoryBack(() => "escape", b.win as unknown as Parameters<typeof trapHistoryBack>[1], tracker.live);
-    router.noteScene(SCENES.board);
+    router.commit(routeForScene(SCENES.board)!);
     setPlaceParam("game", "g1", b.location, b.history);
     b.history.back(); // opens Pause; the page's entry is now current, the trap is pushed again
     expect(b.url()).toBe("/table?game=g1");
     // The game ends, a screen change follows: written over the live address, whatever entry is under it.
     clearPlaceParam("game", b.location, b.history);
-    router.noteScene(SCENES.title);
+    router.commit(routeForScene(SCENES.title)!);
     expect(b.url()).toBe("/");
     b.history.back();
     expect(b.url()).toBe("/");
@@ -111,7 +112,7 @@ describe("the live address across a browser Back", () => {
     setPlaceParam("room", "ABCD", b.location, b.history);
     b.history.back();
     expect(b.url()).toBe("/?lang=en");
-    router.noteScene(SCENES.online);
+    router.commit(routeForScene(SCENES.online)!);
     expect(b.url()).toBe("/online?lang=en&room=ABCD");
   });
 

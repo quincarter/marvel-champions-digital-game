@@ -1,0 +1,235 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type Phaser from "phaser";
+import { SCENES } from "../scenes/keys.js";
+import { AppRouter } from "./app-router.js";
+import { routeForPath } from "./routes.js";
+import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
+
+const goToScreen = vi.hoisted(() => vi.fn<(...args: unknown[]) => boolean>());
+vi.mock("../ui/transitions.js", () => ({ goToScreen }));
+
+type Status = "off" | "running" | "paused" | "sleeping";
+
+/** Just enough of Phaser's scene lifecycle: a queue the step flushes, and `Systems.start` / `wake` on a prototype. */
+class FakeSystems {
+  status: Status = "off";
+  constructor(readonly settings: { key: string }) {}
+  isActive = (): boolean => this.status === "running";
+  isPaused = (): boolean => this.status === "paused";
+  start(): void {
+    this.status = "running";
+  }
+  wake(): void {
+    this.status = "running";
+  }
+}
+
+class FakeScenes {
+  readonly scenes: { sys: FakeSystems }[] = [];
+  readonly queue: (() => void)[] = [];
+  failing = new Set<string>();
+  add(key: string, status: Status = "off"): void {
+    const sys = new FakeSystems({ key });
+    sys.status = status;
+    this.scenes.push({ sys });
+  }
+  get(key: string): FakeSystems {
+    return this.scenes.find((scene) => scene.sys.settings.key === key)!.sys;
+  }
+  getScenes(active: boolean): { sys: FakeSystems }[] {
+    return this.scenes.filter((scene) => !active || scene.sys.isActive());
+  }
+  startNow(key: string): void {
+    if (this.failing.has(key)) throw new Error(`cannot start ${key}`);
+    this.get(key).start();
+  }
+  start(key: string): void {
+    this.startNow(key);
+  }
+  flush(): void {
+    for (const op of this.queue.splice(0)) op();
+  }
+}
+
+function rig() {
+  const manager = new FakeScenes();
+  class Plugin {
+    constructor(readonly key: string) {}
+    start(key?: string): void {
+      const target = key ?? this.key;
+      manager.queue.push(() => {
+        manager.get(this.key).status = "off";
+        manager.startNow(target);
+      });
+    }
+    launch(key: string): void {
+      manager.queue.push(() => manager.startNow(key));
+    }
+    run(key: string): void {
+      manager.queue.push(() => manager.startNow(key));
+    }
+    switch(key: string): void {
+      manager.queue.push(() => {
+        manager.get(this.key).status = "sleeping";
+        const target = manager.get(key);
+        if (target.status === "sleeping") target.wake();
+        else target.start();
+      });
+    }
+  }
+  const classes = { ScenePlugin: Plugin, Systems: FakeSystems } as unknown as SceneClasses;
+  const game = { scene: manager } as unknown as Phaser.Game;
+  return { manager, Plugin, classes, game };
+}
+
+const fresh = () => new AppRouter(undefined);
+
+afterEach(() => goToScreen.mockReset());
+
+describe("the scene bridge commits a route when its scene starts", () => {
+  it("not before: a queued start has not committed until the step runs it", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).start(SCENES.decks);
+    expect(router.current.id).toBe("title");
+    manager.flush();
+    expect(router.current.id).toBe("decks");
+  });
+
+  it("never, for a start that fails", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    manager.failing.add(SCENES.decks);
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).start(SCENES.decks);
+    expect(() => manager.flush()).toThrow();
+    expect(router.current.id).toBe("title");
+  });
+
+  it("when a deferred start (the scene loader's wait on a chunk) finally runs", async () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.extras]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    const plugin = new Plugin(SCENES.title);
+    // The loader sits below the bridge and defers the call behind an import.
+    const queued = plugin.start.bind(plugin);
+    await Promise.resolve();
+    expect(router.current.id).toBe("title");
+    queued(SCENES.extras);
+    manager.flush();
+    expect(router.current.id).toBe("extras");
+  });
+
+  it("for a switch, which sleeps the screen it leaves", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.credits]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).switch(SCENES.credits);
+    manager.flush();
+    expect(router.current.id).toBe("credits");
+    // And back: the sleeping screen wakes rather than starts.
+    new Plugin(SCENES.credits).switch(SCENES.title);
+    manager.flush();
+    expect(router.current.id).toBe("title");
+  });
+
+  it("not for a routed scene launched or run over a screen that stays up (an overlay)", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.playerStats]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).launch(SCENES.playerStats);
+    manager.flush();
+    expect(router.current.id).toBe("title");
+    manager.get(SCENES.playerStats).status = "off";
+    new Plugin(SCENES.title).run(SCENES.playerStats);
+    manager.flush();
+    expect(router.current.id).toBe("title");
+    // Started as a screen of its own (the caller stops first), it commits.
+    manager.get(SCENES.playerStats).status = "off";
+    new Plugin(SCENES.title).start(SCENES.playerStats);
+    manager.flush();
+    expect(router.current.id).toBe("stats");
+  });
+
+  it("for a direct game.scene.start, whatever else is up", () => {
+    const { manager, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.board]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    manager.start(SCENES.board);
+    expect(router.current.id).toBe("table");
+  });
+
+  it("ignores scenes that are not routed", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.settings]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).launch(SCENES.settings);
+    manager.flush();
+    expect(router.current.id).toBe("title");
+  });
+
+  it("wakes the loop on every queued operation", () => {
+    const { manager, Plugin, classes, game } = rig();
+    manager.add(SCENES.title);
+    manager.get(SCENES.title).status = "running";
+    const wake = vi.fn();
+    installSceneBridge(game, fresh(), classes, wake);
+    const plugin = new Plugin(SCENES.title);
+    plugin.start(SCENES.title);
+    plugin.launch(SCENES.settings);
+    expect(wake).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the bridge as the router's driver", () => {
+  it("opens a requested route from the screen that is up, and reports what goToScreen answered", () => {
+    const { manager, classes, game } = rig();
+    manager.add(SCENES.title);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    goToScreen.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    expect(router.navigate(routeForPath("/decks")!, { a: 1 })).toBe(true);
+    expect(router.navigate(routeForPath("/extras")!)).toBe(false);
+    expect(goToScreen.mock.calls[0]?.slice(1)).toEqual([SCENES.decks, { a: 1 }]);
+    expect(router.pending?.route.id).toBe("decks");
+    expect(router.current.id).toBe("title");
+  });
+});
+
+describe("teardown", () => {
+  it("restores every prototype, and a second install over a destroyed game stacks nothing", () => {
+    const { manager, Plugin, classes, game } = rig();
+    manager.add(SCENES.title);
+    const originals = { start: Plugin.prototype.start, sysStart: FakeSystems.prototype.start };
+    const wakes = vi.fn();
+    const first = installSceneBridge(game, fresh(), classes, wakes);
+    first();
+    expect(Plugin.prototype.start).toBe(originals.start);
+    expect(FakeSystems.prototype.start).toBe(originals.sysStart);
+    const router = fresh();
+    const second = installSceneBridge(game, router, classes, wakes);
+    manager.get(SCENES.title).status = "running";
+    new Plugin(SCENES.title).start(SCENES.title);
+    expect(wakes).toHaveBeenCalledTimes(1);
+    second();
+    first();
+    expect(Plugin.prototype.start).toBe(originals.start);
+    expect(router.navigate(routeForPath("/decks")!)).toBe(false);
+  });
+});

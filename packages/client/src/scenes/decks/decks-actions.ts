@@ -115,11 +115,11 @@ export class DecksActions {
     const now = this.selected();
     switch (action) {
       case "back":
-        return goToScreen(this.scene, SCENES.title);
+        return void goToScreen(this.scene, SCENES.title);
       case "player-stats":
-        return goToScreen(this.scene, SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
+        return void goToScreen(this.scene, SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
       case "new-deck":
-        return goToScreen(this.scene, SCENES.deckBuilder, {} satisfies DeckBuilderSceneData);
+        return void goToScreen(this.scene, SCENES.deckBuilder, {} satisfies DeckBuilderSceneData);
       case "filters-toggle":
         st.filtersExpanded = !st.filtersExpanded;
         return this.host.rebuild();
@@ -433,7 +433,7 @@ export class DecksActions {
           return;
         }
         case "edit":
-          return goToScreen(scene, SCENES.deckBuilder, { deck } satisfies DeckBuilderSceneData);
+          return void goToScreen(scene, SCENES.deckBuilder, { deck } satisfies DeckBuilderSceneData);
         case "cards":
           return this.setTab("cards");
         case "stats":
