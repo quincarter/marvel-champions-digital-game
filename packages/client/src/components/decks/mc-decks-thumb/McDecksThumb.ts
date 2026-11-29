@@ -1,5 +1,5 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { watchCard, type PictureSource } from "@mc/ui";
+import { HostCardWatch, type PictureSource } from "@mc/ui";
 import { McDecksThumbStyles } from "./mc-decks-thumb.styles.js";
 
 /**
@@ -27,24 +27,14 @@ export class McDecksThumb extends LitElement {
   declare picture: PictureSource | null;
   declare cardId: string;
   declare missing: string;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
     this.picture = null;
     this.cardId = "";
     this.missing = "";
-  }
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.#unwatch = watchCard(this, () => (this.cardId ? { cardId: this.cardId, face: { kind: "front" } } : null));
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
+    // The shared watcher re-reads the card after every update (a reused thumbnail under a resting mouse) and on reattach.
+    new HostCardWatch(this, () => (this.cardId ? { cardId: this.cardId, face: { kind: "front" } } : null));
   }
 
   override render() {
