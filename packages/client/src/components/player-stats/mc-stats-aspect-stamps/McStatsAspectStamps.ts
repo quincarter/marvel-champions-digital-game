@@ -1,3 +1,4 @@
+import { repeat } from "lit/directives/repeat.js";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { McStatsAspectStampsStyles } from "./mc-stats-aspect-stamps.styles.js";
@@ -30,7 +31,9 @@ export class McStatsAspectStamps extends LitElement implements McStatsAspectStam
   }
 
   override render() {
-    return html`<span class="caption">${this.caption}</span> ${this.aspects.map(
+    return html`<span class="caption">${this.caption}</span> ${repeat(
+        this.aspects,
+        (entry) => entry.aspect,
         (entry) =>
           html`<span class="entry">
             <span class="stamp" style=${styleMap({ "--stamp-fill": entry.fill, "--stamp-ink": entry.ink })}

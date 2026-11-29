@@ -125,4 +125,38 @@ describe("mc-stats-list", () => {
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(29);
   });
+
+  it("keeps each card and matchup tile element by its own id when the strips change under a press", async () => {
+    const card = (id: string) => ({ key: `card:${id}`, cardId: id, value: "1", detail: "", picture: null });
+    const tile = (column: number) =>
+      ({
+        column,
+        name: `T${column}`,
+        look: "played",
+        ribbon: "",
+        color: "",
+        ink: "",
+        picture: null,
+        cardId: null,
+      }) as never;
+    const el = await list((e) => {
+      e.blocks = [
+        { kind: "cards", id: "c", cards: [card("a"), card("b")] },
+        { kind: "matchup-tiles", id: "m", tiles: [tile(0), tile(1)] },
+      ];
+    });
+    const [cardA, cardB] = [...el.shadowRoot!.querySelectorAll("mc-stats-card")];
+    const [tile0, tile1] = [...el.shadowRoot!.querySelectorAll("mc-stats-matchup-tile")];
+    el.blocks = [
+      { kind: "cards", id: "c", cards: [card("b"), card("c")] },
+      { kind: "matchup-tiles", id: "m", tiles: [tile(1), tile(2)] },
+    ];
+    await el.updateComplete;
+    const cards = [...el.shadowRoot!.querySelectorAll("mc-stats-card")];
+    const tiles = [...el.shadowRoot!.querySelectorAll("mc-stats-matchup-tile")];
+    expect(cards[0]).toBe(cardB);
+    expect(cards).not.toContain(cardA);
+    expect(tiles[0]).toBe(tile1);
+    expect(tiles).not.toContain(tile0);
+  });
 });
