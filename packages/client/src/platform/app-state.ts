@@ -1,0 +1,57 @@
+/**
+ * The Android or iOS app coming to the front or going to the background, as the shell reports it (`@capacitor/app`'s
+ * `appStateChange`). A WebView is not sure to raise `visibilitychange` when the player switches apps, so device sync
+ * listens here too: a pull when the app comes back, a push of waiting changes when it goes (a game finished on a
+ * tablet that was closed at once could leave the phone's stats behind; reported on Discord, 2026-11-29).
+ *
+ * Elsewhere (the web, the desktop app, an APK built before the App plugin) there is nothing to listen to and the
+ * listener is never called. The plugin is loaded only where it exists, as `platform/app-links.ts` does.
+ */
+import { hasAppPlugin } from "./app-links.js";
+import { detectPlatform, type Platform } from "./platform.js";
+
+/** What the shell's App plugin offers, as far as this needs it. */
+export interface AppStateSource {
+  addListener(
+    event: "appStateChange",
+    listener: (state: { readonly isActive: boolean }) => void,
+  ): Promise<{ remove(): Promise<void> | void }>;
+}
+
+async function capacitorApp(): Promise<AppStateSource> {
+  const { App } = await import("@capacitor/app");
+  return App as unknown as AppStateSource;
+}
+
+/** The source for this build, or null where the shell reports no app state. */
+export function appStateSourceFor(
+  platform: Platform = detectPlatform(),
+  hasPlugin: () => boolean = hasAppPlugin,
+): Promise<AppStateSource> | null {
+  return platform === "capacitor" && hasPlugin() ? capacitorApp() : null;
+}
+
+/**
+ * Calls `listener(true)` when the app comes to the front and `listener(false)` when it goes to the background, until
+ * the returned function is called. Never throws: a plugin that fails to load just reports nothing.
+ */
+export function onAppStateChange(
+  listener: (active: boolean) => void,
+  source: Promise<AppStateSource> | null = appStateSourceFor(),
+): () => void {
+  if (!source) return () => {};
+  let stopped = false;
+  let remove: (() => void) | null = null;
+  void source
+    .then((app) => app.addListener("appStateChange", (state) => listener(state.isActive)))
+    .then((handle) => {
+      remove = () => void handle.remove();
+      if (stopped) remove();
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    remove?.();
+    remove = null;
+  };
+}
