@@ -25,7 +25,7 @@ import { TIP_ARROW, tipPlacement, tipWidthFor, type TipPlacement } from "./tip-p
  * @attr link-available - The link is live (a press raises `mc-tip-link`).
  * @attr link-stop - The link's focus stop key (`data-stop`).
  * @fires mc-tip-link - A tap, or Enter on its stop, on the live link.
- * @fires mc-tip-hover - A mouse entered or left the plate itself: `detail.over`.
+ * @fires mc-tip-hover - The mouse entered or left the region around the control and the plate: `detail.over`.
  * @fires mc-tip-close - A tap on the backdrop (anywhere that is not the plate).
  */
 export class McTipPlate extends LitElement {
@@ -55,6 +55,8 @@ export class McTipPlate extends LitElement {
 
   constructor() {
     super();
+    this.addEventListener("pointermove", this.#hover);
+    this.addEventListener("pointerleave", this.#leftWindow);
     this.anchor = null;
     this.heading = "";
     this.tagline = "";
@@ -101,10 +103,49 @@ export class McTipPlate extends LitElement {
     }
   }
 
-  /** A mouse resting on the plate (not the backdrop): the screen keeps the tip open while it does. */
-  #hover(event: PointerEvent, over: boolean): void {
+  /**
+   * The control, the gap and the plate are one hover region: the screen keeps the tip open while a mouse is anywhere in
+   * it, so the mouse can cross to the lesson link, and lets it close once the mouse has left it. The plate covers the
+   * control from the moment it opens, so the region is read from where the mouse is (`pointermove` on the host), never
+   * from the control's own enter and leave. A tip opened with the mouse resting elsewhere (a key, a pad) is not closed by
+   * the mouse moving about until it has been inside the region once.
+   */
+  #hover = (event: PointerEvent): void => {
     if (event.pointerType !== "mouse") return;
+    const over = this.#inRegion(event.clientX, event.clientY);
+    if (over) this.#armed = true;
+    if (over === this.#over || (!over && !this.#armed)) return;
+    this.#over = over;
     this.dispatchEvent(new CustomEvent("mc-tip-hover", { detail: { over }, bubbles: true, composed: true }));
+  };
+
+  /** The mouse left the window: it is outside the region. */
+  #leftWindow = (event: PointerEvent): void => {
+    if (event.pointerType !== "mouse" || !this.#armed || this.#over === false) return;
+    this.#over = false;
+    this.dispatchEvent(new CustomEvent("mc-tip-hover", { detail: { over: false }, bubbles: true, composed: true }));
+  };
+
+  /** Whether a point is inside the box around the control and the plate (the gap between them included). */
+  #inRegion(x: number, y: number): boolean {
+    const plate = this.renderRoot.querySelector<HTMLElement>(".plate")?.getBoundingClientRect();
+    const anchor = this.anchor?.getBoundingClientRect();
+    if (!plate) return false;
+    const left = Math.min(plate.left, anchor?.left ?? plate.left);
+    const top = Math.min(plate.top, anchor?.top ?? plate.top);
+    const right = Math.max(plate.right, anchor?.right ?? plate.right);
+    const bottom = Math.max(plate.bottom, anchor?.bottom ?? plate.bottom);
+    return x >= left && x <= right && y >= top && y <= bottom;
+  }
+
+  /** Whether the mouse has been seen in the region (or was resting on the control when the plate opened). */
+  #armed = false;
+  /** What the screen was last told (`null`: nothing yet). */
+  #over: boolean | null = null;
+
+  protected override updated(): void {
+    // The plate opens under a mouse resting on the control: it is `:hover` until the plate covers it and the mouse moves.
+    if (!this.#armed && this.anchor?.matches(":hover")) this.#armed = true;
   }
 
   #close = (): void => {
@@ -117,13 +158,7 @@ export class McTipPlate extends LitElement {
 
   override render() {
     return html`<div class="backdrop" aria-hidden="true" ${tapped(this.#close)}></div>
-      <div
-        class="plate"
-        data-above="false"
-        style="left: 0px; top: 0px; visibility: hidden"
-        @pointerenter=${(e: PointerEvent) => this.#hover(e, true)}
-        @pointerleave=${(e: PointerEvent) => this.#hover(e, false)}
-      >
+      <div class="plate" data-above="false" style="left: 0px; top: 0px; visibility: hidden">
         <span class="arrow" style="display: none"></span>
         <h3 class="heading">${this.heading}</h3>
         <p class="tagline">${this.tagline}</p>
