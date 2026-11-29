@@ -1,43 +1,33 @@
 import { css } from "lit";
 
+/**
+ * The row is the shared `mc-search-bar` (the export button in its `start` slot, then the field). Narrow, the field takes a
+ * whole line (its flex basis is 100% and the bar wraps), so the button sits over it; with room for both (the element's own
+ * width, a container query) the basis is 0% again and they share one line.
+ */
 export const McPastGamesSearchStyles = css`
   :host {
     display: block;
     container-type: inline-size;
   }
-  .row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  mc-button,
-  mc-search-field {
-    display: block;
-    height: 44px;
+  mc-search-bar {
+    --search-bar-height: 44px;
+    --search-bar-gap: 6px;
+    --search-bar-field-basis: 100%;
   }
   mc-button {
+    display: block;
+    height: 44px;
     width: min(100%, 340px);
     --mc-button-size: 13px;
   }
-  mc-search-field {
-    /* The field lays its input out in a row: block here would leave the input short of the box and a press on the
-       rest of the box would miss it. */
-    display: flex;
-    min-width: 0;
-    width: 100%;
-  }
-  /* Room for both: the export button and the field side by side. */
   @container (min-width: 720px) {
-    .row {
-      flex-direction: row;
-      gap: 10px;
+    mc-search-bar {
+      --search-bar-gap: 10px;
+      --search-bar-field-basis: 0%;
     }
     mc-button {
       flex: none;
-    }
-    mc-search-field {
-      flex: 1 1 0;
-      width: auto;
     }
   }
 `;

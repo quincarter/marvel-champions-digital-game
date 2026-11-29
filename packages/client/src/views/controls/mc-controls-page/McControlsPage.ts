@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
 import type { McSettingsShell } from "../../../components/settings-shell/mc-settings-shell/McSettingsShell.js";
@@ -67,6 +68,11 @@ export class McControlsPage extends LitElement {
     this.#say({ type: "back" });
   };
 
+  #activate = (event: Event): void => {
+    const id = ownedTabId(event, { tabs: this.model?.tabs ?? [] });
+    if (id !== null) this.#say({ type: "tab", id: id as ControlsTabId });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
@@ -80,19 +86,7 @@ export class McControlsPage extends LitElement {
       @mc-shell-back=${this.#back}
     >
       <div slot="tabs" class="tabs">
-        <mc-tab-rail
-          .tabs=${m.tabs}
-          .selected=${m.tab}
-          prefix="tab:"
-          @mc-activate=${(event: CustomEvent<{ id?: unknown }>) => {
-            const id = event.detail?.id;
-            // Only a tab this page drew: a foreign activation (a nested control's) is left alone.
-            const tab = m.tabs.find((candidate) => candidate.id === id);
-            if (!tab) return;
-            event.stopPropagation();
-            this.#say({ type: "tab", id: tab.id as ControlsTabId });
-          }}
-        ></mc-tab-rail>
+        <mc-tab-rail .tabs=${m.tabs} .selected=${m.tab} prefix="tab:" @mc-activate=${this.#activate}></mc-tab-rail>
         <mc-controls-status .connected=${m.status.connected} .text=${m.status.text}></mc-controls-status>
       </div>
       ${m.diagram ? html`<mc-controls-diagram .input=${m.diagram}></mc-controls-diagram>` : nothing}
