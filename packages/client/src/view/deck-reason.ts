@@ -2,7 +2,7 @@
  * The words for why a deck cannot be seated, in the card language. `DeckOption.blockedReason` is the engine's or the deck
  * list's own English; the known short verdicts are translated here at presentation time. A legality problem's own
  * message (`validateDeck`, free English from the engine) is passed through as it is: localizing those needs structured
- * problem codes from the engine, which is deferred (listed in packages/ui/MIGRATION.md notes, "Engine reasons").
+ * problem codes from the engine, which is deferred (deferred).
  */
 import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";

@@ -1,0 +1,3 @@
+kind: Changed
+body: Delete the Phaser sheet builder layer and mc-sheet now that every panel screen is Lit elements
+time: 2026-11-28T09:31:14.0012627-05:00

@@ -1,0 +1,50 @@
+import { css } from "lit";
+
+export const McConfirmPromptStyles = css`
+  :host {
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+  .sentence {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.45;
+    white-space: pre-line;
+    opacity: 0.9;
+  }
+  .buttons {
+    --button-row-gap: 12px;
+    --button-row-height: 48px;
+  }
+
+  /* The ink tone: the confirm over Pause, above the sheet it covers. */
+  :host([tone="ink"]) {
+    z-index: 5;
+  }
+  :host([tone="ink"]) mc-dialog {
+    --dialog-inset: 16px;
+    --dialog-pad: 20px;
+    --popup-button-size: 18px;
+  }
+  :host([tone="ink"]) .sentence {
+    font-weight: 700;
+    line-height: 1.4;
+    opacity: 1;
+    white-space: normal;
+  }
+  :host([tone="ink"]) .buttons {
+    --button-row-gap: 10px;
+  }
+  @media (max-width: 380px), (max-height: 480px) {
+    :host([tone="ink"]) mc-dialog {
+      --dialog-pad: 14px;
+    }
+    :host([tone="ink"]) .sentence {
+      font-size: 14px;
+    }
+    :host([tone="ink"]) .buttons {
+      --button-row-height: 44px;
+    }
+  }
+`;

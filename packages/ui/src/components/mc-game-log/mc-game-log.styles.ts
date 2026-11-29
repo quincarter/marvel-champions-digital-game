@@ -47,25 +47,27 @@ export const McGameLogStyles = css`
     display: block;
     white-space: nowrap;
   }
-  mc-button.close {
+  .close-wrap {
     position: absolute;
     right: 16px;
     top: 6px;
     width: 150px;
     height: 38px;
+    --mc-button-min-height: 0px;
+  }
+  mc-button.close {
+    width: 100%;
+    height: 100%;
   }
   /* The close is 38px tall: a transparent 44px press area over it (the 50px header leaves room), same width and place. */
   .close-hit {
     position: absolute;
-    right: 16px;
-    top: 3px;
-    width: 150px;
+    right: 0;
+    top: -3px;
+    width: 100%;
     height: 44px;
     cursor: pointer;
     z-index: 1;
-  }
-  mc-glyph {
-    position: absolute;
   }
   .scroller {
     position: relative;

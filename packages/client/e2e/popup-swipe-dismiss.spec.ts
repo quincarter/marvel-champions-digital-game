@@ -26,8 +26,16 @@ const launch = (page: Page): Promise<void> =>
 /** The grab handle's target and the box's body (below the handle), in page pixels. */
 const handle = (page: Page): Promise<{ x: number; y: number; w: number; h: number } | null> =>
   page.evaluate(() => {
-    const sheets = [...document.querySelectorAll("mc-sheet")] as any[];
-    const grab = sheets.at(-1)?.elementOf("__grab") as HTMLElement | null | undefined;
+    // The last `mc-dialog`'s grab handle, found through the shadow roots (the dialog sits inside the pop-up's element).
+    const dialogs: Element[] = [];
+    const collect = (root: ParentNode): void => {
+      for (const el of root.querySelectorAll("*")) {
+        if (el.localName === "mc-dialog") dialogs.push(el);
+        if (el.shadowRoot) collect(el.shadowRoot);
+      }
+    };
+    collect(document);
+    const grab = dialogs.at(-1)?.shadowRoot?.querySelector<HTMLElement>(".grab");
     if (!grab) return null;
     const r = grab.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };

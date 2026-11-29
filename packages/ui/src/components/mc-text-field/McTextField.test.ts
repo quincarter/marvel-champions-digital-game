@@ -75,4 +75,49 @@ describe("mc-text-field", () => {
     await el.updateComplete;
     expect(inner(el).value).toBe("kept");
   });
+
+  it("raises mc-submit on Enter only when it submits", async () => {
+    const plain = await field();
+    const submitting = await field();
+    submitting.submits = true;
+    await submitting.updateComplete;
+    const seen: string[] = [];
+    for (const el of [plain, submitting])
+      el.addEventListener("mc-submit", (event) => seen.push((event as CustomEvent<{ value: string }>).detail.value));
+    for (const el of [plain, submitting]) {
+      inner(el).value = "abc";
+      inner(el).dispatchEvent(new Event("input"));
+      inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    }
+    expect(seen).toEqual(["abc"]);
+  });
+
+  it("is inert while disabled: no focus, no mc-input, no submit, and a stray edit is put back", async () => {
+    const el = await field({ value: "ABC123" });
+    el.submits = true;
+    el.disabled = true;
+    await el.updateComplete;
+    expect(inner(el).disabled).toBe(true);
+    const seen: string[] = [];
+    el.addEventListener("mc-input", (event) => seen.push((event as CustomEvent<McInputDetail>).detail.value));
+    el.addEventListener("mc-submit", () => seen.push("submit"));
+    el.focusInput();
+    expect(el.shadowRoot!.activeElement).toBeNull();
+    inner(el).value = "pasted";
+    inner(el).dispatchEvent(new Event("input"));
+    inner(el).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    expect(seen).toEqual([]);
+    expect(inner(el).value).toBe("ABC123");
+    el.disabled = false;
+    await el.updateComplete;
+    expect(inner(el).disabled).toBe(false);
+  });
+
+  it("limits a one-line field to maxlength when given", async () => {
+    const el = await field();
+    expect(inner(el).hasAttribute("maxlength")).toBe(false);
+    el.maxLength = 24;
+    await el.updateComplete;
+    expect(inner(el).getAttribute("maxlength")).toBe("24");
+  });
 });

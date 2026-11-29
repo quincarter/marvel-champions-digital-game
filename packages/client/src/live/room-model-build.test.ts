@@ -27,4 +27,16 @@ describe("buildGapOf", () => {
     // An older room's settings may carry no version at all.
     expect(buildGapOf({ ...host, appVersion: undefined as unknown as string }, host)).toBe("other");
   });
+
+  it("calls the beta site's version just different, never newer or older, against the release or another beta", () => {
+    // Semver orders 1.2.3-abc1234 before 1.2.3, but the beta site is main, ahead of the release it names.
+    expect(buildGapOf({ ...host, appVersion: "1.2.3-abc1234" }, host)).toBe("other");
+    expect(buildGapOf(host, { ...host, appVersion: "1.2.3-abc1234" })).toBe("other");
+    expect(buildGapOf({ ...host, appVersion: "1.2.3-abc1234" }, { ...host, appVersion: "1.2.3-def5678" })).toBe(
+      "other",
+    );
+    expect(sameBuild({ ...host, appVersion: "1.2.3-abc1234" }, { ...host, appVersion: "1.2.3-abc1234" })).toBe(true);
+    // A real pre-release still orders.
+    expect(buildGapOf({ ...host, appVersion: "1.2.3-beta.1" }, host)).toBe("hostNewer");
+  });
 });

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { PictureFit } from "../../shared/picture.types.js";
+import "../mc-aspect-stamps/mc-aspect-stamps.js";
 import "../mc-picture-tile/mc-picture-tile.js";
 import type { McMediaRowStamp } from "./mc-media-row.types.js";
 import { McMediaRowStyles } from "./mc-media-row.styles.js";
@@ -12,7 +13,7 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  *
  * - **pack** (default): a portrait picture at the left, then a title, a meta line, a summary (two lines at most), and
  *   along the foot a small note and a state badge at the right. A pack tile in the Mod Store. The row takes the press
- *   (a tap) where its owner wires one (`mc-sheet` does for a `mediaRow` node).
+ *   (a tap) where its owner wires one.
  * - **deck**: a deck with its hero. The picture carries aspect `stamps` along its foot, then a two line display title, a
  *   meta line, a record `badge` in the corner and a `foot` line; an optional `group` label sits above the card. A
  *   `selected` row inverts to ink; an `alert` row gets a heavier red outline and a red title; a `dim` row that is shown
@@ -37,6 +38,8 @@ import { McMediaRowStyles } from "./mc-media-row.styles.js";
  * @attr look - pack (default) | deck.
  * @attr art-width - The picture width in px (the pack look is 5:7 when 0).
  * @prop stamps - Stamps along the foot of the picture (`McMediaRowStamp`, deck look).
+ * @attr card-id - The card the picture stands for: a mouse over the picture opens the card popover, a hold inspects.
+ * @prop cardFace - Which face of that card, when not the default.
  * @attr group - A label above the card (deck look).
  * @attr group-height - The height the group label takes from the top (16).
  * @attr selected - The chosen row (deck look).
@@ -55,6 +58,7 @@ export class McMediaRow extends LitElement {
     solid: { type: Boolean },
     src: { type: String },
     letter: { type: String },
+    retry: { type: String },
     focusX: { type: Number, attribute: "focus-x" },
     focusY: { type: Number, attribute: "focus-y" },
     focusCentered: { type: Boolean, attribute: "focus-centered" },
@@ -62,6 +66,8 @@ export class McMediaRow extends LitElement {
     look: { type: String, reflect: true },
     artWidth: { type: Number, attribute: "art-width" },
     stamps: { attribute: false },
+    cardId: { type: String, attribute: "card-id" },
+    cardFace: { attribute: false },
     group: { type: String },
     groupHeight: { type: Number, attribute: "group-height" },
     selected: { type: Boolean },
@@ -77,6 +83,8 @@ export class McMediaRow extends LitElement {
   declare solid: boolean;
   declare src: string;
   declare letter: string;
+  /** Names where `src` came from (a pack picture), so a stale URL is asked for again: the tile raises `mc-image-error` with it. */
+  declare retry: string;
   declare focusX: number;
   declare focusY: number;
   declare focusCentered: boolean;
@@ -84,6 +92,8 @@ export class McMediaRow extends LitElement {
   declare look: "pack" | "deck";
   declare artWidth: number;
   declare stamps: readonly McMediaRowStamp[];
+  declare cardId: string;
+  declare cardFace: unknown;
   declare group: string;
   declare groupHeight: number;
   declare selected: boolean;
@@ -100,6 +110,7 @@ export class McMediaRow extends LitElement {
     this.solid = false;
     this.src = "";
     this.letter = "";
+    this.retry = "";
     this.focusX = 0.5;
     this.focusY = 0.3;
     this.focusCentered = false;
@@ -107,6 +118,8 @@ export class McMediaRow extends LitElement {
     this.look = "pack";
     this.artWidth = 0;
     this.stamps = [];
+    this.cardId = "";
+    this.cardFace = undefined;
     this.group = "";
     this.groupHeight = 16;
     this.selected = false;
@@ -124,25 +137,25 @@ export class McMediaRow extends LitElement {
     return html`<div class="art" style=${styleMap(this.artWidth > 0 ? { width: `${this.artWidth}px` } : {})}>
       <mc-picture-tile
         .src=${this.src}
+        .picture=${
+          this.retry
+            ? {
+                src: this.src || null,
+                retry: this.retry,
+                cover: { x: this.focusX, y: this.focusY, centered: this.focusCentered },
+              }
+            : null
+        }
         .missing=${this.letter}
         .letter=${true}
         .fit=${deck ? "cover" : this.fit}
         .subject=${{ x: this.focusX, y: this.focusY, centered: this.focusCentered }}
+        .cardId=${this.cardId}
+        .cardFace=${this.cardFace}
         .frame=${0}
         .ground=${deck ? "parchment" : "spent"}
       ></mc-picture-tile>
-      ${
-        this.stamps.length > 0
-          ? html`<div class="stamps">
-              ${this.stamps.map(
-                (stamp) =>
-                  html`<span class="stamp" style=${`background:${stamp.fill};color:${stamp.ink}`}
-                    >${stamp.label}</span
-                  >`,
-              )}
-            </div>`
-          : nothing
-      }
+      ${this.stamps.length > 0 ? html`<mc-aspect-stamps look="foot" .stamps=${this.stamps}></mc-aspect-stamps>` : nothing}
     </div>`;
   }
 

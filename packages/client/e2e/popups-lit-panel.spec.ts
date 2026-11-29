@@ -11,8 +11,8 @@ import { openApp } from "./wave6-helpers-b.js";
 
 const CONFIRM = "EndTurnConfirmOverlay";
 
-const confirmSheet = (page: Page) => page.locator(`#mc-ui [data-scene="${CONFIRM}"] mc-sheet`);
-const pauseSheet = (page: Page) => page.locator('#mc-ui [data-scene="PauseOverlay"] mc-sheet');
+const confirmSheet = (page: Page) => page.locator(`#mc-ui [data-scene="${CONFIRM}"] mc-confirm-prompt`);
+const pauseSheet = (page: Page) => page.locator('#mc-ui [data-scene="PauseOverlay"] mc-pause-page');
 
 const focusOf = (page: Page) =>
   page.evaluate(
@@ -59,7 +59,7 @@ test("a confirm over Pause is a panel above Pause's, Pause stays shown, Escape c
   await expect(pauseSheet(page)).toBeVisible();
 
   await openConfirmOverPause(page);
-  await expect(confirmSheet(page).locator('[data-key="ok"]')).toBeVisible();
+  await expect(confirmSheet(page).locator('[data-stop="ok"]')).toBeVisible();
   // Pause's panel is still up and visible under the pop-up, and the pop-up's wrapper stacks above it.
   await expect(pauseSheet(page)).toBeVisible();
   const z = await page.evaluate(() => {
@@ -97,7 +97,7 @@ test("pressing the confirm's button on the panel answers it", async ({ page }) =
   const errors = trackPageErrors(page);
   await openApp(page, "screen=pause", { landing: "PauseOverlay" });
   await openConfirmOverPause(page);
-  await confirmSheet(page).locator('[data-key="ok"]').click();
+  await confirmSheet(page).locator('[data-stop="ok"]').click();
   await expect(confirmSheet(page)).toHaveCount(0, { timeout: 10000 });
   expect(await counts(page)).toEqual({ confirmed: 1, cancelled: 0 });
   expect(errors).toEqual([]);
@@ -122,9 +122,9 @@ test("the Board's End turn confirm is a panel and ends the turn from its button"
   await clickText(page, "End turn anyway", { sceneKey: "HoldOnOverlay" });
   await waitFor(async () => ((await activeScenes(page)).includes(CONFIRM) ? true : null), "the confirm opens", 15_000);
   await expect(confirmSheet(page)).toBeVisible();
-  await expect(confirmSheet(page).locator('[data-key="cancel"]')).toBeVisible();
+  await expect(confirmSheet(page).locator('[data-stop="cancel"]')).toBeVisible();
 
-  await confirmSheet(page).locator('[data-key="ok"]').click();
+  await confirmSheet(page).locator('[data-stop="ok"]').click();
   await waitFor(
     async () => ((await activeScenes(page)).includes(CONFIRM) ? null : true),
     "the confirm answers",

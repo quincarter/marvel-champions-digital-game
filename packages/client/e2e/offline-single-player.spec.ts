@@ -42,6 +42,9 @@ test("offline: a single-player game with watching on starts, plays, saves and re
       SCENE_LOADERS: Record<string, () => Promise<unknown>>;
     };
     for (const load of Object.values(SCENE_LOADERS)) await load().catch(() => undefined);
+    // The module the helpers below read the game through: the dev server's copy is the app's own, already loaded;
+    // the e2e build serves it as a small module of its own (`vite-e2e-modules.ts`), fetched on the first import.
+    await import("/src/session.ts");
     const live = (await import("/src/platform/live-watch.ts")) as unknown as {
       postRoomCommand: (message: { kind: string }) => boolean;
     };

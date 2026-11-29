@@ -9,14 +9,27 @@ export const McButtonStyles = css`
   :host {
     display: block;
     --stroke: 2.5px;
-    --fill: var(--mc-fill-paper);
-    --ink: var(--mc-text-ink);
+    /* The tap-height floor (below). A compact control by design (a chip, a stepper arrow, a tab in a short rail) opts out
+       with --mc-button-min-height: 0 on itself or its row; a container that merely sizes the button (a stretched flex
+       or grid cell, a percentage of an auto parent, a top bar's end slot) can never squash it below a thumb's reach. */
+    --mc-min-h: var(--mc-button-min-height, 44px);
+    /* A screen may tint a resting button (an aspect chip in its printed frame color); chosen and hover look as ever. */
+    --fill: var(--mc-tint-fill, var(--mc-fill-paper));
+    --ink: var(--mc-tint-ink, var(--mc-text-ink));
     --line: var(--mc-line-ink);
     --ink-alpha: 1;
+  }
+  /* Primary, secondary and onInk buttons never collapse below 44px. A hugging chip, a quiet or a rail button has no floor
+     of its own, and a wrapper (a hint button) may set one on the host from outside. */
+  :host(:not([hug]):not([kind="quiet"]):not([kind="rail"])) {
+    min-block-size: var(--mc-min-h);
   }
   button {
     all: unset;
     box-sizing: border-box;
+    /* The button's height: 100% resolves against an auto host as auto, so the host's floor alone would not reach it: the
+       button takes the host's own, whoever set it. */
+    min-block-size: inherit;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -88,6 +101,12 @@ export const McButtonStyles = css`
     --ink-alpha: 0.75;
   }
 
+  /* A call to action owns its label: one size and the paper ink on the red fill at every breakpoint, whatever a screen
+     sets as --mc-button-size (a screen that needs a smaller one is not a primary call to action). A disabled one is
+     paper with ink, as the disabled rule below says. */
+  :host([kind="primary"][display]) .label {
+    font-size: var(--mc-primary-label-size, 22px);
+  }
   :host([kind="primary"]) {
     --stroke: 3px;
     --fill: var(--mc-fill-red);
@@ -117,8 +136,17 @@ export const McButtonStyles = css`
     --ink-alpha: 1;
   }
 
+  /* A chip: as wide as its word, with room each side. */
+  :host([hug]) button {
+    padding: 0 14px;
+  }
+  :host([hug]) .label {
+    overflow: visible;
+    text-overflow: clip;
+  }
+
   :host([disabled]) {
-    --ink-alpha: 0.4;
+    --ink-alpha: var(--mc-disabled-alpha, 0.5);
   }
   :host([disabled]) button {
     cursor: default;

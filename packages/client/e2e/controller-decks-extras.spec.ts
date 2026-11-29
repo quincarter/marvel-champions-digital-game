@@ -189,7 +189,12 @@ test("Decks: A on the search field puts the caret in, B takes it out, and the D-
       while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
       return element?.tagName === "INPUT";
     });
-  await walkTo(page, "Decks", "deck-search");
+  // The wake press can step on (a held D-pad repeats while a loaded runner is slow to see it), and Up from the first deck
+  // reaches Filters, the nearest stop above it: the field is the stop to the left of Filters.
+  if ((await focusOf(page, "Decks")) !== "deck-search") {
+    await walkTo(page, "Decks", "filters-toggle");
+    await walkTo(page, "Decks", "deck-search", "ArrowLeft");
+  }
   expect(await focusOf(page, "Decks")).toBe("deck-search");
   await press(page, A, typing);
   expect(await typing()).toBe(true);

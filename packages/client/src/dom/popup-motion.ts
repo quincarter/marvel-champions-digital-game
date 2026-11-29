@@ -1,5 +1,5 @@
 /**
- * The pure numbers behind a pop-up's slide (`dom/popup-sheet.ts`): how far its box travels to be off the screen, and
+ * The pure numbers behind a pop-up's slide (the Lit pop-up): how far its box travels to be off the screen, and
  * what a drag of its grab handle means when the finger lifts.
  */
 

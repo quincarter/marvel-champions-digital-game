@@ -41,34 +41,32 @@ test("the victory display's pile opens its cards on a tap", async ({ page }) => 
   const { x, y } = center(rect);
   expect(await focusRect(page, "victoryDisplay"), "a pad stop on the pile").not.toBeNull();
   if (!phone) {
-    // A redraw under a still pointer drops a pending popover, so the pointer moves again until it shows.
+    // A redraw under a still pointer drops a pending popover, so the pointer moves again (a hover, never a press) until it
+    // shows.
     let nudge = 0;
-    await pressUntil(
-      page,
-      () => page.mouse.move(x + (nudge++ % 2) * 4, y, { steps: 2 }),
-      () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown() !==
-            null,
-        ),
-      "the hover popover over the pile",
-    );
+    await waitFor(async () => {
+      await page.mouse.move(x + (nudge++ % 2) * 4, y, { steps: 2 });
+      await settle(page, { quietMs: 150, maxMs: 600 });
+      const shown = await page.evaluate(
+        () =>
+          (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown() !==
+          null,
+      );
+      return shown ? true : null;
+    }, "the hover popover over the pile");
   }
   if (!phone) {
     // Keyboard and pad reach the pile on the focus route; Enter opens it, Escape closes it.
-    await pressUntil(
-      page,
-      () => page.keyboard.press("Tab"),
-      () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey() ===
-            "victoryDisplay",
-        ),
-      "Tab reaches the pile",
-      { minWaitMs: 100, timeoutMs: 40_000 },
-    );
+    // Tab walks the route one stop at a time: each press is a step, so walk until the pile has the focus (a bounded walk).
+    const focused = (): Promise<string | null> =>
+      page.evaluate(() =>
+        (window as unknown as { __mcBoardDebug: { focusedKey(): string | null } }).__mcBoardDebug.focusedKey(),
+      );
+    for (let step = 0; step < 60 && (await focused()) !== "victoryDisplay"; step++) {
+      await page.keyboard.press("Tab");
+      await settle(page, { quietMs: 100, maxMs: 400 });
+    }
+    expect(await focused(), "Tab reaches the pile").toBe("victoryDisplay");
     await page.keyboard.press("Enter");
     await waitFor(async () => ((await activeScenes(page)).includes(OVERLAY) ? true : null), "Enter opens the pile");
     await settle(page, { quietMs: 300, maxMs: 3000 });

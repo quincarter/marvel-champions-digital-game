@@ -8,23 +8,27 @@ const pointer = (type: string): PointerEvent =>
 
 describe("gatePanels", () => {
   it("disarms a press already down and makes the panel inert; a lift releases nothing", async () => {
-    const sheet = document.createElement("mc-sheet");
-    sheet.nodes = [{ kind: "tap", key: "go", rect: { x: 0, y: 0, width: 50, height: 50 } }];
-    document.body.append(sheet);
-    await sheet.updateComplete;
-    const keys: string[] = [];
-    sheet.addEventListener("mc-activate", (event) => keys.push((event as CustomEvent<{ key: string }>).detail.key));
-    const target = sheet.elementOf("go")!;
+    const panel = document.createElement("div");
+    const target = document.createElement("mc-hit-area");
+    target.style.cssText = "display:block;width:50px;height:50px";
+    target.action = "go";
+    panel.append(target);
+    document.body.append(panel);
+    await target.updateComplete;
+    const actions: unknown[] = [];
+    panel.addEventListener("mc-pressed", (event) =>
+      actions.push((event as CustomEvent<{ action: unknown }>).detail.action),
+    );
     target.dispatchEvent(pointer("pointerdown"));
-    gatePanels([sheet, null], true);
+    gatePanels([panel, null], true);
     target.dispatchEvent(pointer("pointerup"));
-    expect(keys).toEqual([]);
-    expect(sheet.inert).toBe(true);
-    gatePanels([sheet], false);
-    expect(sheet.inert).toBe(false);
+    expect(actions).toEqual([]);
+    expect(panel.inert).toBe(true);
+    gatePanels([panel], false);
+    expect(panel.inert).toBe(false);
     target.dispatchEvent(pointer("pointerdown"));
     target.dispatchEvent(pointer("pointerup"));
-    expect(keys).toEqual(["go"]);
-    sheet.remove();
+    expect(actions).toEqual(["go"]);
+    panel.remove();
   });
 });

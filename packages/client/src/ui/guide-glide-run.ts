@@ -45,11 +45,18 @@ export function runGuideGlide(
 export class GuideStampGlide {
   readonly #glide = new GuideGlide();
   #started = false;
+  #tag: McGuideTag | null = null;
   #stop: (() => void) | null = null;
 
   /** Where the stamp is this moment, for a test to read mid-glide. */
   shownRect(scene: Phaser.Scene): Rect | null {
     return this.#glide.rectAt(glideNow(scene));
+  }
+
+  /** The box the stamp fills now (not the control under it): the part of a panel over the canvas that must be open to show it. */
+  stampRect(scene: Phaser.Scene): Rect | null {
+    const on = this.shownRect(scene);
+    return on && this.#tag?.alive ? this.#tag.rectOn(on) : null;
   }
 
   draw(scene: Phaser.Scene, variant: McGuideTagVariant, target: Rect, from: Rect | null): void {
@@ -59,6 +66,7 @@ export class GuideStampGlide {
     this.#started = true;
     const shown = this.#glide.place("stamp", target, now, !appSession().settings.reducedMotion, false);
     const tag = new McGuideTag(scene, variant);
+    this.#tag = tag;
     tag.update(shown);
     if (this.#glide.remainingMs(now) > 0) tag.skipEntrance();
     this.#stop = runGuideGlide(scene, this.#glide, (rect) => {

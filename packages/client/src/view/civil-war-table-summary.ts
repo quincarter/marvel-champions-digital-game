@@ -8,10 +8,10 @@ import { builderViewOf, effectiveSetIds, type BuilderContext } from "./civil-war
 import type { SetupDraft } from "./setup-draft.js";
 import { offerOf } from "./setup-options.js";
 
-export const EDIT_SCENARIO_LABEL = "Edit scenario";
+import { t } from "../i18n/translate.js";
 /** The focus stop / tile id of the Edit control (`modular:<id>` on Table setup). */
 export const EDIT_SCENARIO_ID = "civil-war-edit";
-export const SUMMARY_SECTION_TITLE = "Your scenario";
+export const summarySectionTitle = (): string => t("civilWar.yourScenario");
 
 export interface CivilWarSummaryRow {
   readonly id: string;
@@ -39,8 +39,8 @@ export function civilWarTableSummaryOf(draft: SetupDraft, ctx: BuilderContext): 
   const rows = rest.map<CivilWarSummaryRow>((line, index) => {
     const at = line.indexOf(": ");
     return at < 0
-      ? { id: `row${index}`, label: "Build", value: line }
+      ? { id: `row${index}`, label: t("civilWar.summaryBuild"), value: line }
       : { id: `row${index}`, label: line.slice(0, at), value: line.slice(at + 2) };
   });
-  return { build, rows, editLabel: EDIT_SCENARIO_LABEL, setCount: effectiveSetIds(draft, offer).length };
+  return { build, rows, editLabel: t("civilWar.editScenario"), setCount: effectiveSetIds(draft, offer).length };
 }

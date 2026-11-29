@@ -1,0 +1,3 @@
+kind: Changed
+body: The online room lobby is now one Lit page element (header, tabs, seats, Epic, Competitive, settings, chat and footer sections) in place of the drawn sheet, and its layout is CSS
+time: 2026-11-28T09:00:00.000000-05:00

@@ -29,10 +29,10 @@
       "group": "card-art",
       "dir": "assets/card-art/bundles/cards",
       "prefixes": ["04", "11", "12", "13", "14", "15"],
-      "tag": "card-art-trors-5f803937a99c",
+      "tag": "card-art-trors-784bb1bdf637",
       "file": "card-art-trors.zip",
-      "size": 26568902,
-      "sha256": "5f803937a99c86c25a599dcfaca9c297a43ebaab25828d2509f6a4db2e6732d9",
+      "size": 26530456,
+      "sha256": "784bb1bdf637b59feab2270b17f5fc90295a9debfe3ef142e6c16ed3b8df5c38",
       "files": 361
     },
     {
@@ -159,11 +159,11 @@
       "name": "card-art-es",
       "group": "card-art-es",
       "dir": "assets/card-art-locales/es/bundles/cards",
-      "tag": "card-art-es-d64af09e40a4",
+      "tag": "card-art-es-b7c1f8dc8faa",
       "file": "card-art-es.zip",
-      "size": 470018780,
-      "sha256": "d64af09e40a4c3792cf648ffbea1a38337df6b7dc4b844e2f887fa3f8d02dd8e",
-      "files": 5204
+      "size": 469874782,
+      "sha256": "b7c1f8dc8faa0ba26f10b47ea8e0634a22f083c0b9f5012cf0788c6a0c47a33c",
+      "files": 5203
     },
     {
       "name": "music-soundtrack",

@@ -320,10 +320,14 @@ async function copyPool(
 /** Serves `/card-art/*` (and each other language's route) on `vite dev` and `vite preview`, and bundles the scans on `vite build`. */
 export function cardArtPlugin(): Plugin {
   let outDir = "dist";
+  // The e2e build (`vite build --mode e2e`) is only ever served by `vite preview`, whose middleware below serves the
+  // scans from `assets/card-art/` as the dev server does, so it copies none.
+  let e2e = false;
   return {
     name: "mc-card-art",
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
+      e2e = config.mode === "e2e";
     },
     configureServer(server) {
       server.middlewares.use(middleware(servedRoutes()));
@@ -334,7 +338,7 @@ export function cardArtPlugin(): Plugin {
     async closeBundle() {
       // `closeBundle` also fires for the worker's own sub-build and in watch mode;
       // only a real client build has an output directory to fill.
-      if (this.meta.watchMode) return;
+      if (this.meta.watchMode || e2e) return;
       await copyArt(
         outDir,
         (message) => this.info(message),

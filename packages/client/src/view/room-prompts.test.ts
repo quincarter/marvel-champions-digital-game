@@ -122,9 +122,9 @@ describe("room chat unread", () => {
   it("counts other people's lines since the last read", () => {
     resetChatRead();
     const chat = [
-      { from: "a", text: "hi", at: 1, mine: false },
-      { from: "me", text: "yo", at: 2, mine: true },
-      { from: "a", text: "there?", at: 3, mine: false },
+      { from: "a", text: "hi", at: 1, mine: false, seq: 0 },
+      { from: "me", text: "yo", at: 2, mine: true, seq: 0 },
+      { from: "a", text: "there?", at: 3, mine: false, seq: 0 },
     ];
     expect(unreadChatCount(chat)).toBe(2);
     markChatRead(chat);

@@ -27,6 +27,11 @@ export const KEEPS_REPORT_SLOT: ReadonlySet<string> = new Set([
   "PowerSavingNotice",
   "SyncPrompt",
   "SyncSetupNotice",
+  // The toasts draw nothing of their own (they are `mc-toast` in the chrome layer), so they never cover the slot.
+  "AchievementToast",
+  "PadToast",
+  "RoomToast",
+  "BackfillToast",
 ]);
 
 export interface RunningScene {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, hasText, settle, waitFor } from "./helpers.js";
-import { waitForScene } from "./wave6-helpers-a.js";
+import { revealStop, waitForScene } from "./wave6-helpers-a.js";
 import { openApp } from "./wave6-helpers-b.js";
 import {
   fakeWorker,
@@ -52,10 +52,13 @@ test("Settings > More > Save data: the share row turns on and off, with games al
   await page.evaluate(() => localStorage.setItem("global-stats-consent", "off"));
   await page.goto("/?unlock=all");
   await openSaveData(page);
+  // The page scrolls where the window is short: the sharing row is brought into view, as a wheel would.
+  await revealStop(page, "row:global", "SaveDataOverlay");
+  await settle(page);
 
   expect(await hasText(page, "Share anonymous game results", "SaveDataOverlay")).toBe(true);
   await waitFor(textUp(page, "Off.", "SaveDataOverlay"), "the row says Off", 10_000);
-  // The way back out of sharing must be fully on screen: the menu does not scroll.
+  // The way back out of sharing must be fully on screen once it is scrolled to.
   const view = page.viewportSize()!;
   const row = await stopRect(page, "SaveDataOverlay", "row:global");
   expect(row.y, "row top").toBeGreaterThan(0);
@@ -261,6 +264,8 @@ test("the deck builder: Everyone swaps the Against block to everyone's decks, re
 
   // The stepper still walks your own faced villains; Everyone has nothing for Klaw (404), and says so.
   await press(page, BUILDER, "games:against");
+  // The note sits under the You / Everyone switch, below the fold of the rail: scroll to it.
+  await revealStop(page, "games:share", BUILDER);
   await waitFor(textUp(page, "Rows appear once this villain has 20 shared games.", BUILDER), "the none note", 15_000);
   expect(globalRequests(worker)).toContain("GET /global/cards?villain=Klaw");
 
@@ -280,6 +285,7 @@ test("the deck builder with the Worker down: a note, and the builder keeps worki
   await press(page, BUILDER, "rail:games");
   await waitFor(async () => ((await hasStop(page, BUILDER, "games:against")) ? true : null), "the stepper", 30_000);
   await press(page, BUILDER, "games:source:everyone");
+  await revealStop(page, "games:share", BUILDER);
   await waitFor(
     textUp(page, "Everyone's numbers aren't available right now.", BUILDER),
     "the unavailable note",
@@ -537,7 +543,9 @@ for (const size of [
     await seededAt(page, "/?screen=stats&unlock=all", STATS);
     await waitFor(async () => ((await hasStop(page, STATS, "source:everyone")) ? true : null), "the switch", 15_000);
     await settle(page);
-    const barHeight = 52;
+    // The bar is as tall as the shared top bar makes it (a phone's title drops under the dark mode tab); the tab row
+    // starts 12 below it, so the switch is in the bar if it ends above that.
+    const barHeight = (await stopRect(page, STATS, "tab:overview")).y - 12;
     const back = await stopRect(page, STATS, "back");
     const you = await stopRect(page, STATS, "source:you");
     const everyone = await stopRect(page, STATS, "source:everyone");
@@ -550,7 +558,7 @@ for (const size of [
     expect(you.x).toBeGreaterThanOrEqual(back.x + back.width);
     // Clear of the dark mode button's press zone (hit.target wide) at the top centre.
     expect(you.x).toBeGreaterThanOrEqual(size.width / 2 + 22);
-    // Main's You view with no chips: bar 52 + 12, tab row 44, 12 to the list.
+    // The You view with no chips: the bar, 12, the tab row 44, 12 to the list.
     const tile = (await stopKeys(page, STATS)).find((k) => k.startsWith("tile:"))!;
     const first = await stopRect(page, STATS, tile);
     expect(first.y).toBeLessThanOrEqual(barHeight + 12 + 44 + 12);

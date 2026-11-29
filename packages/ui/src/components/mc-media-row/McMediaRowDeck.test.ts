@@ -36,7 +36,7 @@ describe("mc-media-row in the deck look", () => {
     expect(img.getAttribute("loading")).toBe("lazy");
     expect(img.style.objectPosition).toBe("40% 10%");
     expect(root.querySelector(".art")!.getAttribute("style")).toContain("width:90px");
-    expect(root.querySelector(".stamp")!.textContent).toBe("Justice");
+    expect(root.querySelector("mc-aspect-stamps")!.shadowRoot!.querySelector(".stamp")!.textContent).toBe("Justice");
     expect(root.querySelector(".heading")!.textContent).toBe("Spider-Man / Justice");
     expect(root.querySelector(".meta")!.textContent).toContain("40 cards");
     expect(root.querySelector(".badge.corner")!.textContent).toBe("3-1");

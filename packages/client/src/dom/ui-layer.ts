@@ -3,11 +3,11 @@
  * container (`dom: { createContainer: true }`, which sits exactly over the canvas), so a DOM element placed at a layout
  * `Rect` lands where Phaser would have drawn it: in `Scale.RESIZE` mode game coordinates are the canvas's CSS pixels.
  *
- * The layer carries the design tokens as CSS custom properties for the components to read (`@mc/ui`'s
- * `shared/theme.styles.ts`): every surface, accent and signal color once per channel (`--mc-text-*`, `--mc-fill-*`,
- * `--mc-line-*`), mapped through the current color scheme as `ui/color-scheme-phaser.ts` maps Phaser's, the three
- * fonts, and the small-type sizes the desktop bump draws larger (`ui/desktop-type.ts`). It follows the dark mode
- * toggle and the desktop breakpoint live.
+ * The design tokens are not set here: they are one stylesheet on the document root (`@mc/ui` `TokensStyles`, adopted once
+ * by `adoptTokens`), every surface, accent and signal color once per channel (`--mc-text-*`, `--mc-fill-*`,
+ * `--mc-line-*`), the fonts and the small-type sizes. This file only toggles `data-theme` and `data-desktop` on the root
+ * as the dark mode toggle and the desktop breakpoint change, and `layerVariables` stays as the computed source the
+ * stylesheet is tested against (`ui-layer.test.ts`).
  *
  * Nothing here draws a screen: a scene mounts its panel with `DomRegion` (`dom/dom-region.ts`).
  */
@@ -16,6 +16,7 @@ import { accent, font, signal, status, surface, type Token } from "../tokens.js"
 import { colorScheme, onColorSchemeChange, schemeColor, type ColorChannel } from "../view/color-scheme.js";
 import { aspectStampOf } from "../view/aspect-stamp.js";
 import { desktopTypeSize } from "../view/desktop-type.js";
+import { installKeyboardAvoid } from "./keyboard-avoid.js";
 
 /** The tokens the layer exposes, by the name a stylesheet reads (`--mc-fill-ink`, `--mc-text-paper`, ...). */
 const COLORS: Readonly<Record<string, Token>> = {
@@ -67,10 +68,12 @@ let layer: HTMLElement | null = null;
 let desktop = false;
 
 function paint(): void {
-  if (!layer) return;
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
   const scheme = colorScheme();
-  layer.dataset.scheme = scheme;
-  for (const [name, value] of Object.entries(layerVariables(scheme, desktop))) layer.style.setProperty(name, value);
+  root.dataset.theme = scheme;
+  root.toggleAttribute("data-desktop", desktop);
+  if (layer) layer.dataset.scheme = scheme;
 }
 
 /** The panel layer over `game`'s canvas, made on first use. */
@@ -79,11 +82,15 @@ export function uiLayer(game: Phaser.Game): HTMLElement {
   const host = (game as unknown as { domContainer?: HTMLElement | null }).domContainer ?? document.body;
   layer = document.createElement("div");
   layer.id = "mc-ui";
+  // The panels measure where they sit in it (`mc-top-bar` keeps its title clear of the dark mode tab).
+  layer.dataset.mcLayer = "";
   // Over the whole canvas and passing every press through, except on a panel (`DomRegion` turns its own back on).
   Object.assign(layer.style, { position: "absolute", inset: "0", pointerEvents: "none", overflow: "hidden" });
   // No browser context menu over a panel, as `main.ts` has none over the canvas: a right-click is a card's Inspect.
   layer.addEventListener("contextmenu", (event) => event.preventDefault());
   host.append(layer);
+  // A field in a panel stays above the on-screen keyboard (`dom/keyboard-avoid.ts`).
+  installKeyboardAvoid(layer);
   paint();
   return layer;
 }

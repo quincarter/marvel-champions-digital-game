@@ -2,14 +2,22 @@
  * The Title footer's version stamp: which build of the client the player is actually running.
  *
  * A native app (Tauri desktop, Capacitor mobile) is built from a release tag, so it is exactly the release it's
- * stamped with. The web app is rebuilt by Netlify on every push to `main`, and a merged change reaches it long before
- * the release PR that names it — so on the web the release version alone would under-state it. There, the build's
- * commit rides along as semver build metadata: `v0.7.0+a1b2c3d` is "0.7.0, plus whatever landed up to a1b2c3d".
+ * stamped with. A Netlify preview or a local web build runs whatever its branch holds, ahead of the release PR that
+ * names it, so there the release version alone would under-state it: the build's commit rides along as semver build
+ * metadata, `v0.7.0+a1b2c3d` being "0.7.0, plus whatever landed up to a1b2c3d".
+ *
+ * The two web channels CI deploys (`buildChannel()`, CONTRIBUTING.md "Deploy channels") say it their own way: the live
+ * site is built from the release tag, so it is exactly that release (`v1.0.0`); the beta site is main as it stands, and
+ * carries its commit as a pre-release (`v1.0.0-abc1234`), which is also the version it gives rooms (`roomAppVersion`),
+ * so a beta player and a release player are told they run different versions rather than different builds of one.
  */
 import { BASE_CARD_LANGUAGE, type CardLanguage } from "../art/card-language.js";
 import type { Platform } from "../platform/platform.js";
+import { buildChannel, type BuildChannel } from "../platform/build-channel.js";
 import { t } from "../i18n/translate.js";
 import { STEAM_SCRIPT_TAG } from "./steam-update.js";
+
+export { buildChannel, type BuildChannel } from "../platform/build-channel.js";
 
 export function appVersionText(
   version: string,
@@ -17,8 +25,14 @@ export function appVersionText(
   commit: string,
   language: CardLanguage = BASE_CARD_LANGUAGE,
   steamScript = false,
+  channel: BuildChannel = buildChannel(),
 ): string {
-  const release = platform === "web" && commit !== "" ? `v${version}+${commit}` : `v${version}`;
+  const release =
+    platform !== "web" || channel === "release" || commit === ""
+      ? `v${version}`
+      : channel === "beta"
+        ? `v${channelVersionOf(version, channel, commit)}`
+        : `v${version}+${commit}`;
   // A build in another card language says so (`art/card-language.ts`), so a bug report names which art it ran with.
   const built = language === BASE_CARD_LANGUAGE ? release : `${release} · ${language.toUpperCase()}`;
   // And an install the Install for Steam script looks after says that (`platform/steam-install.ts`).
@@ -29,6 +43,22 @@ export function appVersionText(
 export function buildCommit(): string {
   return typeof __BUILD_COMMIT__ === "string" ? __BUILD_COMMIT__ : "";
 }
+
+/**
+ * The version a build is on, as rooms compare it: `<release>-<commit>` on the beta site (main runs ahead of the
+ * release it still names), else the release itself. Saves and packs keep using the plain release (`CLIENT_VERSION`),
+ * so a beta build reads the same saves and installs the same packs as the release it grew from.
+ */
+export function channelVersionOf(version: string, channel: BuildChannel, commit: string): string {
+  return channel === "beta" && commit !== "" ? `${version}-${commit}` : version;
+}
+
+/** `RoomBuild.appVersion` for this bundle (`channelVersionOf`). */
+export const roomAppVersion = (version: string): string => channelVersionOf(version, buildChannel(), buildCommit());
+
+/** The Title footer's stamp before the version: "Beta" on the beta site, nothing elsewhere. */
+export const channelBadgeOf = (channel: BuildChannel = buildChannel()): string | null =>
+  channel === "beta" ? t("title.betaBadge") : null;
 
 /** The rules fingerprint of this bundle (engine, cards, content source), or "" (a test run): `RoomBuild.rules`. */
 export function rulesFingerprint(): string {

@@ -4,44 +4,30 @@
  *
  * It runs for the whole session from Boot, kept above every other scene, so it stays usable under the in-game
  * overlays that leave the Board's top bar showing. It is chrome, not an overlay: it never covers a search field
- * (`ui/widgets.ts`'s `CHROME_SCENES` check) and never turns another scene's input off.
+ * (`ui/widgets.ts`'s `CHROME_SCENES` check) and never turns another scene's input off. It paints nothing and takes no
+ * press itself: it follows the slot and publishes where the button is (`ui/chrome-state.ts`); the Lit chrome layer
+ * (`dom/chrome-layer.ts`) draws it and calls `openReportIssue`.
  */
 import Phaser from "phaser";
-import { surface } from "../tokens.js";
+import { setChromeButton } from "../ui/chrome-state.js";
 import { reportSlots, setShownReportButton } from "../ui/report-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
 import type { Rect } from "../view/layout.js";
+import { chromeDrawnByDom } from "../ui/dom-chrome.js";
 import { SCENES } from "./keys.js";
 
 export class ReportButtonScene extends Phaser.Scene {
-  #graphics: Phaser.GameObjects.Graphics | null = null;
-  #zone: Phaser.GameObjects.Zone | null = null;
   #rect: Rect | null = null;
-  #hovered = false;
-  #pressed = false;
 
   constructor() {
     super(SCENES.reportButton);
   }
 
   create(): void {
-    this.#graphics = this.add.graphics();
-    this.#zone = this.add.zone(0, 0, 1, 1).setOrigin(0, 0).setInteractive({ useHandCursor: true });
-    this.#zone.on("pointerover", () => this.#setHovered(true));
-    this.#zone.on("pointerout", () => {
-      this.#pressed = false;
-      this.#setHovered(false);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      setShownReportButton(null);
+      setChromeButton("report", { rect: null, lit: false });
     });
-    this.#zone.on("pointerdown", () => {
-      this.#pressed = true;
-    });
-    this.#zone.on("pointerup", () => {
-      if (!this.#pressed) return;
-      this.#pressed = false;
-      this.#setHovered(false);
-      openReportIssue(this);
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setShownReportButton(null));
     this.#place(null);
   }
 
@@ -61,6 +47,9 @@ export class ReportButtonScene extends Phaser.Scene {
       .map((scene) => ({ key: scene.scene.key, visible: scene.sys.settings.visible }));
     const slot = reportButtonSlot(running, reportSlots());
     this.#place(slot?.rect ?? null);
+    // The Report panel hides this scene while it is up (`scenes/report-issue.ts`).
+    const hidden = chromeDrawnByDom(slot?.key) || !this.sys.settings.visible;
+    setChromeButton("report", { rect: hidden ? null : this.#rect, lit: false });
   }
 
   /** Read by the debug snapshot (`ui/debug-dump.ts`). */
@@ -80,73 +69,7 @@ export class ReportButtonScene extends Phaser.Scene {
     if (same) return;
     this.#rect = rect;
     setShownReportButton(rect);
-    this.#draw();
   }
-
-  #setHovered(hovered: boolean): void {
-    if (this.#hovered === hovered) return;
-    this.#hovered = hovered;
-    this.#draw();
-  }
-
-  #draw(): void {
-    const graphics = this.#graphics;
-    const zone = this.#zone;
-    if (!graphics || !zone) return;
-    graphics.clear();
-    const rect = this.#rect;
-    if (!rect) {
-      zone.disableInteractive();
-      return;
-    }
-    // The design's ink chrome button, as MENU draws it: paper outline on ink, swapped on hover.
-    const ground = this.#hovered ? surface.paper.hex : surface.ink.hex;
-    const ink = this.#hovered ? surface.ink.hex : surface.paper.hex;
-    graphics.fillStyle(ground, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-    graphics.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2);
-    drawBugIcon(
-      graphics,
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-      Math.min(rect.width, rect.height) * 0.78,
-      ink,
-      ground,
-    );
-    zone.setPosition(rect.x, rect.y).setSize(rect.width, rect.height);
-    zone.setInteractive({ useHandCursor: true });
-    zone.input?.hitArea.setTo(0, 0, rect.width, rect.height);
-  }
-}
-
-/** A bug, `size` px tall, centred on (`cx`, `cy`): the universal "report a problem" mark. */
-export function drawBugIcon(
-  graphics: Phaser.GameObjects.Graphics,
-  cx: number,
-  cy: number,
-  size: number,
-  color: number,
-  /** The ground behind it, for the line that splits the wing cases. */
-  ground: number,
-): void {
-  const unit = size / 20;
-  const line = Math.max(1.5, unit * 1.6);
-  graphics.fillStyle(color, 1).lineStyle(line, color, 1);
-  // Body and head.
-  graphics.fillEllipse(cx, cy + unit * 2.5, unit * 9, unit * 12);
-  graphics.fillCircle(cx, cy - unit * 5, unit * 3.2);
-  // Antennae.
-  graphics.lineBetween(cx - unit * 1.5, cy - unit * 7.5, cx - unit * 4, cy - unit * 10);
-  graphics.lineBetween(cx + unit * 1.5, cy - unit * 7.5, cx + unit * 4, cy - unit * 10);
-  // Three legs a side.
-  for (const [dy, reach, drop] of [
-    [-1, 9, -2.5],
-    [2.5, 9.5, 0],
-    [6, 9, 3],
-  ] as const) {
-    graphics.lineBetween(cx - unit * 3.5, cy + unit * dy, cx - unit * reach, cy + unit * (dy + drop));
-    graphics.lineBetween(cx + unit * 3.5, cy + unit * dy, cx + unit * reach, cy + unit * (dy + drop));
-  }
-  graphics.lineStyle(Math.max(1, unit), ground, 1).lineBetween(cx, cy - unit * 1.5, cx, cy + unit * 8);
 }
 
 /** Opens the report panel over whatever is on screen, once. */

@@ -71,19 +71,10 @@ export const overlayControls = (page: Page): Promise<Rect[]> =>
 /** Ends the turn and answers every prompt until the recap's last step (CONTINUE showing) is up. */
 export async function reachVillainRecap(page: Page, phone: boolean): Promise<void> {
   const endTurn = (): Promise<unknown> => (phone ? tapFocus : clickFocus)(page, "basic:endTurn");
-  const startVersion = (await gameMarks(page)).version;
-  let pressedAt = Date.now();
   await endTurn();
   await waitFor(
     async () => {
       const scenes = await activeScenes(page);
-      // A tap lost on a starved runner leaves the game exactly where it was: press End turn again, never twice once the
-      // game has moved.
-      if (scenes.length === 1 && Date.now() - pressedAt > 6000 && (await gameMarks(page)).version === startVersion) {
-        pressedAt = Date.now();
-        await endTurn();
-        return null;
-      }
       if (scenes.includes("EndTurnConfirmOverlay")) {
         const rect = await page.evaluate(
           () =>

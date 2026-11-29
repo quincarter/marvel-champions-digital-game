@@ -1,38 +1,27 @@
-import type { McButtonKind } from "../../shared/button.types.js";
 import type { PictureSource } from "../../shared/picture.types.js";
 import type { TextLine } from "../../shared/text-line.types.js";
+import type { McDeckRowModel } from "../mc-deck-row/mc-deck-row.types.js";
 
-/** The control at the end of a list row ("Pick"): `disabled` dims it but a tap still raises `mc-activate`, so the screen can say why. */
-export interface DeckGridPick {
-  readonly label: string;
-  readonly look: McButtonKind;
-  /** Unavailable: the reason (a tooltip), or true with none to give. */
-  readonly disabled?: string | true;
-}
-
-/** One deck: a tile in the grid or a row in the list. */
+/** One deck: a tile in the grid (`picture`, `lines`, `stripe`) or a row in the list (`row`). */
 export interface DeckGridItem {
   readonly id: string;
-  /** The hero's identity card, which the hover popover shows from the picture. */
+  /** The hero identity card, which the hover popover shows from the picture. */
   readonly cardId: string;
   readonly picture: PictureSource;
+  /** The words under a tile picture. */
   readonly lines: readonly TextLine[];
-  /** The aspect colours as a stripe across a tile's picture (CSS colours). */
+  /** The aspect colours as a stripe across a tile picture foot (CSS colours). */
   readonly stripe: readonly string[];
   /** Selected, or in the seat now: the heavier frame. */
   readonly heavy: boolean;
-  /** A list row's trailing control (a tile has none). */
-  readonly pick?: DeckGridPick;
+  /** The deck as a list row (list mode); give it `openStop: deck:<id>` and `pickStop: pick:<id>`. */
+  readonly row?: McDeckRowModel;
 }
 
 export interface DeckGridModel {
   readonly mode: "grid" | "list";
-  readonly columns: number;
-  readonly gap: number;
-  /** A tile's picture height in px. */
-  readonly artHeight: number;
-  /** The width the tiles or rows take, px; the scrollbar's gutter comes out of the frame beside it. */
-  readonly contentWidth: number;
+  /** The narrowest a tile gets (px): the grid packs as many as fit. */
+  readonly minTile: number;
   readonly items: readonly DeckGridItem[];
   /** Words in place of the decks (none match, none yet), or null. */
   readonly emptyText: string | null;

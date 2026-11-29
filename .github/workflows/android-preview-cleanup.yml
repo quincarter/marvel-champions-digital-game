@@ -1,5 +1,5 @@
-# Deletes a pull request's Android, Linux and iOS preview pre-releases and their tags (netlify-deploy.yml's
-# android-preview and linux-preview jobs, ios-build.yml's preview job) once the pull request closes, merged or not, so
+# Deletes a pull request's Android, Linux and iOS preview pre-releases and their tags (pr-platform-builds.yml's
+# android and linux jobs, ios-build.yml's preview job) once the pull request closes, merged or not, so
 # the Releases page only lists real releases and the previews still open.
 #
 # The close can land while a preview is still building; the preview jobs delete their own release when they find the
@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: android-preview-pr-${{ github.event.pull_request.number }}
         run: gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || echo "No preview for $TAG."
-      # The Linux AppImage preview (netlify-deploy.yml's linux-preview job).
+      # The Linux AppImage preview (pr-platform-builds.yml's linux job).
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: linux-preview-pr-${{ github.event.pull_request.number }}

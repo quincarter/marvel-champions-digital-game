@@ -1,0 +1,108 @@
+/**
+ * What the lobby scene keeps between draws: the room's state and the screen's own decisions (the tab, the open "give to"
+ * list, the chat's window, what the host's last Start said). The room owns every fact on the screen; this is only what the
+ * screen itself remembers.
+ */
+import type { PackLeases } from "../../art/pack-art.js";
+import type { LobbyPanelId } from "../../components/room-lobby/room-lobby.types.js";
+import type { DeckRefusalCode, TeamId } from "../../live/room-state.js";
+import { roomState, type RoomState } from "../../platform/room.js";
+import { ChatTranscript } from "../../view/room-chat-lines.js";
+import type { EpicStartRetry } from "../../view/epic-start-retry.js";
+import type { StartResultView } from "../../view/room-lobby-model.js";
+import type { RoomApi } from "./lobby-api.js";
+
+/** How long a note about what the room refused, or why a button is off, stays in the footer. */
+export const NOTE_MS = 6000;
+
+export interface LobbyNote {
+  readonly text: string;
+  readonly until: number;
+}
+
+export interface RefusedDeck {
+  readonly seat: string;
+  readonly code: DeckRefusalCode;
+  readonly reason: string;
+  readonly deckKey: string;
+}
+
+export class LobbyState {
+  room: RoomState = roomState();
+  preview = false;
+  tab: LobbyPanelId = "seats";
+  /** The seat whose "give to" list is open. */
+  picking: string | null = null;
+  chatOpen = false;
+  /** The chat is open in its own window. */
+  popped = false;
+  popBlocked = false;
+  confirmLeave = false;
+  note: LobbyNote | null = null;
+  linkCopied = false;
+  starting = false;
+  startResult: StartResultView | null = null;
+  refused: readonly RefusedDeck[] = [];
+  seatsDefaulted = false;
+  opening = false;
+  /** After a failed open of the room's game: no new try before this time (ms on the scene clock), and the next wait. */
+  openAfter = 0;
+  openBackoff = 3000;
+  epicRetry: EpicStartRetry | null = null;
+  /** The side a host with no seat speaks for. */
+  hostPick: TeamId | null = null;
+  /** How much of the screen's bottom the soft keyboard covers, in game pixels. */
+  covered = 0;
+  /** The chat field's accepted text (the draft). */
+  draft = "";
+  /** Changes when new chat arrived or the chat was opened: the list scrolls to its newest line. */
+  chatToEnd = 0;
+  /** What the Chat panel last drew (by line seq): whether new chat arrived is read from it, never from the count. */
+  readonly chatWatch = new ChatTranscript();
+  refusalSeen = 0;
+  /** The host's activity line while it animates: its words without the dots, and the dots now. */
+  activity: { readonly words: string; dots: string } | null = null;
+
+  reset(preview: boolean, room: RoomState): void {
+    this.preview = preview;
+    this.room = room;
+    this.tab = "seats";
+    this.picking = null;
+    this.popBlocked = false;
+    this.confirmLeave = false;
+    this.note = null;
+    this.starting = false;
+    this.startResult = null;
+    this.refused = [];
+    this.seatsDefaulted = false;
+    this.opening = false;
+    this.openAfter = 0;
+    this.openBackoff = 3000;
+    this.draft = "";
+    this.chatToEnd = 0;
+    this.covered = 0;
+    this.activity = null;
+    this.chatWatch.prime(room.chat);
+    this.refusalSeen = room.refusal?.seq ?? 0;
+  }
+
+  isHost(): boolean {
+    return this.room.role === "host";
+  }
+}
+
+/** What the model builders and the flows need of the scene. */
+export interface LobbyHost {
+  readonly st: LobbyState;
+  readonly api: RoomApi;
+  readonly leases: PackLeases;
+  /** The screen is up (a flow that awaited something checks it before it goes on). */
+  alive(): boolean;
+  redraw(): void;
+  /** A line in the footer for a few seconds. */
+  say(text: string): void;
+  /** The scene clock, in ms. */
+  now(): number;
+  /** Runs `fn` after `ms` of the scene clock. */
+  later(ms: number, fn: () => void): void;
+}

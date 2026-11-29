@@ -17,6 +17,12 @@ describe("reportButtonSlot", () => {
     }
   });
 
+  test("stays under every toast, which draws nothing of its own", () => {
+    for (const toast of ["AchievementToast", "PadToast", "RoomToast", "BackfillToast", "SyncSetupNotice"]) {
+      expect(reportButtonSlot([scene("Board"), scene(toast), scene("ReportButton")], slots)?.key).toBe("Board");
+    }
+  });
+
   test("stays on the Board under the music player and its button", () => {
     const running = [scene("Board"), scene("MusicPlayerOverlay"), scene("MusicButton"), scene("ReportButton")];
     expect(reportButtonSlot(running, slots)?.key).toBe("Board");

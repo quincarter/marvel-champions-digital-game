@@ -25,8 +25,10 @@ import {
   type FaceRef,
   type SetSheetView,
 } from "./civil-war-builder-art.js";
-import { t } from "../i18n/translate.js";
-import { BUILDER_STEP_COUNT, type BuilderStep } from "./civil-war-builder-layout.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { t, tPlural } from "../i18n/translate.js";
+import { leaderCopyOf, type LeaderCopy } from "./civil-leader-copy.js";
+import { BUILDER_STEP_COUNT, type BuilderStep } from "./civil-war-builder-step.js";
 import { gameModeOptionsView, selectMode, type GameModeOptionRow } from "./game-mode-options.js";
 import { foeWord } from "./foe-words.js";
 import { modularAtMaxReason, cardCountForSet, descriptorForSet } from "./modular-sets.js";
@@ -43,14 +45,36 @@ import {
 import { civilWarPickProblems, offerOf } from "./setup-options.js";
 import { difficultyCardsFor } from "./table-setup-preview.js";
 
-export const BUILDER_TITLE = "Build a Civil War scenario";
+export const BUILDER_TITLE = (): string => t("civilWar.title");
 export const OTHER_SIDE_COLLAPSED_LINE = (count: number, otherSide: string, leader: string): string =>
-  `${count} sets from the ${otherSide} are not used with ${leader}`;
+  tPlural("civilWar.otherSideCollapsed", count, { side: otherSide, leader });
 
 const NUMERALS: Readonly<Record<number, string>> = { 1: "I", 2: "II", 3: "III", 4: "IV" };
 const PLAYER_COUNTS = [1, 2, 3, 4] as const;
-export const STEP_TITLES: readonly string[] = ["Side", "Leader", "Main scheme", "Modular sets", "Review and play"];
-export const EXPERT_NOTE = "Expert uses leader stages III and IV";
+export const stepTitles = (): readonly string[] => [
+  t("civilWar.step.side"),
+  t("civilWar.step.leader"),
+  t("civilWar.step.scheme"),
+  t("civilWar.step.sets"),
+  t("civilWar.step.review"),
+];
+export const expertNote = (): string => t("civilWar.expertNote");
+
+/** The builder's small words (buttons, captions, the hidden stage), complete phrases in the player's language. */
+export interface BuilderWords {
+  readonly random: string;
+  readonly randomBlind: string;
+  readonly showMe: string;
+  readonly start: string;
+  readonly chooseStage: string;
+  /** "Stage 2: hidden". */
+  readonly stageHidden: string;
+  readonly stageHiddenSentence: string;
+  readonly readCard: string;
+  readonly recommended: string;
+  readonly incomplete: string;
+  readonly hidden: string;
+}
 
 /** What a randomizer is asked (main spec 3.3): the pins the player locked, and the seed of this press. */
 export interface CivilWarRandomRequest {
@@ -132,6 +156,10 @@ export interface BuilderStepView {
   readonly line: string;
   readonly complete: boolean;
   readonly active: boolean;
+  /** The "!" mark's accessible name while the step is incomplete, translated. */
+  readonly incompleteLabel: string;
+  /** "Step 3 · Main scheme": the phone's title while this step is open. */
+  readonly phoneTitle: string;
 }
 
 export interface SideChoice {
@@ -168,6 +196,8 @@ export interface LeaderChoice {
   readonly openingStage: string;
   /** "Iron Man set, 10 cards": always in. */
   readonly ownSet: string;
+  /** The card's other words, translated (`leaderCopyOf`). */
+  readonly copy: LeaderCopy;
 }
 
 export interface StageOptionView {
@@ -233,6 +263,8 @@ export interface SummaryArt {
 }
 
 export interface ModularStepView {
+  /** The span the build may take as one phrase ("4", "3 or 4", "3 to 5"), for the status line. */
+  readonly allowed: string;
   readonly counterLine: string;
   readonly hint: string | null;
   readonly chosen: number;
@@ -251,6 +283,7 @@ export type BuilderEffect =
 
 export interface BuilderView {
   readonly title: string;
+  readonly words: BuilderWords;
   readonly step: BuilderStep;
   readonly steps: readonly BuilderStepView[];
   readonly sideChoices: readonly SideChoice[];
@@ -272,6 +305,8 @@ export interface BuilderView {
   readonly randomPins: readonly RandomPinView[];
   readonly isPreconstructed: boolean;
   readonly preconstructedEnabled: boolean;
+  /** The Preconstructed button's word, translated. */
+  readonly preconstructedLabel: string;
   readonly summary: readonly string[];
   readonly summaryArt: SummaryArt;
   /** Every problem the offer states, in its own words; `problems[0]` is what Start shows. */
@@ -281,7 +316,7 @@ export interface BuilderView {
   readonly statusLine: string | null;
   /** Every control once, in tab order: rail, the active step, then the foot. */
   readonly focusOrder: readonly string[];
-  /** The counts the layout needs (`civilWarBuilderLayout` input). */
+  /** The counts the layout needs (the builder page's input). */
   readonly layout: {
     readonly step: BuilderStep;
     readonly leaderCount: number;
@@ -437,17 +472,22 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     const rec = ctx.scenarios.find((x) => (x.id as string) === l.scenarioId);
     const own = rec ? ids(rec.encounterSetIds)[0] : undefined;
     const stages = rec ? leaderStages(ctx, rec, draft.difficulty) : [];
+    const copy = leaderCopyOf(
+      own ? { name: setNameOf(ctx, own), cards: encounterCardCountForSet(own, ctx.cards) } : null,
+      stages,
+    );
     return {
       scenarioId: l.scenarioId,
       cardId: l.leaderCardId,
       name: l.name,
-      word: foeWord(ctx.cards.get(l.leaderCardId)),
+      word: foeWord(ctx.cards.get(l.leaderCardId), { lang: artLanguageNow() }),
       action: `civil:leader:${l.scenarioId}`,
       selected: l.scenarioId === draft.scenarioId,
       stages,
       openingStage: stages[0]?.numeral ?? "",
       // The leader card itself belongs to the set in the data; the set a player shuffles in is the other ten (MC56 p. 3).
-      ownSet: own ? `${setNameOf(ctx, own)} set, ${encounterCardCountForSet(own, ctx.cards)} cards` : "",
+      ownSet: copy.ownSet,
+      copy,
     };
   });
 
@@ -457,7 +497,7 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     const hidden = blind && i === 1;
     return {
       stageNumber: row.stageNumber,
-      label: i === 0 ? "Stage 1 (it goes on top)" : `Stage ${row.stageNumber}`,
+      label: i === 0 ? t("civilWar.stageTop") : t("civilWar.stageN", { n: row.stageNumber }),
       hidden,
       options: hidden
         ? []
@@ -475,7 +515,7 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   });
   const stage1 = stageNameOf(offer, 1, draft.civilWar.stageIds[0]);
   const stage2 = stageNameOf(offer, 2, draft.civilWar.stageIds[1]);
-  const stageSummary = blind ? "" : `${stage1}, then ${stage2}.`;
+  const stageSummary = blind ? "" : t("civilWar.stageSummary", { first: stage1, second: stage2 });
 
   // Modular sets (step 4).
   const bySet = cardsBySet(ctx.cards);
@@ -494,7 +534,9 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
       recommended: s.recommended,
       enabled: reason === null,
       // Only the cap is in the way: dimmed with a count, not the padlock a set that cannot be picked at all wears.
-      ...(s.ok && !selected && atMax ? { capNote: `${chosenIds.length} of ${range.max} chosen` } : {}),
+      ...(s.ok && !selected && atMax
+        ? { capNote: t("civilWar.capNote", { count: chosenIds.length, max: range.max }) }
+        : {}),
       faces: setFacesOf(bySet.get(s.id) ?? []),
       ...(reason !== null ? { disabledReason: reason } : {}),
     };
@@ -509,25 +551,38 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   const otherTiles = sets.filter((s) => s.side !== null && s.side !== mySide).map(tile);
   const expanded = ctx.otherSideExpanded ?? false;
   const sections: SetSectionView[] = [
-    { key: "side", label: `${sideName(offer, mySide)} sets`, tiles: ownTiles },
-    { key: "other", label: "Other products", tiles: neutralTiles },
+    { key: "side", label: t("civilWar.sideSets", { side: sideName(offer, mySide) }), tiles: ownTiles },
+    { key: "other", label: t("civilWar.otherProducts"), tiles: neutralTiles },
     {
       key: "otherSide",
-      label: `The ${sideName(offer, otherSideKey)} sets`,
+      label: t("civilWar.otherSideSets", { side: sideName(offer, otherSideKey) }),
       tiles: otherTiles,
       collapsedLine: OTHER_SIDE_COLLAPSED_LINE(otherTiles.length, sideName(offer, otherSideKey), leaderName),
       expanded,
     },
   ];
   const count = chosenIds.length;
-  const noun =
-    range.min === range.max ? `${range.max} set${range.max === 1 ? "" : "s"}` : `${range.min} or ${range.max} sets`;
-  const lead = range.min === range.max ? noun : `${range.min} to ${range.max} sets`;
+  const exact = tPlural("tableSetup.sets", range.max);
+  const noun = range.min === range.max ? exact : t("civilWar.setsEither", range);
+  const lead = range.min === range.max ? exact : t("civilWar.setsSpan", range);
+  // "3 to 4" reads as "3 or 4" when the two are neighbors; a wider range keeps "to".
+  const allowed =
+    range.min === range.max
+      ? String(range.max)
+      : range.max === range.min + 1
+        ? t("civilWar.orPair", range)
+        : t("civilWar.toSpan", range);
   const needed = Math.max(0, range.min - count);
   const allowedMore = Math.max(0, range.max - count);
   const modular: ModularStepView = {
-    counterLine: `${lead}. Chosen: ${count}.`,
-    hint: needed > 0 ? `Pick ${needed} more` : allowedMore > 0 ? `Room for ${allowedMore} more` : null,
+    allowed,
+    counterLine: t("civilWar.counter", { lead, count }),
+    hint:
+      needed > 0
+        ? t("civilWar.pickMore", { count: needed })
+        : allowedMore > 0
+          ? t("civilWar.roomMore", { count: allowedMore })
+          : null,
     chosen: count,
     rangeLabel: noun,
     sections: blind ? [] : sections,
@@ -545,23 +600,29 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
       action: `civil:difficulty:${card.id}`,
       selected: draft.difficulty === card.id,
     }));
-  const expertNote = draft.difficulty === "expert" ? EXPERT_NOTE : null;
-  const difficultyNote = draft.difficulty === "expert" ? "Expert" : "Standard";
+  const expertNoteText = draft.difficulty === "expert" ? expertNote() : null;
+  const difficultyNote = t(draft.difficulty === "expert" ? "civilWar.diffExpert" : "civilWar.diffStandard");
   const standardSet = setNameOf(ctx, ids(scenario.standardEncounterSetIds)[0] ?? "");
   const expertSet = setNameOf(ctx, ids(scenario.expertEncounterSetIds)[0] ?? "");
   const ownSetId = ids(scenario.encounterSetIds)[0] ?? "";
   const chosenNames = chosenIds.map((id) => sets.find((s) => s.id === id)?.name ?? id);
   const leader = leaderChoices.find((l) => l.selected);
+  const foe = foeWord(ctx.cards.get(scenario.villainCardId as string), { lang: artLanguageNow() });
+  const buildWord = t(ready ? "civilWar.readyMade" : "civilWar.custom");
   const summary: string[] = [
-    ready ? "Ready-made" : "Custom",
-    `${foeWord(ctx.cards.get(scenario.villainCardId as string))}: ${leaderName}${leader?.openingStage ? ` (stage ${leader.openingStage})` : ""}`,
-    `Side: ${sideName(offer, mySide)}`,
-    `Stage 1: ${stage1}`,
-    blind ? "Stage 2: hidden" : `Stage 2: ${stage2}`,
-    `${leaderName} set: ${setNameOf(ctx, ownSetId)}`,
-    draft.difficulty === "expert" ? `Encounter set: ${expertSet}` : `Encounter set: ${standardSet}`,
-    blind ? `Modular sets: ${count} hidden` : `Modular sets: ${chosenNames.join(", ")}`,
-    `Difficulty: ${difficultyNote}`,
+    buildWord,
+    leader?.openingStage
+      ? t("civilWar.sumLeaderStage", { foe, leader: leaderName, stage: leader.openingStage })
+      : t("civilWar.sumLeader", { foe, leader: leaderName }),
+    t("civilWar.sumSide", { side: sideName(offer, mySide) }),
+    t("civilWar.sumStage", { n: 1, name: stage1 }),
+    t("civilWar.sumStage", { n: 2, name: blind ? t("civilWar.hiddenLower") : stage2 }),
+    t("civilWar.sumOwnSet", { leader: leaderName, set: setNameOf(ctx, ownSetId) }),
+    t("civilWar.sumEncounter", { set: draft.difficulty === "expert" ? expertSet : standardSet }),
+    t("civilWar.sumModular", {
+      names: blind ? t("civilWar.nHidden", { count }) : chosenNames.join(", "),
+    }),
+    t("civilWar.sumDifficulty", { difficulty: difficultyNote }),
   ];
 
   const canStart = problems.length === 0 && count >= range.min && count <= range.max;
@@ -571,9 +632,9 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   const lines: readonly string[] = [
     sideName(offer, mySide),
     leaderName,
-    blind ? `${stage1}, stage 2 hidden` : `${stage1}, ${stage2}`,
-    blind ? `${count} sets hidden` : `${count} set${count === 1 ? "" : "s"}`,
-    ready ? "Ready-made" : "Custom",
+    blind ? t("civilWar.railStagesHidden", { stage1 }) : `${stage1}, ${stage2}`,
+    blind ? t("civilWar.railSetsHidden", { count }) : tPlural("tableSetup.sets", count),
+    buildWord,
   ];
   const stageRowsFirst = stageRows[0];
   const stageRowsSecond = stageRows[1];
@@ -583,8 +644,8 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     name: string,
     hidden: boolean,
   ): SummaryArt["stages"][number] => ({
-    label: `Stage ${number}`,
-    name: hidden ? "Hidden" : name,
+    label: t("civilWar.stageN", { n: number }),
+    name: hidden ? t("civilWar.hidden") : name,
     face: hidden ? null : (row?.options.find((o) => o.selected)?.face ?? null),
     hidden,
   });
@@ -601,15 +662,18 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
         })),
     setCount: count,
   };
+  const titles = stepTitles();
   const steps = Array.from({ length: BUILDER_STEP_COUNT }, (_, i): BuilderStepView => {
     const n = (i + 1) as BuilderStep;
     return {
       step: n,
       action: `civil:step:${n}`,
-      title: STEP_TITLES[i]!,
+      title: titles[i]!,
       line: lines[i]!,
       complete: done[i]!,
       active: n === step,
+      incompleteLabel: t("civilWar.incomplete"),
+      phoneTitle: t("civilWar.stepTitle", { n, title: titles[i]! }),
     };
   });
 
@@ -633,15 +697,19 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   const randomPins: RandomPinView[] = [
     {
       action: "civil:lock:side",
-      label: pins.side ? "Random keeps the side" : "Random may change the side",
+      label: t(pins.side ? "civilWar.randomKeepsSide" : "civilWar.randomChangesSide"),
       on: !!pins.side,
     },
     {
       action: "civil:lock:leader",
-      label: pins.leader ? "Random keeps the leader" : "Random may change the leader",
+      label: t(pins.leader ? "civilWar.randomKeepsLeader" : "civilWar.randomChangesLeader"),
       on: !!pins.leader,
     },
-    { action: `civil:count:${rollCount === 3 ? 4 : 3}`, label: `Random draws ${rollCount} sets`, on: rollCount === 3 },
+    {
+      action: `civil:count:${rollCount === 3 ? 4 : 3}`,
+      label: tPlural("civilWar.randomDraws", rollCount),
+      on: rollCount === 3,
+    },
   ];
   const focusOrder = [
     ...steps.map((s) => s.action),
@@ -657,12 +725,13 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
   ];
 
   return {
-    title: BUILDER_TITLE,
+    title: BUILDER_TITLE(),
+    words: builderWords(),
     step,
     steps,
     sideChoices,
     leaderChoices,
-    expertNote,
+    expertNote: expertNoteText,
     stageRows,
     stageSummary,
     modular,
@@ -674,6 +743,7 @@ export function builderViewOf(draft: SetupDraft, ctx: BuilderContext): BuilderVi
     randomPins,
     isPreconstructed: ready,
     preconstructedEnabled: !ready,
+    preconstructedLabel: t("deckBuilder.precon"),
     summary,
     summaryArt,
     problems,
@@ -736,7 +806,7 @@ function changeLeader(draft: SetupDraft, ctx: BuilderContext, scenarioId: string
   const name = leaderNameOf(offerOf(next), scenarioId);
   return {
     draft: next,
-    status: wasCustom ? `${preface}Picks reset to ${name}'s ready-made scenario.` : null,
+    status: wasCustom ? `${preface}${t("civilWar.picksReset", { name })}` : null,
   };
 }
 
@@ -778,7 +848,9 @@ function applyAction(draft: SetupDraft, action: string, ctx: BuilderContext): Bu
       const target = offer.sides?.find((s) => s.side === first && (!ctx.sealSide || s.side === ctx.sealSide));
       if (!target || sideOfLeader(offer, draft.scenarioId) === first) return unchanged(draft);
       const leader = target.leaders[0];
-      return leader ? changeLeader(draft, ctx, leader.scenarioId, `Changed to ${target.name}. `) : unchanged(draft);
+      return leader
+        ? changeLeader(draft, ctx, leader.scenarioId, t("civilWar.changedTo", { name: target.name }))
+        : unchanged(draft);
     }
     case "leader": {
       const mySide = offer.sides?.find((s) => s.leaders.some((l) => l.scenarioId === draft.scenarioId));
@@ -900,13 +972,32 @@ export function defaultStatusOf(view: BuilderView): string {
   const leader = view.leaderChoices.find((l) => l.selected)?.name ?? "";
   const pickOf = (row: StageRowView): string => row.options.find((o) => o.selected)?.name ?? "";
   const [row1, row2] = view.stageRows;
-  const schemes = view.blind || !row1 || !row2 ? "main scheme hidden" : `${pickOf(row1)} then ${pickOf(row2)}`;
-  const range = /^(.*?) sets?\./.exec(view.modular.counterLine)?.[1] ?? "";
-  const span = /^(\d+) to (\d+)$/.exec(range);
-  // "3 to 4" reads as "3 or 4" when the two are neighbors; a wider range keeps "to".
-  const allowed = span && Number(span[2]) === Number(span[1]) + 1 ? `${span[1]} or ${span[2]}` : range;
+  const schemes =
+    view.blind || !row1 || !row2
+      ? t("civilWar.schemesHidden")
+      : t("civilWar.schemesPair", { first: pickOf(row1), second: pickOf(row2) });
+  const chosen = view.modular.chosen;
   const sets = view.blind
-    ? `${view.modular.chosen} modular sets hidden`
-    : `${view.modular.chosen} modular set${view.modular.chosen === 1 ? "" : "s"}${allowed ? ` (${allowed} allowed)` : ""}`;
-  return `${leader}, ${schemes}, ${sets}.`;
+    ? t("civilWar.statusSetsHidden", { count: chosen })
+    : view.modular.allowed
+      ? tPlural("civilWar.statusSetsAllowed", chosen, { allowed: view.modular.allowed })
+      : tPlural("civilWar.statusSets", chosen);
+  return t("civilWar.statusLine", { leader, schemes, sets });
+}
+
+/** The builder's small words, in the player's language (read once per view). */
+export function builderWords(): BuilderWords {
+  return {
+    random: t("tableSetup.random"),
+    randomBlind: t("civilWar.randomBlind"),
+    showMe: t("civilWar.showMe"),
+    start: t("civilWar.continue"),
+    chooseStage: t("civilWar.chooseStage"),
+    stageHidden: t("civilWar.sumStage", { n: 2, name: t("civilWar.hiddenLower") }),
+    stageHiddenSentence: t("civilWar.stageHiddenSentence"),
+    readCard: t("civilWar.readCard"),
+    recommended: t("civilWar.recommended"),
+    incomplete: t("civilWar.incomplete"),
+    hidden: t("civilWar.hidden"),
+  };
 }

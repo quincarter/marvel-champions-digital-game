@@ -1,0 +1,3 @@
+kind: Changed
+body: Rebuilt the room deck picker, Cards that can't be played and Epic Multiplayer's sheet as custom elements, with the decks and deck details laid out in CSS
+time: 2026-11-28T08:28:31.0245802-05:00

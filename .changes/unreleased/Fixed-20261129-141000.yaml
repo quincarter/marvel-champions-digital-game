@@ -1,0 +1,3 @@
+kind: Fixed
+body: A tab rail press is checked against the current tabs, the segment bar has an accessible name, and a scene render turn ends a pending wait on replacement or close and reports a throwing wiring callback
+time: 2026-11-29T14:10:00.0000000-05:00

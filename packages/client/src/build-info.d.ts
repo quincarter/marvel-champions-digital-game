@@ -6,6 +6,13 @@
 declare const __BUILD_COMMIT__: string;
 
 /**
+ * Set the same way: the web channel this bundle was built for (`MC_CHANNEL`): "release" (the live site, from a release
+ * tag), "beta" (the beta site, from main) or "" (anything else). Read it through `view/app-version.ts`'s
+ * `buildChannel()`, which guards for Vitest.
+ */
+declare const __BUILD_CHANNEL__: string;
+
+/**
  * Set the same way: the language of the card scans this bundle carries (`MC_CARD_LANG`, default "en"). Read it through
  * `art/card-language.ts`'s `cardLanguage()`.
  */
@@ -23,3 +30,12 @@ declare const __CARD_LANGS__: string;
  * `view/app-version.ts`'s `rulesFingerprint()`, which guards for Vitest.
  */
 declare const __RULES_FINGERPRINT__: string;
+
+/**
+ * True where the dev and test hooks are built in: the dev server (`vite`), the e2e build (`vite build --mode e2e`) and
+ * Vitest; false in every shipped build. It gates every `window.__mc*` hook, the `?screen=` dev jumps and their
+ * fixtures, the dev demo scenes and the dev-only address switches, so a build can carry them without being a
+ * development build: `import.meta.env.DEV` keeps meaning a development build. A constant, so a shipped build drops
+ * the code it gates.
+ */
+declare const __MC_TEST_HOOKS__: boolean;

@@ -1,0 +1,35 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
+import "../mc-inspect-chips";
+
+afterEach(() => document.body.replaceChildren());
+
+describe("mc-inspect-chips", () => {
+  it("draws a pressable chip for an action and plain words for a trait", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "keywords on this card",
+      chips: [
+        { text: "Retaliate 1", action: { type: "keyword", id: "retaliate" } },
+        { text: "Avenger", action: null },
+      ],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".heading")!.textContent).toBe("keywords on this card");
+    const chip = root.querySelector("mc-chip")!;
+    expect(chip.getAttribute("data-stop")).toBe("chip:keyword:retaliate");
+    expect(chip.action).toEqual({ type: "keyword", id: "retaliate" });
+    expect(root.querySelector(".plain")!.textContent).toBe("Avenger");
+  });
+
+  it("draws nothing for an empty row", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = { heading: "traits", chips: [] };
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.children.length).toBe(0);
+  });
+});

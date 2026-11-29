@@ -363,7 +363,7 @@ test.describe("full game in the browser", () => {
         `the ${outcomeTrack} track was requested`,
         15000,
       );
-      await pressUntilTitle(page, phone);
+      await backToTitle(page, phone);
       expect(errors, "no console or page errors").toEqual([]);
       void SHOTS;
       void focusRect;
@@ -374,17 +374,16 @@ test.describe("full game in the browser", () => {
   }
 });
 
-async function pressUntilTitle(page: Page, phone: boolean): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < 30000) {
-    if (await on(page, "Title")) return;
-    const back = (await visibleTexts(page)).find(
-      (t) => t.scene === "GameOver" && /^back to title$/i.test(t.text.trim()),
-    );
-    if (back) await press(page, phone, back.x, back.y);
-    await page.waitForTimeout(800); // loop pacing, not a blind wait
-  }
-  throw new Error("Back to title never reached Title");
+/** Presses Back to title once it is drawn, and waits for the Title: one press, never repeated. */
+async function backToTitle(page: Page, phone: boolean): Promise<void> {
+  const back = await waitFor(
+    async () =>
+      (await visibleTexts(page)).find((t) => t.scene === "GameOver" && /^back to title$/i.test(t.text.trim())) ?? null,
+    "Back to title on the game over screen",
+    30_000,
+  );
+  await press(page, phone, back.x, back.y);
+  await waitFor(async () => ((await on(page, "Title")) ? true : null), "the Title after Back to title", 30_000);
 }
 
 /**

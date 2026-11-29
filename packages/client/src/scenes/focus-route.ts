@@ -16,7 +16,7 @@
  */
 
 import type Phaser from "phaser";
-import { onInputDeviceChange } from "../platform/input-device.js";
+import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { shownReportButton } from "../ui/report-slot.js";
 import { shownLanguageButton, shownMusicButton } from "../ui/music-slot.js";
 import { shownThemeButton } from "../ui/theme-slot.js";
@@ -29,6 +29,7 @@ import type { PadLayer, PickBumper } from "../view/pad-layer-bindings.js";
 import { activationTarget } from "../view/primary-activation.js";
 import { spatialStep } from "../view/spatial-nav.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
+import { claimTab } from "../dom/tab-claim.js";
 import { bindExtraInput } from "./extra-input.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
 import type { LanguageButtonScene } from "./language-button.js";
@@ -73,6 +74,11 @@ export interface FocusStop {
   readonly rect: Rect | (() => Rect);
   /** What Enter does. A control that can't be used right now does nothing — exactly what a tap on it does. */
   readonly activate: () => void;
+  /**
+   * A control drawn but not usable right now (Sync now during its cooldown): still a stop, so focus doesn't jump as it
+   * comes and goes, and said so to the e2e hook (`__mcFocusRoutes`), which a spec can wait on.
+   */
+  readonly disabled?: boolean;
   /** What `I` does, when the stop shows a card. */
   readonly inspect?: () => void;
   /**
@@ -256,6 +262,9 @@ export class FocusRoute {
     this.#onPage = options.onPage;
     this.#onHomeEnd = options.onHomeEnd;
     this.#onFocusChange = options.onFocusChange;
+    // The route takes Tab while it has something to walk and is not blocked (`dom/tab-claim.ts`).
+    const blocked = options.blocked;
+    claimTab(scene, () => this.#order.length > 0 && !(blocked?.() ?? false));
     this.#onPause = options.onPause;
     this.#onView = options.onView;
     this.#notBelowChrome = new Set(options.notBelowChrome ?? []);
@@ -272,7 +281,14 @@ export class FocusRoute {
     this.#makeRing = options.ring ?? ((ringScene, color) => new McSelectionRing(ringScene, color, true));
     // The mouse moving hides the ring (it comes back, on the same stop, at the next pad or keyboard input). The change
     // arrives deferred (platform/input-device.ts), never mid-press.
+    // A touch takes the ring away too, and the next key or pad input brings it back on the same stop: the ring is for
+    // the keyboard and the controller, never a finger (a tap left it on a stop the player never aimed at).
+    let touching = inputDevice().mode === "touch";
     const unsubscribe = onInputDeviceChange((state) => {
+      if ((state.mode === "touch") !== touching) {
+        touching = state.mode === "touch";
+        this.#drawRing();
+      }
       if (!state.mouseMoving || this.#ringHidden) return;
       this.#ringHidden = true;
       this.#drawRing();
@@ -283,7 +299,8 @@ export class FocusRoute {
       if (!this.#ring || this.#focus === null) return;
       // A chrome button can leave the route (the pad toast covers the bar for a moment), or move a frame after a
       // redraw (its scene follows the slot in its own update): the ring is drawn again for either.
-      if (CHROME_STOPS.has(this.#focus)) {
+      // A screen that draws these buttons itself (the Title) has them as its own stops: those follow like any other.
+      if (CHROME_STOPS.has(this.#focus) && !this.#ownStops.has(this.#focus)) {
         // The theme button stays drawn while the row is hidden (it floats alone): it answers for itself, the bug for
         // itself, and the note for the rest of the row.
         const shown =
@@ -411,17 +428,19 @@ export class FocusRoute {
     this.#chromeFrame = -1;
     this.#ringColor = ringColor;
     this.#drawRing();
-    if (import.meta.env.DEV) this.#publishForE2e();
+    if (__MC_TEST_HOOKS__) this.#publishForE2e();
   }
 
   /**
    * Dev-only e2e hooks (never referenced by product code): `window.__mcFocusState[sceneKey]()` is the focused key and
    * whether the ring is drawn; `window.__mcFocusRoutes[sceneKey]()` lists this scene's current stops — key and
    * on-screen rect, in route order — so a Playwright run can click a control by what it is rather than by pixel
-   * guesses, and read which controls exist right now (a disabled button has no stop).
+   * guesses, and read which controls exist right now (a disabled button has no stop, or one marked `disabled`).
    */
   #publishForE2e(): void {
-    const w = window as unknown as { __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect }[]> };
+    const w = window as unknown as {
+      __mcFocusRoutes?: Record<string, () => { key: string; rect: Rect; disabled?: true }[]>;
+    };
     w.__mcFocusRoutes ??= {};
     const state = window as unknown as {
       __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean; ringRect: Rect | null }>;
@@ -434,9 +453,15 @@ export class FocusRoute {
     });
     w.__mcFocusRoutes[this.#scene.sys.settings.key] = () =>
       this.#order.map((key) => {
-        const rect = this.#stopOf(key)!.rect;
-        return { key, rect: typeof rect === "function" ? rect() : rect };
+        const stop = this.#stopOf(key)!;
+        const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
+        return stop.disabled ? { key, rect, disabled: true as const } : { key, rect };
       });
+    // `window.__mcFocusReveal[sceneKey](key)` scrolls a stop into view in its scroller, as a player's wheel or swipe
+    // does, so a press aimed at its rect lands when the window is shorter than the page.
+    const reveal = window as unknown as { __mcFocusReveal?: Record<string, (key: string) => void> };
+    reveal.__mcFocusReveal ??= {};
+    reveal.__mcFocusReveal[this.#scene.sys.settings.key] = (key) => this.#stopOf(key)?.ensureVisible?.();
   }
 
   /**
@@ -564,8 +589,9 @@ export class FocusRoute {
       this.#ringHidden = false;
       this.#drawRing();
       // With a stop focused the press only brings the ring back; A never presses what the player cannot see, nor the
-      // screen's primary (Start covers "forward"). With nothing focused a direction moves as usual.
-      if (intent === "activate" || (reveals && this.#focus !== null)) return;
+      // screen's primary (Start covers "forward"). With nothing focused (a screen that just redrew its stops, so there
+      // was no ring to hide) a direction moves as usual and A acts as the primary.
+      if (this.#focus !== null && (intent === "activate" || reveals)) return;
     }
     switch (intent) {
       case "next":
@@ -726,7 +752,7 @@ export class FocusRoute {
       this.#onFocusChange?.(null);
     }
     const stop = this.#focus === null ? undefined : this.#stopOf(this.#focus);
-    if (!stop || this.#ringHidden) return;
+    if (!stop || this.#ringHidden || inputDevice().mode === "touch") return;
     const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
     this.#ringRect = rect;
     this.#ring = this.#makeRing(this.#scene, this.#ringColor);
