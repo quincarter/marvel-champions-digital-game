@@ -36,6 +36,16 @@ function buildCommit(): string {
   }
 }
 
+/**
+ * Which web channel this build is for (`MC_CHANNEL`, set by CI's game deploys: game-deploy.yml): "release" for the live
+ * site, built from a release tag; "beta" for the one beta site, rebuilt from main on every merge. Anything else (a
+ * Netlify preview, a local or native build) is "". `src/view/app-version.ts` reads it through `buildChannel()`.
+ */
+function buildChannel(): string {
+  const channel = process.env.MC_CHANNEL?.trim();
+  return channel === "release" || channel === "beta" ? channel : "";
+}
+
 /** The rules fingerprint (`rules-fingerprint.ts`): engine, cards, content, mod SDK and session-to-game client code, for live rooms' build check. */
 function rulesFingerprint(): string {
   const packages = fileURLToPath(new URL("../", import.meta.url));
@@ -58,6 +68,7 @@ export default defineConfig(({ command, mode }) => ({
     // The dev and test hooks (`src/build-info.d.ts`): on the dev server and in the e2e build, in no shipped build.
     __MC_TEST_HOOKS__: JSON.stringify(command === "serve" || mode === E2E_MODE),
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
+    __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
     // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.

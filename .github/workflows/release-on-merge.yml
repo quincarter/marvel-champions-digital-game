@@ -619,6 +619,24 @@ jobs:
     uses: ./.github/workflows/landing-deploy.yml
     secrets: inherit
 
+  # The live game (the Worker `mc-game`), built from the release tag now that the release is published, so the web
+  # runs exactly the version and rules the installers do (game-deploy.yml; main goes to the beta site instead). A draft
+  # release (the publish input off) gets it when published by hand, through that workflow's `release: released` trigger.
+  game:
+    name: Live game
+    needs: [check-and-cut-release, finalize-release]
+    # `!cancelled()`: as for the landing job.
+    if: >-
+      !cancelled() && needs.finalize-release.result == 'success' &&
+      needs.check-and-cut-release.outputs.should_release == 'true' && needs.check-and-cut-release.outputs.publish != 'false'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/game-deploy.yml
+    with:
+      channel: release
+      ref: ${{ needs.check-and-cut-release.outputs.tag }}
+    secrets: inherit
+
   # The README's version badge and download buttons, moved to this release only now that it is published with every
   # installer they link to (#789; readme-downloads.yml opens the pull request). A draft release gets it when published
   # by hand, through that workflow's `release: published` trigger.

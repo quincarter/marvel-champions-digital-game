@@ -1,0 +1,3 @@
+kind: Changed
+body: The live web game now updates only when a release is published, built from the release tag, so web and app players on the same version can share a room; every merge to main goes to one beta site at beta.champions-digital-game.com instead, labelled 1.0.0-<commit> with a Beta badge
+time: 2026-11-29T07:33:54.6849251-05:00

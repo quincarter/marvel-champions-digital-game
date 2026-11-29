@@ -57,6 +57,7 @@ export const en = {
   "title.savesStuckReload": "Reload",
   "title.rankUp": "RANK UP",
   "title.releaseNotes": "Release notes ↗",
+  "title.betaBadge": "Beta",
   "title.news.tag": "NEW",
   "title.news.text": "What's new in {version}",
   "title.news.link": "Read more ↗",

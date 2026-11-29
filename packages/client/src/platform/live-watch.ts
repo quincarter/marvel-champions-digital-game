@@ -18,7 +18,7 @@ import type { LiveRoomIn, LiveRoomOut } from "../live/live-room-protocol.js";
 import { currentRoomDevice } from "./room-device.js";
 import { NO_ROOM, type RoomState, type SeatDeckEntry } from "../live/room-state.js";
 import { CLIENT_VERSION } from "../version.js";
-import { rulesFingerprint } from "../view/app-version.js";
+import { roomAppVersion, rulesFingerprint } from "../view/app-version.js";
 import { POOL_VERSION } from "../content/pool.js";
 import { takeLiveEnd } from "./live-presence-link.js";
 import { detectPlatform } from "./platform.js";
@@ -205,7 +205,8 @@ function spawn(): boolean {
     syncUrl: syncServiceUrl(),
     watchBase: watchBaseOf(detectPlatform() !== "web"),
     gamePort: channel.port2,
-    build: { appVersion: CLIENT_VERSION, contentVersion: POOL_VERSION, ...(rules ? { rules } : {}) },
+    // The beta site gives `1.0.0-<commit>` (`roomAppVersion`), so rooms tell it apart from the release it names.
+    build: { appVersion: roomAppVersion(CLIENT_VERSION), contentVersion: POOL_VERSION, ...(rules ? { rules } : {}) },
     onlineName: appSession().settings.onlineName,
     ...(device ? { device } : {}),
     ...(presencePort ? { presencePort } : {}),

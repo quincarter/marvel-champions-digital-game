@@ -120,16 +120,44 @@ so the same code is not tested twice. `pnpm e2e:verify` runs the same gate ahead
 - **Release on Merge to Main** (`.github/workflows/release-on-merge.yml`): keeps the release pull request current and
   publishes the release when it merges.
 - **E2E** (`.github/workflows/e2e.yml`): dispatch only.
-- **Build and deploy the game to Cloudflare** (a job in the CI workflow, `main` only): builds the client as the
-  Netlify production build does, with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
-  (`pnpm --filter @mc/client game:build:cloudflare`), and deploys it to the `mc-game` Worker
-  (`packages/client/wrangler.game.jsonc`), the game at https://marvel.champions-digital-game.com. It skips until the
-  Cloudflare secrets below exist, and "All checks" ignores it. Pull requests keep their Netlify previews.
+- **Deploy the game** (`.github/workflows/game-deploy.yml`): builds the client as the Netlify production build does,
+  with `packages/client/cloudflare/game/`'s `_headers` and `_redirects`
+  (`pnpm --filter @mc/client game:build:cloudflare`), and deploys it to Cloudflare on one of the two channels below
+  (`packages/client/wrangler.game.jsonc`). CI's "Beta site" job calls it on every push to `main`; Release on Merge to
+  Main calls it for the live game once a release is published. It skips until the Cloudflare secrets below exist, and
+  "All checks" ignores it. Pull requests keep their Netlify previews.
 - **Deploy the sync Worker** (a job in the CI workflow): deploys `packages/sync-worker` to Cloudflare, production on
   `main` and the staging Worker on pull requests. It skips until the Cloudflare secrets below exist, and "All checks"
   ignores it.
 - **Platform builds** (`.github/workflows/pr-platform-builds.yml`): a pull request's native builds, only for the
   platforms it is labelled with (below). None of them is required.
+
+### Deploy channels
+
+The web game has two sites on Cloudflare, so the live site always runs exactly what the installers run and players on
+the web and in the apps can share a room:
+
+| Channel     | Address                                   | Worker         | Deploys                                                | Version shown                       |
+| ----------- | ----------------------------------------- | -------------- | ------------------------------------------------------ | ----------------------------------- |
+| **Release** | https://marvel.champions-digital-game.com | `mc-game`      | when a release is published, built from its tag        | `v1.0.0`, the same as the apps      |
+| **Beta**    | https://beta.champions-digital-game.com   | `mc-game-beta` | on every push to `main`, replacing the last beta build | `v1.0.0-abc1234`, with a Beta badge |
+
+- There is one beta site, overwritten in place: a merge never makes a site of its own. Its room version is
+  `<version>-<commit>`, so a room tells a beta player from a release player and says they are on different versions;
+  its join, watch and replay links point at the beta address, since they hang off the page's own origin. Saves and mod
+  packs still see the plain release version, so the beta reads the same saves and installs the same packs.
+- The build reads its channel from `MC_CHANNEL` (`release` or `beta`; `packages/client/vite.config.ts`,
+  `src/view/app-version.ts`). Netlify previews and local builds have none and keep the `v1.0.0+abc1234` stamp.
+- The beta address is set once, as the `beta` environment's custom domain in `wrangler.game.jsonc`. The sync Worker's
+  `ALLOWED_ORIGINS` lists it too, and a test (`packages/client/src/site/beta-site.test.ts`) fails if the two
+  drift.
+- To redeploy or roll back the live game, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f
+  channel=release -f ref=vX.Y.Z`). A draft release published by hand deploys the live game when it is published.
+- **A hotfix ships as a patch release.** Merge the fix to `main` (it reaches the beta site at once), then cut a patch:
+  `gh workflow run release-on-merge.yml -f bump=patch` regenerates the release PR as `vX.Y.(Z+1)`, and merging it tags
+  the release, builds the installers and, once the release is published, deploys the live game from that tag. Nothing
+  reaches the live site any other way.
+- The sync Worker and the landing page are not on these channels: they still deploy from `main`.
 
 ### Platform builds on a pull request
 

@@ -1,0 +1,148 @@
+# Every deploy of the web game to Cloudflare (packages/client/wrangler.game.jsonc) runs here, on one of two channels
+# (CONTRIBUTING.md, "Deploy channels"):
+#
+#   - release: the live game (the Worker `mc-game`, https://marvel.champions-digital-game.com), built from a release
+#     tag, so its version and rules fingerprint match that release's installers and app players and web players can
+#     share a room. release-on-merge.yml calls it once "Publish Release" has made the release GitHub's latest; a draft
+#     release published by hand gets it through the `release: released` trigger (a release that workflow publishes
+#     starts no other workflow); a run by hand takes a tag, to redeploy or roll back.
+#   - beta: the one beta site (the Worker `mc-game-beta`, the `beta` environment of the same config), rebuilt from main
+#     on every merge and replaced in place, never one site per merge. CI (netlify-deploy.yml, deploy-game-beta) calls
+#     it. Its Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
+#     src/view/app-version.ts), so rooms tell it apart from the release.
+#
+# Both build the client as the Netlify production build does (both card languages, the production sync Worker) and add
+# the Cloudflare _headers and _redirects (`game:build:cloudflare`). Skips with a notice until the CLOUDFLARE_API_TOKEN
+# and CLOUDFLARE_ACCOUNT_ID secrets exist. Netlify's pull request previews are not deployed here (netlify-deploy.yml).
+name: Deploy the game
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: "release (the live game, from a tag) or beta (the beta site, from main)"
+        required: true
+        type: string
+      ref:
+        description: "What to build: the release tag (vX.Y.Z) for release, the main commit for beta"
+        required: true
+        type: string
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Which site to deploy"
+        required: true
+        default: release
+        type: choice
+        options:
+          - release
+          - beta
+      ref:
+        description: "A release tag (vX.Y.Z) for release; main (or a main commit) for beta"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy the ${{ inputs.channel || 'release' }} site
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # One deploy at a time per Worker, and never one cancelled half way through its upload.
+    concurrency:
+      group: mc-game-deploy-${{ inputs.channel || 'release' }}
+      cancel-in-progress: false
+    env:
+      CHANNEL: ${{ inputs.channel || 'release' }}
+      REF: ${{ inputs.ref || github.event.release.tag_name }}
+      MC_CARD_LANGS: en,es
+      VITE_SYNC_URL: >-
+        ${{ (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN) && format('https://mc-sync.{0}.workers.dev',
+        (vars.CLOUDFLARE_WORKERS_SUBDOMAIN || secrets.CLOUDFLARE_WORKERS_SUBDOMAIN)) || '' }}
+    steps:
+      - name: Check the channel and the ref
+        run: |
+          case "$CHANNEL" in
+            release)
+              if ! [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::The live game deploys from a release tag (vX.Y.Z), not '$REF'."
+                exit 1
+              fi
+              ;;
+            beta) ;;
+            *)
+              echo "::error::Unknown channel '$CHANNEL': release or beta."
+              exit 1
+              ;;
+          esac
+      - name: Check for Cloudflare secrets
+        id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::No Cloudflare secrets yet; skipping the $CHANNEL game deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.REF }}
+      # The commit the Title footer and the beta's room version name (vite.config.ts), and the channel's label.
+      - name: Name the build
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          echo "COMMIT_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "MC_CHANNEL=$CHANNEL" >> "$GITHUB_ENV"
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: pnpm/action-setup@v6
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.secrets.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+      # Card art (both languages), music and art, as the Netlify build fetches them (#495).
+      - name: Fetch media assets
+        if: steps.secrets.outputs.ready == 'true'
+        uses: ./.github/actions/assets
+      - name: Build
+        if: steps.secrets.outputs.ready == 'true'
+        run: pnpm --filter @mc/client game:build:cloudflare
+      # The beta site is main as it stands: a build for a commit main has since moved past is not deployed over the
+      # newer one, whose own run (queued behind this one in the concurrency group) builds it.
+      - name: Check that main hasn't moved on
+        id: current
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          if [ "$CHANNEL" != "beta" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          now=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$COMMIT_REF" != "$now" ]; then
+            echo "::notice::main moved from $COMMIT_REF to $now during the build; the newer commit's own run deploys it."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true' && steps.current.outputs.deploy == 'true'
+        working-directory: packages/client
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # The sync Worker's pinned wrangler, so the repo carries one version of it. `--env=""` names the top-level
+        # (live) config, which wrangler otherwise warns about; `--env beta` the beta site's Worker and custom domain.
+        run: |
+          if [ "$CHANNEL" = "beta" ]; then env=beta; worker=mc-game-beta; else env=""; worker=mc-game; fi
+          pnpm --filter @mc/sync-worker exec wrangler deploy --config "$PWD/wrangler.game.jsonc" --env="$env"
+          echo "Deployed $REF (${COMMIT_REF:0:7}) to the $worker Worker" >> "$GITHUB_STEP_SUMMARY"
