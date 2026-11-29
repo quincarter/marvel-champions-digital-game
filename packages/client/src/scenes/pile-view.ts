@@ -263,7 +263,7 @@ export class PileViewOverlay extends Phaser.Scene {
     this.#hover?.onDraw();
     this.#motion.enter(this, { scrim: [scrim], panels: [ground, heading] });
 
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcPileViewDebug?: unknown }).__mcPileViewDebug = {
         panel: () => panel,
         close: () => close,

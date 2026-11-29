@@ -1056,7 +1056,7 @@ export async function seedAosWonGame(service: CampaignService, stop: AosRunStop 
  * way `view/campaign-hidden-evidence-model.test.ts` exercises it against a bare `CampaignLog` slice. Never in
  * `@mc/content`'s `CAMPAIGN_RECORDS` or `@mc/cards`' shipped `campaignDefinitionOf`: `session.ts`'s
  * `registerDevCampaignDefinition` is the only way `campaignService()` ever learns this id, and that registration is
- * itself a no-op outside `import.meta.env.DEV`.
+ * itself a no-op outside `__MC_TEST_HOOKS__`.
  */
 export const HIDDEN_EVIDENCE_FIXTURE_CAMPAIGN_ID = campaignId("dev-hidden-evidence");
 

@@ -26,7 +26,7 @@ function fakeScene(): GatedScene & { running: boolean; inputOn: boolean; frame: 
   return scene;
 }
 
-/** What PopupSheet does for each `mc-activate`. */
+/** What the pop-up does for each `mc-activate`. */
 function dispatch(gate: ActivationGate, action: () => void): void {
   if (gate.take()) action();
 }

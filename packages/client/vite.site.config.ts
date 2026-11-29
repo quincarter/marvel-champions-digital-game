@@ -542,6 +542,8 @@ export default defineConfig(({ mode }) => {
   const site = siteOf(mode);
   return {
     root: resolve(CLIENT, "site", site),
+    // The site pages are shipped pages: no dev or test hooks (`src/build-info.d.ts`) in any client code they import.
+    define: { __MC_TEST_HOOKS__: "false" },
     // The fonts live in the game's `public/`; the pages reach them by path and the build bundles them. A site's own
     // `public/` (the moved page's Netlify `_redirects`) is copied as is.
     publicDir: existsSync(resolve(CLIENT, "site", site, "public")) ? resolve(CLIENT, "site", site, "public") : false,

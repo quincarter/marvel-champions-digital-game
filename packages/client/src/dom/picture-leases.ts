@@ -1,5 +1,5 @@
 /**
- * The one path a DOM screen takes for the pictures it mounts (`<img>`s in `mc-sheet` parts and components).
+ * The one path a DOM screen takes for the pictures it mounts (`<img>`s in components).
  *
  * A card picture of an installed custom pack is a `blob:` URL the pack art cache may revoke when it evicts a texture
  * (`art/pack-art.ts`), and a lazy `<img>` may not have loaded it yet. So a screen that draws such a picture
@@ -10,7 +10,7 @@
  * 2. brackets each redraw with `begin()` and `end()` (the old pass's holds are given back only once the new parts are
  *    mounted, so a picture never has a moment with no hold; a windowed list simply stops asking for the rows it no longer
  *    draws), and calls `dispose()` when the screen goes;
- * 3. `watch(element)`s its sheet, so a picture that fails to load (`mc-image-error`, raised for a part with a retry key)
+ * 3. `watch(element)`s its page, so a picture that fails to load (`mc-image-error`, raised for a part with a retry key)
  *    reads its file again (`refreshPackArt`), which announces an art change; the screen redraws on that.
  *
  * Pictures that are not pack art (a bundled scan, a hero's artwork) pass through untouched, with no retry key.

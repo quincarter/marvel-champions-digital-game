@@ -297,23 +297,6 @@ export type { McDialogProps } from "./components/mc-dialog/mc-dialog.types.js";
 export { McConfirmPrompt } from "./components/mc-confirm-prompt/mc-confirm-prompt.js";
 export type { McConfirmPromptProps } from "./components/mc-confirm-prompt/mc-confirm-prompt.types.js";
 
-// Still used by screens a later PR in this stack replaces (layer 2 removes these).
-export { McMenuButton } from "./components/mc-menu-button/mc-menu-button.js";
-export { McMenuGrid } from "./components/mc-menu-grid/mc-menu-grid.js";
-export { McRankBar } from "./components/mc-rank-bar/mc-rank-bar.js";
-export { McNewsBar } from "./components/mc-news-bar/mc-news-bar.js";
-export { McAlertBanner } from "./components/mc-alert-banner/mc-alert-banner.js";
-export { McPromoPanel } from "./components/mc-promo-panel/mc-promo-panel.js";
-export { McFooterBar } from "./components/mc-footer-bar/mc-footer-bar.js";
-export { McTitlePanel } from "./components/mc-title-panel/mc-title-panel.js";
-export type { MenuButton, MenuButtonGlyph, MenuButtonIcon } from "./components/mc-menu-button/mc-menu-button.types.js";
-export type { RankBarModel } from "./components/mc-rank-bar/mc-rank-bar.types.js";
-export type { NewsBarGlyph, NewsBarModel } from "./components/mc-news-bar/mc-news-bar.types.js";
-export type { AlertBannerModel } from "./components/mc-alert-banner/mc-alert-banner.types.js";
-export type { PromoPanelModel } from "./components/mc-promo-panel/mc-promo-panel.types.js";
-export type { FooterBarLink, FooterBarModel } from "./components/mc-footer-bar/mc-footer-bar.types.js";
-export type { Placed, TitlePanelModel } from "./components/mc-title-panel/mc-title-panel.types.js";
-
 // Still used by screens a later PR in this stack replaces (layer 3 removes these).
 export type { DeckGridPick } from "./components/mc-deck-grid/mc-deck-grid.types.js";
 

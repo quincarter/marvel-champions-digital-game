@@ -15,8 +15,8 @@
  * - a region made with `shownUnder` stays shown under the scenes it names (a bar that covers only its own corner of the
  *   screen, like the replay transport, leaves a panel elsewhere on the screen uncovered; such a scene must not draw over
  *   the panel's box, since the DOM would hide what it drew there);
- * - a chrome scene's objects (`CHROME_SCENES`: a toast, the corner buttons) are cut out of it, so a toast that lands
- *   over the panel is seen and can be pressed (a clip path also clips hit testing).
+ * - chrome scenes never cover a panel: the corner buttons and every toast are DOM, drawn by the chrome layer
+ *   (`dom/chrome-layer.ts`) above the panels, so nothing is cut out of a panel for them.
  *
  * Under the panel, Phaser still hit-tests a press (its pointer listeners are on the window): a panel must not sit over
  * live Phaser controls.
@@ -27,9 +27,10 @@ import type Phaser from "phaser";
 import type { Rect } from "../view/layout.js";
 import { CHROME_SCENES } from "../scenes/keys.js";
 import { sceneTakesPresses } from "./activation-gate.js";
+import { sceneRunning } from "./scene-open.js";
 import { cancelPressesWithin } from "@mc/ui/tap";
-import { drawnChromeBoxes, type DrawnObject } from "./chrome-holes.js";
 import { uiLayer } from "./ui-layer.js";
+import { routeClaimsTab } from "./tab-claim.js";
 
 /** The camera fade's current darkness, 0 (none) to 1 (black), as `Phaser.Cameras.Scene2D.Effects.Fade` holds it. */
 interface FadeLike {
@@ -82,6 +83,11 @@ const overlayHoles = new Map<string, readonly Rect[] | (() => readonly Rect[])>(
 /** Every live region, so one overlay's holes reach the panels under it at once. */
 const liveRegions = new Set<{ readonly resync: () => void }>();
 
+/** Re-reads every live region's cut-outs now: a card hover popover that has just gone must stop cutting its hole at once. */
+export function resyncLiveRegions(): void {
+  for (const region of liveRegions) region.resync();
+}
+
 /** The holes of overlay scenes drawn above `key` (later in the draw order), in game coordinates. */
 export function holesAbove(scenes: readonly { readonly key: string }[], key: string): Rect[] {
   const at = scenes.findIndex((scene) => scene.key === key);
@@ -133,7 +139,7 @@ export function inputCoveredAbove(
 }
 
 function sceneLikes(scene: Phaser.Scene): SceneLike[] {
-  return scene.game.scene.scenes.map((other) => ({
+  return (scene.game?.scene?.scenes ?? []).map((other) => ({
     key: other.sys.settings.key,
     active: other.sys.isActive() || other.sys.isPaused(),
     visible: other.sys.settings.visible,
@@ -143,7 +149,9 @@ function sceneLikes(scene: Phaser.Scene): SceneLike[] {
 
 /** Whether a scene drawn above this one (a pop-up included) takes its input away. */
 export function sceneInputCovered(scene: Phaser.Scene, passes: ReadonlySet<string> = NO_SCENES): boolean {
-  return inputCoveredAbove(sceneLikes(scene), scene.sys.settings.key, CHROME_SCENES, passes);
+  const key = scene.sys?.settings?.key;
+  if (key === undefined) return false;
+  return inputCoveredAbove(sceneLikes(scene), key, CHROME_SCENES, passes);
 }
 
 /** Whether a scene's DOM (its panel, its focus ring) shows right now, and how opaque. */
@@ -153,7 +161,7 @@ export function sceneLayerState(
 ): { readonly shown: boolean; readonly opacity: number } {
   const settings = scene.sys.settings;
   const scenes = sceneLikes(scene);
-  const shown = settings.visible && scene.sys.isActive() && !coveredAbove(scenes, settings.key, CHROME_SCENES, passes);
+  const shown = settings.visible && sceneRunning(scene) && !coveredAbove(scenes, settings.key, CHROME_SCENES, passes);
   const camera = scene.cameras?.main;
   const opacity = camera ? regionOpacity(camera.fadeEffect as unknown as FadeLike, camera.alpha) : 1;
   return { shown, opacity };
@@ -229,21 +237,6 @@ export function clipWithHoles(box: Rect, holes: readonly Rect[]): string | null 
   return `path(evenodd, "${outer}${inner}")`;
 }
 
-/** The boxes a chrome scene draws (a toast, a corner button) while it is up, in game coordinates. */
-function chromeBoxes(game: Phaser.Game, region: Rect): Rect[] {
-  const boxes: Rect[] = [];
-  for (const scene of game.scene.scenes) {
-    const drawn = scene.sys.isActive() || scene.sys.isPaused();
-    if (!CHROME_SCENES.has(scene.sys.settings.key) || !drawn || !scene.sys.settings.visible) continue;
-    const camera = scene.cameras?.main;
-    // A scene fading out (or fully dark) draws nothing, so its objects cut nothing.
-    if (camera && regionOpacity(camera.fadeEffect as unknown as FadeLike, camera.alpha) <= 0) continue;
-    const view = { x: 0, y: 0, width: camera?.width ?? region.width, height: camera?.height ?? region.height };
-    boxes.push(...drawnChromeBoxes(scene.children.list as unknown as DrawnObject[], view));
-  }
-  return boxes;
-}
-
 /**
  * Re-dispatches a mouse moving over `source` as a `mousemove` on `target` (the canvas), at the same client
  * coordinates. A touch or a pen is left alone. Returns the function that stops forwarding. `create` makes the event
@@ -281,16 +274,60 @@ export function forwardMouseMoves(
  */
 export const GUARDED_EVENTS = [
   "mc-activate",
+  "mc-music",
   "mc-inspect",
   "mc-slide",
   "mc-step",
   "mc-search",
   "mc-submit",
+  "mc-info",
   "mc-sort",
   "mc-filter-sheet",
   "mc-input",
   "mc-field-focus",
   "mc-search-focus",
+  "mc-tile-focus",
+  "mc-seats",
+  // The online room lobby's one event (components/room-lobby/room-lobby.types.ts).
+  "mc-room-lobby",
+  // A rebuilt page's own events (`mc-<feature>`: one name per feature, listed here) and its card pictures' Inspect.
+  "mc-setup",
+  "mc-deck-check",
+  "mc-card-inspect",
+  "mc-scenario-select",
+  "mc-reader",
+  "mc-side-story",
+  "mc-viewer",
+  "mc-extras",
+  "mc-rules",
+  "mc-mod-store",
+  "mc-deck-builder",
+  "mc-past-games",
+  "mc-trophy-room",
+  "mc-player-stats",
+  "mc-pause",
+  "mc-title",
+  "mc-decks",
+  "mc-deck-options",
+  "mc-learn",
+  "mc-room-dialog",
+  "mc-room-chat",
+  "mc-credits",
+  "mc-unlocks",
+  "mc-save-data",
+  "mc-controls",
+  "mc-civil-war",
+  "mc-settings",
+  "mc-online",
+  "mc-online-name",
+  "mc-rejoin",
+  "mc-room-mode",
+  "mc-inspect-page",
+  "mc-room-picker",
+  "mc-name-conflict",
+  "mc-epic",
+  // A dialog's dismissal (the scrim tap, the grab handle's swipe) takes the same region policy as a button press.
+  "mc-dialog-dismiss",
 ] as const;
 
 /** The guarded events that say the caret went into or left a field: its leaving (`focused: false`) always gets through, so the scene never keeps a stale "typing" flag. */
@@ -322,7 +359,7 @@ const isRestorable = (node: unknown): node is RestorableField =>
 
 /**
  * The field an `mc-input` or `mc-search` came from: the field itself (`mc-input` is raised from it), or the one the
- * panel names in `detail.key` (`mc-sheet` raises a field's `mc-search` again, keyed).
+ * panel names in `detail.key`.
  */
 function fieldOf(event: Event): RestorableField | null {
   const first = event.composedPath()[0];
@@ -331,6 +368,29 @@ function fieldOf(event: Event): RestorableField | null {
   const sheet = event.target as { elementOf?: (key: string) => Element | null } | null;
   const found = key !== undefined ? sheet?.elementOf?.(key) : null;
   return isRestorable(found) ? found : null;
+}
+
+/**
+ * A panel that is still drawn but has lost input to a modal above it (a pop-up over a screen) is hidden from assistive
+ * technology too (`aria-hidden`), so a screen reader cannot walk into what the dialog covers. (It is not `inert`: the box
+ * must still take a press that lands on it, see `guardRegion`.) Call it after the guard has let go of any focused field.
+ */
+export function hideWhenCovered(wrap: HTMLElement, covered: boolean): void {
+  if (covered) {
+    if (wrap.getAttribute("aria-hidden") !== "true") wrap.setAttribute("aria-hidden", "true");
+  } else if (wrap.hasAttribute("aria-hidden")) wrap.removeAttribute("aria-hidden");
+}
+
+/**
+ * The scene's focus route owns Tab over a panel's stops, so a dialog inside `wrap` stands aside (`mc-dialog-tab`): the key
+ * is read once, by the route (a bound keyboard intent), and the dialog never moves DOM focus on its own account. (A dialog
+ * still wraps Tab itself while the caret is in a text field, which no route reads a key for.)
+ */
+export function routeOwnsTab(wrap: HTMLElement, claims: () => boolean = () => true): void {
+  // Only a route that can handle the key claims it: a region with no route (or nothing to walk) leaves the native Tab to the dialog.
+  wrap.addEventListener("mc-dialog-tab", (event) => {
+    if (claims()) event.preventDefault();
+  });
 }
 
 /**
@@ -422,8 +482,11 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
   #offset = "";
   #z = -1;
   #destroyed = false;
+  /** Called when the panel is drawn again after being hidden (a scene above it closed, the scene woke). */
+  onShown: (() => void) | null = null;
   readonly #overlay: boolean;
   readonly #shownUnder: ReadonlySet<string>;
+  readonly #passive: boolean;
 
   /**
    * `overlay`: the scene draws its own scrim and panel in the DOM, over the scene under it (a pop-up). Panels under it
@@ -431,16 +494,20 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
    *
    * `shownUnder`: keys of scenes that draw over only part of the screen (and not over this panel), so the panel stays
    * shown while they are up instead of hiding.
+   *
+   * `passive`: the panel only shows something over a screen (a token resting on a seat) and takes no press, so the
+   * controls under it stay pressable.
    */
   constructor(
     scene: Phaser.Scene,
     element: E,
     rect: Rect,
-    options: { readonly overlay?: boolean; readonly shownUnder?: readonly string[] } = {},
+    options: { readonly overlay?: boolean; readonly shownUnder?: readonly string[]; readonly passive?: boolean } = {},
   ) {
     this.#scene = scene;
     this.#shownUnder = new Set(options.shownUnder ?? []);
     this.#overlay = options.overlay ?? false;
+    this.#passive = options.passive ?? false;
     if (this.#overlay) overlayScenes.add(scene.sys.settings.key);
     liveRegions.add(this);
     this.element = element;
@@ -448,8 +515,15 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
     this.#layer = uiLayer(scene.game);
     this.#wrap = document.createElement("div");
     this.#wrap.dataset.scene = scene.sys.settings.key;
-    Object.assign(this.#wrap.style, { position: "absolute", pointerEvents: "auto", opacity: "0" });
+    Object.assign(this.#wrap.style, {
+      position: "absolute",
+      pointerEvents: this.#passive ? "none" : "auto",
+      opacity: "0",
+    });
     this.#wrap.append(element);
+    // The scene's focus route owns Tab over a panel's stops: a dialog inside it stands aside (`mc-dialog-tab`), so the key
+    // is read once, by the route, and the dialog never moves DOM focus on its own account.
+    routeOwnsTab(this.#wrap, () => routeClaimsTab(scene));
     // Every panel's `mc-activate`, `mc-inspect`, `mc-slide`, `mc-step` (a card hold's timer fires it) and its fields'
     // `mc-input` are stopped here, before its scene hears them, while the scene isn't taking presses (stopped, paused,
     // input off for an exit) or its panel is covered by another modal: `pointer-events` follows the scene only at
@@ -476,31 +550,56 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       left: `${rect.x}px`,
       top: `${rect.y}px`,
       width: `${rect.width}px`,
-      height: `${rect.height}px`,
+      // While a phone keyboard is up over a field in this panel, its bottom gives way (`dom/keyboard-avoid.ts`).
+      height: `calc(${rect.height}px - var(--mc-kbd-shrink, 0px))`,
     });
   }
 
   /**
    * Leaves `rects` (game coordinates) out of the panel, seen and pressed through it: a Phaser DOM element the scene
    * keeps under the panel (a search field, `McTextInput`), which would otherwise be covered.
+   *
+   * Returns the undo: it clears these holes, and only these (a later `setHoles` is left alone). Safe to call twice, or
+   * after the region is destroyed.
    */
-  setHoles(rects: readonly Rect[] | (() => readonly Rect[])): void {
+  setHoles(rects: readonly Rect[] | (() => readonly Rect[])): () => void {
     this.#holes = rects;
     if (this.#overlay) {
       overlayHoles.set(this.#scene.sys.settings.key, rects);
       for (const region of liveRegions) region.resync();
     }
     this.#sync();
+    return () => {
+      if (this.#destroyed || this.#holes !== rects) return;
+      this.setHoles([]);
+    };
   }
 
   /**
    * Passes the mouse moving over the panel on to Phaser, as if it moved over the canvas: Phaser hears a mouse move on
    * the canvas only, which the panel covers. For a scene that shows a card hover popover over its panel
    * (`ui/card-hover-preview.ts`, which follows Phaser's pointer); a finger or pen is left alone.
+   *
+   * Returns the undo: it stops the forwarding and the press callback. Safe to call twice; the scene's shutdown does the same.
    */
-  forwardMouseMoves(): void {
+  forwardMouseMoves(onPress?: () => void): () => void {
     const off = forwardMouseMoves(this.#wrap, this.#scene.game.canvas);
     this.#scene.events.once("shutdown", off);
+    let onDown: ((event: PointerEvent) => void) | null = null;
+    // A tap on the panel never reaches Phaser's own pointer-down, so the card hover popover is told here that a press
+    // began (it takes itself down and stays down for the card pressed).
+    if (onPress) {
+      onDown = (event: PointerEvent) => {
+        if (event.pointerType === "mouse") onPress();
+      };
+      this.#wrap.addEventListener("pointerdown", onDown, true);
+    }
+    return () => {
+      off();
+      this.#scene.events.off("shutdown", off);
+      if (onDown) this.#wrap.removeEventListener("pointerdown", onDown, true);
+      onDown = null;
+    };
   }
 
   /** Hides the region whatever its scene does (the scene shows something else in its place for now). */
@@ -526,6 +625,19 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
   /** An element inside the panel, in game coordinates. */
   rectOf(target: Element): Rect {
     return gameRectOf(target, this.#layer);
+  }
+
+  /**
+   * The part of an element that shows in the region's box: a tile scrolled half out of its list is aimed at where it can
+   * be pressed, not at a centre that lies under the bar below the list. The whole box when none of it shows.
+   */
+  visibleRectOf(target: Element): Rect {
+    const whole = gameRectOf(target, this.#layer);
+    const x = Math.max(whole.x, this.#rect.x);
+    const y = Math.max(whole.y, this.#rect.y);
+    const right = Math.min(whole.x + whole.width, this.#rect.x + this.#rect.width);
+    const bottom = Math.min(whole.y + whole.height, this.#rect.y + this.#rect.height);
+    return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : whole;
   }
 
   /** Whether the scene and the panel's cover state let an event through right now (read live, not at the last frame). */
@@ -556,8 +668,11 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
       this.#wrap.style.transform = offset;
     }
     if (shown !== this.#shown) {
+      const wasHidden = this.#shown === false;
       this.#shown = shown;
       this.#wrap.style.visibility = shown ? "visible" : "hidden";
+      // A page read while it was hidden (a scene above it covered it) has no stops: its scene reads it again now.
+      if (shown && wasHidden) this.onShown?.();
     }
     // Input lost (covered, or a pop-up above that leaves the panel drawn) or hidden: a press-and-hold being timed must
     // not fire an Inspect from under the modal, nor a tap armed before it opened release into the panel.
@@ -582,12 +697,13 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
     const live = this.#scene.input?.enabled !== false;
     if (live !== this.#live) {
       this.#live = live;
-      this.#wrap.style.pointerEvents = live ? "auto" : "none";
+      this.#wrap.style.pointerEvents = live && !this.#passive ? "auto" : "none";
     }
     this.#applyInert();
+    // Assistive technology gets the same modal rule as the pointer: a panel drawn under a pop-up is not navigable.
+    hideWhenCovered(this.#wrap, shown && !inputOpen);
     const clip = shown
       ? clipWithHoles(this.#rect, [
-          ...chromeBoxes(this.#scene.game, this.#rect),
           ...(typeof this.#holes === "function" ? this.#holes() : this.#holes),
           ...holesAbove(scenes, this.#scene.sys.settings.key),
         ])

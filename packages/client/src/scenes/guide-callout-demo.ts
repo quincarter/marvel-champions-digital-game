@@ -103,7 +103,7 @@ export class GuideCalloutDemoScene extends Phaser.Scene {
     // Headless click-through hook only (never referenced by product code): canvas-drawn widgets have no
     // DOM selector, so a test driving real pointer events reads their rects from here (`scenes/term-text-demo.ts`'s
     // own `__mcTermTextDebug` is the pattern this follows).
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcGuideCalloutDebug?: unknown }).__mcGuideCalloutDebug = {
         setPlacement: (placement: AnchorPlacement) => {
           this.#placement = placement;

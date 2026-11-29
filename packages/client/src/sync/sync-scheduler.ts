@@ -3,6 +3,8 @@
  *  - the app opening (`start()`), the page becoming visible again, and the window regaining focus (a desktop window
  *    stays visible behind another one, so it never hears `visibilitychange`; at most one run a minute);
  *  - the page being hidden, if changes are waiting (the last chance before a phone suspends the tab);
+ *  - the Android or iOS app coming back to the front or going to the background (`appState`): the shell's own resume and
+ *    pause, because a WebView is not sure to say `visibilitychange` when the app is switched away from and back;
  *  - a game's round ending, or the game ending: a push 2 s later, which later changes do not put off;
  *  - a game left alone for SYNC_IDLE_MS with changes waiting (the player walked away with the table open);
  *  - other save data changing (decks, campaigns, progress): a push 8 s after the last change, and at most
@@ -49,6 +51,8 @@ export interface SyncSchedulerDeps {
   readonly document?: EventSource & { readonly visibilityState: string };
   /** For `online`. */
   readonly window?: EventSource;
+  /** The native app's resume (`true`) and pause (`false`), where the shell reports them; returns the unsubscribe. */
+  readonly appState?: (listener: (active: boolean) => void) => () => void;
   readonly timers?: Timers;
   readonly now?: () => number;
   readonly debounceMs?: number;
@@ -97,6 +101,7 @@ export class SyncScheduler {
   #retry: unknown = null;
   #attempt = 0;
   #unsubscribe: (() => void) | null = null;
+  #unsubscribeAppState: (() => void) | null = null;
 
   constructor(deps: SyncSchedulerDeps) {
     this.#d = deps;
@@ -114,6 +119,7 @@ export class SyncScheduler {
     this.#d.document?.addEventListener("visibilitychange", this.#onVisibility);
     this.#d.window?.addEventListener("online", this.#onOnline);
     this.#d.window?.addEventListener("focus", this.#onFocus);
+    this.#unsubscribeAppState = this.#d.appState?.(this.#onAppState) ?? null;
     if (!this.#d.engine()) this.#d.status.set({ state: "off", lastSyncedAt: null });
     else void this.#run();
   }
@@ -126,6 +132,8 @@ export class SyncScheduler {
     this.#d.document?.removeEventListener("visibilitychange", this.#onVisibility);
     this.#d.window?.removeEventListener("online", this.#onOnline);
     this.#d.window?.removeEventListener("focus", this.#onFocus);
+    this.#unsubscribeAppState?.();
+    this.#unsubscribeAppState = null;
     this.#clearTimers();
   }
 
@@ -170,6 +178,22 @@ export class SyncScheduler {
     } else {
       void this.#run();
     }
+  };
+
+  /**
+   * The app came back (a pull, as the page showing again does) or went to the background (a push, if changes are
+   * waiting: the OS may end the app at any time after this). A `visibilitychange` that also fires joins the same run.
+   */
+  readonly #onAppState = (active: boolean): void => {
+    if (this.#halted || !this.#d.engine()) return;
+    if (!active) {
+      if (this.#pending) {
+        this.#clearDebounce();
+        void this.#run();
+      }
+      return;
+    }
+    void this.#run();
   };
 
   readonly #onOnline = (): void => {
