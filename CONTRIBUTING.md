@@ -100,11 +100,11 @@ Specs that only visit screens (Settings, Title, Rules, Extras and other panels) 
 worker: they import `test`, `expect` and `openLive` from `e2e/live-page.ts`, ask for the `livePage` fixture (`page`
 and `context` throw there) and open their screen with `openLive` in place of `openApp`. The page boots the game once
 with `?unlock=all`, and `window.__mcResetForTest()` (`src/dev/reset-for-test.ts`) waits for every running screen to
-shut down, then puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage, IndexedDB, settings,
+shut down and for the timers (up to 5 s), fetches and IndexedDB transactions they left in flight, then puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage, IndexedDB, settings,
 language and theme before each test; the routes and listeners a test added are removed after it. A test that does not
 pass, or a page that crashes or closes, gets a fresh context for the next test, and a test that changes a context
 option (`test.use({ locale })`, a viewport...) fails rather than run on the live page's. `live-page-isolation.spec.ts`
-proves all of that. A spec that plays a game, needs things locked, reloads or adds init scripts stays on a fresh page;
+proves all of that. A spec that plays a game, needs things locked, reloads, adds init scripts or has a screen that writes more than 5 s after it closes stays on a fresh page;
 so does a converted spec that turns flaky. Add `--trace off` when you are not debugging: traces slow every test down.
 
 It does not run in CI. The pre-push hook runs it on what you are about to push whenever the push changes `packages/`
