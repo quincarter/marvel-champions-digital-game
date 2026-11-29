@@ -39,7 +39,7 @@ async function drag(page: Page, phone: boolean, from: { x: number; y: number }, 
   await cdp.detach();
 }
 
-test("the Settings body is a Lit panel the keyboard walks and switches", async ({ page }) => {
+test("the Settings body is a Lit panel the keyboard walks and switches", async ({ livePage: page }) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();
@@ -64,7 +64,7 @@ test("the Settings body is a Lit panel the keyboard walks and switches", async (
   expect(errors).toEqual([]);
 });
 
-test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ page }, info) => {
+test("a tap flips a switch; a swipe that lifts over one only scrolls", async ({ livePage: page }, info) => {
   const phone = info.project.name === "phone";
   await openLive(page, "screen=settings", { landing: "SettingsOverlay" });
   await expect(body(page)).toBeVisible();

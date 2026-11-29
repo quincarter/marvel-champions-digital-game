@@ -9,7 +9,9 @@ import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText
 
 type States = Record<string, () => { focus: string | null; ringShown: boolean }>;
 
-test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its screen", async ({ page }) => {
+test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its screen", async ({
+  livePage: page,
+}) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=credits", { landing: "Credits" });
   await waitForText(page, "The Watchers", { sceneKey: "Credits" });
@@ -51,7 +53,7 @@ test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its
   expect(errors).toEqual([]);
 });
 
-test("Art & Credits reads in Spanish", async ({ page }) => {
+test("Art & Credits reads in Spanish", async ({ livePage: page }) => {
   await openLive(page, "screen=credits", { landing: "Credits", storage: { "mc-settings": '{"cardLanguage":"es"}' } });
   await waitForText(page, "Arte y créditos", { sceneKey: "Credits" });
   await waitForText(page, "Este es un proyecto hecho por fans", { sceneKey: "Credits" });

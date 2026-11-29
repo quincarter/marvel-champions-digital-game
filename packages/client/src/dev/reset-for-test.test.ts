@@ -8,7 +8,9 @@ function fakeDeps(): { deps: ResetForTestDeps; calls: string[]; storage: Map<str
   const storage = new Map<string, string>([["mc-stale", "left by the last spec"]]);
   let address = "/";
   const deps: ResetForTestDeps = {
-    stopScreens: () => calls.push("stopScreens"),
+    stopScreens: async () => {
+      calls.push("stopScreens");
+    },
     localStorage: {
       clear: () => {
         calls.push("localStorage.clear");
@@ -63,6 +65,20 @@ describe("resetForTest", () => {
     expect(await resetForTest(deps, { query: "?unlock=all&screen=settings" })).toBe("Jump:settings");
     expect(calls.slice(-2)).toEqual(["setAddress /?unlock=all&screen=settings", "enterJump Jump:settings"]);
     expect(calls).not.toContain("openTitle");
+  });
+
+  it("clears storage only after the stopped screens have finished shutting down", async () => {
+    const { deps, storage } = fakeDeps();
+    // A screen that writes as it shuts down, a tick after its stop was asked for.
+    deps.stopScreens = () =>
+      new Promise<void>((resolve) =>
+        setTimeout(() => {
+          storage.set("mc-written-on-shutdown", "1");
+          resolve();
+        }, 5),
+      );
+    await resetForTest(deps);
+    expect(storage.has("mc-written-on-shutdown")).toBe(false);
   });
 
   it("with no options clears everything and lands on a bare address", async () => {

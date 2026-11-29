@@ -12,7 +12,7 @@ const sheet = (page: Page) => page.locator('#mc-ui [data-scene="SaveDataOverlay"
 /** A focus stop (`data-stop`). */
 const key = (page: Page, id: string) => sheet(page).locator(`[data-stop="${id}"]`);
 
-test("Save data is a panel: Receive opens the code step, Back and Escape step out", async ({ page }) => {
+test("Save data is a panel: Receive opens the code step, Back and Escape step out", async ({ livePage: page }) => {
   const errors = trackPageErrors(page);
   await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await expect(sheet(page)).toBeVisible();
@@ -35,7 +35,7 @@ test("Save data is a panel: Receive opens the code step, Back and Escape step ou
   expect(errors).toEqual([]);
 });
 
-test("Send without a sync service says so and offers Export", async ({ page }) => {
+test("Send without a sync service says so and offers Export", async ({ livePage: page }) => {
   await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await key(page, "row:send").click();
   await expect(key(page, "status-export")).toBeVisible();

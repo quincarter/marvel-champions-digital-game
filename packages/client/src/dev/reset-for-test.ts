@@ -19,8 +19,11 @@ export interface ResetForTestOptions {
 
 /** What the reset works through: the running game and page, or fakes in a test. */
 export interface ResetForTestDeps {
-  /** Stops every screen and overlay, leaving the always-on edge scenes (music, the chrome buttons). */
-  stopScreens(): void;
+  /**
+   * Stops every screen and overlay, leaving the always-on edge scenes (music, the chrome buttons), and resolves once
+   * each has shut down and what they scheduled on the way out has run: nothing of theirs writes after the clear.
+   */
+  stopScreens(): Promise<void>;
   readonly localStorage: Pick<Storage, "clear" | "setItem">;
   readonly sessionStorage: Pick<Storage, "clear">;
   /** Empties every IndexedDB database the page has, keeping the databases (and the open connections) in place. */
@@ -41,7 +44,7 @@ export interface ResetForTestDeps {
 
 /** Resets the page for the next spec and opens its screen; resolves with that screen's key once it is asked for. */
 export async function resetForTest(deps: ResetForTestDeps, options: ResetForTestOptions = {}): Promise<string> {
-  deps.stopScreens();
+  await deps.stopScreens();
   deps.localStorage.clear();
   deps.sessionStorage.clear();
   for (const [key, value] of Object.entries(options.storage ?? {})) deps.localStorage.setItem(key, value);

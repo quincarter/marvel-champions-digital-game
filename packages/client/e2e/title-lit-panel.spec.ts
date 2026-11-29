@@ -18,7 +18,7 @@ const focusOf = (page: Page) =>
   );
 
 test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, and the panel leaves with it", async ({
-  page,
+  livePage: page,
 }, info) => {
   const phone = info.project.name === "phone";
   const errors = trackPageErrors(page);
@@ -45,7 +45,7 @@ test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, a
   expect(errors).toEqual([]);
 });
 
-test("a release that lifts on a row without pressing it does nothing (the tap rule)", async ({ page }) => {
+test("a release that lifts on a row without pressing it does nothing (the tap rule)", async ({ livePage: page }) => {
   await openLive(page, "");
   await waitForText(page, "Extras", { sceneKey: "Title" });
   const before = await activeScenes(page);
@@ -67,7 +67,7 @@ test("a release that lifts on a row without pressing it does nothing (the tap ru
 });
 
 test("the keyboard walks the same stops, with the ring drawn in the DOM over the panel, and Enter presses one", async ({
-  page,
+  livePage: page,
 }) => {
   await openLive(page, "");
   await waitForText(page, "New game", { sceneKey: "Title" });
@@ -94,7 +94,7 @@ test("the keyboard walks the same stops, with the ring drawn in the DOM over the
   await waitFor(async () => ((await activeScenes(page)).includes("Decks") ? true : null), "Enter opened Decks", 15000);
 });
 
-test("the rank card is a control of the page and opens the Trophy Room", async ({ page }) => {
+test("the rank card is a control of the page and opens the Trophy Room", async ({ livePage: page }) => {
   await openLive(page, "");
   await waitForText(page, "Trophy Room", { sceneKey: "Title" });
   await panel(page).locator("mc-title-rank").click();
@@ -105,7 +105,9 @@ test("the rank card is a control of the page and opens the Trophy Room", async (
   );
 });
 
-test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({ page }, info) => {
+test("the Title reads in Spanish: the menu, the news bar, the rank plate and the footer", async ({
+  livePage: page,
+}, info) => {
   const phone = info.project.name === "phone";
   await openLive(page, "", { storage: { "mc-settings": '{"cardLanguage":"es"}' } });
   await waitForText(page, "Nueva partida", { sceneKey: "Title" });

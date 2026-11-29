@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { expect, openLive, test } from "./live-page.js";
+import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * How to play and the Rules reference draw as Lit panels over the canvas (Lit elements):
@@ -35,7 +35,7 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
+  await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
   expect(await findText(page, "ASPECTS", "HowToPlay"), "the section labels are in the panel").not.toHaveLength(0);
   // The closing band sits below the fold of a list this long: in the panel, not necessarily inside its box.
@@ -76,7 +76,7 @@ test("The Rules reference is a Lit panel: tabs by keyboard, the search filters t
 }, info) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openLive(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
+  await openApp(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
   await waitForText(page, "Glossary", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Villain phase", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Card list", { sceneKey: "RulesOverlay" });
@@ -129,21 +129,15 @@ test("The Rules reference is a Lit panel: tabs by keyboard, the search filters t
 });
 
 test("How to play and the Rules reference read in Spanish", async ({ page }, info) => {
-  await openLive(page, "screen=howtoplay&unlock=all", {
-    landing: "HowToPlay",
-    storage: { "mc-settings": '{"cardLanguage":"es"}' },
-  });
+  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+  await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "Aprende a jugar", { sceneKey: "HowToPlay" });
   await waitForText(page, "Lo básico", { sceneKey: "HowToPlay" });
   await waitForText(page, "Aspectos", { sceneKey: "HowToPlay" });
   await expect(page.locator(panel("HowToPlay")).getByText("Reglas y glosario")).toHaveCount(1);
   await expect(page.locator(panel("HowToPlay")).getByText("Seguir aprendiendo")).toHaveCount(1);
 
-  // Still in Spanish: a fresh page kept its init script's language through the second load.
-  await openLive(page, "screen=rules&unlock=all", {
-    landing: "RulesOverlay",
-    storage: { "mc-settings": '{"cardLanguage":"es"}' },
-  });
+  await openApp(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
   await waitForText(page, "Referencia de reglas", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Glosario", { sceneKey: "RulesOverlay" });
   await waitForText(page, "Fase del villano", { sceneKey: "RulesOverlay" });
@@ -174,7 +168,7 @@ const centerOf = async (page: Page, selector: string): Promise<{ x: number; y: n
 test("on a phone, the lift that ends a swipe over How to play's rows presses nothing", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch swipe");
   test.setTimeout(120_000);
-  await openLive(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
+  await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
   const list = page.locator(`${panel("HowToPlay")} .main`);
   const first = await centerOf(page, `${panel("HowToPlay")} [data-stop^="lesson:"]`);
@@ -195,7 +189,7 @@ test("on a phone, the lift that ends a swipe over the Rules reference's list pre
 }, info) => {
   test.skip(info.project.name !== "phone", "a touch swipe");
   test.setTimeout(120_000);
-  await openLive(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
+  await openApp(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
   await waitForText(page, "Glossary", { sceneKey: "RulesOverlay" });
   await expect(page.locator(`${panel("RulesOverlay")} [data-stop="tab:glossary"]`)).toHaveAttribute("selected", "");
   const view = page.viewportSize()!;
@@ -214,7 +208,7 @@ test("on a desktop, a card picture in the Rules reference shows the hover popove
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
   // From How to play there is no game under the Rules reference, so nothing covers the popover.
-  await openLive(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
+  await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
   await walkTo(page, "HowToPlay", "reference");
   await pressKey(page, "Enter");
@@ -268,7 +262,7 @@ test("a card hold armed in the Rules reference raises no Inspect once another mo
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
   // Opened from How to play, like the hover test above: no game is under it, so every entry shows its card pictures.
-  await openLive(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
+  await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
   await walkTo(page, "HowToPlay", "reference");
   await pressKey(page, "Enter");

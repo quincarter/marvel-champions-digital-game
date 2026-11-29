@@ -567,8 +567,18 @@ for (const vp of Object.keys(VIEWPORTS) as Vp[]) {
           `${id}'s battle track is loaded and added to the sound manager`,
           20000,
         );
+        // The dev server serves it at its path under `music/`; a build at a hashed `assets/battle-<hash>.mp3`, which
+        // the music catalog names.
+        const battleUrls = await page.evaluate(async (scenario) => {
+          const { MUSIC_CATALOG } = (await import("/src/audio/music-catalog.ts")) as unknown as {
+            MUSIC_CATALOG: { scenarios: Map<string, { battle: readonly { url: string }[] }> };
+          };
+          return (MUSIC_CATALOG.scenarios.get(scenario)?.battle ?? []).map((track) => track.url);
+        }, id);
         expect(
-          requested.some((url) => url.includes(`/${id}/battle`)),
+          requested.some(
+            (url) => url.includes(`/${id}/battle`) || battleUrls.some((battle) => new URL(url).pathname === battle),
+          ),
           `the intro asked for ${id}'s battle track (${requested.join(", ")})`,
         ).toBe(true);
         // One beat, the whole page (no crop cuts the lettering): the intro is still up, and Next would deal.
