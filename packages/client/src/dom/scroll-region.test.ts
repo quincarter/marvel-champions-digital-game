@@ -238,4 +238,24 @@ describe("ScrollRegionController", () => {
     expect(el.memory.get("a")).toBe(0);
     expect(el.scroller!.scrollTop).toBe(0);
   });
+
+  it("reconnecting with a key change still waiting to render restores the incoming list against its own DOM, never the outgoing one", async () => {
+    const el = await mount({ listId: "a" });
+    scrollTo(el, 90);
+    el.memory.keep("b", 15);
+    el.remove();
+    // While detached the host's model moves on to list b, whose update has not rendered.
+    el.listId = "b";
+    document.body.append(el);
+    // The page still holds list a's scroller: it is not restored to b's place, and a scroll from it writes nowhere.
+    expect(el.scroller!.scrollTop).toBe(90);
+    el.scroller!.scrollTop = 5;
+    el.scroller!.dispatchEvent(new Event("scroll"));
+    expect(el.memory.get("a")).toBe(90);
+    expect(el.memory.get("b")).toBe(15);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(15);
+    expect(el.memory.get("a")).toBe(90);
+    expect(el.memory.get("b")).toBe(15);
+  });
 });

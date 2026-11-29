@@ -36,13 +36,23 @@ export class ScrollRegionController implements ReactiveController {
   /** An update finished while detached and was skipped: the reconnect owes it (the restore and the notification). */
   #pending = false;
 
-  constructor(host: ReactiveControllerHost, options: ScrollRegionOptions) {
+  readonly #host: ReactiveControllerHost & { readonly isUpdatePending?: boolean };
+
+  constructor(host: ReactiveControllerHost & { readonly isUpdatePending?: boolean }, options: ScrollRegionOptions) {
     this.#options = options;
+    this.#host = host;
     host.addController(this);
   }
 
   hostConnected(): void {
     this.#connected = true;
+    // The host's DOM is behind its model (a key or content change is waiting to render): the scroller on the page is the
+    // previous list's, so nothing is attached, restored or remembered from it now. The coming update draws the current key's
+    // DOM and `hostUpdated` does all of it, against that.
+    if (this.#host.isUpdatePending === true) {
+      this.#pending = false;
+      return;
+    }
     if (this.#pending) {
       // An update was skipped while detached: it is done now, as the update it was.
       this.#pending = false;
