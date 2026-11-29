@@ -25,6 +25,8 @@ export class ScrollRegionController implements ReactiveController {
   readonly #options: ScrollRegionOptions;
   #element: HTMLElement | null = null;
   #key = "";
+  /** The memory the attached scroller was restored against (a scroll writes here, never to whatever the options say now). */
+  #memory: ScrollMemory | null = null;
   #version: unknown = undefined;
   #seen = false;
 
@@ -38,6 +40,8 @@ export class ScrollRegionController implements ReactiveController {
     if (!this.#seen) return;
     const scroller = this.#options.scroller();
     this.#attach(scroller);
+    this.#key = this.#options.key();
+    this.#memory = this.#options.memory();
     if (scroller) this.#restore(scroller);
   }
 
@@ -50,9 +54,16 @@ export class ScrollRegionController implements ReactiveController {
     const scroller = options.scroller();
     const key = options.key();
     const version = options.version?.();
-    const moved = !this.#seen || scroller !== this.#element || key !== this.#key || version !== this.#version;
+    const memory = options.memory();
+    const moved =
+      !this.#seen ||
+      scroller !== this.#element ||
+      key !== this.#key ||
+      memory !== this.#memory ||
+      version !== this.#version;
     this.#attach(scroller);
     this.#key = key;
+    this.#memory = memory;
     this.#version = version;
     this.#seen = true;
     if (moved && scroller) this.#restore(scroller);
@@ -67,12 +78,14 @@ export class ScrollRegionController implements ReactiveController {
   }
 
   #restore(scroller: HTMLElement): void {
-    const top = this.#options.memory().get(this.#options.key());
+    const top = this.#memory?.get(this.#key) ?? 0;
     if (scroller.scrollTop !== top) scroller.scrollTop = top;
   }
 
   readonly #scrolled = (): void => {
-    if (this.#element) this.#options.memory().keep(this.#options.key(), this.#element.scrollTop);
+    // The key and memory captured when this scroller was last restored: a scroll queued from the previous list, after the key
+    // changed but before the next update, still lands on that list's own offset.
+    if (this.#element) this.#memory?.keep(this.#key, this.#element.scrollTop);
   };
 
   #attach(scroller: HTMLElement | null): void {

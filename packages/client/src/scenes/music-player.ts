@@ -17,7 +17,7 @@ import "../views/music/mc-music-player/mc-music-player.js";
 import { shownMusicButton } from "../ui/music-slot.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { musicPlayerModelOf } from "../view/music-player-model.js";
-import { musicVolume } from "../audio/music-volume.js";
+import { musicVolume, type VolumeSurface } from "../audio/music-volume.js";
 import { earnedSongsOf, lockedSongCount, type PlayerSong } from "../view/music-player.js";
 import { extras } from "../progression/progression.js";
 import { appSession } from "../session.js";
@@ -53,25 +53,26 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
         onToggle: () => this.#stops.get("shuffle")?.activate(),
       },
     })!;
+    let volume: VolumeSurface | null = null;
     // The element speaks one event: a press by key, the slider's slide, its step.
     element.addEventListener("mc-music", (event) => {
       const detail = event.detail;
       if (detail.type === "press") {
         if (this.takePress()) this.#press(detail.key);
       } else if (detail.type === "slide") {
-        musicVolume.slide(detail.share, detail.commit);
+        volume?.slide(detail.share, detail.commit);
       } else {
-        musicVolume.step(detail.direction);
+        volume?.step(detail.direction);
       }
     });
     const offTrack = appSession().music?.onTrackStart(() => this.#redrawSoon());
     const offPause = appSession().music?.onPauseChange(() => this.#redrawSoon());
     // The one shared volume (it follows the Windows mixer while anyone is showing a slider).
-    const offVolume = musicVolume.subscribe(() => this.#draw());
+    volume = musicVolume.subscribe(() => this.#draw());
     this.#unsubscribe = () => {
       offTrack?.();
       offPause?.();
-      offVolume();
+      volume?.close();
     };
     this.events.once("shutdown", () => {
       this.#alive = false;

@@ -51,7 +51,7 @@ import type { ExtrasViewerData } from "./extras-viewer.js";
 import type { ExtrasReaderData } from "./extras-reader.js";
 import type { SideStoryReaderData } from "./side-story-reader.js";
 import type { ExtrasEventDetail } from "../components/extras/shared/extras-events.types.js";
-import { musicVolume } from "../audio/music-volume.js";
+import { musicVolume, type VolumeSurface } from "../audio/music-volume.js";
 import { extrasPageModelOf } from "./extras/page-model.js";
 import { onLanguageChange } from "../language-change.js";
 
@@ -90,7 +90,7 @@ export class ExtrasScene extends Phaser.Scene {
   #page: Page | null = null;
   #glyphs!: ControlGlyphs;
   /** Ends the subscription to the shared music volume. */
-  #offVolume: (() => void) | null = null;
+  #volume: VolumeSurface | null = null;
   /** The tiles drawn now, for a tap by id. */
   #views = new Map<string, ExtrasTileView>();
   #unbind: (() => void) | null = null;
@@ -114,7 +114,7 @@ export class ExtrasScene extends Phaser.Scene {
       if (this.#alive) this.#compose();
     });
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
-    this.#offVolume = musicVolume.subscribe(() => this.#requestRedraw());
+    this.#volume = musicVolume.subscribe(() => this.#requestRedraw());
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       blocked: () => this.scene.isActive(SCENES.extrasViewer),
@@ -145,8 +145,8 @@ export class ExtrasScene extends Phaser.Scene {
       offLanguage();
       this.#unsubscribe?.();
       this.#unsubscribe = null;
-      this.#offVolume?.();
-      this.#offVolume = null;
+      this.#volume?.close();
+      this.#volume = null;
       this.#glyphs.dispose();
       this.#page = null;
     });
@@ -223,9 +223,9 @@ export class ExtrasScene extends Phaser.Scene {
       case "player":
         return this.#player(detail.action);
       case "volume":
-        return musicVolume.slide(detail.share, detail.commit);
+        return void this.#volume?.slide(detail.share, detail.commit);
       case "volume-step":
-        return musicVolume.step(detail.direction);
+        return void this.#volume?.step(detail.direction);
     }
   }
 
