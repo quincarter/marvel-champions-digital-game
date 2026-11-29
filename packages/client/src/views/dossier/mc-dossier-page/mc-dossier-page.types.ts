@@ -1,0 +1,26 @@
+import type { PictureSource } from "@mc/ui";
+import type {
+  DossierBodyModel,
+  DossierEditBarModel,
+  DossierTopBarModel,
+} from "../../../components/dossier/dossier.types.js";
+
+/** Everything the Dossier shows; the scene builds it from its state and sets it on the page. */
+export interface DossierPageModel {
+  /** The game's own width is a phone's: tighter gutters and one column. */
+  readonly phone: boolean;
+  /** The Heroes tab is one column (a phone or an upright tablet). */
+  readonly stacked: boolean;
+  readonly topBar: DossierTopBarModel;
+  /** The box art faded across the page (unless the setting is off); null for none. */
+  readonly art: PictureSource | null;
+  /** "Loading..." or why the run could not be shown; with no body. */
+  readonly status: string | null;
+  /** The Retry button beside a failed load; null otherwise. Back stays in the bar. */
+  readonly retry: string | null;
+  readonly tabs: readonly { readonly id: string; readonly label: string }[];
+  readonly tab: string;
+  readonly body: DossierBodyModel | null;
+  /** The Heroes tab's one action ("EDIT HAWKEYE'S DECK"); null for none. */
+  readonly edit: DossierEditBarModel | null;
+}

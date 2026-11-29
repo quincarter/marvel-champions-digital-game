@@ -1,0 +1,49 @@
+/**
+ * The Dossier's own state: what a visit loads once (the models over the run's record, built here and never again while the
+ * screen is up) and what the player has chosen (the tab, the seat). A display screen: it only reads the campaign record.
+ */
+import type { CampaignDefinition } from "@mc/engine";
+import type { CampaignRecord } from "../../../engine/campaign-storage.js";
+import type { DossierHero, DossierLog, DossierOverview } from "../../../view/campaign-dossier-model.js";
+import type { RunIssueRow } from "../../../view/campaign-run-model.js";
+import type { CampaignDossierData, DossierTab } from "../routes.js";
+
+export interface LoadedDossier {
+  readonly campaignName: string;
+  readonly box: string;
+  readonly campaignId: string;
+  readonly issueNumber: number;
+  readonly totalIssues: number;
+  /** The last node marked `completed`, by its 1-based issue number; null on a run with nothing finished yet. */
+  readonly lastCompletedNumber: number | null;
+  /** "Campaign lost at issue #5" on a lost run, else null. */
+  readonly lostLine: string | null;
+  /** A won, lost or abandoned run has no deck left to edit. */
+  readonly finishedRun: boolean;
+  readonly overview: DossierOverview;
+  readonly log: DossierLog;
+  readonly issues: readonly RunIssueRow[];
+  readonly seatNumbers: readonly number[];
+  readonly record: CampaignRecord;
+  readonly definition: CampaignDefinition;
+  /** Each seat's Heroes sheet, built the first time the seat is looked at and kept for the visit. */
+  readonly heroes: Map<number, DossierHero | null>;
+}
+
+export interface DossierState {
+  data: CampaignDossierData;
+  loaded: LoadedDossier | null;
+  tab: DossierTab;
+  seatNumber: number;
+  /** "Loading…" or why there is nothing to show; the scene sets it. */
+  status: "loading" | "notFound" | "error";
+}
+
+export const TABS: readonly DossierTab[] = ["overview", "log", "heroes", "issues"];
+
+/** Below this width the Heroes tab is one scrolling column (seat switcher, then the hero panel). */
+export const STACKED_HEROES_BELOW = 1000;
+
+export function newDossierState(data: CampaignDossierData): DossierState {
+  return { data, loaded: null, tab: data.tab ?? "overview", seatNumber: data.seatNumber ?? 1, status: "loading" };
+}
