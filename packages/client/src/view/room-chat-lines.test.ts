@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { MAX_CHAT_KEPT } from "../live/room-state.js";
 import { RoomModel } from "../live/room-model.js";
-import { chatLineModels } from "./room-chat-lines.js";
+import type { RoomChatLine } from "../live/room-state.js";
+import { ChatTranscript, chatLineModels } from "./room-chat-lines.js";
 import { lastChatLines } from "./room-chat-unread.js";
 
 describe("chatLineModels", () => {
@@ -41,5 +42,39 @@ describe("chatLineModels", () => {
     expect(after.slice(0, 3)).toEqual(before);
     expect(after).toHaveLength(4);
     expect(before).not.toContain(after[3]);
+  });
+});
+
+const line = (seq: number): RoomChatLine => ({ from: "p", text: `line ${seq}`, at: seq, mine: false, seq });
+const run = (from: number, count: number): RoomChatLine[] => Array.from({ length: count }, (_, i) => line(from + i));
+
+describe("ChatTranscript", () => {
+  test("draws and scrolls the first time, and not for the same lines in a new array", () => {
+    const transcript = new ChatTranscript();
+    const chat = run(0, 5);
+    expect(transcript.update(chat)).toEqual({ changed: true, toEnd: true });
+    expect(transcript.update([...chat])).toEqual({ changed: false, toEnd: false });
+  });
+
+  test("a primed transcript asks for no scroll until something new arrives", () => {
+    const transcript = new ChatTranscript();
+    transcript.prime(run(0, 5));
+    expect(transcript.update(run(0, 5)).toEnd).toBe(false);
+    expect(transcript.update(run(0, 6))).toEqual({ changed: true, toEnd: true });
+  });
+
+  test("at capacity, where the count no longer moves, a new line still redraws and scrolls", () => {
+    const transcript = new ChatTranscript();
+    transcript.update(run(0, 200));
+    expect(transcript.update(run(1, 200))).toEqual({ changed: true, toEnd: true });
+  });
+
+  test("a change in the middle of the history redraws without scrolling", () => {
+    const transcript = new ChatTranscript();
+    const chat = run(0, 5);
+    transcript.update(chat);
+    const edited = [...chat.slice(0, 2), line(99), ...chat.slice(3)];
+    expect(transcript.changed(edited)).toBe(true);
+    expect(transcript.update(edited)).toEqual({ changed: true, toEnd: false });
   });
 });

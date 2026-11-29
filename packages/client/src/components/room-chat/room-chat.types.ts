@@ -22,3 +22,6 @@ declare global {
     [ROOM_CHAT_EVENT]: RoomChatEvent;
   }
 }
+
+/** The longest chat line: `mc-chat-compose` enforces it (its `max`), so no surface repeats the rule. */
+export const MAX_CHAT_LINE = 280;

@@ -1,6 +1,6 @@
-import { ThemeStyles, type McTextField, type McTextSubmitDetail } from "@mc/ui";
+import { ThemeStyles, type McInputDetail, type McTextField, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
-import { roomChatEvent } from "../room-chat.types.js";
+import { MAX_CHAT_LINE, roomChatEvent } from "../room-chat.types.js";
 import { McChatComposeStyles } from "./mc-chat-compose.styles.js";
 
 /**
@@ -14,7 +14,8 @@ import { McChatComposeStyles } from "./mc-chat-compose.styles.js";
  * @attr value - The draft.
  * @attr placeholder - The field's words.
  * @attr send-label - Send's word.
- * @attr max - The longest line (the scene enforces it through `restoreValue`).
+ * @attr max - The longest line (280; 0: no limit). A longer edit is refused here, never reported: the field is put back to the
+ *   draft (`value`) the scene last handed in.
  * @attr disabled - Send is off (the room has ended): Enter does nothing either.
  * @attr field-stop - The field's `data-stop` ("chat-field").
  * @attr send-stop - Send's `data-stop` ("chat-send").
@@ -30,6 +31,7 @@ export class McChatCompose extends LitElement {
     disabled: { type: Boolean, reflect: true },
     fieldStop: { type: String, attribute: "field-stop" },
     sendStop: { type: String, attribute: "send-stop" },
+    max: { type: Number },
   };
 
   declare value: string;
@@ -38,6 +40,7 @@ export class McChatCompose extends LitElement {
   declare disabled: boolean;
   declare fieldStop: string;
   declare sendStop: string;
+  declare max: number;
 
   constructor() {
     super();
@@ -47,6 +50,7 @@ export class McChatCompose extends LitElement {
     this.disabled = false;
     this.fieldStop = "chat-field";
     this.sendStop = "chat-send";
+    this.max = MAX_CHAT_LINE;
   }
 
   /** The text field, for the scene's `restoreValue`, focus and blur. */
@@ -60,6 +64,14 @@ export class McChatCompose extends LitElement {
     this.dispatchEvent(roomChatEvent({ type: "send", via }));
     return true;
   }
+
+  // The one length rule: an edit past `max` is stopped here and the field shows the accepted draft again.
+  #typed = (event: CustomEvent<McInputDetail>): void => {
+    if (this.max > 0 && event.detail.value.length > this.max) {
+      event.stopPropagation();
+      this.field?.restoreValue(this.value);
+    }
+  };
 
   // The field is a `submits` one: its IME-safe `mc-submit` is the one Enter contract (nothing mid-composition).
   #submitted = (event: CustomEvent<McTextSubmitDetail>): void => {
@@ -80,6 +92,7 @@ export class McChatCompose extends LitElement {
         submits
         .value=${this.value}
         .placeholder=${this.placeholder}
+        @mc-input=${this.#typed}
         @mc-submit=${this.#submitted}
       ></mc-text-field>
       <mc-button
