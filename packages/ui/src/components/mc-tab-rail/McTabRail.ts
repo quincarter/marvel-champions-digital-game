@@ -55,6 +55,28 @@ export class McTabRail extends LitElement {
     else this.removeAttribute("aria-label");
   }
 
+  /**
+   * Brings the chosen tab's cell into view along `scroller` (the rail's own sideways-swiping container, which the host
+   * owns): a bare scroll of `scroller`, never of the page. It waits for the rail's own render, so the cell it finds is
+   * the one the current `selected` / tab flags drew, not the one before; nothing moves when the cell already shows or the
+   * scroller does not overflow. Returns whether the scroller moved.
+   */
+  async revealSelected(scroller: HTMLElement): Promise<boolean> {
+    await this.updateComplete;
+    const chosen = this.tabs.find((tab) => tab.selected === true || (this.selected !== "" && tab.id === this.selected));
+    if (!chosen || scroller.scrollWidth <= scroller.clientWidth) return false;
+    const cell = [...this.renderRoot.querySelectorAll<HTMLElement>("mc-button")].find(
+      (button) => button.dataset.key === this.prefix + chosen.id,
+    );
+    if (!cell) return false;
+    const from = scroller.getBoundingClientRect();
+    const at = cell.getBoundingClientRect();
+    const before = scroller.scrollLeft;
+    if (at.left < from.left) scroller.scrollLeft += at.left - from.left;
+    else if (at.right > from.right) scroller.scrollLeft += at.right - from.right;
+    return scroller.scrollLeft !== before;
+  }
+
   #press(tab: TabRailTab): void {
     if (this.#unavailable(tab)) return;
     this.dispatchEvent(
