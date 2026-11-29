@@ -28,7 +28,8 @@ export type SendResult =
 
 export async function sendDeck(args: SendArgs): Promise<SendResult> {
   const { seat, preset, option, state } = args;
-  if (args.preview) {
+  // The dev preview (a `?screen=` jump, `__MC_TEST_HOOKS__` only) records the call instead; a shipped build has none.
+  if (__MC_TEST_HOOKS__ && args.preview) {
     const hold = (globalThis as { __mcPickHold?: Promise<void> }).__mcPickHold;
     if (hold) {
       args.busy(true);
