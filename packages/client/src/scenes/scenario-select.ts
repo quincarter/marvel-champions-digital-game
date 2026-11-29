@@ -16,7 +16,8 @@ import { type ScenarioSelectDetail } from "../components/scenario-select/scenari
 import { reportRoomSetup } from "./room-setup-report.js";
 import type { Deck, Scenario } from "@mc/content";
 import { currentCardsById, currentEncounterSets, currentScenarios } from "../content/pool.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { resetHoverCards } from "../ui/card-hover-preview.js";
+import type { RegionCards } from "../ui/region-card-interaction.js";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
 import { scenarioDetailOf } from "../view/scenario-detail.js";
@@ -41,7 +42,6 @@ import { refreshUnlocks, unlocks } from "../progression/progression.js";
 import { unlockCostOf, unlockOrAsk } from "./unlock-confirm.js";
 import { rebuildOnPackChange } from "../ui/pack-redraw.js";
 import { renderNow, type DomRegion } from "../dom/dom-region.js";
-import { CardEvents } from "../dom/card-events.js";
 import { campaignFrame } from "../ui/campaign-chrome.js";
 import { ScenarioSearch } from "./scenario-select/search.js";
 import { ScenarioHints } from "./scenario-select/hints.js";
@@ -78,8 +78,7 @@ export class ScenarioSelectScene extends Phaser.Scene {
   #region: DomRegion<McScenarioSelectPage> | null = null;
   #page: McScenarioSelectPage | null = null;
   readonly #tiles = new ScenarioTiles();
-  #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   #canContinue = false;
   /** A screen change is under way (Back, Choose heroes): later presses do nothing. */
   #leaving = false;
@@ -146,21 +145,15 @@ export class ScenarioSelectScene extends Phaser.Scene {
         drilledPack: () => this.#drill.packId,
         listRect: () => this.#listRect(),
         recordText: () => this.#recordText,
-        hoverKey: () => this.#hover?.shownKey ?? null,
+        hoverKey: () => this.#cardUi?.hover.shownKey ?? null,
         stops: () => this.#focus.stops,
       });
     }
     resetHoverCards(this);
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#page?.searchField?.isFocused ?? false }),
-    });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
-      this.#hover?.destroy();
-      this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.scale.off("resize", this.#compose, this);
       artOff();
       languageOff();
@@ -242,11 +235,10 @@ export class ScenarioSelectScene extends Phaser.Scene {
       onSelect: (detail) => this.#onSelect(detail),
       leaving: () => this.#leaving,
       focusKey: (key) => this.#route?.focusKey(key),
-      hover: () => this.#hover,
     });
     this.#region = mounted.region;
     this.#page = mounted.element;
-    this.#cards = mounted.cards;
+    this.#cardUi = mounted.cardUi;
     return mounted.element;
   }
 
@@ -361,7 +353,7 @@ export class ScenarioSelectScene extends Phaser.Scene {
     this.#focus.read();
     this.#tiles.leases.end();
     this.#revealPicked();
-    this.#hover?.onDraw();
+    this.#cardUi?.hover.onDraw();
   }
 
   #unlockTarget(scenario: Scenario | undefined) {

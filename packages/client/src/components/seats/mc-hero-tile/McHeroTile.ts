@@ -1,7 +1,7 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import "../mc-seats-part/mc-seats-part.js";
+import type { McSeatsPart } from "../mc-seats-part/McSeatsPart.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { onHold } from "@mc/ui/tap";
 import { CardWatchController } from "@mc/ui";
 import { SeatsElement } from "../SeatsElement.js";
 import type { HeroTileModel } from "../seats.types.js";
@@ -40,8 +40,6 @@ export class McHeroTile extends SeatsElement {
   declare near: boolean;
   /** The URL that failed to load, so the initial stands in for it. */
   declare failedSrc: string;
-  #unhold: (() => void) | null = null;
-  #holdTarget: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -58,27 +56,9 @@ export class McHeroTile extends SeatsElement {
     return this.renderRoot.querySelector(".art");
   }
 
-  /** The pad's Inspect key: the same as a hold. */
+  /** The pad's Inspect key: the same as a hold, and the same one gesture owner (the part's press controller). */
   inspect(): void {
-    const tile = this.model;
-    if (tile?.inspect) this.emit({ type: "hero", key: tile.key, via: "inspect" });
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unhold?.();
-    this.#unhold = null;
-    this.#holdTarget = null;
-  }
-
-  protected override updated(): void {
-    super.updated();
-    // Bound by identity: a model that goes null and comes back draws a new button, which needs its own hold.
-    const press = this.renderRoot.querySelector<HTMLElement>(".press");
-    if (press === this.#holdTarget) return;
-    this.#unhold?.();
-    this.#holdTarget = press;
-    this.#unhold = press ? onHold(press, () => this.inspect()) : null;
+    this.renderRoot.querySelector<McSeatsPart>("mc-seats-part")?.inspect();
   }
 
   override render() {
@@ -89,7 +69,11 @@ export class McHeroTile extends SeatsElement {
     const name = [tile.label ?? tile.title, tile.warning ?? tile.subtitle, tile.tag ?? ""]
       .filter((part) => part !== "")
       .join(", ");
-    return html`<mc-seats-part .action=${{ type: "hero", key: tile.key, via: "press" }}
+    // The hold is the part's `holdAction`, read live from the model: a tile that cannot be inspected has none, so nothing
+    // is timed and a long press is a plain press.
+    return html`<mc-seats-part
+      .action=${{ type: "hero", key: tile.key, via: "press" }}
+      .holdAction=${tile.inspect ? { type: "hero", key: tile.key, via: "inspect" } : null}
       ><button
         type="button"
         class="press"
