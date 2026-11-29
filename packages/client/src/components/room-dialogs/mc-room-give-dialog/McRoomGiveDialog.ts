@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { dialogButton, dialogKeys, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { roomDialogEvent, type RoomGiveModel } from "../room-dialogs.types.js";
 import { McRoomGiveDialogStyles } from "./mc-room-give-dialog.styles.js";
 
@@ -33,34 +34,25 @@ export class McRoomGiveDialog extends LitElement {
     return this.renderRoot.querySelector("mc-dialog")?.scroller ?? null;
   }
 
-  #press = (event: CustomEvent<{ key: string }>): void => {
-    event.stopPropagation();
-    this.dispatchEvent(roomDialogEvent({ type: "press", key: event.detail.key }));
+  #press = (event: Event): void => {
+    const m = this.model;
+    const key = m ? ownedDialogKey(event, dialogKeys([m.cancel, ...m.people.map((person) => person.button)])) : null;
+    if (key) this.dispatchEvent(roomDialogEvent({ type: "press", key }));
   };
 
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-dialog .heading=${m.heading} .width=${420}>
+    return html`<mc-dialog .heading=${m.heading} .width=${420} @mc-activate=${this.#press}>
       ${m.empty === null ? nothing : html`<p class="empty">${m.empty}</p>`}
       <div class="people">
         ${repeat(
           m.people,
           (person) => person.id,
-          (person) =>
-            html`<mc-popup-button
-              .button=${person.button}
-              .glyph=${m.glyphs[person.button.key] ?? null}
-              @mc-activate=${this.#press}
-            ></mc-popup-button>`,
+          (person) => dialogButton(person.button, m.glyphs),
         )}
       </div>
-      <mc-popup-button
-        slot="footer"
-        .button=${m.cancel}
-        .glyph=${m.glyphs[m.cancel.key] ?? null}
-        @mc-activate=${this.#press}
-      ></mc-popup-button>
+      ${dialogButton(m.cancel, m.glyphs, { slot: "footer" })}
     </mc-dialog>`;
   }
 }

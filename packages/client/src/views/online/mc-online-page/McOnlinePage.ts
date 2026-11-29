@@ -1,4 +1,4 @@
-import { ThemeStyles } from "@mc/ui";
+import { ThemeStyles, type McTextField } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { onlineEvent } from "../../../components/online/shared/online-events.types.js";
 import "../../../components/online/mc-online-name-row/mc-online-name-row.js";
@@ -46,10 +46,8 @@ export class McOnlinePage extends LitElement {
   }
 
   /** The room-code field, for the scene's `restoreValue`, its caret and the pad's way out of it. */
-  get codeField(): (HTMLElement & { restoreValue(text: string): void; blurInput(): void }) | null {
-    return (
-      this.renderRoot.querySelector<McOnlineJoin>("mc-online-join")?.shadowRoot?.querySelector("mc-text-field") ?? null
-    );
+  get codeField(): McTextField | null {
+    return this.renderRoot.querySelector<McOnlineJoin>("mc-online-join")?.field ?? null;
   }
 
   /** The page's scrolling box, for the pad's stick and paging. */

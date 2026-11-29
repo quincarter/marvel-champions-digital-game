@@ -203,6 +203,11 @@ export class OnlineScene extends Phaser.Scene {
 
   /** The field's text, tidied: what it holds is put back to the tidy text, so it never shows what the screen did not take. */
   #typed(text: string): void {
+    // A room is opening: the code on screen is the one being joined, so an edit is put back, not taken.
+    if (this.#busy) {
+      this.#page?.element.codeField?.restoreValue(this.#code);
+      return;
+    }
     const tidy = tidyJoinInput(text);
     this.#code = tidy;
     if (tidy !== text) this.#page?.element.codeField?.restoreValue(tidy);

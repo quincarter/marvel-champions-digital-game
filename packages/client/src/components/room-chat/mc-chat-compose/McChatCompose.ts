@@ -1,4 +1,4 @@
-import { ThemeStyles, type McTextField } from "@mc/ui";
+import { ThemeStyles, type McTextField, type McTextSubmitDetail } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { roomChatEvent } from "../room-chat.types.js";
 import { McChatComposeStyles } from "./mc-chat-compose.styles.js";
@@ -54,10 +54,11 @@ export class McChatCompose extends LitElement {
     return this.renderRoot.querySelector<McTextField>("mc-text-field");
   }
 
-  // Captured on the field's host: the field itself stops Enter (it leaves the field), and Enter here sends the line.
-  #key = (event: KeyboardEvent): void => {
-    if (event.key !== "Enter" || event.isComposing || this.disabled) return;
-    this.dispatchEvent(roomChatEvent({ type: "send", via: "enter" }));
+  // The field is a `submits` one: its IME-safe `mc-submit` is the one Enter contract (nothing mid-composition), and Send is off
+  // with `disabled`.
+  #submitted = (event: CustomEvent<McTextSubmitDetail>): void => {
+    event.stopPropagation();
+    if (!this.disabled) this.dispatchEvent(roomChatEvent({ type: "send", via: "enter" }));
   };
 
   override render() {
@@ -65,9 +66,10 @@ export class McChatCompose extends LitElement {
         class="field"
         data-stop=${this.fieldStop}
         data-key=${this.fieldStop}
+        submits
         .value=${this.value}
         .placeholder=${this.placeholder}
-        @keydown=${{ handleEvent: this.#key, capture: true }}
+        @mc-submit=${this.#submitted}
       ></mc-text-field>
       <mc-button
         class="send"
