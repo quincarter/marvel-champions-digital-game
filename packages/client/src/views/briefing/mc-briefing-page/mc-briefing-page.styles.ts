@@ -8,28 +8,13 @@ import { css } from "lit";
  */
 export const McBriefingPageStyles = css`
   :host {
-    position: relative;
-    display: flex;
-    flex-direction: column;
+    display: block;
     width: 100%;
     height: 100%;
-    overflow: hidden;
-    background: var(--mc-fill-paper);
     container-type: inline-size;
   }
-  .page-art {
-    position: absolute;
-    inset: 0;
-    opacity: 0.12;
-    pointer-events: none;
-  }
-  mc-top-bar[compact] {
-    --mc-top-bar-back-min: 44px;
-  }
-  mc-top-bar {
-    position: relative;
-    flex: none;
-    height: var(--bar-height);
+  mc-campaign-page {
+    --campaign-art-opacity: 0.12;
   }
   .body {
     position: relative;
@@ -158,21 +143,9 @@ export const McBriefingPageStyles = css`
   mc-briefing-watch-strip {
     flex: none;
   }
-  .fault {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 24px 22px;
-  }
-  .error {
+  mc-campaign-status.status {
     flex: none;
-    margin: 0;
-    padding: 4px var(--gutter);
-    font-weight: 800;
-    font-size: var(--mc-small-12);
-    letter-spacing: 1.2px;
-    color: var(--mc-text-red);
+    --campaign-status-padding: 4px var(--gutter);
     background: var(--mc-fill-paper);
     position: relative;
   }

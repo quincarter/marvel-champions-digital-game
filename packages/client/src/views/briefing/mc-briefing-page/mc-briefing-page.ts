@@ -14,19 +14,15 @@ import "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-pi
 import "../../../components/briefing/mc-briefing-shield/mc-briefing-shield.js";
 import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js";
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
+import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
+import "../../../components/campaign/mc-campaign-status/mc-campaign-status.js";
+import { ModalController } from "../../../dom/modal-controller.js";
+import { scrollerHolding } from "../../../dom/scroll-target.js";
 import type { McBriefingActionBar } from "../../../components/briefing/mc-briefing-action-bar/McBriefingActionBar.js";
 import type { McBriefingCall } from "../../../components/briefing/mc-briefing-call/McBriefingCall.js";
 import { BriefingResponsive } from "../responsive.styles.js";
 import { McBriefingPageStyles } from "./mc-briefing-page.styles.js";
 import type { BriefingPageModel } from "./mc-briefing-page.types.js";
-
-/** Whether `inner` is `outer` or sits inside it, climbing out of shadow roots (an element inside a child's own tree). */
-function composedContains(outer: Node, inner: Node): boolean {
-  for (let node: Node | null = inner; node; node = node.parentNode ?? (node as ShadowRoot).host ?? null) {
-    if (node === outer) return true;
-  }
-  return false;
-}
 
 /**
  * # Campaign Briefing (page)
@@ -56,7 +52,15 @@ export class McBriefingPage extends BriefingElement {
   declare phone: boolean;
   #callKey: string | null = null;
   #callEl: McBriefingCall | null = null;
-  #pickerOpen = false;
+  /** The "which deck?" chooser: a modal over the page (dialog semantics, the page behind inert, focus in and back, Escape). */
+  readonly #modal = new ModalController(this, {
+    open: () => this.model?.seatPicker != null,
+    dialog: () => this.renderRoot.querySelector<HTMLElement>("mc-briefing-seat-picker"),
+    label: () => this.model?.seatPicker?.title ?? "",
+    background: () => this.renderRoot.querySelector("mc-campaign-page")?.background ?? [],
+    dismiss: () => this.emit({ type: "close-seat-picker" }),
+    returnFocus: () => this.renderRoot.querySelector<McBriefingActionBar>("mc-briefing-action-bar")?.editButton ?? null,
+  });
 
   constructor() {
     super();
@@ -70,11 +74,9 @@ export class McBriefingPage extends BriefingElement {
 
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    // The "which deck?" chooser was closed: focus goes back to Edit decks, which opened it.
-    const open = this.model?.seatPicker != null;
-    if (this.#pickerOpen && !open)
-      this.renderRoot.querySelector<McBriefingActionBar>("mc-briefing-action-bar")?.focusEdit();
-    this.#pickerOpen = open;
+    // The frame draws its own parts after this page does: the modal makes them inert once they exist.
+    if (this.model?.seatPicker)
+      void this.renderRoot.querySelector("mc-campaign-page")?.updateComplete.then(() => this.#modal.sync());
     // A new question reads from the top.
     const key = this.model?.call?.key ?? null;
     if (changed.has("model") && key !== this.#callKey) {
@@ -84,16 +86,11 @@ export class McBriefingPage extends BriefingElement {
   }
 
   /**
-   * The scroller that holds `target` (a focused control, anywhere in this page's composed tree): the column the stick and the
-   * page keys should move. With no target, or one no scroller holds, the first scroller (`scroller`).
+   * The scroller that holds `target` (a focused control, anywhere in this page's composed tree), the innermost when they nest
+   * (`dom/scroll-target.ts`): the column the stick and the page keys should move. With no target, or one no scroller holds, the first.
    */
   scrollerFor(target: Element | null): HTMLElement | null {
-    const scrollers = this.scrollers;
-    if (target) {
-      const held = scrollers.find((scroller) => composedContains(scroller, target));
-      if (held) return held;
-    }
-    return scrollers[0] ?? null;
+    return scrollerHolding(target, this.scrollers);
   }
 
   /** The scrolling parts the stick and the page keys move, the one a call keeps for itself last. */
@@ -204,75 +201,64 @@ export class McBriefingPage extends BriefingElement {
     </div>`;
   }
 
-  /** A run that would not load: the bar (Back) and the message with Try again, so the page is never blank. */
+  /** A run that would not load: the frame with Back, and the message with Try again, so the page is never blank. */
   #fault(m: BriefingPageModel) {
     const fault = m.fault!;
-    return html`<mc-top-bar
-        .heading=${m.topBar.title}
-        .backLabel=${m.topBar.backLabel}
-        .backGlyph=${m.topBar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.emit({ type: "back" });
-        }}
-      ></mc-top-bar>
-      <div class="fault">
-        <p class="error" role="alert">${fault.message}</p>
-        <mc-button
-          kind="secondary"
-          data-stop="retry"
-          .label=${fault.retry}
-          @mc-press=${(event: Event) => {
-            event.stopPropagation();
-            this.emit({ type: "retry" });
-          }}
-        ></mc-button>
-      </div>`;
+    return html`<mc-campaign-page
+      .heading=${m.topBar.title}
+      .backLabel=${m.topBar.backLabel}
+      .backGlyph=${m.topBar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#back}
+    >
+      <mc-campaign-status
+        kind="error"
+        .message=${fault.message}
+        .retryLabel=${fault.retry}
+        @mc-campaign-retry=${this.#retry}
+      ></mc-campaign-status>
+    </mc-campaign-page>`;
   }
+
+  readonly #back = (event: Event): void => {
+    event.stopPropagation();
+    this.emit({ type: "back" });
+  };
+
+  readonly #retry = (event: Event): void => {
+    event.stopPropagation();
+    this.emit({ type: "retry" });
+  };
 
   override render() {
     const m = this.model;
     if (!m) return nothing;
     if (m.fault) return this.#fault(m);
-    return html`${m.art.picture ? html`<mc-picture-tile class="page-art" .picture=${m.art.picture} .frame=${0}></mc-picture-tile>` : nothing}
-      <mc-top-bar
-        ?inert=${m.seatPicker != null}
-        .heading=${m.topBar.title}
-        .right=${m.topBar.right}
-        .backLabel=${m.topBar.backLabel}
-        .backGlyph=${m.topBar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${(event: Event) => {
-          event.stopPropagation();
-          this.emit({ type: "back" });
-        }}
-      ></mc-top-bar>
-      <div class="body" ?inert=${m.seatPicker != null} style=${`--pane-ground:${m.art.paneGround}`}>
-        ${m.phone ? this.#phone(m) : this.#wide(m)}
-      </div>
-      ${m.phone && m.strip ? html`<mc-briefing-watch-strip ?inert=${m.seatPicker != null} .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
-      ${m.error ? html`<p class="error">${m.error}</p>` : nothing}
+    return html`<mc-campaign-page
+      .art=${m.art.picture}
+      .heading=${m.topBar.title}
+      .right=${m.topBar.right}
+      .backLabel=${m.topBar.backLabel}
+      .backGlyph=${m.topBar.backGlyph}
+      ?compact=${m.phone}
+      @mc-campaign-back=${this.#back}
+    >
+      <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>
+      ${m.phone && m.strip ? html`<mc-briefing-watch-strip .reason=${m.strip.reason} .watch=${m.strip.watch}></mc-briefing-watch-strip>` : nothing}
       ${
-        m.retry
-          ? html`<mc-button
-              class="retry"
-              kind="secondary"
-              data-stop="retry"
-              .label=${m.retry}
-              @mc-press=${(event: Event) => {
-                event.stopPropagation();
-                this.emit({ type: "retry" });
-              }}
-            ></mc-button>`
+        m.error
+          ? html`<mc-campaign-status
+              class="status"
+              kind="error"
+              .message=${m.error}
+              .retryLabel=${m.retry ?? ""}
+              @mc-campaign-retry=${this.#retry}
+            ></mc-campaign-status>`
           : nothing
       }
-      <mc-briefing-action-bar
-        ?inert=${m.seatPicker != null}
-        ?phone=${m.phone}
-        .model=${m.actionBar}
-      ></mc-briefing-action-bar>
-      ${m.seatPicker ? html`<mc-briefing-seat-picker .model=${m.seatPicker}></mc-briefing-seat-picker>` : nothing}`;
+      <mc-briefing-action-bar slot="actions" ?phone=${m.phone} .model=${m.actionBar}></mc-briefing-action-bar>
+      ${m.seatPicker ? html`<mc-briefing-seat-picker slot="overlay" .model=${m.seatPicker}></mc-briefing-seat-picker>` : nothing}
+    </mc-campaign-page>`;
   }
 }
 

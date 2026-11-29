@@ -24,6 +24,8 @@ import { applyIssueMode } from "../../../view/campaign-modes-model.js";
 import { SCENES } from "../../keys.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import type { CampaignOpenerData } from "../routes.js";
+import type { LoadOutcome } from "../shared/campaign-host.js";
+import { runTransaction } from "../shared/transaction.js";
 import type { BriefingState } from "./context.js";
 
 /** What the flow needs from the screen's host (`shared/campaign-host.ts`). */
@@ -32,6 +34,8 @@ export interface BriefingFlowHost {
   readonly signal: AbortSignal;
   /** Draws the screen again. */
   draw(): void;
+  /** A visit-scoped load: the latest request of a key wins, and it is stale once the visit ends. */
+  load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>>;
   /** A hand-over that can be refused: the screen is given back when the transition is not accepted. */
   navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean>;
 }
@@ -78,8 +82,10 @@ export class BriefingFlow {
   async #load(): Promise<void> {
     const state = this.#state;
     const service = campaignService();
-    const loaded = await service.load(state.data.runId);
-    if (!this.#alive) return;
+    const outcome = await this.#host.load("run", () => service.load(state.data.runId));
+    if (outcome.status === "stale" || !this.#alive) return;
+    if (outcome.status === "error") throw outcome.error;
+    const loaded = outcome.value;
     // The same visit guards the replay of an unfolded game: it neither resumes nor navigates once the visit has ended.
     const guard = {
       alive: () => this.#alive,
@@ -272,31 +278,45 @@ export class BriefingFlow {
     state.editing = true;
     state.startError = null;
     this.#redraw();
-    try {
-      if (record.attempt) await campaignService().discardAttempt(record);
-    } catch (error) {
-      if (!this.#alive) return;
-      state.editing = false;
-      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
-      this.#redraw();
-      return;
-    }
-    // The player may have left (Back, a restart on another run) while the attempt was being discarded.
-    if (!this.#alive) return;
-    const went = await this.#go(SCENES.campaignDeckEdit, {
-      runId: state.data.runId,
-      seatNumber: target,
-      returnTo: {
-        key: SCENES.campaignBriefing,
-        data: {
+    // The composed attempt is discarded in the store before the editor opens (a deck edit makes it stale). That change must not
+    // outlive a hand-over that does not happen: a refused one installs what the store now holds and composes the kept answers
+    // again, so the page never draws, or launches from, the attempt that was discarded.
+    const result = await runTransaction({
+      alive: () => this.#alive,
+      apply: () => (record.attempt ? campaignService().discardAttempt(record) : Promise.resolve(record)),
+      proceed: () =>
+        this.#go(SCENES.campaignDeckEdit, {
           runId: state.data.runId,
-          ...(kept.length > 0 ? { answers: kept } : {}),
-          ...(record.attempt ? { openerReadNodeId: record.attempt.nodeId } : {}),
-        },
+          seatNumber: target,
+          returnTo: {
+            key: SCENES.campaignBriefing,
+            data: {
+              runId: state.data.runId,
+              ...(kept.length > 0 ? { answers: kept } : {}),
+              ...(record.attempt ? { openerReadNodeId: record.attempt.nodeId } : {}),
+            },
+          },
+        }),
+      rollback: (saved) => {
+        state.record = saved;
+        state.answers = kept;
+        state.pending = null;
+        state.deckProblemsFor = null;
+        state.editing = false;
+        this.#syncIssue(saved);
+        this.#redraw();
+        void this.compose();
       },
     });
-    if (!went && this.#alive) {
+    if (result.status === "refused" && result.rollbackError !== undefined && this.#alive) {
+      const error = result.rollbackError;
+      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
+      this.#redraw();
+    }
+    if (result.status === "failed" && this.#alive) {
+      const error = result.error;
       state.editing = false;
+      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
       this.#redraw();
     }
   }
