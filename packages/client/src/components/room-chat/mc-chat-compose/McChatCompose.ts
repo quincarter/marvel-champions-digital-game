@@ -62,11 +62,23 @@ export class McChatCompose extends LitElement {
   send(via: "enter" | "button"): boolean {
     if (this.disabled) return false;
     const text = this.#accepted;
+    this.#sending = text.trim() !== "" ? text : null;
     this.dispatchEvent(roomChatEvent({ type: "send", via, text }));
-    // The row owns its draft: a sent line is cleared here, in the field and in the held text, with no parent redraw needed
-    // (a parent whose `value` goes from "" to "" gives Lit nothing to change).
-    if (text.trim() !== "") this.clear();
     return true;
+  }
+
+  /** The line a send asked for and nobody has accepted yet. */
+  #sending: string | null = null;
+
+  /**
+   * The consumer took the send (`acceptSend`): the row empties its field and held draft now, once, with no parent redraw
+   * needed. A send nobody accepts (the activation gate, a room that ended) leaves the draft; the next send replaces the ask. A
+   * draft edited since the ask is not cleared.
+   */
+  accepted(): void {
+    const sent = this.#sending;
+    this.#sending = null;
+    if (sent !== null && sent === this.#accepted) this.clear();
   }
 
   /** The draft as the field holds it (the last accepted text). */

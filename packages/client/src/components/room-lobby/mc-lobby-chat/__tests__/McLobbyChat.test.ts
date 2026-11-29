@@ -2,6 +2,7 @@
 import "@mc/ui";
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-lobby-chat.js";
+import { acceptSend } from "../../../room-chat/room-chat.types.js";
 import type { McLobbyChat } from "../McLobbyChat.js";
 import type { LobbyButtonModel, LobbyChatModel, LobbyEvent } from "../../room-lobby.types.js";
 
@@ -140,7 +141,10 @@ describe("mc-lobby-chat", () => {
     await compose.updateComplete;
     const field = compose.field!.shadowRoot!.querySelector("input")!;
     const sent: string[] = [];
-    el.addEventListener("mc-room-chat", (event) => sent.push((event as CustomEvent<{ text: string }>).detail.text));
+    el.addEventListener("mc-room-chat", (event) => {
+      sent.push((event as CustomEvent<{ text: string }>).detail.text);
+      acceptSend(event);
+    });
     for (const text of ["one", "two"]) {
       field.value = text;
       field.dispatchEvent(new Event("input"));
