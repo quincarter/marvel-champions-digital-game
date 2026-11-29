@@ -204,7 +204,14 @@ export function rosterModelOf(view: RosterView): { readonly model: SeatsRosterMo
         : shelf.items.map((option) => heroTileOf(view, option, rec, (id) => `${rec ? "hero-rec" : "hero"}:${id}`)),
     };
   });
-  const stopKeys = shelfFocusKeys(packShelves, "hero-shelf", "hero", (o) => o.deck.id as string);
+  const stopKeys = shelfFocusKeys(
+    packShelves,
+    "hero-shelf",
+    "hero",
+    (o) => o.deck.id as string,
+    // Each pack shelf has a "See all" beside its header: a stop of its own.
+    (shelf) => [`hero-shelf-all:${shelf.id}`],
+  );
   return {
     model: {
       ...common,

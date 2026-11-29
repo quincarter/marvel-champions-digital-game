@@ -88,16 +88,18 @@ describe("mc-seats-roster", () => {
     ]);
   });
 
-  it("keeps the contract's stop keys: rec-toggle, hero-shelf:<pack>, hero-rec:<card> and hero:<card>", async () => {
+  it("keeps the contract's stop keys: rec-toggle, hero-shelf:<pack>, hero-shelf-all:<pack>, hero-rec:<card> and hero:<card>", async () => {
     const element = await mount(roster());
     expect(stopsOf(root(element)).sort()).toEqual(
       [
         "rec-toggle",
         "hero-rec:rec-a",
         "hero-shelf:core",
+        "hero-shelf-all:core",
         "hero:core-a",
         "hero:core-b",
         "hero-shelf:wave2",
+        "hero-shelf-all:wave2",
         "hero:wave2-a",
         "hero:wave2-b",
       ].sort(),

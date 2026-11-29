@@ -6,7 +6,7 @@ import type { DeckNameModel } from "./mc-deck-name.types.js";
 
 /**
  * # Deck name
- * The deck's name over a real input. The name is kept as it is typed (a short pause), so Save never holds an older one; the
+ * The deck's name over a real input. The name is an entity name, not a search query: it is raised on every keystroke (no debounce), so a Save pressed right after typing never holds an older one; the
  * field holds the text the screen accepted, and a typed edit the screen refuses (a modal opened over it) is put back.
  *
  * Focus stop: `name`.
@@ -37,7 +37,7 @@ export class McDeckName extends BuilderElement {
     return html`<div class="label">${model.label}</div>
       <mc-search-field
         data-stop="name"
-        .debounce=${60}
+        .debounce=${0}
         .value=${model.text}
         .placeholder=${model.placeholder}
         .clearLabel=${model.clearLabel}

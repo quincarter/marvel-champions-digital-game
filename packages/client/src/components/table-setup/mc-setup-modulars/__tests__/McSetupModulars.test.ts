@@ -53,7 +53,7 @@ async function make(i: ModularsInput, mode: "wide" | "phone" = "wide") {
   return { el, seen };
 }
 
-const tiles = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll("mc-setup-set-tile")].map((tile) => tile.tile!);
+const tiles = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll("mc-set-tile")].map((tile) => tile.tile!);
 
 describe("mc-setup-modulars", () => {
   it("lists the required set, then each group's label with its count over its tiles, barred sets faded", async () => {
@@ -78,6 +78,22 @@ describe("mc-setup-modulars", () => {
     expect(seen).toEqual([{ type: "modular-random" }]);
     const none = await make(input({ randomSets: false }));
     expect(none.el.shadowRoot!.querySelector("mc-chip")).toBeNull();
+  });
+
+  it("maps the neutral tile's toggle and cards to its own modular-toggle and modular-cards, and no tile event escapes", async () => {
+    const { el, seen } = await make(
+      input({ pictures: new Map([["bomb_scare", { source: { src: "b.jpg" }, cardId: "01100" }]]) }),
+    );
+    const escaped: unknown[] = [];
+    el.addEventListener("mc-set-tile", (e) => escaped.push(e.detail));
+    const tile = el.shadowRoot!.querySelector("mc-set-tile")!;
+    tile.shadowRoot!.querySelector("mc-press-card")!.press();
+    tile.shadowRoot!.querySelector("mc-press-card")!.inspect();
+    expect(seen).toEqual([
+      { type: "modular-toggle", id: "bomb_scare" },
+      { type: "modular-cards", id: "bomb_scare" },
+    ]);
+    expect(escaped).toEqual([]);
   });
 
   it("gives the phone a locked row for the required set and a Show / Hide row per group, keeping a chosen group open", async () => {
@@ -117,7 +133,7 @@ describe("mc-setup-modulars", () => {
       setCount: 2,
     };
     const { el, seen } = await make(input({ cw: cw as never }));
-    expect(el.shadowRoot!.querySelectorAll("mc-setup-set-tile").length).toBe(0);
+    expect(el.shadowRoot!.querySelectorAll("mc-set-tile").length).toBe(0);
     expect(el.shadowRoot!.querySelector(".info")!.textContent).toContain("Two");
     press(el.shadowRoot!.querySelector('[data-stop="modular:civil-war-edit"]')!);
     expect(seen).toEqual([{ type: "edit-scenario" }]);

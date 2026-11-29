@@ -32,7 +32,7 @@ export const McCivilSetsStyles = css`
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
     gap: 10px;
   }
-  mc-setup-set-tile {
+  mc-set-tile {
     --tile-height: 84px;
     /* The picture is 5:7 and 74px tall: the words clear it. */
     --pic-room: 64px;
