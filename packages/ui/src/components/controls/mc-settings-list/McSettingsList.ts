@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { BaseStyles, BlockStyles, ScrollerStyles } from "../../../shared/styles/index.js";
 import "../mc-segments/mc-segments.js";
 import "../mc-switch-row/mc-switch-row.js";
@@ -63,7 +64,30 @@ export class McSettingsList extends LitElement implements McSettingsListProps {
     }
   }
 
+  /** Each row's key: its own `id`, else what names it (a switch's stop, a slot's name, a choice's first stop, a heading's text); repeats get a suffix. */
+  #keyed(): Array<{ key: string; row: McSettingsRow }> {
+    const seen = new Map<string, number>();
+    return this.rows.map((row) => {
+      const named =
+        row.kind === "switch"
+          ? row.stop
+          : row.kind === "slot"
+            ? row.name
+            : row.kind === "choice"
+              ? (row.options[0]?.stop ?? "")
+              : row.text;
+      const base = row.id ?? `${row.kind}:${named}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      return { key: n === 0 ? base : `${base}#${n}`, row };
+    });
+  }
+
   override render() {
-    return html`${this.rows.map((row) => this.#row(row))}`;
+    return html`${repeat(
+      this.#keyed(),
+      (entry) => entry.key,
+      (entry) => this.#row(entry.row),
+    )}`;
   }
 }

@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { tapped } from "../../shared/tapped.js";
 import { McFooterBarStyles } from "./mc-footer-bar.styles.js";
@@ -84,7 +85,9 @@ export class McFooterBar extends LitElement {
       ${m.aside ? html`<div class="aside">${m.aside}</div>` : nothing}
       <div class="right">
         <div class="version">${m.version}</div>
-        ${m.links.map(
+        ${repeat(
+          m.links,
+          (link) => link.key,
           (link) =>
             html`<div class="link" data-key=${link.key} ${tapped(() => this.#activate(link.key))}>
               <span>${link.label}</span>

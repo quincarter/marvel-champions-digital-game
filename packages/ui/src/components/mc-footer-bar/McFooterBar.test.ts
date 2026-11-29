@@ -40,6 +40,26 @@ describe("mc-footer-bar", () => {
     expect(el.elementOf("nope")).toBeNull();
   });
 
+  it("keeps a link element, and the press on it, through a removal or reorder", async () => {
+    const el = await mount(model());
+    const seen: string[] = [];
+    el.addEventListener("mc-activate", (e) => seen.push((e as CustomEvent).detail.key));
+    const privacy = el.elementOf("privacy")!;
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+    privacy.dispatchEvent(new PointerEvent("pointerdown", at));
+    // The list changes between the press and the lift: a link before it is removed, a new one is put first.
+    el.model = model({
+      links: [
+        { key: "terms", label: "Términos" },
+        { key: "privacy", label: "Privacidad" },
+      ],
+    });
+    await el.updateComplete;
+    expect(el.elementOf("privacy")).toBe(privacy);
+    privacy.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual(["privacy"]);
+  });
+
   it("reports a tap on a link with its key", async () => {
     const el = await mount(model());
     const seen: string[] = [];

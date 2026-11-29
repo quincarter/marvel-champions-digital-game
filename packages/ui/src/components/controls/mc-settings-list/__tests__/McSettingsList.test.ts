@@ -72,6 +72,34 @@ describe("mc-settings-list", () => {
     expect(el.shadowRoot!.querySelector("slot")!.assignedElements()).toHaveLength(1);
   });
 
+  it("keeps a row element through a reorder, by its id or what names it, and survives two alike", async () => {
+    const sw = (stop: string, id?: string): McSettingsRow => ({
+      kind: "switch",
+      ...(id ? { id } : {}),
+      stop,
+      title: stop,
+      detail: "",
+      state: "Off",
+      on: false,
+      unavailable: false,
+      action: stop,
+    });
+    const el = await list([
+      sw("one"),
+      sw("two", "row-two"),
+      { kind: "heading", text: "H" },
+      { kind: "heading", text: "H" },
+    ]);
+    const before = [...el.shadowRoot!.querySelectorAll("mc-switch-row")];
+    const heads = [...el.shadowRoot!.querySelectorAll(".heading")];
+    el.rows = [{ kind: "heading", text: "H" }, sw("two", "row-two"), { kind: "heading", text: "H" }, sw("one")];
+    await el.updateComplete;
+    const after = [...el.shadowRoot!.querySelectorAll("mc-switch-row")];
+    expect(after[0]).toBe(before[1]);
+    expect(after[1]).toBe(before[0]);
+    expect([...el.shadowRoot!.querySelectorAll(".heading")]).toEqual(heads);
+  });
+
   it("draws nothing for no rows", async () => {
     const el = await list([]);
     expect(el.shadowRoot!.querySelector(".heading, .choice, mc-switch-row, slot")).toBeNull();

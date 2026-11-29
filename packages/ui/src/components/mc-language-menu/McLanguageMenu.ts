@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import { onTap } from "../../shared/tap.js";
 import type { ActivateDetail } from "../../shared/popup.types.js";
@@ -73,7 +74,11 @@ export class McLanguageMenu extends LitElement {
 
   #list(m: LanguageMenuModel) {
     return html`<div class="list">
-      ${m.rows.map((row) => html`<mc-language-option .option=${row}></mc-language-option>`)}
+      ${repeat(
+        m.rows,
+        (row) => row.key,
+        (row) => html`<mc-language-option .option=${row}></mc-language-option>`,
+      )}
     </div>`;
   }
 
@@ -86,7 +91,13 @@ export class McLanguageMenu extends LitElement {
         <div class="close"><mc-popup-button .button=${note.close}></mc-popup-button></div>
       </div>
       ${note.paragraphs.map((text) => html`<p>${text}</p>`)}
-      <div class="links">${note.links.map((link) => html`<mc-popup-button .button=${link}></mc-popup-button>`)}</div>
+      <div class="links">
+        ${repeat(
+          note.links,
+          (link) => link.key,
+          (link) => html`<mc-popup-button .button=${link}></mc-popup-button>`,
+        )}
+      </div>
     </div>`;
   }
 }
