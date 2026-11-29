@@ -9,12 +9,16 @@ export const McPoolSearchStyles = [
   BuilderTypeStyles,
   css`
     :host {
-      display: flex;
-      gap: 6px;
+      display: block;
       height: 44px;
     }
-    mc-search-field {
-      flex: 1 1 160px;
+    mc-search-bar {
+      height: 100%;
+      --search-bar-gap: 6px;
+      --search-bar-field-basis: 160px;
+    }
+    /* The field keeps its floor so the ? and the toggle never squeeze it away. */
+    mc-search-bar::part(search) {
       min-width: 160px;
     }
     .help {
@@ -25,9 +29,6 @@ export const McPoolSearchStyles = [
     .view {
       flex: none;
       width: 92px;
-    }
-    mc-button {
-      height: 100%;
     }
   `,
 ];

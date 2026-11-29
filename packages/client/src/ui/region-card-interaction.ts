@@ -13,8 +13,13 @@ import { SCENES } from "../scenes/keys.js";
 import { HoverPreview, screenHoverArea } from "./card-hover-preview.js";
 
 export interface RegionCardOptions {
-  /** The face Inspect opens when the picture names no face (a hero's picture: `{ kind: "hero" }`). */
-  readonly fallbackFace: unknown;
+  /** The face Inspect opens when the picture names no face (a hero's picture: `{ kind: "hero" }`). Unused with `inspect`. */
+  readonly fallbackFace?: unknown;
+  /**
+   * What a hold on a picture does: omitted, it launches the Inspect scene for the card; a function replaces that (a scene
+   * that opens its own sheet or chooses the face); `null` means none (a screen whose tiles inspect through their own hold).
+   */
+  readonly inspect?: ((cardId: string, face: unknown) => void) | null;
   /** The scene's own modals: the popover does not show while it says true. */
   readonly blocked?: () => boolean;
   /** The covering scenes that sit under this one and so do not block its popover (`screenHoverArea`). */
@@ -24,14 +29,18 @@ export interface RegionCardOptions {
 export interface RegionCards {
   readonly cards: CardEvents;
   readonly hover: HoverPreview;
-  /** Releases the events, the popover and (through the region's own teardown) the forwarding and hole. */
+  /** Releases the forwarding and hole this registered, the popover and the events. Idempotent. */
   destroy(): void;
 }
 
 export function bindRegionCards(scene: Phaser.Scene, region: DomRegion, options: RegionCardOptions): RegionCards {
   const cards = new CardEvents(region);
-  cards.onInspect = (cardId, face) =>
-    scene.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? options.fallbackFace } });
+  if (options.inspect === undefined) {
+    cards.onInspect = (cardId, face) =>
+      scene.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? options.fallbackFace } });
+  } else if (options.inspect !== null) {
+    cards.onInspect = options.inspect;
+  }
   const hover = new HoverPreview(scene, {
     cardIds: () => cards.hovered(),
     area: (pointer) =>
@@ -41,15 +50,21 @@ export function bindRegionCards(scene: Phaser.Scene, region: DomRegion, options:
       }),
   });
   // The popover is drawn in the canvas, so its box is left out of the panel; the picture raises the events.
-  region.forwardMouseMoves(() => hover.suppress());
-  region.setHoles(() => {
+  const stopForwarding = region.forwardMouseMoves(() => hover.suppress());
+  const clearHoles = region.setHoles(() => {
     const popover = hover.shownRect;
     return popover ? [popover] : [];
   });
+  let destroyed = false;
   return {
     cards,
     hover,
     destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
+      // The region's own registrations first, so nothing calls into the popover once it is gone.
+      stopForwarding();
+      clearHoles();
       hover.destroy();
       cards.destroy();
     },

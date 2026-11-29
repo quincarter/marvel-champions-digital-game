@@ -23,17 +23,17 @@ import type { CivilPageModel, CivilPictures, CivilWarEventDetail } from "../comp
 import { CARDS_BY_ID, POOL_ENCOUNTER_SETS, POOL_SCENARIOS } from "../content/pool.js";
 import { artFor, defaultFaceFor, type ArtSource, type CardFace } from "../art/art-source.js";
 import { ART_CATALOG, villainArtFor } from "../art/scenario-art.js";
-import { CardEvents } from "../dom/card-events.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { hintGlyphOf } from "../dom/hint-glyph.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { resetHoverCards } from "../ui/card-hover-preview.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { appSession } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
@@ -90,10 +90,10 @@ export class CivilWarBuilderScene extends Phaser.Scene {
   #sheet: string | null = null;
   #mounted: MountedElement<HTMLElementTagNameMap["mc-civil-war-page"]> | null = null;
   #glyphs!: ControlGlyphs;
-  #cards: CardEvents | null = null;
-  #hover: HoverPreview | null = null;
+  #cardUi: RegionCards | null = null;
   readonly #leases = new PictureLeases();
-  #stamp = 0;
+  /** Every draw's settle: only a settled, current draw of an open scene is wired. */
+  readonly #turns = new SceneRender(() => this.#mounted !== null);
   #statusShown = "";
 
   constructor() {
@@ -115,6 +115,7 @@ export class CivilWarBuilderScene extends Phaser.Scene {
 
   create(): void {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
+    this.#turns.reopen();
     const { width, height } = this.scale.gameSize;
     const mounted = mountElement(this, "mc-civil-war-page", { x: 0, y: 0, width, height });
     this.#mounted = mounted;
@@ -124,19 +125,12 @@ export class CivilWarBuilderScene extends Phaser.Scene {
     this.#leases.watch(element);
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     // Every card picture raises the hover events and Inspect (`watchCard`): the scene makes the one popover.
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) => {
-      const card = CARDS_BY_ID.get(cardId);
-      if (card) this.#inspect({ cardId, face: (face ?? defaultFaceFor(card)) as CardFace });
-    };
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
+    // Inspect here is this scene's own (it knows the set's card and opens the sheet), so it is the shared wiring's `inspect`.
+    this.#cardUi = bindRegionCards(this, region, {
+      inspect: (cardId, face) => {
+        const card = CARDS_BY_ID.get(cardId);
+        if (card) this.#inspect({ cardId, face: (face ?? defaultFaceFor(card)) as CardFace });
+      },
     });
     this.scale.on("resize", this.#draw, this);
     const offLanguage = onLanguageChange(() => this.#draw());
@@ -148,10 +142,9 @@ export class CivilWarBuilderScene extends Phaser.Scene {
       offArt();
       this.scale.off("resize", this.#draw, this);
       this.game.events.off("mc-choice-toggle", this.#onInspectChoose, this);
-      this.#hover?.destroy();
-      this.#hover = null;
-      this.#cards?.destroy();
-      this.#cards = null;
+      this.#turns.close();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
       this.#glyphs.dispose();
       this.#leases.dispose();
       this.#mounted = null;
@@ -365,7 +358,6 @@ export class CivilWarBuilderScene extends Phaser.Scene {
     const mounted = this.#mounted;
     if (!mounted) return;
     const { region, element } = mounted;
-    const stamp = ++this.#stamp;
     const view = builderViewOf(this.#draft, this.#context());
     if (!view) {
       this.#leave();
@@ -402,11 +394,10 @@ export class CivilWarBuilderScene extends Phaser.Scene {
     };
     region.setRect({ x: 0, y: 0, width, height });
     element.model = this.#model;
-    void settleElements(element).then(() => {
-      if (stamp !== this.#stamp || !this.#mounted) return;
+    this.#turns.render(element, () => {
       this.#leases.end();
       this.#syncStops(view);
-      this.#hover?.onDraw();
+      this.#cardUi?.hover.onDraw();
     });
   }
 

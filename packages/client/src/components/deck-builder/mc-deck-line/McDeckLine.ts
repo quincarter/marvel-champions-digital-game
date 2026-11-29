@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { ThemeStyles, watchCard } from "@mc/ui";
+import { HostCardWatch, ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McDeckLineStyles } from "./mc-deck-line.styles.js";
 import type { DeckLineModel } from "./mc-deck-line.types.js";
@@ -24,12 +24,16 @@ export class McDeckLine extends BuilderElement {
 
   declare model: DeckLineModel | null;
   declare openOnTap: boolean;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
     this.model = null;
     this.openOnTap = false;
+    // The shared watcher: it re-reads the card after every update, so a line reused for another card under a resting mouse
+    // ends the old hover and raises the new one, and it binds again when the line is reattached.
+    new HostCardWatch(this, () =>
+      this.model ? { cardId: this.model.cardId, ...(this.model.face ? { face: { kind: "flipSide" } } : {}) } : null,
+    );
   }
 
   #open(): void {
@@ -38,19 +42,6 @@ export class McDeckLine extends BuilderElement {
 
   protected override willUpdate(): void {
     this.openOnTap = this.model?.openOnTap ?? false;
-  }
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.#unwatch = watchCard(this, () =>
-      this.model ? { cardId: this.model.cardId, ...(this.model.face ? { face: { kind: "flipSide" } } : {}) } : null,
-    );
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#unwatch?.();
-    this.#unwatch = null;
   }
 
   protected override updated(): void {
