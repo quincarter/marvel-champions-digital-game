@@ -132,7 +132,9 @@ export class McButton extends LitElement {
     // A hugging button takes its width from the word, so there is nothing to fit it to.
     if (this.hug) return;
     const style = getComputedStyle(label);
-    const floor = parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
+    // A primary call to action shrinks to fit only down to a size still read at a glance.
+    const floor =
+      this.kind === "primary" && this.display ? 14 : parseFloat(style.getPropertyValue("--mc-small-8")) || 8;
     const room = this.clientWidth - 16;
     let size = parseFloat(style.fontSize);
     if (this.wrap) {
