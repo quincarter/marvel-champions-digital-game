@@ -61,6 +61,12 @@ export function fakeSyncServer(options: { promptAnswered?: boolean } = {}): Fake
     async install(target) {
       // The one-time "Set up cross-device sync?" question (#276) would sit over Title and block these flows, so a
       // device is marked as already asked unless the spec is about the question itself.
+      // The page's clock can be moved on (`skipSyncCooldown`): Sync now is unavailable for two minutes after a sync, by design.
+      await target.addInitScript(() => {
+        const real = Date.now.bind(Date);
+        (window as unknown as { __mcClockSkew: number }).__mcClockSkew = 0;
+        Date.now = () => real() + (window as unknown as { __mcClockSkew: number }).__mcClockSkew;
+      });
       if (options.promptAnswered !== false)
         await target.addInitScript(() => {
           try {
@@ -320,4 +326,13 @@ export async function typeIntoJoinField(page: Page, text: string): Promise<void>
     if (held === text) return;
   }
   throw new Error("the join field never took the typed code");
+}
+
+/** Moves the page's clock past Sync now's two-minute cooldown (`view/sync-chip-model.ts`), as waiting would. */
+export async function skipSyncCooldown(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as { __mcClockSkew: number }).__mcClockSkew += 130_000;
+  });
+  // Save data's screen notices the ended cooldown on its one-second tick and draws the button live again.
+  await page.waitForTimeout(1500);
 }
