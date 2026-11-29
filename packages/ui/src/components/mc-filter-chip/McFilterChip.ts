@@ -81,7 +81,7 @@ export class McFilterChip extends LitElement {
   override render() {
     return html`<mc-button
       kind="secondary"
-      style=${`--mc-button-size:${this.size}px;display:block;width:100%;height:100%${this.tint ? `;--mc-tint-fill:${this.tint.fill};--mc-tint-ink:${this.tint.ink}` : ""}`}
+      style=${`--mc-button-size:${this.size}px;--mc-button-min-height:0px;display:block;width:100%;height:100%${this.tint ? `;--mc-tint-fill:${this.tint.fill};--mc-tint-ink:${this.tint.ink}` : ""}`}
       .label=${this.text}
       .reason=${this.reason}
       ?selected=${this.selected}
