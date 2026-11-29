@@ -12,8 +12,9 @@ import { html, nothing, type TemplateResult } from "lit";
 /**
  * The key of an `mc-activate` the dialog owns, stopping the event; null (untouched) otherwise. A name in the allowlist is not
  * ownership (a nested popup can have a button called `cancel` too), so the event must also have been raised by an enabled
- * `mc-popup-button` drawn in the same render root as the listening element (the dialog's own footer), whose button carries
- * that key.
+ * `mc-popup-button` drawn in the same render root as the listening element, inside the listening dialog and no nearer
+ * `mc-dialog` (so a nested dialog's buttons, even in the same root and with the same key, are the nested one's), whose
+ * button carries that key.
  */
 export function ownedDialogKey(event: Event, owned: readonly string[]): string | null {
   const key = (event as CustomEvent<{ key?: unknown }>).detail?.key;
@@ -22,6 +23,10 @@ export function ownedDialogKey(event: Event, owned: readonly string[]): string |
   const listener = event.currentTarget as Node | null;
   if (!origin || origin.localName !== "mc-popup-button" || !listener) return null;
   if (origin.getRootNode() !== listener.getRootNode()) return null;
+  // Render-root equality is not ownership: a nested dialog authored in the same root (a confirmation in the outer dialog's
+  // slotted body) shares it. The dialog owns a press only when it is the nearest `mc-dialog` the press came up through.
+  const nearest = event.composedPath().find((node) => node instanceof Element && node.localName === "mc-dialog");
+  if (nearest !== listener) return null;
   if (origin.button?.key !== key || origin.button.disabled !== undefined) return null;
   event.stopPropagation();
   return key;
