@@ -34,7 +34,7 @@ describe("mc-stats-matchup-tile", () => {
     expect(el.getAttribute("look")).toBe("won");
     expect(root.querySelector(".ribbon")!.textContent).toBe("Expert · 2");
     expect(root.querySelector("mc-stats-credited")!.getAttribute("label")).toBe("Spider-Man");
-    expect(root.querySelector("mc-picture-tile")!.getAttribute("data-card-id")).toBe("01001a");
+    expect(root.querySelector("mc-picture-tile")!.getAttribute("card-id")).toBe("01001a");
   });
 
   it("reflects a pairing not beaten so the stylesheet can stand it back", async () => {

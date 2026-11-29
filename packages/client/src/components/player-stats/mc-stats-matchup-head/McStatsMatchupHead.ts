@@ -1,5 +1,4 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { CardWatchController } from "@mc/ui";
 import { McStatsMatchupHeadStyles } from "./mc-stats-matchup-head.styles.js";
 import type { McStatsMatchupHeadProps, StatsGridAxisModel } from "./mc-stats-matchup-head.types.js";
 
@@ -32,8 +31,6 @@ export class McStatsMatchupHead extends LitElement implements McStatsMatchupHead
 
   constructor() {
     super();
-    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
-    new CardWatchController(this, "mc-picture-tile", () => (this.entry?.cardId ? { cardId: this.entry.cardId } : null));
     this.axis = "row";
     this.kind = "heat";
     this.entry = null;
@@ -47,7 +44,7 @@ export class McStatsMatchupHead extends LitElement implements McStatsMatchupHead
     return html`${
         stamps
           ? html`<mc-picture-tile
-              data-card-id=${entry.cardId ?? ""}
+              card-id=${entry.cardId ?? ""}
               .picture=${entry.picture ?? { src: null }}
               ground="parchment"
               .frame=${0}

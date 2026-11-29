@@ -20,7 +20,7 @@ async function head(kind: "heat" | "stamps", axis: "row" | "column" = "row", cur
 describe("mc-stats-matchup-head", () => {
   it("leads with the card's picture on the stamp grid, and has the name alone on the heat grid", async () => {
     const stamps = await head("stamps");
-    expect(stamps.shadowRoot!.querySelector("mc-picture-tile")!.getAttribute("data-card-id")).toBe("01094");
+    expect(stamps.shadowRoot!.querySelector("mc-picture-tile")!.getAttribute("card-id")).toBe("01094");
     expect(stamps.shadowRoot!.querySelector("mc-stats-credited")!.getAttribute("label")).toBe("Rhino");
     document.body.replaceChildren();
     const heat = await head("heat");

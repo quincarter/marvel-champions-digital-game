@@ -124,12 +124,12 @@ export const UNDER_STATS: readonly string[] = [
   SCENES.holdOn,
 ];
 
-/** Every element under `root`, through open shadow roots, that is a card's picture (`data-card-id`), in document order. */
+/** Every element under `root`, through open shadow roots, that is a card's picture (`card-id`, or `data-card-id`), in document order. */
 export function collectCardPictures(root: ParentNode): { cardId: string; element: HTMLElement }[] {
   const found: { cardId: string; element: HTMLElement }[] = [];
   const visit = (node: ParentNode): void => {
     for (const element of node.querySelectorAll<HTMLElement>("*")) {
-      const cardId = element.dataset?.cardId;
+      const cardId = element.getAttribute("card-id") || element.dataset?.cardId;
       if (cardId) found.push({ cardId, element });
       if (element.shadowRoot) visit(element.shadowRoot);
     }

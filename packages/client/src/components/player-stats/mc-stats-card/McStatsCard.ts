@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress, CardWatchController } from "@mc/ui";
+import { McPress } from "@mc/ui";
 import { McStatsCardStyles } from "./mc-stats-card.styles.js";
 import type { McStatsCardProps, StatsCardModel } from "./mc-stats-card.types.js";
 
@@ -22,8 +22,6 @@ export class McStatsCard extends McPress implements McStatsCardProps {
 
   constructor() {
     super();
-    // Reconciles the picture by identity, so a render that drops and recreates it keeps its hover and Inspect.
-    new CardWatchController(this, "mc-picture-tile", () => (this.card ? { cardId: this.card.cardId } : null));
     this.card = null;
   }
 
@@ -41,10 +39,7 @@ export class McStatsCard extends McPress implements McStatsCardProps {
   override render() {
     const card = this.card;
     if (!card) return nothing;
-    return html`<mc-picture-tile
-        data-card-id=${card.cardId}
-        .picture=${card.picture ?? { src: null }}
-      ></mc-picture-tile>
+    return html`<mc-picture-tile card-id=${card.cardId} .picture=${card.picture ?? { src: null }}></mc-picture-tile>
       <div class="value">${card.value}</div>
       <div class="detail">${card.detail}</div>`;
   }

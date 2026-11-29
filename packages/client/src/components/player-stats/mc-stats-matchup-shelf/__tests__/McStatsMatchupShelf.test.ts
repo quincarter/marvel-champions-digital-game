@@ -44,7 +44,7 @@ describe("mc-stats-matchup-shelf", () => {
     expect(root.querySelector(".long")!.textContent).toBe("9 of 63 beaten · 3 tried");
     expect(root.querySelectorAll(".pip")).toHaveLength(3);
     expect(root.querySelector(".badge")!.textContent!.trim()).toBe("Expert");
-    expect(root.querySelector(".thumb")!.getAttribute("data-card-id")).toBe("01095");
+    expect(root.querySelector(".thumb")!.getAttribute("card-id")).toBe("01095");
   });
 
   it("opens the Focus view on a tap, and has no badge before anything is beaten", async () => {
