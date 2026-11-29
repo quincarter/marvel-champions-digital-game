@@ -1,6 +1,6 @@
-import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { ThemeStyles } from "@mc/ui";
+import { tapped, ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import "../mc-copy-buttons/mc-copy-buttons.js";
 import type { PoolCardModel } from "../mc-pool-cell/mc-pool-cell.types.js";
@@ -57,13 +57,6 @@ export class McPoolRow extends BuilderElement {
     if (this.model) this.emit({ type: "open", cardId: this.model.cardId, face: this.model.face });
   }
 
-  protected override updated(changed?: PropertyValues): void {
-    // The base unbinds the parts a redraw removed (the face, while the model was null) before this binds the new one.
-    super.updated(changed);
-    const face = this.renderRoot.querySelector(".face");
-    if (face) this.tapPart(face, () => this.inspect());
-  }
-
   override render() {
     const model = this.model;
     if (!model) return nothing;
@@ -71,6 +64,7 @@ export class McPoolRow extends BuilderElement {
       <div
         class="face"
         data-key=${`open:${model.cardId}`}
+        ${tapped(() => this.inspect(), undefined, { click: true })}
         style=${styleMap({ "--thumb-width": `${this.thumbWidth}px` })}
       >
         <mc-card-art
