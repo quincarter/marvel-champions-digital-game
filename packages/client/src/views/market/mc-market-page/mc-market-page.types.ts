@@ -29,6 +29,8 @@ export interface MarketShelfModel {
   readonly receipt: MarketReceiptModel;
   readonly notes: readonly MarketNoteModel[];
   readonly bar: MarketBarModel;
+  /** A failed checkout's words (nothing was spent; Done tries again); null otherwise. */
+  readonly notice: string | null;
   readonly sheet: MarketSheetModel | null;
 }
 

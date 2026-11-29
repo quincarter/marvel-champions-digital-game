@@ -3608,4 +3608,6 @@ export const en = {
   "aftermath.aspect.pool": "'POOL",
   "aftermath.aspect.basic": "BASIC",
   "aftermath.aspect.identity": "HERO",
+  "market.checkoutFailed":
+    "The checkout did not go through. Nothing more was spent and your cart is as you left it. Press Done shopping to try again.",
 } as const;

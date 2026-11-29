@@ -109,6 +109,16 @@ export const McMarketPageStyles = css`
   .intro {
     display: none;
   }
+  .notice {
+    position: relative;
+    flex: none;
+    margin: 0;
+    padding: 8px var(--gutter);
+    font-weight: 800;
+    font-size: var(--mc-small-12);
+    color: var(--mc-text-red);
+    background: var(--mc-fill-paper);
+  }
   .status {
     position: relative;
     display: flex;

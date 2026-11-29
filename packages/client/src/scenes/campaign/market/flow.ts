@@ -15,6 +15,7 @@
  */
 import type { CampaignChoiceAnswer } from "@mc/engine";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { t } from "../../../i18n/translate.js";
 import { campaignService } from "../../../session.js";
 import {
   answerMarketAsk,
@@ -75,34 +76,50 @@ export class MarketFlow {
     this.draw();
   }
 
-  compose(): Promise<void> {
+  /** The first compose of a visit, over the answers brought in: a failure shows Retry (and Back) rather than a stuck screen. */
+  async compose(): Promise<void> {
+    const outcome = await this.#composeWith(this.state.answers);
+    if (outcome === "failed") this.fail();
+  }
+
+  /**
+   * Composes with `answers`. Nothing of the state changes unless it succeeds ("ok": these answers and the new pending ask are now
+   * the state; "left": the next ask is not a Market one, so the visit hands on), so a failed compose is a no-op the caller can retry.
+   * "stale" is an older compose or a closed visit, which does nothing.
+   */
+  async #composeWith(answers: readonly CampaignChoiceAnswer[]): Promise<"ok" | "left" | "failed" | "stale"> {
     const state = this.state;
     const record = state.record;
-    if (!record) return Promise.resolve();
+    if (!record) return "stale";
     const version = ++this.#version;
     state.busy = true;
-    state.status = "loading";
     this.draw();
-    return guarded(this.signal, () => campaignService().compose(record, state.answers), {
-      onDone: (result) => {
-        if (version !== this.#version) return;
-        state.busy = false;
-        if (result.kind === "done" || !isMarketPendingChoice(result.choice, cardOf)) return this.leave("briefing");
-        state.pending = result.choice;
-        this.syncSeat();
-        state.status = "ready";
-        this.draw();
-      },
-      onError: () => {
-        if (version === this.#version) this.fail();
-      },
-    });
+    try {
+      const result = await campaignService().compose(record, answers);
+      if (this.signal.aborted || version !== this.#version) return "stale";
+      state.busy = false;
+      state.answers = [...answers];
+      if (result.kind === "done" || !isMarketPendingChoice(result.choice, cardOf)) {
+        this.leave("briefing");
+        return "left";
+      }
+      state.pending = result.choice;
+      this.syncSeat();
+      state.status = "ready";
+      this.draw();
+      return "ok";
+    } catch {
+      if (this.signal.aborted || version !== this.#version) return "stale";
+      state.busy = false;
+      return "failed";
+    }
   }
 
   /** Adds or removes `cardId` from the active seat's cart: never talks to the runner. */
   toggleCart(cardId: string, price: number): void {
     const state = this.state;
     if (state.busy || state.receiptOpen) return;
+    state.notice = null;
     if (state.cart.some((item) => item.cardId === cardId)) {
       state.cart = state.cart.filter((item) => item.cardId !== cardId);
     } else {
@@ -137,15 +154,23 @@ export class MarketFlow {
     if (state.busy || state.receiptOpen) return;
     const seatNumber = state.pending?.seatNumber ?? null;
     let cart: readonly MarketCartItem[] = state.cart;
+    state.notice = null;
     for (;;) {
       const pending = state.pending;
       if (!pending || pending.seatNumber !== seatNumber || !isMarketPendingChoice(pending, cardOf)) break;
       const step = answerMarketAsk(pending, cart);
+      // One ask is one transaction: its answer is staged, and the answers, the pending ask and the cart move together only when the
+      // compose succeeds. A failure leaves everything as it was before this ask (earlier asks of this checkout stay done, with the
+      // cart left as the successful ones left it), so pressing Done again resumes without buying anything twice.
+      const outcome = await this.#composeWith([...state.answers, step.answer satisfies CampaignChoiceAnswer]);
+      if (outcome === "stale" || outcome === "left") return;
+      if (outcome === "failed") {
+        if (state.pending?.seatNumber === seatNumber) state.cart = [...cart];
+        state.notice = t("market.checkoutFailed");
+        this.draw();
+        return;
+      }
       cart = step.remainingCart;
-      state.answers = [...state.answers, step.answer satisfies CampaignChoiceAnswer];
-      state.pending = null;
-      await this.compose();
-      if (this.signal.aborted || state.status === "error") return;
     }
     // The leftover stays with its seat: a new seat (already given a fresh basket by the compose) never inherits it.
     if (state.pending?.seatNumber === seatNumber) state.cart = [...cart];

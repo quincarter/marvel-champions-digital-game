@@ -6,10 +6,10 @@ The whole Aftermath screen as one element that only composes (`components/afterm
 
 ## Properties
 
-| Name | What it is |
-| ---- | ---------- |
+| Name    | What it is                                           |
+| ------- | ---------------------------------------------------- |
 | `model` | `AftermathPageModel` (`mc-aftermath-page.types.ts`). |
-| `phone` | Reflected from the model. |
+| `phone` | Reflected from the model.                            |
 
 ## Events
 
