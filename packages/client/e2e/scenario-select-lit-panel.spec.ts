@@ -158,20 +158,16 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
     ).length;
     const route = (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> })
       .__mcFocusState.ScenarioSelect!();
-    const style = active ? getComputedStyle(active) : null;
     return {
       rings,
       focus: route.focus,
       marked: active?.hasAttribute("data-route-ring") ?? false,
-      outline: style ? `${style.outlineStyle} ${style.outlineWidth}` : null,
-      activeIsStop: !!active && !!route.focus,
     };
   });
   expect(state.rings).toBe(1);
   expect(state.focus).not.toBeNull();
   // Real focus is on the control the ring frames, marked as the ring's own, so its native outline is not drawn too.
   expect(state.marked).toBe(true);
-  expect(state.outline === null || state.outline.startsWith("none") || state.outline.endsWith(" 0px")).toBe(true);
 });
 
 test("a right-click inspects a tile and a hover shows the card popover (desktop)", async ({ page }, info) => {

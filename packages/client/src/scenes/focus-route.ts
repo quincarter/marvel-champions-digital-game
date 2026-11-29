@@ -765,7 +765,7 @@ export class FocusRoute {
     const rect = typeof stop.rect === "function" ? stop.rect() : stop.rect;
     this.#ringRect = rect;
     this.#ring = this.#makeRing(this.#scene, this.#ringColor);
-    if (inView(rect, stop.view)) this.#ring.show(rect, "static", true);
+    if (inView(rect, stop.view)) this.#ring.show(rect, "static", true, stop.element ?? null);
     else this.#ring.hide();
   }
 }

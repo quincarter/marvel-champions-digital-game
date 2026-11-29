@@ -185,8 +185,13 @@ describe("domFocusRing marks only the control it frames", () => {
     button.focus();
     ring.show(rect, "static", false, host);
     expect(marked(button)).toBe(true);
-    button.dispatchEvent(new FocusEvent("focusout"));
+    // Focus leaving the control (here, a blur that the target hears) unmarks it; coming back marks it again.
+    button.blur();
+    host.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
     expect(marked(button)).toBe(false);
+    button.focus();
+    host.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
+    expect(marked(button)).toBe(true);
   });
 
   it("marks nothing for a ring whose scene is covered", () => {

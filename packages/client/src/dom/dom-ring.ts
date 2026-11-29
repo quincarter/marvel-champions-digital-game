@@ -65,7 +65,8 @@ class DomFocusRing implements FocusRing {
   #target: Element | null = null;
   #marked: Element | null = null;
   #drawn = false;
-  readonly #unmark = (): void => this.#setMark(null);
+  /** Focus moving inside or out of the target (a control that hands focus to its inner button) re-reads which part is marked. */
+  readonly #refocus = (): void => this.#markTarget();
 
   constructor(scene: Phaser.Scene, color: number | undefined, passes?: ReadonlySet<string>) {
     this.#color = color;
@@ -128,15 +129,21 @@ class DomFocusRing implements FocusRing {
   #setMark(next: Element | null): void {
     if (next === this.#marked) return;
     this.#marked?.removeAttribute(ROUTE_RING_ATTRIBUTE);
-    this.#marked?.removeEventListener("focusout", this.#unmark);
     this.#marked = next;
     next?.setAttribute(ROUTE_RING_ATTRIBUTE, "");
-    next?.addEventListener("focusout", this.#unmark, { once: true });
+  }
+
+  /** Follows the target's own focus events (they cross shadow roots) while it is the ring's control. */
+  #setTarget(target: Element | null): void {
+    if (target === this.#target) return;
+    for (const type of ["focusin", "focusout"]) this.#target?.removeEventListener(type, this.#refocus);
+    this.#target = target;
+    for (const type of ["focusin", "focusout"]) target?.addEventListener(type, this.#refocus);
   }
 
   show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean, target: Element | null = null): void {
     this.#wanted = true;
-    this.#target = target;
+    this.#setTarget(target);
     const { left, top, width, height, ...look } = ringStyle(rect, this.#color);
     Object.assign(this.#element.style, { left, top, width, height });
     Object.assign(this.#ring.style, look);
@@ -153,6 +160,7 @@ class DomFocusRing implements FocusRing {
     this.#element.style.display = "none";
     this.#drawn = false;
     this.#setMark(null);
+    this.#setTarget(null);
   }
 
   destroy(): void {
@@ -161,6 +169,7 @@ class DomFocusRing implements FocusRing {
     this.#scene.events.off("destroy", this.destroy, this);
     this.#drawn = false;
     this.#setMark(null);
+    this.#setTarget(null);
     this.#element.remove();
   }
 }
