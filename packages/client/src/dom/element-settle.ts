@@ -15,6 +15,8 @@
  * - **Errors.** An element whose update rejects is reported to `onError` (default: `console.error`), once, and the wait
  *   resolves false. A timeout is reported the same way. Plain cancellation is not an error and is not reported.
  */
+import { composedSelfAndElements } from "./composed-tree.js";
+
 const MAX_PASSES = 64;
 const DEFAULT_TIMEOUT_MS = 5000;
 /** How often the guard is read while an update is awaited. */
@@ -28,21 +30,9 @@ interface Updating extends Element {
 const isUpdating = (element: Element): element is Updating =>
   "updateComplete" in element && (element as { updateComplete?: unknown }).updateComplete instanceof Promise;
 
-/** Every element under (and including) `root` that renders through Lit, shadow roots included. */
+/** Every element under (and including) `root` that renders through Lit, over the rendered tree (`composed-tree.ts`). */
 function updatingUnder(root: ParentNode): Updating[] {
-  const found: Updating[] = [];
-  const visit = (node: ParentNode): void => {
-    for (const element of node.querySelectorAll("*")) {
-      if (isUpdating(element)) found.push(element);
-      if (element.shadowRoot) visit(element.shadowRoot);
-    }
-  };
-  if (root instanceof Element) {
-    if (isUpdating(root)) found.push(root);
-    if (root.shadowRoot) visit(root.shadowRoot);
-  }
-  visit(root);
-  return found;
+  return composedSelfAndElements(root).filter(isUpdating);
 }
 
 export interface SettleOptions {
