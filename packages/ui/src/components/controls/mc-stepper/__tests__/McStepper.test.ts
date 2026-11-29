@@ -32,6 +32,36 @@ describe("mc-stepper", () => {
     expect(seen.map((d) => d.action)).toEqual([{ dir: 1 }, { dir: -1 }]);
   });
 
+  it("names the arrows only with the caller's translated words, in both variants", async () => {
+    const chipEl = await stepper(() => {});
+    expect(chipEl.shadowRoot!.querySelector("mc-chip")!.hasAttribute("aria-label")).toBe(false);
+    chipEl.prevAria = "Anterior";
+    chipEl.nextAria = "Siguiente";
+    await chipEl.updateComplete;
+    const arrows = chipEl.shadowRoot!.querySelectorAll(".arrow mc-chip");
+    expect([...arrows].map((c) => c.getAttribute("aria-label"))).toEqual(["Anterior", "Siguiente"]);
+    const buttonEl = await stepper((s) => {
+      s.variant = "button";
+      s.prevAria = "Anterior";
+      s.nextAria = "Siguiente";
+    });
+    const buttons = buttonEl.shadowRoot!.querySelectorAll("mc-button");
+    await Promise.all([...buttons].map((b) => b.updateComplete));
+    expect(buttons[0]!.accessibleLabel).toBe("Anterior");
+    expect(buttons[1]!.accessibleLabel).toBe("");
+    expect(buttons[2]!.accessibleLabel).toBe("Siguiente");
+    expect(buttons[0]!.shadowRoot!.querySelector("button")!.getAttribute("aria-label")).toBe("Anterior");
+  });
+
+  it("shows a plain choice as words, not a chip", async () => {
+    const el = await stepper((s) => {
+      s.plain = true;
+      s.label = "3";
+    });
+    expect(el.shadowRoot!.querySelector(".value")!.textContent).toBe("3");
+    expect(el.shadowRoot!.querySelector("mc-chip.name")).toBeNull();
+  });
+
   it("stands alone with one choice: no arrows", async () => {
     const el = await stepper((s) => {
       s.label = "Only one";

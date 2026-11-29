@@ -17,6 +17,17 @@ describe("mc-press-card", () => {
     expect(el.hasAttribute("dim")).toBe(true);
   });
 
+  it("announces its chosen state as a toggle button, from the shared selectable contract", async () => {
+    const el = document.createElement("mc-press-card");
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.getAttribute("role")).toBe("button");
+    expect(el.getAttribute("aria-pressed")).toBe("false");
+    el.selected = true;
+    await el.updateComplete;
+    expect(el.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("raises its action on a press, and its hold action on inspect()", async () => {
     const el = document.createElement("mc-press-card");
     el.action = "a";

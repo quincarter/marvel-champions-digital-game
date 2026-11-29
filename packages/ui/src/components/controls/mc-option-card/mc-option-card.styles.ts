@@ -32,9 +32,11 @@ export const McOptionCardStyles = [
     .name {
       --name-size: 18px;
     }
-    .off .name,
-    .off .value {
+    .off .name {
       opacity: 0.6;
+    }
+    .off mc-stepper {
+      --value-opacity: 0.6;
     }
     .controls {
       flex: 1;
@@ -54,21 +56,12 @@ export const McOptionCardStyles = [
     :host([compact]) .controls mc-chip {
       max-width: 120px;
     }
-    .step mc-chip {
-      flex: 0 0 48px;
-    }
-    .value {
-      font-family: var(--mc-font-display);
-      letter-spacing: 2px;
-      font-size: 20px;
-      min-width: 56px;
-      text-align: center;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .wide-value .value {
+    .step mc-stepper.wide {
       flex: 1;
+    }
+    .step mc-stepper {
+      --arrow-width: 48px;
+      gap: 6px;
     }
     .groups {
       display: grid;
