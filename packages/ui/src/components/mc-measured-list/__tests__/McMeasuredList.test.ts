@@ -153,4 +153,27 @@ describe("mc-measured-list", () => {
     await m.el.updateComplete;
     expect(m.el.scroller).toBeNull();
   });
+  it("holds only the window and its overscan, however far a long scroll goes, and draws a revisited card correctly", async () => {
+    const rig = stubResize();
+    const asked: number[] = [];
+    const m = await mount(rig, ids(5000));
+    const inner = m.el.itemAt!;
+    m.el.itemAt = (index) => {
+      asked.push(index);
+      return inner(index);
+    };
+    await m.el.updateComplete;
+    const scroller = m.el.scroller!;
+    for (const top of [20000, 100000, 300000, 45000, 0]) {
+      scroller.scrollTop = top;
+      scroller.dispatchEvent(new Event("scroll"));
+      await scroller.updateComplete;
+      await m.el.updateComplete;
+      // 4 columns, 300px view of 100px rows, 2 rows overscan each side: at most ~9 rows of 4.
+      expect(m.el.cachedItems).toBeLessThanOrEqual(40);
+    }
+    // Back at the top: c0 is drawn again, correctly, after its entry was evicted.
+    expect(m.built()).toContain("c0");
+    expect(asked.filter((index) => index === 0).length).toBeGreaterThan(1);
+  });
 });
