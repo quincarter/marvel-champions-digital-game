@@ -81,7 +81,11 @@ export class McStatsList extends StatsElement implements McStatsListProps {
         ></mc-stats-aspect-stamps>`;
       case "cards":
         return html`<div class="strip">
-          ${block.cards.map((card) => html`<mc-stats-card .card=${card}></mc-stats-card>`)}
+          ${repeat(
+            block.cards,
+            (card) => card.key,
+            (card) => html`<mc-stats-card .card=${card}></mc-stats-card>`,
+          )}
         </div>`;
       case "legend":
         return html`<mc-stats-matchup-legend .entries=${block.entries}></mc-stats-matchup-legend>`;
@@ -89,7 +93,11 @@ export class McStatsList extends StatsElement implements McStatsListProps {
         return html`<mc-stats-matchup-shelf .shelf=${block.shelf}></mc-stats-matchup-shelf>`;
       case "matchup-tiles":
         return html`<div class="strip tiles">
-          ${block.tiles.map((tile) => html`<mc-stats-matchup-tile .tile=${tile}></mc-stats-matchup-tile>`)}
+          ${repeat(
+            block.tiles,
+            (tile) => tile.column,
+            (tile) => html`<mc-stats-matchup-tile .tile=${tile}></mc-stats-matchup-tile>`,
+          )}
         </div>`;
     }
   }

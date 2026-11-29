@@ -8,13 +8,12 @@
  * field is one element for the dialog's life, so a line arriving or a resize keeps the caret and selection.
  */
 import "../components/room-dialogs/mc-room-chat-dialog/mc-room-chat-dialog.js";
-import { MAX_CHAT_LINE } from "../components/room-dialogs/mc-room-chat-dialog/mc-room-chat-dialog.types.js";
 import type { RoomChatEvent } from "../components/room-chat/room-chat.types.js";
 import type { RoomChatDialogModel } from "../components/room-dialogs/room-dialogs.types.js";
 import { t } from "../i18n/translate.js";
 import { onRoomState, roomState, say, type RoomState } from "../platform/room.js";
-import { chatLineModels } from "../view/room-chat-lines.js";
-import { chatChanged, chatMark, lastChatLines, markChatRead, type ChatMark } from "../view/room-chat-unread.js";
+import { ChatTranscript, chatLineModels } from "../view/room-chat-lines.js";
+import { lastChatLines, markChatRead } from "../view/room-chat-unread.js";
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
@@ -30,7 +29,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
   #value = "";
   #state: RoomState = roomState();
   #off: (() => void) | null = null;
-  #drawn: ChatMark | null = null;
+  #transcript = new ChatTranscript();
   #toEnd = 0;
 
   constructor() {
@@ -39,7 +38,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
 
   init(data: RoomChatData = {}): void {
     this.#value = data.draft ?? "";
-    this.#drawn = null;
+    this.#transcript = new ChatTranscript();
     this.#toEnd = 0;
   }
 
@@ -56,17 +55,15 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
       redraw: () => this.#draw(),
     })!;
     element.addEventListener("mc-input", (event) => {
-      const { value } = event.detail;
-      // A line past the limit is not taken: the field shows what was accepted.
-      if (value.length > MAX_CHAT_LINE) element.compose?.field?.restoreValue(this.#value);
-      else this.#value = value;
+      // `mc-chat-compose` has already refused a line past the limit; what reaches here is accepted.
+      this.#value = event.detail.value;
     });
     element.addEventListener("mc-room-chat", (event) => {
       // A submission is an answer like a button: once a frame, never while the pop-up is closing or covered.
       if (this.takePress()) this.#send(event.detail);
     });
     this.#off = onRoomState((state) => {
-      const changed = chatChanged(this.#drawn, state.chat);
+      const changed = this.#transcript.changed(state.chat);
       this.#state = state;
       if (changed && this.sys.isActive()) this.#draw();
     });
@@ -98,8 +95,7 @@ export class RoomChatOverlay extends OverlayScene<"mc-room-chat-dialog"> {
     const glyphs = this.glyphs;
     if (!glyphs) return;
     glyphs.reset();
-    if (chatChanged(this.#drawn, this.#state.chat)) this.#toEnd += 1;
-    this.#drawn = chatMark(this.#state.chat);
+    if (this.#transcript.update(this.#state.chat).toEnd) this.#toEnd += 1;
     const close = glyphs.glyph("close", ["cancel"], "paper", 44);
     const model: RoomChatDialogModel = {
       heading: t("chat.title"),

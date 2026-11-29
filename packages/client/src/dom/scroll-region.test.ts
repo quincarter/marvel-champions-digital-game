@@ -258,4 +258,25 @@ describe("ScrollRegionController", () => {
     expect(el.memory.get("a")).toBe(90);
     expect(el.memory.get("b")).toBe(15);
   });
+
+  it("keeps a programmatic scroll when the host is removed before its scroll event arrives", async () => {
+    const el = await mount({ listId: "a" });
+    el.scroller!.scrollTop = 44;
+    el.remove();
+    expect(el.memory.get("a")).toBe(44);
+    document.body.append(el);
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(44);
+  });
+
+  it("does not write another list's offset on disconnect when its key no longer matches the scroller", async () => {
+    const el = await mount({ listId: "a" });
+    scrollTo(el, 30);
+    el.listId = "b";
+    el.scroller!.scrollTop = 77;
+    el.remove();
+    // The scroller still belongs to list a: its offset is a's, and b (never drawn) is untouched.
+    expect(el.memory.get("b")).toBe(0);
+    expect(el.memory.get("a")).toBe(77);
+  });
 });

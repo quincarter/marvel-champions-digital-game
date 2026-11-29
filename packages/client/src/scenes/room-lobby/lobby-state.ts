@@ -7,6 +7,7 @@ import type { PackLeases } from "../../art/pack-art.js";
 import type { LobbyPanelId } from "../../components/room-lobby/room-lobby.types.js";
 import type { DeckRefusalCode, TeamId } from "../../live/room-state.js";
 import { roomState, type RoomState } from "../../platform/room.js";
+import { ChatTranscript } from "../../view/room-chat-lines.js";
 import type { EpicStartRetry } from "../../view/epic-start-retry.js";
 import type { StartResultView } from "../../view/room-lobby-model.js";
 import type { RoomApi } from "./lobby-api.js";
@@ -56,7 +57,8 @@ export class LobbyState {
   draft = "";
   /** Changes when new chat arrived or the chat was opened: the list scrolls to its newest line. */
   chatToEnd = 0;
-  chatCount = 0;
+  /** What the Chat panel last drew (by line seq): whether new chat arrived is read from it, never from the count. */
+  readonly chatWatch = new ChatTranscript();
   refusalSeen = 0;
   /** The host's activity line while it animates: its words without the dots, and the dots now. */
   activity: { readonly words: string; dots: string } | null = null;
@@ -80,7 +82,7 @@ export class LobbyState {
     this.chatToEnd = 0;
     this.covered = 0;
     this.activity = null;
-    this.chatCount = room.chat.length;
+    this.chatWatch.prime(room.chat);
     this.refusalSeen = room.refusal?.seq ?? 0;
   }
 

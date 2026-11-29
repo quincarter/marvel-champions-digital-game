@@ -18,8 +18,6 @@ export const chatSeen = new ChatSeen();
 /** Desktop only: a phone or a tablet has no window to put the chat in. */
 const canPopOut = chatPopoutAvailable();
 
-export const MAX_CHAT_LINE = 280;
-
 /** How many lines of chat the player has not seen (zero while the chat is on screen or in its own window). */
 export function unreadOf(ctx: ModelCtx, shown: boolean): number {
   const room = ctx.st.room;
