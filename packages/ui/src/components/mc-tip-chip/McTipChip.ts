@@ -105,8 +105,12 @@ export class McTipChip extends LitElement {
       ...(tint ? { "--mc-tint-fill": tint.fill, "--mc-tint-ink": tint.ink } : {}),
     };
     const info = tint
-      ? { "--mc-tint-fill": `color-mix(in srgb, ${tint.fill} 78%, black)`, "--mc-tint-ink": tint.ink }
-      : {};
+      ? {
+          "--mc-button-min-height": "0px",
+          "--mc-tint-fill": `color-mix(in srgb, ${tint.fill} 78%, black)`,
+          "--mc-tint-ink": tint.ink,
+        }
+      : { "--mc-button-min-height": "0px" };
     return html`<mc-filter-chip
         class="main"
         data-stop=${this.stop || nothing}
