@@ -19,7 +19,6 @@ import type { AnyCard, CardId } from "@mc/content";
 import { CAMPAIGNS } from "@mc/cards";
 import { campaignCardsById, campaignPool } from "../../content/campaign-pool.js";
 import { CAMPAIGN_RECORDS } from "../../campaign/campaign-service.js";
-import { legacyDeckFreezeOptIn } from "../../campaign/deck-freeze-choice.js";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { FROZEN_DECK_EVENT, type FrozenDeckEvent } from "../../components/frozen-deck/frozen-deck.types.js";
 import { t } from "../../i18n/translate.js";
@@ -27,18 +26,14 @@ import { campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
 import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
-import {
-  campaignDeckContextOf,
-  campaignDeckEditModel,
-  deckFreezePolicyOf,
-  frozenNonCampaignCardsOf,
-} from "../../view/campaign-deck-edit-model.js";
+import { campaignDeckContextOf, campaignDeckEditModel } from "../../view/campaign-deck-edit-model.js";
 import { frozenDeckModelOf, type FrozenDeckModel } from "../../view/campaign-frozen-deck-model.js";
 import "../../views/frozen-deck/mc-frozen-deck-page/mc-frozen-deck-page.js";
 import { SCENES } from "../keys.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { frozenDeckPageModelOf } from "./frozen-deck/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
+import { frozenCardsOf, viewWithoutAttempt } from "./shared/read-only-record.js";
 import type { CampaignFrozenDeckData } from "./routes.js";
 import { LOADING, type StatusState } from "./status/status.js";
 
@@ -151,30 +146,25 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
     if (!record) return this.#fail(t("frozen.notFound"));
     // The summary reflects the log a fresh Briefing visit would recompose from: a composed-but-unplayed attempt is looked past in
     // memory (its snapshot's seats and position), not discarded, because this screen does not write the run.
-    const current: CampaignRecord = record.attempt
-      ? { ...record, seats: record.attempt.logBefore.seats, position: record.attempt.logBefore.position }
-      : record;
+    const current: CampaignRecord = viewWithoutAttempt(record);
     const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
     if (!seat) return this.#fail(t("frozen.noSeat", { number: data.seatNumber }));
     this.#campaignId = current.campaignId as string;
     const content = CAMPAIGN_RECORDS[this.#campaignId];
     const definition = CAMPAIGNS[current.campaignId as string];
     if (!content || !definition) return this.#fail(t("frozen.noContent", { box: current.campaignId as string }));
-    const policy = deckFreezePolicyOf(current.campaignId as string);
-    const optedIn =
-      policy === "optional" &&
-      (service.isDeckFreezeOptedIn(current, data.seatNumber) || legacyDeckFreezeOptIn(current.id, data.seatNumber));
-    const frozenNonCampaignCards = frozenNonCampaignCardsOf(definition, current, data.seatNumber, optedIn);
+    const frozenNonCampaignCards = frozenCardsOf(service, current, data.seatNumber);
     if (!frozenNonCampaignCards) {
       // The deck isn't (or is no longer) frozen — a stale link, or the freeze rule changed under this record.
       // `deck-edit.ts` owns the real branch; hand it straight back so it can route to the ordinary builder.
-      await this.#host.navigate(() => {
-        this.scene.start(SCENES.campaignDeckEdit, {
+      const accepted = await this.#host.navigate(() =>
+        requestScreen(this, SCENES.campaignDeckEdit, {
           runId: data.runId,
           seatNumber: data.seatNumber,
           returnTo: data.returnTo,
-        });
-      });
+        }),
+      );
+      if (!accepted && live()) this.#fail(t("frozen.failed"), true);
       return;
     }
     const context = campaignDeckContextOf(content, current, data.seatNumber, { frozenNonCampaignCards });

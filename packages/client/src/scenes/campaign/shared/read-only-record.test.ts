@@ -1,0 +1,83 @@
+import { describe, expect, test } from "vitest";
+import { campaignDefinitionOf } from "@mc/cards";
+import { CampaignService } from "../../../campaign/campaign-service.js";
+import { writeLegacyDeckFreezeOptInForTest, legacyDeckFreezeOptIn } from "../../../campaign/deck-freeze-choice.js";
+import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../../../content/pool.js";
+import { MemoryCampaignStorage } from "../../../engine/campaign-storage.js";
+import { preconDecks } from "../../../view/deck-list-model.js";
+import { freezeOptedInOf, frozenCardsOf, viewWithoutAttempt } from "./read-only-record.js";
+
+const POOL = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
+
+/** A storage that counts every write, so a test can say a read-only derivation wrote nothing. */
+class CountingStorage extends MemoryCampaignStorage {
+  puts = 0;
+  override async put(record: Parameters<MemoryCampaignStorage["put"]>[0]): Promise<void> {
+    this.puts++;
+    return super.put(record);
+  }
+}
+
+const deckNamed = (id: string) => {
+  const deck = preconDecks(POOL_VERSION).find((candidate) => (candidate.id as string).includes(id));
+  if (!deck) throw new Error(`no precon matching ${id}`);
+  return deck;
+};
+
+const roster = [deckNamed("hawkeye"), deckNamed("spider-woman")].map((deck) => ({
+  identityCardId: deck.identityCardId,
+  deck,
+}));
+
+function setup() {
+  const storage = new CountingStorage();
+  let clock = 1_000;
+  let ids = 0;
+  const service = new CampaignService({
+    storage,
+    campaignDeps: { pool: POOL },
+    engineDeps: POOL_DEPS,
+    now: () => (clock += 1),
+    newId: () => `run-${++ids}`,
+  });
+  return { storage, service };
+}
+
+describe("the read-only view Deck edit and Frozen deck share", () => {
+  test("looks past a composed attempt in memory and writes nothing, leaving the record, attempt and RNG as they were", async () => {
+    const { storage, service } = setup();
+    const started = await service.start({ campaignId: "trors", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await service.compose(started);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
+    const record = composed.record;
+    const before = JSON.stringify(record);
+    const puts = storage.puts;
+
+    const view = viewWithoutAttempt(record);
+    expect(view.position).toEqual(record.attempt!.logBefore.position);
+    frozenCardsOf(service, view, 1);
+    frozenCardsOf(service, view, 99);
+    expect(storage.puts).toBe(puts);
+    expect(JSON.stringify(record)).toBe(before);
+    expect(record.attempt).toBeDefined();
+  });
+
+  test("a record with no attempt is its own view", async () => {
+    const { service } = setup();
+    const started = await service.start({ campaignId: "trors", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    expect(viewWithoutAttempt(started)).toBe(started);
+  });
+
+  test("reads the legacy opt-in for an optional box without folding it into the run or clearing the key", async () => {
+    const { storage, service } = setup();
+    const started = await service.start({ campaignId: "sm", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    expect(campaignDefinitionOf("sm")).toBeDefined();
+    writeLegacyDeckFreezeOptInForTest(started.id, 1);
+    const puts = storage.puts;
+    expect(freezeOptedInOf(service, started, 1)).toBe(true);
+    expect(freezeOptedInOf(service, started, 2)).toBe(false);
+    expect(storage.puts).toBe(puts);
+    expect(service.isDeckFreezeOptedIn(started, 1)).toBe(false);
+    expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(true);
+  });
+});

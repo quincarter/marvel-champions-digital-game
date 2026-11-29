@@ -37,6 +37,7 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { SCENES } from "../keys.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 import type { CampaignDeckEditData } from "./routes.js";
+import { viewWithoutAttempt, frozenCardsOf } from "./shared/read-only-record.js";
 import { LOADING, statusScreenOf } from "./status/status.js";
 
 export class CampaignDeckEditScene extends Phaser.Scene {
@@ -91,18 +92,45 @@ export class CampaignDeckEditScene extends Phaser.Scene {
     }
   }
 
+  /** Hands over to `key` through the host; a refused or failed hand-over shows an error with Try again, never a stuck Loading. */
+  async #handOver(key: string, data: object): Promise<void> {
+    const accepted = await this.#screen.host.navigate(() => requestScreen(this, key, data));
+    if (!accepted && this.#screen.host.alive) this.#fail(t("deckEdit.failed"), true);
+  }
+
   async #open(data: CampaignDeckEditData, live: () => boolean): Promise<void> {
-    const record = await campaignService().load(data.runId);
+    const service = campaignService();
+    const record = await service.load(data.runId);
     if (!live()) return;
     if (!record) return this.#fail(t("deckEdit.notFound"));
-    // A composed attempt freezes the log's own snapshot; editing a deck under it would go stale the moment the
-    // Briefing recomposes, so the attempt is thrown away first (campaign-service.ts's `discardAttempt`) and the
-    // Briefing composes the issue again on the way back.
-    const discarded = record.attempt ? await campaignService().discardAttempt(record) : record;
+
+    // Decided first, read-only: nothing is written until this is known to be the editing path. A frozen deck, a missing seat and a Back
+    // out of here leave the record, its composed attempt and its RNG exactly as they were (`shared/read-only-record.ts`).
+    const view = viewWithoutAttempt(record);
+    const viewSeat = view.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
+    if (!viewSeat) return this.#fail(t("deckEdit.noSeat", { number: data.seatNumber }));
+    const viewContent = campaignRecordOf(view.campaignId as string, view);
+    if (!viewContent) return this.#fail(t("deckEdit.noContent", { box: view.campaignId as string }));
+    const identityOf = (identityCardId: string): string => {
+      const identity = campaignPool().find((card) => (card.id as string) === identityCardId);
+      return identity ? cardDisplayName(identity) : identityCardId;
+    };
+    if (frozenCardsOf(service, view, data.seatNumber)) {
+      return this.#handOver(SCENES.campaignFrozenDeck, {
+        runId: data.runId,
+        seatNumber: data.seatNumber,
+        returnTo: data.returnTo,
+        title: identityOf(viewSeat.identityCardId as string),
+      });
+    }
+
+    // The editing path. A composed attempt freezes the log's own snapshot; editing a deck under it would go stale the moment the
+    // Briefing recomposes, so the attempt is thrown away first (campaign-service.ts's `discardAttempt`) and the Briefing composes the
+    // issue again on the way back. A save from before the freeze opt-in moved off `localStorage` (`deck-freeze-choice.ts`) folds its
+    // seat's legacy key into the record here — see `campaign-service.ts`'s doc comment.
+    const discarded = record.attempt ? await service.discardAttempt(record) : record;
     if (!live()) return;
-    // A save from before the freeze opt-in moved off `localStorage` (`deck-freeze-choice.ts`) folds its seat's
-    // legacy key into the record the first time it loads here — see `campaign-service.ts`'s doc comment.
-    const current = await campaignService().migrateLegacyDeckFreezeOptIn(discarded);
+    const current = await service.migrateLegacyDeckFreezeOptIn(discarded);
     if (!live()) return;
 
     const seat = current.seats.find((candidate) => candidate.seatNumber === data.seatNumber);
@@ -112,39 +140,17 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
     const definition = CAMPAIGNS[current.campaignId as string];
     const policy = deckFreezePolicyOf(current.campaignId as string);
-    const optedIn = policy === "optional" && campaignService().isDeckFreezeOptedIn(current, data.seatNumber);
-    const frozenNonCampaignCards = definition
-      ? frozenNonCampaignCardsOf(definition, current, data.seatNumber, optedIn)
-      : null;
+    const optedIn = policy === "optional" && service.isDeckFreezeOptedIn(current, data.seatNumber);
     // Whether opting in *would* freeze right now (expert campaign, scenario 1 attempted) — shown as a standing
     // offer in the ordinary builder (MC27 p. 6's freeze is optional, so nothing chooses it for the player). Only
-    // computed when the seat hasn't already opted in; `frozenNonCampaignCards` above already covers that case.
+    // computed when the seat hasn't already opted in.
     const optionalFreezeEligible =
       policy === "optional" && !optedIn && definition
         ? frozenNonCampaignCardsOf(definition, current, data.seatNumber, true) !== null
         : false;
-    const context = campaignDeckContextOf(
-      content,
-      current,
-      data.seatNumber,
-      frozenNonCampaignCards ? { frozenNonCampaignCards } : {},
-    );
-    const identity = campaignPool().find((card) => (card.id as string) === (seat.identityCardId as string));
-    const identityName = identity ? cardDisplayName(identity) : (seat.identityCardId as string);
+    const context = campaignDeckContextOf(content, current, data.seatNumber, {});
+    const identityName = identityOf(seat.identityCardId as string);
     const title = t("deckEdit.seatTitle", { name: current.name, number: data.seatNumber, hero: identityName });
-
-    if (frozenNonCampaignCards) {
-      await this.#screen.host.navigate(() => {
-        this.scene.start(SCENES.campaignFrozenDeck, {
-          runId: data.runId,
-          seatNumber: data.seatNumber,
-          returnTo: data.returnTo,
-          title: identityName,
-        });
-      });
-      return;
-    }
-
     const deck: Deck = {
       id: deckId(`campaign-${current.id}-seat-${data.seatNumber}`),
       name: `${current.name} — ${identityName}`,
@@ -164,8 +170,6 @@ export class CampaignDeckEditScene extends Phaser.Scene {
       grants: seat.grants,
       ...(optionalFreezeEligible ? { optionalFreeze: { eligible: true as const } } : {}),
     };
-    await this.#screen.host.navigate(() => {
-      this.scene.start(SCENES.deckBuilder, { deck, campaign });
-    });
+    return this.#handOver(SCENES.deckBuilder, { deck, campaign });
   }
 }
