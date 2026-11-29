@@ -36,11 +36,14 @@ async function openSetup(page: Page, alwaysAllow: boolean): Promise<void> {
 async function pressWatchToggle(page: Page): Promise<void> {
   const size = page.viewportSize() ?? { width: 1440, height: 900 };
   let row = await waitFor(() => watchStop(page), "the watch toggle", 15000);
+  // A phone's toggle sits in the pinned footer, so it does not move when the body scrolls: stop once it holds still.
   for (let step = 0; step < 40 && (row.y < 120 || row.y + row.height > size.height - 90); step++) {
+    const before = row.y;
     await page.mouse.move(size.width / 2, size.height / 2);
     await page.mouse.wheel(0, row.y < 120 ? -200 : 200);
     await settle(page);
     row = (await watchStop(page)) ?? row;
+    if (row.y === before) break;
   }
   await settle(page, { quietMs: 150, maxMs: 500 });
   row = (await watchStop(page)) ?? row;
