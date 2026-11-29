@@ -2,7 +2,7 @@ import { expect, type Browser, type BrowserContext, type Page } from "@playwrigh
 import { waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, visibleTexts, waitForScene } from "./wave6-helpers-a.js";
 import { quietGuide } from "./wave6-helpers-b.js";
-import { test } from "./live-room-helpers.js";
+import { openJoinLink, test } from "./live-room-helpers.js";
 import { POPOUT_TIMEOUT_MS } from "../src/live/chat-popout-protocol.js";
 
 /**
@@ -79,7 +79,7 @@ async function openRoom(browser: Browser, baseURL: string): Promise<{ host: Play
 
   // 1000 wide: the guest's chat is a panel on screen all the time, no pill to press.
   const guest = await newPlayer(browser, baseURL, GUEST_NAME, 1000);
-  await guest.page.goto(`/#join=${code}`);
+  await openJoinLink(guest.page, code);
   await waitForScene(guest.page, "RoomLobby", 30000);
   await waitFor(() => hasStop(guest.page, "chat-field"), "the guest's chat field", 30000);
   return { host, guest, code };
