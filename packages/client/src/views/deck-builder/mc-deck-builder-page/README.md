@@ -12,7 +12,7 @@ mc-deck-builder-page
   mc-start-from                             New deck, step two (a hero with a precon)
   mc-identity-row                           the chosen identity ("Read card")
   wide:   rail-left   mc-aspect-picker, mc-type-filters, mc-quick-filters (folded away), mc-pack-sort, mc-deck-charts
-          mid         mc-pool-search, mc-quick-filters, mc-show-toggles, mc-pool-list > mc-windowed-list > mc-pool-cell / mc-pool-row
+          mid         mc-pool-search, mc-quick-filters, mc-show-toggles, mc-pool-list > mc-measured-list > mc-pool-cell / mc-pool-row
           rail-right  mc-deck-name, mc-legality-lines, mc-rewards-strip, mc-builder-tabs, mc-deck-list | mc-games-panel,
                       mc-builder-actions, mc-builder-save-bar
   narrow: mc-builder-tabs, then the Pool body (search, filters or the Filters chip, the pool list), the Deck body
