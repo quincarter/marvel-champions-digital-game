@@ -48,9 +48,10 @@ export function windowOf(
  * state (a model replaced with the same count, art loaded, a language switched) bumps `version` (any value; a new object
  * is enough). Without it the list would keep the items it built until a scroll or resize rebuilt them.
  *
- * `itemKey(index)` names an item by what it is (a card id), not where it sits: a list whose items change under a press
- * (a search, a reorder, a column count that moves items between rows) keeps each item's own control, so a press that began
- * on a card ends on that card. Without it an item is keyed by its index. Keys must be unique among the items.
+ * `itemKey(index)` names an item by what it is (a card id), not where it sits. Every built item is one keyed child of the
+ * list, placed by its own row and column, so a card keeps its element wherever it moves (the same row, another row after a
+ * resize changes the column count, a reorder): a press that began on a card ends on that card. Without `itemKey` an item
+ * is keyed by its index. Keys must be unique among the items.
  *
  * Every item keeps its place in the layout whether or not it is built, so `rectOfIndex` can say where any item is (a
  * focus stop for a card that is scrolled away) and `scrollToIndex` brings it into view.
@@ -216,30 +217,34 @@ export class McWindowedList extends LitElement {
     if (!render || this.rowHeight <= 0 || this.count <= 0) return nothing;
     const { start, end } = this.window;
     const columns = Math.max(1, this.columns);
-    const rows = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
-    return html`<div class="space" style=${styleMap({ height: `${this.rows * this.rowHeight}px` })}>
+    const first = start * columns;
+    const last = Math.min(this.count, end * columns);
+    const indices = Array.from({ length: Math.max(0, last - first) }, (_, i) => first + i);
+    const height = `${Math.max(0, this.rowHeight - this.rowGap)}px`;
+    // One keyed repeat over every visible item, each placed by its own row and column: a card that changes row (a resize
+    // that changes the column count, a reorder) keeps its element, as one that stays in its row does.
+    return html`<div
+      class="space"
+      style=${styleMap({
+        height: `${this.rows * this.rowHeight}px`,
+        "--columns": String(columns),
+        "--column-gap": `${this.columnGap}px`,
+      })}
+    >
       ${repeat(
-        rows,
-        (row) => row,
-        (row) => {
-          const first = row * columns;
-          const inRow = Math.min(columns, this.count - first);
-          return html`<div
-            class="row"
+        indices,
+        (index) => (key ? key(index) : index),
+        (index) =>
+          html`<div
+            class="cell"
             style=${styleMap({
-              top: `${row * this.rowHeight}px`,
-              height: `${Math.max(0, this.rowHeight - this.rowGap)}px`,
-              "--columns": String(columns),
-              "--column-gap": `${this.columnGap}px`,
+              top: `${Math.floor(index / columns) * this.rowHeight}px`,
+              height,
+              "--col": String(index % columns),
             })}
           >
-            ${repeat(
-              Array.from({ length: inRow }, (_, col) => first + col),
-              (index) => (key ? key(index) : index),
-              (index) => render(index),
-            )}
-          </div>`;
-        },
+            ${render(index)}
+          </div>`,
       )}
     </div>`;
   }
