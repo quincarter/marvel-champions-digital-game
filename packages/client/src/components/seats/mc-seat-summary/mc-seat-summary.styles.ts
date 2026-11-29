@@ -13,8 +13,8 @@ export const McSeatSummaryStyles = css`
     font-family: var(--mc-font-body);
     -webkit-tap-highlight-color: transparent;
   }
-  button:focus-visible {
-    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
+  button:focus-visible:not([data-route-ring]) {
+    outline: 3px solid var(--mc-line-red);
     outline-offset: 2px;
   }
   .toggle {

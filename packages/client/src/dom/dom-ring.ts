@@ -11,6 +11,8 @@ import { selectionRing } from "../tokens.js";
 import type { FocusRing } from "../scenes/focus-route.js";
 import type { Rect } from "../view/layout.js";
 import { uiLayer } from "./ui-layer.js";
+import { composedContains, deepActiveElement } from "./element-stops.js";
+import { isTextEntry } from "../view/keyboard-intent.js";
 import { ringZIndex, sceneInputCovered, sceneLayerState } from "./dom-region.js";
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
@@ -36,25 +38,15 @@ export function ringStyle(rect: Rect, color: number = selectionRing.color.hex): 
 export const ringMotion = new WeakMap<Phaser.Scene, { readonly y: number; readonly alpha: number }>();
 
 /**
- * The custom property the native `:focus-visible` outlines of the panel controls read for their width
- * (`outline: var(--mc-focus-outline-width, 3px) solid ...`). While a route ring is drawn it is the one visible ring: the
- * layer sets this to 0 so a control the browser still holds focus on (the one last clicked, or focused by a key, which a pad
- * that speaks as keys makes match `:focus-visible`) draws no second one. Real DOM focus is never moved, so a screen reader
- * and a keyboard keep where they are; the outline is back the moment no ring is drawn (a covered scene, the mouse moving).
+ * The attribute the route ring puts on the control it frames while it has the browser's focus. The panel controls' native
+ * `:focus-visible` outlines skip a control that has it (`:focus-visible:not([data-route-ring])`), so the route ring is the
+ * one visible ring for that control. A control that has focus but is not the ring's target keeps its own outline: nothing is
+ * hidden layer-wide, and real DOM focus is never moved by the ring (the route gives its target focus, `focusStopElement`).
  */
-export const NATIVE_OUTLINE_WIDTH = "--mc-focus-outline-width";
+export const ROUTE_RING_ATTRIBUTE = "data-route-ring";
 
-/** The rings drawn right now, by layer: the native outlines are off while there is one. */
-const drawnByLayer = new WeakMap<HTMLElement, Set<object>>();
-
-function markRing(layer: HTMLElement, ring: object, visible: boolean): void {
-  const drawn = drawnByLayer.get(layer) ?? new Set<object>();
-  drawnByLayer.set(layer, drawn);
-  if (visible) drawn.add(ring);
-  else drawn.delete(ring);
-  if (drawn.size > 0) layer.style.setProperty(NATIVE_OUTLINE_WIDTH, "0px");
-  else layer.style.removeProperty(NATIVE_OUTLINE_WIDTH);
-}
+/** A ring that is fading out is not a ring: below this opacity it no longer claims a control's outline. */
+const VISIBLE_OPACITY = 0.05;
 
 const STATE_EVENTS = ["postupdate", "sleep", "pause", "wake", "resume"] as const;
 
@@ -69,6 +61,11 @@ class DomFocusRing implements FocusRing {
   readonly #passes: ReadonlySet<string> | undefined;
   /** Shown by the route (`show`), as against hidden with its scene (an overlay above, a sleeping scene). */
   #wanted = false;
+  /** The control the route says this ring frames, the one it marks while it has focus, and whether it counted as drawn. */
+  #target: Element | null = null;
+  #marked: Element | null = null;
+  #drawn = false;
+  readonly #unmark = (): void => this.#setMark(null);
 
   constructor(scene: Phaser.Scene, color: number | undefined, passes?: ReadonlySet<string>) {
     this.#color = color;
@@ -99,9 +96,15 @@ class DomFocusRing implements FocusRing {
     const covered = sceneInputCovered(this.#scene, this.#passes);
     const visible = this.#wanted && shown && !covered;
     this.#element.style.display = visible ? "block" : "none";
-    markRing(uiLayer(this.#scene.game), this, visible);
     const moving = ringMotion.get(this.#scene);
-    this.#element.style.opacity = String(opacity * (moving?.alpha ?? 1));
+    const effective = opacity * (moving?.alpha ?? 1);
+    // Marks and unmarks only where the ring starts or stops counting (a fade to nothing included), not every frame.
+    const drawn = visible && effective > VISIBLE_OPACITY;
+    if (drawn !== this.#drawn) {
+      this.#drawn = drawn;
+      this.#markTarget();
+    }
+    this.#element.style.opacity = String(effective);
     this.#element.style.transform = moving && moving.y !== 0 ? `translateY(${moving.y}px)` : "";
     // Over its own scene's panel and under the panel of a scene drawn above (`panelZIndex`).
     const scenes = this.#scene.game.scene.scenes.map((other) => ({ key: other.sys.settings.key }));
@@ -112,12 +115,33 @@ class DomFocusRing implements FocusRing {
     return { visible: this.#element.isConnected && this.#element.style.display !== "none" };
   }
 
-  show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean): void {
+  /** The control this ring frames, if it is the one with focus (and not a text field); null otherwise. */
+  #markTarget(): void {
+    let next: Element | null = null;
+    if (this.#drawn && this.#target) {
+      const active = deepActiveElement();
+      if (active && composedContains(this.#target, active) && !isTextEntry(active)) next = active;
+    }
+    this.#setMark(next);
+  }
+
+  #setMark(next: Element | null): void {
+    if (next === this.#marked) return;
+    this.#marked?.removeAttribute(ROUTE_RING_ATTRIBUTE);
+    this.#marked?.removeEventListener("focusout", this.#unmark);
+    this.#marked = next;
+    next?.setAttribute(ROUTE_RING_ATTRIBUTE, "");
+    next?.addEventListener("focusout", this.#unmark, { once: true });
+  }
+
+  show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean, target: Element | null = null): void {
     this.#wanted = true;
+    this.#target = target;
     const { left, top, width, height, ...look } = ringStyle(rect, this.#color);
     Object.assign(this.#element.style, { left, top, width, height });
     Object.assign(this.#ring.style, look);
     this.#sync();
+    this.#markTarget();
     this.#ring.style.animation =
       mode === "pulse" && !reducedMotion
         ? `mc-ring-pulse ${selectionRing.pulseMs}ms ease-in-out infinite alternate`
@@ -127,14 +151,16 @@ class DomFocusRing implements FocusRing {
   hide(): void {
     this.#wanted = false;
     this.#element.style.display = "none";
-    markRing(uiLayer(this.#scene.game), this, false);
+    this.#drawn = false;
+    this.#setMark(null);
   }
 
   destroy(): void {
     for (const event of STATE_EVENTS) this.#scene.events.off(event, this.#sync, this);
     this.#scene.events.off("shutdown", this.destroy, this);
     this.#scene.events.off("destroy", this.destroy, this);
-    markRing(uiLayer(this.#scene.game), this, false);
+    this.#drawn = false;
+    this.#setMark(null);
     this.#element.remove();
   }
 }

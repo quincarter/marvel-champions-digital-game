@@ -116,9 +116,9 @@ export const McSeatCardStyles = css`
     color: var(--mc-text-ink);
     font: 700 16px var(--mc-font-body);
   }
-  .press:focus-visible,
-  .clear:focus-visible {
-    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
+  .press:focus-visible:not([data-route-ring]),
+  .clear:focus-visible:not([data-route-ring]) {
+    outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
 `;

@@ -63,9 +63,9 @@ export const McSeatsRosterStyles = css`
       background: var(--mc-fill-ink);
     }
   }
-  .back:focus-visible,
-  .clear:focus-visible {
-    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
+  .back:focus-visible:not([data-route-ring]),
+  .clear:focus-visible:not([data-route-ring]) {
+    outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
 `;

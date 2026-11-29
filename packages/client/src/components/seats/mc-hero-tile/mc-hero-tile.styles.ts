@@ -40,8 +40,8 @@ export const McHeroTileStyles = css`
   .press[data-dim] .caption {
     opacity: 0.5;
   }
-  .press:focus-visible {
-    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
+  .press:focus-visible:not([data-route-ring]) {
+    outline: 3px solid var(--mc-line-red);
     outline-offset: -6px;
   }
   .art {

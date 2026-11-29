@@ -56,7 +56,8 @@ const CHROME_STOPS: ReadonlySet<string> = new Set([
 
 /** What the route draws its ring with: `McSelectionRing`, or a DOM twin over a panel (`dom/dom-ring.ts`). */
 export interface FocusRing {
-  show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean): void;
+  /** `target`: the DOM element the ring frames, when the stop is one (a DOM ring marks it as the ring's own focus). */
+  show(rect: Rect, mode: "static" | "pulse", reducedMotion: boolean, target?: Element | null): void;
   hide(): void;
   destroy(): void;
   /** Whether the ring is drawn (`__mcFocusState`'s `ringShown` for e2e). */
@@ -64,6 +65,10 @@ export interface FocusRing {
 }
 
 export interface FocusStop {
+  /** The DOM control this stop is, for a stop read off a panel (`dom/element-stops.ts`). */
+  readonly element?: HTMLElement;
+  /** Gives `element` real DOM focus as the route lands on it, so DOM focus and the ring are one (text fields excepted). */
+  readonly focusDom?: () => void;
   /**
    * Where the ring frames this stop. A function rather than a fixed `Rect`
    * for a row inside a scrolling list (`ui/virtual-list.ts`): its on-screen
@@ -327,7 +332,7 @@ export class FocusRoute {
         return;
       // Move the ring where it stands; no new graphics each frame while a list scrolls.
       this.#ringRect = rect;
-      if (inView(rect, stop.view)) this.#ring.show(rect, "static", true);
+      if (inView(rect, stop.view)) this.#ring.show(rect, "static", true, stop.element ?? null);
       else this.#ring.hide();
     };
     scene.events.on("update", follow);
@@ -729,7 +734,11 @@ export class FocusRoute {
 
   #moveTo(key: string | null): void {
     this.#focus = key;
-    if (this.#focus) this.#stopOf(this.#focus)?.ensureVisible?.();
+    if (this.#focus) {
+      const stop = this.#stopOf(this.#focus);
+      stop?.ensureVisible?.();
+      stop?.focusDom?.();
+    }
     this.#drawRing();
     this.#onFocusChange?.(this.#focus);
   }

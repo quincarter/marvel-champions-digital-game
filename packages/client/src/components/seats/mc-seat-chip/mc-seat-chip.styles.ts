@@ -83,8 +83,8 @@ export const McSeatChipStyles = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .press:focus-visible {
-    outline: var(--mc-focus-outline-width, 3px) solid var(--mc-line-red);
+  .press:focus-visible:not([data-route-ring]) {
+    outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
 `;
