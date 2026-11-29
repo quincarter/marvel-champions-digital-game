@@ -107,4 +107,27 @@ describe("mc-chat-compose", () => {
     input(el).dispatchEvent(new Event("input"));
     expect(typed).toHaveLength(1);
   });
+
+  it("puts an over-limit edit back to the last accepted text with no parent redraw, and Enter sends what shows", async () => {
+    const el = await mount({ value: "" });
+    const typed: string[] = [];
+    el.addEventListener("mc-input", (event) => typed.push((event as CustomEvent<{ value: string }>).detail.value));
+    const events = seen(el);
+    const field = input(el);
+    field.value = "x".repeat(280);
+    field.dispatchEvent(new Event("input"));
+    // The parent keeps its draft without redrawing: `value` is still "", yet 281 goes back to the 280 accepted.
+    field.value = "x".repeat(281);
+    field.dispatchEvent(new Event("input"));
+    expect(field.value).toBe("x".repeat(280));
+    expect(typed).toEqual(["x".repeat(280)]);
+    enter(el);
+    expect(events).toEqual([{ type: "send", via: "enter" }]);
+    // An explicit reset from the parent is the new accepted text.
+    el.value = "again";
+    await el.updateComplete;
+    field.value = "y".repeat(300);
+    field.dispatchEvent(new Event("input"));
+    expect(field.value).toBe("again");
+  });
 });

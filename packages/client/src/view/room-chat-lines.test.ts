@@ -77,4 +77,14 @@ describe("ChatTranscript", () => {
     expect(transcript.changed(edited)).toBe(true);
     expect(transcript.update(edited)).toEqual({ changed: true, toEnd: false });
   });
+
+  test("a backlog that keeps every seq but corrects a displayed field redraws, without asking for a scroll", () => {
+    const transcript = new ChatTranscript();
+    const chat = run(0, 3);
+    transcript.update(chat);
+    const renamed = chat.map((l, i) => (i === 1 ? { ...l, name: "Ava" } : l));
+    expect(transcript.update(renamed)).toEqual({ changed: true, toEnd: false });
+    const mine = renamed.map((l, i) => (i === 0 ? { ...l, mine: true } : l));
+    expect(transcript.update(mine)).toEqual({ changed: true, toEnd: false });
+  });
 });
