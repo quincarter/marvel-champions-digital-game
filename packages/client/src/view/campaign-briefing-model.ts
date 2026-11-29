@@ -36,6 +36,10 @@ import { missionBriefingOf, type MissionBriefing } from "./campaign-mission-mode
 import { shieldBriefingOf, type ShieldBriefing } from "./campaign-shield-model.js";
 import { sideSchemeBriefingOf, type SideSchemeBriefing } from "./campaign-side-scheme-model.js";
 import { aspectName } from "./aspect-stamp.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { en } from "../i18n/en.js";
+import { t } from "../i18n/translate.js";
+import type { MessageKey } from "../i18n/translate.js";
 import { seatDeckSizeSplit } from "./campaign-deck-edit-model.js";
 
 export type CardNameOf = (id: CardId) => string;
@@ -129,7 +133,7 @@ const ASPECT_ABBREVIATION: Readonly<Record<string, string>> = {
 };
 
 function aspectLabelOf(aspects: readonly string[]): string {
-  if (aspects.length <= 1) return aspectName(aspects[0] ?? "").toUpperCase();
+  if (aspects.length <= 1) return aspectName(aspects[0] ?? "", artLanguageNow()).toLocaleUpperCase();
   return aspects.map((aspect) => ASPECT_ABBREVIATION[aspect] ?? aspect.toUpperCase()).join("/");
 }
 
@@ -360,27 +364,32 @@ export function grantRowsOf(
   const rows: HandledRow[] = [];
   const inPlay = linesOf((grant) => !isReward(grant));
   if (inPlay.length > 0) {
-    rows.push({ key: "grants", status: "done", title: "Setup cards start in play", detail: inPlay.join(" ") });
+    rows.push({ key: "grants", status: "done", title: t("briefing.handledRow.grants"), detail: inPlay.join(" ") });
   }
   const inDeck = linesOf((grant) => isReward(grant) && grant.leftOut !== true);
   if (inDeck.length > 0) {
     rows.push({
       key: "rewards",
       status: "done",
-      title: "Rewards are in the deck",
-      detail: `${inDeck.join(" ")} Shuffled in, not in play. Leave one out in Edit deck.`,
+      title: t("briefing.handledRow.rewards"),
+      detail: t("briefing.handledRow.rewardsDetail", { lines: inDeck.join(" ") }),
     });
   }
   const leftOut = linesOf((grant) => isReward(grant) && grant.leftOut === true);
   if (leftOut.length > 0) {
-    rows.push({ key: "rewards-left-out", status: "done", title: "Rewards left out", detail: leftOut.join(" ") });
+    rows.push({
+      key: "rewards-left-out",
+      status: "done",
+      title: t("briefing.handledRow.leftOut"),
+      detail: leftOut.join(" "),
+    });
   }
   return rows;
 }
 
 function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? "";
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  return t("briefing.handledRow.and", { head: names.slice(0, -1).join(", "), last: names.at(-1) ?? "" });
 }
 
 /**
@@ -408,7 +417,7 @@ function grantedPickRowsOf(
   const seatNumbers = [...new Set(step.choices.map((choice) => choice.seatNumber as number))];
   return seatNumbers.map((seatNumber) => {
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
-    const hero = seat ? cardName(seat.identityCardId) : `Seat ${seatNumber}`;
+    const hero = seat ? cardName(seat.identityCardId) : t("briefing.seatFallback", { number: seatNumber });
     const roleChoice = attempt.steps
       .flatMap((other) => other.choices)
       .reverse()
@@ -426,9 +435,9 @@ function grantedPickRowsOf(
       status,
       title:
         names.length > 0
-          ? `${who} added ${joinNames(names)} to the deck for this game.`
-          : `${who} added nothing to the deck this game.`,
-      detail: "Role-building cards don't count toward deck size.",
+          ? t("briefing.handledRow.added", { who, names: joinNames(names) })
+          : t("briefing.handledRow.addedNothing", { who }),
+      detail: t("briefing.handledRow.addedDetail"),
       citation: step.citation,
     };
   });
@@ -463,17 +472,22 @@ function rolePickRowsOf(
   return step.choices.map((choice) => {
     const seatNumber = choice.seatNumber as number;
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
-    const hero = seat ? cardName(seat.identityCardId) : `Seat ${seatNumber}`;
+    const hero = seat ? cardName(seat.identityCardId) : t("briefing.seatFallback", { number: seatNumber });
     const picked = choice.picked[0];
     let title: string;
     if (choice.slot === "role") {
-      title = picked ? `${hero} took the ${roleWords(picked)} role.` : `${hero} took no role.`;
+      title = picked
+        ? t("briefing.handledRow.tookRole", { hero, role: roleWords(picked) })
+        : t("briefing.handledRow.tookNoRole", { hero });
     } else {
       const role = roleOf(seatNumber);
       const who = role ? `${hero} (${role})` : hero;
       title = picked
-        ? `${who} ${choice.random ? "drew" : "took"} ${cardName(picked as CardId)} as a role upgrade.`
-        : `${who} had no role upgrade to draw.`;
+        ? t(choice.random ? "briefing.handledRow.drewUpgrade" : "briefing.handledRow.tookUpgrade", {
+            who,
+            card: cardName(picked as CardId),
+          })
+        : t("briefing.handledRow.noUpgrade", { who });
     }
     return {
       key: `${step.instructionId}:seat${seatNumber}:${choice.slot}`,
@@ -577,31 +591,6 @@ export function handledRowsOf(
 }
 
 /** One short, true label per `validateDeck` problem code; a code not listed reads as the generic "Deck not legal". */
-const PROBLEM_WORDS: Readonly<Record<string, string>> = {
-  invalid_quantity: "Bad card quantity",
-  duplicate_entry: "Card listed twice",
-  unknown_card: "Unknown card in deck",
-  not_an_identity: "Not a hero identity",
-  identity_in_deck: "Identity card in deck",
-  not_a_player_card: "Encounter card in deck",
-  linked_card: "Linked card in deck",
-  separate_deck_card: "Separate-deck card in deck",
-  campaign_card: "Campaign card not allowed",
-  campaign_card_not_granted: "Campaign card not granted",
-  campaign_identity_locked: "Hero can't change",
-  campaign_removed_card: "Holds a removed card",
-  campaign_prohibited_card: "Holds a barred card",
-  campaign_deck_frozen: "Deck is frozen",
-  scenario_card: "Scenario card in deck",
-  competitive_card: "Competitive card in deck",
-  aspect_choice: "Aspect choice not legal",
-  aspect_restriction: "Off-aspect cards",
-  other_identity_card: "Another hero's card",
-  identity_set_mismatch: "Identity set not exact",
-  copy_limit: "Too many copies",
-  unique_match: "Duplicate unique card",
-  missing_card_data: "Card data missing",
-};
 
 /** `validateDeck`'s own size sentence, "The deck has 39 cards; a deck must have between 40 and 50 ...". */
 const SIZE_SENTENCE = /has (\d+) cards?; a deck must have between (\d+) and (\d+)/;
@@ -611,9 +600,10 @@ function problemWords(problem: DeckProblem): string {
     // The row prints every non-granted line, but permanent cards (Solid) don't count toward size, so the count that
     // matters is the engine's own, read off its message rather than recomputed here.
     const size = SIZE_SENTENCE.exec(problem.message);
-    if (size) return `Has ${size[1]} cards, needs ${size[2]}-${size[3]}`;
+    if (size) return t("briefing.problem.size", { have: size[1]!, min: size[2]!, max: size[3]! });
   }
-  return PROBLEM_WORDS[problem.code] ?? "Deck not legal";
+  const key = `briefing.problem.${problem.code}` as MessageKey;
+  return key in en ? t(key) : t("briefing.problem.generic");
 }
 
 /** A few words for a deck's refusals, from the engine's own problem codes; "+N" when more than one kind fails. */
