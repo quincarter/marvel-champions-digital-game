@@ -459,6 +459,8 @@ export function titleMenuFocusOrder(input: {
   readonly continuable: boolean;
   /** The Civil War box is open: "civil-war" follows Campaign. */
   readonly civilWar?: boolean;
+  /** This device is synced: the footer's Sync now ("sync-now") comes before its links. */
+  readonly syncNow?: boolean;
   /** The desktop app: "quit" follows Settings. */
   readonly quit?: boolean;
   /** The footer's Discord link is drawn (it is dropped where the footer is too tight): it comes before Release notes. */
@@ -495,6 +497,7 @@ export function titleMenuFocusOrder(input: {
     "settings",
     ...(input.quit ? ["quit"] : []),
     ...(input.onlinePanel ? ["play-online-host", "play-online-join"] : []),
+    ...(input.syncNow ? ["sync-now"] : []),
     ...(input.discord ? ["discord"] : []),
     "release-notes",
     ...(input.updateActions && input.updateActions.length > 0 ? [...input.updateActions, UPDATE_DISMISS_ID] : []),

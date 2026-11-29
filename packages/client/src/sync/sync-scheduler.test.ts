@@ -78,6 +78,7 @@ function setup(results: SyncRunResult[] = [], opts: { enabled?: boolean; hold?: 
   const win = new FakeEvents();
   const status = new SyncStatusStore();
   let notify: ((reason: SaveDataChangeReason) => void) | null = null;
+  let appState: ((active: boolean) => void) | null = null;
   const runs: number[] = [];
   const gates: (() => void)[] = [];
   const engine: SchedulerEngine = {
@@ -98,10 +99,27 @@ function setup(results: SyncRunResult[] = [], opts: { enabled?: boolean; hold?: 
     },
     document,
     window: win,
+    appState: (listener) => {
+      appState = listener;
+      return () => {
+        appState = null;
+      };
+    },
     timers: clock,
     now: () => clock.now,
   });
-  return { clock, document, win, status, scheduler, runs, gates, change: (r: SaveDataChangeReason) => notify?.(r) };
+  return {
+    clock,
+    document,
+    win,
+    status,
+    scheduler,
+    runs,
+    gates,
+    change: (r: SaveDataChangeReason) => notify?.(r),
+    app: (active: boolean) => appState?.(active),
+    appListening: () => appState !== null,
+  };
 }
 
 describe("SyncScheduler", () => {
@@ -364,6 +382,39 @@ describe("SyncScheduler", () => {
     expect(t.runs).toHaveLength(2);
   });
 
+  test("the app coming back pulls; going to the background pushes only waiting changes, at once", async () => {
+    const t = setup();
+    t.scheduler.start();
+    await flush();
+    t.runs.length = 0;
+    t.app(false);
+    await flush();
+    expect(t.runs).toHaveLength(0); // nothing waiting: no push
+    t.app(true);
+    await flush();
+    expect(t.runs).toHaveLength(1); // back to the front: a pull, with no focus throttle
+    t.change("game");
+    t.app(false);
+    await flush();
+    expect(t.runs).toHaveLength(2); // a game's commands go now, not after the idle wait
+    expect(t.clock.timers.size).toBe(0);
+  });
+
+  test("the app's resume and the page's visibilitychange together make one run", async () => {
+    const t = setup([], { hold: true });
+    t.scheduler.start();
+    await flush();
+    t.gates.shift()?.();
+    await flush();
+    t.runs.length = 0;
+    t.app(true);
+    t.document.fire("visibilitychange");
+    await flush();
+    expect(t.runs).toHaveLength(1);
+    t.gates.shift()?.();
+    await flush();
+  });
+
   test("runs are single-flight", async () => {
     const t = setup([], { hold: true });
     t.scheduler.start();
@@ -453,6 +504,21 @@ describe("SyncScheduler", () => {
     // The run it did not wait for carries on.
     expect(slow.runs).toHaveLength(1);
     expect(await setup([], { enabled: false }).scheduler.syncBeforeResume("g")).toBe("off");
+  });
+
+  test("stop stops listening to the app's state, and the app's state does nothing with sync off", async () => {
+    const t = setup();
+    t.scheduler.start();
+    expect(t.appListening()).toBe(true);
+    t.scheduler.stop();
+    expect(t.appListening()).toBe(false);
+
+    const off = setup([], { enabled: false });
+    off.scheduler.start();
+    off.app(true);
+    off.app(false);
+    await flush();
+    expect(off.runs).toHaveLength(0);
   });
 
   test("stop removes the listeners and timers", async () => {

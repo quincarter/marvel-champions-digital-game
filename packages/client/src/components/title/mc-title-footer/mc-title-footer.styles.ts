@@ -19,6 +19,12 @@ export const McTitleFooterStyles = css`
     line-height: 1.2;
     margin-bottom: 4px;
   }
+  /* Sync now sits at the right end above the links: where a player looks for the version and what changed. */
+  .sync {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 2px;
+  }
   .line {
     display: flex;
     align-items: flex-start;
