@@ -15,7 +15,7 @@ export const EXTRAS_FEATURE = defineFeature<ExtrasEventDetail>(EXTRAS_EVENT, {
     id: ["string"],
   },
   player: {
-    action: oneOfAt<ExtrasEventDetail, "player", "action">()(["shuffle", "next", "pause"]),
+    action: oneOfAt<ExtrasEventDetail, "player", "action">()(["next", "shuffle", "pause"]),
   },
   volume: {
     share: ["number"],

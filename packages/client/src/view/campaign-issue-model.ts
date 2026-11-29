@@ -7,6 +7,7 @@
  * `roundOf: (gameId) => number | null` decides how (or whether) a round is looked up, and a missing round is simply
  * omitted from the detail line rather than guessed.
  */
+import { t } from "../i18n/translate.js";
 import type { CampaignDefinition, CampaignHistoryEntry, CampaignLog } from "@mc/engine";
 import { issueNumberOf, issueStoryFor, type CampaignStory } from "../campaign/story.js";
 import { renderLogValue, type CardNameOf } from "./campaign-log-model.js";
@@ -75,11 +76,14 @@ function attemptDetail(entry: CampaignHistoryEntry): string {
   if (entry.outcome === "won") {
     const writes = entry.steps.flatMap((step) => step.writes);
     const grants = entry.steps.flatMap((step) => step.grants);
-    if (grants.length > 0) return `${grants.length} card${grants.length === 1 ? "" : "s"} granted this issue.`;
-    if (writes.length > 0) return "Wrote to the campaign log.";
-    return "Completed.";
+    if (grants.length > 0)
+      return grants.length === 1
+        ? t("issue.detail.grantedOne")
+        : t("issue.detail.grantedMany", { count: grants.length });
+    if (writes.length > 0) return t("issue.detail.wrote");
+    return t("issue.detail.completed");
   }
-  return "Log restored to issue start; nothing kept from that game.";
+  return t("issue.detail.restored");
 }
 
 /** Every write a step made, described the way design §7 asks for: a bold line, a short detail, a citation. */
@@ -154,11 +158,11 @@ function writeRowsOf(
       if (namedByListWrite.has(grant.cardId)) return;
       const hero = grantHeroName(seatOfCard, grant.cardId as string, heroNameOfSeat);
       const base = cardName(grant.cardId);
-      const forRest = grant.permanence === "campaign" ? "for the rest of the campaign" : "for this game only";
+      const forRest = grant.permanence === "campaign" ? t("issue.forCampaign") : t("issue.forGame");
       rows.push({
         key: `grant:${stepIndex}:${grantIndex}`,
         headline: hero ? `${base} → ${hero}` : base,
-        detail: hero ? `Added to ${hero}'s deck · ${forRest}.` : `Added to the deck · ${forRest}.`,
+        detail: hero ? t("issue.addedHero", { hero, when: forRest }) : t("issue.added", { when: forRest }),
         citation: step.citation,
         kind: "grant",
       });
@@ -166,8 +170,8 @@ function writeRowsOf(
     step.removedFromCampaign.forEach((face, faceIndex) => {
       rows.push({
         key: `removed:${stepIndex}:${faceIndex}`,
-        headline: `Removed ${cardName(face.cardId)}${face.face ? ` (${face.face})` : ""}`,
-        detail: "No longer available for the rest of the campaign.",
+        headline: t("issue.removed", { card: `${cardName(face.cardId)}${face.face ? ` (${face.face})` : ""}` }),
+        detail: t("issue.removedDetail"),
         citation: step.citation,
         kind: "removed",
       });
@@ -212,7 +216,7 @@ export function campaignIssueModel(
   const attemptEntries = record.history.filter((entry) => entry.nodeId === nodeId);
   const attempts: IssueAttemptRow[] = attemptEntries.map((entry, index) => {
     const won = entry.outcome === "won";
-    const headline = `${won ? "Won" : "Lost"}`;
+    const headline = won ? t("issue.won") : t("issue.lost");
     return {
       index: index + 1,
       headline,
