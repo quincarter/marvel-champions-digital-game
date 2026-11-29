@@ -328,11 +328,27 @@ export async function typeIntoJoinField(page: Page, text: string): Promise<void>
   throw new Error("the join field never took the typed code");
 }
 
-/** Moves the page's clock past Sync now's two-minute cooldown (`view/sync-chip-model.ts`), as waiting would. */
-export async function skipSyncCooldown(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    (window as unknown as { __mcClockSkew: number }).__mcClockSkew += 130_000;
+/**
+ * Moves the page's clock past Sync now's two-minute cooldown (`view/sync-chip-model.ts`), as waiting would, and
+ * returns once the screen draws Sync now usable again (its stop no longer `disabled`), which it does on its own
+ * one-second tick. Only on a page with the fake server's clock (`fakeSyncServer`).
+ */
+export async function skipSyncCooldown(page: Page, scene = SYNC_DATA): Promise<void> {
+  const moved = await page.evaluate(() => {
+    const w = window as unknown as { __mcClockSkew?: number };
+    if (typeof w.__mcClockSkew !== "number") return false;
+    w.__mcClockSkew += 130_000;
+    return true;
   });
-  // Save data's screen notices the ended cooldown on its one-second tick and draws the button live again.
-  await page.waitForTimeout(1500);
+  if (!moved) throw new Error("skipSyncCooldown: this page has no fake clock (fakeSyncServer) to move");
+  await waitFor(
+    async () => {
+      const stop = (await routeStops(page, scene))?.stops.find((s) => s.key === "sync:now") as
+        | { disabled?: boolean }
+        | undefined;
+      return stop && !stop.disabled ? true : null;
+    },
+    `${scene} Sync now usable after the cooldown`,
+    15000,
+  );
 }
