@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'On a phone, the on-screen keyboard no longer hides the text field you are typing in (chat, names, codes, search, rename): the panel ends above the keyboard, and the focus ring shows only for a keyboard or controller and never over a pop-up'
+time: 2026-11-28T23:25:12.9296556-05:00

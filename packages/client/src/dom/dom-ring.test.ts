@@ -74,3 +74,44 @@ describe("domFocusRing pulse and camera fade", () => {
     expect(wrapper.style.opacity).toBe("0.5");
   });
 });
+
+describe("domFocusRing under a pop-up", () => {
+  it("hides while a DOM pop-up above takes the panel's input, and returns when it closes", async () => {
+    document.body.innerHTML = "";
+    const { DomRegion } = await import("./dom-region.js");
+    const handlers = new Map<string, (() => void)[]>();
+    const on = (name: string, fn: () => void, ctx: unknown): void =>
+      void handlers.set(name, [...(handlers.get(name) ?? []), fn.bind(ctx)]);
+    const popSys = { settings: { key: "Pop", visible: true }, isActive: () => true, isPaused: () => false };
+    const baseSys = { settings: { key: "Base", visible: true }, isActive: () => true, isPaused: () => false };
+    const game = { scene: { scenes: [{ sys: baseSys }, { sys: popSys }] } };
+    const events = { on, once: () => {}, off: () => {} };
+    const base = { events, sys: baseSys, game, cameras: { main: { alpha: 1 } } } as unknown as Phaser.Scene;
+    const pop = {
+      events,
+      sys: popSys,
+      game,
+      cameras: { main: { alpha: 1 } },
+      input: { enabled: true },
+    } as unknown as Phaser.Scene;
+    const ring = domFocusRing(base, undefined);
+    ring.show(rect, "static", true);
+    const wrapper = document.querySelector<HTMLElement>(".mc-focus-ring")!;
+    popSys.isActive = () => false;
+    const region = new DomRegion(
+      pop,
+      document.createElement("div"),
+      { x: 0, y: 0, width: 10, height: 10 },
+      { overlay: true },
+    );
+    handlers.get("postupdate")?.forEach((fn) => fn());
+    expect(wrapper.style.display).toBe("block");
+    popSys.isActive = () => true;
+    handlers.get("postupdate")?.forEach((fn) => fn());
+    expect(wrapper.style.display).toBe("none");
+    popSys.isActive = () => false;
+    handlers.get("postupdate")?.forEach((fn) => fn());
+    expect(wrapper.style.display).toBe("block");
+    region.destroy();
+  });
+});
