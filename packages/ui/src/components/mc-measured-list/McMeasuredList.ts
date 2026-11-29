@@ -2,9 +2,9 @@ import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValu
 import { styleMap } from "lit/directives/style-map.js";
 import "../mc-windowed-list/mc-windowed-list.js";
 import type { McWindowedList } from "../mc-windowed-list/McWindowedList.js";
-import type { SizeDetail, ViewportBox, WindowedItem } from "../mc-windowed-list/mc-windowed-list.types.js";
+import type { SizeDetail, ViewportBox } from "../mc-windowed-list/mc-windowed-list.types.js";
 import { McMeasuredListStyles } from "./mc-measured-list.styles.js";
-import type { MeasuredLayout, MeasuredLayoutFor } from "./mc-measured-list.types.js";
+import type { MeasuredItem, MeasuredItemAt, MeasuredLayout, MeasuredLayoutFor } from "./mc-measured-list.types.js";
 
 /** The width a layout is asked for until the list has measured itself (one frame). */
 export const MEASURED_FALLBACK_WIDTH = 640;
@@ -17,7 +17,7 @@ export const MEASURED_FALLBACK_WIDTH = 640;
  * draws only the items near the viewport. A screen that shows a pool is a thin consumer of this: it says how a width becomes
  * a layout, what an item looks like and what names it, and nothing else.
  *
- * - **Identity.** `itemKey(index)` names an item by what it is (a card id). A search, a reorder or a column count that moves
+ * - **Identity.** An item's `key` names it by what it is (a card id). A search, a reorder or a column count that moves
  *   cards under a press keeps each card's own control, so a press that began on a card ends on that card.
  * - **Filtering while scrolled.** A list that shrinks under a deep scroll keeps a valid window (the windowed list clamps it).
  *   `topKey` scrolls back to the top when it changes (a new search, filter or deck).
@@ -28,8 +28,7 @@ export const MEASURED_FALLBACK_WIDTH = 640;
  * @element mc-measured-list
  * @prop count - How many items.
  * @prop layout - `(width) => MeasuredLayout`: columns, row height, gaps and the CSS variables the items read.
- * @prop renderItem - `(index) => TemplateResult`, asked only for the items in the window.
- * @prop itemKey - `(index) => key`: an item's identity (its index when unset).
+ * @prop itemAt - `(index) => { key, template }`: the item, asked only for the items in the window (once per draw).
  * @prop version - Any value; a changed one draws every built item again.
  * @prop topKey - A changed value scrolls to the top.
  * @prop fallbackWidth - The width the layout is asked for before the first measure (640).
@@ -42,8 +41,7 @@ export class McMeasuredList extends LitElement {
   static override properties: PropertyDeclarations = {
     count: { type: Number },
     layout: { attribute: false },
-    renderItem: { attribute: false },
-    itemKey: { attribute: false },
+    itemAt: { attribute: false },
     version: { attribute: false },
     topKey: { attribute: false },
     fallbackWidth: { type: Number, attribute: "fallback-width" },
@@ -52,21 +50,21 @@ export class McMeasuredList extends LitElement {
 
   declare count: number;
   declare layout: MeasuredLayoutFor | null;
-  declare renderItem: WindowedItem | null;
-  declare itemKey: ((index: number) => unknown) | null;
+  declare itemAt: MeasuredItemAt | null;
   declare version: unknown;
   declare topKey: unknown;
   declare fallbackWidth: number;
   /** The list's own width, from `mc-size`: 0 until it has measured itself. */
   declare width: number;
   #seenTop: unknown = undefined;
+  /** The items asked for since this list last drew: a card is asked for once, for its key and for its look. */
+  #drawn = new Map<number, MeasuredItem>();
 
   constructor() {
     super();
     this.count = 0;
     this.layout = null;
-    this.renderItem = null;
-    this.itemKey = null;
+    this.itemAt = null;
     this.version = undefined;
     this.topKey = undefined;
     this.fallbackWidth = MEASURED_FALLBACK_WIDTH;
@@ -107,6 +105,23 @@ export class McMeasuredList extends LitElement {
     this.width = event.detail.width;
   };
 
+  #item(index: number): MeasuredItem {
+    let item = this.#drawn.get(index);
+    if (!item) {
+      item = this.itemAt!(index);
+      this.#drawn.set(index, item);
+    }
+    return item;
+  }
+
+  readonly #keyOf = (index: number): unknown => this.#item(index).key;
+  readonly #templateOf = (index: number) => this.#item(index).template;
+
+  protected override willUpdate(): void {
+    // Whatever drew the items last read state that may have changed since: ask again.
+    this.#drawn.clear();
+  }
+
   protected override updated(changed: PropertyValues): void {
     if (changed.has("topKey") && this.topKey !== this.#seenTop) {
       const first = this.#seenTop === undefined;
@@ -117,7 +132,7 @@ export class McMeasuredList extends LitElement {
 
   override render() {
     const measures = this.measures;
-    if (!measures || !this.renderItem || this.count <= 0) return nothing;
+    if (!measures || !this.itemAt || this.count <= 0) return nothing;
     return html`<mc-windowed-list
       style=${styleMap({ ...measures.vars })}
       .count=${this.count}
@@ -125,9 +140,9 @@ export class McMeasuredList extends LitElement {
       .rowGap=${measures.rowGap ?? 0}
       .columns=${measures.columns}
       .columnGap=${measures.columnGap ?? 0}
-      .renderItem=${this.renderItem}
-      .itemKey=${this.itemKey}
-      .version=${[this.version, this.renderItem, this.itemKey, this.count, this.layout]}
+      .renderItem=${this.#templateOf}
+      .itemKey=${this.#keyOf}
+      .version=${[this.version, this.itemAt, this.count, this.layout]}
       @mc-size=${this.#sized}
     ></mc-windowed-list>`;
   }
