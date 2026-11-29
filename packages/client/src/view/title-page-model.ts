@@ -59,6 +59,8 @@ export interface TitleFacts {
   readonly footer: {
     readonly cards: string;
     readonly version: string;
+    /** The stamp before the version on a build that isn't the release (the beta site's "Beta"); absent on the release. */
+    readonly badge?: string | null;
     readonly discordLink: boolean;
     readonly aside: string | null;
   };
@@ -308,6 +310,7 @@ export function titlePageInputOf(facts: TitleFacts): TitlePageInput {
     footer: {
       note: facts.footer.cards,
       version: facts.footer.version,
+      badge: facts.footer.badge ?? null,
       links: [
         ...(facts.footer.discordLink ? [{ key: "discord", label: "Discord ↗" }] : []),
         { key: "release-notes", label: t("title.releaseNotes") },
