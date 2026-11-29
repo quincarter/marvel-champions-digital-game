@@ -5,8 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
  * tutorial flow can't silently break.
  *
  * It runs against the **e2e build** (`pnpm build:e2e`, `vite build --mode e2e`): production code built once and served
- * by `vite preview`, with the dev and test hooks kept (`scenes/boot.ts`'s `?screen=` jumps, `window.__mc*`, the dev
- * fixtures are gated on `import.meta.env.DEV`, which that mode defines true; `vite.config.ts`). A dev server transforms
+ * by `vite preview`, with the dev and test hooks turned on (`scenes/boot.ts`'s `?screen=` jumps, `window.__mc*`, the dev
+ * fixtures are gated on `__MC_TEST_HOOKS__`, which that mode alone of the builds defines true; `vite.config.ts`). A dev server transforms
  * every module on each of the suite's ~1,200 page loads; the built bundle is a handful of cached files. The shipped
  * build (`pnpm build`) keeps none of the hooks.
  *

@@ -19,6 +19,12 @@ const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimation
  * The e2e live page (`e2e/live-page.ts`) calls it before each spec; `reset-for-test.ts` says what it resets.
  */
 export function installResetForTest(game: Phaser.Game): void {
+  // Which build this is, read by `e2e/live-page-isolation.spec.ts`: the e2e build is a production one with the hooks on.
+  (globalThis as { __mcBuildFlags?: unknown }).__mcBuildFlags = {
+    dev: import.meta.env.DEV,
+    prod: import.meta.env.PROD,
+    testHooks: __MC_TEST_HOOKS__,
+  };
   // The scenes Boot launches for good: the music and the edge controls over every screen.
   const alwaysOn = new Set<string>([SCENES.music, ...CHROME_SCENES]);
   // From now on the page's timers, fetches and IndexedDB transactions are tracked, so a reset can wait them out.

@@ -275,3 +275,10 @@ test.describe("what the live page refuses and keeps", () => {
     expect(() => traceAction("sometimes", 0)).toThrow(/not supported/);
   });
 });
+
+test("the e2e build is a production build with only the test hooks on", async ({ livePage: page }) => {
+  test.skip(!!process.env.E2E_DEV_SERVER, "the dev server is a development build");
+  await openLive(page);
+  const flags = await page.evaluate(() => (window as unknown as { __mcBuildFlags: unknown }).__mcBuildFlags);
+  expect(flags).toEqual({ dev: false, prod: true, testHooks: true });
+});

@@ -10,11 +10,12 @@ import { dirname, join, relative, resolve } from "node:path";
 export const E2E_MODULES_MANIFEST = "e2e-modules.json";
 
 /**
- * Names only the dev and test hooks put in a bundle, all behind `import.meta.env.DEV`: a shipped build that has one
+ * Names only the dev and test hooks put in a bundle, all behind `__MC_TEST_HOOKS__`: a shipped build that has one
  * has shipped a test hook.
  */
 export const TEST_HOOK_MARKERS: readonly string[] = [
   "__mcResetForTest",
+  "__mcBuildFlags",
   "__mcGame",
   "__mcCampaign",
   "__mcFocusState",

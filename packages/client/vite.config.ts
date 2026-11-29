@@ -44,9 +44,9 @@ function rulesFingerprint(): string {
 
 /**
  * `vite build --mode e2e` (`pnpm build:e2e`) is the bundle the Playwright suite runs against (`playwright.config.ts`):
- * a production build that keeps the dev and test hooks (`window.__mc*`, the `?screen=` jumps, the dev fixtures), which
- * are all gated on `import.meta.env.DEV`, by defining `DEV` true. It goes to its own `dist-e2e/`, so the shipped
- * `dist/` (a plain `vite build`) never has them.
+ * a production build (`import.meta.env.PROD` true, `DEV` false) with the dev and test hooks turned on
+ * (`__MC_TEST_HOOKS__`, `src/build-info.d.ts`: the `window.__mc*` hooks, the `?screen=` jumps, the dev fixtures). It
+ * goes to its own `dist-e2e/`, so the shipped `dist/` (a plain `vite build`) never has them.
  */
 export const E2E_MODE = "e2e";
 
@@ -55,8 +55,8 @@ export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
   // `vite preview` serves the same way) every one the dev server serves.
   define: {
-    // The dev and test hooks (`src/build-info.d.ts`): on the dev server, never in a build.
-    __MC_TEST_HOOKS__: JSON.stringify(command === "serve"),
+    // The dev and test hooks (`src/build-info.d.ts`): on the dev server and in the e2e build, in no shipped build.
+    __MC_TEST_HOOKS__: JSON.stringify(command === "serve" || mode === E2E_MODE),
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
@@ -69,7 +69,6 @@ export default defineConfig(({ command, mode }) => ({
           : [cardLanguageOf()]
       ).join(","),
     ),
-    ...(mode === E2E_MODE ? { "import.meta.env.DEV": "true", "import.meta.env.PROD": "false" } : {}),
   },
   plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin(), e2eModulesPlugin()],
   worker: { format: "es" },

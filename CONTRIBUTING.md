@@ -61,20 +61,22 @@ pnpm test
 
 `packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser.
 It runs against the **e2e build**: `pnpm --filter @mc/client build:e2e` (`vite build --mode e2e`) builds the client
-once into `packages/client/dist-e2e/`, and `vite preview` serves it. It is the production build of the same code with
-`import.meta.env.DEV` defined true, so it keeps what the dev server gave the specs and the shipped build (`pnpm build`,
-`dist/`) leaves out. That is, exactly:
+once into `packages/client/dist-e2e/`, and `vite preview` serves it. It is a production build (`import.meta.env.PROD`
+true, `DEV` false) with one switch on, `__MC_TEST_HOOKS__` (`src/build-info.d.ts`), which is also on for the dev server
+and Vitest and off in every shipped build. `DEV` keeps meaning a development build. The switch turns on, exactly:
 
 - the test and debug hooks: every `window.__mc*` object (`__mcGame`, `__mcCampaign`, `__mcFocusState`, the screens'
   `__mc*Debug` hooks, `__mcResetForTest`), the `?screen=` dev jumps and their fixtures (`scenes/boot-dev-jump.ts`,
   `src/store/dev-*.ts`, `campaign/dev-fixtures.ts`), the dev demo scenes (`scenes/scene-table.ts`), and the dev-only
   address switches (`?padfake`, `?padhold`, `?nativelang`, the room previews);
-- the `/src/...` and `/@fs/...` modules specs import in the page, as extra entries the preview server answers
-  (`vite-e2e-modules.ts`; the build fails if a module a spec names is missing or gets no entry);
-- three dev behaviours the specs were written against: the Mod Store reads the local `public/packs/index.json` rather
-  than the live catalog (`packs/catalog.ts`), an unknown glossary id is flagged as in development
-  (`view/term-text-model.ts`), and Discord presence pictures do not trust unrecorded packs
-  (`platform/discord-presence.ts`).
+- the Mod Store's local catalog (`public/packs/index.json` in place of the live one, `packs/catalog.ts`), so the Mod
+  Store specs read the packs `pnpm packs:fetch` put on disk.
+
+The e2e build also adds the `/src/...` and `/@fs/...` modules specs import in the page, as extra entries the preview
+server answers (`vite-e2e-modules.ts`; the build fails if a module a spec names is missing or gets no entry, or if the
+build is not a production one). Two dev-only behaviours stay on `DEV` and so follow production in the e2e build: how an
+unknown glossary id shows (`view/term-text-model.ts`) and Discord presence trusting unrecorded packs
+(`platform/discord-presence.ts`).
 
 Nothing else differs: minification, chunking, the workers and every production code path are the shipped build's. The
 other way round is checked on every build: a `vite build` that is not the e2e one fails if any chunk names a test hook

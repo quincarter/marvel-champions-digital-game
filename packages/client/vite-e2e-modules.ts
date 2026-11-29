@@ -80,6 +80,9 @@ export function e2eModulesPlugin(): Plugin {
     },
     configResolved(config) {
       e2e = config.mode === "e2e";
+      if (e2e && config.command === "build" && !config.isProduction) {
+        throw new Error("e2e build: it must be a production build (NODE_ENV=production), with only the test hooks on");
+      }
       building = config.command === "build";
       outDir = resolve(config.root, config.build.outDir);
     },
