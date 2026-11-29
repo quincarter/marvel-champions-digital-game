@@ -49,7 +49,13 @@ describe("mc-title-footer", () => {
     expect(el.shadowRoot!.querySelector("mc-sync-chip")).toBeNull();
     el.input = {
       ...el.input!,
-      sync: { status: "Sincronizado hace 2 min", attention: false, label: "Sincronizar ahora", busy: false },
+      sync: {
+        status: "Sincronizado hace 2 min",
+        attention: false,
+        label: "Sincronizar ahora",
+        busy: false,
+        cooldown: false,
+      },
     };
     await el.updateComplete;
     const chip = el.shadowRoot!.querySelector("mc-sync-chip")!;
@@ -58,7 +64,7 @@ describe("mc-title-footer", () => {
     document.body.addEventListener("mc-pressed", (event) =>
       actions.push((event as CustomEvent<{ action: unknown }>).detail.action),
     );
-    chip.shadowRoot!.querySelector<HTMLElement>('[data-stop="sync-now"]')!.click();
+    chip.click();
     expect(actions).toEqual(["sync-now"]);
   });
 

@@ -6,8 +6,10 @@ export interface SyncChipInput {
   readonly attention: boolean;
   /** "Sync now". */
   readonly label: string;
-  /** A sync is running: the button is drawn unavailable until it ends. */
+  /** A sync is running: the button is drawn unavailable (its mark turning) until it ends. */
   readonly busy: boolean;
+  /** A sync ran a moment ago (`SYNC_NOW_COOLDOWN_MS`): Sync now is unavailable until the cooldown ends. */
+  readonly cooldown?: boolean;
 }
 
 /** The focus stop of the chip's button: the same key on every screen that shows it. */
