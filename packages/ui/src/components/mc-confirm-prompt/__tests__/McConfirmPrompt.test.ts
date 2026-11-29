@@ -36,6 +36,25 @@ describe("mc-confirm-prompt", () => {
     expect(ok!.glyph).toBe(glyph);
   });
 
+  it("keeps a button element, and so a press in flight, when the buttons reorder", async () => {
+    const el = await prompt();
+    const ok = el.shadowRoot!.querySelectorAll("mc-popup-button")[1]!;
+    await ok.updateComplete;
+    const pressed: unknown[] = [];
+    el.addEventListener("mc-activate", (event) => pressed.push((event as CustomEvent).detail));
+    // The finger went down on "ok"; the list reorders before it lifts.
+    el.buttons = [
+      { key: "ok", label: "End turn", kind: "primary" },
+      { key: "later", label: "Later", kind: "secondary" },
+      { key: "cancel", label: "Keep playing", kind: "secondary" },
+    ];
+    await el.updateComplete;
+    const after = [...el.shadowRoot!.querySelectorAll("mc-popup-button")];
+    expect(after[0]).toBe(ok);
+    ok.shadowRoot!.querySelector("mc-button")!.dispatchEvent(new CustomEvent("mc-press"));
+    expect(pressed).toEqual([{ key: "ok" }]);
+  });
+
   it("is a plain paper dialog by default: dismissable, with ordinary buttons", async () => {
     const el = await prompt();
     const dialog = el.shadowRoot!.querySelector("mc-dialog")!;

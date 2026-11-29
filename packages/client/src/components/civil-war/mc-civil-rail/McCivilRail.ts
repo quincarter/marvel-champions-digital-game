@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { BuilderStepView } from "../../../view/civil-war-builder-model.js";
 import { type CivilMode, type CivilWarEventDetail } from "../civil-war.types.js";
@@ -36,7 +37,9 @@ export class McCivilRail extends LitElement {
 
   override render() {
     if (this.mode === "phone") {
-      return html`${this.steps.map(
+      return html`${repeat(
+        this.steps,
+        (step) => step.action,
         (step) =>
           html`<mc-press-card
             class="cell"
@@ -49,7 +52,9 @@ export class McCivilRail extends LitElement {
           >`,
       )}`;
     }
-    return html`${this.steps.map(
+    return html`${repeat(
+      this.steps,
+      (step) => step.action,
       (step) =>
         html`<mc-press-card
           .stop=${step.action}

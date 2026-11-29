@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { BuilderWords, StageOptionView, StageRowView } from "../../../view/civil-war-builder-model.js";
 import { type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
@@ -56,7 +57,9 @@ export class McCivilStages extends LitElement {
 
   override render() {
     const pictures = this.pictures;
-    return html`${this.rows.map(
+    return html`${repeat(
+        this.rows,
+        (row) => row.stageNumber,
         (row) =>
           html`<section>
             <h3 class="label">${row.label}</h3>
@@ -72,7 +75,9 @@ export class McCivilStages extends LitElement {
                     <span class="name">${this.words?.stageHidden ?? ""}</span>
                   </div>`
                 : html`<div class="options">
-                    ${row.options.map(
+                    ${repeat(
+                      row.options,
+                      (option) => option.action,
                       (option) =>
                         html`<div class="option">
                           <mc-press-card

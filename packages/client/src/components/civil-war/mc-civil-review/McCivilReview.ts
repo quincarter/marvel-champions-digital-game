@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import "../mc-civil-summary/mc-civil-summary.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { BuilderView } from "../../../view/civil-war-builder-model.js";
@@ -53,7 +54,9 @@ export class McCivilReview extends LitElement {
         >${view.preconstructedLabel}</mc-press-card
       >
       <div class="row">
-        ${view.difficultyChoices.map(
+        ${repeat(
+          view.difficultyChoices,
+          (choice) => choice.action,
           (choice) =>
             html`<mc-press-card .stop=${choice.action} ?selected=${choice.selected} .action=${act(choice.action)}>
               <div class="name">${choice.name}</div>
@@ -62,7 +65,9 @@ export class McCivilReview extends LitElement {
         )}
       </div>
       <div class="row pins">
-        ${view.randomPins.map(
+        ${repeat(
+          view.randomPins,
+          (pin) => pin.action,
           (pin) =>
             html`<mc-press-card .stop=${pin.action} ?selected=${pin.on} .action=${act(pin.action)}
               >${pin.label}</mc-press-card
@@ -70,7 +75,9 @@ export class McCivilReview extends LitElement {
         )}
       </div>
       <div class="row">
-        ${view.modeOptions.map(
+        ${repeat(
+          view.modeOptions,
+          (mode) => mode.id,
           (mode) =>
             html`<mc-press-card
               .stop=${`civil:mode:${mode.id}`}
