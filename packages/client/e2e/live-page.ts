@@ -210,6 +210,10 @@ class LiveSession {
     this.#broken = false;
     this.boots++;
     await installPageHelpers(page);
+    // The mark that has the app install `__mcResetForTest` and its async tracking (`src/dev/install-reset-for-test.ts`).
+    await page.addInitScript(() => {
+      (window as { __mcLivePage?: boolean }).__mcLivePage = true;
+    });
     await page.goto(`/?${LIVE_QUERY}`);
     await waitFor(
       async () =>

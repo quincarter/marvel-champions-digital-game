@@ -27,6 +27,9 @@ export function installResetForTest(game: Phaser.Game): void {
   };
   // The scenes Boot launches for good: the music and the edge controls over every screen.
   const alwaysOn = new Set<string>([SCENES.music, ...CHROME_SCENES]);
+  // Only a live page (`e2e/live-page.ts` sets the mark before the app loads) gets the reset hook and the tracking it
+  // needs: every other page, a fresh e2e page among them, runs with the browser's own timers, fetch and IndexedDB.
+  if ((globalThis as { __mcLivePage?: boolean }).__mcLivePage !== true) return;
   // From now on the page's timers, fetches and IndexedDB transactions are tracked, so a reset can wait them out.
   const drain = installDrainTracker(
     window as unknown as DrainTarget,
