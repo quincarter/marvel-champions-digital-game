@@ -48,7 +48,12 @@ export class McStatsMatchupShelf extends McPress implements McStatsMatchupShelfP
       </div>
       <div class="detail">
         <div class="bars">
-          <mc-segment-bar .parts=${shelf.bar} .total=${shelf.total} .height=${12}></mc-segment-bar>
+          <mc-segment-bar
+            .parts=${shelf.bar}
+            .total=${shelf.total}
+            .summary=${shelf.barSummary}
+            .height=${12}
+          ></mc-segment-bar>
           <div class="pips">
             ${shelf.pips.map(
               (pip) => html`<span class="pip" data-kind=${pip.kind} style=${styleMap({ "--pip": pip.color })}></span>`,

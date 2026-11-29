@@ -75,7 +75,7 @@ export class McStatsRow extends McPress implements McStatsRowProps {
         ${
           row.losses.length > 0
             ? html`<div class="loss">
-                <mc-segment-bar .parts=${row.losses} .height=${12}></mc-segment-bar>
+                <mc-segment-bar .parts=${row.losses} .summary=${row.lossSummary} .height=${12}></mc-segment-bar>
                 <span class="legend">${row.lossLegend}</span>
               </div>`
             : nothing

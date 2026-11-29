@@ -21,6 +21,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   linkLabel: "",
   losses: [],
   lossLegend: "",
+  lossSummary: "",
   ...over,
 });
 

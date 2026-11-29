@@ -16,6 +16,8 @@ export type StatsTileModel =
       readonly id: string;
       readonly label: string;
       readonly parts: readonly SegmentBarPart[];
+      /** The bar's accessible name, already translated. */
+      readonly summary: string;
       readonly detail: string;
     }
   | {
