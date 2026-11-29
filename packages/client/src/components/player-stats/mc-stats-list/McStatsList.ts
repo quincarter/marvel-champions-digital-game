@@ -1,5 +1,7 @@
-import { html, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
+import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
 import { StatsElement } from "../shared/StatsElement.js";
 import "../mc-stats-overview/mc-stats-overview.js";
 import "../mc-stats-note/mc-stats-note.js";
@@ -16,8 +18,8 @@ import type { McStatsListProps, StatsBlock } from "./mc-stats-list.types.js";
  * # Stats list
  * One tab's content as a natively scrolling column of blocks: the Overview's tiles, headings, notes, stat rows, the
  * Aspects donut, strips of card pictures, and the Matchups key, shelves and tiles. Each block kind is its own element; this
- * only stacks them. Each tab (each hero on Cards by hero, each Matchups view) keeps its own place: the scroll is saved under
- * the old `scrollKey` as the key changes and put back under the new one.
+ * only stacks them. Each tab (each hero on Cards by hero, each Matchups view) keeps its own place: the scroll is kept under
+ * the `scrollKey` (the shared `ScrollRegionController`) and put back when the key comes round again.
  *
  * @element mc-stats-list
  * @prop blocks - The blocks in order (`StatsBlock`).
@@ -34,33 +36,26 @@ export class McStatsList extends StatsElement implements McStatsListProps {
 
   declare blocks: readonly StatsBlock[];
   declare scrollKey: string;
-  readonly #places = new Map<string, number>();
+  /** Each tab's (each hero's) place, under its scroll key: this list's own memory, kept as long as the list is. */
+  readonly #memory = new ScrollMemory();
 
   constructor() {
     super();
     this.blocks = [];
     this.scrollKey = "";
+    // The shared lifecycle: it remembers the place under the tab's key as the column scrolls, puts it back when the key (or the
+    // column element) changes or the list is re-attached, ignores updates that finish after a detach, and says "rendered".
+    new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => this.scrollKey,
+      memory: () => this.#memory,
+      rendered: () => this.emitRendered(),
+    });
   }
 
   /** The scrolling column: the pad's stick and paging move it. */
   get scroller(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".scroller");
-  }
-
-  protected override willUpdate(changed: PropertyValues<this>): void {
-    // The old tab's place is read before its blocks go.
-    if (changed.has("scrollKey") && changed.get("scrollKey") !== undefined) {
-      const scroller = this.scroller;
-      if (scroller) this.#places.set(changed.get("scrollKey") as string, scroller.scrollTop);
-    }
-  }
-
-  protected override updated(changed: PropertyValues<this>): void {
-    if (changed.has("scrollKey")) {
-      const scroller = this.scroller;
-      if (scroller) scroller.scrollTop = this.#places.get(this.scrollKey) ?? 0;
-    }
-    this.emitRendered();
   }
 
   #block(block: StatsBlock) {

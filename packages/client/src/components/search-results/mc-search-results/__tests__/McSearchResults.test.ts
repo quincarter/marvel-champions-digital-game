@@ -10,6 +10,7 @@ const input: SearchResultsInput = {
   note: "",
   groups: [
     {
+      id: "settings",
       title: "Settings",
       rows: [
         {
@@ -27,6 +28,7 @@ const input: SearchResultsInput = {
         {
           kind: "choice",
           row: {
+            id: "card-size",
             title: "Card size",
             detail: "How big.",
             look: "cell",
@@ -43,6 +45,7 @@ const input: SearchResultsInput = {
       ],
     },
     {
+      id: "rules",
       title: "Rules",
       rows: [
         {
@@ -93,5 +96,22 @@ describe("mc-search-results", () => {
       { type: "setting", id: "sound" },
       { type: "result", id: "glossary" },
     ]);
+  });
+
+  it("keeps each group and row element by its stable id when the results reorder or shrink under a held press", async () => {
+    const el = await results(input);
+    const root = el.shadowRoot!;
+    const sound = root.querySelector('[data-stop="result:sound"]')!;
+    const glossary = root.querySelector('[data-stop="result:glossary"]')!;
+    const choice = root.querySelector(".choice")!;
+    const [settings, rules] = input.groups;
+    // The query changes: Rules now comes first, the choice is gone, and the switch is the settings group's only row.
+    el.input = { note: "", groups: [rules!, { ...settings!, rows: [settings!.rows[0]!] }] };
+    await el.updateComplete;
+    expect(root.querySelector('[data-stop="result:glossary"]')).toBe(glossary);
+    expect(root.querySelector('[data-stop="result:sound"]')).toBe(sound);
+    expect(root.querySelector(".choice")).toBeNull();
+    expect(choice.isConnected).toBe(false);
+    expect([...root.querySelectorAll(".heading")].map((h) => h.textContent)).toEqual(["Rules", "Settings"]);
   });
 });

@@ -1,6 +1,6 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
-import { pauseLinkRow } from "../shared/pause-link-row.js";
+import { searchLinkRow } from "../../search-results/search-link-row.js";
 import type { PauseQuickInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseQuickStyles } from "./mc-pause-quick.styles.js";
@@ -48,7 +48,7 @@ export class McPauseQuick extends PauseElement {
         ${repeat(
           compact,
           (row) => row.stop,
-          (row) => pauseLinkRow(row),
+          (row) => searchLinkRow(row),
         )}
       </div>
       ${
@@ -57,7 +57,7 @@ export class McPauseQuick extends PauseElement {
               ${repeat(
                 full,
                 (row) => row.stop,
-                (row) => pauseLinkRow(row),
+                (row) => searchLinkRow(row),
               )}
             </div>`
           : nothing

@@ -35,6 +35,8 @@ export interface SearchSwitchRow {
 
 /** A choice: a title, an optional line of detail, and one cell per option. */
 export interface SearchChoiceRow {
+  /** Stable and not translated (the setting's id): the row's identity across a changing list. */
+  readonly id: string;
   readonly title: string;
   readonly detail: string;
   readonly look: "cell" | "tile";
@@ -49,7 +51,12 @@ export type SearchResultRow =
 export interface SearchResultsInput {
   /** What stands in place of the groups: "Searching..." or "Nothing ... matches that". */
   readonly note: string;
-  readonly groups: readonly { readonly title: string; readonly rows: readonly SearchResultRow[] }[];
+  readonly groups: readonly {
+    /** Stable and not translated (`settings`, `rules`): the group's identity across a changing list. */
+    readonly id: string;
+    readonly title: string;
+    readonly rows: readonly SearchResultRow[];
+  }[];
 }
 
 export interface McSearchResultsProps {

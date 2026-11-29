@@ -21,6 +21,8 @@ export interface StatsRowModel {
   /** Why the row's games were lost: a stacked bar, with its words beside or under it. */
   readonly losses: readonly SegmentBarPart[];
   readonly lossLegend: string;
+  /** The loss bar's accessible name, already translated (empty without a bar). */
+  readonly lossSummary: string;
 }
 
 export interface McStatsRowProps {

@@ -70,6 +70,10 @@ function tileOf(tile: OverviewTile, deps: StatsBlockDeps): StatsTileModel {
           ink: SPLIT_TONES[part.tone].ink,
           label: `${part.label} ${part.count}`,
         })),
+        summary: t("stats.splitSummary", {
+          label: tile.label,
+          parts: tile.parts.map((part) => `${part.label} ${part.count}`).join(", "),
+        }),
         detail: tile.detail,
       };
     case "figures":
@@ -124,6 +128,8 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps): StatsBlock {
           linkLabel: t("stats.viewGame"),
           losses,
           lossLegend: losses.map((part) => part.label).join(" · "),
+          lossSummary:
+            losses.length > 0 ? t("stats.lossBarSummary", { parts: losses.map((part) => part.label).join(", ") }) : "",
         },
       };
     }

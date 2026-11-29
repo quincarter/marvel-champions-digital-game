@@ -64,6 +64,8 @@ export interface PauseSwitchInput {
 
 /** A choice: a title, an optional line of detail, and one cell per option. */
 export interface PauseChoiceInput {
+  /** Stable and not translated: the row's identity. */
+  readonly id: string;
   readonly title: string;
   readonly detail: string;
   readonly look: "cell" | "tile";
@@ -89,7 +91,7 @@ export type PauseResultRow =
 export interface PauseResultsInput {
   /** What stands in place of the groups: "Searching…" or "Nothing … matches that". */
   readonly note: string;
-  readonly groups: readonly { readonly title: string; readonly rows: readonly PauseResultRow[] }[];
+  readonly groups: readonly { readonly id: string; readonly title: string; readonly rows: readonly PauseResultRow[] }[];
 }
 
 export type PauseKeywordTone = KeywordCardTone;
