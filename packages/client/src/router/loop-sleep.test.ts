@@ -5,7 +5,7 @@ function rig(mayRest = true) {
   let now = 0;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const frames: (() => void)[] = [];
-  const loop = { running: true, sleeps: 0, wakes: 0, sleep: () => {}, wake: () => {} };
+  const loop = { running: true, started: true, sleeps: 0, wakes: 0, sleep: () => {}, wake: () => {} };
   loop.sleep = () => {
     loop.running = false;
     loop.sleeps++;
@@ -26,7 +26,13 @@ function rig(mayRest = true) {
         timer.live = false;
       };
     },
-    afterFrames: (_count, fn) => frames.push(fn),
+    afterFrames: (_count, fn) => {
+      frames.push(fn);
+      return () => {
+        const at = frames.indexOf(fn);
+        if (at >= 0) frames.splice(at, 1);
+      };
+    },
   });
   const advance = (ms: number): void => {
     const end = now + ms;
@@ -115,6 +121,40 @@ describe("LoopSleep", () => {
     sleeper.poke();
     drawFrames();
     expect(loop.running).toBe(true);
+  });
+
+  it("re-arms the quiet time when something else wakes the loop between its sleep and the heartbeat", () => {
+    const { loop, advance } = rig();
+    advance(IDLE_MS);
+    expect(loop.running).toBe(false);
+    // Phaser's own resume, not this controller's poke.
+    loop.wake();
+    advance(PULSE_MS);
+    expect(loop.running).toBe(true);
+    advance(IDLE_MS - 1);
+    expect(loop.running).toBe(true);
+    advance(1);
+    expect(loop.running).toBe(false);
+  });
+
+  it("never wakes or times a loop that was stopped or destroyed", () => {
+    const { loop, advance, sleeper } = rig();
+    advance(IDLE_MS);
+    loop.running = false;
+    loop.started = false;
+    const wakes = loop.wakes;
+    advance(PULSE_MS * 3);
+    sleeper.poke();
+    sleeper.dispose();
+    expect(loop.wakes).toBe(wakes);
+  });
+
+  it("cancels a heartbeat's frame callback when disposed", () => {
+    const { advance, sleeper, frames } = rig();
+    advance(IDLE_MS + PULSE_MS);
+    expect(frames).toHaveLength(1);
+    sleeper.dispose();
+    expect(frames).toHaveLength(0);
   });
 
   it("leaves the loop awake when it is disposed, and stops watching", () => {

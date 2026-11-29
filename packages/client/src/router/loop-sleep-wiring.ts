@@ -1,17 +1,11 @@
 /**
- * The Phaser side of the loop sleep (`loop-sleep.ts`): what counts as "nothing needs the loop", and what wakes it.
- * Kept apart from the controller so the controller tests with fakes.
+ * The Phaser side of the loop sleep (`loop-sleep.ts`): listeners, subscriptions and the one teardown. What counts as
+ * "nothing needs the loop" is `loop-rest.ts`, passed in.
  *
  * `?loopsleep=off` keeps the loop running as before, to compare or to rule it out.
  */
 import type Phaser from "phaser";
-import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
-import { labelsWaitingForPaint } from "../ui/lazy-text.js";
 import { LoopSleep } from "./loop-sleep.js";
-import { routeForScene } from "./routes.js";
-
-/** Scenes that run under every screen and draw nothing that moves on their own: the loader's text and the music. */
-const QUIET: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 
 /** Window events that mean the player is there: each wakes the loop. Passive, so none can slow a scroll. */
 const WAKE_EVENTS = [
@@ -30,73 +24,44 @@ const WAKE_EVENTS = [
   "gamepaddisconnected",
   "orientationchange",
 ] as const;
+/** Whether the address turns the sleep off (`?loopsleep=off`); on otherwise, in every build, the e2e one included. */
+export const loopSleepWanted = (search: string): boolean => new URLSearchParams(search).get("loopsleep") !== "off";
 
-interface ClockLike {
-  readonly _active?: readonly unknown[];
-  readonly _pendingInsertion?: readonly unknown[];
+/** The slice of `window` the sleep listens on. */
+export interface WakeTarget {
+  addEventListener(type: string, listener: () => void, options: AddEventListenerOptions): void;
+  removeEventListener(type: string, listener: () => void, options: AddEventListenerOptions): void;
+  setTimeout(fn: () => void, ms: number): number;
+  clearTimeout(id: number): void;
 }
 
-/** True when `scene` has a tween, a timer, a camera effect or a load that only the loop can finish. */
-export function sceneBusy(scene: Phaser.Scene): boolean {
-  if (scene.tweens.getTweens().length > 0) return true;
-  const clock = scene.time as unknown as ClockLike;
-  if ((clock._active?.length ?? 0) + (clock._pendingInsertion?.length ?? 0) > 0) return true;
-  if (scene.load?.isLoading()) return true;
-  return scene.cameras.cameras.some(
-    (camera) => camera.fadeEffect.isRunning || camera.shakeEffect.isRunning || camera.flashEffect.isRunning,
-  );
-}
-
-/**
- * Whether the loop may rest: a routed panel screen is up and nothing else but quiet chrome is, and none of them is mid
- * animation, load, timer or label paint, and no controller is connected (Phaser polls the pad in its loop).
- */
-export function mayRest(game: Phaser.Game): boolean {
-  const active = game.scene.getScenes(true);
-  let panelUp = false;
-  for (const scene of active) {
-    const key = scene.sys.settings.key;
-    const route = routeForScene(key);
-    if (route) {
-      if (route.kind !== "panel") return false;
-      panelUp = true;
-    } else if (!CHROME_SCENES.has(key) && !QUIET.has(key)) {
-      // An overlay, a table scene, a dev demo: still drawn by Phaser, so it keeps the loop.
-      return false;
-    }
-    if (sceneBusy(scene)) return false;
-  }
-  if (!panelUp || labelsWaitingForPaint() > 0) return false;
-  return !(globalThis.navigator?.getGamepads?.() ?? []).some(Boolean);
-}
-
-/**
- * Whether the loop may sleep: on, unless `?loopsleep=off`. In a build with the test hooks (the e2e build) it is off unless
- * `?loopsleep=on`: the suite drives scenes by calling into them, with no window event to wake the loop, and reads frames.
- */
-export function loopSleepWanted(search: string, testHooks = false): boolean {
-  const value = new URLSearchParams(search).get("loopsleep");
-  return testHooks ? value === "on" : value !== "off";
+/** What running the sleep hands back: the controller, and the one teardown for everything it set up. */
+export interface InstalledLoopSleep {
+  readonly sleeper: LoopSleep;
+  /** Removes every listener, subscription and timer, and wakes the loop if this put it to sleep. Safe twice. */
+  readonly dispose: () => void;
 }
 
 /**
  * Starts the loop sleep for `game`. `onActivity` is where the caller hangs its own wake triggers (a store subscription,
- * the router): it gets `poke`. Returns the controller, or null where the sleep is off.
+ * the router): it gets `poke` and returns what undoes them. The teardown also runs when the game is destroyed. Returns
+ * null where the sleep is off.
  */
 export function installLoopSleep(
   game: Phaser.Game,
   search: string,
-  testHooks: boolean,
-  onActivity: (poke: () => void) => void,
-): LoopSleep | null {
-  if (!loopSleepWanted(search, testHooks) || typeof window === "undefined") return null;
+  mayRest: () => boolean,
+  onActivity: (poke: () => void) => () => void,
+  target: WakeTarget | undefined = typeof window === "undefined" ? undefined : window,
+): InstalledLoopSleep | null {
+  if (!loopSleepWanted(search) || !target) return null;
   const sleeper = new LoopSleep({
     loop: game.loop,
-    mayRest: () => mayRest(game),
+    mayRest,
     now: () => performance.now(),
     setTimer: (fn, ms) => {
-      const id = window.setTimeout(fn, ms);
-      return () => window.clearTimeout(id);
+      const id = target.setTimeout(fn, ms);
+      return () => target.clearTimeout(id);
     },
     afterFrames: (count, fn) => {
       let left = count;
@@ -106,12 +71,25 @@ export function installLoopSleep(
         fn();
       };
       game.events.on("poststep", onStep);
+      return () => game.events.off("poststep", onStep);
     },
   });
   const poke = (): void => sleeper.poke();
-  for (const name of WAKE_EVENTS) window.addEventListener(name, poke, { capture: true, passive: true });
+  const options = { capture: true, passive: true } as const;
+  for (const name of WAKE_EVENTS) target.addEventListener(name, poke, options);
   // A texture arriving moves a Phaser object on the next frame; an update that reaches a scene wakes it by starting one.
   game.textures.on("addtexture", poke);
-  onActivity(poke);
-  return sleeper;
+  const undoActivity = onActivity(poke);
+  let done = false;
+  const dispose = (): void => {
+    if (done) return;
+    done = true;
+    for (const name of WAKE_EVENTS) target.removeEventListener(name, poke, options);
+    game.textures.off("addtexture", poke);
+    game.events.off("destroy", dispose);
+    undoActivity();
+    sleeper.dispose();
+  };
+  game.events.once("destroy", dispose);
+  return { sleeper, dispose };
 }

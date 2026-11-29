@@ -52,22 +52,12 @@ test.describe("the loop sleep", () => {
   test("the loop sleeps on a panel screen when idle and wakes on input", async ({ page }) => {
     await installPageHelpers(page);
     await quietGuide(page);
-    await page.goto("/decks?unlock=all&loopsleep=on");
+    await page.goto("/decks?unlock=all");
     await waitForScene(page, "Decks");
     const running = (): Promise<boolean> =>
       page.evaluate(() => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running);
     await waitFor(async () => ((await running()) ? null : true), "the loop goes to sleep", 20_000);
     await page.mouse.move(200, 200);
     await waitFor(async () => ((await running()) ? true : null), "the loop wakes on a pointer move", 5_000);
-  });
-
-  test("the loop never sleeps without ?loopsleep=on in a test build", async ({ page }) => {
-    await openApp(page);
-    await page.waitForTimeout(4_000);
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { __mcGame: { loop: { running: boolean } } }).__mcGame.loop.running,
-      ),
-    ).toBe(true);
   });
 });

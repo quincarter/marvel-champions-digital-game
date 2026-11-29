@@ -11,10 +11,10 @@
  * conservative and falls back to awake on anything it cannot be sure about:
  *  - **Quiet first.** The loop sleeps only after `IDLE_MS` with no input, no store change, no scene change and nothing
  *    else that pokes it (`poke`), and only while `mayRest()` agrees: a routed panel screen is the only screen up, no
- *    overlay or table scene is, no tween, timer, camera effect, load or label paint is in flight, no controller is
+ *    overlay or table scene is, no tween, timer, camera effect or label paint is in flight, no controller is
  *    connected (`loop-sleep-wiring.ts`).
  *  - **Any activity wakes it**, before the event's own handlers need a frame: pointer, wheel, key, touch, resize, focus,
- *    visibility, a controller, a store update, a scene start, a texture arriving.
+ *    visibility, a controller, a store update, a scene operation, a texture arriving.
  *  - **A heartbeat.** While asleep it still wakes for two frames every `PULSE_MS`, so anything a wake trigger missed (an
  *    async result that moved a Phaser object) shows at most that late rather than never. A second of idle is then two
  *    frames, not sixty.
@@ -25,6 +25,8 @@
 /** The slice of Phaser's `TimeStep` (`game.loop`) this uses. */
 export interface LoopControl {
   readonly running: boolean;
+  /** True from boot until the loop is stopped or destroyed; a sleeping loop is still started. */
+  readonly started: boolean;
   sleep(): void;
   wake(): void;
 }
@@ -36,8 +38,8 @@ export interface LoopSleepDeps {
   readonly now: () => number;
   /** Runs `fn` once after `ms`; returns the way to cancel it. */
   readonly setTimer: (fn: () => void, ms: number) => () => void;
-  /** Calls `fn` once, after the loop has drawn `count` more frames. */
-  readonly afterFrames: (count: number, fn: () => void) => void;
+  /** Calls `fn` once, after the loop has drawn `count` more frames; returns the way to cancel it. */
+  readonly afterFrames: (count: number, fn: () => void) => () => void;
   readonly idleMs?: number;
   readonly pulseMs?: number;
 }
@@ -49,14 +51,19 @@ export const PULSE_MS = 1500;
 /** Frames a heartbeat runs: one to apply what changed, one to draw it. */
 export const PULSE_FRAMES = 2;
 
+/**
+ * Owns one thing: the sleeps it put the loop into. `#slept` is true from the moment it calls `sleep()` until the loop
+ * runs again, so it never wakes a loop it did not sleep (Phaser stopped or destroyed it) and notices a loop that something
+ * else woke (Phaser's own visibility handling): the next beat of its own timer re-arms the quiet time instead of ending.
+ */
 export class LoopSleep {
   readonly #deps: LoopSleepDeps;
   readonly #idleMs: number;
   readonly #pulseMs: number;
   #last: number;
   #cancel: (() => void) | null = null;
-  /** Bumped on every poke and dispose, so a heartbeat's frame callback from before it does nothing. */
-  #generation = 0;
+  #cancelFrames: (() => void) | null = null;
+  #slept = false;
   #disposed = false;
 
   constructor(deps: LoopSleepDeps) {
@@ -67,31 +74,50 @@ export class LoopSleep {
     this.#arm(this.#idleMs);
   }
 
-  /** Whether the loop is asleep right now. */
+  /** Whether the loop is asleep because of this controller. */
   get asleep(): boolean {
-    return !this.#deps.loop.running;
+    return this.#slept && !this.#deps.loop.running;
   }
 
-  /** Something happened: wake the loop if it sleeps, and start the quiet time over. */
+  /** Something happened: wake the loop if this put it to sleep, and start the quiet time over. */
   poke(): void {
     if (this.#disposed) return;
     this.#last = this.#deps.now();
-    this.#generation++;
-    if (!this.#deps.loop.running) {
-      this.#deps.loop.wake();
+    this.#dropFrames();
+    const loop = this.#deps.loop;
+    if (!loop.started) {
+      this.#standDown();
+      return;
+    }
+    if (this.#slept) {
+      if (!loop.running) loop.wake();
+      this.#slept = false;
       this.#arm(this.#idleMs);
     } else if (!this.#cancel) {
       this.#arm(this.#idleMs);
     }
   }
 
-  /** Stops watching and leaves the loop awake. */
+  /** Stops watching: every timer and frame callback is cancelled, and a loop this put to sleep is woken. */
   dispose(): void {
+    if (this.#disposed) return;
+    const loop = this.#deps.loop;
+    if (this.#slept && loop.started && !loop.running) loop.wake();
     this.#disposed = true;
-    this.#generation++;
+    this.#standDown();
+    this.#dropFrames();
+  }
+
+  /** The loop was stopped or destroyed under this: nothing to wake, nothing to time. */
+  #standDown(): void {
     this.#cancel?.();
     this.#cancel = null;
-    if (!this.#deps.loop.running) this.#deps.loop.wake();
+    this.#slept = false;
+  }
+
+  #dropFrames(): void {
+    this.#cancelFrames?.();
+    this.#cancelFrames = null;
   }
 
   #arm(ms: number): void {
@@ -105,6 +131,10 @@ export class LoopSleep {
   /** The quiet timer fired: sleep if it has been quiet for the whole time and nothing needs the loop. */
   #tick(): void {
     if (this.#disposed) return;
+    if (!this.#deps.loop.started) {
+      this.#standDown();
+      return;
+    }
     const quietFor = this.#deps.now() - this.#last;
     if (quietFor < this.#idleMs) {
       this.#arm(this.#idleMs - quietFor);
@@ -114,7 +144,12 @@ export class LoopSleep {
       this.#arm(this.#idleMs);
       return;
     }
+    this.#rest();
+  }
+
+  #rest(): void {
     this.#deps.loop.sleep();
+    this.#slept = true;
     this.#armPulse();
   }
 
@@ -123,16 +158,29 @@ export class LoopSleep {
     this.#cancel?.();
     this.#cancel = this.#deps.setTimer(() => {
       this.#cancel = null;
-      if (this.#disposed || this.#deps.loop.running) return;
-      const generation = ++this.#generation;
-      this.#deps.loop.wake();
-      this.#deps.afterFrames(PULSE_FRAMES, () => {
-        if (this.#disposed || generation !== this.#generation) return;
+      if (this.#disposed) return;
+      const loop = this.#deps.loop;
+      if (!loop.started) {
+        this.#standDown();
+        return;
+      }
+      if (loop.running) {
+        // Woken by something else (Phaser's own resume): the quiet time starts over from here.
+        this.#slept = false;
+        this.#last = this.#deps.now();
+        this.#arm(this.#idleMs);
+        return;
+      }
+      loop.wake();
+      this.#dropFrames();
+      this.#cancelFrames = this.#deps.afterFrames(PULSE_FRAMES, () => {
+        this.#cancelFrames = null;
+        if (this.#disposed || !this.#deps.loop.started) return;
         if (this.#deps.mayRest()) {
-          this.#deps.loop.sleep();
-          this.#armPulse();
+          this.#rest();
         } else {
           // Something needs the loop after all: stay awake and start the quiet time over.
+          this.#slept = false;
           this.#last = this.#deps.now();
           this.#arm(this.#idleMs);
         }
