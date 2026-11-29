@@ -55,6 +55,28 @@ describe("mc-deck-line", () => {
     expect(inner(el, ".note")!.textContent).toBe("One of your 50.");
   });
 
+  it("frees the name's tap when the model goes null, and binds the new one when it returns", async () => {
+    const el = await mount<McDeckLine>("mc-deck-line", { model: line({ openOnTap: true }) });
+    const seen = builderEvents(el);
+    const first = inner(el, ".name")!;
+    el.model = null;
+    await el.updateComplete;
+    el.model = line({ openOnTap: true });
+    await el.updateComplete;
+    const second = inner(el, ".name")!;
+    expect(second).not.toBe(first);
+    // The removed node's activation was released with it: a tap on it raises nothing.
+    tap(first);
+    expect(seen).toEqual([]);
+    tap(second);
+    expect(seen).toEqual([{ type: "open", cardId: "01022", face: null }]);
+    el.remove();
+    document.body.append(el);
+    await el.updateComplete;
+    tap(inner(el, ".name")!);
+    expect(seen).toHaveLength(2);
+  });
+
   /** The hover events a mouse resting on the line raises, in order, as `hover:<card>` and `end:<card>`. */
   const hovers = (el: McDeckLine): string[] => {
     const seen: string[] = [];

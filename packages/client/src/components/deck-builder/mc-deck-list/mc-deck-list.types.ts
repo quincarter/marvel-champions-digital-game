@@ -2,6 +2,8 @@ import type { DeckLineModel } from "../mc-deck-line/mc-deck-line.types.js";
 
 /** A group of the list ("Allies · 6"). */
 export interface DeckListGroupModel {
+  /** The group's stable id (its bucket key, never the translated, count-bearing label): the list keys its groups by it. */
+  readonly id: string;
   readonly label: string;
   readonly lines: readonly DeckLineModel[];
 }

@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { builderEvents, inner, mount, press, stop, stopKeys } from "../../shared/test-support.js";
+import { builderEvents, inner, mount, press, settle, stop, stopKeys } from "../../shared/test-support.js";
 import "../mc-deck-list.js";
+import type { McDeckLine } from "../../mc-deck-line/McDeckLine.js";
 import type { McDeckList } from "../McDeckList.js";
 import type { DeckListModel } from "../mc-deck-list.types.js";
 
@@ -23,8 +24,8 @@ const model = (over: Partial<DeckListModel> = {}): DeckListModel => ({
   reviewLabel: "Review",
   reviewDisabled: false,
   groups: [
-    { label: "Allies · 1", lines: [line("a1", "Ally One")] },
-    { label: "Events · 2", lines: [line("e1", "Event One"), line("e2", "Event Two")] },
+    { id: "ally", label: "Allies · 1", lines: [line("a1", "Ally One")] },
+    { id: "event", label: "Events · 2", lines: [line("e1", "Event One"), line("e2", "Event Two")] },
   ],
   ...over,
 });
@@ -51,6 +52,50 @@ describe("mc-deck-list", () => {
   it("leaves Review out when the pinned bar carries it", async () => {
     const el = await mount<McDeckList>("mc-deck-list", { model: model({ reviewLabel: null }) });
     expect(stopKeys(el)).toEqual(["deck-sort"]);
+  });
+
+  const minusOf = (el: McDeckList, cardId: string): HTMLElement => {
+    const row = [...el.shadowRoot!.querySelectorAll<McDeckLine>("mc-deck-line")].find(
+      (l) => l.model?.cardId === cardId,
+    )!;
+    return row.shadowRoot!.querySelector<HTMLElement>("mc-button")!;
+  };
+  const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0, pointerType: "touch" };
+
+  it("keeps a press on the card it began on when a line before it is removed mid-press", async () => {
+    const el = await mount<McDeckList>("mc-deck-list", { model: model() });
+    const seen = builderEvents(el);
+    const minus = minusOf(el, "e2");
+    minus.dispatchEvent(new PointerEvent("pointerdown", at));
+    // The Allies group goes, and the first Events line with it moving up: by position, e2's line would be reused.
+    el.model = model({
+      groups: [{ id: "event", label: "Events · 1", lines: [line("e2", "Event Two")] }],
+    });
+    await settle(el);
+    expect(minusOf(el, "e2")).toBe(minus);
+    minus.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual([{ type: "remove", cardId: "e2" }]);
+  });
+
+  it("does not turn a press on a removed card's minus into a press on the card that took its place", async () => {
+    const el = await mount<McDeckList>("mc-deck-list", { model: model() });
+    const seen = builderEvents(el);
+    const minus = minusOf(el, "a1");
+    minus.dispatchEvent(new PointerEvent("pointerdown", at));
+    el.model = model({ groups: [model().groups[1]!] });
+    await settle(el);
+    minus.dispatchEvent(new PointerEvent("pointerup", at));
+    expect(seen).toEqual([]);
+  });
+
+  it("keys a group by its id, so a translated label change keeps its lines", async () => {
+    const el = await mount<McDeckList>("mc-deck-list", { model: model() });
+    const before = el.shadowRoot!.querySelector("mc-deck-line")!;
+    el.model = model({
+      groups: [{ id: "ally", label: "Aliados · 1", lines: [line("a1", "Ally One")] }, model().groups[1]!],
+    });
+    await settle(el);
+    expect(el.shadowRoot!.querySelector("mc-deck-line")).toBe(before);
   });
 
   it("flows, with no scroller of its own, when told to", async () => {

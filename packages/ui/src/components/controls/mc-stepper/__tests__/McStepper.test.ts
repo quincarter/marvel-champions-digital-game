@@ -84,6 +84,40 @@ describe("mc-stepper", () => {
     expect(slots.map((s) => s.querySelectorAll("mc-chip").length)).toEqual([1, 1]);
   });
 
+  describe("one part policy for both variants", () => {
+    const press = (el: Element) => (el as HTMLElement & { press(): void }).press();
+
+    it("gives the chip middle its own action (or its name) and its disabled state, like the button variant", async () => {
+      const el = await stepper((s) => {
+        s.nameStop = "n";
+        s.nameAction = { pick: 1 };
+      });
+      const seen: PressDetail[] = [];
+      el.addEventListener("mc-pressed", (e) => seen.push(e.detail));
+      press(el.shadowRoot!.querySelector(".name")!);
+      el.nameAction = null;
+      await el.updateComplete;
+      press(el.shadowRoot!.querySelector(".name")!);
+      expect(seen.map((d) => d.action)).toEqual([{ pick: 1 }, "name"]);
+      el.nameDisabled = true;
+      await el.updateComplete;
+      expect(el.shadowRoot!.querySelector(".name")!.hasAttribute("disabled")).toBe(true);
+    });
+
+    it("names the chip arrows when the owner set no action, and dims each on its own", async () => {
+      const el = await stepper((s) => {
+        s.nextDisabled = true;
+      });
+      const seen: PressDetail[] = [];
+      el.addEventListener("mc-pressed", (e) => seen.push(e.detail));
+      const [prev, , next] = [...el.shadowRoot!.querySelectorAll("mc-chip")];
+      expect(prev!.hasAttribute("disabled")).toBe(false);
+      expect(next!.hasAttribute("disabled")).toBe(true);
+      press(prev!);
+      expect(seen.map((d) => d.action)).toEqual(["prev"]);
+    });
+  });
+
   describe("button variant", () => {
     const valueStepper = () =>
       stepper((s) => {

@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import "../mc-deck-line/mc-deck-line.js";
@@ -9,7 +10,8 @@ import type { DeckListModel } from "./mc-deck-list.types.js";
  * # Deck list
  * "Your deck": the Sort button (issue #594), the Review button (issue #595) and every line by group (none folded into "+ N
  * more"), each with its own "-" while the deck can be edited. On the wide rail the list scrolls inside its own room; in the
- * narrow Deck tab (`flow`) it flows and the tab scrolls. Review rides in the pinned bar on a phone's Deck tab, so the model
+ * narrow Deck tab (`flow`) it flows and the tab scrolls. Groups are keyed by their id and lines by card id, so a change to the
+ * list between a press's down and up never moves the press to another card's "-". Review rides in the pinned bar on a phone's Deck tab, so the model
  * leaves it out there.
  *
  * Focus stops: `deck-sort`, `deck-review`.
@@ -69,11 +71,17 @@ export class McDeckList extends BuilderElement {
         }
       </div>
       <div class="groups">
-        ${model.groups.map(
+        ${repeat(
+          model.groups,
+          (group) => group.id,
           (group) =>
             html`<div class="group">
               <div class="head">${group.label}</div>
-              ${group.lines.map((line) => html`<mc-deck-line .model=${line}></mc-deck-line>`)}
+              ${repeat(
+                group.lines,
+                (line) => line.cardId,
+                (line) => html`<mc-deck-line .model=${line}></mc-deck-line>`,
+              )}
             </div>`,
         )}
       </div>`;

@@ -2,6 +2,7 @@ import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { ownedDialogDismiss } from "../../../dom/dialog-actions.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import type { SetSheetView } from "../../../view/civil-war-builder-art.js";
+import type { CivilSheetCopy } from "../../../view/civil-sheet-copy.js";
 import { CIVIL_WAR_EVENT, type CivilPictures, type CivilWarEventDetail } from "../civil-war.types.js";
 import { CIVIL_WAR_FEATURE } from "../civil-war.feature.js";
 import { McCivilSheetStyles } from "./mc-civil-sheet.styles.js";
@@ -9,7 +10,7 @@ import { McCivilSheetStyles } from "./mc-civil-sheet.styles.js";
 /**
  * # Civil War set sheet
  * "Cards in this set": an `mc-dialog` over the dimmed screen listing every distinct card in a modular set, a card per cell
- * with its name, its copy count ("x2") and its type in words. A tap reads the card in Inspect, a mouse over a picture opens the
+ * with its name and a caption (its copy count, "x2", and its type in words, both from `copy`). A tap reads the card in Inspect, a mouse over a picture opens the
  * card hover. Add this set / Remove this set (primary; dimmed with the builder's reason when the set cannot be picked) and Close
  * sit in the footer; a tap on the scrim closes it. The sheet owns the keys while it is open: its stops are
  * `civil:sheet:card:<i>`, `civil:sheet:action` and `civil:sheet:close`.
@@ -17,8 +18,8 @@ import { McCivilSheetStyles } from "./mc-civil-sheet.styles.js";
  * @element mc-civil-sheet
  * @prop sheet - `SetSheetView`.
  * @prop pictures - `CivilPictures`.
+ * @prop copy - `CivilSheetCopy`: the intro, the two button labels and the card captions, already translated.
  * @attr set-id - The set's id.
- * @attr picked - The set is chosen.
  * @attr enabled - The set can be picked or removed.
  * @attr reason - Why it cannot, or empty.
  * @fires mc-civil-war - `inspect` to read a card, `act` for `civil:set:<id>`, `sheet` with null to close.
@@ -30,7 +31,7 @@ export class McCivilSheet extends LitElement {
     sheet: { attribute: false },
     pictures: { attribute: false },
     setId: { type: String, attribute: "set-id" },
-    picked: { type: Boolean },
+    copy: { attribute: false },
     enabled: { type: Boolean },
     reason: { type: String },
   };
@@ -38,7 +39,7 @@ export class McCivilSheet extends LitElement {
   declare sheet: SetSheetView | null;
   declare pictures: CivilPictures | null;
   declare setId: string;
-  declare picked: boolean;
+  declare copy: CivilSheetCopy | null;
   declare enabled: boolean;
   declare reason: string;
 
@@ -47,7 +48,7 @@ export class McCivilSheet extends LitElement {
     this.sheet = null;
     this.pictures = null;
     this.setId = "";
-    this.picked = false;
+    this.copy = null;
     this.enabled = false;
     this.reason = "";
     new FeatureRelay<CivilWarEventDetail>(this, CIVIL_WAR_FEATURE);
@@ -65,8 +66,8 @@ export class McCivilSheet extends LitElement {
   }
 
   override render() {
-    const sheet = this.sheet;
-    if (!sheet) return nothing;
+    const { sheet, copy } = this;
+    if (!sheet || !copy) return nothing;
     const close = (event: Event): void => {
       event.stopPropagation();
       this.#say({ type: "sheet", id: null });
@@ -76,9 +77,7 @@ export class McCivilSheet extends LitElement {
       if (ownedDialogDismiss(event)) this.#say({ type: "sheet", id: null });
     };
     return html`<mc-dialog .heading=${sheet.name} tall @mc-dialog-dismiss=${dismiss}>
-      <p slot="intro" class="intro">
-        ${sheet.totalCards} cards, ${sheet.cards.length} different. Tap a card to read it.
-      </p>
+      <p slot="intro" class="intro">${copy.intro}</p>
       <div class="cells">
         ${sheet.cards.map(
           (card, index) =>
@@ -95,7 +94,7 @@ export class McCivilSheet extends LitElement {
                   .face=${card.face.face}
                 ></mc-card-art>
                 <div class="name">${card.face.name}</div>
-                <div class="type">${card.copies > 1 ? `x${card.copies} · ` : ""}${card.typeWord}</div>
+                <div class="type">${copy.captions[index] ?? ""}</div>
               </mc-press-card>
             </div>`,
         )}
@@ -104,7 +103,7 @@ export class McCivilSheet extends LitElement {
         <mc-hint-button
           kind="primary"
           data-stop="civil:sheet:action"
-          .label=${this.picked ? "Remove this set" : "Add this set"}
+          .label=${copy.action}
           ?disabled=${!this.enabled}
           .reason=${this.reason}
           @mc-press=${(event: Event) => {
@@ -115,7 +114,7 @@ export class McCivilSheet extends LitElement {
         <mc-hint-button
           kind="secondary"
           data-stop="civil:sheet:close"
-          label="Close"
+          .label=${copy.close}
           @mc-press=${close}
         ></mc-hint-button>
       </div>
