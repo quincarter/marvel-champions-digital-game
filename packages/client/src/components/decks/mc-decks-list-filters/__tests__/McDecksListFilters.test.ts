@@ -48,4 +48,18 @@ describe("mc-decks-list-filters", () => {
       { type: "action", action: "filters-toggle" },
     ]);
   });
+
+  it("keeps a press on the chip it began on when the chips reorder between press and release", async () => {
+    const chips = (ids: string[]) => ids.map((id) => ({ id, label: id, selected: false }));
+    const element = await mount(model({ filtersOpen: true, chips: chips(["a", "b", "c"]) }));
+    const seen: DecksEvent[] = [];
+    element.addEventListener("mc-decks", (event) => seen.push((event as CustomEvent<DecksEvent>).detail));
+    const find = (id: string) => element.shadowRoot!.querySelector(`[data-stop="deck-chip:${id}"]`)!;
+    const b = find("b");
+    element.model = model({ filtersOpen: true, chips: chips(["b", "a", "c"]) });
+    await element.updateComplete;
+    expect(find("b")).toBe(b);
+    b.dispatchEvent(new CustomEvent("mc-activate", { detail: { key: "b" }, bubbles: true, composed: true }));
+    expect(seen).toEqual([{ type: "chip", list: "deck", id: "b" }]);
+  });
 });

@@ -215,7 +215,7 @@ export class ModStoreScene extends Phaser.Scene {
         const info = this.#detail?.hovers.get(hoverKeyOf(rect.cardId, rect.face));
         return info ? { ...rect, ...info } : rect;
       },
-      onInspect: (cardId, face) => this.#inspectHeld(cardId, face),
+      inspect: (cardId, face) => this.#inspectHeld(cardId, face),
     });
     this.#hover = this.#cardUi.hover;
   }

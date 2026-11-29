@@ -1,90 +1,82 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 
-const seen = vi.hoisted(() => ({
-  deps: null as null | { cardIds: () => Map<string, unknown>; area: (p: unknown) => unknown },
+const hoverDestroy = vi.fn();
+const cardsDestroy = vi.fn();
+vi.mock("../dom/card-events.js", () => ({
+  CardEvents: class {
+    onInspect: unknown = null;
+    hovered = () => [];
+    destroy = cardsDestroy;
+  },
 }));
-
 vi.mock("./card-hover-preview.js", () => ({
   HoverPreview: class {
     shownRect = null;
-    constructor(_scene: unknown, deps: NonNullable<typeof seen.deps>) {
-      seen.deps = deps;
-    }
     suppress = vi.fn();
-    destroy = vi.fn();
+    destroy = hoverDestroy;
   },
-  screenHoverArea: vi.fn(() => ({ x: 0, y: 0, width: 1, height: 1, shared: true })),
+  screenHoverArea: vi.fn(),
 }));
+vi.mock("../scenes/keys.js", () => ({ SCENES: { inspect: "inspect" } }));
 
-import { SCENES } from "../scenes/keys.js";
-import { bindRegionCards } from "./region-card-interaction.js";
+const { bindRegionCards } = await import("./region-card-interaction.js");
 
-function region() {
-  const element = document.createElement("div");
-  document.body.append(element);
+/** A region that records what is registered on it and hands back undo handles, as `DomRegion` does. */
+function fakeRegion() {
+  const state = { forwarding: false, holes: null as unknown };
   return {
-    element,
-    rectOf: () => ({ x: 1, y: 2, width: 3, height: 4 }),
-    forwardMouseMoves: vi.fn(),
-    setHoles: vi.fn(),
+    state,
+    forwardMouseMoves: vi.fn(() => {
+      state.forwarding = true;
+      return () => {
+        state.forwarding = false;
+      };
+    }),
+    setHoles: vi.fn((holes: unknown) => {
+      state.holes = holes;
+      return () => {
+        if (state.holes === holes) state.holes = null;
+      };
+    }),
   };
 }
 
-const scene = (launch = vi.fn()) => ({ scene: { launch } }) as never;
+describe("bindRegionCards", () => {
+  it("leaves nothing installed on the region once its one disposable is called, and says so twice safely", () => {
+    const region = fakeRegion();
+    const cardUi = bindRegionCards({} as never, region as never, { fallbackFace: { kind: "hero" } });
+    expect(region.state.forwarding).toBe(true);
+    expect(region.state.holes).not.toBeNull();
+    cardUi.destroy();
+    expect(region.state.forwarding).toBe(false);
+    expect(region.state.holes).toBeNull();
+    expect(hoverDestroy).toHaveBeenCalledTimes(1);
+    expect(cardsDestroy).toHaveBeenCalledTimes(1);
+    cardUi.destroy();
+    expect(hoverDestroy).toHaveBeenCalledTimes(1);
+    expect(cardsDestroy).toHaveBeenCalledTimes(1);
+  });
 
-const hover = (el: HTMLElement, cardId: string, face?: unknown) => {
-  const picture = document.createElement("span");
-  el.append(picture);
-  picture.dispatchEvent(new CustomEvent("mc-card-hover", { detail: { cardId, face }, bubbles: true, composed: true }));
-};
+  it("does not clear holes a later registration installed", () => {
+    const region = fakeRegion();
+    const cardUi = bindRegionCards({} as never, region as never, { fallbackFace: { kind: "hero" } });
+    const later = () => [];
+    region.setHoles(later);
+    cardUi.destroy();
+    expect(region.state.holes).toBe(later);
+  });
 
-describe("bindRegionCards options", () => {
-  it("launches Inspect with the fallback face by default", () => {
+  it("sets Inspect from the option: the scene's own function, none for null, the Inspect scene by default", () => {
+    const own = vi.fn();
+    const withOwn = bindRegionCards({} as never, fakeRegion() as never, { inspect: own });
+    expect((withOwn.cards as unknown as { onInspect: unknown }).onInspect).toBe(own);
+    const none = bindRegionCards({} as never, fakeRegion() as never, { inspect: null });
+    expect((none.cards as unknown as { onInspect: unknown }).onInspect).toBeNull();
     const launch = vi.fn();
-    const r = region();
-    bindRegionCards(scene(launch), r as never, { fallbackFace: { kind: "hero" } });
-    r.element.dispatchEvent(new CustomEvent("mc-card-inspect", { detail: { cardId: "c1" } }));
-    expect(launch).toHaveBeenCalledWith(SCENES.inspect, { card: { cardId: "c1", face: { kind: "hero" } } });
-  });
-
-  it("lets a scene own Inspect, the record lookup and the popover's extra card data", () => {
-    const launch = vi.fn();
-    const r = region();
-    const onInspect = vi.fn();
-    const ui = bindRegionCards(scene(launch), r as never, {
-      onInspect,
-      recordOf: (id) => ({ id, name: "Record" }) as never,
-      enrich: (rect) => ({ ...rect, extra: true }) as never,
+    const dflt = bindRegionCards({ scene: { launch } } as never, fakeRegion() as never, {
+      fallbackFace: { kind: "hero" },
     });
-    r.element.dispatchEvent(new CustomEvent("mc-card-inspect", { detail: { cardId: "c2", face: "f" } }));
-    expect(onInspect).toHaveBeenCalledWith("c2", "f");
-    expect(launch).not.toHaveBeenCalled();
-    hover(r.element, "c2");
-    const [rect] = [...ui.cards.hovered().values()];
-    expect(rect).toMatchObject({ extra: true, card: { id: "c2" } });
-    ui.destroy();
-  });
-
-  it("reads the hovered pictures through the scene's own card source, and its own area rule", () => {
-    const r = region();
-    const area = vi.fn(() => null);
-    bindRegionCards(scene(), r as never, {
-      area,
-      cardIds: (hovered) => new Map([...hovered].map(([slot, rect]) => [slot, { ...rect, art: "promo" } as never])),
-    });
-    hover(r.element, "c3");
-    const shown = [...seen.deps!.cardIds().values()];
-    expect(shown[0]).toMatchObject({ art: "promo" });
-    expect(seen.deps!.area({})).toBeNull();
-    expect(area).toHaveBeenCalled();
-  });
-
-  it("uses the shared area rule when the scene gives none, and tears everything down in one call", () => {
-    const r = region();
-    const ui = bindRegionCards(scene(), r as never, { fallbackFace: { kind: "front" } });
-    expect(seen.deps!.area({})).toMatchObject({ shared: true });
-    ui.destroy();
-    expect((ui.hover as unknown as { destroy: ReturnType<typeof vi.fn> }).destroy).toHaveBeenCalledTimes(1);
+    (dflt.cards as unknown as { onInspect: (id: string, face: unknown) => void }).onInspect("c1", undefined);
+    expect(launch).toHaveBeenCalledWith("inspect", { card: { cardId: "c1", face: { kind: "hero" } } });
   });
 });

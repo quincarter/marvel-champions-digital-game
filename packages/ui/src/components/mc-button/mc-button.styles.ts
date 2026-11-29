@@ -128,7 +128,7 @@ export const McButtonStyles = css`
   }
 
   :host([disabled]) {
-    --ink-alpha: 0.4;
+    --ink-alpha: var(--mc-disabled-alpha, 0.5);
   }
   :host([disabled]) button {
     cursor: default;

@@ -18,8 +18,8 @@ import {
   type DeckOptionsEventDetail,
   type DeckOptionsModel,
 } from "../components/decks/mc-deck-options/mc-deck-options.types.js";
-import { CardEvents } from "../dom/card-events.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { resetHoverCards } from "../ui/card-hover-preview.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { deckActionsOf, type DeckActionId, type DeckActionsInput } from "../view/deck-actions.js";
 import type { PictureSource } from "@mc/ui";
 import { t } from "../i18n/translate.js";
@@ -56,8 +56,7 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
   #warning: string | null = null;
   /** Why the last press on an unavailable button did nothing (a touch has no hover to say it). */
   #note: string | null = null;
-  #hover: HoverPreview | null = null;
-  #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
 
   constructor() {
     super(SCENES.deckActions);
@@ -79,23 +78,13 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
       this.#handle((event as CustomEvent<DeckOptionsEventDetail>).detail);
     });
     resetHoverCards(this);
-    this.#cards = new CardEvents(mounted.region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.scene.isActive(SCENES.inspect) }),
-    });
-    mounted.region.forwardMouseMoves(() => this.#hover?.suppress());
-    mounted.region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
+    this.#cardUi = bindRegionCards(this, mounted.region, {
+      fallbackFace: { kind: "front" },
+      blocked: () => this.scene.isActive(SCENES.inspect),
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.#cards?.destroy();
-      this.#cards = null;
-      this.#hover?.destroy();
-      this.#hover = null;
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
     });
     // Dev e2e hook (never referenced by product code): the notes on show and whether Delete is armed.
     if (import.meta.env.DEV) {

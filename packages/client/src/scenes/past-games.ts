@@ -168,7 +168,7 @@ export class PastGamesScene extends Phaser.Scene {
     this.#glyphs = new ControlGlyphs(this, () => this.#draw());
     this.#cardUi = bindRegionCards(this, region, {
       recordOf: (cardId) => this.#records.get(cardId),
-      onInspect: (cardId, face) => {
+      inspect: (cardId, face) => {
         const card = this.#records.get(cardId) ?? cardInPacks(undefined, cardId);
         if (card) this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? defaultFaceFor(card) } });
       },

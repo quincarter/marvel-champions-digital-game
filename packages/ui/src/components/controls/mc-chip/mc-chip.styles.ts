@@ -33,7 +33,7 @@ export const McChipStyles = [
       color: var(--chip-on-color, var(--mc-text-paper));
     }
     :host([disabled]) .box {
-      opacity: 0.5;
+      opacity: var(--mc-disabled-alpha, 0.5);
       border-color: color-mix(in srgb, var(--mc-line-ink) 40%, transparent);
     }
     :host([link]) {

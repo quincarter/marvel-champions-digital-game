@@ -63,7 +63,7 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
     element.addEventListener(NAME_CONFLICT_EVENT, (event) => this.#handle(event.detail));
     resetHoverCards(this);
     this.#cardUi = bindRegionCards(this, region, {
-      onInspect: (cardId) => this.#inspect(cardId),
+      inspect: (cardId) => this.#inspect(cardId),
       area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.scene.isActive(SCENES.inspect) }),
     });
     this.#hover = this.#cardUi.hover;

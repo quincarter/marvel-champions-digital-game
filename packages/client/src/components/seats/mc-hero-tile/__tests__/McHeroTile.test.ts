@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HOLD_MS } from "@mc/ui/tap";
 import "../mc-hero-tile.js";
 import type { McHeroTile } from "../McHeroTile.js";
 import type { HeroTileModel, SeatsEvent } from "../../seats.types.js";
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.useRealTimers();
+});
 
 const tile = (over: Partial<HeroTileModel> = {}): HeroTileModel => ({
   key: "hero:01001a",
@@ -139,6 +143,60 @@ describe("mc-hero-tile", () => {
     element.artElement!.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
     expect(names).toEqual(["hover"]);
     element.inspect();
+    expect(seen).toEqual([{ type: "hero", key: "hero:01001a", via: "inspect" }]);
+  });
+
+  const ptr = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0, pointerType: "touch" };
+  const down = (element: McHeroTile) =>
+    root(element).querySelector(".press")!.dispatchEvent(new PointerEvent("pointerdown", ptr));
+  const up = (element: McHeroTile) =>
+    root(element).querySelector(".press")!.dispatchEvent(new PointerEvent("pointerup", ptr));
+
+  it("inspects on a hold of an inspectable tile and does not press on that release", async () => {
+    vi.useFakeTimers();
+    const element = await mount(tile());
+    const seen = heard(element);
+    down(element);
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    up(element);
+    expect(seen).toEqual([{ type: "hero", key: "hero:01001a", via: "inspect" }]);
+  });
+
+  it("is a plain press, with no hold armed, when a held tile cannot be inspected", async () => {
+    vi.useFakeTimers();
+    const element = await mount(tile({ inspect: false }));
+    const seen = heard(element);
+    down(element);
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    up(element);
+    expect(seen).toEqual([{ type: "hero", key: "hero:01001a", via: "press" }]);
+  });
+
+  it("reads the live model when a hold fires after the model switched mid-press", async () => {
+    vi.useFakeTimers();
+    const element = await mount(tile());
+    const seen = heard(element);
+    down(element);
+    element.model = tile({ key: "hero:other", cardId: "other", inspect: false });
+    await element.updateComplete;
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    up(element);
+    expect(seen.filter((event) => event.type === "hero" && event.via === "inspect")).toEqual([]);
+  });
+
+  it("stops timing a hold when it is detached mid-press and works again once reattached", async () => {
+    vi.useFakeTimers();
+    const element = await mount(tile());
+    const seen = heard(element);
+    down(element);
+    element.remove();
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    expect(seen).toEqual([]);
+    document.body.append(element);
+    await element.updateComplete;
+    down(element);
+    vi.advanceTimersByTime(HOLD_MS + 1);
+    up(element);
     expect(seen).toEqual([{ type: "hero", key: "hero:01001a", via: "inspect" }]);
   });
 });
