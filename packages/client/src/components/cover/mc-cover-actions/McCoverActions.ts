@@ -4,6 +4,7 @@ import { FeatureRelay } from "../../../dom/feature-relay.js";
 import "../../campaign/mc-campaign-pips/mc-campaign-pips.js";
 import { COVER_FEATURE } from "../cover.feature.js";
 import type { CoverActionsModel, CoverButtonModel, CoverEvent } from "../cover.types.js";
+import { CampaignTextStyles } from "../../campaign/shared/campaign-text.styles.js";
 import { McCoverActionsStyles } from "./mc-cover-actions.styles.js";
 
 /**
@@ -19,7 +20,7 @@ import { McCoverActionsStyles } from "./mc-cover-actions.styles.js";
  * @fires mc-cover - `CoverEvent`.
  */
 export class McCoverActions extends LitElement {
-  static override styles = [ThemeStyles, McCoverActionsStyles];
+  static override styles = [ThemeStyles, CampaignTextStyles, McCoverActionsStyles];
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
@@ -49,8 +50,8 @@ export class McCoverActions extends LitElement {
           ? html`<div class="progress">
               <mc-campaign-pips .pips=${progress.pips} .label=${progress.pipsLabel} .height=${8}></mc-campaign-pips>
               <div class="line">
-                <span class="roster">${progress.roster}</span>
-                ${progress.issue ? html`<span class="issue">${progress.issue.toLocaleUpperCase()}</span>` : nothing}
+                <span class="roster body">${progress.roster}</span>
+                ${progress.issue ? html`<span class="issue label">${progress.issue.toLocaleUpperCase()}</span>` : nothing}
               </div>
             </div>`
           : nothing

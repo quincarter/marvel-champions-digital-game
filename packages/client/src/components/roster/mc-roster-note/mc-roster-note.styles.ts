@@ -20,11 +20,6 @@ export const McRosterNoteStyles = css`
   }
   .word {
     margin-right: 12px;
-    font-weight: 800;
-    font-size: 11px;
-  }
-  .word.free {
-    color: var(--mc-text-heal);
   }
   .detail {
     font-weight: 700;
@@ -34,9 +29,7 @@ export const McRosterNoteStyles = css`
   .cast {
     flex: 1 1 0;
     min-width: 0;
-    font-weight: 800;
-    font-size: 10px;
-    letter-spacing: 1.2px;
+    --campaign-label-size: 10px;
     opacity: 0.5;
   }
   :host([phone]) .cast {

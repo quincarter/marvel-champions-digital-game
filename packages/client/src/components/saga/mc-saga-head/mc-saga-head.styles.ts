@@ -12,10 +12,6 @@ export const McSagaHeadStyles = css`
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    font-weight: 800;
-    font-size: var(--mc-small-9);
-    letter-spacing: 1px;
-    line-height: 1.2;
   }
   .status {
     color: var(--mc-text-caution);
@@ -27,11 +23,9 @@ export const McSagaHeadStyles = css`
   }
   .name {
     margin: 0;
-    font-family: var(--mc-font-display);
-    font-weight: 400;
     font-size: 44px;
     line-height: 0.92;
-    letter-spacing: 1px;
+    text-transform: none;
     overflow-wrap: anywhere;
   }
   :host([compact]) .name {
