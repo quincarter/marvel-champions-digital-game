@@ -137,7 +137,7 @@ describe("ScrollRegionController", () => {
 
   it("puts the place back when the content changes or goes from empty to populated", async () => {
     const el = await mount();
-    el.memory.keep("a", 33);
+    scrollTo(el, 33);
     el.items = [];
     await el.updateComplete;
     expect(el.scroller).toBeNull();
@@ -214,5 +214,28 @@ describe("ScrollRegionController", () => {
     await el.updateComplete;
     expect(el.scroller!.scrollTop).toBe(0);
     expect(el.memory.get("a")).toBe(70);
+  });
+
+  it("keeps the outgoing list's place when the key changes before a scroll event is delivered, and gives it back", async () => {
+    const el = await mount({ listId: "a" });
+    // A move made in code: no scroll event has been delivered yet.
+    el.scroller!.scrollTop = 80;
+    el.listId = "b";
+    await el.updateComplete;
+    expect(el.memory.get("a")).toBe(80);
+    expect(el.scroller!.scrollTop).toBe(0);
+    el.listId = "a";
+    await el.updateComplete;
+    expect(el.scroller!.scrollTop).toBe(80);
+  });
+
+  it("does not undo an intentional reset when the next update captures the outgoing place", async () => {
+    const el = await mount({ listId: "a" });
+    scrollTo(el, 60);
+    el.region.reset();
+    el.items = ["q", "r"];
+    await el.updateComplete;
+    expect(el.memory.get("a")).toBe(0);
+    expect(el.scroller!.scrollTop).toBe(0);
   });
 });
