@@ -82,6 +82,9 @@ describe("regionTakesEvents", () => {
       "mc-roster",
       "mc-campaign-status",
       "mc-frozen-deck",
+      "mc-dossier",
+      "mc-market",
+      "mc-aftermath",
     ]);
   });
 });
