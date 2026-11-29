@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { pauseLinkRow } from "../shared/pause-link-row.js";
+import { searchLinkRow } from "../../search-results/search-link-row.js";
 import type { PauseQuickInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
 import { McPauseQuickStyles } from "./mc-pause-quick.styles.js";
@@ -44,8 +44,8 @@ export class McPauseQuick extends PauseElement {
           ?selected=${false}
           @mc-press=${() => this.emit({ type: "quick-toggle" })}
         ></mc-button>
-        ${compact.map((row) => pauseLinkRow(row))}
+        ${compact.map((row) => searchLinkRow(row))}
       </div>
-      ${full.length > 0 ? html`<div class="rows">${full.map((row) => pauseLinkRow(row))}</div>` : nothing}`;
+      ${full.length > 0 ? html`<div class="rows">${full.map((row) => searchLinkRow(row))}</div>` : nothing}`;
   }
 }

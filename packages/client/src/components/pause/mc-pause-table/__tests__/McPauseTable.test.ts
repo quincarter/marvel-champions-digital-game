@@ -11,6 +11,7 @@ const input: PauseTableInput = {
   guideRun: [{ id: "guide-stop-tutorial", label: "Stop tutorial" }],
   tableHeading: "Table",
   cardSize: {
+    id: "card-size",
     title: "Card size",
     detail: "",
     look: "cell",

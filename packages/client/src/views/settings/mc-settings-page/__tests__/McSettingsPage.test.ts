@@ -78,6 +78,7 @@ describe("mc-settings-page", () => {
         note: "",
         groups: [
           {
+            id: "settings",
             title: "Settings",
             rows: [
               {
