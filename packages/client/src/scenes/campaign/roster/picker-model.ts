@@ -41,7 +41,7 @@ export function pickerModelOf(
   leases: PictureLeases,
   syncSearch: (options: readonly RosterDeckOption[]) => void,
 ): PickerBuild {
-  const options = rosterDeckOptions(state.seats, seat, state.savedDecks, POOL_VERSION, (deck) =>
+  const options = rosterDeckOptions(state.seats, seat, state.saved.decks, POOL_VERSION, (deck) =>
     unlocks().deckLock(deck),
   );
   const base = {
@@ -49,6 +49,14 @@ export function pickerModelOf(
     title: t("roster.picker.title", { number: seat }),
     closeLabel: t("roster.picker.close"),
     remove: state.seats[seat - 1] ? t("roster.picker.remove") : null,
+    decks:
+      state.saved.status === "ready"
+        ? null
+        : {
+            status: state.saved.status,
+            message: t(state.saved.status === "loading" ? "roster.picker.loadingDecks" : "roster.picker.decksFailed"),
+            retryLabel: t("roster.picker.retryDecks"),
+          },
   };
   if (options.length === 0) {
     return { options, model: { ...base, search: null, note: t("roster.picker.none"), entries: [] } };

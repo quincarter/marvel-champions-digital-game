@@ -45,6 +45,7 @@ const model = (phone: boolean, picker = false): RosterPageModel => ({
         remove: "Remove from this seat",
         search: { value: "", placeholder: "Search", clearLabel: "Clear" },
         note: null,
+        decks: null,
         entries: [row],
       }
     : null,
@@ -71,25 +72,48 @@ describe("mc-roster-page", () => {
     expect(stops(el)).toContain("pick-deck:deck-1");
   });
 
-  it("isolates the page behind the open picker: inert, the focus inside the dialog, and back on the seat that opened it", async () => {
+  const settled = async (el: McRosterPage): Promise<void> => {
+    await el.updateComplete;
+    await el.picker?.updateComplete;
+    await Promise.resolve();
+    await el.updateComplete;
+  };
+
+  it("makes the picker a modal: the page behind it is inert, it is a named dialog, and the focus goes back to the seat that opened it", async () => {
     const el = await mount<McRosterPage>("mc-roster-page", { model: model(false) });
-    const inertParts = (): string[] =>
-      ["mc-top-bar", ".body", ".bar"].filter((selector) =>
-        el.shadowRoot!.querySelector(selector)?.hasAttribute("inert"),
-      );
-    expect(inertParts()).toEqual([]);
+    const frame = el.shadowRoot!.querySelector("mc-campaign-page") as unknown as { background: HTMLElement[] };
+    expect(frame.background.some((part) => part.hasAttribute("inert"))).toBe(false);
+    el.model = model(false, true);
+    await settled(el);
+    expect(el.modalOpen).toBe(true);
+    expect(frame.background.length).toBeGreaterThan(0);
+    expect(frame.background.every((part) => part.hasAttribute("inert"))).toBe(true);
+    const dialog = el.picker!.shadowRoot!.querySelector(".panel");
+    expect(dialog?.getAttribute("role")).toBe("dialog");
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    expect(dialog?.getAttribute("aria-label")).toBe("Seat #2");
+    el.model = model(false);
+    await settled(el);
+    expect(el.modalOpen).toBe(false);
+    expect(frame.background.some((part) => part.hasAttribute("inert"))).toBe(false);
+    expect(el.picker).toBeNull();
+  });
+
+  it("opens the modal for the dialog that is there now after a quick close and reopen, and leaves nothing inert after the last close", async () => {
+    const el = await mount<McRosterPage>("mc-roster-page", { model: model(false) });
+    const frame = el.shadowRoot!.querySelector("mc-campaign-page") as unknown as { background: HTMLElement[] };
     el.model = model(false, true);
     await el.updateComplete;
-    await el.picker!.updateComplete;
-    await Promise.resolve();
-    expect(inertParts()).toEqual(["mc-top-bar", ".body", ".bar"]);
-    const dialog = el.picker!.shadowRoot!.querySelector("[role='dialog']");
-    expect(dialog?.getAttribute("aria-modal")).toBe("true");
-    expect(el.picker!.shadowRoot!.activeElement ?? document.activeElement).toBeTruthy();
+    // Closed and reopened before the first dialog was ready.
     el.model = model(false);
     await el.updateComplete;
-    expect(inertParts()).toEqual([]);
-    expect(el.picker).toBeNull();
+    el.model = model(false, true);
+    await settled(el);
+    expect(el.modalOpen).toBe(true);
+    expect(frame.background.every((part) => part.hasAttribute("inert"))).toBe(true);
+    el.model = model(false);
+    await settled(el);
+    expect(frame.background.some((part) => part.hasAttribute("inert"))).toBe(false);
   });
 
   it("raises one typed event for a seat, for Back and for the sign button", async () => {

@@ -81,20 +81,6 @@ export const McCoverPageStyles = css`
     align-self: end;
     padding: 24px var(--pad) var(--pad);
   }
-  .failed {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .failed p {
-    margin: 0;
-    font-weight: 800;
-    font-size: 13px;
-  }
-  .failed mc-button {
-    height: 52px;
-    --mc-button-size: 18px;
-  }
   /* Phone: the picture over the top, the title across its foot, the panel under it. */
   :host([phone]) {
     --pad: 16px;

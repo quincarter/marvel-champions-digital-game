@@ -55,6 +55,9 @@ export const McRosterPickerStyles = css`
   .search {
     flex: none;
   }
+  .decks {
+    flex: none;
+  }
   .note {
     margin: 4px 0 0;
     font-weight: 700;
