@@ -1,0 +1,3 @@
+kind: Fixed
+body: A failed campaign setup shows an error with Try again instead of leaving the screen stuck.
+time: 2026-11-29T16:49:26.703664-05:00
