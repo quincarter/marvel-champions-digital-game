@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-filter-chips.js";
 import type { McFilterChips } from "../McFilterChips.js";
+import type { FilterChip } from "../mc-filter-chips.types.js";
 
 afterEach(() => document.body.replaceChildren());
 
 async function mount(
-  chips = [
+  chips: FilterChip[] = [
     { id: "all", label: "All" },
     { id: "ally", label: "Allies" },
   ],
@@ -49,5 +50,21 @@ describe("mc-filter-chips", () => {
     await el.updateComplete;
     expect(buttons(el).map((b) => b.dataset.stop)).toEqual(["type:event", "type:all", "type:ally"]);
     expect(buttons(el)[2]).toBe(ally);
+  });
+
+  it("draws no heading when it has none, and takes each chip's own on / off for a group where several are on", async () => {
+    const el = await mount(
+      [
+        { id: "cost:1", label: "1", selected: true },
+        { id: "cost:2", label: "2", selected: true },
+        { id: "cost:3", label: "3" },
+      ],
+      "",
+    );
+    expect(el.shadowRoot!.querySelector(".heading")).not.toBeNull();
+    el.heading = "";
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".heading")).toBeNull();
+    expect(buttons(el).map((b) => b.selected)).toEqual([true, true, false]);
   });
 });
