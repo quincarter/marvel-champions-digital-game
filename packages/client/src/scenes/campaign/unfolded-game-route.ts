@@ -8,7 +8,7 @@ import type Phaser from "phaser";
 import { unfoldedGameOf } from "../../campaign/unfolded-game.js";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { appSession } from "../../session.js";
-import { goToScreen } from "../../ui/transitions.js";
+import { requestScreen } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 
 /**
@@ -16,15 +16,31 @@ import { SCENES } from "../keys.js";
  * loaded (or has stopped meanwhile), so the caller should draw nothing more. The replay runs in the engine host,
  * off the main thread. A game that no longer replays is left alone: the caller carries on as before.
  */
-export async function routeUnfoldedGame(scene: Phaser.Scene, record: CampaignRecord): Promise<boolean> {
+export async function routeUnfoldedGame(
+  scene: Phaser.Scene,
+  record: CampaignRecord,
+  guard?: UnfoldedRouteGuard,
+): Promise<boolean> {
   if (!record.attempt) return false;
+  // The caller's visit when it has one (`CampaignHost`), else the scene being active: checked after every await, so a visit that
+  // ended (or a scene reopened on another run) neither resumes a game nor navigates.
+  const alive = (): boolean => (guard ? guard.alive() : scene.sys.isActive());
   const { store } = appSession();
-  const game = unfoldedGameOf(record, await store.listSaves());
+  const saves = await store.listSaves();
+  if (!alive()) return true;
+  const game = unfoldedGameOf(record, saves);
   if (!game) return false;
-  if (!scene.sys.isActive()) return true;
   await store.resume(game.id);
-  if (!scene.sys.isActive()) return true;
+  if (!alive()) return true;
   if (store.state.status === "failed" || !store.state.game?.outcome) return false;
-  goToScreen(scene, SCENES.campaignAftermath, { runId: record.id });
+  const go = (): boolean => requestScreen(scene, SCENES.campaignAftermath, { runId: record.id });
+  if (guard) return (await guard.navigate(go)) || !alive();
+  go();
   return true;
+}
+
+/** What a screen with a visit lifetime hands the route: whether its visit is still open, and a hand-over that can be refused. */
+export interface UnfoldedRouteGuard {
+  readonly alive: () => boolean;
+  readonly navigate: (go: () => boolean | void | Promise<boolean | void>) => Promise<boolean>;
 }

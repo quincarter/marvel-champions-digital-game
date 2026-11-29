@@ -30,6 +30,8 @@ export interface BriefingState {
   /** The answers accumulated across re-entries of `compose`. */
   answers: CampaignChoiceAnswer[];
   composing: boolean;
+  /** The run could not be loaded (storage, the definition): the page says so with Try again and Back, never a blank page. */
+  loadError: string | null;
   /** The last compose was rejected (storage or engine): the page says so and offers Try again. */
   composeFailed: boolean;
   /** A deck edit is discarding the composed attempt: Open, the modes and a second edit wait for it. */
@@ -46,6 +48,13 @@ export interface BriefingState {
   deckProblemsFor: { readonly key: unknown; readonly problems: ReadonlyMap<number, string> } | null;
 }
 
+/**
+ * The shared store or the saved run is being changed (a game is being created, the composed attempt discarded, a mode saved): the
+ * controller's B and the page take no input until it is done, so the screen is never left while a late result is on its way.
+ */
+export const briefingBusy = (state: Pick<BriefingState, "starting" | "editing" | "toggling">): boolean =>
+  state.starting || state.editing || state.toggling;
+
 /** A fresh state for a visit to the screen. */
 export function newBriefingState(data: CampaignBriefingData, watchable: boolean): BriefingState {
   return {
@@ -60,6 +69,7 @@ export function newBriefingState(data: CampaignBriefingData, watchable: boolean)
     pending: null,
     answers: data.answers ? [...data.answers] : [],
     composing: false,
+    loadError: null,
     composeFailed: false,
     editing: false,
     starting: false,

@@ -158,6 +158,13 @@ export const McBriefingPageStyles = css`
   mc-briefing-watch-strip {
     flex: none;
   }
+  .fault {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 24px 22px;
+  }
   .error {
     flex: none;
     margin: 0;

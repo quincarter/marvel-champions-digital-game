@@ -124,7 +124,7 @@ describe("mc-briefing-page", () => {
       model: { ...base, call },
     });
     const before = find(el, "mc-briefing-call")!;
-    press(find(find(before, "mc-briefing-options")!, '[data-stop="call-option:0"]')!);
+    press(find(find(before, "mc-briefing-options")!, '[data-stop="call-option:a"]')!);
     el.model = { ...base, phone: true, call: { ...call, head: { ...call.head, phone: true } } };
     await el.updateComplete;
     await settle(el);
@@ -177,5 +177,20 @@ describe("mc-briefing-page", () => {
     const seen = briefingEvents(el);
     press(find(el, '[data-stop="retry"]')!);
     expect(seen).toEqual([{ type: "retry" }]);
+  });
+
+  it("a run that would not load shows the error with Back and Try again, never a blank page", async () => {
+    const el = await mount("mc-briefing-page", {
+      model: {
+        ...base,
+        fault: { message: "Could not open this run: storage unavailable", retry: "Try again" },
+      },
+    });
+    expect(wordsOf(el)).toContain("Could not open this run: storage unavailable");
+    expect(stopsOf(el)).toEqual(expect.arrayContaining(["back", "retry"]));
+    const seen = briefingEvents(el);
+    press(find(el, '[data-stop="retry"]')!);
+    press(find(el, '[data-stop="back"]')!);
+    expect(seen).toEqual([{ type: "retry" }, { type: "back" }]);
   });
 });
