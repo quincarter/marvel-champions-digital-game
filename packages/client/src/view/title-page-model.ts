@@ -23,6 +23,7 @@ import { badgeTextOf } from "../packs/pack-updates.js";
 import { liveCountOf } from "./title-online-panel.js";
 import type { GameRow } from "./games-list-model.js";
 import type { TitleRankBadge } from "./title-rank-badge.js";
+import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 
 /** A control's key or pad glyph: `undefined` while a touch screen or a mouse is the input. */
 export type GlyphFor = (
@@ -63,6 +64,8 @@ export interface TitleFacts {
     readonly badge?: string | null;
     readonly discordLink: boolean;
     readonly aside: string | null;
+    /** Device sync's chip, while this device is synced (`view/sync-chip-model.ts`). */
+    readonly sync?: SyncChipInput | null;
   };
   readonly status: string | null;
   readonly problem: string | null;
@@ -316,6 +319,7 @@ export function titlePageInputOf(facts: TitleFacts): TitlePageInput {
         { key: "release-notes", label: t("title.releaseNotes") },
       ],
       aside: facts.footer.aside,
+      sync: facts.footer.sync ?? null,
     },
     status: facts.status ? { text: facts.status, kind: "status" } : null,
     problem: facts.problem ? { text: facts.problem, kind: "problem" } : null,
