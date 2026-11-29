@@ -20,7 +20,7 @@ export const McCampaignPageStyles = css`
   mc-top-bar {
     position: relative;
     flex: none;
-    height: var(--bar-height, 60px);
+    min-height: var(--bar-height, 60px);
   }
   mc-top-bar[compact] {
     --mc-top-bar-back-min: 44px;
