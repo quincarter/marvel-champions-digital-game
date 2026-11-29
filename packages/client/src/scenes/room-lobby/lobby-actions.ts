@@ -140,10 +140,13 @@ export class LobbyActions {
     if (open && !this.#d.touch) void Promise.resolve().then(() => this.#d.field()?.focusInput());
   }
 
-  /** Sends the draft and clears it. `refocus`: the player was typing (Enter), so the field keeps focus for the next line. */
-  send(refocus: boolean): void {
+  /**
+   * Says what the compose row sent (it clears itself) and drops the copy kept to seed a remount. `refocus`: the player was
+   * typing (Enter), so the field keeps focus for the next line.
+   */
+  send(sent: string, refocus: boolean): void {
     const { st, api } = this.#d;
-    const text = st.draft.trim();
+    const text = sent.trim();
     // A room that has ended hears nothing: Send is off and Enter does nothing.
     if (text === "" || st.room.connection === "ended") return;
     api.say(text);

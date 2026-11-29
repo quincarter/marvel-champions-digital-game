@@ -26,3 +26,25 @@ export function restoreTop(tab: LobbyTab, place: LobbyTabPlace | undefined): num
   if (!place) return null;
   return tab === "chat" && place.atEnd ? null : place.top;
 }
+
+/**
+ * What a tab switch still owes its new tab (the list's place and a focus), kept until a render that really finished takes it.
+ * A room update, a resize or a language change can start a newer render turn before the one the switch began has settled; that
+ * newer turn draws the same tab, so the intent is not tied to the turn it was asked in: `take` hands it to whichever render
+ * completes first, once, and drops it if the tab has since changed (a newer switch replaces it with its own).
+ */
+export class PendingTabVisit {
+  #visit: { readonly tab: LobbyTab; readonly focusKey: string | undefined } | null = null;
+
+  /** A switch to `tab` was made: it owes a restore and, if `focusKey`, a focus. Replaces an earlier, unmet one. */
+  request(tab: LobbyTab, focusKey?: string): void {
+    this.#visit = { tab, focusKey };
+  }
+
+  /** What the render that just completed on `current` owes, or null; it is owed once. */
+  take(current: LobbyTab): { readonly tab: LobbyTab; readonly focusKey: string | undefined } | null {
+    const visit = this.#visit;
+    this.#visit = null;
+    return visit && visit.tab === current ? visit : null;
+  }
+}

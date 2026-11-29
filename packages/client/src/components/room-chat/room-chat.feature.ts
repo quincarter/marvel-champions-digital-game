@@ -6,5 +6,6 @@ import { ROOM_CHAT_EVENT, type RoomChatEvent } from "./room-chat.types.js";
 export const ROOM_CHAT_FEATURE = defineFeature<RoomChatEvent>(ROOM_CHAT_EVENT, {
   send: {
     via: oneOfAt<RoomChatEvent, "send", "via">()(["button", "enter"]),
+    text: ["string"],
   },
 });
