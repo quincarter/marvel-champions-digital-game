@@ -122,6 +122,15 @@ export class McButton extends LitElement {
   }
 
   /**
+   * The host is not focusable itself: real focus goes to its inner button. A focus route that moves to this stop
+   * (`stop.element.focus()`) would otherwise leave the browser's focus on the previous stop, whose own Enter handler
+   * then answers the key meant for this one.
+   */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLButtonElement>("button")?.focus(options);
+  }
+
+  /**
    * No label runs past its own button: it shrinks (down to the caption floor) to fit with 16px to spare, as the
    * client's Phaser `McButton` fits it. What still doesn't fit is cut with an ellipsis by the stylesheet.
    */
