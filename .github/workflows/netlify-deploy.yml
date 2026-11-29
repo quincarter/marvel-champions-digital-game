@@ -319,7 +319,12 @@ jobs:
       build: ${{ steps.build.outcome }}
       needed: ${{ steps.needed.outputs.build || 'true' }}
     steps:
+      # Two commits deep: a pull request's checkout is its merge commit, whose first parent is the base the detector
+      # traces too, so a deleted or renamed input still counts.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # Fails safe: an import the trace can't follow, a base it can't read, or a failing step all build the pages.
       - name: Check whether this pull request changes the site pages
         id: needed
         if: github.event_name == 'pull_request'
@@ -327,9 +332,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
-            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt"
-          node scripts/site-build-needed.mjs "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/changed.txt" &&
+            node scripts/site-build-needed.mjs "$RUNNER_TEMP/changed.txt" HEAD^1 > "$RUNNER_TEMP/needed.txt"; then
+            cat "$RUNNER_TEMP/needed.txt" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Couldn't tell whether the site pages are affected; building them."
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
       - if: steps.needed.outputs.build != 'false'
         uses: pnpm/action-setup@v6
       - if: steps.needed.outputs.build != 'false'
