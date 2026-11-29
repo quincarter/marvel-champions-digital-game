@@ -1,5 +1,4 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
-import { styleMap } from "lit/directives/style-map.js";
 import { AnchoredPlateController, samePlacement } from "../../../shared/anchored-plate.controller.js";
 import { tapped } from "../../../shared/tapped.js";
 import { TIP_ARROW, tipPlacement, tipWidthFor } from "../../mc-tip-plate/tip-placement.js";
@@ -34,7 +33,6 @@ export class McTermTip extends LitElement implements McTermTipProps {
     body: { type: String },
     linkLabel: { type: String, attribute: "link-label" },
     linkStop: { type: String, attribute: "link-stop" },
-    place: { state: true },
   };
 
   declare anchor: Element | null;
@@ -42,7 +40,8 @@ export class McTermTip extends LitElement implements McTermTipProps {
   declare body: string;
   declare linkLabel: string;
   declare linkStop: string;
-  declare place: TermTipPlace | null;
+  /** Where the plate was last placed (null: hidden). Not reactive: the plate is written straight to its style. */
+  place: TermTipPlace | null = null;
 
   constructor() {
     super();
@@ -51,7 +50,6 @@ export class McTermTip extends LitElement implements McTermTipProps {
     this.body = "";
     this.linkLabel = "";
     this.linkStop = "";
-    this.place = null;
   }
 
   /** Coordinates here are the viewport's, turned into offsets from this element's own corner. */
@@ -68,12 +66,14 @@ export class McTermTip extends LitElement implements McTermTipProps {
     const target = this.anchored.anchorRect();
     if (!target) {
       // The anchor is gone (or was never set): nothing to point at, so the plate is hidden until there is one.
-      if (this.place) this.place = null;
+      this.place = null;
+      plate.style.visibility = "hidden";
       return;
     }
     const origin = this.getBoundingClientRect();
     const screen = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
     const width = tipWidthFor(screen.width);
+    plate.style.width = `${width}px`;
     const laid = tipPlacement(
       { x: target.x, y: target.y, width: target.width, height: target.height },
       plate.offsetHeight,
@@ -88,7 +88,22 @@ export class McTermTip extends LitElement implements McTermTipProps {
       above: laid.above,
       arrow: laid.arrow,
     };
-    if (!samePlacement(this.place, next)) this.place = next;
+    if (samePlacement(this.place, next)) {
+      plate.style.visibility = "";
+      return;
+    }
+    this.place = next;
+    // Straight to the plate's style, not through reactive state: a measure after render must not cost a second render.
+    plate.style.left = `${next.x}px`;
+    plate.style.top = `${next.y}px`;
+    plate.style.width = `${next.width}px`;
+    plate.style.visibility = "";
+    plate.dataset.above = next.above ? "true" : "false";
+    const arrow = this.renderRoot.querySelector<HTMLElement>(".arrow");
+    if (arrow) {
+      arrow.style.display = next.arrow ? "" : "none";
+      arrow.style.left = `${next.arrowX}px`;
+    }
   }
 
   readonly #link = (): void => {
@@ -96,12 +111,8 @@ export class McTermTip extends LitElement implements McTermTipProps {
   };
 
   override render() {
-    const place = this.place;
-    const box = place
-      ? { left: `${place.x}px`, top: `${place.y}px`, width: `${place.width}px` }
-      : { left: "0px", top: "0px", width: `${tipWidthFor(window.innerWidth)}px`, visibility: "hidden" };
-    return html`<div class="plate" data-above=${place?.above ? "true" : "false"} style=${styleMap(box)}>
-      ${place?.arrow ? html`<span class="arrow" style=${styleMap({ left: `${place.arrowX}px` })}></span>` : nothing}
+    return html`<div class="plate" data-above="false" style="left: 0px; top: 0px; visibility: hidden">
+      <span class="arrow" style="display: none"></span>
       <h3 class="heading">${this.heading}</h3>
       <p class="body">${this.body}</p>
       <button
