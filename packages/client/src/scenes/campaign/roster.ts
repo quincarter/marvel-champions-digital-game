@@ -175,7 +175,8 @@ export class CampaignRosterScene extends Phaser.Scene {
     // Installed packs load a moment after boot, and again after an install or removal: a pack hero joins the picker (and
     // its seat's legality is checked again) when they do (#978).
     rebuildOnPackChange(this, () => host.draw());
-    host.draw();
+    // The scene is not running until `create` returns, and the host draws only for a running scene: draw as soon as it is.
+    queueMicrotask(() => host.draw());
     fadeScreenIn(this);
   }
 
