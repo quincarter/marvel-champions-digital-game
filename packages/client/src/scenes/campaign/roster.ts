@@ -20,7 +20,7 @@ import { POOL_VERSION, currentCardsById, currentPool, currentPoolKey } from "../
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignService, deckStorage, appSession } from "../../session.js";
 import { rollSeed } from "../../view/seed.js";
 import {
@@ -274,8 +274,7 @@ export class CampaignRosterScene extends Phaser.Scene {
       this.#closePicker();
       return;
     }
-    this.#host.leave();
-    goToScreen(this, SCENES.campaignCover, { campaignId: this.#state.campaignId });
+    void this.#host.navigate(() => requestScreen(this, SCENES.campaignCover, { campaignId: this.#state.campaignId }));
   }
 
   /** Y or a hold: the hero's identity card in full. */
@@ -389,8 +388,16 @@ export class CampaignRosterScene extends Phaser.Scene {
         }),
       {
         onDone: (record) => {
-          this.#host.leave();
-          goToScreen(this, SCENES.campaignOpener, { runId: record.id });
+          // The run is written. If the hand-over to the opener is refused the page is given back (the run exists: signing again would make another).
+          void this.#host
+            .navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id }))
+            .then((accepted) => {
+              if (accepted) return;
+              state.signing = false;
+              state.error = t("roster.error.fallback");
+              gatePanels([page], false);
+              this.#host.draw();
+            });
         },
         onError: (error) => {
           state.signing = false;

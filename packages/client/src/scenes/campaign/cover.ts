@@ -19,7 +19,7 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { surface } from "../../tokens.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
 import { coverModelOf, type CoverModel } from "../../view/campaign-cover-model.js";
 import { isMarketPendingChoice } from "../../view/campaign-market-model.js";
@@ -29,7 +29,7 @@ import { SCENES } from "../keys.js";
 import { routeUnfoldedGame } from "./unfolded-game-route.js";
 import { onLanguageChange } from "../../language-change.js";
 import { BriefingHints } from "./briefing/hints.js";
-import { pressCover } from "./cover/actions.js";
+import { targetOf, type CoverTarget } from "./cover/actions.js";
 import { coverPageModelOf } from "./cover/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignCoverData } from "./routes.js";
@@ -101,19 +101,24 @@ export class CampaignCoverScene extends Phaser.Scene {
     fadeScreenIn(this);
   }
 
+  /**
+   * Asks for another screen through the host: input and draws stop while the request is out, and only an accepted one ends the visit;
+   * a refused one (a hand-over already under way, a chunk that would not load) gives the screen back.
+   */
+  #go(target: CoverTarget): void {
+    void this.#host.navigate(() => requestScreen(this, target.key, target.data));
+  }
+
   #back(): void {
-    this.#host.leave();
-    goToScreen(this, SCENES.campaignSaga);
+    this.#go({ key: SCENES.campaignSaga, data: {} });
   }
 
   #heard(event: CoverEvent): void {
     if (event.type === "retry") return void this.#load();
     const model = this.#model;
     if (!model || this.#failed) return;
-    if (event.type === "back") return this.#back();
-    // Every other press leaves for another screen.
-    this.#host.leave();
-    pressCover(this, event, model, this.#runId, this.#marketOpenNow);
+    const target = targetOf(event, model, this.#runId, this.#marketOpenNow);
+    if (target) this.#go(target);
   }
 
   /**
@@ -136,7 +141,14 @@ export class CampaignCoverScene extends Phaser.Scene {
         campaignService().storage.list(),
       ]);
       if (!current()) return;
-      if (record && (await routeUnfoldedGame(this, record, current))) return;
+      if (
+        record &&
+        (await routeUnfoldedGame(this, record, {
+          alive: () => this.#host.alive && current(),
+          navigate: (go) => this.#host.navigate(go),
+        }))
+      )
+        return;
       if (!current()) return;
     } catch {
       if (!current()) return;
