@@ -1,7 +1,7 @@
 import type { CivilWarTableSummary } from "../../../view/civil-war-table-summary.js";
 import type { HoodModularSetOption } from "../../../view/hood-modular-sets.js";
 import type { ModularSetOption, RequiredEncounterSet } from "../../../view/modular-sets.js";
-import type { SetPicture } from "../mc-setup-set-tile/mc-setup-set-tile.types.js";
+import type { SetPicture } from "../../set-tile/mc-set-tile/mc-set-tile.types.js";
 
 /** What the Modular sets section shows. A Civil War build shows `cw` in place of the picker. */
 export interface ModularsInput {

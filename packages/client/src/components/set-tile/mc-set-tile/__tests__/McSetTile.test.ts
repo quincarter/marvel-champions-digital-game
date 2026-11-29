@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
-import "../mc-setup-set-tile";
-import type { SetupEventDetail } from "../../shared/setup-events.types";
-import type { SetTileInput } from "../mc-setup-set-tile.types";
+import "../mc-set-tile";
+import type { SetTileEventDetail } from "../mc-set-tile.types";
+import type { SetTileInput } from "../mc-set-tile.types";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -22,17 +22,17 @@ const tile = (over: Partial<SetTileInput> = {}): SetTileInput => ({
 });
 
 async function make(input: SetTileInput | null, mode: "wide" | "phone" = "wide") {
-  const el = document.createElement("mc-setup-set-tile");
+  const el = document.createElement("mc-set-tile");
   el.tile = input;
   el.mode = mode;
   document.body.append(el);
   await el.updateComplete;
-  const seen: SetupEventDetail[] = [];
-  el.addEventListener("mc-setup", (e) => seen.push(e.detail));
+  const seen: SetTileEventDetail[] = [];
+  el.addEventListener("mc-set-tile", (e) => seen.push(e.detail));
   return { el, seen };
 }
 
-describe("mc-setup-set-tile", () => {
+describe("mc-set-tile", () => {
   it("draws a card with its name and count line, red-bordered when chosen, that toggles the set", async () => {
     const { el, seen } = await make(tile());
     const card = el.shadowRoot!.querySelector("mc-press-card")!;
@@ -41,7 +41,7 @@ describe("mc-setup-set-tile", () => {
     expect(card.textContent).toContain("Bomb Scare");
     expect(card.textContent).toContain("CHOSEN · 6 CARDS");
     card.press();
-    expect(seen).toEqual([{ type: "modular-toggle", id: "bomb_scare" }]);
+    expect(seen).toEqual([{ type: "toggle", id: "bomb_scare" }]);
   });
 
   it("opens the set's cards from the picture's area, the Cards tab and a hold, none of which toggle", async () => {
@@ -50,9 +50,9 @@ describe("mc-setup-set-tile", () => {
     press(el.shadowRoot!.querySelector("mc-chip.tab")!);
     el.shadowRoot!.querySelector("mc-press-card")!.inspect();
     expect(seen).toEqual([
-      { type: "modular-cards", id: "bomb_scare" },
-      { type: "modular-cards", id: "bomb_scare" },
-      { type: "modular-cards", id: "bomb_scare" },
+      { type: "cards", id: "bomb_scare" },
+      { type: "cards", id: "bomb_scare" },
+      { type: "cards", id: "bomb_scare" },
     ]);
   });
 

@@ -1,4 +1,4 @@
-import { McPress, watchCard } from "@mc/ui";
+import { CardWatchController, McPress } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import type { SetupMode } from "../shared/setup-events.types.js";
 import type { SeatInput } from "./mc-setup-seat.types.js";
@@ -31,39 +31,21 @@ export class McSetupSeat extends McPress {
   declare input: SeatInput | null;
   declare mode: SetupMode;
   declare selected: boolean;
-  #watched: HTMLElement | null = null;
-  #unwatch: (() => void) | null = null;
 
   constructor() {
     super();
     this.input = null;
     this.mode = "wide";
     this.selected = false;
+    // The avatar is the identity card's picture: the controller rebinds it on every update and when the element is re-attached.
+    new CardWatchController(this, ".avatar", () => {
+      const id = this.input?.seat.identityCardId;
+      return id ? { cardId: id } : null;
+    });
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has("input")) this.selected = this.input?.seat.selected ?? false;
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    super.updated(changed);
-    const avatar = this.renderRoot.querySelector<HTMLElement>(".avatar");
-    if (avatar === this.#watched) return;
-    this.#unwatch?.();
-    this.#watched = avatar;
-    this.#unwatch = avatar
-      ? watchCard(avatar, () => {
-          const id = this.input?.seat.identityCardId;
-          return id ? { cardId: id } : null;
-        })
-      : null;
-  }
-
-  override disconnectedCallback(): void {
-    this.#unwatch?.();
-    this.#unwatch = null;
-    this.#watched = null;
-    super.disconnectedCallback();
   }
 
   override render() {
