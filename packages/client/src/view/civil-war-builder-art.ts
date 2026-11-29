@@ -107,6 +107,8 @@ export function setFacesOf(setCards: readonly AnyCard[], count = 3): readonly Fa
 
 export interface SetSheetCard {
   readonly face: FaceRef;
+  /** The card's type key (`minion`, `side_scheme`, …), for a presenter that words it in the player's language. */
+  readonly type: string;
   readonly copies: number;
   readonly typeWord: string;
 }
@@ -124,6 +126,7 @@ export function setSheetOf(setId: string, name: string, setCards: readonly AnyCa
   const cards = orderedSetCards(setCards).map<SetSheetCard>((card) => ({
     face: faceRefOf(card),
     copies: card.quantityInSet,
+    type: card.type,
     typeWord: typeWordOf(card),
   }));
   return { setId, name, cards, totalCards: cards.reduce((sum, c) => sum + c.copies, 0) };

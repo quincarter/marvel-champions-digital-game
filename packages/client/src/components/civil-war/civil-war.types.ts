@@ -2,6 +2,7 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { CardFace } from "../../art/art-source.js";
 import type { BuilderView } from "../../view/civil-war-builder-model.js";
 import type { FaceRef, SetSheetView } from "../../view/civil-war-builder-art.js";
+import type { CivilSheetCopy } from "../../view/civil-sheet-copy.js";
 
 /**
  * Everything the Civil War builder's elements say to the scene: one `mc-civil-war` event (bubbles and composed), listed in
@@ -55,7 +56,8 @@ export interface CivilPageModel {
   /** The open "cards in this set" sheet, or null. */
   readonly sheet: {
     readonly view: SetSheetView;
-    readonly picked: boolean;
+    /** The sheet's words, already translated (`civilSheetCopyOf`). */
+    readonly copy: CivilSheetCopy;
     readonly enabled: boolean;
     readonly reason: string | null;
   } | null;

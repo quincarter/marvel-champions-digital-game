@@ -1,4 +1,4 @@
-import { html, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { HostCardWatch, ThemeStyles } from "@mc/ui";
 import { BuilderElement } from "../shared/BuilderElement.js";
 import { McDeckLineStyles } from "./mc-deck-line.styles.js";
@@ -44,7 +44,9 @@ export class McDeckLine extends BuilderElement {
     this.openOnTap = this.model?.openOnTap ?? false;
   }
 
-  protected override updated(): void {
+  protected override updated(changed?: PropertyValues): void {
+    // The base unbinds the parts a redraw removed (the name, while the model was null) before this binds the new one.
+    super.updated(changed);
     const name = this.renderRoot.querySelector(".name");
     if (name) this.tapPart(name, () => this.model?.openOnTap && this.#open());
   }

@@ -2,24 +2,30 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@mc/ui";
 import "../mc-civil-sheet.js";
+import { civilSheetCopyOf } from "../../../../view/civil-sheet-copy.js";
+import type { SetSheetView } from "../../../../view/civil-war-builder-art.js";
 import type { McCivilSheet } from "../McCivilSheet.js";
 
 afterEach(() => document.body.replaceChildren());
 
-async function mount(): Promise<McCivilSheet> {
+const SHEET = {
+  setId: "bomb",
+  name: "Bomb Scare",
+  totalCards: 6,
+  cards: [
+    {
+      copies: 2,
+      type: "treachery",
+      typeWord: "Treachery",
+      face: { cardId: "c", face: { kind: "front" }, landscape: false, name: "Bomb" },
+    },
+  ],
+} as unknown as SetSheetView;
+
+async function mount(lang: "en" | "es" = "en", picked = false): Promise<McCivilSheet> {
   const el = document.createElement("mc-civil-sheet");
-  el.sheet = {
-    setId: "bomb",
-    name: "Bomb Scare",
-    totalCards: 6,
-    cards: [
-      {
-        copies: 2,
-        typeWord: "Treachery",
-        face: { cardId: "c", face: { kind: "front" }, landscape: false, name: "Bomb" },
-      },
-    ],
-  } as never;
+  el.sheet = SHEET;
+  el.copy = civilSheetCopyOf(SHEET, picked, lang);
   el.setId = "bomb";
   el.enabled = true;
   el.pictures = { leader: () => ({ src: null }), face: () => ({ src: null }), back: { src: null } };
@@ -29,6 +35,33 @@ async function mount(): Promise<McCivilSheet> {
 }
 
 describe("mc-civil-sheet", () => {
+  it("says the set sheet's words in English, with the count and type words from its copy", async () => {
+    const el = await mount();
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".intro")!.textContent!.trim()).toBe("6 cards, 1 different. Tap a card to read it.");
+    expect(root.querySelector("[data-stop='civil:sheet:action']")).toHaveProperty("label", "Add this set");
+    expect(root.querySelector("[data-stop='civil:sheet:close']")).toHaveProperty("label", "Close");
+  });
+
+  it("says Remove this set for a chosen set", async () => {
+    const el = await mount("en", true);
+    expect(el.shadowRoot!.querySelector("[data-stop='civil:sheet:action']")).toHaveProperty("label", "Remove this set");
+  });
+
+  it("says all of it in Spanish: the intro and count, the type words and both buttons", async () => {
+    const el = await mount("es");
+    const root = el.shadowRoot!;
+    expect(root.querySelector(".intro")!.textContent!.trim()).toBe("6 cartas, 1 distinta. Toca una carta para leerla.");
+    expect(root.querySelector(".type")!.textContent).toBe("x2 · Traición");
+    expect(root.querySelector("[data-stop='civil:sheet:action']")).toHaveProperty("label", "Añadir este conjunto");
+    expect(root.querySelector("[data-stop='civil:sheet:close']")).toHaveProperty("label", "Cerrar");
+    const chosen = await mount("es", true);
+    expect(chosen.shadowRoot!.querySelector("[data-stop='civil:sheet:action']")).toHaveProperty(
+      "label",
+      "Quitar este conjunto",
+    );
+  });
+
   it("renders what it is given", async () => {
     const el = await mount();
     const root = el.shadowRoot!;
