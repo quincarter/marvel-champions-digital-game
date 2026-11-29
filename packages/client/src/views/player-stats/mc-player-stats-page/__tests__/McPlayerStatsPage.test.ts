@@ -61,7 +61,7 @@ describe("mc-player-stats-page", () => {
     const message = { tabs: null, controls: [], body: { kind: "message" as const, text: "…" } };
     expect((await page({ header, ...message })).shadowRoot!.querySelector("mc-sync-chip")).toBeNull();
     document.body.replaceChildren();
-    const sync = { status: "Synced just now", attention: false, label: "Sync now", busy: false };
+    const sync = { status: "Synced 3 min ago", attention: false, label: "Sync now", busy: false, cooldown: false };
     const el = await page({ header: { ...header, sync }, ...message });
     const chip = el.shadowRoot!.querySelector("mc-sync-chip")!;
     await chip.updateComplete;
@@ -69,7 +69,7 @@ describe("mc-player-stats-page", () => {
     let raw = 0;
     el.addEventListener("mc-player-stats", (event) => heard.push(event.detail));
     document.body.addEventListener("mc-pressed", () => raw++);
-    chip.shadowRoot!.querySelector<HTMLElement>('[data-stop="sync-now"]')!.click();
+    chip.click();
     expect(heard).toEqual([{ type: "sync" }]);
     expect(raw).toBe(0);
   });
