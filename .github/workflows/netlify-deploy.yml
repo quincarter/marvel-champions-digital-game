@@ -377,6 +377,7 @@ jobs:
     if: github.event_name == 'push'
     permissions:
       contents: read
+      actions: write
     uses: ./.github/workflows/game-deploy.yml
     with:
       channel: beta

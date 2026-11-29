@@ -632,6 +632,7 @@ jobs:
       needs.check-and-cut-release.outputs.should_release == 'true' && needs.check-and-cut-release.outputs.publish != 'false'
     permissions:
       contents: read
+      actions: write
     uses: ./.github/workflows/game-deploy.yml
     with:
       channel: release

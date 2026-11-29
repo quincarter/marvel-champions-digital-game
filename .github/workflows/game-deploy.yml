@@ -6,14 +6,19 @@
 #     share a room. release-on-merge.yml calls it once "Publish Release" has made the release GitHub's latest; a draft
 #     release published by hand gets it through the `release: released` trigger (a release that workflow publishes
 #     starts no other workflow), but only once it is a full release: a draft that workflow cut is marked a
-#     pre-release, so publishing it with that box still ticked deploys nothing. However it starts, a release deploy
-#     goes ahead only while its tag is GitHub's latest release, checked before the build and again just before the
-#     upload, so an older run (a queued one, a rerun, an older release published by hand) never deploys over a newer
-#     release. Only a run by hand with `rollback` ticked may deploy an older tag.
+#     pre-release, so publishing it with that box still ticked deploys nothing. Only a run by hand with `rollback`
+#     ticked deploys the tag it names; every other run deploys GitHub's latest release (below).
 #   - beta: the one beta site (the Worker `mc-game-beta`, the `beta` environment of the same config), rebuilt from main
 #     on every merge and replaced in place, never one site per merge. CI (netlify-deploy.yml, deploy-game-beta) calls
 #     it. Its Title footer and its room version read `1.0.0-<commit>` and it shows a "Beta" badge (MC_CHANNEL,
 #     src/view/app-version.ts), so rooms tell it apart from the release.
+#
+# Every run reconciles to the desired state rather than deploying what it was started for
+# (scripts/lib/deploy-target.mjs): GitHub keeps one pending run per concurrency group and drops an older pending one
+# when another arrives, so an older rerun can take a newer deploy's place. Each run resolves its target when it starts
+# (GitHub's latest release, or main's head for beta), builds that, and checks again just before the upload; if the
+# target moved meanwhile, it starts a fresh run for the newer one instead of skipping. Whatever the order of triggers,
+# reruns and drops, the last run to finish has deployed the current target or started a run that will.
 #
 # Both build the client as the Netlify production build does (both card languages, the production sync Worker) and add
 # the Cloudflare _headers and _redirects (`game:build:cloudflare`). Skips with a notice until the CLOUDFLARE_API_TOKEN
@@ -28,7 +33,7 @@ on:
         required: true
         type: string
       ref:
-        description: "What to build: the release tag (vX.Y.Z) for release, the main commit for beta"
+        description: "What started it (a release tag, or main's commit); every run reconciles to the latest"
         required: true
         type: string
       rollback:
@@ -49,7 +54,7 @@ on:
           - release
           - beta
       ref:
-        description: "A release tag (vX.Y.Z) for release; main for beta (only main's head deploys)"
+        description: "A rollback's release tag (vX.Y.Z); otherwise ignored (the latest release, or main's head)"
         required: true
         type: string
       rollback:
@@ -60,15 +65,17 @@ on:
 
 permissions:
   contents: read
+  # To start a fresh run when the target moved during the build (`gh workflow run`).
+  actions: write
 
 jobs:
   deploy:
     name: Build and deploy the ${{ inputs.channel || 'release' }} site
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    # One deploy at a time per Worker. The live game's run is never cancelled; a beta run is cancelled with its CI
-    # run when a newer push to main starts one (netlify-deploy.yml's own concurrency), which is harmless: wrangler only
-    # switches the Worker's live version once the upload is done.
+    # One deploy at a time per Worker. A running deploy is never cancelled here (a beta run is cancelled with its CI run
+    # when a newer push starts one, which is harmless: wrangler switches the live version only once the upload is done);
+    # a pending one may be dropped for a newer arrival, which is why every run reconciles (above).
     concurrency:
       group: mc-game-deploy-${{ inputs.channel || 'release' }}
       cancel-in-progress: false
@@ -85,8 +92,8 @@ jobs:
         run: |
           case "$CHANNEL" in
             release)
-              if ! [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-                echo "::error::The live game deploys from a release tag (vX.Y.Z), not '$REF'."
+              if [ "$ROLLBACK" = "true" ] && ! [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::A rollback deploys a release tag (vX.Y.Z), not '$REF'."
                 exit 1
               fi
               ;;
@@ -96,40 +103,39 @@ jobs:
               exit 1
               ;;
           esac
-      # A release deploys only while its tag is GitHub's latest release (every path but a run by hand with `rollback`),
-      # so it never puts the live game below the installers. Checked here, to skip the build, and again just before the
-      # upload (below), since a newer release can be published while this one builds or waits in the queue.
-      - name: Check that the release is GitHub's latest
-        id: latest
-        if: env.CHANNEL == 'release' && env.ROLLBACK != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          if [ "$latest" != "$REF" ]; then
-            echo "::notice::$REF isn't GitHub's latest release ($latest); not deploying it over the live game."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Check for Cloudflare secrets
         id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          if [ "${{ steps.latest.outputs.deploy }}" = "false" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          elif [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::No Cloudflare secrets yet; skipping the $CHANNEL game deploy."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
+      # The deciding scripts come from main, whatever this run builds: an older release tag predates them.
       - if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v7
         with:
-          ref: ${{ env.REF }}
+          ref: ${{ github.event.repository.default_branch || 'main' }}
+          path: .deploy-tools
+          sparse-checkout: scripts
+      # What to build: GitHub's latest release (a rollback: the tag it names), or main's head for beta.
+      - name: Resolve the target
+        id: target
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Kept outside the workspace: the build's own checkout below cleans it.
+          cp -r .deploy-tools/scripts "$RUNNER_TEMP/deploy-tools"
+          node "$RUNNER_TEMP/deploy-tools/game-deploy-target.mjs" target >> "$GITHUB_OUTPUT"
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.ref }}
       # The commit the Title footer and the beta's room version name (vite.config.ts), and the channel's label.
       - name: Name the build
         if: steps.secrets.outputs.ready == 'true'
@@ -152,37 +158,26 @@ jobs:
       - name: Build
         if: steps.secrets.outputs.ready == 'true'
         run: pnpm --filter @mc/client game:build:cloudflare
-      # The last check before the upload, so nothing older lands over something newer that arrived during the build:
-      #  - release: the tag must still be GitHub's latest release (unless this is a rollback run by hand);
-      #  - beta: the build must still be main's head; the newer commit's own run deploys it. A newer push usually
-      #    cancels this run first (above); this catches the rest, such as a run by hand.
-      - name: Check that nothing newer arrived
+      # The last check before the upload: the build must still be the target (GitHub's latest release, or main's
+      # head). If a newer one arrived during the build, start a fresh run for it rather than deploy an older build or
+      # skip on the hope that the newer one's own run survived the queue. A rollback deploys what it was asked for.
+      - name: Check that the target hasn't moved
         id: current
         if: steps.secrets.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ env.CHANNEL == 'beta' && env.COMMIT_REF || steps.target.outputs.ref }}
         run: |
-          if [ "$CHANNEL" = "release" ]; then
-            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-            if [ "$ROLLBACK" != "true" ] && [ "$latest" != "$REF" ]; then
-              echo "::notice::$latest was published during the build; not deploying $REF over it."
-              echo "deploy=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
-          fi
-          now=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [ "$COMMIT_REF" != "$now" ]; then
-            echo "::notice::main moved from $COMMIT_REF to $now during the build; the newer commit's own run deploys it."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          node "$RUNNER_TEMP/deploy-tools/game-deploy-target.mjs" upload >> "$GITHUB_OUTPUT"
+          if grep -q '^decision=redispatch$' "$GITHUB_OUTPUT"; then
+            echo "::notice::The $CHANNEL target moved during the build; starting a fresh run for the newer one."
+            gh workflow run game-deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f channel="$CHANNEL" -f ref=main
           fi
       - name: Deploy
-        if: steps.secrets.outputs.ready == 'true' && steps.current.outputs.deploy == 'true'
+        if: steps.secrets.outputs.ready == 'true' && steps.current.outputs.decision == 'deploy'
         working-directory: packages/client
         env:
+          TARGET: ${{ steps.target.outputs.ref }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         # The sync Worker's pinned wrangler, so the repo carries one version of it. `--env=""` names the top-level
@@ -190,4 +185,4 @@ jobs:
         run: |
           if [ "$CHANNEL" = "beta" ]; then env=beta; worker=mc-game-beta; else env=""; worker=mc-game; fi
           pnpm --filter @mc/sync-worker exec wrangler deploy --config "$PWD/wrangler.game.jsonc" --env="$env"
-          echo "Deployed $REF (${COMMIT_REF:0:7}) to the $worker Worker" >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed $TARGET (${COMMIT_REF:0:7}) to the $worker Worker" >> "$GITHUB_STEP_SUMMARY"
