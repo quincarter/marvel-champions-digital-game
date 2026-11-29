@@ -26,8 +26,12 @@ export function cardTile(tile: RulesTile, onPress: (key: string) => void): Templ
     tabindex="-1"
     data-stop=${tile.key}
     aria-label=${tile.name}
+    ${
+      // The picture's watcher first: the nearest owner of a hold and of a right-click is the first activation bound on the
+      // button, and the tap's own activation (`tapped`) has no hold, so the watcher must own that gesture.
+      watchedCard(() => ({ cardId: tile.cardId, face: tile.face }))
+    }
     ${tapped(() => onPress(tile.key))}
-    ${watchedCard(() => ({ cardId: tile.cardId, face: tile.face }))}
     @click=${(event: MouseEvent) => {
       if (event.detail === 0) onPress(tile.key);
     }}
