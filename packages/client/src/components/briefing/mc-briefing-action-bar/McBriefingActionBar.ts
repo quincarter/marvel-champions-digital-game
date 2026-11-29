@@ -1,7 +1,6 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
-import { raiseBriefing } from "../briefing.types.js";
 import "../mc-briefing-watch-toggle/mc-briefing-watch-toggle.js";
 import { McBriefingActionBarStyles } from "./mc-briefing-action-bar.styles.js";
 import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
@@ -19,7 +18,7 @@ import type { ActionBarModel } from "./mc-briefing-action-bar.types.js";
  * @attr phone - Two equal buttons across the bar, the reason and the toggle on the strip above it.
  * @fires mc-briefing - `{ type: "edit-decks" }`, `{ type: "open" }` and `{ type: "watch" }`.
  */
-export class McBriefingActionBar extends LitElement {
+export class McBriefingActionBar extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingActionBarStyles];
 
   static override properties: PropertyDeclarations = {
@@ -34,7 +33,6 @@ export class McBriefingActionBar extends LitElement {
     super();
     this.model = null;
     this.phone = false;
-    new BriefingRelay(this);
   }
 
   override render() {
@@ -62,7 +60,7 @@ export class McBriefingActionBar extends LitElement {
         .label=${m.editLabel}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          raiseBriefing(this, { type: "edit-decks" });
+          this.emit({ type: "edit-decks" });
         }}
       ></mc-button>
       <mc-hint-button
@@ -75,7 +73,7 @@ export class McBriefingActionBar extends LitElement {
         .glyph=${m.canOpen && !this.phone ? m.openGlyph : null}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          if (m.canOpen) raiseBriefing(this, { type: "open" });
+          if (m.canOpen) this.emit({ type: "open" });
         }}
       ></mc-hint-button>`;
   }

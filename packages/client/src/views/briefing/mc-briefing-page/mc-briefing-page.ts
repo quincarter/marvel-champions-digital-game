@@ -1,4 +1,5 @@
-import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { BriefingElement } from "../../../components/briefing/shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-bar.js";
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
@@ -13,8 +14,6 @@ import "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-pi
 import "../../../components/briefing/mc-briefing-shield/mc-briefing-shield.js";
 import "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.js";
 import "../../../components/briefing/mc-briefing-watch-strip/mc-briefing-watch-strip.js";
-import { BriefingRelay } from "../../../components/briefing/shared/BriefingRelay.js";
-import { raiseBriefing } from "../../../components/briefing/briefing.types.js";
 import type { McBriefingCall } from "../../../components/briefing/mc-briefing-call/McBriefingCall.js";
 import { BriefingResponsive } from "../responsive.styles.js";
 import { McBriefingPageStyles } from "./mc-briefing-page.styles.js";
@@ -36,7 +35,7 @@ import type { BriefingPageModel } from "./mc-briefing-page.types.js";
  * @attr phone - Set from the model: the phone arrangement.
  * @fires mc-briefing - `BriefingDetail`, from any section.
  */
-export class McBriefingPage extends LitElement {
+export class McBriefingPage extends BriefingElement {
   static override styles = [ThemeStyles, BriefingResponsive, McBriefingPageStyles];
 
   static override properties: PropertyDeclarations = {
@@ -47,12 +46,12 @@ export class McBriefingPage extends LitElement {
   declare model: BriefingPageModel | null;
   declare phone: boolean;
   #callKey: string | null = null;
+  #callEl: McBriefingCall | null = null;
 
   constructor() {
     super();
     this.model = null;
     this.phone = false;
-    new BriefingRelay(this);
   }
 
   protected override willUpdate(): void {
@@ -74,9 +73,7 @@ export class McBriefingPage extends LitElement {
     return [
       root.querySelector<HTMLElement>(".page:not([data-own])"),
       root.querySelector<HTMLElement>(".left:not([data-own])"),
-      this.#call?.renderRoot
-        .querySelector<HTMLElement>("mc-briefing-role-build")
-        ?.shadowRoot?.querySelector<HTMLElement>(".list, .confirm-scroll") ?? null,
+      this.#call?.scroller ?? null,
       root.querySelector<HTMLElement>(".right .panel"),
     ].filter((one): one is HTMLElement => one !== null);
   }
@@ -87,7 +84,23 @@ export class McBriefingPage extends LitElement {
   }
 
   get #call(): McBriefingCall | null {
-    return this.renderRoot.querySelector<McBriefingCall>("mc-briefing-call");
+    return this.#callEl;
+  }
+
+  /**
+   * The one call element, kept for the whole question: the phone and the wide arrangements put it in different places, and a
+   * template that made its own would lose the call's progress (the options picked, the role confirm step, the role-building
+   * filter and card) when the window crosses the phone breakpoint. Moving this node keeps all of it; a new question (`key`) starts
+   * afresh inside the call, and no call drops the node.
+   */
+  #callNode(call: BriefingPageModel["call"]): McBriefingCall | null {
+    if (!call) {
+      this.#callEl = null;
+      return null;
+    }
+    this.#callEl ??= document.createElement("mc-briefing-call");
+    this.#callEl.call = call;
+    return this.#callEl;
   }
 
   /** A card chosen in the Inspect sheet ("Take this card"): role-building opens its confirm step. */
@@ -124,7 +137,7 @@ export class McBriefingPage extends LitElement {
             }
             ${withMain ? html`${this.#issueSections(m)}${m.phone ? this.#modes(m) : nothing}` : nothing}`
       }
-      ${m.call ? html`<mc-briefing-call .call=${m.call}></mc-briefing-call>` : m.composing ? html`<p class="composing">${m.composing}</p>` : nothing}
+      ${this.#callNode(m.call) ?? (m.composing ? html`<p class="composing">${m.composing}</p>` : nothing)}
     </div>`;
   }
 
@@ -174,7 +187,7 @@ export class McBriefingPage extends LitElement {
         ?compact=${m.phone}
         @mc-press=${(event: Event) => {
           event.stopPropagation();
-          raiseBriefing(this, { type: "back" });
+          this.emit({ type: "back" });
         }}
       ></mc-top-bar>
       <div class="body" style=${`--pane-ground:${m.art.paneGround}`}>${m.phone ? this.#phone(m) : this.#wide(m)}</div>

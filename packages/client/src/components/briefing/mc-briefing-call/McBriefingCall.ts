@@ -1,7 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { keyed } from "lit/directives/keyed.js";
 import { ThemeStyles } from "@mc/ui";
-import { raiseBriefing, type BriefingStepDetail } from "../briefing.types.js";
+import { type BriefingStepDetail } from "../briefing.types.js";
 import "../mc-briefing-call-head/mc-briefing-call-head.js";
 import "../mc-briefing-call-prompt/mc-briefing-call-prompt.js";
 import "../mc-briefing-modular/mc-briefing-modular.js";
@@ -26,7 +27,7 @@ import type { CallModel } from "./mc-briefing-call.types.js";
  * @prop call - `CallModel`.
  * @fires mc-briefing - `{ type: "answer", picked }` and `inspect`.
  */
-export class McBriefingCall extends LitElement {
+export class McBriefingCall extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingCallStyles];
 
   static override properties: PropertyDeclarations = {
@@ -56,6 +57,11 @@ export class McBriefingCall extends LitElement {
     }
   }
 
+  /** The part of this call that scrolls itself (role-building's list or confirm card), or null: the page scrolls it. */
+  get scroller(): HTMLElement | null {
+    return this.renderRoot.querySelector<McBriefingRoleBuild>("mc-briefing-role-build")?.scroller ?? null;
+  }
+
   /** A card chosen in the Inspect sheet ("Take this card"): role-building opens its confirm step. */
   takeFromInspect(optionId: string): void {
     this.renderRoot.querySelector<McBriefingRoleBuild>("mc-briefing-role-build")?.take(optionId);
@@ -65,8 +71,7 @@ export class McBriefingCall extends LitElement {
     if (this.call?.body.kind !== "role") return;
     if (detail.type === "role") this.role = detail.id;
     else if (detail.type === "back") this.role = null;
-    else if (detail.type === "confirm" && this.role !== null)
-      raiseBriefing(this, { type: "answer", picked: [this.role] });
+    else if (detail.type === "confirm" && this.role !== null) this.emit({ type: "answer", picked: [this.role] });
     else return;
     event.stopPropagation();
   }

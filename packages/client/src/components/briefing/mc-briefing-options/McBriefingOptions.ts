@@ -1,8 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
-import { raiseBriefing } from "../briefing.types.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import { McBriefingOptionsStyles } from "./mc-briefing-options.styles.js";
 import type { OptionsModel } from "./mc-briefing-options.types.js";
@@ -19,7 +19,7 @@ import type { OptionsModel } from "./mc-briefing-options.types.js";
  * @prop model - `OptionsModel`.
  * @fires mc-briefing - `{ type: "answer", picked }`, or an `inspect` from a card picture.
  */
-export class McBriefingOptions extends LitElement {
+export class McBriefingOptions extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingOptionsStyles];
 
   static override properties: PropertyDeclarations = {
@@ -35,11 +35,23 @@ export class McBriefingOptions extends LitElement {
     super();
     this.model = null;
     this.picking = [];
-    new BriefingRelay(this);
+  }
+
+  /** The model changed under the same question (the offer is the engine's): a choice no longer offered is dropped. */
+  protected override willUpdate(changed: PropertyValues): void {
+    if (!changed.has("model")) return;
+    const kept = this.#offered(this.picking);
+    if (kept.length !== this.picking.length) this.picking = kept;
+  }
+
+  /** `ids` that are among the options the model offers now. */
+  #offered(ids: readonly string[]): readonly string[] {
+    const offered = new Set(this.model?.options.map((option) => option.id));
+    return ids.filter((id) => offered.has(id));
   }
 
   #answer(picked: readonly string[]): void {
-    raiseBriefing(this, { type: "answer", picked });
+    this.emit({ type: "answer", picked });
   }
 
   #stop = (event: Event): void => event.stopPropagation();
@@ -82,33 +94,38 @@ export class McBriefingOptions extends LitElement {
         ></mc-button>
       </div>`;
     }
-    const ready = this.picking.length === m.count;
+    const picked = this.#offered(this.picking);
+    const ready = picked.length === m.count;
     return html`<div class=${m.options.some((option) => option.card) ? "grid cards" : "grid"}>
-        ${m.options.map((option, index) => {
-          const button = html`<mc-button
-            kind="secondary"
-            wrap
-            data-stop=${`call-option:${index}`}
-            ?selected=${this.picking.includes(option.id)}
-            .label=${option.label}
-            @mc-press=${(event: Event) => {
-              this.#stop(event);
-              this.#toggle(option.id);
-            }}
-          ></mc-button>`;
-          return option.card
-            ? html`<div class="cell">
-                <mc-briefing-card-thumb
-                  .stop=${`call-inspect:${index}`}
-                  .card=${{ cardId: option.card.cardId, name: option.card.name }}
-                  .picture=${option.card.picture}
-                  shape=${option.card.shape}
-                  badge
-                ></mc-briefing-card-thumb>
-                ${button}
-              </div>`
-            : button;
-        })}
+        ${repeat(
+          m.options,
+          (option) => option.id,
+          (option, index) => {
+            const button = html`<mc-button
+              kind="secondary"
+              wrap
+              data-stop=${`call-option:${index}`}
+              ?selected=${this.picking.includes(option.id)}
+              .label=${option.label}
+              @mc-press=${(event: Event) => {
+                this.#stop(event);
+                this.#toggle(option.id);
+              }}
+            ></mc-button>`;
+            return option.card
+              ? html`<div class="cell">
+                  <mc-briefing-card-thumb
+                    .stop=${`call-inspect:${index}`}
+                    .card=${{ cardId: option.card.cardId, name: option.card.name }}
+                    .picture=${option.card.picture}
+                    shape=${option.card.shape}
+                    badge
+                  ></mc-briefing-card-thumb>
+                  ${button}
+                </div>`
+              : button;
+          },
+        )}
       </div>
       ${
         m.count > 1
@@ -121,7 +138,7 @@ export class McBriefingOptions extends LitElement {
               .glyph=${ready ? m.confirmGlyph : null}
               @mc-press=${(event: Event) => {
                 this.#stop(event);
-                if (ready) this.#answer(this.picking);
+                if (ready) this.#answer(this.#offered(this.picking));
               }}
             ></mc-hint-button>`
           : nothing

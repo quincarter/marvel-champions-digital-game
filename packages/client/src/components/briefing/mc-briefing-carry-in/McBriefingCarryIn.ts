@@ -1,7 +1,7 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
 import type { CarryInRow, SchemeCardRef } from "../../../view/campaign-side-scheme-model.js";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { sectionTextIn } from "../shared/section-text.js";
 import "../mc-briefing-inspect-chip/mc-briefing-inspect-chip.js";
 import { McBriefingCarryInStyles } from "./mc-briefing-carry-in.styles.js";
@@ -26,7 +26,7 @@ function countedOf(cards: readonly SchemeCardRef[]): readonly { card: SchemeCard
  * @prop carry - `CarryInRow`.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingCarryIn extends LitElement {
+export class McBriefingCarryIn extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingCarryInStyles];
 
   static override properties: PropertyDeclarations = {
@@ -38,7 +38,6 @@ export class McBriefingCarryIn extends LitElement {
   constructor() {
     super();
     this.carry = null;
-    new BriefingRelay(this);
   }
 
   override render() {

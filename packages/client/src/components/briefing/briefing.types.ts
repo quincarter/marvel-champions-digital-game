@@ -72,20 +72,7 @@ export interface BriefingCard {
   readonly choice?: { readonly optionId: string; readonly label: string };
 }
 
-const DETAIL_TYPES: ReadonlySet<string> = new Set([
-  "back",
-  "open",
-  "watch",
-  "edit-decks",
-  "close-seat-picker",
-  "answer",
-  "toggle-easier",
-  "set-mode",
-  "inspect",
-]);
-
-/** What a pressed action means to the screen (null: not a Briefing detail, so the owner of the press handles it). */
-export function briefingDetailOf(action: unknown): BriefingDetail | null {
-  if (typeof action !== "object" || action === null || !("type" in action)) return null;
-  return DETAIL_TYPES.has((action as { type: string }).type) ? (action as BriefingDetail) : null;
+/** The `inspect` detail a card stands for: the one derivation every picture, chip and button that reads a card uses. */
+export function inspectOf(card: BriefingCard): Extract<BriefingDetail, { type: "inspect" }> {
+  return { type: "inspect", ...card };
 }

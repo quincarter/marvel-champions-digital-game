@@ -18,4 +18,13 @@ describe("mc-briefing-watch-toggle", () => {
     await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
     expect(find(el, ".box")?.textContent).toBe("✓");
   });
+
+  it("is a switch whose checked state follows the tick", async () => {
+    const el = await mount("mc-briefing-watch-toggle", { stop: "watch", label: "Let people watch this game" });
+    expect(el.getAttribute("role")).toBe("switch");
+    expect(el.getAttribute("aria-checked")).toBe("false");
+    (el as unknown as { checked: boolean }).checked = true;
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    expect(el.getAttribute("aria-checked")).toBe("true");
+  });
 });

@@ -1,6 +1,6 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import "../mc-briefing-card-thumb/mc-briefing-card-thumb.js";
 import "../mc-briefing-kicker/mc-briefing-kicker.js";
@@ -20,7 +20,7 @@ import { McBriefingPoolGroupStyles } from "./mc-briefing-pool-group.styles.js";
  * @attr phone - The stacked form.
  * @fires mc-briefing - `{ type: "inspect", cardId, name }`.
  */
-export class McBriefingPoolGroup extends LitElement {
+export class McBriefingPoolGroup extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingPoolGroupStyles];
 
   static override properties: PropertyDeclarations = {
@@ -35,7 +35,6 @@ export class McBriefingPoolGroup extends LitElement {
     super();
     this.group = null;
     this.phone = false;
-    new BriefingRelay(this);
   }
 
   override render() {

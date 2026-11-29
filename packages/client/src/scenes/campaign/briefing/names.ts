@@ -5,14 +5,24 @@
 import type { AnyCard, CardId } from "@mc/content";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { CARDS_BY_ID, POOL_ENCOUNTER_SETS } from "../../../content/pool.js";
-import { heroFaceDisplayName } from "../../../view/hero-names.js";
+import { artLanguageNow } from "../../../art/art-source.js";
+import { localizedNameOf } from "../../../view/card-names.js";
+import { heroFaceDisplayName, qualifiedHeroName } from "../../../view/hero-names.js";
 
-export const cardNameOf = (id: string): string => campaignCardsById().get(id)?.name ?? id;
+/** A card's name in the player's language (its Spanish name when it has one), else the printed English one. */
+export const cardNameOf = (id: string): string => {
+  const english = campaignCardsById().get(id)?.name ?? id;
+  const lang = artLanguageNow();
+  return lang === "en" ? english : (localizedNameOf(id, lang) ?? english);
+};
 
-/** A seat's hero as the table names it ("Colossus"; "Spider-Man (Peter Parker)" where a name is shared). */
+/** A seat's hero as the table names it ("Colossus"; "Spider-Man (Peter Parker)" where a name is shared), in the player's language. */
 export const heroNameOf = (id: CardId): string => {
   const card = campaignCardsById().get(id);
-  return card?.type === "hero_identity" ? heroFaceDisplayName(card) : cardNameOf(id);
+  if (card?.type !== "hero_identity") return cardNameOf(id);
+  const lang = artLanguageNow();
+  if (lang === "en") return heroFaceDisplayName(card);
+  return qualifiedHeroName(card, localizedNameOf(id as string, lang) ?? card.hero.faceName);
 };
 
 /** A pool field names a card by name, never an id (see `scenes/campaign/dossier.ts`'s own copy of this). */

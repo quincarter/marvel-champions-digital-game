@@ -1,7 +1,7 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
-import { raiseBriefing } from "../briefing.types.js";
 import { McBriefingSeatPickerStyles } from "./mc-briefing-seat-picker.styles.js";
 import type { SeatPickerModel } from "./mc-briefing-seat-picker.types.js";
 
@@ -15,7 +15,7 @@ import type { SeatPickerModel } from "./mc-briefing-seat-picker.types.js";
  * @prop model - `SeatPickerModel`.
  * @fires mc-briefing - `{ type: "edit-decks", seat }` or `{ type: "close-seat-picker" }`.
  */
-export class McBriefingSeatPicker extends LitElement {
+export class McBriefingSeatPicker extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingSeatPickerStyles];
 
   static override properties: PropertyDeclarations = {
@@ -27,7 +27,6 @@ export class McBriefingSeatPicker extends LitElement {
   constructor() {
     super();
     this.model = null;
-    new BriefingRelay(this);
   }
 
   override render() {
@@ -36,7 +35,9 @@ export class McBriefingSeatPicker extends LitElement {
     return html`<mc-hit-area class="scrim" .action=${{ type: "close-seat-picker" }}></mc-hit-area>
       <div class="panel">
         <h2 class="title">${m.title.toLocaleUpperCase()}</h2>
-        ${m.seats.map(
+        ${repeat(
+          m.seats,
+          (seat) => seat.seat,
           (seat) =>
             html`<mc-button
               kind="primary"
@@ -44,7 +45,7 @@ export class McBriefingSeatPicker extends LitElement {
               .label=${seat.label}
               @mc-press=${(event: Event) => {
                 event.stopPropagation();
-                raiseBriefing(this, { type: "edit-decks", seat: seat.seat });
+                this.emit({ type: "edit-decks", seat: seat.seat });
               }}
             ></mc-button>`,
         )}
@@ -54,7 +55,7 @@ export class McBriefingSeatPicker extends LitElement {
           .label=${m.cancel}
           @mc-press=${(event: Event) => {
             event.stopPropagation();
-            raiseBriefing(this, { type: "close-seat-picker" });
+            this.emit({ type: "close-seat-picker" });
           }}
         ></mc-button>
       </div>`;

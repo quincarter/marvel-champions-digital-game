@@ -1,6 +1,6 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import { McBriefingOptionTileStyles } from "./mc-briefing-option-tile.styles.js";
 import type { OptionTileModel } from "./mc-briefing-option-tile.types.js";
@@ -18,7 +18,7 @@ import type { OptionTileModel } from "./mc-briefing-option-tile.types.js";
  * @fires mc-briefing - When the tile action is a `BriefingDetail`.
  * @fires mc-pressed - `PressDetail` whose `action` is the tile action, when it is not (a role step the owner handles).
  */
-export class McBriefingOptionTile extends LitElement {
+export class McBriefingOptionTile extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingOptionTileStyles];
 
   static override properties: PropertyDeclarations = {
@@ -30,8 +30,6 @@ export class McBriefingOptionTile extends LitElement {
   constructor() {
     super();
     this.tile = null;
-    // A press whose action is a BriefingDetail (an answer, a toggle) leaves as `mc-briefing`; any other action goes up as it is.
-    new BriefingRelay(this);
   }
 
   override render() {

@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import { briefingEvents, find, mount, press, stopsOf, wordsOf } from "../../../../components/briefing/test-support.js";
+import {
+  briefingEvents,
+  find,
+  mount,
+  press,
+  settle,
+  stopsOf,
+  wordsOf,
+} from "../../../../components/briefing/test-support.js";
 import "../mc-briefing-page.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -90,5 +98,38 @@ describe("mc-briefing-page", () => {
       },
     });
     expect(stopsOf(el)).toContain("pick-seat-1");
+  });
+
+  it("keeps a half-made multi pick when the window crosses the phone breakpoint", async () => {
+    const option = (id: string) => ({ id, label: `Label ${id}`, card: null });
+    const call = {
+      key: "pick-two",
+      head: { hint: null, seat: null, phone: false },
+      prompt: null,
+      body: {
+        kind: "options",
+        model: {
+          random: false,
+          acceptValue: "",
+          count: 2,
+          optional: false,
+          confirmGlyph: null,
+          options: [option("a"), option("b"), option("c")],
+        },
+      },
+      glyph: null,
+      ownsScroll: false,
+    };
+    const el = await mount<HTMLElement & { model: unknown; updateComplete: Promise<boolean> }>("mc-briefing-page", {
+      model: { ...base, call },
+    });
+    const before = find(el, "mc-briefing-call")!;
+    press(find(find(before, "mc-briefing-options")!, '[data-stop="call-option:0"]')!);
+    el.model = { ...base, phone: true, call: { ...call, head: { ...call.head, phone: true } } };
+    await el.updateComplete;
+    await settle(el);
+    expect(find(el, "mc-briefing-call")).toBe(before);
+    const options = find(before, "mc-briefing-options") as unknown as { picking: string[] };
+    expect(options.picking).toEqual(["a"]);
   });
 });

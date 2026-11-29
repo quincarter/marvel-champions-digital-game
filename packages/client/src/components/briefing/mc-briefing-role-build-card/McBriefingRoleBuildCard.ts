@@ -38,7 +38,7 @@ export class McBriefingRoleBuildCard extends LitElement {
         ${t("briefing.call.build.confirmTitle", { card: card.name, hero: m.heroName }).toLocaleUpperCase()}
       </h3>
       <div class="body-row ${m.phone ? "phone" : ""}">
-        <mc-briefing-card-thumb .picture=${m.picture}></mc-briefing-card-thumb>
+        <mc-briefing-card-thumb .picture=${m.picture} .hoverCardId=${card.id}></mc-briefing-card-thumb>
         <div class="text">
           <span class="name">${card.label}</span>
           <span class="name cost">${costLineOf(card)}</span>

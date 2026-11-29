@@ -1,6 +1,5 @@
-import { html, type PropertyDeclarations, type PropertyValues } from "lit";
-import { McPress } from "@mc/ui";
-import type { BriefingCard, BriefingDetail } from "../briefing.types.js";
+import { html, type PropertyDeclarations } from "lit";
+import { BriefingInspectPress } from "../shared/BriefingInspectPress.js";
 import { McBriefingInspectChipStyles } from "./mc-briefing-inspect-chip.styles.js";
 
 /**
@@ -14,30 +13,19 @@ import { McBriefingInspectChipStyles } from "./mc-briefing-inspect-chip.styles.j
  * @prop card - The card it opens.
  * @fires mc-pressed - `PressDetail` whose `action` is the inspect detail.
  */
-export class McBriefingInspectChip extends McPress {
+export class McBriefingInspectChip extends BriefingInspectPress {
   static override styles = [McBriefingInspectChipStyles];
 
   static override properties: PropertyDeclarations = {
-    ...McPress.properties,
+    ...BriefingInspectPress.properties,
     label: { type: String },
-    card: { attribute: false },
   };
 
   declare label: string;
-  declare card: BriefingCard | null;
 
   constructor() {
     super();
     this.label = "";
-    this.card = null;
-  }
-
-  protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("card")) {
-      const detail: BriefingDetail | null = this.card ? { type: "inspect", ...this.card } : null;
-      this.action = detail;
-      this.holdAction = detail;
-    }
   }
 
   override render() {

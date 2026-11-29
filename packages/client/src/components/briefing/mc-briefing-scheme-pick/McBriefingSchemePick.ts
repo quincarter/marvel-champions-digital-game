@@ -1,7 +1,8 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
+import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { t } from "../../../i18n/translate.js";
-import { raiseBriefing } from "../briefing.types.js";
 import { BriefingTextStyles } from "../shared/briefing.styles.js";
 import "../mc-briefing-framed-row/mc-briefing-framed-row.js";
 import "../mc-briefing-pick-card/mc-briefing-pick-card.js";
@@ -20,7 +21,7 @@ import type { SchemePickModel } from "./mc-briefing-scheme-pick.types.js";
  * @prop model - `SchemePickModel`.
  * @fires mc-briefing - `{ type: "answer", picked: [name] }`, or an `inspect` from a picture.
  */
-export class McBriefingSchemePick extends LitElement {
+export class McBriefingSchemePick extends BriefingElement {
   static override styles = [ThemeStyles, BriefingTextStyles, McBriefingSchemePickStyles];
 
   static override properties: PropertyDeclarations = {
@@ -34,13 +35,17 @@ export class McBriefingSchemePick extends LitElement {
     if (!m) return nothing;
     return html`<p class="prompt row-title">${t("briefing.call.scheme.prompt")}</p>
       <p class="note body">${t("briefing.call.scheme.note")}</p>
-      ${m.rows.map(
+      ${repeat(
+        m.rows,
+        (row) => row.name,
         (row) =>
           html`<mc-briefing-framed-row>
             <div class="row" style=${`--cards:${row.cards.length}`}>
               <span class="title row-title">${row.label}</span>
               <div class="cards">
-                ${row.cards.map(
+                ${repeat(
+                  row.cards,
+                  (card) => card.key,
                   (card) =>
                     html`<mc-briefing-pick-card
                       .stop=${`call-scheme:${row.name}:${card.key}`}
@@ -56,7 +61,7 @@ export class McBriefingSchemePick extends LitElement {
                 .label=${t("briefing.call.pick").toLocaleUpperCase()}
                 @mc-press=${(event: Event) => {
                   event.stopPropagation();
-                  raiseBriefing(this, { type: "answer", picked: [row.name] });
+                  this.emit({ type: "answer", picked: [row.name] });
                 }}
               ></mc-button>
             </div>

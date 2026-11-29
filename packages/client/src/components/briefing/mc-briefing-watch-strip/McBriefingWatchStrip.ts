@@ -1,6 +1,6 @@
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
+import { BriefingElement } from "../shared/BriefingElement.js";
 import { ThemeStyles } from "@mc/ui";
-import { BriefingRelay } from "../shared/BriefingRelay.js";
 import "../mc-briefing-watch-toggle/mc-briefing-watch-toggle.js";
 import type { WatchModel } from "../mc-briefing-watch-toggle/mc-briefing-watch-toggle.types.js";
 import { McBriefingWatchStripStyles } from "./mc-briefing-watch-strip.styles.js";
@@ -16,7 +16,7 @@ import { McBriefingWatchStripStyles } from "./mc-briefing-watch-strip.styles.js"
  * @prop watch - `WatchModel`, or null for no toggle (an issue already on the table).
  * @fires mc-briefing - `{ type: "watch" }`.
  */
-export class McBriefingWatchStrip extends LitElement {
+export class McBriefingWatchStrip extends BriefingElement {
   static override styles = [ThemeStyles, McBriefingWatchStripStyles];
 
   static override properties: PropertyDeclarations = {
@@ -31,7 +31,6 @@ export class McBriefingWatchStrip extends LitElement {
     super();
     this.reason = "";
     this.watch = null;
-    new BriefingRelay(this);
   }
 
   override render() {

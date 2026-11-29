@@ -56,4 +56,23 @@ describe("mc-briefing-options", () => {
     expect(seen).toEqual([{ type: "answer", picked: ["accept"] }]);
     expect(findAll(el, "mc-button")).toHaveLength(2);
   });
+
+  it("drops a selection the new model no longer offers, so Confirm waits for a valid pick", async () => {
+    const el = await mount("mc-briefing-options", {
+      model: { ...base, count: 2, options: [option("a"), option("b"), option("c")] },
+    });
+    press(find(el, '[data-stop="call-option:0"]')!);
+    press(find(el, '[data-stop="call-option:2"]')!);
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    expect(stopsOf(el)).toContain("call-confirm");
+    // The same question, now offering a and b only: "c" is gone.
+    (el as unknown as { model: unknown }).model = { ...base, count: 2, options: [option("a"), option("b")] };
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    expect(stopsOf(el)).not.toContain("call-confirm");
+    press(find(el, '[data-stop="call-option:1"]')!);
+    await (el as unknown as { updateComplete: Promise<boolean> }).updateComplete;
+    const seen = briefingEvents(el);
+    press(find(el, '[data-stop="call-confirm"]')!);
+    expect(seen).toEqual([{ type: "answer", picked: ["a", "b"] }]);
+  });
 });
