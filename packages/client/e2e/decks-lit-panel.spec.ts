@@ -1,7 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { routeStops } from "./wave6-helpers-a.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Decks & Collection: the chrome and the deck list pane draw as a Lit panel over the canvas (Lit elements: the top bar,
@@ -19,8 +19,8 @@ const PANEL = `#mc-ui [data-scene="Decks"]`;
 const search = (page: Page) => page.locator(`${PANEL} [data-stop="deck-search"] input`);
 const rows = (page: Page) => page.locator(`${PANEL} [data-stop^="deck:"]`);
 
-async function openDecks(page: Page, query = "screen=decks"): Promise<void> {
-  await openApp(page, query, { landing: "Decks" });
+async function openDecks(page: Page, query = "screen=decks", storage?: Record<string, string>): Promise<void> {
+  await openLive(page, query, { landing: "Decks", storage });
   await waitFor(async () => ((await rows(page).count()) > 3 ? true : null), "the deck rows", 30_000);
 }
 
@@ -130,8 +130,7 @@ test("a deck row selects its deck, the stats rail follows, and a thumbnail shows
 });
 
 test("Decks reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openDecks(page);
+  await openDecks(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
   await waitForText(page, "MAZOS Y COLECCIÓN", { sceneKey: "Decks" });
   await expect(search(page)).toHaveAttribute("placeholder", "buscar mazos…");
   await expect(page.locator(PANEL).getByText("Tus mazos").first()).toBeVisible();
@@ -139,8 +138,7 @@ test("Decks reads in Spanish", async ({ page }) => {
 
 test("Decks names the precons and their heroes in Spanish", async ({ page }, info) => {
   test.setTimeout(120_000);
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openDecks(page);
+  await openDecks(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
   await waitForText(page, "MAZOS Y COLECCIÓN", { sceneKey: "Decks" });
   const panel = page.locator(PANEL);
   // The names come from the Spanish card text, which loads after the screen: they show once it is in.

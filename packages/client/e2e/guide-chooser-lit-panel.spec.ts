@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The first-run chooser ("New to the fight?") draws as a Lit panel over the canvas (Lit elements):
@@ -21,7 +21,7 @@ test("the chooser is a Lit panel: three cards, a small picture, the keyboard pic
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
+  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "NEW TO THE FIGHT?", { sceneKey: "GuideChooser" });
   await waitForText(page, "Learn as you play", { sceneKey: "GuideChooser" });
   expect(await findText(page, "Hints only", "GuideChooser")).not.toHaveLength(0);
@@ -68,13 +68,13 @@ test("Escape on the chooser goes back to Title, and Learn as you play with Suit 
   page,
 }) => {
   test.setTimeout(120_000);
-  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
+  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "Learn as you play", { sceneKey: "GuideChooser" });
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel)).toHaveCount(0);
 
-  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
+  await openLive(page, "screen=chooser", { landing: "GuideChooser" });
   await waitForText(page, "Suit up", { sceneKey: "GuideChooser" });
   await page.locator(`${panel} [data-stop="suit-up"]`).click();
   await waitFor(
@@ -85,8 +85,10 @@ test("Escape on the chooser goes back to Title, and Learn as you play with Suit 
 });
 
 test("the chooser reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openApp(page, "screen=chooser", { landing: "GuideChooser" });
+  await openLive(page, "screen=chooser", {
+    landing: "GuideChooser",
+    storage: { "mc-settings": '{"cardLanguage":"es"}' },
+  });
   await waitForText(page, "¿NUEVO EN LA LUCHA?", { sceneKey: "GuideChooser" });
   await waitForText(page, "Aprende jugando", { sceneKey: "GuideChooser" });
   await waitForText(page, "RECOMENDADO", { sceneKey: "GuideChooser" });

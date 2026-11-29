@@ -150,34 +150,7 @@ export class BootScene extends Phaser.Scene {
           goToScreen(this, SCENES.title);
           return;
         }
-        // `pause`'s own screenshot needs the Board running underneath it,
-        // exactly like a real pause — `scene.launch`, never `scene.start`,
-        // so Board keeps drawing (`scenes/pause.ts`'s own doc comment: "the
-        // board keeps running underneath, exactly like every other overlay").
-        if (jump.key === SCENES.nameConflict) {
-          const { backdrop, ...sheet } = jump.data as { backdrop: SeatsData } & Record<string, unknown>;
-          this.scene.start(SCENES.seats, backdrop);
-          this.scene.launch(SCENES.nameConflict, { ...sheet, from: SCENES.seats });
-        } else if (jump.key === SCENES.rules || jump.key === SCENES.settings || jump.key === SCENES.inspect) {
-          this.scene.start(SCENES.board);
-          this.scene.launch(jump.key, jump.data);
-        } else {
-          this.scene.start(jump.key, jump.data);
-        }
-        const params = new URLSearchParams(location.search);
-        // `?screen=set-cards[&set=<encounter set id>]`: Table setup (Rhino) with the set-cards sheet open over it.
-        if (params.get("screen") === "set-cards") {
-          this.scene.launch(SCENES.setCards, {
-            setId: params.get("set") ?? "bomb_scare",
-            action: { label: "Add this set", enabled: true },
-            from: SCENES.setup,
-          } satisfies SetCardsData);
-          this.scene.bringToTop(SCENES.setCards);
-        }
-        if (params.get("screen") === "pause") this.scene.launch(SCENES.pause);
-        if (params.get("screen") === "board" && params.get("guidedemo") === "1") {
-          this.scene.launch(SCENES.guideSpotlightDemo);
-        }
+        enterDevJump(this.scene, jump);
       });
   }
 
@@ -242,5 +215,48 @@ export class BootScene extends Phaser.Scene {
     } catch {
       // A missing face is a cosmetic problem, not a reason not to start.
     }
+  }
+}
+
+/** What `enterDevJump` starts screens through: Boot's own scene plugin, or the game's scene manager. */
+export interface DevJumpScenes {
+  start(key: string, data?: object): unknown;
+  launch(key: string, data?: object): unknown;
+  bringToTop(key: string): unknown;
+}
+
+/**
+ * Starts a `?screen=` dev jump's screen (`boot-dev-jump.ts`), reading the rest of the address as Boot does. Boot calls
+ * it once fonts and progress are in; the e2e reset hook (`dev/reset-for-test.ts`) calls it again on a live page, after
+ * putting the next spec's address in place.
+ */
+export function enterDevJump(scenes: DevJumpScenes, jump: { readonly key: string; readonly data?: object }): void {
+  // `pause`'s own screenshot needs the Board running underneath it,
+  // exactly like a real pause — `scene.launch`, never `scene.start`,
+  // so Board keeps drawing (`scenes/pause.ts`'s own doc comment: "the
+  // board keeps running underneath, exactly like every other overlay").
+  if (jump.key === SCENES.nameConflict) {
+    const { backdrop, ...sheet } = jump.data as { backdrop: SeatsData } & Record<string, unknown>;
+    scenes.start(SCENES.seats, backdrop);
+    scenes.launch(SCENES.nameConflict, { ...sheet, from: SCENES.seats });
+  } else if (jump.key === SCENES.rules || jump.key === SCENES.settings || jump.key === SCENES.inspect) {
+    scenes.start(SCENES.board);
+    scenes.launch(jump.key, jump.data);
+  } else {
+    scenes.start(jump.key, jump.data);
+  }
+  const params = new URLSearchParams(location.search);
+  // `?screen=set-cards[&set=<encounter set id>]`: Table setup (Rhino) with the set-cards sheet open over it.
+  if (params.get("screen") === "set-cards") {
+    scenes.launch(SCENES.setCards, {
+      setId: params.get("set") ?? "bomb_scare",
+      action: { label: "Add this set", enabled: true },
+      from: SCENES.setup,
+    } satisfies SetCardsData);
+    scenes.bringToTop(SCENES.setCards);
+  }
+  if (params.get("screen") === "pause") scenes.launch(SCENES.pause);
+  if (params.get("screen") === "board" && params.get("guidedemo") === "1") {
+    scenes.launch(SCENES.guideSpotlightDemo);
   }
 }

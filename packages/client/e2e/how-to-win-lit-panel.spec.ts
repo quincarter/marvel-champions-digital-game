@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * How to win draws as a Lit panel over the canvas (Lit elements): its text is found under its
@@ -28,7 +28,7 @@ test("How to win is a Lit panel: three card scans, the keyboard walks to the ter
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=howtowin", { landing: "HowToWin" });
+  await openLive(page, "screen=howtowin", { landing: "HowToWin" });
   await waitForText(page, "ONE WAY TO WIN.", { sceneKey: "HowToWin" });
   expect(await findText(page, "TWO WAYS TO LOSE.", "HowToWin")).not.toHaveLength(0);
   expect(await findText(page, "LESSON 1 OF 5", "HowToWin")).not.toHaveLength(0);
@@ -83,7 +83,7 @@ test("on a desktop a mouse over the term opens its tooltip and over a card scan 
 }, info) => {
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
-  await openApp(page, "screen=howtowin", { landing: "HowToWin" });
+  await openLive(page, "screen=howtowin", { landing: "HowToWin" });
   await waitForText(page, "ONE WAY TO WIN.", { sceneKey: "HowToWin" });
   const [term] = await debug<{ id: string; rect: Rect }[]>(page, "termRects");
   expect(term!.id).toBe("threat");
@@ -113,7 +113,7 @@ test("on a desktop a mouse over the term opens its tooltip and over a card scan 
 test("on a phone, a tap on the term opens the tooltip and a tap on it again closes it", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "a touch");
   test.setTimeout(120_000);
-  await openApp(page, "screen=howtowin", { landing: "HowToWin" });
+  await openLive(page, "screen=howtowin", { landing: "HowToWin" });
   await waitForText(page, "ONE WAY TO WIN.", { sceneKey: "HowToWin" });
   const [term] = await debug<{ id: string; rect: Rect }[]>(page, "termRects");
   const at = { x: term!.rect.x + term!.rect.width / 2, y: term!.rect.y + term!.rect.height / 2 };
@@ -132,8 +132,7 @@ test("on a phone, a tap on the term opens the tooltip and a tap on it again clos
 });
 
 test("How to win reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openApp(page, "screen=howtowin", { landing: "HowToWin" });
+  await openLive(page, "screen=howtowin", { landing: "HowToWin", storage: { "mc-settings": '{"cardLanguage":"es"}' } });
   await waitForText(page, "UNA FORMA DE GANAR.", { sceneKey: "HowToWin" });
   await waitForText(page, "DOS FORMAS DE PERDER.", { sceneKey: "HowToWin" });
   await waitForText(page, "LECCIÓN 1 DE 5", { sceneKey: "HowToWin" });

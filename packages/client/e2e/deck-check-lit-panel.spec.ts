@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 import { clickStop, hasStop } from "./wave6-helpers-a.js";
 
 /**
@@ -13,8 +13,8 @@ import { clickStop, hasStop } from "./wave6-helpers-a.js";
 const panel = `#mc-ui [data-scene="DeckCheck"]`;
 const URL = "screen=deck-check&unlock=all";
 
-async function open(page: Page, query = URL): Promise<void> {
-  await openApp(page, query, { landing: "DeckCheck" });
+async function open(page: Page, query = URL, storage?: Record<string, string>): Promise<void> {
+  await openLive(page, query, { landing: "DeckCheck", storage });
   await waitFor(async () => ((await hasStop(page, "back", "DeckCheck")) ? true : null), "Deck check is up", 20_000);
 }
 
@@ -105,8 +105,7 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
 });
 
 test("the screen reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await open(page);
+  await open(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
   await waitForText(page, "Editar mazo", { sceneKey: "DeckCheck" });
 });
 

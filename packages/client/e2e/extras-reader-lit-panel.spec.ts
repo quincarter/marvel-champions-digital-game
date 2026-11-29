@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * The Extras reader and the side-story reader draw as Lit panels over the canvas. The reader's contents has a real
@@ -20,8 +20,8 @@ const STORY = `#mc-ui [data-scene="SideStoryReader"]`;
 const search = (page: Page) => page.locator(`${READER} [data-stop="search"] input`);
 const rows = (page: Page) => page.locator(`${READER} [data-stop^="toc:"]`);
 
-async function openReader(page: Page): Promise<void> {
-  await openApp(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader" });
+async function openReader(page: Page, storage?: Record<string, string>): Promise<void> {
+  await openLive(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader", storage });
   await waitFor(async () => ((await rows(page).count()) > 5 ? true : null), "the contents list", 30_000);
 }
 
@@ -145,8 +145,10 @@ test("on a phone the contents and a section are separate panes, and a swipe over
 });
 
 test("the reader reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openApp(page, "screen=extras-reader&book=book:rrg", { landing: "ExtrasReader" });
+  await openLive(page, "screen=extras-reader&book=book:rrg", {
+    landing: "ExtrasReader",
+    storage: { "mc-settings": '{"cardLanguage":"es"}' },
+  });
   await expect(search(page)).toHaveAttribute("placeholder", "Buscar en este libro…");
   await search(page).fill("zzzzqqqq");
   await waitForText(page, "Ninguna sección menciona eso.", { sceneKey: "ExtrasReader" });
@@ -157,7 +159,7 @@ test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and
 }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=side-story", { landing: "SideStoryReader" });
+  await openLive(page, "screen=side-story", { landing: "SideStoryReader" });
   await waitForText(page, "SIDE STORY", { sceneKey: "SideStoryReader" });
   expect(await findText(page, "PAGE 1", "SideStoryReader")).not.toHaveLength(0);
   const beat = (): Promise<number> =>
@@ -174,8 +176,10 @@ test("a side story keeps its comic in the canvas: NEXT turns the beat, CLOSE and
 });
 
 test("a side story reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openApp(page, "screen=side-story", { landing: "SideStoryReader" });
+  await openLive(page, "screen=side-story", {
+    landing: "SideStoryReader",
+    storage: { "mc-settings": '{"cardLanguage":"es"}' },
+  });
   await waitForText(page, "HISTORIA APARTE", { sceneKey: "SideStoryReader" });
   await waitForText(page, "PÁGINA 1", { sceneKey: "SideStoryReader" });
   await expect(page.locator(STORY).getByText("SIGUIENTE")).toHaveCount(1);

@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
-import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
+import { hook, type Rect } from "./wave6-helpers-b.js";
 import { clickStop } from "./wave6-helpers-a.js";
 
 /**
@@ -24,8 +25,8 @@ const stopOf = async (page: Page, key: string): Promise<Stop | undefined> =>
   (await stops(page)).find((stop) => stop.key === key);
 const selected = (page: Page): Promise<string | null> => hook<string | null>(page, DEBUG, "selectedId");
 
-async function openScreen(page: Page, query = URL): Promise<void> {
-  await openApp(page, query, { landing: "ScenarioSelect" });
+async function openScreen(page: Page, query = URL, storage?: Record<string, string>): Promise<void> {
+  await openLive(page, query, { landing: "ScenarioSelect", storage });
   await waitFor(async () => ((await stopOf(page, "scenario:rhino")) ? true : null), "the Rhino tile is up", 20_000);
 }
 
@@ -46,8 +47,9 @@ test("the screen is Lit panels: its words are found, and a tile draws the small 
   await expect(pictures.first()).toHaveAttribute("loading", "lazy");
   const sources = await pictures.evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
   expect(sources.length).toBeGreaterThan(0);
-  // A villain's scene art is the roster-size copy, never the full-bleed original under art/scenarios/.
-  const scenes = sources.filter((src) => /\/scenarios\//.test(src));
+  // A villain's scene art is the roster-size copy, never the full-bleed original under art/scenarios/. The dev server
+  // serves it under `@art-copy/roster/scenarios/`; a build emits it as `assets/scenarios-<name>-<hash>.webp`.
+  const scenes = sources.filter((src) => /\/scenarios[/-]/.test(src));
   expect(scenes.length).toBeGreaterThan(0);
   for (const src of scenes) expect(src).toMatch(/(@art-copy\/roster\/|\.webp)/);
   expect(errors).toEqual([]);
@@ -182,8 +184,7 @@ test("a swipe along a shelf that lifts over a tile picks nothing (phone)", async
 });
 
 test("the screen reads in Spanish", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
-  await openScreen(page);
+  await openScreen(page, undefined, { "mc-settings": '{"cardLanguage":"es"}' });
   await waitForText(page, "Elige un escenario", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "VER TODO", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "Elegir Héroes", { sceneKey: "ScenarioSelect" });

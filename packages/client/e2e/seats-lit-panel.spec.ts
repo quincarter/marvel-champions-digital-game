@@ -1,6 +1,7 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, findText, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { hook, openApp } from "./wave6-helpers-b.js";
+import { hook } from "./wave6-helpers-b.js";
 
 /**
  * Take your seats as one page element over the canvas (`mc-seats-page`, its sections in `components/seats/`),
@@ -20,8 +21,8 @@ interface HeroPicture {
 const pictures = async (page: Page): Promise<HeroPicture[]> =>
   (await hook<HeroPicture[]>(page, "__mcSeatsDebug", "heroPictures")) ?? [];
 
-async function open(page: Page): Promise<void> {
-  await openApp(page, "screen=seats&players=1", { landing: "Seats" });
+async function open(page: Page, storage?: Record<string, string>): Promise<void> {
+  await openLive(page, "screen=seats&players=1", { landing: "Seats", storage });
   await waitFor(async () => ((await pictures(page)).length > 0 ? true : null), "the hero tiles", 30_000);
   await settle(page);
 }
@@ -131,7 +132,7 @@ test.describe("Take your seats panels", () => {
     test.setTimeout(120_000);
     test.skip(info.project.name === "phone", "mouse presses");
     const errors = trackPageErrors(page);
-    await openApp(page, "screen=seats&unlock=all", { landing: "Seats" });
+    await openLive(page, "screen=seats&unlock=all", { landing: "Seats" });
     await waitFor(async () => ((await pictures(page)).length > 0 ? true : null), "the hero tiles", 30_000);
     const field = page.locator('#mc-ui [data-scene="Seats"] mc-search-field input').first();
     await field.click();

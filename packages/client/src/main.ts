@@ -380,6 +380,8 @@ recoverTextOnContextRestore(game);
  */
 if (import.meta.env.DEV) {
   (globalThis as unknown as { __mcGame?: Phaser.Game }).__mcGame = game;
+  // `__mcResetForTest(options)`: back to a fresh start without a reload, for the e2e live page (`e2e/live-page.ts`).
+  void import("./dev/install-reset-for-test.js").then(({ installResetForTest }) => installResetForTest(game));
   // Campaign screens in a known state without playing four games first (`campaign/dev-fixtures.ts`):
   //   const run = await __mcCampaign.seed("afterIssue2"); __mcGame.scene.start("CampaignRun", { runId: run.id });
   //   const gmwRun = await __mcCampaign.seedGmw("afterIssue1");

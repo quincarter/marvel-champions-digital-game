@@ -2,15 +2,25 @@ import { defineConfig, devices } from "@playwright/test";
 
 /**
  * The guided-mode e2e suite (`docs/guided-mode.md` §4 G11): a small, fast, deterministic regression net so the
- * tutorial flow can't silently break. It runs against this package's own **Vite dev server**, never a production
- * build — `scenes/boot.ts`'s `?screen=` dev jumps (used by the Hold on! and tips fixtures) are gated on
- * `import.meta.env.DEV`, so a `vite preview`/built bundle wouldn't have them.
+ * tutorial flow can't silently break.
+ *
+ * It runs against the **e2e build** (`pnpm build:e2e`, `vite build --mode e2e`): production code built once and served
+ * by `vite preview`, with the dev and test hooks kept (`scenes/boot.ts`'s `?screen=` jumps, `window.__mc*`, the dev
+ * fixtures are gated on `import.meta.env.DEV`, which that mode defines true; `vite.config.ts`). A dev server transforms
+ * every module on each of the suite's ~1,200 page loads; the built bundle is a handful of cached files. The shipped
+ * build (`pnpm build`) keeps none of the hooks.
+ *
+ * - `E2E_DEV_SERVER=1` runs against the Vite dev server instead (source maps, no build step), for debugging a spec.
+ * - `E2E_PREBUILT=1` serves the `dist-e2e/` already on disk without building it again, for rerunning failed specs
+ *   on unchanged code. It is only as fresh as the last `pnpm build:e2e`.
  *
  * A fixed, distinct port (5193) plus `reuseExistingServer: false` in CI: other agents/sessions routinely run their
  * own dev servers on other ports (5183 and friends — see `docs/guided-mode.md` §6), so this must never attach to
- * someone else's server, locally or in CI.
+ * someone else's server, locally or in CI. The pre-push gate picks a free port of its own (`.githooks/e2e-gate.sh`).
  */
 const PORT = Number(process.env.E2E_PORT ?? "5193");
+const DEV_SERVER = !!process.env.E2E_DEV_SERVER;
+const SERVE_BUILD = `pnpm exec vite preview --mode e2e --port ${PORT} --strictPort`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -227,10 +237,15 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec vite --port ${PORT} --strictPort`,
+    command: DEV_SERVER
+      ? `pnpm exec vite --port ${PORT} --strictPort`
+      : process.env.E2E_PREBUILT
+        ? SERVE_BUILD
+        : `pnpm build:e2e && ${SERVE_BUILD}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    // The e2e build takes a minute or two before the server starts.
+    timeout: DEV_SERVER ? 60_000 : 300_000,
     stdout: "pipe",
     stderr: "pipe",
   },

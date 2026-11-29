@@ -59,16 +59,33 @@ pnpm test
 
 ### End-to-end tests
 
-`packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser
-against its own Vite dev server.
+`packages/client/e2e/` is a [Playwright](https://playwright.dev/) suite that drives the client through a real browser.
+It runs against the **e2e build**: `pnpm --filter @mc/client build:e2e` (`vite build --mode e2e`) builds the client
+once into `packages/client/dist-e2e/`, and `vite preview` serves it. That build is production code that keeps the dev
+and test hooks the specs use (`window.__mc*`, the `?screen=` jumps, the dev fixtures, the `/src/...` modules specs
+import in the page; `vite-e2e-modules.ts`). The shipped build (`pnpm build`) keeps none of them.
 
 ```bash
 # Install Chromium once
 pnpm --filter @mc/client exec playwright install --with-deps chromium
 
-# Run the suite
+# Run the suite (builds the e2e bundle first, a minute or two)
 pnpm e2e
+
+# Rerun specs on unchanged code without building again
+E2E_PREBUILT=1 pnpm e2e <spec> ...
+
+# Debug a spec against the Vite dev server (source maps, edits picked up)
+E2E_DEV_SERVER=1 pnpm e2e <spec>
 ```
+
+Specs that only visit screens (Settings, Title, Rules, Extras and other panels) can share one **live page** per
+worker: they import `test`, `expect` and `openLive` from `e2e/live-page.ts` in place of `@playwright/test` and
+`openApp`. The page boots the game once with `?unlock=all`, and `window.__mcResetForTest()`
+(`src/dev/reset-for-test.ts`) puts it back on a fresh Title (or the spec's `?screen=` jump) with clean storage,
+settings, language and theme before each test. A spec that plays a game, needs things locked, reloads, routes requests
+or sets `test.use(...)` options stays on a fresh page; so does a converted spec that turns flaky. Add `--trace off`
+when you are not debugging: traces slow every test down.
 
 It does not run in CI. The pre-push hook runs it on what you are about to push whenever the push changes `packages/`
 or `pnpm-lock.yaml`, refuses the push if it fails or if the working tree differs from the commit, and remembers a pass

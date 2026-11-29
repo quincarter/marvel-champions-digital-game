@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { pressKey, trackPageErrors } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Settings ▸ Save data is one Lit element over the canvas (`mc-save-data-page`): the six action rows are DOM buttons,
@@ -14,7 +14,7 @@ const key = (page: Page, id: string) => sheet(page).locator(`[data-stop="${id}"]
 
 test("Save data is a panel: Receive opens the code step, Back and Escape step out", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=save-data", { landing: "SaveDataOverlay" });
+  await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await expect(sheet(page)).toBeVisible();
   for (const id of ["export", "import", "send", "receive", "sync", "global"]) {
     await expect(key(page, `row:${id}`)).toBeVisible();
@@ -36,7 +36,7 @@ test("Save data is a panel: Receive opens the code step, Back and Escape step ou
 });
 
 test("Send without a sync service says so and offers Export", async ({ page }) => {
-  await openApp(page, "screen=save-data", { landing: "SaveDataOverlay" });
+  await openLive(page, "screen=save-data", { landing: "SaveDataOverlay" });
   await key(page, "row:send").click();
   await expect(key(page, "status-export")).toBeVisible();
 });

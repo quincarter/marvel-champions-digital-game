@@ -1,6 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, openLive, test } from "./live-page.js";
 import { activeScenes, pressKey, trackPageErrors, waitFor } from "./helpers.js";
-import { openApp } from "./wave6-helpers-b.js";
 
 /**
  * Play online is one custom element, `mc-online-page`, over the canvas (`scenes/online.ts`), and its name prompt is a
@@ -22,7 +22,7 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   page,
 }) => {
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=online", { landing: "Online" });
+  await openLive(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   await expect(online).toBeVisible();
   await expect(online.locator('[data-stop="host"]')).toBeVisible();
@@ -67,7 +67,7 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
 
 test("the name prompt's Continue needs a name", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=online", { landing: "Online" });
+  await openLive(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   await expect(online.locator('[data-stop="name"]')).toContainText(/set a name/i);
   await online.locator('[data-stop="name"]').click();
@@ -82,7 +82,7 @@ test("the name prompt's Continue needs a name", async ({ page }) => {
 
 test("a pasted join link is tidied in the code field and Enter in it tries the join", async ({ page }) => {
   const errors = trackPageErrors(page);
-  await openApp(page, "screen=online", { landing: "Online" });
+  await openLive(page, "screen=online", { landing: "Online" });
   const online = page_(page, "Online", "mc-online-page");
   const code = online.locator('[data-stop="code"] input');
   await code.fill("ab c-d2");

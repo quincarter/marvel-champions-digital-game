@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
 import { artCopyPlugin } from "./vite-roster-art.js";
+import { e2eModulesPlugin } from "./vite-e2e-modules.js";
 import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
@@ -41,24 +42,34 @@ function rulesFingerprint(): string {
   return rulesFingerprintOf(RULES_ROOTS.map((p) => `${packages}${p}`));
 }
 
-export default defineConfig(({ command }) => ({
+/**
+ * `vite build --mode e2e` (`pnpm build:e2e`) is the bundle the Playwright suite runs against (`playwright.config.ts`):
+ * a production build that keeps the dev and test hooks (`window.__mc*`, the `?screen=` jumps, the dev fixtures), which
+ * are all gated on `import.meta.env.DEV`, by defining `DEV` true. It goes to its own `dist-e2e/`, so the shipped
+ * `dist/` (a plain `vite build`) never has them.
+ */
+export const E2E_MODE = "e2e";
+
+export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
-  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev every one the dev server serves.
+  // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
+  // `vite preview` serves the same way) every one the dev server serves.
   define: {
     __BUILD_COMMIT__: JSON.stringify(buildCommit()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
     // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
     __CARD_LANGS__: JSON.stringify(
-      (command !== "build"
+      (command !== "build" || mode === E2E_MODE
         ? servedLanguages()
         : bundleMode() === "pool"
           ? carriedLanguagesOf()
           : [cardLanguageOf()]
       ).join(","),
     ),
+    ...(mode === E2E_MODE ? { "import.meta.env.DEV": "true", "import.meta.env.PROD": "false" } : {}),
   },
-  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin()],
+  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin(), e2eModulesPlugin()],
   worker: { format: "es" },
   optimizeDeps: {
     // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,
@@ -76,6 +87,7 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     target: "es2022",
+    ...(mode === E2E_MODE ? { outDir: "dist-e2e" } : {}),
     // The app, and the chat's light pop-out page (`chat-popout.html`, opened beside the lobby on a desktop).
     rollupOptions: {
       input: {

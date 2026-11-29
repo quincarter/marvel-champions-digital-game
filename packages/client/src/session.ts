@@ -121,6 +121,27 @@ export interface AppSession {
 
 let session: AppSession | null = null;
 
+/** The settings the session starts on or changes to, applied where they are read: card language, text, theme, packs. */
+function applySettings(next: Settings): void {
+  setArtLanguage(next.cardLanguage);
+  // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
+  bringInCardText(next.cardLanguage);
+  setColorScheme(colorSchemeOf(next.darkMode));
+  // Custom content moved or unlocked: the shelves and locks follow on the next draw.
+  setCustomContentPrefs(customContentPrefsOf(next));
+}
+
+let reloadSettings: (() => void) | null = null;
+
+/**
+ * The e2e reset hook only (`dev/reset-for-test.ts`): reads `mc-settings` again, as a page load would, and applies it.
+ * Never called outside `import.meta.env.DEV`.
+ */
+export function reloadSettingsForTest(): void {
+  appSession();
+  reloadSettings?.();
+}
+
 /** The store the game screens' art follows; replaced when a replay swaps the session's store (`swapSessionHost`). */
 let unfollowArt: (() => void) | null = null;
 
@@ -170,11 +191,7 @@ export function appSession(): AppSession {
         ...(density ? { screen: recommendedScreenOf(knownHardware()) } : {}),
       }),
     );
-    setArtLanguage(settingsStore.current.cardLanguage);
-    // The card language's text (issue #391) loads in the background; until it is in, sheets read in English, then redraw.
-    bringInCardText(settingsStore.current.cardLanguage);
-    setColorScheme(colorSchemeOf(settingsStore.current.darkMode));
-    setCustomContentPrefs(customContentPrefsOf(settingsStore.current));
+    applySettings(settingsStore.current);
     onPowerSavingChange(() => settingsStore.refreshDefaults());
     onHardwareChange(() => settingsStore.refreshDefaults());
     session = {
@@ -186,17 +203,17 @@ export function appSession(): AppSession {
       set settings(next: Settings) {
         settingsStore.set(next);
         setPowerSavingIgnored(!next.powerSavingAdjust);
-        setArtLanguage(next.cardLanguage);
-        bringInCardText(next.cardLanguage);
-        setColorScheme(colorSchemeOf(next.darkMode));
-        // Custom content moved or unlocked: the shelves and locks follow on the next draw.
-        setCustomContentPrefs(customContentPrefsOf(next));
+        applySettings(next);
       },
       gameLog: emptyLog(),
       villainReview: null,
       guidedRun: false,
       guidedRunAlreadyDone: undefined,
       guidedRunKind: undefined,
+    };
+    reloadSettings = () => {
+      setPowerSavingIgnored(storedSettingsOverrides().powerSavingAdjust === false);
+      applySettings(settingsStore.reload());
     };
     // A language switch: every screen built from the game state builds again, now in the new language.
     const current = session;
