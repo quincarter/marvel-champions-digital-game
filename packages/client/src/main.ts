@@ -378,7 +378,7 @@ recoverTextOnContextRestore(game);
  * fire a widget's `pointerup` when a screenshot can't be trusted. Stripped from
  * production builds.
  */
-if (import.meta.env.DEV) {
+if (__MC_TEST_HOOKS__) {
   (globalThis as unknown as { __mcGame?: Phaser.Game }).__mcGame = game;
   // `__mcResetForTest(options)`: back to a fresh start without a reload, for the e2e live page (`e2e/live-page.ts`).
   void import("./dev/install-reset-for-test.js").then(({ installResetForTest }) => installResetForTest(game));

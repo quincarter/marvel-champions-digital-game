@@ -70,7 +70,7 @@ export class EndTurnConfirmOverlay extends ConfirmScene {
 
   // Headless click-through hook only (never referenced by product code): where "End turn" and "Keep playing" are.
   protected override afterDraw(): void {
-    if (!import.meta.env.DEV) return;
+    if (!__MC_TEST_HOOKS__) return;
     (window as unknown as { __mcEndTurnConfirmDebug?: unknown }).__mcEndTurnConfirmDebug = {
       endRect: () => this.rectOfStop("ok"),
       keepRect: () => this.rectOfStop("cancel"),

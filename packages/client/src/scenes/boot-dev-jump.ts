@@ -1,6 +1,6 @@
 /**
  * Boot's dev-only `?screen=` jumps, split out so a production build never loads any of it: `boot.ts` imports
- * this module only inside an `import.meta.env.DEV` branch, so the bundler drops it (and the pool, deck-list and
+ * this module only inside an `__MC_TEST_HOOKS__` branch, so the bundler drops it (and the pool, deck-list and
  * fixture code it pulls in) from the entry chunk.
  */
 
@@ -116,7 +116,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // production build or `vite preview`. Gating the whole jump (rather than per-screen) means a shipped build
   // always boots to Title regardless of `?screen=`, and lets the dev-only fixtures below (`dev-hold-on-game.js`,
   // `dev-tips-game.js`, `dev-alliance-game.js`) stay dynamic imports that a production build never pulls in.
-  if (!import.meta.env.DEV) return null;
+  if (!__MC_TEST_HOOKS__) return null;
   const params = new URLSearchParams(location.search);
   const screen = params.get("screen");
   if (!screen) return null;
@@ -335,7 +335,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "save-data") return { key: SCENES.saveData, data: {} };
   // `?screen=room-lobby&competitive=host|guest[&phase=building|sealed|ready][&size=2][&side=resistance]`: the Civil War Competitive
   // lobby over a made-up room (`view/competitive-room-fixture.ts`, issue #883). Presses are recorded in `__mcRoomCalls`. Dev only.
-  if (screen === "room-lobby" && params.get("competitive") !== null && import.meta.env.DEV) {
+  if (screen === "room-lobby" && params.get("competitive") !== null && __MC_TEST_HOOKS__) {
     const { competitiveRoomFixture } = await import("../view/competitive-room-fixture.js");
     const phase = params.get("phase");
     return {
@@ -354,7 +354,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // (`store/dev-competitive-game.ts`); `inactive=1` looks at the resistance seat during registration's hero phase, and
   // `over=concede` ends it with the registration team's concession and opens Game over; `over=win|loss|tie` opens Game over
   // over a made-up result for registration, the viewer (issue #883). Dev only.
-  if ((screen === "board" || screen === "gameover") && params.get("fixture") === "competitive" && import.meta.env.DEV) {
+  if ((screen === "board" || screen === "gameover") && params.get("fixture") === "competitive" && __MC_TEST_HOOKS__) {
     const { store } = appSession();
     const { startDevCompetitiveGame } = await import("../store/dev-competitive-game.js");
     await startDevCompetitiveGame(store, params.get("size") === "2" ? 2 : 1);
@@ -376,7 +376,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
   // `?screen=choosing-sides`: the Choosing Sides reward sheet over Iron Man's four basic cards (issue #883). Dev only.
-  if (screen === "choosing-sides" && import.meta.env.DEV) {
+  if (screen === "choosing-sides" && __MC_TEST_HOOKS__) {
     const { gameCardsById } = await import("../content/game-deps.js");
     const { previewEarnedCards } = await import("../view/choosing-sides.js");
     return {
@@ -390,7 +390,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     };
   }
   // `?screen=competitive-over[&kind=tie|win|both]`: the result sheet over a made-up result, with the tie-break panel (issue #883).
-  if (screen === "competitive-over" && import.meta.env.DEV) {
+  if (screen === "competitive-over" && __MC_TEST_HOOKS__) {
     const { competitiveOverFixture } = await import("../view/competitive-over-fixture.js");
     return {
       key: SCENES.competitiveOver,
@@ -408,7 +408,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
   // `?screen=board&fixture=epic[&as=player|watcher][&flip=1][&mangog=1][&away=1][&stuck=1]`: a real Loki game on the board with a
   // made-up Epic room beside it (the pod strip, the flip banner, a Mangog in the next table). Dev only.
-  if (screen === "board" && params.get("fixture") === "epic" && import.meta.env.DEV) {
+  if (screen === "board" && params.get("fixture") === "epic" && __MC_TEST_HOOKS__) {
     const { store } = appSession();
     await store.start({
       scenarioId: "god-of-lies",
@@ -496,7 +496,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
   // `?screen=room-chat` (dev only): the room chat sheet over a made-up room. `__mcChatArrives(text)` makes a line arrive
   // from another player, as the room worker would send it.
-  if (screen === "room-chat" && import.meta.env.DEV) {
+  if (screen === "room-chat" && __MC_TEST_HOOKS__) {
     const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
     const { previewRoomState, roomState } = await import("../platform/room.js");
     previewRoomState(roomLobbyFixture("guest", "open"));
@@ -523,7 +523,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // dev only): a real two-seat room game, the host Spider-Man (s1) and the guest Captain Marvel (s2). The host makes the
   // room, takes s1, gives s2 to the first person who asks and starts the game (its code is `__mcRoomCode`); the guest joins,
   // asks for s2 and lands in the lobby, which opens the board once the host has started.
-  if ((screen === "room-play-host" || screen === "room-play-guest") && import.meta.env.DEV) {
+  if ((screen === "room-play-host" || screen === "room-play-guest") && __MC_TEST_HOOKS__) {
     const room = await import("../platform/room.js");
     const until = async (done: () => boolean, label: string, ms = 120_000): Promise<void> => {
       const end = Date.now() + ms;
@@ -584,7 +584,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `e2e/competitive-room.spec.ts`): a real 1v1 Civil War Competitive room, the host Spider-Man on the registration side (s1)
   // and the guest Captain Marvel on the resistance side (s2). Each side seals a scenario for the other and readies; the host
   // starts the game once the room says both are ready (the room code is `__mcRoomCode`). Both land on their own board.
-  if ((screen === "room-competitive-host" || screen === "room-competitive-guest") && import.meta.env.DEV) {
+  if ((screen === "room-competitive-host" || screen === "room-competitive-guest") && __MC_TEST_HOOKS__) {
     const room = await import("../platform/room.js");
     const until = async (done: () => boolean, label: string, ms = 120_000): Promise<void> => {
       const end = Date.now() + ms;
@@ -661,13 +661,13 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // t2's seat, becomes its host and starts t2 when the organizer starts. Both land on the board of their own group.
   // `?screen=room-epic-watch&code=ABC234[&table=t1]` joins as a watcher of one table and opens it as a live watch.
   // `__mcEpicDamageLoki(n)` damages Loki from this table's group; `__mcWatchTable(id)` swaps the watched table.
-  if ((screen === "room-epic-host" || screen === "room-epic-watch") && import.meta.env.DEV) {
+  if ((screen === "room-epic-host" || screen === "room-epic-watch") && __MC_TEST_HOOKS__) {
     return epicRoomJump(screen, params);
   }
   // `?screen=room-hands-board&as=host|guest&hands=0|1` (issue #887, dev only): a two-hero game on the board with a
   // made-up room around it and no room service. The host holds Captain Marvel (p2), the guest Spider-Man (p1), who acts
   // first, so the host's board shows the guest's hand (face down unless `hands=1`); `as=guest` is the guest's view.
-  if (screen === "room-hands-board" && import.meta.env.DEV) {
+  if (screen === "room-hands-board" && __MC_TEST_HOOKS__) {
     const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
     const { previewRoomState } = await import("../platform/room.js");
     // Tips off, so the screenshot shows the table and not a first-run toast.
@@ -713,7 +713,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=room-villain-follow[&pacing=each][&at=N]` (issue #881, dev only): a seated guest's villain phase over a
   // made-up room with no room service. The host leads (or `pacing=each`); `at=N` is the host's cursor, absent while the
   // host has not started. The game is the surge fixture's Rhino game, whose villain phase has no choice for the guest.
-  if (screen === "room-villain-follow" && import.meta.env.DEV) {
+  if (screen === "room-villain-follow" && __MC_TEST_HOOKS__) {
     const { roomLobbyFixture } = await import("../view/room-lobby-fixture.js");
     const { previewRoomState } = await import("../platform/room.js");
     const { setSeatGameUp } = await import("../view/seat-context.js");
@@ -1412,7 +1412,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=hidden-evidence[&revealed=1][&view=briefing]`: the hidden-evidence envelope (campaign design Q4) on a
   // dev-only synthetic box, sealed or revealed, on the Dossier (default) or the Briefing. Dev builds only: the
   // fixture's definition is never registered in production (`session.ts`'s `registerDevCampaignDefinition`).
-  if (screen === "hidden-evidence" && import.meta.env.DEV) {
+  if (screen === "hidden-evidence" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     registerDevCampaignDefinition(fixtures.HIDDEN_EVIDENCE_DEFINITION);
     const record = await fixtures.seedHiddenEvidenceFixture(campaignService(), params.get("revealed") === "1");
@@ -1421,7 +1421,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   }
 
   // `?screen=fne-briefing`: Fear No Evil (Daredevil and Echo), fresh, on the Briefing's first-playthrough question.
-  if (screen === "fne-briefing" && import.meta.env.DEV) {
+  if (screen === "fne-briefing" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const record = await fixtures.seedFneFresh(campaignService());
     return { key: SCENES.campaignBriefing, data: { runId: record.id } };
@@ -1429,15 +1429,15 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=saga`: the Saga shelf. `?screen=campaign-opener&campaign=shadowland&node=heart-of-shadow`: that issue's opener
   // read from Extras (no run needed), for checking a story's pictures. Dev builds only.
-  if (screen === "saga" && import.meta.env.DEV) return { key: SCENES.campaignSaga, data: {} };
+  if (screen === "saga" && __MC_TEST_HOOKS__) return { key: SCENES.campaignSaga, data: {} };
   // `?screen=campaign-balanced[&expert=1]`: the Galaxy's Most Wanted Balanced prompt (issue #609). Dev builds only.
-  if (screen === "campaign-balanced" && import.meta.env.DEV) {
+  if (screen === "campaign-balanced" && __MC_TEST_HOOKS__) {
     return {
       key: SCENES.campaignBalanced,
       data: { campaignId: "gmw", ...(params.get("expert") === "1" ? { expertCampaign: true } : {}) },
     };
   }
-  if (screen === "campaign-opener" && import.meta.env.DEV) {
+  if (screen === "campaign-opener" && __MC_TEST_HOOKS__) {
     return {
       key: SCENES.campaignOpener,
       data: {
@@ -1449,7 +1449,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=shadowland-dossier[&view=briefing][&expert=1][&fresh=1]`: Shadowland (Daredevil and Echo) after scenario 1 on the
   // Dossier (its log sheet), or on the Briefing before scenario 1 (`&fresh=1`, `&view=briefing`). Dev builds only.
-  if (screen === "shadowland-dossier" && import.meta.env.DEV) {
+  if (screen === "shadowland-dossier" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const fresh = params.get("fresh") === "1";
     const record = await fixtures.seedShadowlandRun(campaignService(), fresh ? "fresh" : "afterIssue1", {
@@ -1461,7 +1461,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-market[&units=N]`: The Galaxy's Most Wanted (Groot and Rocket) after issue #1, on the Market
   // before issue #2. `units` sets both wallets so the whole shelf can be priced as affordable. Dev builds only.
-  if (screen === "campaign-market" && import.meta.env.DEV) {
+  if (screen === "campaign-market" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const service = campaignService();
     let record = await fixtures.seedGmwRun(service, "afterIssue1");
@@ -1481,7 +1481,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-briefing&campaign=<id>`: a fresh run of any campaign, signed with two precons, at its first
   // Briefing. Dev builds only.
-  if (screen === "campaign-briefing" && import.meta.env.DEV) {
+  if (screen === "campaign-briefing" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     // A pack's campaign (`<pack-id>-<name>`) needs its installed pack loaded before a run can be signed.
     await (await import("../packs/active-packs.js")).refreshActivePacks();
@@ -1491,7 +1491,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
 
   // `?screen=campaign-gmw-balanced-ronan`: a Balanced Galaxy's Most Wanted run at Ronan's Briefing, on its free Milano
   // Mods pick (issue #609). `&won=1` plays the run to its win instead, for the Trophy Room. Dev builds only.
-  if (screen === "campaign-gmw-balanced-ronan" && import.meta.env.DEV) {
+  if (screen === "campaign-gmw-balanced-ronan" && __MC_TEST_HOOKS__) {
     const fixtures = await import("../campaign/dev-fixtures.js");
     const won = params.get("won") === "1";
     const record = await fixtures.seedGmwRun(campaignService(), won ? "finished" : "afterIssue4", { balanced: true });

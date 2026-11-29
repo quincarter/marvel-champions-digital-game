@@ -374,7 +374,7 @@ export const roomState = (): RoomState => state;
 
 /** Dev only (`scenes/boot-dev-jump.ts`): shows a made-up room to the screens, as if the room worker had sent it. */
 export function previewRoomState(next: RoomState): void {
-  if (import.meta.env.DEV) publish(next);
+  if (__MC_TEST_HOOKS__) publish(next);
 }
 setSeatContextSource(() => state);
 

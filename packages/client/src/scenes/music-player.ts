@@ -188,7 +188,7 @@ export class MusicPlayerOverlay extends OverlayScene<"mc-music-player"> {
 
   /** Headless click-through hook only: the player's controls where they are drawn now, for the e2e specs. */
   #exposeDebug(rectOf: (target: Element) => Rect, element: HTMLElementTagNameMap["mc-music-player"]): void {
-    if (!import.meta.env.DEV) return;
+    if (!__MC_TEST_HOOKS__) return;
     const rect = (target: Element | null): Rect | null => (target ? rectOf(target) : null);
     (window as unknown as { __mcMusicPlayerDebug?: unknown }).__mcMusicPlayerDebug = {
       stopRect: (id: string): Rect | null => {

@@ -87,7 +87,7 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
       this.#cardUi = null;
     });
     // Dev e2e hook (never referenced by product code): the notes on show and whether Delete is armed.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcDeckActionsDebug?: unknown }).__mcDeckActionsDebug = {
         warning: () => this.#warning,
         note: () => this.#note,

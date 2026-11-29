@@ -165,7 +165,7 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
 
   /** Dev-only e2e hook: what the sheet shows right now. Never referenced by product code. */
   #publish(): void {
-    if (!import.meta.env.DEV) return;
+    if (!__MC_TEST_HOOKS__) return;
     const answers = this.#answers;
     const picker = answers.picker;
     (window as unknown as { __mcNameConflictDebug?: unknown }).__mcNameConflictDebug = {

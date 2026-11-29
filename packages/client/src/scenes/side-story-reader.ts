@@ -263,7 +263,7 @@ export class SideStoryReaderScene extends Phaser.Scene {
     const view = comicReaderViewOf(this.#steps, this.#current, []);
     this.#view = view;
     // Dev e2e hook (never referenced by product code): which beat of how many, and on which page.
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (window as unknown as { __mcSideStoryDebug?: unknown }).__mcSideStoryDebug = {
         beat: () => this.#current,
         beats: () => this.#steps.length,

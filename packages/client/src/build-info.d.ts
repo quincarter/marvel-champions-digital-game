@@ -23,3 +23,12 @@ declare const __CARD_LANGS__: string;
  * `view/app-version.ts`'s `rulesFingerprint()`, which guards for Vitest.
  */
 declare const __RULES_FINGERPRINT__: string;
+
+/**
+ * True where the dev and test hooks are built in: the dev server (`vite`), the e2e build (`vite build --mode e2e`) and
+ * Vitest; false in every shipped build. It gates every `window.__mc*` hook, the `?screen=` dev jumps and their
+ * fixtures, the dev demo scenes and the dev-only address switches, so a build can carry them without being a
+ * development build: `import.meta.env.DEV` keeps meaning a development build. A constant, so a shipped build drops
+ * the code it gates.
+ */
+declare const __MC_TEST_HOOKS__: boolean;

@@ -373,9 +373,9 @@ export class ReplayTransportOverlay extends Phaser.Scene {
       this.#hints.dispose();
       this.#clear();
       this.#host = null;
-      if (import.meta.env.DEV) delete (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug;
+      if (__MC_TEST_HOOKS__) delete (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug;
     });
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       (globalThis as { __mcReplayDebug?: unknown }).__mcReplayDebug = {
         state: () => ({
           position: this.#state?.position ?? 0,

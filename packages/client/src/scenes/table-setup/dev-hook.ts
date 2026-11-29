@@ -21,7 +21,7 @@ export interface DevHookInput {
 const HOOK = "__mcTableSetupDebug";
 
 export function installDevHook(input: DevHookInput): void {
-  if (!import.meta.env.DEV) return;
+  if (!__MC_TEST_HOOKS__) return;
   const { model: m } = input;
   (window as unknown as Record<string, unknown>)[HOOK] = {
     stops: () =>
@@ -46,5 +46,5 @@ export function installDevHook(input: DevHookInput): void {
 }
 
 export function clearDevHook(): void {
-  if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>)[HOOK];
+  if (__MC_TEST_HOOKS__) delete (window as unknown as Record<string, unknown>)[HOOK];
 }

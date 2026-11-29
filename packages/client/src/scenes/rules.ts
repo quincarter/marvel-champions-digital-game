@@ -333,7 +333,7 @@ export class RulesOverlay extends Phaser.Scene {
       stops as Map<string, FocusStop>,
     );
     this.#hover?.onDraw();
-    if (import.meta.env.DEV) {
+    if (__MC_TEST_HOOKS__) {
       // Dev e2e hook: the card the hover popover shows, and the cards it could show right now.
       (window as unknown as { __mcRulesDebug?: unknown }).__mcRulesDebug = {
         hoverKey: () => this.#hover?.shownKey ?? null,

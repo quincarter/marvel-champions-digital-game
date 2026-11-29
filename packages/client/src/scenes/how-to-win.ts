@@ -334,7 +334,7 @@ export class HowToWinScene extends Phaser.Scene {
 
   /** Headless click-through hook only (never referenced by product code): each term's screen rect and the tip's. */
   #publishDebug(): void {
-    if (!import.meta.env.DEV) return;
+    if (!__MC_TEST_HOOKS__) return;
     const rectOf = (key: string): Rect | null => {
       const rect = this.#stops.get(key)?.rect;
       return typeof rect === "function" ? rect() : (rect ?? null);
