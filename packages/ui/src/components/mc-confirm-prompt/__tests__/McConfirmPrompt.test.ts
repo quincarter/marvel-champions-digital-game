@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-confirm-prompt";
+import { stop } from "../../../shared/test-tap.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -36,23 +37,43 @@ describe("mc-confirm-prompt", () => {
     expect(ok!.glyph).toBe(glyph);
   });
 
-  it("keeps a button element, and so a press in flight, when the buttons reorder", async () => {
-    const el = await prompt();
-    const ok = el.shadowRoot!.querySelectorAll("mc-popup-button")[1]!;
-    await ok.updateComplete;
-    const pressed: unknown[] = [];
-    el.addEventListener("mc-activate", (event) => pressed.push((event as CustomEvent).detail));
-    // The finger went down on "ok"; the list reorders before it lifts.
-    el.buttons = [
-      { key: "ok", label: "End turn", kind: "primary" },
-      { key: "later", label: "Later", kind: "secondary" },
-      { key: "cancel", label: "Keep playing", kind: "secondary" },
-    ];
-    await el.updateComplete;
-    const after = [...el.shadowRoot!.querySelectorAll("mc-popup-button")];
-    expect(after[0]).toBe(ok);
-    ok.shadowRoot!.querySelector("mc-button")!.dispatchEvent(new CustomEvent("mc-press"));
-    expect(pressed).toEqual([{ key: "ok" }]);
+  describe("a press held while the buttons change", () => {
+    const at = { bubbles: true, composed: true, clientX: 5, clientY: 5, pointerId: 1, button: 0 };
+    const down = (el: Element) => el.dispatchEvent(new PointerEvent("pointerdown", at));
+    const up = (el: Element) => el.dispatchEvent(new PointerEvent("pointerup", at));
+    const watch = (el: HTMLElement) => {
+      const keys: string[] = [];
+      el.addEventListener("mc-activate", (event) => keys.push((event as CustomEvent<{ key: string }>).detail.key));
+      return keys;
+    };
+
+    it("finishes on the same button after a reorder: one activation, of the pressed button", async () => {
+      const el = await prompt();
+      const keys = watch(el);
+      const ok = stop(el, "ok");
+      down(ok);
+      el.buttons = [
+        { key: "ok", label: "End turn", kind: "primary" },
+        { key: "later", label: "Later", kind: "secondary" },
+        { key: "cancel", label: "Keep playing", kind: "secondary" },
+      ];
+      await el.updateComplete;
+      expect(stop(el, "ok")).toBe(ok);
+      up(ok);
+      expect(keys).toEqual(["ok"]);
+    });
+
+    it("fires nothing, not another button's command, when the held button is removed", async () => {
+      const el = await prompt();
+      const keys = watch(el);
+      const cancel = stop(el, "cancel");
+      down(cancel);
+      el.buttons = [{ key: "ok", label: "End turn", kind: "primary" }];
+      await el.updateComplete;
+      up(cancel);
+      up(stop(el, "ok"));
+      expect(keys).toEqual([]);
+    });
   });
 
   it("is a plain paper dialog by default: dismissable, with ordinary buttons", async () => {
