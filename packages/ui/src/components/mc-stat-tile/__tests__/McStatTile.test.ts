@@ -59,12 +59,14 @@ describe("mc-stat-tile", () => {
       label: "How you lose",
       detail: "Mostly schemes.",
       parts: [{ count: 3, color: "#c62828", label: "Scheme 3" }],
+      summary: "How you lose: Scheme 3",
     });
     const root = el.shadowRoot!;
     expect(root.querySelector(".caption")!.textContent).toBe("How you lose");
     const bar = root.querySelector("mc-segment-bar")!;
     expect(bar.parts).toHaveLength(1);
     expect(bar.hasAttribute("labels")).toBe(true);
+    expect(bar.summary).toBe("How you lose: Scheme 3");
     expect(root.querySelector(".body")!.textContent).toBe("Mostly schemes.");
   });
 

@@ -166,6 +166,11 @@ listener of its own, and never writes `@click=${(e) => e.detail === 0 && ...}`.
   applies `role` / `aria-checked` / `aria-pressed` / `aria-disabled` / `aria-readonly` after every update (an attribute the owner
   set by hand is kept, and it removes only what it wrote itself). `mc-check-row` is a `checkbox`, `mc-switch-row` a `switch`; `McSelectable` (`mc-chip`,
   `mc-segment-cell`: the visual variants only draw it) is a toggle button with `aria-pressed`. State is never colour or CSS alone.
+- **Interactive lists are keyed.** A list of pressable or stateful controls (buttons, chips, switches, rows, choice groups,
+  links, actions) renders with `repeat(items, (item) => item.key, ...)` on a stable, non-localized id (a focus stop, an action
+  key, a row `id`), never a positional `.map()`. A press that began on an element must still end on the same item when the
+  model reorders or an item is removed between pointer down and up. Add a test that reorders and checks the element is kept.
+  Static text lists and purely visual ones (ticks, stripes, stamps) may stay `.map()`.
 - **Tests.** `shared/press/__tests__/press-contract.test.ts` runs every primitive through real dispatched events (tap, click,
   Enter / Space, hold, disabled, nesting, remove and re-attach); a new press control joins its list.
 
