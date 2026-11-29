@@ -168,6 +168,19 @@ export function skin(kind: WidgetKind, state: WidgetState): Skin {
 }
 
 /**
+ * The color to draw a shape (an icon's triangle, a bar, a dot) in when its text color is `color`. A button's skin gives
+ * paper or ink as the *text* color, and text keeps paper bright in dark mode; a filled shape goes through `fillStyle`,
+ * which turns paper into the charcoal ground and so left a paper icon on an ink button dark on dark (the replay
+ * transport's arrows, #1067). `paperOnInk` and `inkMark` are the same two colors to the eye that no scheme swaps wrongly:
+ * paper stays bright on ink or red, ink turns cream on a charcoal ground.
+ */
+export function markColor(color: number): number {
+  if (color === surface.paper.hex) return surface.paperOnInk.hex;
+  if (color === surface.ink.hex) return surface.inkMark.hex;
+  return color;
+}
+
+/**
  * Text resolution. Phaser 4 has no game-level text resolution, so it is set per
  * text object — which means it belongs here, where every text object in the app
  * is created, rather than being repeated in each scene.
