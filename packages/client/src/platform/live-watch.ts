@@ -32,7 +32,7 @@ export function watchBaseOf(
   native: boolean,
   location: { readonly origin: string; readonly pathname: string } = globalThis.location,
 ): string {
-  return native ? WEB_VERSION_URL : `${location.origin}${location.pathname}`;
+  return native ? WEB_VERSION_URL : `${location.origin}/`;
 }
 
 let roomListener: ((state: RoomState) => void) | null = null;

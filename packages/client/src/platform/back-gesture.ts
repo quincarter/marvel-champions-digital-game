@@ -79,7 +79,7 @@ const TRAP = "mcBack";
 
 interface HistoryLike {
   readonly state: unknown;
-  pushState(data: unknown, unused: string): void;
+  pushState(data: unknown, unused: string, url?: string): void;
   back(): void;
 }
 
@@ -95,12 +95,13 @@ function isTrap(state: unknown): boolean {
 export function trapHistoryBack(
   back: () => BackAction,
   win: Pick<Window, "addEventListener" | "removeEventListener"> & { readonly history: HistoryLike } = window,
+  address?: () => string,
 ): () => void {
   let trapped = false;
   const arm = (): void => {
     if (trapped) return;
     trapped = true;
-    if (!isTrap(win.history.state)) win.history.pushState({ [TRAP]: true }, "");
+    if (!isTrap(win.history.state)) win.history.pushState({ [TRAP]: true }, "", address?.());
   };
   const onPop = (): void => {
     // Landing back on our own entry is a Forward, not a Back.
@@ -155,6 +156,7 @@ export function installBackGesture(
   game: SceneSource,
   platform: Platform = detectPlatform(),
   userAgent: string = globalThis.navigator?.userAgent ?? "",
+  address?: () => string,
 ): void {
   const source = backSourceFor(platform, userAgent);
   if (source === null) return;
@@ -176,7 +178,7 @@ export function installBackGesture(
   };
 
   if (source === "history") {
-    trapHistoryBack(() => take(() => {}));
+    trapHistoryBack(() => take(() => {}), window, address);
     // A mouse's back button, in a webview that does not turn it into a history Back by itself (WebKitGTK): it becomes
     // one here, so it takes the same path. Its own default is stopped; where that comes too late, the gate takes the
     // second Back as the same press.

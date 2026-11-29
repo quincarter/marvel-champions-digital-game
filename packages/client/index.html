@@ -40,6 +40,9 @@
         lay out against the safe rect with no inset logic of their own. Every
         inset is 0 on desktop, so this is the whole-window box there.
       */
+      mc-app {
+        display: contents;
+      }
       #game {
         position: fixed;
         top: env(safe-area-inset-top, 0px);
@@ -65,7 +68,7 @@
     </style>
   </head>
   <body>
-    <div id="game"></div>
+    <mc-app></mc-app>
     <!--
       Issue #157: the last-resort report when the game never reaches a screen. A plain script, written for the oldest
       browser, so it runs even when the game's module cannot load or parse; `ui/startup-watchdog.ts` moves

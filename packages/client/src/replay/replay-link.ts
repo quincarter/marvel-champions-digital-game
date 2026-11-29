@@ -106,7 +106,7 @@ export function replayLinkOf(
   native: boolean,
   location: { readonly origin: string; readonly pathname: string } = globalThis.location,
 ): string {
-  const base = native ? WEB_VERSION_URL : `${location.origin}${location.pathname}`;
+  const base = native ? WEB_VERSION_URL : `${location.origin}/`;
   return `${base}#replay=${id}`;
 }
 
