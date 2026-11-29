@@ -128,7 +128,8 @@ The first screen built this way, `views/table-setup/mc-table-setup-page`, settle
   `mc-hit-area`, `mc-option-card`; `components/layout/mc-section-heading`), on the `McPress` base (`shared/press/`). A control
   knows nothing of any screen: a tap raises `mc-pressed` `{ action, hold }` with the `action` its owner gave it (a hold or the
   route's Inspect raises `holdAction`). Set `data-stop` with a property binding (`.stop=${key}`: the attribute is `data-stop`).
-  `click()` presses it, so the focus route's Enter works. Colours that differ by use are custom properties (`--chip-fill`,
+  A `click()` with no pointer behind it presses it, so the focus route's Enter works (see "One activation contract" below).
+  Colours that differ by use are custom properties (`--chip-fill`,
   `--chip-color`, `--chip-line`, `--chip-border`), never a second element.
 - **A screen's own elements raise one typed event.** Each section in the client's `components/<feature>/` holds a
   `SetupRelay`-style controller that turns `mc-pressed` into its feature event (`mc-setup`, a discriminated union) and stops the
@@ -139,6 +140,46 @@ The first screen built this way, `views/table-setup/mc-table-setup-page`, settle
   children's) before it reads `focusStopsOf` rects or hands the route its stops.
 - **Moving a rect-driven element is one imperative move**, not layout: the first player token is a single element the seating
   section appends into the first player's `token` slot, measuring its box before and after for the FLIP flight.
+
+## One activation contract
+
+Every press control, in `@mc/ui` and in the client, activates through one path, `bindActivation`
+(`shared/press/activation.ts`, also `@mc/ui/tap`). A component never registers a `pointerup`, `click` or `keydown`
+listener of its own, and never writes `@click=${(e) => e.detail === 0 && ...}`.
+
+- **Sources.** A pointer tap (`onTap`: press and release both on the control, nothing scrolled between), a `click` with no
+  pointer behind it (`detail` 0: the focus route's `element.click()`, assistive technology), Enter / Space while the element
+  itself has focus (`keyboard: true`; it takes the key, `preventDefault` and `stopPropagation`, so the route on the window
+  does not also press), and a hold or right-click for Inspect (`onHold`). A click with `detail` above 0 is the tap's own and is
+  ignored. A native `<button>` inside a host answers its own keys with a click, so a host over one (`mc-button`) leaves
+  `keyboard` off.
+- **Availability, once.** `enabled()` refuses every source (disabled: dimmed, kept in place, `aria-disabled`). An Inspect is
+  refused too unless the control sets `inspect-when-disabled` (`inspectWhenDisabled()`): the explicit exception for a
+  read-only control that may be looked at. `McPress.press()` and `inspect()` apply the same rule when a route calls them.
+- **Nearest owner.** The nearest activation owner of an event takes it on every path: a press on an actionable part inside
+  another actionable element runs the part, never also the parent; a disabled inner control still takes it.
+- **Where it lives.** `McPress` (and `McSelectable`, `McButton`, `McHintButton`, `McSearchToggle`) hold a `PressController`;
+  `tapped(fn, hold?, { click: true })` is the template form (`click` adds the synthesized click); the client's
+  `FeatureElement` registers its `data-action` parts on it. `mc-button` keeps its `mc-press` event as the compatibility
+  adapter (a `McPress` control raises `mc-pressed` with an `action`); both come from the same path.
+- **Accessible state, once.** `McPress.semantics()` says `{ role, checked, pressed, disabled, readonly }` and the controller
+  applies `role` / `aria-checked` / `aria-pressed` / `aria-disabled` / `aria-readonly` after every update (a role the owner
+  set by hand is kept). `mc-check-row` is a `checkbox`, `mc-switch-row` a `switch`; `McSelectable` (`mc-chip`,
+  `mc-segment-cell`: the visual variants only draw it) is a toggle button with `aria-pressed`. State is never colour or CSS alone.
+- **Tests.** `shared/press/__tests__/press-contract.test.ts` runs every primitive through real dispatched events (tap, click,
+  Enter / Space, hold, disabled, nesting, remove and re-attach); a new press control joins its list.
+
+## Reactive controllers
+
+Behaviour that more than one component needs, and that registers listeners or observers, is a Lit `ReactiveController`:
+it sets up in `hostConnected`, releases in `hostDisconnected`, and sets up again if the host is re-attached. A component
+that has its own `addEventListener` / `ResizeObserver` in `connectedCallback` for something a controller already does is a bug.
+
+| Controller                                                        | What it owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PressController` (`shared/press/press.controller.ts`)            | The activation path above plus the host's accessible state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `AnchoredPlateController` (`shared/anchored-plate.controller.ts`) | A plate placed beside an anchor (`mc-term-tip`, `mc-tip-plate`): measures after each update, on window resize, on any scroll (capturing, so a nested scroller counts) and on a `ResizeObserver` over the host, the anchor and the plate (a reflow with no window event); follows a replaced anchor; `anchorRect()` is null once the anchor leaves the page. The component keeps its own coordinates (`mc-term-tip`: the viewport, as offsets from its corner; `mc-tip-plate`: its own box) and its own dismissal (the term tip has no backdrop and is closed by the text that holds it; the tip plate covers the screen and a tap elsewhere closes it). |
+| `CardWatchController` (`shared/card-watch.controller.ts`)         | The hover popover and Inspect on a component's `[data-card]` pictures.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## The top bar and the dark mode tab
 
@@ -217,13 +258,26 @@ One relay and one base serve every screen (`client/src/dom/`):
   payload before anything raises it.
 - `FeatureRelay<D>(host, FEATURE, options)` turns what the generic controls raise (`mc-pressed` from a chip, card or row,
   an `mc-button`'s `mc-press` keyed by its `data-stop`, a named event such as `mc-term-glossary`) into the screen's one
-  typed event, and stops the original. It takes an action only when its `type` belongs to the feature and its fields match
-  the schema: another feature's action (even with the same `type`, such as `open`) or a malformed one bubbles on
-  unread. Its options are the ways screens differ: `detailOf` (how an action reads), `keepUnknown`, `button`, `also`.
+  typed event, and stops the original. It takes a press only when its own feature authored the control (`dom/feature-owner.ts`:
+  a feature host, a `FeatureElement` or any element a relay is attached to, registers its event name, and a control belongs to
+  the nearest feature host whose shadow tree holds it, whatever slot it is drawn in) and the action's `type` belongs to the
+  feature and its fields match the schema: another feature's control (even with an identical payload, such as `{ type: "back" }`),
+  another feature's action or a malformed one bubbles on unread. Its options are the ways screens differ: `detailOf` (how an action reads), `keepUnknown`, `button`, `also`.
 - `FeatureElement<D>` is the base of a screen's elements: `emit(detail)`, `emitChecked(unknown)`, `emitRendered()`
-  (`<event>-rendered`), `tapPart` and a `data-action` binding through `onTap` plus the route's `click()` (released with the
-  part, and on disconnect), and the relay when the screen sets `pressRelay`. A screen's own base only names its feature:
+  (`<event>-rendered`), `tapPart` and a `data-action` binding through `bindActivation`, the one activation path (a tap, the
+  route's `click()`, assistive technology; the nearest actionable part takes the press; released with the part, and on
+  disconnect), and the relay when the screen sets `pressRelay`. A link or button of a plain Lit element uses the `tapped()`
+  directive with `{ click: true }`, never its own `onTap` or `click` listener. A screen's own base only names its feature:
   `protected override readonly feature = PAUSE_FEATURE;`.
+
+- **Focus stops are explicit.** `collectStops` lists only the `[data-stop]` parts that take part in focus (`participates`: drawn,
+  not `hidden`, `inert`, `display: none` or `visibility: hidden`, nor under such an ancestor), so a hidden branch kept in the tree
+  is never what Enter presses. `focusStopsOf` is the page boundary: a key on more than one participating part is reported once
+  (`onDuplicate`, default a console warning) and the first is used. Name each stop once per page.
+- **`settleElements(page, isCurrent, { signal, timeoutMs, onError })` never rejects and never hangs.** It resolves true only for a
+  stable tree; a guard that fails, an aborted signal, a timeout (default 5 s), a rejected update or an exhausted pass budget each
+  resolve false, and the last two are reported to `onError`. The guard and the signal are watched while an update is awaited, so a
+  child whose `updateComplete` never resolves is let go. A scene wires its page only on true.
 
 ## Shared component catalog
 

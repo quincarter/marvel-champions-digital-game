@@ -2,20 +2,24 @@
 import { html } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FeatureElement } from "./feature-element.js";
+import { click, tap } from "./test-events.js";
 import { defineFeature } from "./feature-schema.js";
 
-/** The elements that hold an `onTap` registration right now: the shared registry a leak would grow. */
+/** The elements that hold an activation right now: the registry a leak would grow. */
 const liveTaps = vi.hoisted(() => new Set<unknown>());
 vi.mock("@mc/ui/tap", async (original) => {
   const tap = await original<typeof import("@mc/ui/tap")>();
   return {
     ...tap,
-    onTap: (element: Element, handler: (event: PointerEvent) => void, ...rest: unknown[]) => {
-      const stop = (tap.onTap as (...args: unknown[]) => () => void)(element, handler, ...rest);
+    bindActivation: (element: HTMLElement, options: Parameters<typeof tap.bindActivation>[1]) => {
+      const activation = tap.bindActivation(element, options);
       liveTaps.add(element);
-      return () => {
-        liveTaps.delete(element);
-        stop();
+      return {
+        ...activation,
+        dispose: () => {
+          liveTaps.delete(element);
+          activation.dispose();
+        },
       };
     },
   };
@@ -62,6 +66,21 @@ class TestScreenElement extends FeatureElement<Detail> {
   }
 }
 if (!customElements.get("test-screen-element")) customElements.define("test-screen-element", TestScreenElement);
+
+class NestedScreenElement extends FeatureElement<Detail> {
+  protected override readonly feature = TEST_FEATURE;
+  override render() {
+    return html`<div data-action="outer">
+      <span data-action="inner"></span>
+      <button data-action="native">native</button>
+      <i class="plain"></i>
+    </div>`;
+  }
+  protected override act(action: string): void {
+    this.emit({ type: "act", action });
+  }
+}
+if (!customElements.get("nested-screen-element")) customElements.define("nested-screen-element", NestedScreenElement);
 
 afterEach(() => document.body.replaceChildren());
 
@@ -214,5 +233,46 @@ describe("FeatureElement", () => {
     extra.click();
     expect(ran).toBe("second");
     expect(liveTaps.size).toBe(2);
+  });
+
+  describe("nested actionable parts", () => {
+    async function nested() {
+      const el = document.createElement("nested-screen-element") as NestedScreenElement;
+      document.body.append(el);
+      await el.updateComplete;
+      const heard: string[] = [];
+      el.addEventListener("mc-test-screen", (e) => {
+        const detail = (e as CustomEvent<Detail>).detail;
+        heard.push(detail.type === "act" ? detail.action : "pick");
+      });
+      const part = (selector: string): HTMLElement => el.shadowRoot!.querySelector<HTMLElement>(selector)!;
+      return { el, heard, part };
+    }
+
+    it("runs only the inner part on a tap, a synthesized click and the route's click()", async () => {
+      const { heard, part } = await nested();
+      const inner = part('[data-action="inner"]');
+      tap(inner);
+      click(inner);
+      inner.click();
+      expect(heard).toEqual(["inner", "inner", "inner"]);
+    });
+
+    it("runs only a nested native control's own action, for a pointer and for the Enter click it raises", async () => {
+      const { heard, part } = await nested();
+      const native = part('[data-action="native"]');
+      tap(native);
+      click(native);
+      click(native, 1);
+      expect(heard).toEqual(["native", "native"]);
+    });
+
+    it("still runs the outer part for a press on itself, and a press on a plain child of it", async () => {
+      const { heard, part } = await nested();
+      tap(part('[data-action="outer"]'));
+      tap(part(".plain"));
+      click(part(".plain"));
+      expect(heard).toEqual(["outer", "outer", "outer"]);
+    });
   });
 });

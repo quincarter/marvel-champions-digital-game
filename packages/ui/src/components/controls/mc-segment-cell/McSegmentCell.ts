@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { McPress } from "../../../shared/press/McPress.js";
+import { McSelectable } from "../../../shared/press/McSelectable.js";
 import { McSegmentCellStyles } from "./mc-segment-cell.styles.js";
 
 /**
@@ -15,27 +15,21 @@ import { McSegmentCellStyles } from "./mc-segment-cell.styles.js";
  * @prop action - What a tap raises.
  * @fires mc-pressed - `PressDetail`.
  */
-export class McSegmentCell extends McPress {
+export class McSegmentCell extends McSelectable {
   static override styles = McSegmentCellStyles;
 
   static override properties: PropertyDeclarations = {
-    ...McPress.properties,
-    label: { type: String },
+    ...McSelectable.properties,
     detail: { type: String },
-    selected: { type: Boolean, reflect: true },
     look: { type: String, reflect: true },
   };
 
-  declare label: string;
   declare detail: string;
-  declare selected: boolean;
   declare look: "cell" | "tile";
 
   constructor() {
     super();
-    this.label = "";
     this.detail = "";
-    this.selected = false;
     this.look = "cell";
   }
 

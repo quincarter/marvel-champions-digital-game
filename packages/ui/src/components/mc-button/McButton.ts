@@ -1,6 +1,6 @@
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "../../shared/theme.styles.js";
-import { onTap } from "../../shared/tap.js";
+import { PressController } from "../../shared/press/press.controller.js";
 import type { McButtonKind } from "../../shared/button.types.js";
 import { McButtonStyles } from "./mc-button.styles.js";
 
@@ -54,7 +54,6 @@ export class McButton extends LitElement {
   declare still: boolean;
   declare hug: boolean;
   declare reason: string;
-  #stopTap: (() => void) | null = null;
   #resize: ResizeObserver | null = null;
   #frame = 0;
 
@@ -74,20 +73,19 @@ export class McButton extends LitElement {
     this.reason = "";
   }
 
-  #onClick = (event: MouseEvent): void => {
-    if (event.detail !== 0 || (this.disabled && !this.pressable)) return;
-    this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
-  };
+  /**
+   * The one activation path (`shared/press/activation.ts`), as every `McPress` control: a tap, the focus route's `click()`
+   * (`detail` 0) and a click an assistive technology dispatches on the inner `<button>` all raise `mc-press`, the
+   * compatibility event this element keeps (`McPress` controls raise `mc-pressed` with an `action`). Its inner `<button>`
+   * answers Enter and Space itself, so the controller does not also listen for keys.
+   */
+  protected readonly activation = new PressController(this, {
+    enabled: () => !this.disabled || this.pressable,
+    onPress: () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
+  });
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.#stopTap = onTap(
-      this,
-      () => this.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true })),
-      { enabled: () => !this.disabled || this.pressable },
-    );
-    // `click()` from the focus route (Enter on a `data-stop`) has no pointer press behind it (`detail` 0): it presses.
-    this.addEventListener("click", this.#onClick);
     // The label is fitted to the button's own width, so a button sized after the fact (by its sheet) refits.
     if (typeof ResizeObserver !== "undefined") {
       // Fitting the label can change the button's own size: refit a frame later, never inside the observer's delivery
@@ -108,8 +106,6 @@ export class McButton extends LitElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.#stopTap?.();
-    this.#stopTap = null;
     cancelAnimationFrame(this.#frame);
     this.#resize?.disconnect();
     this.#resize = null;
