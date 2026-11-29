@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
+import type { PressSemantics } from "../../../shared/press/press-semantics.js";
 import { McPress } from "../../../shared/press/McPress.js";
 import { McSwitchRowStyles } from "./mc-switch-row.styles.js";
 
@@ -54,6 +55,11 @@ export class McSwitchRow extends McPress {
 
   protected override tapAction(): unknown {
     return this.unavailable || this.readonly ? null : this.action;
+  }
+
+  /** A switch: its state is `on`; unavailable is disabled, a guest's read-only view is readonly. */
+  protected override semantics(): PressSemantics {
+    return { role: "switch", checked: this.on, disabled: this.unavailable, readonly: this.readonly };
   }
 
   override render() {

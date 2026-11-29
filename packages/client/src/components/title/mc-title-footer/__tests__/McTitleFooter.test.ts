@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 import "../mc-title-footer.js";
+import { tap } from "../../../../dom/test-events.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -44,5 +45,53 @@ describe("mc-title-footer", () => {
     el.addEventListener("mc-pressed", (e) => seen.push(e.detail.action));
     el.shadowRoot!.querySelector<HTMLElement>('[data-stop="release-notes"]')!.click();
     expect(seen).toEqual(["release-notes"]);
+  });
+
+  const links = (...keys: string[]) => keys.map((key) => ({ key, label: key }));
+  const press = (el: HTMLElement): string[] => {
+    const seen: string[] = [];
+    el.addEventListener("mc-pressed", (e) => seen.push(String(e.detail.action)));
+    return seen;
+  };
+  const part = (el: HTMLElement, key: string): HTMLElement =>
+    el.shadowRoot!.querySelector<HTMLElement>(`[data-stop="${key}"]`)!;
+
+  it("presses once on a tap, on a click with no pointer and on a click the browser dispatches", async () => {
+    const el = await footer();
+    const seen = press(el);
+    const link = part(el, "discord");
+    tap(link);
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true, detail: 1 }));
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+    link.click();
+    expect(seen).toEqual(["discord", "discord", "discord"]);
+  });
+
+  it("leaves nothing bound to a link that goes away, and a changed link keeps its own key", async () => {
+    const el = await footer();
+    const seen = press(el);
+    const gone = part(el, "release-notes");
+    el.input = { ...el.input!, links: links("discord") };
+    await el.updateComplete;
+    tap(gone);
+    gone.click();
+    expect(seen).toEqual([]);
+    el.input = { ...el.input!, links: links("store") };
+    await el.updateComplete;
+    tap(part(el, "store"));
+    expect(seen).toEqual(["store"]);
+  });
+
+  it("presses once, not twice, after it is removed and attached again", async () => {
+    const el = await footer();
+    const seen = press(el);
+    el.remove();
+    tap(part(el, "discord"));
+    expect(seen).toEqual([]);
+    document.body.append(el);
+    await el.updateComplete;
+    tap(part(el, "discord"));
+    part(el, "discord").click();
+    expect(seen).toEqual(["discord", "discord"]);
   });
 });

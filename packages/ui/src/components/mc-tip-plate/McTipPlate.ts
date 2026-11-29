@@ -1,6 +1,7 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
+import { AnchoredPlateController, samePlacement } from "../../shared/anchored-plate.controller.js";
 import { tapped } from "../../shared/tapped.js";
 import { McTipPlateStyles } from "./mc-tip-plate.styles.js";
 import { TIP_ARROW, tipPlacement, tipWidthFor, type TipPlacement } from "./tip-placement.js";
@@ -66,48 +67,27 @@ export class McTipPlate extends LitElement {
     this.placement = null;
   }
 
-  readonly #relayout = (): void => this.#place();
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    window.addEventListener("resize", this.#relayout);
-    window.addEventListener("scroll", this.#relayout, true);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.removeEventListener("resize", this.#relayout);
-    window.removeEventListener("scroll", this.#relayout, true);
-  }
-
-  protected override updated(): void {
-    this.#place();
-  }
+  /** The shared anchored-plate lifecycle (it measures on update, resize, scroll and any size change of host, anchor or plate). Coordinates here are this host's own box. */
+  protected readonly anchored = new AnchoredPlateController(this, {
+    plate: () => this.renderRoot.querySelector(".plate"),
+    anchor: () => this.anchor,
+    measure: () => this.#place(),
+  });
 
   /** Measures the screen (this host fills it), the anchor and the plate, and settles the plate where `tipPlacement` says. */
   #place(): void {
     const plate = this.renderRoot.querySelector<HTMLElement>(".plate");
     if (!plate) return;
     const screen = this.getBoundingClientRect();
-    const target = this.anchor?.getBoundingClientRect();
+    // No anchor, or one that has left the page, puts the plate at the middle of the screen.
+    const target = this.anchored.anchorRect();
     const anchor = target
       ? { x: target.x - screen.x, y: target.y - screen.y, width: target.width, height: target.height }
       : { x: screen.width / 2, y: screen.height / 2, width: 0, height: 0 };
     const width = tipWidthFor(screen.width);
     const height = plate.offsetHeight;
     const next = tipPlacement(anchor, height, { x: 0, y: 0, width: screen.width, height: screen.height }, width);
-    const was = this.placement;
-    if (
-      !was ||
-      was.panel.x !== next.panel.x ||
-      was.panel.y !== next.panel.y ||
-      was.panel.width !== next.panel.width ||
-      was.panel.height !== next.panel.height ||
-      was.arrowX !== next.arrowX ||
-      was.above !== next.above ||
-      was.arrow !== next.arrow
-    )
-      this.placement = next;
+    if (!samePlacement(this.placement, next)) this.placement = next;
   }
 
   /** A mouse resting on the plate (not the backdrop): the screen keeps the tip open while it does. */
@@ -122,11 +102,6 @@ export class McTipPlate extends LitElement {
 
   #link = (): void => {
     if (this.linkAvailable) this.dispatchEvent(new CustomEvent("mc-tip-link", { bubbles: true, composed: true }));
-  };
-
-  /** Enter on the focused stop is `click()` with no pointer behind it (`detail` 0); a pointer press goes through `tapped`. */
-  #click = (event: MouseEvent): void => {
-    if (event.detail === 0) this.#link();
   };
 
   override render() {
@@ -159,8 +134,7 @@ export class McTipPlate extends LitElement {
                 class="link"
                 tabindex="-1"
                 data-stop=${this.linkStop || nothing}
-                ${tapped(this.#link)}
-                @click=${this.#click}
+                ${tapped(this.#link, undefined, { click: true })}
               >
                 ${this.linkLabel}
               </button>`

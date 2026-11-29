@@ -1,0 +1,3 @@
+kind: Changed
+body: The new panel controls share one activation path (tap, click, Enter and Space, hold, disabled), say checked, pressed and disabled to screen readers, and place tip plates again when their anchor or text reflows.
+time: 2026-11-28T18:50:56.1053579-05:00

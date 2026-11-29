@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LitElement } from "lit";
+import { html, LitElement } from "lit";
 import { FeatureRelay } from "./feature-relay.js";
 import { defineFeature, isFeatureDetail } from "./feature-schema.js";
 
@@ -194,5 +194,63 @@ describe("FeatureRelay composition", () => {
     expect(seen).toHaveBeenCalledTimes(1);
     foreign.dispatchEvent(press({ type: "outer-go" }));
     expect(heardOuter).toEqual([{ type: "outer-go" }]);
+  });
+});
+
+// Two nested features that both have a `{ type: "back" }`, to prove ownership follows who authored the control.
+type ParentBack = { type: "back" };
+type ChildBack = { type: "back" };
+declare global {
+  interface FeatureEvents {
+    "mc-test-parent-back": ParentBack;
+    "mc-test-child-back": ChildBack;
+  }
+}
+const PARENT_BACK = defineFeature<ParentBack>("mc-test-parent-back", { back: {} });
+const CHILD_BACK = defineFeature<ChildBack>("mc-test-child-back", { back: {} });
+
+class ChildBackHost extends LitElement {
+  readonly relay = new FeatureRelay<ChildBack>(this, CHILD_BACK);
+  override render() {
+    return html`<slot></slot>
+      <div id="own"></div>`;
+  }
+}
+class ParentBackHost extends LitElement {
+  readonly relay = new FeatureRelay<ParentBack>(this, PARENT_BACK);
+  override render() {
+    return html`<test-child-back-host><div id="slotted"></div></test-child-back-host>`;
+  }
+}
+if (!customElements.get("test-child-back-host")) customElements.define("test-child-back-host", ChildBackHost);
+if (!customElements.get("test-parent-back-host")) customElements.define("test-parent-back-host", ParentBackHost);
+
+describe("FeatureRelay ownership of nested features with an identical variant", () => {
+  async function nested() {
+    const parent = document.createElement("test-parent-back-host") as ParentBackHost;
+    document.body.append(parent);
+    await parent.updateComplete;
+    const child = parent.shadowRoot!.querySelector("test-child-back-host") as ChildBackHost;
+    await child.updateComplete;
+    const heard: string[] = [];
+    document.body.addEventListener("mc-test-parent-back", () => heard.push("parent"));
+    document.body.addEventListener("mc-test-child-back", () => heard.push("child"));
+    const leaked = vi.fn();
+    document.body.addEventListener("mc-pressed", leaked);
+    return { parent, child, heard, leaked };
+  }
+
+  it("gives a control the child authored to the child, though the parent would accept the same payload", async () => {
+    const { child, heard, leaked } = await nested();
+    child.shadowRoot!.querySelector("#own")!.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual(["child"]);
+    expect(leaked).not.toHaveBeenCalled();
+  });
+
+  it("gives a control the parent authored and slotted into the child to the parent, not the nearest relay", async () => {
+    const { parent, heard, leaked } = await nested();
+    parent.shadowRoot!.querySelector("#slotted")!.dispatchEvent(press({ type: "back" }));
+    expect(heard).toEqual(["parent"]);
+    expect(leaked).not.toHaveBeenCalled();
   });
 });
