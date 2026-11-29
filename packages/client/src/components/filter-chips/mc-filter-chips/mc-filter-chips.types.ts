@@ -4,6 +4,8 @@ export interface FilterChip {
   readonly id: string;
   /** Translated. */
   readonly label: string;
+  /** Set for a group where any number are on (cost and icon chips); left out, the chip is on when it is the `selected` id. */
+  readonly selected?: boolean;
 }
 
 /** What `mc-filter-pick` carries: the id of the chip pressed. */

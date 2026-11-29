@@ -47,7 +47,7 @@ export const McSeatsFooterStyles = css`
     width: auto;
   }
   .deck-check[disabled] {
-    opacity: 0.45;
+    opacity: var(--mc-disabled-alpha, 0.5);
     border-style: dashed;
     cursor: not-allowed;
   }
