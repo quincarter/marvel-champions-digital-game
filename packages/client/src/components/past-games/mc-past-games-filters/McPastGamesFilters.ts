@@ -1,5 +1,6 @@
 import { ThemeStyles, type ControlGlyph, type TabRailTab } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
+import { ownedTabId } from "../../../dom/tab-activation.js";
 import { PAST_GAME_FILTERS, type PastGameFilter } from "../../../view/past-games-model.js";
 import { PastGamesElement } from "../shared/PastGamesElement.js";
 import { McPastGamesFiltersStyles } from "./mc-past-games-filters.styles.js";
@@ -38,18 +39,19 @@ export class McPastGamesFilters extends PastGamesElement implements McPastGamesF
     this.glyph = undefined;
   }
 
-  #pick(event: CustomEvent<{ id: string }>): void {
-    event.stopPropagation();
-    const filter = PAST_GAME_FILTERS.find((id) => id === event.detail.id);
+  // The shared adapter decides whether the press is this rail's, for a tab the model draws now, under the `filter:` prefix.
+  #pick = (event: Event): void => {
+    const id = ownedTabId(event, { tabs: this.tabs, prefix: "filter:" });
+    const filter = PAST_GAME_FILTERS.find((candidate) => candidate === id);
     if (filter) this.emit({ type: "filter", filter });
-  }
+  };
 
   override render() {
     return html`<mc-tab-rail
         .tabs=${this.tabs}
         .selected=${this.selected}
         prefix="filter:"
-        @mc-activate=${(event: CustomEvent<{ id: string }>) => this.#pick(event)}
+        @mc-activate=${this.#pick}
       ></mc-tab-rail>
       ${this.glyph ? html`<div class="hint"><mc-glyph-hint .glyph=${this.glyph}></mc-glyph-hint></div>` : nothing}`;
   }

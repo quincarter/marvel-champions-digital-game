@@ -1,23 +1,25 @@
 import { css } from "lit";
 
-/** One row of controls (44px each) that wraps: the chips take a full row of their own, or the rest of the toggle's row. */
+/**
+ * One wrapping `mc-search-bar` row of controls (44px each). Everything in it is a flex item of the bar, so each control
+ * takes its `order` and basis here: the chips take a full row of their own, or the rest of the toggle's row.
+ */
 export const McScenarioFiltersStyles = css`
   :host {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    display: block;
     min-width: 0;
+  }
+  mc-search-bar {
+    --search-bar-gap: 8px;
+    --search-bar-align: center;
   }
   .toggle {
     order: 1;
     flex: none;
   }
-  .search {
+  mc-search-bar::part(search) {
     order: 4;
     flex: 1 0 100%;
-    height: 44px;
-    min-width: 0;
   }
   .filters {
     order: 2;
@@ -36,7 +38,7 @@ export const McScenarioFiltersStyles = css`
     flex: 1 1 0;
   }
   /* A wide screen: the field leads its row, with the hint and the Filters button at its end; the chips wrap under. */
-  :host([wide]) .search {
+  :host([wide]) mc-search-bar::part(search) {
     order: 1;
     flex: 1 1 0;
   }
