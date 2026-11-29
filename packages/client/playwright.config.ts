@@ -14,16 +14,23 @@ import { defineConfig, devices } from "@playwright/test";
  * - `E2E_PREBUILT=1` serves the `dist-e2e/` already on disk without building it again, for rerunning failed specs
  *   on unchanged code. It is only as fresh as the last `pnpm build:e2e`.
  *
- * A fixed, distinct port (5193) plus `reuseExistingServer: false` in CI: other agents/sessions routinely run their
- * own dev servers on other ports (5183 and friends — see `docs/guided-mode.md` §6), so this must never attach to
- * someone else's server, locally or in CI. The pre-push gate picks a free port of its own (`.githooks/e2e-gate.sh`).
+ * A fixed, distinct port (5193): other agents/sessions routinely run their own dev servers on other ports (5183 and
+ * friends — see `docs/guided-mode.md` §6), so this must never attach to someone else's server. The build runs never
+ * reuse a server they find on the port: one already there fails the run, since a leftover dev server or a preview of
+ * an older build would otherwise be tested in place of a fresh `pnpm build:e2e`. `E2E_REUSE_SERVER=1` opts in to
+ * reusing one, and the run then first checks it serves the `dist-e2e/` on disk (`e2e/reused-server-check.ts`); like
+ * `E2E_PREBUILT`, that is only as fresh as the last build. The dev server run (`E2E_DEV_SERVER`) reuses one outside
+ * CI, as before. The pre-push gate picks a free port of its own (`.githooks/e2e-gate.sh`).
  */
 const PORT = Number(process.env.E2E_PORT ?? "5193");
 const DEV_SERVER = !!process.env.E2E_DEV_SERVER;
 const SERVE_BUILD = `pnpm exec vite preview --mode e2e --port ${PORT} --strictPort`;
+/** Opt-in: use an e2e build server already on the port, once it proves it is this build (see above). */
+const REUSE_SERVER = !DEV_SERVER && !!process.env.E2E_REUSE_SERVER;
 
 export default defineConfig({
   testDir: "./e2e",
+  ...(REUSE_SERVER ? { globalSetup: "./e2e/reused-server-check.ts" } : {}),
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -243,7 +250,7 @@ export default defineConfig({
         ? SERVE_BUILD
         : `pnpm build:e2e && ${SERVE_BUILD}`,
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: DEV_SERVER ? !process.env.CI : REUSE_SERVER,
     // The e2e build takes a minute or two before the server starts; a dev server on a cold cache also pre-bundles.
     timeout: DEV_SERVER ? 180_000 : 300_000,
     stdout: "pipe",

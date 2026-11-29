@@ -94,7 +94,14 @@ E2E_PREBUILT=1 pnpm e2e <spec> ...
 
 # Debug a spec against the Vite dev server (source maps, edits picked up)
 E2E_DEV_SERVER=1 pnpm e2e <spec>
+
+# Reuse an e2e build server you left running on the port (it must serve the dist-e2e/ on disk)
+E2E_REUSE_SERVER=1 pnpm e2e <spec>
 ```
+
+A build run never reuses a server it finds on its port: one already there fails the run, so a leftover dev server or
+a preview of an older build can't be tested in place of a fresh build. `E2E_REUSE_SERVER=1` reuses it only after it
+proves it serves the `dist-e2e/` on disk (its `e2e-build.json` id).
 
 Every test gets a fresh browser context and page, as Playwright gives it. Add `--trace off` when you are not debugging: traces slow every test down.
 
@@ -142,8 +149,11 @@ the web and in the apps can share a room:
 - The beta address is set once, as the `beta` environment's custom domain in `wrangler.game.jsonc`. The sync Worker's
   `ALLOWED_ORIGINS` lists it too, and a test (`packages/client/src/site/beta-site.test.ts`) fails if the two
   drift.
-- To redeploy or roll back the live game, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f
-  channel=release -f ref=vX.Y.Z`). A draft release published by hand deploys the live game when it is published.
+- A release deploys only while its tag is GitHub's latest release, checked before the build and again just before
+  the upload, so a queued or rerun deploy of an older release never lands over a newer one. To redeploy the latest
+  release, run **Deploy the game** by hand (`gh workflow run game-deploy.yml -f channel=release -f ref=vX.Y.Z`); to
+  roll back to an older one, add `-f rollback=true`. A draft release published by hand as a full release deploys the
+  live game when it is published.
 - **A hotfix ships as a patch release.** Merge the fix to `main` (it reaches the beta site at once), then cut a patch:
   `gh workflow run release-on-merge.yml -f bump=patch` regenerates the release PR as `vX.Y.(Z+1)`, and merging it tags
   the release, builds the installers and, once the release is published, deploys the live game from that tag. Nothing

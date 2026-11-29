@@ -7,7 +7,7 @@ import { McSaveDataReceiveStyles } from "./mc-save-data-receive.styles.js";
  * # Save data Receive
  * The Receive step: the instructions, the code field (`mc-text-field`, stop `code`, 18px mono so a code reads the same
  * everywhere; the screen keeps what was typed), Receive (stop `receive`) and Back (stop `back-menu`). Enter in the field
- * asks for the save as the button does. While the service answers only the title shows.
+ * (a `submits` field, IME-safe) asks for the save as the button does, through one guard on the current model. While the service answers only the title shows.
  *
  * @element mc-save-data-receive
  * @prop input - `SaveDataReceiveInput`.
@@ -34,18 +34,31 @@ export class McSaveDataReceive extends LitElement {
     return this.renderRoot.querySelector("mc-text-field");
   }
 
-  /** Enter asks for the save. Heard in the capture phase: the field stops the key itself, so it never bubbles to here. */
-  readonly #enter = (event: KeyboardEvent): void => {
-    if (event.key !== "Enter" || event.isComposing) return;
+  /**
+   * The one receive: Enter in the field (`mc-submit`, which is IME-safe and inert while the field is disabled) and the
+   * Receive button both come here, and both read the model as it is now: nothing is asked while the service is already
+   * answering, even before the old field has been redrawn away.
+   */
+  receive(): boolean {
+    if (!this.input || this.input.fetching) return false;
     this.dispatchEvent(saveDataEvent({ type: "receive" }));
+    return true;
+  }
+
+  #submitted = (event: Event): void => {
+    event.stopPropagation();
+    this.receive();
   };
 
-  #say(type: "receive" | "menu") {
-    return (event: Event): void => {
-      event.stopPropagation();
-      this.dispatchEvent(saveDataEvent({ type }));
-    };
-  }
+  #menu = (event: Event): void => {
+    event.stopPropagation();
+    this.dispatchEvent(saveDataEvent({ type: "menu" }));
+  };
+
+  #received = (event: Event): void => {
+    event.stopPropagation();
+    this.receive();
+  };
 
   override render() {
     const input = this.input;
@@ -58,21 +71,22 @@ export class McSaveDataReceive extends LitElement {
         .value=${input.value}
         .placeholder=${input.placeholder}
         .size=${18}
-        @keydown=${{ handleEvent: this.#enter, capture: true }}
+        submits
+        @mc-submit=${this.#submitted}
       ></mc-text-field>
       <div class="buttons">
         <mc-hint-button
           kind="secondary"
           data-stop="receive"
           .label=${input.receiveLabel}
-          @mc-press=${this.#say("receive")}
+          @mc-press=${this.#received}
         ></mc-hint-button>
         <mc-hint-button
           kind="secondary"
           data-stop="back-menu"
           .label=${input.backLabel}
           .glyph=${input.backGlyph}
-          @mc-press=${this.#say("menu")}
+          @mc-press=${this.#menu}
         ></mc-hint-button>
       </div>`;
   }
