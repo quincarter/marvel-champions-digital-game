@@ -11,10 +11,17 @@ import { appSession } from "../../session.js";
 import { requestScreen } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 
+/** Resumes share one store: a second resume starts only after the first has settled, so two never interleave in it. */
+let resuming: Promise<unknown> = Promise.resolve();
+
 /**
  * True when the record had a finished, unfolded game and the scene has been sent on to Aftermath with that game
- * loaded (or has stopped meanwhile), so the caller should draw nothing more. The replay runs in the engine host,
+ * loaded (or the caller is no longer current), so the caller should draw nothing more. The replay runs in the engine host,
  * off the main thread. A game that no longer replays is left alone: the caller carries on as before.
+ *
+ * `current` says whether the caller still wants the answer (its visit is open and it is the newest request): it is asked after every
+ * await and before any side effect (the resume into the shared store, and the navigation), so a superseded call neither resumes a
+ * game nor navigates. The default is "the scene is active".
  */
 export async function routeUnfoldedGame(
   scene: Phaser.Scene,
@@ -30,7 +37,13 @@ export async function routeUnfoldedGame(
   if (!alive()) return true;
   const game = unfoldedGameOf(record, saves);
   if (!game) return false;
-  await store.resume(game.id);
+  // Resumes wait their turn behind each other, and a call superseded meanwhile resumes nothing.
+  const turn = resuming.then(async () => {
+    if (!alive()) return;
+    await store.resume(game.id);
+  });
+  resuming = turn.catch(() => undefined);
+  await turn;
   if (!alive()) return true;
   if (store.state.status === "failed" || !store.state.game?.outcome) return false;
   const go = (): boolean => requestScreen(scene, SCENES.campaignAftermath, { runId: record.id });

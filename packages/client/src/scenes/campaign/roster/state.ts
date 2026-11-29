@@ -5,6 +5,7 @@ import type { DeckSwap, KeptConflict } from "../../../view/name-conflicts.js";
 import type { RosterModel } from "../../../view/campaign-roster-model.js";
 import { pairCatalogOf, type SeatRecommendation } from "../../../view/seat-recommendations.js";
 import type { CampaignRosterData } from "../routes.js";
+import type { PickerSearch } from "./picker-search.js";
 
 export interface RosterState {
   seats: (Deck | null)[];
@@ -16,9 +17,8 @@ export interface RosterState {
   expertCampaign: boolean;
   /** The seat whose deck picker is open (1-based); null while closed. */
   pickerSeat: number | null;
-  /** The picker's search text, and the worker's latest ranking of the decks for it (null: no query). */
-  pickerQuery: string;
-  pickerRanking: ReadonlyMap<string, number> | null;
+  /** The picker's search: the text typed and the worker's ranking of the decks for it (`picker-search.ts`). */
+  readonly search: PickerSearch;
   /** The open picker's recommendations, worked out once per seat line-up rather than on every keystroke. */
   pickerRecs: { readonly key: string; readonly recs: readonly SeatRecommendation[] } | null;
   signing: boolean;

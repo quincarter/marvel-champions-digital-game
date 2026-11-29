@@ -13,4 +13,5 @@ export const SAGA_FEATURE = defineFeature<SagaEvent>(SAGA_EVENT, {
     index: ["number"],
   },
   "toggle-view": {},
+  retry: {},
 });

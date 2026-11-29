@@ -10,6 +10,7 @@ import type { PipState } from "../campaign/mc-campaign-pips/mc-campaign-pips.typ
  * - `volume`: a tile or a row of the shelf, which features that volume.
  * - `cta`: the featured volume's one big button; `alt`: one of the two smaller ones (`index` 0 or 1).
  * - `toggle-view`: the tiles / rows switch above the list.
+ * - `retry`: the button of a shelf that could not be read.
  */
 export const SAGA_EVENT = "mc-saga";
 
@@ -18,7 +19,8 @@ export type SagaEvent =
   | { readonly type: "volume"; readonly number: number }
   | { readonly type: "cta" }
   | { readonly type: "alt"; readonly index: number }
-  | { readonly type: "toggle-view" };
+  | { readonly type: "toggle-view" }
+  | { readonly type: "retry" };
 
 declare global {
   interface FeatureEvents {

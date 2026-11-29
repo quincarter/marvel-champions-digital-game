@@ -25,7 +25,7 @@ import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
-import { campaignSagaRows, defaultFeaturedVolume, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
+import { campaignSagaRows, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
 import { altsOf } from "../../view/campaign-saga-copy.js";
 import { rememberSagaVolumesView } from "../../platform/saga-view.js";
 import { goToCampaignStart } from "./start-route.js";
@@ -37,6 +37,7 @@ import { t } from "../../i18n/translate.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { pressAlt, pressCta } from "./saga/actions.js";
 import { ctaOfRow } from "./saga/models.js";
+import { SagaLoader } from "./saga/loader.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { guarded } from "./visit-guard.js";
@@ -49,16 +50,31 @@ const identityNameOf = (id: string): string => {
 };
 
 /** The order the focus walks the page's stops: Back, the big button, the two smaller ones, the switch, then the volumes. */
-const ORDER = ["back", "cta", "alt-0", "alt-1", "volumes-view"];
+const ORDER = ["back", "cta", "alt-0", "alt-1", "volumes-view", "retry"];
 
 export class CampaignSagaScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
-  readonly #state: SagaState = { rows: [], featured: 1, confirmAbandon: false, volumesChosen: null, error: null };
+  readonly #state: SagaState = {
+    rows: [],
+    featured: 1,
+    confirmAbandon: false,
+    volumesChosen: null,
+    error: null,
+    loadFailed: false,
+  };
   /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
+  /** The loads, in order: of overlapping ones only the newest writes the state (`saga/loader.ts`). */
+  readonly #loader = new SagaLoader({
+    state: this.#state,
+    fetchRows: () => this.#fetchRows(),
+    alive: () => !this.#host.signal.aborted && this.sys.isActive(),
+    changed: () => this.#host.draw(),
+    failedLine: () => t("saga.loadFailed"),
+  });
   readonly #host: CampaignHost<"mc-saga-page"> = new CampaignHost(this, {
     tag: "mc-saga-page",
-    ready: () => this.#state.rows.length > 0 && this.#hints !== null,
+    ready: () => (this.#state.rows.length > 0 || this.#state.loadFailed) && this.#hints !== null,
     paint: (page, leases) => {
       const model = sagaPageModelOf({
         scene: this,
@@ -71,7 +87,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     arrange: (keys) => [...ORDER.filter((key) => keys.includes(key)), ...keys.filter((key) => !ORDER.includes(key))],
     route: () => ({
       // Start and A with nothing focused: the featured volume's one big button.
-      primary: () => (this.#host.stops.has("cta") ? "cta" : null),
+      primary: () => (this.#host.stops.has("cta") ? "cta" : this.#host.stops.has("retry") ? "retry" : null),
       blocked: () => this.scene.isActive(SCENES.unlockConfirm) || this.#abandoning,
       onCancel: () => this.#leaveTo(() => goToScreen(this, SCENES.title)),
       // LB / RB: the list or the grid, where the screen offers both.
@@ -98,6 +114,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     this.#state.confirmAbandon = false;
     this.#state.volumesChosen = null;
     this.#state.error = null;
+    this.#state.loadFailed = false;
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
     host.own(() => {
@@ -158,6 +175,8 @@ export class CampaignSagaScene extends Phaser.Scene {
           );
         return;
       }
+      case "retry":
+        return void this.#load(true);
       case "toggle-view": {
         const frame = campaignFrame(this);
         const next = stackedViewOf(this.#state, frame.phone) === "grid" ? "list" : "grid";
@@ -175,31 +194,20 @@ export class CampaignSagaScene extends Phaser.Scene {
     return this.#state.rows.find((row) => row.volume.number === this.#state.featured) ?? this.#state.rows[0];
   }
 
-  async #load(force: boolean): Promise<void> {
-    const signal = this.#host.signal;
-    let summaries;
-    try {
-      [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
-    } catch {
-      return;
-    }
-    if (signal.aborted || !this.sys.isActive()) return;
+  /** Reads the saved runs and the unlocks into the rows (the words and all). */
+  async #fetchRows(): Promise<readonly SagaVolumeRow[]> {
+    const [summaries] = await Promise.all([campaignService().storage.list(), refreshUnlocks().catch(() => false)]);
     const unlocked = unlocks();
-    const rows = campaignSagaRows(summaries, {
+    return campaignSagaRows(summaries, {
       customVolumes: customSagaVolumes(loadedPacks(), summaries),
       identityNameOf,
       waveLockOf: (campaignId) => unlocked.campaignLock(campaignId),
       openedByHandOf: (campaignId) => unlocked.campaignManual(campaignId),
     });
-    // A second load (installed packs arriving a moment after boot, or a pack change) that finds the shelf as it is
-    // draws nothing: rebuilding the whole screen under a player's finger dropped the tap it was in the middle of. When
-    // something did change, the volume the player picked stays picked.
-    const built = this.#state.rows.length > 0;
-    if (!force && built && JSON.stringify(rows) === JSON.stringify(this.#state.rows)) return;
-    const keepFeatured = built && rows.some((row) => row.volume.number === this.#state.featured);
-    this.#state.rows = rows;
-    if (!keepFeatured) this.#state.featured = defaultFeaturedVolume(this.#state.rows);
-    this.#host.draw();
+  }
+
+  #load(force: boolean): Promise<void> {
+    return this.#loader.load(force);
   }
 
   #feature(number: number): void {

@@ -3021,6 +3021,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.packNote.missing": "El paquete no está instalado: esta partida se juega con la copia guardada con ella.",
   "saga.packNote.version": "Esta partida usa la versión {kept} del paquete; la versión instalada es la {installed}.",
   "saga.abandonFailed": "No se pudo archivar esta partida. Inténtalo de nuevo.",
+  "saga.loadFailed": "No se pudieron leer tus campañas guardadas.",
+  "saga.retry": "Reintentar",
   "campaign.incompat.noContent": "esta versión aún no tiene el contenido de la campaña «{box}»",
   "campaign.incompat.oldLog":
     "esta campaña se guardó con un formato de registro anterior ({saved}; esta versión lee {current})",

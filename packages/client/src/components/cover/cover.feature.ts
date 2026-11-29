@@ -6,9 +6,9 @@ import { COVER_EVENT, type CoverEvent } from "./cover.types.js";
 export const COVER_FEATURE = defineFeature<CoverEvent>(COVER_EVENT, {
   back: {},
   cta: {},
+  retry: {},
   dossier: {},
   market: {},
   issues: {},
   expert: {},
-  retry: {},
 });

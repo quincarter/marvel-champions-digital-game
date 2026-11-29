@@ -136,7 +136,7 @@ export class CampaignCoverScene extends Phaser.Scene {
         campaignService().storage.list(),
       ]);
       if (!current()) return;
-      if (record && (await routeUnfoldedGame(this, record))) return;
+      if (record && (await routeUnfoldedGame(this, record, current))) return;
       if (!current()) return;
     } catch {
       if (!current()) return;

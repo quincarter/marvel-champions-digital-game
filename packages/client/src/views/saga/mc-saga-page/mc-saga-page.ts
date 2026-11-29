@@ -139,6 +139,22 @@ export class McSagaPage extends LitElement {
     art.style.translate = frame.translate;
   }
 
+  #failed(failed: { readonly message: string; readonly retryLabel: string }) {
+    return html`<div class="failed" role="alert">
+      <p>${failed.message}</p>
+      <mc-button
+        kind="primary"
+        display
+        data-stop="retry"
+        .label=${failed.retryLabel.toLocaleUpperCase()}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.#relay.say({ type: "retry" });
+        }}
+      ></mc-button>
+    </div>`;
+  }
+
   #toggle(m: SagaPageModel) {
     return m.toggle
       ? html`<mc-button
@@ -212,10 +228,12 @@ export class McSagaPage extends LitElement {
         }}
       ></mc-top-bar>
       ${
-        m.stacked
-          ? this.#stacked(m)
-          : html`<div class="body">${this.#wide(m)}</div>
-              ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}`
+        m.failed
+          ? this.#failed(m.failed)
+          : m.stacked
+            ? this.#stacked(m)
+            : html`<div class="body">${this.#wide(m)}</div>
+                ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}`
       }`;
   }
 }
