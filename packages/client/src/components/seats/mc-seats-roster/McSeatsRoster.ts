@@ -44,12 +44,15 @@ export class McSeatsRoster extends SeatsElement {
 
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
-    scroller: { state: true },
   };
 
   declare model: SeatsRosterModel | null;
-  /** The element that scrolls down, handed to the rows once it exists. */
-  declare scroller: HTMLElement | null;
+  /**
+   * The element that scrolls down, handed to the rows once it exists. Not reactive: it exists only after the first
+   * render, and a state property set there re-renders the whole roster (Lit warns "scheduled an update after an update
+   * completed"). The rows are handed it in `updated` instead, which updates only them.
+   */
+  scroller: HTMLElement | null;
 
   constructor() {
     super();
@@ -57,8 +60,11 @@ export class McSeatsRoster extends SeatsElement {
     this.scroller = null;
   }
 
-  protected override firstUpdated(): void {
+  protected override updated(): void {
     this.scroller = this.renderRoot.querySelector<HTMLElement>(".scroller");
+    for (const part of this.renderRoot.querySelectorAll<McHeroRow | McHeroShelf | McRecStrip>("[data-shelf]")) {
+      if (part.scrollRoot !== this.scroller) part.scrollRoot = this.scroller;
+    }
   }
 
   /** The row of a shelf (or the Recommended strip, or the grid) by its id. */
@@ -98,7 +104,6 @@ export class McSeatsRoster extends SeatsElement {
           data-shelf=${shelf.id}
           .shelf=${shelf}
           .hint=${hint}
-          .scrollRoot=${this.scroller}
           previous-label=${model.previousLabel}
           next-label=${model.nextLabel}
         ></mc-rec-strip>`
@@ -106,7 +111,6 @@ export class McSeatsRoster extends SeatsElement {
           data-shelf=${shelf.id}
           .shelf=${shelf}
           .hint=${hint}
-          .scrollRoot=${this.scroller}
           previous-label=${model.previousLabel}
           next-label=${model.nextLabel}
         ></mc-hero-shelf>`;
@@ -124,12 +128,7 @@ export class McSeatsRoster extends SeatsElement {
     }
     if (model.mode === "grid") {
       const shelf = model.shelves[0];
-      return html`<mc-hero-row
-        data-shelf=${shelf?.id ?? "pack"}
-        wrap
-        .tiles=${shelf?.tiles ?? []}
-        .scrollRoot=${this.scroller}
-      >
+      return html`<mc-hero-row data-shelf=${shelf?.id ?? "pack"} wrap .tiles=${shelf?.tiles ?? []}>
         <div slot="head" class="grid-head">
           ${
             model.drillBack

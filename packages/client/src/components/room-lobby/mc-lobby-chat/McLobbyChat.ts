@@ -6,6 +6,7 @@ import "../../room-chat/mc-chat-lines/mc-chat-lines.js";
 import type { McChatCompose } from "../../room-chat/mc-chat-compose/McChatCompose.js";
 import type { McChatLines } from "../../room-chat/mc-chat-lines/McChatLines.js";
 import "../mc-lobby-button/mc-lobby-button.js";
+import "../mc-lobby-popped/mc-lobby-popped.js";
 import { LOBBY_STOP } from "../room-lobby.stops.js";
 import { type LobbyEvent } from "../room-lobby.types.js";
 import { LOBBY_FEATURE } from "../room-lobby.feature.js";
@@ -64,10 +65,7 @@ export class McLobbyChat extends LitElement {
   #body(m: LobbyChatModel) {
     if (!m.enabled) return html`<p class="words">${m.off}</p>`;
     if (m.popped) {
-      return html`<div class="popped">
-        <p class="words">${m.poppedText}</p>
-        <mc-lobby-button .model=${m.bringBack}></mc-lobby-button>
-      </div>`;
+      return html`<mc-lobby-popped .text=${m.poppedText} .bringBack=${m.bringBack}></mc-lobby-popped>`;
     }
     return html`<mc-chat-lines class="lines" .model=${m.lines} list-key=${LOBBY_STOP.list("chat")}></mc-chat-lines>
       <mc-chat-compose

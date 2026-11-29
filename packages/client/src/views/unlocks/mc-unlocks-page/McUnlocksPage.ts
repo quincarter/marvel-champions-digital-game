@@ -1,6 +1,7 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
+import "../../../components/settings-shell/mc-settings-shell/mc-settings-shell.js";
 import "../../../components/unlocks/mc-unlocks-guide/mc-unlocks-guide.js";
 import "../../../components/unlocks/mc-unlocks-list/mc-unlocks-list.js";
 import "../../../components/unlocks/mc-unlocks-points/mc-unlocks-points.js";
@@ -77,45 +78,42 @@ export class McUnlocksPage extends LitElement {
     this.dispatchEvent(new CustomEvent<UnlocksEventDetail>(UNLOCKS_EVENT, { detail, bubbles: true, composed: true }));
   }
 
+  #back = (event: Event): void => {
+    event.stopPropagation();
+    this.#say({ type: "back" });
+  };
+
   override render() {
     const m = this.model;
     if (!m) return nothing;
-    return html`<mc-overlay-panel .max=${640} .label=${m.bar.title}
-      ><mc-top-bar
-        class="bar"
-        variant="close"
-        back-stop="back"
-        .heading=${m.bar.title}
-        .backLabel=${m.bar.backLabel}
-        .backGlyph=${m.bar.backGlyph}
-        ?compact=${m.phone}
-        @mc-press=${() => this.#say({ type: "back" })}
-      >
-        <mc-hint-button
-          slot="end"
-          kind="onInk"
-          data-stop="guide"
-          hug
-          .label=${m.door.label}
-          .glyph=${m.door.glyph}
-          @mc-press=${(event: Event) => {
-            // The door sits in the bar's slot: its press is not the bar's Back.
-            event.stopPropagation();
-            this.#say({ type: "guide" });
-          }}
-        ></mc-hint-button>
-      </mc-top-bar>
-      <div class="body">
-        <div class="content">
-          ${
-            m.guide
-              ? html`<mc-unlocks-guide .sections=${m.sections}></mc-unlocks-guide>`
-              : html`<mc-unlocks-points .heading=${m.points.title} .detail=${m.points.detail}></mc-unlocks-points>
-                  <mc-unlocks-switches .all=${m.all} .printAndPlay=${m.printAndPlay}></mc-unlocks-switches>
-                  <mc-unlocks-list .rows=${m.rows}></mc-unlocks-list>`
-          }
-        </div>
-      </div></mc-overlay-panel
-    >`;
+    return html`<mc-settings-shell
+      fixed
+      .heading=${m.bar.title}
+      .backLabel=${m.bar.backLabel}
+      .backGlyph=${m.bar.backGlyph}
+      ?compact=${m.phone}
+      @mc-shell-back=${this.#back}
+    >
+      <mc-hint-button
+        slot="end"
+        kind="onInk"
+        data-stop="guide"
+        hug
+        .label=${m.door.label}
+        .glyph=${m.door.glyph}
+        @mc-press=${(event: Event) => {
+          // The door sits in the bar's slot: its press is not the shell's Back.
+          event.stopPropagation();
+          this.#say({ type: "guide" });
+        }}
+      ></mc-hint-button>
+      ${
+        m.guide
+          ? html`<mc-unlocks-guide .sections=${m.sections}></mc-unlocks-guide>`
+          : html`<mc-unlocks-points .heading=${m.points.title} .detail=${m.points.detail}></mc-unlocks-points>
+              <mc-unlocks-switches .all=${m.all} .printAndPlay=${m.printAndPlay}></mc-unlocks-switches>
+              <mc-unlocks-list .rows=${m.rows}></mc-unlocks-list>`
+      }
+    </mc-settings-shell>`;
   }
 }

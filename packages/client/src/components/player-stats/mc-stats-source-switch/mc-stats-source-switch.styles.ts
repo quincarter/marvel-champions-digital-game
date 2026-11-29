@@ -28,6 +28,7 @@ export const McStatsSourceSwitchStyles = [
     }
     .segment[data-chosen] mc-chip {
       --chip-fill: var(--mc-fill-red);
+      --chip-on-fill: var(--mc-fill-red);
       --chip-line: var(--mc-fill-red);
     }
     :host([compact]) {

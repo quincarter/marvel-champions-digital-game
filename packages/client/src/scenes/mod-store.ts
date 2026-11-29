@@ -22,6 +22,7 @@
  */
 import Phaser from "phaser";
 import "@mc/ui";
+import { ScrollMemory } from "../components/mod-store/shared/scroll-memory.js";
 import "../views/mod-store/mc-mod-store-page/mc-mod-store-page.js";
 import { currentCardsById } from "../content/pool.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
@@ -89,6 +90,8 @@ export class ModStoreScene extends Phaser.Scene {
   });
   readonly #pictures = new StorePictures();
   #page: Page | null = null;
+  /** Where the store's lists were left: this scene's, so a visit finds them again and no other store reuses them. */
+  readonly #scrollMemory = new ScrollMemory();
   #route: FocusRoute | null = null;
   #cards: CardEvents | null = null;
   #hover: HoverPreview | null = null;
@@ -191,6 +194,7 @@ export class ModStoreScene extends Phaser.Scene {
     const mounted = mountElement(this, "mc-mod-store-page", { x: 0, y: 0, width, height });
     this.#page = mounted;
     const { element, region } = mounted;
+    element.scrollMemory = this.#scrollMemory;
     element.addEventListener("mc-mod-store", (event) => this.#heard(event.detail));
     element.addEventListener(MOD_STORE_RENDERED, () => this.#queueStops());
     element.addEventListener("mc-search", (event) => {

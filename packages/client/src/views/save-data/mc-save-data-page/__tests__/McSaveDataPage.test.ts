@@ -6,6 +6,10 @@ import type { McSaveDataPage } from "../McSaveDataPage.js";
 
 afterEach(() => document.body.replaceChildren());
 
+/** The shell's own bar: the pages compose `mc-settings-shell`, which holds it. */
+const bar = (el: HTMLElement): HTMLElement =>
+  el.shadowRoot!.querySelector("mc-settings-shell")!.shadowRoot!.querySelector<HTMLElement>("mc-top-bar")!;
+
 async function mount(): Promise<McSaveDataPage> {
   const el = document.createElement("mc-save-data-page");
   el.model = {
@@ -29,7 +33,8 @@ describe("mc-save-data-page", () => {
   it("renders what it is given", async () => {
     const el = await mount();
     const root = el.shadowRoot!;
-    for (const tag of ["mc-top-bar", "mc-save-data-actions", "mc-save-data-status"])
+    expect(bar(el)).not.toBeNull();
+    for (const tag of ["mc-save-data-actions", "mc-save-data-status"])
       expect(root.querySelector(tag), tag).not.toBeNull();
     expect(el.codeField).toBeNull();
   });
@@ -49,9 +54,7 @@ describe("mc-save-data-page", () => {
     expect(el.shadowRoot!.querySelector("mc-save-data-actions")).toBeNull();
     const heard = vi.fn();
     el.addEventListener("mc-save-data", (event) => heard((event as CustomEvent).detail));
-    el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(
-      new CustomEvent("mc-press", { bubbles: true, composed: true }),
-    );
+    bar(el).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     expect(heard).toHaveBeenCalledWith({ type: "back" });
   });
 });

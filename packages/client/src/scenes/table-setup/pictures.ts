@@ -13,7 +13,7 @@ import { heroPictureOf } from "../../dom/hero-picture.js";
 import { cardsBySet, setFacesOf, type FaceRef } from "../../view/civil-war-builder-art.js";
 import type { ModularSetOption } from "../../view/modular-sets.js";
 import { hasRandomChosenVillain } from "../../view/random-villain.js";
-import type { SetPicture } from "../../components/table-setup/mc-setup-set-tile/mc-setup-set-tile.types.js";
+import type { SetPicture } from "../../components/set-tile/mc-set-tile/mc-set-tile.types.js";
 import type { SeatCell } from "../../components/table-setup/mc-setup-seating/mc-setup-seating.types.js";
 import type { SummaryVillain } from "../../components/table-setup/mc-setup-summary/mc-setup-summary.types.js";
 

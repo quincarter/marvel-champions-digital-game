@@ -1,39 +1,39 @@
 import { css } from "lit";
 
-/** An ink panel under the ink bar: the tab rail and status on one line, then a column at most 860px wide that scrolls. */
+/** Controls' own part of the shared shell: the tab rail and status on one line, then a column at most 860px wide that scrolls. */
 export const McControlsPageStyles = css`
   :host {
     display: block;
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    color: var(--mc-text-paper);
-    --gutter: 24px;
   }
   *,
   *::before,
   *::after {
     box-sizing: inherit;
   }
-  :host([phone]) {
-    --gutter: 16px;
+  mc-settings-shell {
+    --shell-column: 860px;
+    --shell-gap: 18px;
+    --shell-pad-top: 8px;
   }
-  /* The panel's header: 60px, a boxed close at the right of its title, a paper rule under it. */
-  .bar {
-    flex: none;
-    --mc-top-bar-height: 60px;
-    border-bottom: 2px solid color-mix(in srgb, var(--mc-fill-paper) 40%, transparent);
+  :host([phone]) mc-settings-shell {
+    --shell-gutter: 16px;
   }
   .tabs {
-    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
     width: 100%;
-    max-width: calc(860px + var(--gutter) * 2);
+    max-width: calc(860px + var(--gutter, 24px) * 2);
     margin: 0 auto;
-    padding: 12px var(--gutter) 4px;
+    padding: 12px var(--gutter, 24px) 4px;
+    --gutter: 24px;
+  }
+  :host([phone]) .tabs {
+    --gutter: 16px;
   }
   mc-tab-rail {
     flex: 1 1 260px;
@@ -42,21 +42,6 @@ export const McControlsPageStyles = css`
   }
   mc-controls-status {
     flex: 1 1 200px;
-  }
-  .body {
-    flex: 1 1 0;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 8px var(--gutter) var(--gutter);
-  }
-  .content {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-    width: 100%;
-    max-width: 860px;
-    margin: 0 auto;
   }
   .footer {
     display: flex;
@@ -67,11 +52,5 @@ export const McControlsPageStyles = css`
   .footer mc-button {
     width: 200px;
     height: 44px;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    * {
-      transition: none !important;
-      animation: none !important;
-    }
   }
 `;

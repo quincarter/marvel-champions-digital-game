@@ -6,6 +6,10 @@ import type { McControlsPage } from "../McControlsPage.js";
 
 afterEach(() => document.body.replaceChildren());
 
+/** The shell's own bar: the pages compose `mc-settings-shell`, which holds it. */
+const bar = (el: HTMLElement): HTMLElement =>
+  el.shadowRoot!.querySelector("mc-settings-shell")!.shadowRoot!.querySelector<HTMLElement>("mc-top-bar")!;
+
 async function mount(): Promise<McControlsPage> {
   const el = document.createElement("mc-controls-page");
   el.model = {
@@ -31,7 +35,8 @@ describe("mc-controls-page", () => {
   it("renders what it is given", async () => {
     const el = await mount();
     const root = el.shadowRoot!;
-    for (const tag of ["mc-top-bar", "mc-tab-rail", "mc-controls-status", "mc-controls-settings", "mc-controls-list"])
+    expect(bar(el)).not.toBeNull();
+    for (const tag of ["mc-tab-rail", "mc-controls-status", "mc-controls-settings", "mc-controls-list"])
       expect(root.querySelector(tag), tag).not.toBeNull();
     expect(root.querySelector("mc-controls-diagram")).toBeNull();
     expect(root.querySelector("mc-button")!.hasAttribute("disabled")).toBe(true);
@@ -42,9 +47,7 @@ describe("mc-controls-page", () => {
     const el = await mount();
     const heard = vi.fn();
     el.addEventListener("mc-controls", (event) => heard((event as CustomEvent).detail));
-    el.shadowRoot!.querySelector("mc-top-bar")!.dispatchEvent(
-      new CustomEvent("mc-press", { bubbles: true, composed: true }),
-    );
+    bar(el).dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
     el.shadowRoot!.querySelector("mc-tab-rail")!.dispatchEvent(
       new CustomEvent("mc-activate", {
         detail: { key: "tab:controller", id: "controller" },
@@ -53,5 +56,31 @@ describe("mc-controls-page", () => {
       }),
     );
     expect(heard.mock.calls).toEqual([[{ type: "back" }], [{ type: "tab", id: "controller" }]]);
+  });
+
+  it("takes only a tab it drew, and leaves a foreign or malformed activation to bubble", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    const bubbled = vi.fn();
+    el.addEventListener("mc-controls", (event) => heard((event as CustomEvent).detail));
+    el.addEventListener("mc-activate", bubbled);
+    const rail = el.shadowRoot!.querySelector("mc-tab-rail")!;
+    for (const detail of [{ id: "nope" }, { id: 7 }, {}]) {
+      rail.dispatchEvent(new CustomEvent("mc-activate", { detail, bubbles: true, composed: true }));
+    }
+    expect(heard).not.toHaveBeenCalled();
+    expect(bubbled).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not take a press from the bar's slotted header for Back", async () => {
+    const el = await mount();
+    const heard = vi.fn();
+    el.addEventListener("mc-controls", (event) => heard((event as CustomEvent).detail));
+    const shell = el.shadowRoot!.querySelector("mc-settings-shell")!;
+    const extra = document.createElement("button");
+    extra.slot = "end";
+    shell.append(extra);
+    extra.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(heard).not.toHaveBeenCalled();
   });
 });

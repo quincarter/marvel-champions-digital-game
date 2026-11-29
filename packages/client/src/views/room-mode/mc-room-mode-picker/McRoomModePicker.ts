@@ -8,6 +8,7 @@ import {
 import { ROOM_MODE_FEATURE } from "../../../components/room-mode/shared/room-mode-events.feature.js";
 import "../../../components/room-mode/mc-room-mode-tile/mc-room-mode-tile.js";
 import "../../../components/room-mode/mc-room-mode-info/mc-room-mode-info.js";
+import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McRoomModePickerStyles } from "./mc-room-mode-picker.styles.js";
 import type { RoomModePickerModel } from "./mc-room-mode-picker.types.js";
 
@@ -44,9 +45,9 @@ export class McRoomModePicker extends LitElement {
     return this.renderRoot.querySelector<McDialog>("mc-dialog")?.scroller ?? null;
   }
 
-  #activate = (event: CustomEvent<{ key: string }>): void => {
-    event.stopPropagation();
-    this.dispatchEvent(roomModeEvent({ type: event.detail.key === "play" ? "play" : "cancel" }));
+  #activate = (event: Event): void => {
+    const key = ownedDialogKey(event, ["play", "cancel"]);
+    if (key) this.dispatchEvent(roomModeEvent({ type: key === "play" ? "play" : "cancel" }));
   };
 
   override render() {
@@ -66,15 +67,16 @@ export class McRoomModePicker extends LitElement {
         <mc-room-mode-info class="info" .model=${m.info}></mc-room-mode-info>
       </div>
       <div slot="footer" class="buttons">
-        <mc-popup-button .button=${{ key: "cancel", label: m.cancelLabel, kind: "secondary" }}></mc-popup-button>
-        <mc-popup-button
-          .button=${{
+        ${dialogButton({ key: "cancel", label: m.cancelLabel, kind: "secondary" }, {})}
+        ${dialogButton(
+          {
             key: "play",
             label: m.playLabel,
             kind: "primary",
             ...(m.playDisabled !== undefined ? { disabled: m.playDisabled } : {}),
-          }}
-        ></mc-popup-button>
+          },
+          {},
+        )}
       </div>
     </mc-dialog>`;
   }

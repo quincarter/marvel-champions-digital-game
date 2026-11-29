@@ -93,6 +93,11 @@ describe("mc-hero-shelf", () => {
     expect(element.row!.shadowRoot!.querySelector(".chev")).toBeNull();
   });
 
+  it("gives See all a stop of its own, so the route reaches what the header does not", async () => {
+    const element = await mount(shelf());
+    expect(root(element).querySelector<HTMLElement>(".all")!.dataset.stop).toBe("hero-shelf-all:core");
+  });
+
   it("leaves out See all when the model has none", async () => {
     const element = await mount(shelf({ seeAll: "" }));
     expect(root(element).querySelector(".all")).toBeNull();

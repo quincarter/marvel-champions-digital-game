@@ -1,24 +1,18 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import { pauseLinkRow } from "../shared/pause-link-row.js";
-import type { PauseResultRow, PauseResultsInput } from "../pause.types.js";
+import "../../search-results/mc-search-results/mc-search-results.js";
+import type { PauseResultsInput } from "../pause.types.js";
 import { PauseElement } from "../shared/PauseElement.js";
-import { McPauseResultsStyles } from "./mc-pause-results.styles.js";
 
 /**
  * # Pause search results
- * What the search found, in groups (Settings, Rules, Reference, More): a Settings switch or choice that can be changed in
- * place, and rows that open their page with what matched marked. While the worker has not answered, or when nothing
- * matches, a line says so above the groups. The page scrolls it, on the ink ground the pane turns while searching.
- *
- * Focus stops: `result:<id>`, `result:<id>:<value>` for a choice's cells.
+ * Pause's search answer: the feature-neutral `mc-search-results` list inside Pause's own relay, so a press on one of its rows
+ * (a Settings switch or choice that can be changed in place, a row that opens its page) is raised as `mc-pause`.
  *
  * @element mc-pause-results
  * @prop input - The answer (`PauseResultsInput`).
  * @fires mc-pause - `result` or `setting`.
  */
 export class McPauseResults extends PauseElement {
-  static override styles = McPauseResultsStyles;
-
   static override properties: PropertyDeclarations = {
     input: { attribute: false },
   };
@@ -30,41 +24,7 @@ export class McPauseResults extends PauseElement {
     this.input = null;
   }
 
-  #row(result: PauseResultRow) {
-    switch (result.kind) {
-      case "switch": {
-        const r = result.row;
-        return html`<mc-switch-row
-          .stop=${r.stop}
-          .titleText=${r.title}
-          .detail=${r.detail}
-          .state=${r.state}
-          ?on=${r.on}
-          ?unavailable=${r.unavailable}
-          .action=${r.action}
-        ></mc-switch-row>`;
-      }
-      case "choice":
-        return html`<div class="choice">
-          <div class="choice-title">${result.row.title}</div>
-          ${result.row.detail ? html`<div class="choice-detail">${result.row.detail}</div>` : nothing}
-          <mc-segments .options=${result.row.options} look=${result.row.look}></mc-segments>
-        </div>`;
-      case "link":
-        return pauseLinkRow(result.row);
-    }
-  }
-
   override render() {
-    const input = this.input;
-    if (!input) return nothing;
-    return html`${input.note ? html`<p class="note">${input.note}</p>` : nothing}
-    ${input.groups.map(
-      (group) =>
-        html`<section class="group">
-          <h3 class="heading">${group.title}</h3>
-          ${group.rows.map((row) => this.#row(row))}
-        </section>`,
-    )}`;
+    return this.input ? html`<mc-search-results .input=${this.input}></mc-search-results>` : nothing;
   }
 }

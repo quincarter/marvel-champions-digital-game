@@ -1,4 +1,4 @@
-import { McPress } from "@mc/ui";
+import { McPress, type PressSemantics } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { McPastGameRowStyles } from "./mc-past-game-row.styles.js";
 import type { McPastGameRowProps, PastGameRowModel } from "./mc-past-game-row.types.js";
@@ -37,9 +37,13 @@ export class McPastGameRow extends McPress implements McPastGameRowProps {
     this.selected = false;
   }
 
+  /** The chosen game is a pressed toggle: the one accessible state comes from here. */
+  protected override semantics(): PressSemantics {
+    return { role: "button", pressed: this.selected };
+  }
+
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
-    this.setAttribute("aria-pressed", this.selected ? "true" : "false");
     if (this.model) this.setAttribute("aria-label", this.model.label);
   }
 

@@ -1,6 +1,7 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
+import { ScrollMemory } from "../shared/scroll-memory.js";
 import "../mc-pack-faces/mc-pack-faces.js";
 import "../mc-pack-title/mc-pack-title.js";
 import "../mc-pack-text/mc-pack-text.js";
@@ -30,6 +31,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     pack: { attribute: false },
     square: { type: Boolean, reflect: true },
     gallery: { type: Boolean, reflect: true },
+    scrollMemory: { attribute: false },
   };
 
   declare size: ModStoreSize;
@@ -38,6 +40,8 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   declare square: boolean;
   /** The pack has cards to show: the gallery takes a share of the height (reflected, for the layout). */
   declare gallery: boolean;
+  /** Where lists were left, handed on to the text and the gallery. */
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
@@ -45,6 +49,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
     this.pack = null;
     this.square = false;
     this.gallery = false;
+    this.scrollMemory = new ScrollMemory();
   }
 
   /** The native scrollers the pad's stick moves: the gallery first, then the text. */
@@ -66,7 +71,11 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
   override render() {
     const pack = this.pack;
     if (!pack) return nothing;
-    const text = html`<mc-pack-text .body=${pack.body} .listId=${pack.textId}></mc-pack-text>`;
+    const text = html`<mc-pack-text
+      .body=${pack.body}
+      .listId=${pack.textId}
+      .scrollMemory=${this.scrollMemory}
+    ></mc-pack-text>`;
     const beside = this.size === "wide" && !this.square;
     return html`<div class="page">
       <div class="head">
@@ -83,6 +92,7 @@ export class McPackDetail extends ModStoreElement implements McPackDetailProps {
               .size=${this.size}
               .heading=${pack.gallery.heading}
               .listId=${pack.gallery.listId}
+              .scrollMemory=${this.scrollMemory}
               .sections=${pack.gallery.sections}
             ></mc-pack-gallery>`
           : nothing

@@ -25,22 +25,6 @@ const input: PauseResultsInput = {
             action: { type: "setting", id: "sound" },
           },
         },
-        {
-          kind: "choice",
-          row: {
-            title: "Card size",
-            detail: "How big.",
-            look: "cell",
-            options: [
-              {
-                stop: "result:card-size:small",
-                label: "Small",
-                selected: true,
-                action: { type: "setting", id: "card-size", value: "small" },
-              },
-            ],
-          },
-        },
       ],
     },
     {
@@ -61,34 +45,18 @@ const input: PauseResultsInput = {
   ],
 };
 
-async function results(i: PauseResultsInput) {
-  const el = document.createElement("mc-pause-results");
-  el.input = i;
-  document.body.append(el);
-  await el.updateComplete;
-  return el;
-}
-
 describe("mc-pause-results", () => {
-  it("draws each group's heading and its rows by kind, and a note only when there is one", async () => {
-    const el = await results(input);
-    const root = el.shadowRoot!;
-    expect([...root.querySelectorAll(".heading")].map((h) => h.textContent)).toEqual(["Settings", "Rules"]);
-    expect(root.querySelector("mc-switch-row")).not.toBeNull();
-    expect(root.querySelector("mc-segments")).not.toBeNull();
-    expect(root.querySelector("mc-link-row")).not.toBeNull();
-    expect(root.querySelector(".note")).toBeNull();
-    el.input = { note: "Searching…", groups: [] };
+  it("raises a setting's press and a link's press from the neutral list as mc-pause", async () => {
+    const el = document.createElement("mc-pause-results");
+    el.input = input;
+    document.body.append(el);
     await el.updateComplete;
-    expect(root.querySelector(".note")!.textContent).toBe("Searching…");
-  });
-
-  it("raises a setting's press and a link's press as mc-pause", async () => {
-    const el = await results(input);
+    const list = el.shadowRoot!.querySelector("mc-search-results")!;
+    await list.updateComplete;
     const seen: PauseEventDetail[] = [];
     el.addEventListener("mc-pause", (e) => seen.push(e.detail));
-    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="result:sound"]')!.click();
-    el.shadowRoot!.querySelector<HTMLElement>('[data-stop="result:glossary"]')!.click();
+    list.shadowRoot!.querySelector<HTMLElement>('[data-stop="result:sound"]')!.click();
+    list.shadowRoot!.querySelector<HTMLElement>('[data-stop="result:glossary"]')!.click();
     expect(seen).toEqual([
       { type: "setting", id: "sound" },
       { type: "result", id: "glossary" },

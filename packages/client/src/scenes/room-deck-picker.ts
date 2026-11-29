@@ -13,7 +13,8 @@ import "../views/room-deck-picker/mc-room-deck-picker-page/mc-room-deck-picker-p
 import { cancelPressesWithin } from "@mc/ui";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { currentPool } from "../content/pool.js";
-import { CardEvents } from "../dom/card-events.js";
+import type { CardEvents } from "../dom/card-events.js";
+import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
@@ -28,7 +29,7 @@ import { onArtChange, onLanguageChange } from "../language-change.js";
 import { onRoomState, roomState, warmDeckWorker, type RoomState } from "../platform/room.js";
 import { surface } from "../tokens.js";
 import { campaignFrame } from "../ui/campaign-chrome.js";
-import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover-preview.js";
+import { type HoverPreview, resetHoverCards } from "../ui/card-hover-preview.js";
 import { cssOf } from "../ui/theme.js";
 import { fadeScreenIn, goToScreen } from "../ui/transitions.js";
 import { deckDetailsOf, type DeckDetails } from "../view/room-deck-details-model.js";
@@ -74,6 +75,7 @@ export class RoomDeckPickerScene extends Phaser.Scene {
   #glyphs!: ControlGlyphs;
   #hover: HoverPreview | null = null;
   #cards: CardEvents | null = null;
+  #cardUi: RegionCards | null = null;
   #route: FocusRoute | null = null;
   #stops = new Map<string, FocusStop>();
   #rows: readonly PickerRow[] = [];
@@ -156,18 +158,9 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       },
     });
     resetHoverCards(this);
-    this.#cards = new CardEvents(region);
-    this.#cards.onInspect = (cardId, face) =>
-      this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
-    this.#hover = new HoverPreview(this, {
-      cardIds: () => this.#cards?.hovered() ?? new Map(),
-      area: (pointer) => screenHoverArea(this, pointer, { blocked: () => this.#typing }),
-    });
-    region.forwardMouseMoves(() => this.#hover?.suppress());
-    region.setHoles(() => {
-      const popover = this.#hover?.shownRect;
-      return popover ? [popover] : [];
-    });
+    this.#cardUi = bindRegionCards(this, region, { fallbackFace: { kind: "hero" }, blocked: () => this.#typing });
+    this.#cards = this.#cardUi.cards;
+    this.#hover = this.#cardUi.hover;
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
     // A pad leaves a field it put the caret in (before the route, as the other screens do).
     for (const key of [SEARCH, IMPORT_FIELD]) {
@@ -209,8 +202,9 @@ export class RoomDeckPickerScene extends Phaser.Scene {
       this.#leases.dispose();
       this.#glyphs.dispose();
       this.scale.off("resize", this.#compose, this);
-      this.#cards?.destroy();
-      this.#hover?.destroy();
+      this.#cardUi?.destroy();
+      this.#cardUi = null;
+      this.#cards = null;
       this.#hover = null;
       this.#decks.destroy();
       this.#mounted = null;

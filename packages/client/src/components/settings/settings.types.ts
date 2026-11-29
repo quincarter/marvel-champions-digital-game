@@ -1,5 +1,5 @@
 import type { HintGlyph, TabRailTab } from "@mc/ui";
-import type { PauseResultsInput } from "../pause/pause.types.js";
+import type { SearchResultsInput } from "../search-results/mc-search-results/mc-search-results.types.js";
 
 /**
  * Everything Settings' elements say to the scene: one `mc-settings` event (bubbles and composed), listed in
@@ -91,7 +91,7 @@ export interface SettingsPageModel {
   readonly tabGlyph: HintGlyph | null;
   readonly sections: readonly SettingsSectionInput[];
   /** What the search found, while something is typed; null shows the tab's rows. */
-  readonly results: PauseResultsInput | null;
+  readonly results: SearchResultsInput | null;
 }
 
 declare global {

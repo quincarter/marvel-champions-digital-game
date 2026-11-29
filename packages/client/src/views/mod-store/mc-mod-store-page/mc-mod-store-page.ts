@@ -12,7 +12,9 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { ThemeStyles, type McSearchField } from "@mc/ui";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
+import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import { ModStoreElement } from "../../../components/mod-store/shared/ModStoreElement.js";
+import { ScrollMemory } from "../../../components/mod-store/shared/scroll-memory.js";
 import "../../../components/mod-store/mc-mod-beta-caption/mc-mod-beta-caption.js";
 import "../../../components/mod-store/mc-mod-tabs/mc-mod-tabs.js";
 import "../../../components/mod-store/mc-mod-message/mc-mod-message.js";
@@ -36,15 +38,19 @@ export class McModStorePage extends ModStoreElement {
   static override properties: PropertyDeclarations = {
     size: { type: String, reflect: true },
     model: { attribute: false },
+    scrollMemory: { attribute: false },
   };
 
   declare size: ModStoreSize;
   declare model: ModStorePageModel | null;
+  /** Where the store's lists were left: the scene's own, so a visit finds them again; a page alone keeps its own. */
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
     this.size = "wide";
     this.model = null;
+    this.scrollMemory = new ScrollMemory();
   }
 
   /** The search box, while the finders are drawn (the scene's Escape and focus rules). */
@@ -101,6 +107,7 @@ export class McModStorePage extends ModStoreElement {
               .tiles=${body.tiles}
               .listId=${body.listId}
               .scrollFrom=${body.scrollFrom}
+              .scrollMemory=${this.scrollMemory}
             ></mc-pack-grid>`
           : body.kind === "credits"
             ? html`<mc-creator-list
@@ -108,6 +115,7 @@ export class McModStorePage extends ModStoreElement {
                 .intro=${body.intro}
                 .empty=${body.empty}
                 .credits=${body.credits}
+                .scrollMemory=${this.scrollMemory}
               ></mc-creator-list>`
             : html`<mc-mod-message .text=${body.text} .retryLabel=${body.retryLabel}></mc-mod-message>`
       }
@@ -126,6 +134,8 @@ export class McModStorePage extends ModStoreElement {
         .backLabel=${head.backLabel}
         .backGlyph=${hintGlyphOf(head.backGlyph)}
         @mc-press=${(event: Event) => {
+          // Only the bar's own Back: a control slotted into the bar (About mods) is its own, never Back.
+          if (!isBarOwnPress(event)) return;
           event.stopPropagation();
           this.emit({ type: "back" });
         }}
@@ -149,7 +159,11 @@ export class McModStorePage extends ModStoreElement {
       </mc-top-bar>
       ${
         model.detail
-          ? html`<mc-pack-detail .size=${this.size} .pack=${model.detail}></mc-pack-detail>`
+          ? html`<mc-pack-detail
+              .size=${this.size}
+              .pack=${model.detail}
+              .scrollMemory=${this.scrollMemory}
+            ></mc-pack-detail>`
           : model.browse
             ? this.#browse(model.browse)
             : nothing

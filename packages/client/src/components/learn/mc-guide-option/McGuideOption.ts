@@ -1,4 +1,4 @@
-import { McPress } from "@mc/ui";
+import { McPress, type PressSemantics } from "@mc/ui";
 import { html, nothing, type PropertyDeclarations } from "lit";
 import { McGuideOptionStyles } from "./mc-guide-option.styles.js";
 import type { GuideOptionModel } from "./mc-guide-option.types.js";
@@ -33,15 +33,14 @@ export class McGuideOption extends McPress {
     this.selected = false;
   }
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.setAttribute("role", "radio");
+  /** One of an exclusive set: a radio whose checked state is the one accessible state. */
+  protected override semantics(): PressSemantics {
+    return { role: "radio", checked: this.selected };
   }
 
   protected override willUpdate(): void {
     const option = this.model;
     this.selected = option?.selected ?? false;
-    this.setAttribute("aria-checked", this.selected ? "true" : "false");
     if (option) {
       this.stop = `option:${option.value}`;
       this.action = { type: "option", value: option.value };

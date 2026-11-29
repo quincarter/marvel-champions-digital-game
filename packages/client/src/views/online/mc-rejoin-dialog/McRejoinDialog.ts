@@ -1,5 +1,6 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { dialogButton, ownedDialogKey } from "../../../dom/dialog-actions.js";
 import { McRejoinDialogStyles } from "./mc-rejoin-dialog.styles.js";
 import { rejoinEvent, type RejoinDialogModel } from "./mc-rejoin-dialog.types.js";
 
@@ -26,9 +27,13 @@ export class McRejoinDialog extends LitElement {
     this.model = null;
   }
 
-  #cancel = (event: Event): void => {
+  #dismiss = (event: Event): void => {
     event.stopPropagation();
     this.dispatchEvent(rejoinEvent({ type: "cancel" }));
+  };
+
+  #activate = (event: Event): void => {
+    if (ownedDialogKey(event, ["cancel"])) this.dispatchEvent(rejoinEvent({ type: "cancel" }));
   };
 
   override render() {
@@ -37,15 +42,12 @@ export class McRejoinDialog extends LitElement {
     return html`<mc-dialog
       .heading=${m.title}
       .width=${480}
-      @mc-dialog-dismiss=${this.#cancel}
-      @mc-activate=${this.#cancel}
+      @mc-dialog-dismiss=${this.#dismiss}
+      @mc-activate=${this.#activate}
     >
       <p class="line" role="status">${m.line}</p>
       <div slot="footer" class="buttons">
-        <mc-popup-button
-          .button=${{ key: "cancel", label: m.cancelLabel, kind: "secondary" }}
-          .glyph=${m.cancelGlyph}
-        ></mc-popup-button>
+        ${dialogButton({ key: "cancel", label: m.cancelLabel, kind: "secondary" }, m.cancelGlyph ? { cancel: m.cancelGlyph } : {})}
       </div>
     </mc-dialog>`;
   }

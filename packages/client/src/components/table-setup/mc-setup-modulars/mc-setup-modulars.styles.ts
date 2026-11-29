@@ -1,6 +1,6 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, InkTextStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
-import { SetupTypeStyles } from "../shared/setup-type.styles.js";
+import { SetTypeStyles } from "../../set-tile/shared/set-type.styles.js";
 
 export const McSetupModularsStyles = [
   BaseStyles,
@@ -8,7 +8,7 @@ export const McSetupModularsStyles = [
   InkTextStyles,
   PressSurfaceStyles,
   ScrollerStyles,
-  SetupTypeStyles,
+  SetTypeStyles,
   css`
     :host {
       display: flex;
@@ -71,10 +71,10 @@ export const McSetupModularsStyles = [
       opacity: 1;
       font-size: var(--mc-small-11, 11px);
     }
-    mc-setup-set-tile {
+    mc-set-tile {
       --tile-height: 66px;
     }
-    :host([mode="phone"]) mc-setup-set-tile {
+    :host([mode="phone"]) mc-set-tile {
       --tile-height: 64px;
     }
     .hood {

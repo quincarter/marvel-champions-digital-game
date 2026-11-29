@@ -181,6 +181,26 @@ that has its own `addEventListener` / `ResizeObserver` in `connectedCallback` fo
 | `AnchoredPlateController` (`shared/anchored-plate.controller.ts`) | A plate placed beside an anchor (`mc-term-tip`, `mc-tip-plate`): measures after each update, on window resize, on any scroll (capturing, so a nested scroller counts) and on a `ResizeObserver` over the host, the anchor and the plate (a reflow with no window event); follows a replaced anchor; `anchorRect()` is null once the anchor leaves the page. The component keeps its own coordinates (`mc-term-tip`: the viewport, as offsets from its corner; `mc-tip-plate`: its own box) and its own dismissal (the term tip has no backdrop and is closed by the text that holds it; the tip plate covers the screen and a tap elsewhere closes it). |
 | `CardWatchController` (`shared/card-watch.controller.ts`)         | The hover popover and Inspect on a component's `[data-card]` pictures.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+## Shared compositions in the client
+
+Where several screens repeat a layout or a behaviour, the client composes one element or one store instead of copying it:
+
+- **Dialog buttons** (`client/src/dom/dialog-actions.ts`): `dialogButton` draws a footer button with its glyph, and
+  `ownedDialogKey(event, keys)` reads an `mc-activate` only when its key is one the dialog drew (an unknown key from a nested
+  control bubbles on untouched). Every room and online dialog goes through them; a dialog never maps "anything else" to its
+  primary action.
+- **Menu pages** (`components/settings-shell/mc-settings-shell`): the panel, ink top bar, `tabs` slot and one scrolling body that
+  Settings, Controls, Save data and Unlocks share. It raises `mc-shell-back` only for the bar's own Back (`dom/top-bar-press.ts`,
+  `isBarOwnPress`: a control slotted into the bar is never Back); a page translates it into its own feature event.
+  `settings-row.ts` is the one `mc-switch-row` presenter those pages and the search results draw through.
+- **Search results** (`components/search-results/mc-search-results`): a neutral list whose rows carry the caller's `action`;
+  Pause (`mc-pause-results`) and Settings both compose it and read their own rows through their own relay.
+- **Mod Store lists** (`components/mod-store/shared/scroll-region.controller.ts`): a `ScrollRegionController` follows a list's
+  scroller, keeps its offset by key in a bounded `ScrollMemory` the scene owns, restores it when the key, the content or the
+  scroller element changes (and on reconnect) and says "rendered" once per update.
+- **Music volume** (`audio/music-volume.ts`): one store behind every volume slider (the music player, the Extras Music tab, the
+  now-playing panel): `subscribe`, then `begin` / `change` / `commit` / `cancel`; a last unsubscribe mid-drag cancels.
+
 ## The top bar and the dark mode tab
 
 Every screen's top bar is the one `<mc-top-bar>` (`@mc/ui`): a screen composes it, with its `end` slot for what sits at the

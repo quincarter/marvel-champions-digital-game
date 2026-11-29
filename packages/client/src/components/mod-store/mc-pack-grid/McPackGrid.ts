@@ -2,7 +2,8 @@ import { html, type PropertyDeclarations, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "@mc/ui";
 import { ModStoreElement } from "../shared/ModStoreElement.js";
-import { keepScroll, restoreScroll } from "../shared/list-scroll.js";
+import { ScrollMemory } from "../shared/scroll-memory.js";
+import { ScrollRegionController } from "../shared/scroll-region.controller.js";
 import "../mc-pack-tile/mc-pack-tile.js";
 import { McPackGridStyles } from "./mc-pack-grid.styles.js";
 import type { McPackGridProps } from "./mc-pack-grid.types.js";
@@ -25,12 +26,15 @@ export class McPackGrid extends ModStoreElement implements McPackGridProps {
     tiles: { attribute: false },
     listId: { type: String, attribute: "list-id" },
     scrollFrom: { type: Number, attribute: "scroll-from" },
+    scrollMemory: { attribute: false },
   };
 
   declare size: ModStoreSize;
   declare tiles: readonly PackTileModel[];
   declare listId: string;
   declare scrollFrom: number;
+  /** Where lists were left: the store's own (handed down); a grid alone keeps its own. */
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
@@ -38,7 +42,17 @@ export class McPackGrid extends ModStoreElement implements McPackGridProps {
     this.tiles = [];
     this.listId = "";
     this.scrollFrom = 0;
+    this.scrollMemory = new ScrollMemory();
+    this.#region = new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => this.listId,
+      memory: () => this.scrollMemory,
+      version: () => this.tiles,
+      rendered: () => this.emitRendered(),
+    });
   }
+
+  readonly #region: ScrollRegionController;
 
   /** The native scroller: what the pad's stick and paging move. */
   get scroller(): HTMLElement | null {
@@ -46,22 +60,11 @@ export class McPackGrid extends ModStoreElement implements McPackGridProps {
   }
 
   protected override willUpdate(changed: PropertyValues): void {
-    if (changed.has("scrollFrom") && changed.get("scrollFrom") !== undefined) keepScroll(this.listId, 0);
-  }
-
-  protected override updated(changed: PropertyValues): void {
-    if (changed.has("listId") || changed.has("scrollFrom") || changed.has("tiles")) {
-      restoreScroll(this.listId, this.scroller);
-    }
-    this.emitRendered();
+    if (changed.has("scrollFrom") && changed.get("scrollFrom") !== undefined) this.#region.reset();
   }
 
   override render() {
-    return html`<div
-      class="scroller grid"
-      data-key="list:grid"
-      @scroll=${(event: Event) => keepScroll(this.listId, (event.target as HTMLElement).scrollTop)}
-    >
+    return html`<div class="scroller grid" data-key="list:grid">
       ${repeat(
         this.tiles,
         (tile) => tile.id,

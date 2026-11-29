@@ -1,9 +1,9 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles, ScrollerStyles } from "@mc/ui";
-import { PauseTypeStyles } from "../shared/pause-type.styles.js";
-import { PauseLinkRowStyles } from "../shared/pause-link-row.styles.js";
+import { PauseTypeStyles } from "../../pause/shared/pause-type.styles.js";
+import { PauseLinkRowStyles } from "../../pause/shared/pause-link-row.styles.js";
 
-export const McPauseResultsStyles = [
+export const McSearchResultsStyles = [
   BaseStyles,
   BlockStyles,
   PressSurfaceStyles,

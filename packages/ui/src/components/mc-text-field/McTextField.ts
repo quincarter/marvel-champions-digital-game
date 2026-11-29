@@ -20,6 +20,8 @@ import { McTextFieldStyles } from "./mc-text-field.styles.js";
  * @attr multiline - A textarea.
  * @attr size - The typed text px size (16: a phone browser zooms in on anything smaller).
  * @attr maxlength - The longest text in characters (0: no limit).
+ * @attr disabled - Inert: the native input is disabled (no typing, pasting or caret), the route cannot focus it and nothing it
+ *   raises reaches the screen. The text stays shown.
  * @attr submits - Enter in a one-line field also raises `mc-submit` (a name or a code the screen acts on).
  * @fires mc-input - `McInputDetail`.
  * @fires mc-submit - `McTextSubmitDetail`: Enter in a `submits` field.
@@ -34,6 +36,7 @@ export class McTextField extends LitElement {
     multiline: { type: Boolean, reflect: true },
     size: { type: Number },
     submits: { type: Boolean },
+    disabled: { type: Boolean, reflect: true },
     maxLength: { type: Number, attribute: "maxlength" },
     focused: { state: true },
   };
@@ -43,6 +46,7 @@ export class McTextField extends LitElement {
   declare multiline: boolean;
   declare size: number;
   declare submits: boolean;
+  declare disabled: boolean;
   declare maxLength: number;
   declare focused: boolean;
   #text = "";
@@ -55,6 +59,7 @@ export class McTextField extends LitElement {
     this.multiline = false;
     this.size = 16;
     this.submits = false;
+    this.disabled = false;
     this.maxLength = 0;
     this.focused = false;
   }
@@ -64,6 +69,7 @@ export class McTextField extends LitElement {
   }
 
   focusInput(): void {
+    if (this.disabled) return;
     this.#field()?.focus();
   }
 
@@ -90,17 +96,23 @@ export class McTextField extends LitElement {
   }
 
   #emit(): void {
+    if (this.disabled) return;
     const detail: McInputDetail = { value: this.#text };
     this.dispatchEvent(new CustomEvent("mc-input", { detail, bubbles: true, composed: true }));
   }
 
   #onInput = (event: Event): void => {
+    if (this.disabled) {
+      // A paste or a drop that got through: put the field back to what it showed.
+      (event.target as HTMLInputElement).value = this.#text;
+      return;
+    }
     this.#text = (event.target as HTMLInputElement).value;
     if (!this.#composing) this.#emit();
   };
 
   #onKey = (event: KeyboardEvent): void => {
-    if (event.isComposing) return;
+    if (event.isComposing || this.disabled) return;
     if (event.key === "Escape" || (event.key === "Enter" && !this.multiline)) {
       // Stops here: the same key must not also press whatever the screen route has focused or back out of the screen.
       event.stopPropagation();
@@ -127,6 +139,7 @@ export class McTextField extends LitElement {
           placeholder=${this.placeholder}
           spellcheck="false"
           autocapitalize="off"
+          ?disabled=${this.disabled}
           .value=${this.#text}
           @input=${this.#onInput}
           @keydown=${this.#onKey}
@@ -147,6 +160,7 @@ export class McTextField extends LitElement {
           autocorrect="off"
           spellcheck="false"
           aria-label=${this.placeholder}
+          ?disabled=${this.disabled}
           maxlength=${this.maxLength > 0 ? this.maxLength : nothing}
           placeholder=${this.placeholder}
           .value=${this.#text}
