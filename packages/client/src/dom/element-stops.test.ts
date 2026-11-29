@@ -54,6 +54,15 @@ describe("collectStops over the composed tree", () => {
     // The default slot is the fallback one: an unnamed light child is assigned, so the fallback is no longer drawn.
     expect(collectStops(host).map((s) => s.key)).toEqual(["filled"]);
   });
+
+  it("draws no fallback behind assigned text (a slot given only text has nothing else to draw)", () => {
+    const host = slotted();
+    host.append("some text");
+    expect(collectStops(host, { includeHidden: true }).map((s) => s.key)).toEqual([]);
+    // Whitespace counts as assigned too, as it does in a browser.
+    host.replaceChildren("  ");
+    expect(collectStops(host, { includeHidden: true }).map((s) => s.key)).toEqual([]);
+  });
 });
 
 describe("collectStops", () => {
