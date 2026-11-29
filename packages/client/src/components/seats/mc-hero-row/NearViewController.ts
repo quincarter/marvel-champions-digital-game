@@ -34,6 +34,8 @@ export class NearViewController implements ReactiveController {
   #selfObserver: IntersectionObserver | null = null;
   #selfRoot: Element | null | undefined;
   #rowNear = true;
+  /** Whether the host is attached: an update Lit finishes after a detach must not build observers again. */
+  #connected = false;
 
   constructor(host: NearViewHost) {
     this.#host = host;
@@ -46,6 +48,7 @@ export class NearViewController implements ReactiveController {
   }
 
   hostConnected(): void {
+    this.#connected = true;
     // A reattached element with unchanged properties gets no update of its own, so restore the observers now.
     if (this.#windowed && this.#host.hasUpdated) {
       this.#sync();
@@ -54,7 +57,7 @@ export class NearViewController implements ReactiveController {
   }
 
   hostUpdated(): void {
-    if (!this.#windowed) return;
+    if (!this.#windowed || !this.#connected) return;
     const before = this.#state();
     this.#sync();
     // Rebuilding an observer resets what was in view; draw the tiles again with the answer it now gives.
@@ -66,6 +69,7 @@ export class NearViewController implements ReactiveController {
   }
 
   hostDisconnected(): void {
+    this.#connected = false;
     this.#dropTiles();
     this.#selfObserver?.disconnect();
     this.#selfObserver = null;

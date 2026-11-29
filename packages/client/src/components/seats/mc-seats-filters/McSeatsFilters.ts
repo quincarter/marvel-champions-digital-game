@@ -38,6 +38,8 @@ export class McSeatsFilters extends SeatsElement {
   declare model: SeatsFiltersModel | null;
   /** The open tip's "i" segment, found once its chip has drawn. */
   declare anchor: HTMLElement | null;
+  /** Counts the anchor lookups: an answer from an older one is dropped. */
+  #anchorGeneration = 0;
 
   constructor() {
     super();
@@ -52,9 +54,19 @@ export class McSeatsFilters extends SeatsElement {
 
   /** The tip points at its chip's "i", which draws after this element does: wait for it, and drop an answer gone stale. */
   async #findAnchor(): Promise<void> {
+    const generation = ++this.#anchorGeneration;
     const id = this.model?.tipChipId ?? null;
     const chips = this.renderRoot.querySelector<McSeatsChips>("mc-seats-chips");
     const found = id && chips ? await chips.infoElementOf(id) : null;
+    // Only the newest lookup, for the same chips element, on a still-attached row, may publish; and never a part that
+    // has since left the page (a same-id chip drawn anew, or the chips section replaced, leaves the old one detached).
+    if (
+      generation !== this.#anchorGeneration ||
+      !this.isConnected ||
+      this.renderRoot.querySelector("mc-seats-chips") !== chips ||
+      (found !== null && !found.isConnected)
+    )
+      return;
     if ((this.model?.tipChipId ?? null) === id && found !== this.anchor) this.anchor = found;
   }
 
