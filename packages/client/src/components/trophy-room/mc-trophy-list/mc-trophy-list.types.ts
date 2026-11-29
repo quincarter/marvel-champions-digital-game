@@ -9,7 +9,11 @@ export interface TrophyListModel {
 
 export interface McTrophyListProps {
   readonly model: TrophyListModel;
+  /** The scroll memory the list keeps its place in (the scene's). */
+  readonly memory: ScrollMemory;
 }
+
+import type { ScrollMemory } from "../../../dom/scroll-memory.js";
 
 /** The stop each kind of row has: an achievement's by its id (it keeps it however the list folds or sorts), a family's heading, a pack's label (none). */
 export const trophyKeyOf = (row: TrophyRow): string =>

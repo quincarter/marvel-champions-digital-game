@@ -2,6 +2,7 @@ import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { trophyRoomEvent } from "../../../components/trophy-room/shared/trophy-room-events.types.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import type { McTrophyList } from "../../../components/trophy-room/mc-trophy-list/McTrophyList.js";
 import "../../../components/trophy-room/mc-trophy-filters/mc-trophy-filters.js";
 import "../../../components/trophy-room/mc-trophy-list/mc-trophy-list.js";
@@ -30,15 +31,19 @@ export class McTrophyRoomPage extends LitElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    scrollMemory: { attribute: false },
   };
 
   declare model: TrophyRoomPageModel | null;
   declare phone: boolean;
+  /** The scene's memory for the list's place, handed on to `mc-trophy-list`. */
+  declare scrollMemory: ScrollMemory;
 
   constructor() {
     super();
     this.model = null;
     this.phone = false;
+    this.scrollMemory = new ScrollMemory();
   }
 
   protected override willUpdate(): void {
@@ -80,7 +85,7 @@ export class McTrophyRoomPage extends LitElement {
       <div class="body">
         <mc-trophy-rank ?phone=${m.phone} .model=${m.header}></mc-trophy-rank>
         <mc-trophy-filters .model=${m.filters}></mc-trophy-filters>
-        <mc-trophy-list class="list" ?phone=${m.phone} .model=${m.list}></mc-trophy-list>
+        <mc-trophy-list class="list" ?phone=${m.phone} .model=${m.list} .memory=${this.scrollMemory}></mc-trophy-list>
       </div>
       ${m.sheet ? html`<mc-trophy-sheet .model=${m.sheet}></mc-trophy-sheet>` : nothing}
     `;

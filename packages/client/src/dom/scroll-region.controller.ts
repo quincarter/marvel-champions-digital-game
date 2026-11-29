@@ -30,6 +30,26 @@ export function scrollRegionBy(scroller: HTMLElement, delta: { readonly left?: n
 }
 
 /**
+ * Reveals `item` in `scroller` (the least vertical scroll that shows all of it, or its top if taller), moving that scroller
+ * alone (a native `scrollIntoView` also moves every ancestor) and recording the offset in its region's memory at once. This is
+ * the focus route's reveal for a scroller a `ScrollRegionController` follows. Returns false, having done nothing, for any other
+ * scroller: the caller keeps its own way for those.
+ *
+ * A native scroll that nobody routes through here (a browser's own focus scroll, a user drag whose `scroll` event has not
+ * yet been delivered) is the one case this cannot see: it is recorded by the `scroll` event, and by the capture before the
+ * region's next update, but a removal in the same task as such a scroll can still lose it.
+ */
+export function revealInRegion(scroller: HTMLElement, item: HTMLElement): boolean {
+  const region = REGIONS.get(scroller);
+  if (!region) return false;
+  const box = scroller.getBoundingClientRect();
+  const at = item.getBoundingClientRect();
+  if (at.top < box.top || at.height > box.height) region.scrollBy(at.top - box.top);
+  else if (at.bottom > box.bottom) region.scrollBy(at.bottom - box.bottom);
+  return true;
+}
+
+/**
  * A natively scrolling list's remembered place, as one reactive controller (feature-neutral: the Mod Store's lists and the
  * Stats tabs compose it, each with its own `ScrollMemory` and key policy; `KeyedScroll` is its sibling for a keyed reset or
  * reveal after a model change, a different job): it follows the host's scroller (listening for its scrolls, set

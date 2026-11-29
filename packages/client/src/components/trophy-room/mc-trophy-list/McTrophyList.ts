@@ -1,6 +1,8 @@
 import { ThemeStyles } from "@mc/ui";
 import { html, LitElement, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { ScrollMemory } from "../../../dom/scroll-memory.js";
+import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
 import { FeatureRelay } from "../../../dom/feature-relay.js";
 import { type TrophyRoomEventDetail } from "../shared/trophy-room-events.types.js";
 import { TROPHY_ROOM_FEATURE } from "../shared/trophy-room-events.feature.js";
@@ -16,7 +18,7 @@ import "../mc-trophy-tile/mc-trophy-tile.js";
  * `mc-trophy-family` per family, a `mc-trophy-group` label per pack inside Mods and a `mc-trophy-tile` per achievement
  * (a long list only draws the cards near the view). A tap on a heading says `{ type: "family", id }`, on a card
  * `{ type: "achievement", id }`. Headings and cards are focus stops (`sec:<id>`, `row:<id>`); the focus route scrolls the
- * one it lands on into view.
+ * one it lands on into view. Its place is kept by the shared `ScrollRegionController` in the `memory` it is given.
  *
  * Needs `@mc/ui` defined (`mc-section-heading`, `mc-progress-bar`).
  *
@@ -31,15 +33,26 @@ export class McTrophyList extends LitElement implements McTrophyListProps {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     phone: { type: Boolean, reflect: true },
+    memory: { attribute: false },
   };
 
   declare model: TrophyListModel;
   declare phone: boolean;
+  /** Where the list was left, owned by the scene (it outlives this element: a visit to Stats and back). */
+  declare memory: ScrollMemory;
 
   constructor() {
     super();
     this.model = { rows: [], groupLabels: {} };
     this.phone = false;
+    this.memory = new ScrollMemory();
+    // The shared lifecycle: the place is remembered under one key as the list scrolls (or is moved through `scrollRegionBy`)
+    // and put back when the list is drawn again.
+    new ScrollRegionController(this, {
+      scroller: () => this.scroller,
+      key: () => "list",
+      memory: () => this.memory,
+    });
     new FeatureRelay<TrophyRoomEventDetail>(this, TROPHY_ROOM_FEATURE);
   }
 
