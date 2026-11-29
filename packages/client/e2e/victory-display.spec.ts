@@ -41,19 +41,19 @@ test("the victory display's pile opens its cards on a tap", async ({ page }) => 
   const { x, y } = center(rect);
   expect(await focusRect(page, "victoryDisplay"), "a pad stop on the pile").not.toBeNull();
   if (!phone) {
-    // A redraw under a still pointer drops a pending popover, so the pointer moves again until it shows.
+    // A redraw under a still pointer drops a pending popover, so the pointer moves again (a hover, never a press) until it
+    // shows.
     let nudge = 0;
-    await pressUntil(
-      page,
-      () => page.mouse.move(x + (nudge++ % 2) * 4, y, { steps: 2 }),
-      () =>
-        page.evaluate(
-          () =>
-            (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown() !==
-            null,
-        ),
-      "the hover popover over the pile",
-    );
+    await waitFor(async () => {
+      await page.mouse.move(x + (nudge++ % 2) * 4, y, { steps: 2 });
+      await settle(page, { quietMs: 150, maxMs: 600 });
+      const shown = await page.evaluate(
+        () =>
+          (window as unknown as { __mcBoardDebug: { hoverShown(): string | null } }).__mcBoardDebug.hoverShown() !==
+          null,
+      );
+      return shown ? true : null;
+    }, "the hover popover over the pile");
   }
   if (!phone) {
     // Keyboard and pad reach the pile on the focus route; Enter opens it, Escape closes it.
