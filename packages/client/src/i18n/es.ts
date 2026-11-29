@@ -945,6 +945,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.off": "No",
   "room.chat.placeholder": "Escribe algo",
   "room.chat.send": "Enviar",
+  "room.chat.notSent": "Reconectando, no enviado.",
   "room.chat.close": "Cerrar",
   "room.chat.popout": "Abrir aparte",
   "room.chat.popoutBlocked": "Se bloqueó la ventana emergente.",

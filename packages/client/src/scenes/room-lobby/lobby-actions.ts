@@ -13,6 +13,8 @@ import { seatRows } from "../../view/room-lobby-model.js";
 import { installedPacks } from "./lobby-table.js";
 import type { LobbyNav } from "./lobby-nav.js";
 import type { LobbyFlows } from "./lobby-start.js";
+import { t } from "../../i18n/translate.js";
+import { chatSendBlock } from "../../view/room-chat-send.js";
 import type { LobbyHost } from "./lobby-state.js";
 
 export interface LobbyActionDeps extends LobbyHost {
@@ -147,9 +149,18 @@ export class LobbyActions {
   send(sent: string, refocus: boolean): boolean {
     const { st, api } = this.#d;
     const text = sent.trim();
-    // A room that has ended hears nothing: Send is off and Enter does nothing (false: the row keeps its draft).
-    if (text === "" || st.room.connection === "ended") return false;
-    api.say(text);
+    if (text === "") return false;
+    const blocked = chatSendBlock(st.room.connection);
+    // A room that has ended hears nothing: Send is off and Enter does nothing. While the link is down (reconnecting) the
+    // socket would drop the line: it is not sent, the draft stays for a retry, and the player is told. (false: the row keeps
+    // its draft.)
+    if (blocked === "ended") return false;
+    if (blocked === "offline") {
+      this.#d.say(t("room.chat.notSent"));
+      this.#d.redraw();
+      return false;
+    }
+    if (api.say(text) === false) return false;
     st.draft = "";
     this.#d.redraw();
     if (refocus) this.#d.later(0, () => this.#d.field()?.focusInput());
