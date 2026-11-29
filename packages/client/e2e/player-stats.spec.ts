@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, clickText, findText, settle, waitFor } from "./helpers.js";
+import { activeScenes, clickText, findText, isPhonePage, settle, waitFor } from "./helpers.js";
 import { openApp, type Rect } from "./wave6-helpers-b.js";
 
 /**
@@ -103,7 +103,15 @@ async function tabStop(page: Page, key: string): Promise<{ key: string; rect: Re
     const room = filters ? filters.rect.x - 8 : screen;
     const stop = stops.find((s) => s.key === key)!;
     if (stop.rect.x >= 0 && stop.rect.x + stop.rect.width <= room - 8) return stop;
-    await page.mouse.move(room / 2, stop.rect.y + stop.rect.height / 2);
+    const at = stop.rect.y + stop.rect.height / 2;
+    if (isPhonePage(page)) {
+      // A finger moves a phone's row (a mouse wheel does not scroll a touch page's sideways row).
+      const dir = stop.rect.x > 0 ? -1 : 1;
+      await swipe(page, { x: room / 2 - dir * 60, y: at }, { x: room / 2 + dir * 60, y: at });
+      await page.waitForTimeout(900);
+      continue;
+    }
+    await page.mouse.move(room / 2, at);
     await page.mouse.wheel(stop.rect.x > 0 ? 120 : -120, 0);
     await page.waitForTimeout(200);
   }
