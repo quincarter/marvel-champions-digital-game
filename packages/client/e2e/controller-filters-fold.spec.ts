@@ -298,6 +298,16 @@ test("Take your seats: LT and RT page the focused hero row, and the keyboard's I
   // Walk to a tile of the first pack row (the Recommended shelf, if any, sits above it with its own tiles).
   for (let i = 0; i < 60 && !((await focusOf(page, "Seats")) ?? "").startsWith("hero:"); i += 1)
     await press(page, DPAD_DOWN);
+  // The Core row's five tiles overflow the roster by less than one card (the panel's tiles are narrower than the
+  // canvas's were), so its last page lands on the card already focused: go down to the next row, which has a page to turn.
+  const firstTile = await focusOf(page, "Seats");
+  const firstRowY = (await stopsOf(page, "Seats")).find((stop) => stop.key === firstTile)?.y ?? 0;
+  for (let i = 0; i < 12; i += 1) {
+    const now = await focusOf(page, "Seats");
+    const at = (await stopsOf(page, "Seats")).find((stop) => stop.key === now);
+    if ((now ?? "").startsWith("hero:") && at && at.y > firstRowY + 40) break;
+    await press(page, DPAD_DOWN);
+  }
   const start = await focusOf(page, "Seats");
   expect(start ?? "").toMatch(/^hero:/);
   const rectOf = async (key: string): Promise<StopRect> =>
