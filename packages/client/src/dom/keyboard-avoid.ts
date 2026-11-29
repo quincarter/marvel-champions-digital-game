@@ -18,6 +18,9 @@ import { keyboardInset, type KeyboardInset } from "../platform/keyboard-inset.js
 /** A shrunk panel keeps at least this much height: a very short visible area never squeezes it to nothing. */
 export const MIN_PANEL_HEIGHT = 120;
 
+/** The air left between a revealed field and the keyboard. */
+const REVEAL_MARGIN = 16;
+
 /** The custom property on a region's wrap. */
 export const SHRINK_PROPERTY = "--mc-kbd-shrink";
 
@@ -44,6 +47,14 @@ export function takesText(element: Element | null): element is HTMLElement {
     );
   }
   return (element as HTMLElement).isContentEditable === true;
+}
+
+/** Scrolls `field` into view inside its scroller with a little air under it, so its frame is not flush with the keyboard. */
+function reveal(field: HTMLElement): void {
+  const before = field.style.scrollMarginBottom;
+  field.style.scrollMarginBottom = `${REVEAL_MARGIN}px`;
+  field.scrollIntoView({ block: "nearest", inline: "nearest" });
+  field.style.scrollMarginBottom = before;
 }
 
 /** The element holding the caret now, through open shadow roots. */
@@ -109,13 +120,13 @@ export function installKeyboardAvoid(
     const box = wrap.getBoundingClientRect();
     const px = shrinkFor(box.top, box.bottom + (held?.px ?? 0), viewportHeight() - covered);
     if (px === (held?.px ?? 0)) {
-      if (held) later(() => field.scrollIntoView({ block: "nearest", inline: "nearest" }));
+      if (held) later(() => reveal(field as HTMLElement));
       return;
     }
     held = { wrap, px };
     wrap.style.setProperty(SHRINK_PROPERTY, `${px}px`);
     // The panel lays out again in the smaller box, then the field is brought into view inside its scroller.
-    later(() => field.scrollIntoView({ block: "nearest", inline: "nearest" }));
+    later(() => reveal(field as HTMLElement));
   };
 
   // A focus change settles after the blur that precedes it: read the caret once the old field has let go.
