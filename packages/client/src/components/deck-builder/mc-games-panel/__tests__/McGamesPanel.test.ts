@@ -41,7 +41,7 @@ describe("mc-games-panel", () => {
     const el = await mount<McGamesPanel>("mc-games-panel", { model: model() });
     expect(inner(el, ".headline")!.textContent).toBe("12 games, 9 won");
     expect(inner(el, ".insight")!.textContent).toBe("Your deck leans on energy.");
-    expect(stopKeys(el)).toEqual(["games:Cut:c1", "games:Add:t1"]);
+    expect(stopKeys(el)).toEqual(["games:cut:remove:c1", "games:try:add:t1"]);
   });
 
   it("puts the Against block between the first sections and the rest", async () => {
@@ -56,6 +56,11 @@ describe("mc-games-panel", () => {
         then: [{ id: "wins", title: "Wins", rows: [row("w1", "Add", "add")] }],
       }),
     });
-    expect(stopKeys(el)).toEqual(["games:Cut:c1", "games:Add:t1", "games:source:yours", "games:Add:w1"]);
+    expect(stopKeys(el)).toEqual([
+      "games:cut:remove:c1",
+      "games:try:add:t1",
+      "games:source:yours",
+      "games:wins:add:w1",
+    ]);
   });
 });
