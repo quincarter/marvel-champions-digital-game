@@ -267,6 +267,8 @@ export class TitleScene extends Phaser.Scene {
     const { region, element } = mountElement(this, "mc-title-page", { x: 0, y: 0, width, height });
     this.#region = region;
     this.#page = element;
+    // A rebuild while a scene above covered the page (a sync status landing under Settings) found no stops: read it again.
+    region.onShown = () => this.#rebuild(true);
     element.addEventListener("mc-title", (event) => {
       if (event.detail.type === "press") this.#actions.get(event.detail.key)?.();
     });
