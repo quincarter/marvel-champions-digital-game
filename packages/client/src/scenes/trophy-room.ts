@@ -294,9 +294,17 @@ export class TrophyRoomScene extends Phaser.Scene {
     if (!build.sheetRow) this.#open = null;
     region.setRect({ x: 0, y: 0, width, height });
     element.model = build.model;
-    this.#turns.render(element, () => {
-      this.#placeList(element.listScroller);
-      this.#syncStops(build.sheetRow !== null);
+    // Resolves once the page settled and its stops were read (or the turn failed): `#drawn()` callers set the focus after it.
+    await new Promise<void>((resolve) => {
+      this.#turns.render(
+        element,
+        () => {
+          this.#placeList(element.listScroller);
+          this.#syncStops(build.sheetRow !== null);
+          resolve();
+        },
+        resolve,
+      );
     });
   }
 
