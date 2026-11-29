@@ -20,7 +20,7 @@ import type { SeatsHintsModel, SeatsPageModel } from "../components/seats/seats.
 import { CardEvents } from "../dom/card-events.js";
 import { domFocusRing } from "../dom/dom-ring.js";
 import { mountElement, type MountedElement } from "../dom/element-region.js";
-import { settleElements } from "../dom/element-settle.js";
+import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
 import { onArtChange, onLanguageChange } from "../language-change.js";
@@ -88,7 +88,8 @@ export class SeatsScene extends Phaser.Scene {
   #firstTileKey: string | null = null;
   /** The stop that had focus when the Pick a deck sheet took the route; it gets focus back when the sheet closes. */
   #heldFocus: string | null = null;
-  #built = 0;
+  /** Every render's settle: only a settled, current render of an open scene is wired. */
+  readonly #turns = new SceneRender(() => this.#alive);
 
   constructor() {
     super(SCENES.seats);
@@ -120,6 +121,7 @@ export class SeatsScene extends Phaser.Scene {
     // Phaser reuses this scene: nothing from the last visit carries over.
     this.#leaving = false;
     this.#alive = true;
+    this.#turns.reopen();
     this.#typing = false;
     this.#st.tipAspect = null;
     this.#st.decksKey = null;
@@ -153,6 +155,7 @@ export class SeatsScene extends Phaser.Scene {
     const languageOff = onLanguageChange(() => this.sys.isActive() && this.#rebuild());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#alive = false;
+      this.#turns.close();
       this.scale.off("resize", this.#rebuild, this);
       artOff();
       languageOff();
@@ -377,7 +380,7 @@ export class SeatsScene extends Phaser.Scene {
 
   async #renderPage(): Promise<void> {
     const mounted = this.#mounted;
-    if (mounted) await settleElements(mounted.element);
+    if (mounted) await this.#turns.after(mounted.element, () => undefined);
   }
 
   /** Full redraw: the page's model from the current state (a resize, a pick, a filter, a verdict from the search worker). */
@@ -417,9 +420,7 @@ export class SeatsScene extends Phaser.Scene {
     this.#roster = built;
     this.#firstTileKey = built.firstTileKey;
     element.model = built.page;
-    const stamp = ++this.#built;
-    void settleElements(element).then(() => {
-      if (stamp !== this.#built || !this.#alive) return;
+    this.#turns.render(element, () => {
       this.#leases.end();
       // Back from Deck check (or Table setup): the roster is where it was left.
       if (rememberedScroll) {
@@ -493,8 +494,12 @@ export class SeatsScene extends Phaser.Scene {
 
   /** Focus goes to the key once the page has drawn its stops. */
   async #focusAfterRender(key: () => string | null): Promise<void> {
-    await this.#renderPage();
-    const target = key();
-    if (target !== null) this.#route?.focusKey(target);
+    const mounted = this.#mounted;
+    if (!mounted) return;
+    // Only a settled page of this render: a failed or superseded wait focuses nothing.
+    await this.#turns.after(mounted.element, () => {
+      const target = key();
+      if (target !== null) this.#route?.focusKey(target);
+    });
   }
 }
