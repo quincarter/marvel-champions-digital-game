@@ -33,12 +33,19 @@ export class McPauseTable extends PauseElement {
   }
 
   #choice(choice: PauseChoiceInput, caption?: string): McSettingsRow {
-    return { kind: "choice", ...(caption ? { caption } : {}), look: choice.look, options: choice.options };
+    return {
+      kind: "choice",
+      id: choice.id,
+      ...(caption ? { caption } : {}),
+      look: choice.look,
+      options: choice.options,
+    };
   }
 
   #switch(r: PauseSwitchInput): McSettingsRow {
     return {
       kind: "switch",
+      id: r.id,
       stop: r.stop,
       title: r.title,
       detail: r.detail,
@@ -53,11 +60,11 @@ export class McPauseTable extends PauseElement {
     const input = this.input;
     if (!input) return nothing;
     const rows: McSettingsRow[] = [
-      ...input.guideRun.map((button): McSettingsRow => ({ kind: "slot", name: button.id })),
-      { kind: "heading", text: input.tableHeading },
+      ...input.guideRun.map((button): McSettingsRow => ({ kind: "slot", id: `run:${button.id}`, name: button.id })),
+      { kind: "heading", id: "heading:table", text: input.tableHeading },
       this.#choice(input.cardSize, input.cardSize.title),
       ...input.rows.map((r) => this.#switch(r)),
-      { kind: "heading", text: input.guideHeading },
+      { kind: "heading", id: "heading:guide", text: input.guideHeading },
       ...(input.level ? [this.#choice(input.level)] : []),
       ...input.guideRows.map((r) => this.#switch(r)),
     ];

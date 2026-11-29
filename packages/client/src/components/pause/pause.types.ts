@@ -52,6 +52,8 @@ export interface PauseQuickInput {
 
 /** A row with a switch on its right: ON / OFF, or a door ("Open"). */
 export interface PauseSwitchInput {
+  /** Stable and not translated: the row's identity (not its stop or title). */
+  readonly id: string;
   readonly stop: string;
   readonly title: string;
   readonly detail: string;
