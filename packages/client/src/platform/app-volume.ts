@@ -18,6 +18,8 @@ export function followsWindowsMixer(
 }
 
 let known: number | null = null;
+/** Bumped by every write and every mixer event: a read that began before one is older than it and must not overwrite `known`. */
+let knownVersion = 0;
 
 /** The mixer volume as last read or set, in percent; null before the first read, or when there is none to follow. */
 export function knownMixerVolume(): number | null {
@@ -30,10 +32,11 @@ export function knownMixerVolume(): number | null {
  */
 export async function readMixerVolume(): Promise<number | null> {
   if (!followsWindowsMixer()) return null;
+  const began = knownVersion;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     const level = await invoke<number | null>("app_volume");
-    known = level === null ? null : clampMusicVolume(level * MUSIC_VOLUME_MAX);
+    if (began === knownVersion) known = level === null ? null : clampMusicVolume(level * MUSIC_VOLUME_MAX);
   } catch (error) {
     console.warn("mixer volume:", error);
   }
@@ -68,6 +71,7 @@ export function onMixerChange(listener: (change: MixerChange) => void): () => vo
     void import("@tauri-apps/api/event")
       .then(({ listen }) =>
         listen<{ volume: number | null; muted: boolean | null }>("app-volume", ({ payload }) => {
+          knownVersion++;
           known = payload.volume === null ? null : clampMusicVolume(payload.volume * MUSIC_VOLUME_MAX);
           lastMuted = payload.muted;
           for (const each of [...changeListeners]) each({ volume: known, muted: lastMuted });
@@ -115,6 +119,7 @@ let queued: number | null = null;
  */
 export function writeMixerVolume(percent: number): void {
   if (!followsWindowsMixer()) return;
+  knownVersion++;
   known = clampMusicVolume(percent);
   queued = known;
   if (writing) return;
