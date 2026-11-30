@@ -19,7 +19,7 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { surface } from "../../tokens.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
 import { coverModelOf, type CoverModel } from "../../view/campaign-cover-model.js";
 import { isMarketPendingChoice } from "../../view/campaign-market-model.js";
@@ -106,7 +106,7 @@ export class CampaignCoverScene extends Phaser.Scene {
    * a refused one (a hand-over already under way, a chunk that would not load) gives the screen back.
    */
   #go(target: CoverTarget): void {
-    void this.#host.navigate(() => requestScreen(this, target.key, target.data));
+    void this.#host.navigate(() => requestScreenAsync(this, target.key, target.data));
   }
 
   #back(): void {

@@ -20,7 +20,7 @@ import { POOL_VERSION, currentCardsById, currentPool, currentPoolKey } from "../
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignService, deckStorage, appSession } from "../../session.js";
 import { rollSeed } from "../../view/seed.js";
 import {
@@ -57,8 +57,6 @@ export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
   #build: RosterPageBuild | null = null;
   #typing = false;
-  /** Which visit this is: an operation that outlives its visit compares it before it touches the screen. */
-  #visit = 0;
   /** A run a failed clean-up left behind. It outlives the visit: no second run is started beside it. */
   readonly #orphan: Orphan = { id: null };
   /** Ranks the picker's decks for the query off the main thread. */
@@ -132,7 +130,6 @@ export class CampaignRosterScene extends Phaser.Scene {
     const host = this.#host;
     this.#build = null;
     this.#typing = false;
-    this.#visit++;
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
     host.own(() => {
@@ -289,7 +286,9 @@ export class CampaignRosterScene extends Phaser.Scene {
       this.#closePicker();
       return;
     }
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignCover, { campaignId: this.#state.campaignId }));
+    void this.#host.navigate(() =>
+      requestScreenAsync(this, SCENES.campaignCover, { campaignId: this.#state.campaignId }),
+    );
   }
 
   /** Y or a hold: the hero's identity card in full. */
@@ -386,9 +385,9 @@ export class CampaignRosterScene extends Phaser.Scene {
     state.signing = true;
     state.error = null;
     const page = this.#host.element;
-    const visit = this.#visit;
-    const signal = this.#host.signal;
-    const alive = (): boolean => this.#visit === visit && !signal.aborted && this.#host.alive;
+    // This visit's scope: after a leave and reopen its navigate and draw do nothing, and `alive` says so.
+    const scope = this.#host.scope();
+    const alive = (): boolean => !scope.signal.aborted;
     gatePanels([page], true);
     this.#host.draw();
     // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
@@ -411,13 +410,13 @@ export class CampaignRosterScene extends Phaser.Scene {
           }),
         abandon: (id) => campaignService().abandon(id),
         navigate: (record) =>
-          this.#host.navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id })),
+          scope.navigate(() => requestScreenAsync(this, SCENES.campaignOpener, { runId: record.id })),
         alive,
         release: (message) => {
           state.signing = false;
           state.error = message;
           gatePanels([page], false);
-          this.#host.draw();
+          scope.draw();
         },
         messages: {
           fallback: t("roster.error.fallback"),

@@ -23,7 +23,7 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { surface } from "../../tokens.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
 import { campaignSagaRows, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
 import { altsOf } from "../../view/campaign-saga-copy.js";
@@ -65,8 +65,6 @@ export class CampaignSagaScene extends Phaser.Scene {
   };
   /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
-  /** Which visit this is: an operation that outlives its visit compares it before it touches the screen. */
-  #visit = 0;
   readonly #host: CampaignHost<"mc-saga-page"> = new CampaignHost(this, {
     tag: "mc-saga-page",
     ready: () => (this.#state.rows.length > 0 || this.#state.loadFailed) && this.#hints !== null,
@@ -105,7 +103,6 @@ export class CampaignSagaScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     const host = this.#host;
     this.#abandoning = false;
-    this.#visit++;
     this.#state.refreshing = false;
     this.#state.rows = [];
     this.#state.confirmAbandon = false;
@@ -136,7 +133,7 @@ export class CampaignSagaScene extends Phaser.Scene {
    * A refused one gives the screen back.
    */
   readonly #go = (key: string, data: object): Promise<boolean> =>
-    this.#host.navigate(() => requestScreen(this, key, data));
+    this.#host.navigate(() => requestScreenAsync(this, key, data));
 
   /** What the page said (a tap, or the focus route's click on a stop). */
   #heard(detail: SagaEvent): void {
@@ -245,29 +242,29 @@ export class CampaignSagaScene extends Phaser.Scene {
     const page = this.#host.element;
     gatePanels([page], true);
     const target = campaignStartTarget(row.volume.campaignId);
-    // This visit, this signal and this page: what the archive does to the screen is checked against them when it finishes.
-    const visit = this.#visit;
-    const signal = this.#host.signal;
-    const alive = (): boolean => this.#visit === visit && !signal.aborted && this.#host.alive;
+    // This visit's scope: what the archive does to the screen is checked against it when it finishes, and after a leave and reopen
+    // its navigate, load and draw do nothing.
+    const scope = this.#host.scope();
+    const alive = (): boolean => !scope.signal.aborted;
     void archiveRun({
       abandon: () => campaignService().abandon(runId),
-      navigate: () => this.#go(target.key, target.data),
+      navigate: () => scope.navigate(() => requestScreenAsync(this, target.key, target.data)),
       alive,
       reconcile: async () => {
         if (!alive()) return;
         // The run is archived for good: until the shelf has been read again and agrees, its buttons stay off and the page held.
         this.#state.refreshing = true;
-        this.#host.draw();
+        scope.draw();
         await this.#load(true, true);
         if (!alive()) return;
         this.#state.refreshing = false;
         this.#release(page);
-        this.#host.draw();
+        scope.draw();
       },
       failed: () => {
         this.#release(page);
         this.#state.error = t("saga.abandonFailed");
-        this.#host.draw();
+        scope.draw();
       },
     });
   }
