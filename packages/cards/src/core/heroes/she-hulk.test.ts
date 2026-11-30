@@ -1,7 +1,17 @@
-import { activeVillain, remainingHitPoints, type InstanceId } from "@mc/engine";
+import { cardId } from "@mc/content";
+import {
+  activeVillain,
+  characterProfile,
+  remainingHitPoints,
+  type GameEvent,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
+  endTurn,
   identityOf,
   inst,
   moveToHand,
@@ -15,6 +25,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
+import { driveEvents, stageNemesisCardForReveal } from "../../testing/staging.js";
 
 const vsRhino = () =>
   startCoreGame(coreScenario("rhino", { players: [{ starterDeckId: "core-she-hulk-aggression" }], seed: 21 }));
@@ -68,5 +79,57 @@ describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG r
       inst(after, villainId).damage === 0 || after.outcome !== undefined || after.activeVillainId !== villainId,
     ).toBe(true);
     expect(playerOf(after, P1).discard).not.toContain(strength);
+  });
+});
+
+// Titania's Fury (01164) — "Titania attacks your hero. If Titania did not attack, heal all damage from Titania and this
+// card gains surge." RRG 1.8 "Form, Change Form" (p. 21): a card ability that interacts with your hero does not
+// interact with your identity while you are in alter-ego form, so Titania does not attack an alter-ego.
+describe("Titania's Fury (01164) and your form", () => {
+  const TITANIA = "01162";
+  const attacksBy = (events: readonly GameEvent[], enemy: InstanceId) =>
+    events.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === enemy).length;
+  /** Titania engaged with you (surgery: no reveal), 1 hit point left so her ATK (her remaining hit points) is 1. */
+  function withTitania(): { state: GameState; titania: InstanceId } {
+    const start = vsRhino();
+    const titania = playerOf(start, P1).setAside.find((id) => inst(start, id).cardId === TITANIA) as InstanceId;
+    const placed: GameState = {
+      ...start,
+      players: start.players.map((p) =>
+        p.playerId === P1
+          ? { ...p, setAside: p.setAside.filter((id) => id !== titania), playArea: [...p.playArea, titania] }
+          : p,
+      ),
+    };
+    const engaged = patchInstance(placed, titania, { faceup: true, engagedWith: P1, controllerId: null });
+    const maxHp = characterProfile(engaged, titania, CORE_DEPS)!.maxHp;
+    return { state: patchInstance(engaged, titania, { damage: maxHp - 1 }), titania };
+  }
+
+  it("alter-ego: Titania does not attack, so all damage is healed from her", () => {
+    const { state, titania } = withTitania();
+    const { state: after, events } = driveEvents(CORE_DEPS, stageNemesisCardForReveal(state, "01164"), endTurn());
+    expect(attacksBy(events, titania)).toBe(0);
+    expect(inst(after, titania).damage).toBe(0);
+    // "This card gains surge": another encounter card is revealed after Titania's Fury.
+    const revealed = events.flatMap((e) =>
+      e.type === "encounterCardRevealed" ? [inst(after, e.instanceId).cardId] : [],
+    );
+    expect(revealed.indexOf(cardId("01164"))).toBeGreaterThanOrEqual(0);
+    expect(revealed.length).toBeGreaterThan(revealed.indexOf(cardId("01164")) + 1);
+  });
+
+  it("hero form: Titania attacks your hero and keeps her damage", () => {
+    const { state, titania } = withTitania();
+    const before = inst(state, titania).damage;
+    const { state: after, events } = driveEvents(
+      CORE_DEPS,
+      stageNemesisCardForReveal(state, "01164"),
+      toHero(),
+      endTurn(),
+    );
+    // Once as the villain phase activates her, once for Titania's Fury.
+    expect(attacksBy(events, titania)).toBe(2);
+    expect(inst(after, titania).damage).toBe(before);
   });
 });

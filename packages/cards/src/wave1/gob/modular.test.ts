@@ -1,6 +1,7 @@
 import { cardId } from "@mc/content";
 import {
   activeEncounterDeck,
+  activeEncounterDeckId,
   activeVillain,
   applyCommand,
   type Command,
@@ -98,6 +99,29 @@ describe("A Mess of Things", () => {
     // ATK is dashed), so the stacked Tail Sweep survives to be dealt as this round's only encounter card with no
     // filler needed (unlike the alter-ego cases below, where Norman schemes normally and draws a real boost card).
     const after = play(stackEncounterDeck(start, "02040"), toHero(), endTurn());
+    expect(inst(after, identity).statuses.stunned).toBeGreaterThanOrEqual(1);
+  });
+
+  it("Tail Sweep: with Scorpion engaged with you in alter-ego form, he has no hero to attack, so you are stunned", () => {
+    // RRG 1.8 "Form, Change Form" (p. 21): an ability that interacts with your hero does not interact with your
+    // identity while you are in alter-ego form.
+    const start = spiderManVsRiskyBusiness(["a_mess_of_things"]);
+    const identity = identityOf(start);
+    const deckId = activeEncounterDeckId(start);
+    const piles = activeEncounterDeck(start);
+    const scorpion = piles.deck.find((id) => start.instances[id]?.cardId === cardId("02038")) as InstanceId;
+    const placed: GameState = {
+      ...start,
+      encounterDecks: {
+        ...start.encounterDecks,
+        [deckId]: { ...piles, deck: piles.deck.filter((id) => id !== scorpion) },
+      },
+      players: start.players.map((p) => (p.playerId === P1 ? { ...p, playArea: [...p.playArea, scorpion] } : p)),
+    };
+    const engaged = patchInstance(placed, scorpion, { faceup: true, engagedWith: P1, controllerId: null });
+    // Norman Osborn schemes in alter-ego and draws a real boost card, so a filler (02012) goes ahead of Tail Sweep.
+    const { state: after, events } = driveEvents(stackEncounterDeck(engaged, "02012", "02040"), endTurn());
+    expect(events.some((e) => e.type === "attackResolved" && e.enemyInstanceId === scorpion)).toBe(false);
     expect(inst(after, identity).statuses.stunned).toBeGreaterThanOrEqual(1);
   });
 });
