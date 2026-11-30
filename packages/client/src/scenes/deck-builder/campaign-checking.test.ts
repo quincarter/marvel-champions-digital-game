@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { validateDeck } from "@mc/engine";
 import { POOL_CARDS, POOL_VERSION } from "../../content/pool.js";
 import { identityOptions, newDeck } from "../../view/deck-builder-model.js";
 import type { PoolTransport } from "../../view/pool-client.js";
@@ -48,9 +49,9 @@ describe("a campaign deck before the worker has judged it", () => {
     const state = openState();
     state.refreshCampaign();
     const now = state.campaignModelNow();
-    // Whatever the verdict is, it is the real validateDeck's, not the pending stand-in.
-    expect(now).not.toBeNull();
-    expect(now!.validation).toBeDefined();
-    expect(now!.validation).not.toBe(state.campaignModel!.validation);
+    // The deck is short of forty, so the real verdict is not ok; the pending stand-in says it is.
+    expect(now!.validation).toEqual(validateDeck(deck, POOL_CARDS, { campaign: campaign.context }));
+    expect(now!.validation.ok).toBe(false);
+    expect(state.campaignModel!.validation.ok).toBe(true);
   });
 });

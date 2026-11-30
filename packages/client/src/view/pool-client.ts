@@ -64,8 +64,11 @@ export class PoolClient {
     this.#transport = transport;
     this.#context = context;
     this.#onChange = onChange;
-    // The worker starts with the screen, so the first list is asked of a worker that is already loading the pool.
-    transport.buildsDocuments();
+  }
+
+  /** Starts the worker now, so the first list is asked of a worker that is already loading the pool. A screen that asks once does not. */
+  start(): void {
+    this.#transport.buildsDocuments();
   }
 
   /** True while a worker answers (so an answer may arrive after `read`); false where the fallback answers at once. */
@@ -113,7 +116,8 @@ export class PoolClient {
     const state = held;
     // The arguments name their blobs by id, so a new ranking is a new key.
     const args = make(this.#blob);
-    const key = `${op}:${JSON.stringify(args)}`;
+    // The pool the question is of is part of it: a pack loaded or a run changed is a new question.
+    const key = `${this.#context.spec().key}|${op}:${JSON.stringify(args)}`;
     if (state.key !== key && state.inflight !== key) {
       state.inflight = key;
       let sync = true;

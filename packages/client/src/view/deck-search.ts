@@ -240,6 +240,8 @@ export type DeckSearchRequest =
 export interface DeckSearchResponse {
   readonly requestId: number;
   readonly ranked: readonly RankedDocument[];
+  /** The worker could not build the documents it was asked to search: the client searches them itself. */
+  readonly failed?: boolean;
 }
 
 export type DeckWorkerResponse = DeckSearchResponse | PoolResponse;

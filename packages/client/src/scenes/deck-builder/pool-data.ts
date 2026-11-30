@@ -23,6 +23,7 @@ import { identityOptions, type PackInfo } from "../../view/deck-builder-model.js
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
 import type { SearchDocument } from "../../view/deck-search.js";
 import type { DocumentSpec } from "../../view/pool-protocol.js";
+import { poolSpecOf } from "../../content/pool-spec.js";
 
 let campaignMode = false;
 
@@ -99,6 +100,7 @@ export const poolDocumentSpec = (): DocumentSpec => {
     version: `${poolKeyNow()}:${lang}`,
     lang,
     packNames: packInfos().map((pack) => [pack.code, pack.name] as const),
+    pool: poolSpecOf(campaignMode),
   };
 };
 

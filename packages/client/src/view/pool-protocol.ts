@@ -149,6 +149,8 @@ export interface DocumentSpec {
   readonly version: string;
   readonly lang: string;
   readonly packNames: readonly (readonly [string, string])[];
+  /** The pool the documents are of: the client sends it ahead of the spec (and never inside it), so documents are never built from an older pool. */
+  readonly pool?: PoolSpec;
 }
 
 /** Messages the pool channel adds to the deck-search worker's. */

@@ -26,6 +26,7 @@ export class RefusalBook {
   #stale = new Map<string, Verdict>();
   #wanted = new Set<string>();
   #queued = false;
+  #latest: Omit<RefusalsArgs, "ids"> | null = null;
 
   constructor(asker: () => RefusalAsker, onChange: () => void) {
     this.#asker = asker;
@@ -51,16 +52,20 @@ export class RefusalBook {
       return this.#known.get(id)?.[at] ?? null;
     }
     this.#wanted.add(id);
+    this.#latest = base;
     if (!this.#queued) {
       this.#queued = true;
-      queueMicrotask(() => this.#flush(base, key));
+      queueMicrotask(() => this.#flush());
     }
     return this.#stale.get(id)?.[at] ?? null;
   }
 
-  #flush(base: Omit<RefusalsArgs, "ids">, key: string): void {
+  /** Asks for whatever is wanted of the deck that is current now (it may be another deck than the one that queued this). */
+  #flush(): void {
     this.#queued = false;
-    if (key !== this.#key || this.#wanted.size === 0) return;
+    const base = this.#latest;
+    const key = this.#key;
+    if (!base || this.#wanted.size === 0) return;
     const ids = [...this.#wanted];
     this.#wanted.clear();
     this.#asker().ask({ ...base, ids }, (answer) => {

@@ -43,7 +43,9 @@ export class PoolChannel {
   /** What the documents are built from; sent when its version changes. Returns whether it did. */
   setDocs(spec: DocumentSpec): boolean {
     const changed = this.#docs?.version !== spec.version;
-    this.#docs = spec;
+    const { pool, ...rest } = spec;
+    if (pool) this.#spec = pool;
+    this.#docs = rest;
     return changed;
   }
 

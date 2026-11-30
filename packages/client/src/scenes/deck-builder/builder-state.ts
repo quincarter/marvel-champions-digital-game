@@ -26,8 +26,11 @@ import {
   prohibitedCampaignCardIds,
   removedFromCampaignCardIds,
   type CampaignDeckEditModel,
+  campaignRefusesAdd,
+  campaignRefusesCut,
   type CampaignDeckEditRow,
 } from "../../view/campaign-deck-edit-model.js";
+import { aspectOutsideDeck } from "@mc/engine";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { PoolClient, rankingBlob, type PoolTransport } from "../../view/pool-client.js";
@@ -140,6 +143,34 @@ export class BuilderState {
         ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, read?.value ?? { ok: true })
         : null;
     this.campaignRows = new Map(this.campaignModel?.rows.map((row) => [row.cardId as string, row]));
+  }
+
+  /**
+   * Whether a press may add one copy of `cardId`, decided on the state as it is now and never on a worker answer that
+   * may be old or not yet here: the campaign's row marks (rebuilt from the engine's verdict), a card the campaign removed or
+   * prohibited (RRG 1.8 p. 29, MC27 p. 4) that the deck does not hold, and a card of an aspect the deck did not choose.
+   */
+  addRefusedNow(deck: Deck, cardId: CardId): boolean {
+    const now = this.campaignModelNow();
+    const row = now?.rows.find((r) => r.cardId === cardId) ?? null;
+    if (campaignRefusesAdd(row, now?.editingDisabled ?? false)) return true;
+    const held = deck.cards.some((line) => line.cardId === cardId && line.quantity > 0);
+    if (
+      !held &&
+      (this.removedFromCampaignIds()?.has(cardId as string) || this.prohibitedCampaignIds()?.has(cardId as string))
+    )
+      return true;
+    const card = cardById().get(cardId as string);
+    return (
+      card !== undefined && this.identity !== null && aspectOutsideDeck(card, this.identity, deck.aspects) !== null
+    );
+  }
+
+  /** Whether a press may remove one copy of `cardId`: the campaign's marks as they are now. */
+  removeRefusedNow(cardId: CardId): boolean {
+    const now = this.campaignModelNow();
+    const row = now?.rows.find((r) => r.cardId === cardId) ?? null;
+    return campaignRefusesCut(row, now?.editingDisabled ?? false);
   }
 
   /** The campaign's model with the engine's verdict worked out here, now: for a press that acts on the verdict. */

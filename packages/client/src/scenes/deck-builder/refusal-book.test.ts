@@ -58,7 +58,7 @@ describe("RefusalBook", () => {
     expect(book.lookup(base(deck), id("y"), 1)).toBe("no y");
   });
 
-  test("a changed deck shows the last deck's verdicts until its own arrive, and drops a late answer for the old deck", async () => {
+  test("a changed deck shows the last deck's verdicts until its own arrive, and asks for the deck now shown when it changes again", async () => {
     const changed = vi.fn();
     const a = asker(true, () => ["refused", null]);
     const book = new RefusalBook(() => a.out, changed);
@@ -71,11 +71,13 @@ describe("RefusalBook", () => {
     // The new deck's own answer is out; the old verdict stands in meanwhile.
     expect(book.lookup(base(second), id("x"), 1)).toBe("refused");
     book.lookup(base(second), id("z"), 1);
-    // The deck changes again before the answer lands: that answer is for a deck no longer shown.
+    // The deck changes again before the flush: the one request is for the deck now shown, and asks only what it missed.
     book.lookup(base(deckOf("c")), id("q"), 1);
     await Promise.resolve();
+    expect(a.asked.at(-1)!.ids).toEqual(["q"]);
     changed.mockClear();
     a.answerAll();
-    expect(changed).not.toHaveBeenCalled();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(book.lookup(base(deckOf("c")), id("q"), 1)).toBe("refused");
   });
 });

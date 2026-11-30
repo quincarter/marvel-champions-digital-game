@@ -62,7 +62,14 @@ async function handlePool(message: PoolMessage): Promise<void> {
     return;
   }
   if (message.type === "docs-spec") {
-    await (await poolSide()).documents(message.spec);
+    // Not waited for here: the documents wait on the names, and a pool request must not queue behind that. A query asked
+    // after this message waits for them (`docsReady`); one that cannot be built is answered as failed.
+    const spec = message.spec;
+    docsReady = poolSide().then(
+      (pool) => pool.documents(spec),
+      () => Promise.reject(new Error("pool unavailable")),
+    );
+    docsReady.catch(() => undefined);
     return;
   }
   try {
@@ -75,13 +82,22 @@ async function handlePool(message: PoolMessage): Promise<void> {
   }
 }
 
+/** The documents the queries search: ready once the last `docs` or `docs-spec` has been built. */
+let docsReady: Promise<void> = Promise.resolve();
+
 async function handle(message: DeckSearchRequest): Promise<void> {
   if (message.type === "docs") {
     host.setDocuments(message.documents);
+    docsReady = Promise.resolve();
     return;
   }
   if (message.type === "query") {
-    worker.postMessage({ requestId: message.requestId, ranked: host.search(message.query) });
+    const { requestId, query } = message;
+    // Answered when the documents it was asked against are ready, without holding the queue.
+    void docsReady.then(
+      () => worker.postMessage({ requestId, ranked: host.search(query) }),
+      () => worker.postMessage({ requestId, ranked: [], failed: true }),
+    );
     return;
   }
   await handlePool(message);

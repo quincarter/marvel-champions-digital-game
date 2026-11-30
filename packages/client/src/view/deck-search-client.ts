@@ -108,7 +108,11 @@ export class DeckSearchClient {
       if (requestId !== this.#latest) return;
       const pending = this.#pending;
       this.#pending = null;
-      pending?.done(ranked);
+      if (data.failed && pending) {
+        // The worker could not build its documents: this query is ranked here, from the documents the screen can give.
+        this.#seedFallback();
+        pending.done(this.#local.search(pending.query));
+      } else pending?.done(ranked);
       this.#armIdle();
     };
     worker.onerror = () => {
@@ -117,6 +121,7 @@ export class DeckSearchClient {
       this.#pending = null;
       this.#end();
       this.#noWorker = true;
+      this.#seedFallback();
       pending?.done(this.#local.search(pending.query));
       this.#pool.failAll();
     };
@@ -131,8 +136,21 @@ export class DeckSearchClient {
     return this.#start() !== null;
   }
 
-  /** What the worker makes the search documents from (its own pool and names); sent again to a later worker. */
-  setDocumentSpec(spec: DocumentSpec): void {
+  /** The documents the synchronous fallback searches when a spec worker fails (names not included): made only then. */
+  #docsFallback: (() => readonly SearchDocument[]) | null = null;
+
+  #seedFallback(): void {
+    if (!this.#docsFallback) return;
+    this.#local.setDocuments(this.#docsFallback());
+    this.#docsFallback = null;
+  }
+
+  /**
+   * What the worker makes the search documents from (its own pool and names); sent again to a later worker. `fallback`
+   * gives the documents to search here if the worker fails, so an error never answers a search with nothing.
+   */
+  setDocumentSpec(spec: DocumentSpec, fallback?: () => readonly SearchDocument[]): void {
+    if (fallback) this.#docsFallback = fallback;
     const worker = this.#start();
     if (!this.#pool.setDocs(spec) || !worker) return;
     this.#pool.flush((message) => worker.postMessage(message));

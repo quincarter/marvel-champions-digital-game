@@ -140,11 +140,14 @@ export class DecksBook {
     for (const deck of decks) st.statusAsked.add(deck);
     st.askingStatuses = true;
     try {
+      // The pool and deps the question is of, taken now: the answer is primed against these, not whatever is current later.
+      const pool = currentPool();
+      const deps = currentDeps();
       st.pool().ask(
         "verdicts",
         () => ({ decks }),
         (verdicts) => {
-          decks.forEach((deck, at) => primeDeckOption(deck, currentPool(), POOL_VERSION, currentDeps(), verdicts[at]!));
+          decks.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
           st.statusEpoch += 1;
           if (!st.askingStatuses && this.#hooks.isActive()) this.#hooks.queueRebuild();
         },

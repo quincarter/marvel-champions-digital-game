@@ -19,7 +19,6 @@ import {
 import { nextDeckListSort } from "../../view/deck-stats.js";
 import { oddsGroupsOf, deckCopiesOf } from "../../view/deck-odds.js";
 import { stepDeckBuilderTab, DECK_BUILDER_TABS, type DeckBuilderTab } from "../../view/deck-builder-tabs.js";
-import { campaignRefusesAdd, campaignRefusesCut } from "../../view/campaign-deck-edit-model.js";
 import type {
   DeckBuilderEventDetail,
   RailTab,
@@ -296,11 +295,10 @@ export class BuilderActions {
     const { state } = this.#host;
     const deck = state.deck;
     if (!deck || state.busy) return;
-    const frozen = state.campaignModel?.editingDisabled ?? false;
-    if (campaignRefusesAdd(state.campaignRowFor(cardId as string), frozen)) return;
+    // Decided on the state as it is now, not on a worker answer that may be old: the campaign's marks, and a search
+    // match of an aspect the deck did not choose (shown, never added).
+    if (state.addRefusedNow(deck, cardId)) return;
     if (state.ruleRefusalNow(deck, cardId, 1)) return;
-    // A search match of an aspect the deck did not choose is shown, never added.
-    if (state.outsideAspects.has(cardId as string)) return;
     this.#host.setDeck(addCard(deck, cardId));
   }
 
@@ -309,8 +307,7 @@ export class BuilderActions {
     const { state } = this.#host;
     const deck = state.deck;
     if (!deck || state.busy) return;
-    const frozen = state.campaignModel?.editingDisabled ?? false;
-    if (campaignRefusesCut(state.campaignRowFor(cardId as string), frozen)) return;
+    if (state.removeRefusedNow(cardId)) return;
     if (state.ruleRefusalNow(deck, cardId, -1)) return;
     this.#host.setDeck(removeCard(deck, cardId));
   }

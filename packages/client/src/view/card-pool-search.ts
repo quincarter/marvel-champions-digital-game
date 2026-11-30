@@ -52,7 +52,7 @@ export interface CardPoolSearchHost {
 export interface PoolSearchClient {
   /** True while a worker builds the documents from a `DocumentSpec`. */
   buildsDocuments?(): boolean;
-  setDocumentSpec?(spec: DocumentSpec): void;
+  setDocumentSpec?(spec: DocumentSpec, fallback?: () => readonly SearchDocument[]): void;
   setDocuments(documents: readonly SearchDocument[], version: string): void;
   search(text: string, onResult: (ranked: readonly RankedDocument[]) => void): void;
   cancel(): void;
@@ -163,7 +163,7 @@ export class CardPoolSearch {
   #sendSpec(spec: DocumentSpec): void {
     if (spec.version === this.#version) return;
     this.#version = spec.version;
-    this.#client.setDocumentSpec?.(spec);
+    this.#client.setDocumentSpec?.(spec, () => this.#host.documents().docs);
   }
 
   #sendDocuments(): void {

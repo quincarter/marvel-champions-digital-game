@@ -113,6 +113,7 @@ export class DecksScene extends Phaser.Scene {
         if (this.sys.isActive()) this.#queueRebuild();
       },
     );
+    st.poolClient.start();
     // A deck asked for by id (just saved, or sent here) is looked for in every list, so it is never filtered away.
     const settings = appSession().settings;
     const visit = freshDeckVisit(

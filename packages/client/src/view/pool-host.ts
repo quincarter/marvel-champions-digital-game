@@ -149,16 +149,22 @@ function builder(ctx: Ctx, a: BuilderArgs): BuilderAnswer {
 }
 
 /** The refusal functions built for a deck, kept while the same deck and rules are asked about. */
-let refusalCache: { key: string; fn: (cardId: CardId, step: 1 | -1) => string | null } | null = null;
+const REFUSAL_CACHES = new WeakMap<
+  readonly AnyCard[],
+  { key: string; fn: (cardId: CardId, step: 1 | -1) => string | null }
+>();
 
 function refusals(ctx: Ctx, a: RefusalsArgs): RefusalsAnswer {
-  const key = JSON.stringify([a.identityId, a.deck.cards, a.deck.aspects, a.rules, ctx.cards.length]);
-  if (refusalCache?.key !== key)
-    refusalCache = {
+  const key = JSON.stringify([a.identityId, a.deck.cards, a.deck.aspects, a.rules]);
+  let cached = REFUSAL_CACHES.get(ctx.cards);
+  if (cached?.key !== key) {
+    cached = {
       key,
       fn: deckRuleRefusals(a.deck, ctx.identity(a.identityId), ctx.cards, a.rules as DeckBuildingRules),
     };
-  const fn = refusalCache.fn;
+    REFUSAL_CACHES.set(ctx.cards, cached);
+  }
+  const fn = cached.fn;
   const out: Record<string, readonly [string | null, string | null]> = {};
   for (const id of a.ids) out[id] = [fn(id as CardId, 1), fn(id as CardId, -1)];
   return out;

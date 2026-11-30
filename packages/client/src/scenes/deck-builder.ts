@@ -180,6 +180,7 @@ export class DeckBuilderScene extends Phaser.Scene {
       if (this.#alive && this.scene.isActive()) this.#compose();
     };
     state.poolClient = state.makeClient(searchClient);
+    state.poolClient.start();
     state.heroSearch = new DeckSearchClient();
     // A campaign seat's hero may come from a pack the run carries but that is no longer installed (#978).
     const heroes = state.campaign ? identityOptions(campaignPool()) : identities();
