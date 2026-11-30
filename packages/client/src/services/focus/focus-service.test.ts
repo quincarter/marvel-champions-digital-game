@@ -142,6 +142,81 @@ describe("stops", () => {
   });
 });
 
+describe("the Title's route rules", () => {
+  it("walks the order the page states, leaving out stops it does not list", () => {
+    const s = service();
+    const [a, b, c] = [button("a", 0, 0), button("b", 0, 50), button("c", 0, 100)];
+    s.register({}, [stopOf(a!), stopOf(b!), stopOf(c!)], { order: ["c", "a"] });
+    s.intent("next");
+    expect(s.focused).toBe("c");
+    s.intent("next");
+    expect(s.focused).toBe("a");
+    s.intent("next");
+    expect(s.focused).toBe("c");
+  });
+
+  it("keeps Down from the top row off the stops it names, and reaches the screen below from a corner button", () => {
+    const s = service();
+    const row = button("chrome:theme", 600, 0, 40, 40);
+    const host = button("play-online-host", 600, 60);
+    const menu = button("new-game", 0, 200);
+    s.register({}, [stopOf(row), stopOf(host), stopOf(menu)], { notBelowChrome: ["play-online-host"] });
+    s.focus("chrome:theme");
+    s.intent("down");
+    expect(s.focused).toBe("new-game");
+  });
+
+  it("sends Up that would land on the notice bar to the nearest top-row button", () => {
+    const s = service();
+    const notice = button("release-notice", 0, 0, 800, 20);
+    const theme = button("chrome:theme", 100, 30, 40, 30);
+    const lang = button("chrome:language", 500, 30, 40, 30);
+    const menu = button("new-game", 480, 120);
+    s.register({}, [stopOf(notice), stopOf(theme), stopOf(lang), stopOf(menu)], { barAboveChrome: "release-notice" });
+    s.focus("new-game");
+    s.intent("up");
+    expect(s.focused).toBe("chrome:language");
+  });
+
+  it("routes View, Expand and the extra toggle to the page, and Start to the primary stop", () => {
+    const s = service();
+    const view = vi.fn();
+    const expand = vi.fn();
+    const toggle = vi.fn();
+    const go = vi.fn();
+    s.register({}, [stopOf(button("go", 0, 0), { activate: go })], {
+      onView: view,
+      onExpand: expand,
+      onToggle: toggle,
+      primary: () => "go",
+    });
+    s.intent("view");
+    s.intent("expand");
+    s.intent("toggleGuide");
+    s.intent("pause");
+    expect([view, expand, toggle, go].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("hides the ring for a stop scrolled out of its region", () => {
+    const s = service();
+    const a = button("a", 0, 500);
+    s.register({}, [stopOf(a, { view: () => ({ x: 0, y: 0, width: 400, height: 300 }) })]);
+    s.focus("a");
+    expect(s.ringShown).toBe(false);
+  });
+
+  it("hands the right stick to the page unless it is blocked", () => {
+    const s = service();
+    const scroll = vi.fn();
+    let blocked = false;
+    s.register({}, [stopOf(button("a", 0, 0))], { onScroll: scroll, blocked: () => blocked });
+    s.stick(0, 10, 16);
+    blocked = true;
+    s.stick(0, 10, 16);
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Back", () => {
   it("is the page's onCancel for Escape and B, and drops the ring", () => {
     const s = service();
