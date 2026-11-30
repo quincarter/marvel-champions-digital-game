@@ -16,7 +16,11 @@
  * goes straight to the deal. Hero lines use `StoryLine.fallback` the same way campaign lines do, so a table without
  * that hero still gets the beat as narration.
  */
-import type { ComicPage, StorySpeaker } from "./story.js";
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { villainIn } from "./campaign-text.js";
+import { INTRO_SPEAKER_ES, SCENARIO_INTRO_ES } from "./scenario-intros-es.js";
+import type { ComicBeat, ComicPage, StoryLine, StorySpeaker } from "./story.js";
 
 export type ScenarioIntroArt =
   | { readonly kind: "scenario" }
@@ -51,6 +55,7 @@ const RHINO_INTRO: ScenarioIntro = {
     lettered: true,
     beats: [
       {
+        id: "avenue",
         panel: { x: 100, y: 50, w: 800, h: 660 },
         caption: "Midtown. Lunch hour. Something big is coming up the avenue — fast.",
         lines: [
@@ -64,6 +69,7 @@ const RHINO_INTRO: ScenarioIntro = {
         ],
       },
       {
+        id: "charge",
         panel: { x: 610, y: 60, w: 840, h: 700 },
         sfx: "THOOM! THOOM!",
         lines: [
@@ -76,6 +82,7 @@ const RHINO_INTRO: ScenarioIntro = {
         ],
       },
       {
+        id: "standoff",
         panel: { x: 0, y: 0, w: 1600, h: 1069 },
         lines: [
           {
@@ -106,6 +113,7 @@ const SABRETOOTH_INTRO: ScenarioIntro = {
     lettered: true,
     beats: [
       {
+        id: "woods",
         panel: { x: 20, y: 20, w: 580, h: 480 },
         caption: "The north woods. Fresh snow. An old scent on the wind.",
         lines: [
@@ -118,6 +126,7 @@ const SABRETOOTH_INTRO: ScenarioIntro = {
         ],
       },
       {
+        id: "claws",
         panel: { x: 430, y: 110, w: 580, h: 480 },
         sfx: "SNIKT!",
         lines: [
@@ -131,6 +140,7 @@ const SABRETOOTH_INTRO: ScenarioIntro = {
         ],
       },
       {
+        id: "threat",
         panel: { x: 20, y: 20, w: 580, h: 480 },
         lines: [
           {
@@ -141,6 +151,7 @@ const SABRETOOTH_INTRO: ScenarioIntro = {
         ],
       },
       {
+        id: "clearing",
         panel: { x: 0, y: 0, w: 1024, h: 711 },
         lines: [
           {
@@ -233,4 +244,42 @@ const INTROS: readonly ScenarioIntro[] = [RHINO_INTRO, SABRETOOTH_INTRO, ...RULE
 /** The intro for a scenario, or null when it has none. */
 export function scenarioIntroFor(scenarioId: string): ScenarioIntro | null {
   return INTROS.find((intro) => intro.scenarioId === scenarioId) ?? null;
+}
+
+const speakerIn = (speaker: StorySpeaker, lang: CardLanguage): StorySpeaker =>
+  lang === "en" || (speaker.kind !== "hero" && speaker.kind !== "npc")
+    ? speaker
+    : { ...speaker, name: INTRO_SPEAKER_ES[speaker.name] ?? speaker.name };
+
+/**
+ * The intro for a scenario with its words in `lang`: the billing, and each beat caption, sound effect, line (text and
+ * narration fallback) and speaker name from `scenario-intros-es.ts`, matched by beat id. Anything with no Spanish
+ * stays English. Panels, placements and art are those of the English intro.
+ */
+export function scenarioIntroIn(scenarioId: string, lang: CardLanguage = artLanguageNow()): ScenarioIntro | null {
+  const intro = scenarioIntroFor(scenarioId);
+  if (!intro || lang === "en") return intro;
+  const es = SCENARIO_INTRO_ES[scenarioId];
+  const beats = intro.page.beats.map((beat): ComicBeat => {
+    const copy = beat.id === undefined ? undefined : es?.beats[beat.id];
+    const { caption, sfx, ...rest } = beat;
+    const nextCaption = copy?.caption ?? caption;
+    const nextSfx = copy?.sfx ?? sfx;
+    return {
+      ...rest,
+      ...(nextCaption === undefined ? {} : { caption: nextCaption }),
+      ...(nextSfx === undefined ? {} : { sfx: nextSfx }),
+      lines: beat.lines.map((line, index): StoryLine => {
+        const lineEs = copy?.lines[index];
+        const fallback = lineEs?.fallback ?? line.fallback;
+        return {
+          ...line,
+          speaker: speakerIn(line.speaker, lang),
+          text: lineEs?.text ?? line.text,
+          ...(fallback === undefined ? {} : { fallback }),
+        };
+      }),
+    };
+  });
+  return { ...intro, title: es?.title ?? villainIn(intro.title, lang), page: { ...intro.page, beats } };
 }
