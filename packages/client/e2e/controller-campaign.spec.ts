@@ -214,17 +214,19 @@ test("the Briefing: a call is answered with the pad", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openScreen(page, "screen=fne-briefing&unlock=all", "CampaignBriefing");
   await waitFor(
-    async () => ((await stopKeys(page, "CampaignBriefing")).includes("call-option:0") ? true : null),
+    async () =>
+      (await stopKeys(page, "CampaignBriefing")).some((key) => key.startsWith("call-option:")) ? true : null,
     "the first call is on the Briefing",
     30_000,
   );
   await page.waitForTimeout(1500);
   await shot(page, "briefing-call");
   // The D-pad walks to the first answer; A takes it.
-  for (let step = 0; step < 6 && (await focusOf(page, "CampaignBriefing")) !== "call-option:0"; step += 1) {
+  const firstOption = (await stopKeys(page, "CampaignBriefing")).find((key) => key.startsWith("call-option:"))!;
+  for (let step = 0; step < 6 && (await focusOf(page, "CampaignBriefing")) !== firstOption; step += 1) {
     await press(page, DOWN);
   }
-  expect(await focusOf(page, "CampaignBriefing")).toBe("call-option:0");
+  expect(await focusOf(page, "CampaignBriefing")).toBe(firstOption);
   const options = async (): Promise<number> =>
     (await stopKeys(page, "CampaignBriefing")).filter((key) => key.startsWith("call-option:")).length;
   expect(await options(), "the first call has two answers").toBe(2);

@@ -1,0 +1,30 @@
+# Market stall
+
+`<mc-market-stall>`
+
+The whole stall as price tiers of shelf cards, then the dashed end of the stall.
+
+## Usage
+
+```html
+<mc-market-stall></mc-market-stall>
+```
+
+## Properties
+
+| Name      | What it is                 |
+| --------- | -------------------------- |
+| `model`   | `MarketStallModel`.        |
+| `layout`  | `MarketLayout`.            |
+| `columns` | How many columns of cards. |
+
+## Events
+
+None of its own.
+
+## Files
+
+- `McMarketStall.ts`: the class
+- `mc-market-stall.ts`: the define file (registers the element once)
+- `mc-market-stall.styles.ts`: the constructible stylesheet
+- `__tests__/`: the tests

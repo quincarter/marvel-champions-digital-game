@@ -24,6 +24,7 @@
  * for the browser.
  */
 
+import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
 import type { CampaignId, PlayModes } from "@mc/content";
 import type { CampaignLog, CampaignPosition, CampaignStatus, TableRules } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
@@ -44,6 +45,14 @@ export interface CampaignRecord extends CampaignLog {
   readonly box: string;
   readonly createdAt: number;
   readonly updatedAt: number;
+  /**
+   * The record's revision: a counter the STORAGE advances by one on every write (a put, a conditional put, a status change,
+   * an archive), never the caller. It is what a conditional write compares, because `updatedAt` is a clock (it can repeat, and
+   * a status change leaves it alone). A record stored before revisions existed has none, and reads as revision 0.
+   */
+  readonly revision?: number;
+  /** A fresh random id stamped on every write beside `revision` (`campaign-token.ts`): the pair is the write's identity, unique across devices. */
+  readonly writeId?: string;
   /**
    * Seat numbers who have opted into MC27 p. 6's optional Expert Campaign deck freeze (`campaign-service.ts`'s
    * `isDeckFreezeOptedIn`/`optIntoDeckFreeze`) — not a `CampaignLog` field, since no scenario setup or victory
@@ -201,11 +210,39 @@ export function summaryOf(record: CampaignRecord): CampaignSummary {
   };
 }
 
+/** The revision a record carries; a record stored before revisions existed is revision 0. */
+export const revisionOf = (record: Pick<CampaignRecord, "revision"> | null | undefined): number =>
+  record?.revision ?? 0;
+
+/**
+ * What a conditional write came to: `ok` with the record as stored (its revision advanced), or `conflict` with the record the store
+ * holds now (null when the run is gone), the store left exactly as it was.
+ */
+export type PutOutcome =
+  | { readonly status: "ok"; readonly record: CampaignRecord }
+  | { readonly status: "conflict"; readonly current: CampaignRecord | null };
+
 export interface CampaignStorage {
-  /** Records a new campaign. Rejects if `record.id` already exists — a campaign, unlike a game, is never replaced by starting another. */
-  create(record: CampaignRecord): Promise<void>;
-  /** Whole-record write. A campaign step is small and must be atomic; there is no append-log equivalent here. */
-  put(record: CampaignRecord): Promise<void>;
+  /**
+   * Records a new campaign (revision 1, a fresh `writeId`). Rejects if `record.id` already exists — a campaign, unlike a game, is never replaced by
+   * starting another. Answers the record as stored.
+   */
+  create(record: CampaignRecord): Promise<CampaignRecord>;
+  /**
+   * Whole-record write. A campaign step is small and must be atomic; there is no append-log equivalent here. The storage reads the
+   * stored revision and writes `revision + 1` in one transaction, and answers the record as stored (the revision a later
+   * `putIfRevision` compares). Unconditional: a caller that must not overwrite a newer write uses `putIfRevision`.
+   */
+  put(record: CampaignRecord): Promise<CampaignRecord>;
+  /**
+   * The conditional write: in ONE transaction (one IndexedDB `readwrite` transaction; the memory storage does the same in one
+   * synchronous step) it reads the stored run, compares its revision with `expectedRevision`, and only if they are equal writes
+   * `record` with revision `expected.revision + 1` and a fresh `writeId`. "Equal" is the whole token (`sameToken`: revision AND
+   * `writeId`), so a different record at the same revision (another device's) is a conflict. A run that changed (any write, a
+   * status change and a sync or import replacement included) or is gone is a `conflict` and nothing is written. This is the compare-and-set every compensation and every write derived from an earlier
+   * read must use.
+   */
+  putIfRevision(record: CampaignRecord, expected: CampaignToken): Promise<PutOutcome>;
   load(id: string): Promise<CampaignRecord | null>;
   /** Every recorded campaign, most recently played first, projected down to `CampaignSummary`. */
   list(): Promise<readonly CampaignSummary[]>;
@@ -219,13 +256,28 @@ export interface CampaignStorage {
 export class MemoryCampaignStorage implements CampaignStorage {
   readonly #campaigns = new Map<string, CampaignRecord>();
 
-  async create(record: CampaignRecord): Promise<void> {
+  async create(record: CampaignRecord): Promise<CampaignRecord> {
     if (this.#campaigns.has(record.id)) throw new Error(`campaign ${record.id} already exists`);
-    this.#campaigns.set(record.id, structuredClone(record));
+    const stored = stampedWrite(record, null);
+    this.#campaigns.set(record.id, structuredClone(stored));
+    return structuredClone(stored);
   }
 
-  async put(record: CampaignRecord): Promise<void> {
-    this.#campaigns.set(record.id, structuredClone(record));
+  async put(record: CampaignRecord): Promise<CampaignRecord> {
+    const stored = stampedWrite(record, this.#campaigns.get(record.id));
+    this.#campaigns.set(record.id, structuredClone(stored));
+    return structuredClone(stored);
+  }
+
+  async putIfRevision(record: CampaignRecord, expected: CampaignToken): Promise<PutOutcome> {
+    // One synchronous step: nothing can run between the comparison and the write.
+    const current = this.#campaigns.get(record.id);
+    if (!current || !sameToken(tokenOf(current), expected)) {
+      return { status: "conflict", current: current ? structuredClone(current) : null };
+    }
+    const stored = stampedWrite(record, current);
+    this.#campaigns.set(record.id, structuredClone(stored));
+    return { status: "ok", record: structuredClone(stored) };
   }
 
   async load(id: string): Promise<CampaignRecord | null> {
@@ -242,9 +294,10 @@ export class MemoryCampaignStorage implements CampaignStorage {
   async setStatus(id: string, status: CampaignStatus): Promise<void> {
     // `updatedAt` is not touched here, exactly as `GameStorage.setStatus` doesn't touch it: this storage never
     // reads a clock (`game-storage.ts`'s own discipline) — a caller that wants a fresh timestamp writes one via
-    // `put`, the same way `applyCampaignResult`'s caller already has `CampaignResultMeta.at` in hand.
+    // `put`, the same way `applyCampaignResult`'s caller already has `CampaignResultMeta.at` in hand. The revision does advance:
+    // a status change is a write like any other to a conditional write that compares revisions.
     const record = this.#campaigns.get(id);
-    if (record) this.#campaigns.set(id, { ...record, status });
+    if (record) this.#campaigns.set(id, stampedWrite({ ...record, status }, record));
   }
 }
 

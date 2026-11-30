@@ -437,6 +437,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - attr framed - The inner paper frame an "on" switch carries.
   - attr display - A Bangers label.
   - attr plain - A label in its own case, with no tracking (a row title, as against the capitals of a label).
+  - attr row - A call to action with a second line: the label at the left over `subtitle` (`subtitle-label`: a small tracked caption), a `chevron` at the right.
 - `<mc-card-art>`: A card's picture (a scan fitted whole, or a hero's face cropped) that says "a card is here": a mouse over it raises the card hover events and a hold or right-click raises Inspect (`watchCard`), which the client wires to the popover and to the Inspect screen.
   - attr card-id - The card this stands for; empty: no hover and no Inspect.
   - attr frame - The ink frame's width in px (2; 0 for none).
@@ -687,7 +688,7 @@ Descriptions are the first sentence of each element's doc comment; its README, w
   - slot - A control at the row's end.
 - `<mc-stamp>`: A small capitals tag on a flat fill: WIN, LOSE, NEXT, RECOMMENDED, or a lesson's name in a chip.
   - attr label - The word, already translated.
-  - attr tone - heal | red | caution | ink | parchment (default): the fill and the ink on it.
+  - attr tone - heal | red | caution | ink | parchment (default) | outline: the fill and the ink on it.
 - `<mc-step-ticks>`: A strip of `count` equal ticks, the first `filled` of them in caution yellow: where the player is in a run of steps.
   - attr count - How many ticks.
   - attr filled - How many are filled, from the first.

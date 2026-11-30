@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { cardsInPlay, type CampaignChoiceAnswer, type GameState } from "@mc/engine";
 import { preconDecks } from "../view/deck-list-model.js";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../content/pool.js";
-import { MemoryCampaignStorage, summaryOf } from "../engine/campaign-storage.js";
+import { MemoryCampaignStorage, summaryOf, type CampaignStorage } from "../engine/campaign-storage.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
 import { gameInProgressOf } from "./unfolded-game.js";
 import { EngineSessionCore } from "../engine/session-core.js";
@@ -301,6 +301,119 @@ describe("CampaignService", () => {
     const edited = await campaigns.setSeatDeck(discarded, 1, { ...hawkeye, aspects: ["justice"] });
     expect(edited.seats[0]!.deck.aspects).toEqual(["justice"]);
     await expect(campaigns.setSeatDeck(edited, 1, ROSTER[1]!.deck)).rejects.toThrow(/locked/);
+  });
+
+  test("a conditional restore puts the earlier record back only while the stored run is still what the step wrote", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await campaigns.compose(signed);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
+    const stored = JSON.stringify(await campaigns.load(composed.record.id));
+    const before = JSON.stringify(composed.record);
+    // Twice, as a language switch would.
+    await campaigns.previewNextChoice(composed.record);
+    await campaigns.previewNextChoice(composed.record);
+    expect(JSON.stringify(composed.record)).toBe(before);
+    expect(JSON.stringify(await campaigns.load(composed.record.id))).toBe(stored);
+    expect((await campaigns.load(composed.record.id))?.attempt).toBeDefined();
+    // And the same for a record with no attempt yet.
+    const fresh = JSON.stringify(await campaigns.load(signed.id));
+    expect(await campaigns.previewNextChoice(signed)).toBeNull();
+    expect(JSON.stringify(await campaigns.load(signed.id))).toBe(fresh);
+    // The step: discard the attempt. Its compensation: restore the composed record, if nothing wrote the run since.
+    const discarded = await campaigns.discardAttempt(composed.record);
+    expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(true);
+    expect((await campaigns.load(signed.id))?.attempt).toBeDefined();
+  });
+
+  test("a conditional restore leaves a newer record alone and answers false", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await campaigns.compose(signed);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
+    const discarded = await campaigns.discardAttempt(composed.record);
+    // Something else writes the run after the step (a newer update): the compensation must not overwrite it.
+    const newer = await campaigns.setSeatDeck(discarded, 1, { ...ROSTER[0]!.deck, aspects: ["justice"] });
+    expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(false);
+    const stored = await campaigns.load(signed.id);
+    expect(stored?.attempt).toBeUndefined();
+    expect(stored?.seats[0]!.deck.aspects).toEqual(["justice"]);
+    expect(stored?.updatedAt).toBe(newer.updatedAt);
+  });
+
+  test("a conditional restore of a run that is gone answers false", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    expect(await campaigns.restoreIfUnchanged({ ...signed, id: "missing" }, signed)).toBe(false);
+  });
+
+  test("a status-only update (an abandon) after the step defeats the compensation: the run is not resurrected", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await campaigns.compose(signed);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
+    const discarded = await campaigns.discardAttempt(composed.record);
+    await campaigns.abandon(signed.id);
+    expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(false);
+    expect((await campaigns.load(signed.id))?.status).toBe("abandoned");
+  });
+
+  test("putIfUnchanged writes a first write only against the revision it was read at, and reports a conflict otherwise", async () => {
+    const campaigns = service();
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    // A newer update lands after the read.
+    await campaigns.abandon(signed.id);
+    const outcome = await campaigns.putIfUnchanged(signed, { ...signed, name: "Derived from the stale read" });
+    expect(outcome.status).toBe("conflict");
+    expect((await campaigns.load(signed.id))?.name).not.toBe("Derived from the stale read");
+    const fresh = (await campaigns.load(signed.id))!;
+    const ok = await campaigns.putIfUnchanged(fresh, { ...fresh, name: "Derived from a fresh read" });
+    expect(ok.status).toBe("ok");
+  });
+
+  test("abandon writes the status first: a rejected status write retires nothing, and a failed retire leaves an abandoned run to retry", async () => {
+    const retired: string[] = [];
+    let failStatus = true;
+    let failRetire = true;
+    const inner = new MemoryCampaignStorage();
+    const storage: CampaignStorage = {
+      create: (record) => inner.create(record),
+      put: (record) => inner.put(record),
+      putIfRevision: (record, expected) => inner.putIfRevision(record, expected),
+      load: (id) => inner.load(id),
+      list: () => inner.list(),
+      setStatus: async (id, status) => {
+        if (failStatus) throw new Error("status write failed");
+        return inner.setStatus(id, status);
+      },
+    };
+    let clock = 1_000;
+    const campaigns = new CampaignService({
+      storage,
+      games: {
+        list: async () => [{ id: "g1", status: "active" }] as never,
+        retire: async (id: string) => {
+          if (failRetire) throw new Error("retire failed");
+          retired.push(id);
+        },
+      },
+      campaignDeps: { pool: POOL },
+      engineDeps: POOL_DEPS,
+      now: () => (clock += 1),
+      newId: () => "run-x",
+    });
+    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
+    // The status write rejects: nothing was retired, the run is still active.
+    await expect(campaigns.abandon(signed.id)).rejects.toThrow(/status write failed/);
+    expect(retired).toEqual([]);
+    expect((await campaigns.load(signed.id))?.status).toBe("active");
+    // The status lands but the retire fails: abandoned, never an active run with a retired game; retrying retires.
+    failStatus = false;
+    const result = await campaigns.abandon(signed.id);
+    expect(result.gamesRetired).toBe(true);
+    expect((await campaigns.load(signed.id))?.status).toBe("abandoned");
+    failRetire = false;
+    expect(await campaigns.retireAbandonedGames((await campaigns.load(signed.id))!)).toBe(true);
   });
 
   test("starting a run over retires that run's game in progress and no other; dropping a composed issue retires nothing", async () => {

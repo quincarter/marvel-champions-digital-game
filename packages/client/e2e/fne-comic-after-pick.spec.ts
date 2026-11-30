@@ -22,8 +22,9 @@ test("picking Art Museum Heist on the Fear No Evil Briefing plays its comic, the
     async () => {
       const stops = await routeStops(page);
       if (stops?.scene === "CampaignOpener") return true;
-      if (stops?.stops.some((s) => s.key === "call-option:0")) {
-        await clickStop(page, "call-option:0", "CampaignBriefing");
+      const first = stops?.stops.find((s) => s.key.startsWith("call-option:"));
+      if (first) {
+        await clickStop(page, first.key, "CampaignBriefing");
         await settle(page, { quietMs: 400, maxMs: 3000 });
       }
       return null;
@@ -61,8 +62,9 @@ async function briefToOpen(page: Page): Promise<void> {
       }
       if (stops?.scene !== "CampaignBriefing") return null;
       if (stops.stops.some((s) => s.key === "open")) return true;
-      if (stops.stops.some((s) => s.key === "call-option:0")) {
-        await clickStop(page, "call-option:0", "CampaignBriefing");
+      const first = stops.stops.find((s) => s.key.startsWith("call-option:"));
+      if (first) {
+        await clickStop(page, first.key, "CampaignBriefing");
         await settle(page, { quietMs: 400, maxMs: 3000 });
       }
       return null;
