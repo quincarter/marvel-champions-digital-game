@@ -129,6 +129,7 @@ export class CampaignDossierScene extends Phaser.Scene {
       await routeUnfoldedGame(this, record, {
         alive: () => !stale() && host.alive,
         navigate: host.navigate.bind(host),
+        signal,
       })
     )
       return;
