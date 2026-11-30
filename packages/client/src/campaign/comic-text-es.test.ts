@@ -3,9 +3,7 @@ import { COMIC_TEXT_ES_BY_BOX, comicSpeakerIn, comicTextIn } from "./comic-text-
 import { lineForRoster, storyFor, type ComicBeat, type StoryLine, type StoryPanel } from "./story.js";
 
 /** Every base box. A box whose comic is the rulebook's own lettered pages has no text of ours and no entry. */
-const BOXES = ["trors", "mut_gen", "next_evol", "aoa", "aos", "shadowland"];
-
-const PENDING = new Set(["shadowland"]);
+const BOXES = ["trors", "mut_gen", "next_evol", "aoa", "aos"];
 
 /** Every caption, line, narration fallback and sound effect a box's comic reader or issue opener can show. */
 function beatTextOf(campaignId: string): Set<string> {
@@ -27,7 +25,6 @@ function beatTextOf(campaignId: string): Set<string> {
 describe("Spanish campaign comic beats", () => {
   test("every box with comic text of ours has a Spanish module, and every string in it has Spanish", () => {
     for (const box of BOXES) {
-      if (PENDING.has(box)) continue;
       const english = beatTextOf(box);
       if (english.size === 0) {
         expect(COMIC_TEXT_ES_BY_BOX[box], `${box} has no text, so no module`).toBeUndefined();
