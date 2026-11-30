@@ -124,7 +124,10 @@ export class McMarketPage extends LitElement {
   protected override updated(): void {
     // The frame draws its own parts after this page does: the modal makes them inert once they exist.
     if (this.model?.shelf?.sheet) {
-      void this.renderRoot.querySelector("mc-campaign-page")?.updateComplete.then(() => this.#modal.sync());
+      const frame = this.renderRoot.querySelector("mc-campaign-page");
+      const sheet = this.renderRoot.querySelector<McMarketSheet>("mc-market-sheet");
+      // The sheet's dialog and Close live in its own tree: sync once the frame and the sheet have both drawn.
+      void Promise.all([frame?.updateComplete, sheet?.updateComplete]).then(() => this.#modal.sync());
     }
   }
 
