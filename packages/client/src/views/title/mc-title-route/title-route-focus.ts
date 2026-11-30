@@ -6,7 +6,6 @@ import { SYNC_NOW_STOP } from "../../../components/sync/mc-sync-chip/mc-sync-chi
 import { focusStopsOf } from "../../../dom/element-stops.js";
 import { hasDesktopWindow } from "../../../platform/desktop-window.js";
 import { SCENES } from "../../../scenes/keys.js";
-import { rendererNoticePending } from "../../../scenes/renderer-notice-launch.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
@@ -124,7 +123,6 @@ export function titleFocusHandlers(order: readonly string[], hooks: TitleFocusHo
       pageInputOwnedElsewhere({
         runningKeys: host.runningKeys(),
         listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
-        noticePending: rendererNoticePending(),
       }),
     // The pop-ups of the top row leave the page its keys but answer the pad themselves.
     padHeld: () => host.runningKeys().some((key) => POPUPS.has(key)),

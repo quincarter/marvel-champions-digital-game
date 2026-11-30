@@ -3,8 +3,8 @@ import { SCENES } from "../scenes/keys.js";
 import { pageInputOwnedElsewhere } from "./input-owner.js";
 
 const base = [SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton];
-const owned = (extra: string[] = [], rest: { listHeld?: boolean; noticePending?: boolean } = {}): boolean =>
-  pageInputOwnedElsewhere({ runningKeys: [...base, ...extra], listHeld: false, noticePending: false, ...rest });
+const owned = (extra: string[] = [], rest: { listHeld?: boolean } = {}): boolean =>
+  pageInputOwnedElsewhere({ runningKeys: [...base, ...extra], listHeld: false, ...rest });
 
 describe("pageInputOwnedElsewhere", () => {
   it("is false with only the page and chrome up", () => {
@@ -22,8 +22,7 @@ describe("pageInputOwnedElsewhere", () => {
       expect(owned([key]), key).toBe(true);
   });
 
-  it("is true while the renderer notice is on its way, and while the achievement list is held", () => {
-    expect(owned([], { noticePending: true })).toBe(true);
+  it("is true while the achievement list is held, but not while the renderer notice is still loading", () => {
     expect(owned([], { listHeld: true })).toBe(true);
   });
 

@@ -44,11 +44,11 @@ describe("the notice's launch over Title", () => {
     globalThis.localStorage?.clear?.();
   });
 
-  test("holds Title until the overlay is up, then gives it back", async () => {
+  test("never holds Title: a press while the overlay loads acts normally, and the notice is pending until it is up", async () => {
     const launch = await import("./renderer-notice-launch.js");
     const title = fakeTitle();
     expect(launch.maybeShowRendererNotice(title.scene)).toBe(true);
-    expect(title.raw.input.enabled).toBe(false);
+    expect(title.raw.input.enabled).toBe(true);
     expect(launch.rendererNoticePending()).toBe(true);
     title.active.add("RendererNoticeOverlay");
     title.advance(50);

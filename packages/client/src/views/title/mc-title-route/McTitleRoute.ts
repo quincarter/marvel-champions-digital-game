@@ -159,8 +159,7 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
   #start(visit: TitleVisit): void {
     this.#visit = visit;
     const scene = visit.scene;
-    // The page takes no input while the host holds it (the renderer notice's chunk loading): the page itself is inert.
-    const host: ScreenHost = { ...hostOfScene(scene), holdInput: (held) => void this.toggleAttribute("inert", held) };
+    const host = hostOfScene(scene);
     this.#host = host;
     const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
     const feeds = new TitleStore(alive);

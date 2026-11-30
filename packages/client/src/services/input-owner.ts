@@ -31,12 +31,10 @@ export interface InputOwners {
   readonly runningKeys: readonly string[];
   /** The achievement popup's opened list is held. */
   readonly listHeld: boolean;
-  /** The renderer notice is loading, between the launch and its coming up. */
-  readonly noticePending: boolean;
 }
 
 export function pageInputOwnedElsewhere(owners: InputOwners): boolean {
-  if (owners.listHeld || owners.noticePending) return true;
+  if (owners.listHeld) return true;
   return (
     owners.runningKeys.some((key) => QUESTIONS.has(key) || CANVAS_OVERLAYS.has(key)) || overlayUp(owners.runningKeys)
   );

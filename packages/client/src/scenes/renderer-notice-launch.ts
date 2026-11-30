@@ -4,9 +4,9 @@
  * (`platform/renderer-options.ts`) and the player has not closed the notice on this device. Kept free of the overlay's
  * code, so Title's chunk stays small.
  *
- * The overlay loads on demand (`scenes/scene-loader.ts`, outside its queue of deferred calls), so it is not up at once. Until it is, Title
- * takes no pointer input and `rendererNoticePending()` holds its keys and pad (`conflictPromptOwnsInput`), so nothing
- * on Title is pressed in between and the notice can never come up over the screen a press opened instead.
+ * The overlay loads on demand (`scenes/scene-loader.ts`, outside its queue of deferred calls), so it is not up at once. Until it is,
+ * Title stays fully usable: a press in that window acts normally, and if it leaves Title the launch is given up (`onEnd`), so the
+ * notice never comes up over the screen the press opened. Nothing is held for a notice the player cannot see yet.
  */
 import type Phaser from "phaser";
 import { asHost, type ScreenHost } from "../services/screen-host.js";
@@ -28,7 +28,7 @@ export function rendererNoticeWanted(): boolean {
   return wanted;
 }
 
-/** True between the launch and the overlay coming up: Title's keys and pad are held. */
+/** True between the launch and the overlay coming up. */
 export function rendererNoticePending(): boolean {
   return pending;
 }
@@ -48,17 +48,15 @@ export function maybeShowRendererNotice(screen: Phaser.Scene | ScreenHost): bool
   if (!rendererNoticeDue(canvasFallbackInUse(), rendererNoticeSeen(storage()))) return false;
   pending = true;
   wanted = true;
-  scene.holdInput(true);
   const release = (): void => {
     pending = false;
     // Never up in time: a start that comes later would land over whatever screen is up by then.
     if (!scene.isActive(SCENES.rendererNotice)) wanted = false;
     clearInterval(timer);
-    if (scene.alive()) scene.holdInput(false);
   };
   const started = Date.now();
   const timer = setInterval(() => {
-    // Up: its full-screen zone takes Title's pointer from here, and the input check holds Title's keys.
+    // Up: its own scrim and the page's overlay layer take the input from here.
     if (scene.isActive(SCENES.rendererNotice)) release();
     else if (Date.now() - started > GIVE_UP_MS) release();
   }, CHECK_MS);
