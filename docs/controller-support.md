@@ -99,13 +99,15 @@ Positional names (Xbox letters; PlayStation and Switch glyphs are drawn at the s
 | Right stick            | Scroll the list or row under focus (hand, log, lists)                                                    | same                                                                             |
 | R3 (right stick press) |                                                                                                          | Expand / Collapse a decision popup                                               |
 | L3 (left stick press)  |                                                                                                          | Open your discard pile (A on the pile, a stop after the hand, does the same)     |
+| LB / RB (hold) + face  |                                                                                                          | Team rail, by seat order (A B X Y): LB + face View, RB + face Act (#1079)        |
 
 Start as forward, on every screen: a forward button is only pressed while it is ready, so a greyed Pay or a pick that
 can't be confirmed yet leaves Start to open Pause. The glyph beside each forward button shows Start.
 
 Keyboard on the board (one-handed, by physical key; the Keyboard hand setting mirrors it onto IJKL): **WASD** move,
 **Space** select, **Q** back, **E** inspect, **Z X C V** Attack / Thwart / Recover / Change form, **1-4** abilities,
-**Shift+Space** End turn, **Ctrl+Z** Undo, **R / F** previous / next zone, **B** villain recap, **Shift+B** game log, **5** (6 on IJKL) discard pile.
+**Shift+Space** End turn, **Ctrl+Z** Undo, **R / F** previous / next zone, **B** villain recap, **Shift+B** game log, **5** (6 on IJKL) discard pile,
+**F1-F4** the team rail's View on seat 1 to 4 and **Shift+F1-F4** its Act, under either hand (#1079).
 
 ## Detection and glyph families
 
