@@ -136,8 +136,8 @@ export const emptySetupWalkthroughLog = (): SetupWalkthroughLog => ({
  * command's events while the setup scene is alive, including the very first
  * (which is where every Core scenario's villain/scheme placement and any
  * setup-triggered reveal actually happens) — `appendEvents` already skips
- * whatever isn't player-readable, and a `cardDiscardedFromHand` with no
- * mulligan in play would be a defect elsewhere, not here.
+ * whatever isn't player-readable, and a hand discard there reads as the
+ * mulligan's (or, from an effect, names its card: issue #1060).
  */
 export function advanceSetupWalkthroughLog(
   accumulator: SetupWalkthroughLog,
@@ -158,7 +158,7 @@ export function advanceSetupWalkthroughLog(
   ];
   const discardedByPlayer = new Map<PlayerId, number>();
   for (const event of events) {
-    if (event.type !== "cardDiscardedFromHand") continue;
+    if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "mulligan") continue;
     discardedByPlayer.set(event.playerId, (discardedByPlayer.get(event.playerId) ?? 0) + 1);
   }
   const mulliganedCounts =

@@ -134,7 +134,9 @@ function applyAdjustment(ctx: Ctx, adjustment: Adjustment, command: AdjustComman
       drawCards(ctx, adjustment.playerId, adjustment.count);
       return null;
     case "discardFromHand":
-      discardFromHand(ctx, handHolding(ctx, adjustment.instanceId)!, adjustment.instanceId);
+      discardFromHand(ctx, handHolding(ctx, adjustment.instanceId)!, adjustment.instanceId, undefined, {
+        kind: "adjust",
+      });
       return null;
     case "discardFromPlay":
       // No source card: the game's own discard. A permanent card can't be discarded (RRG 1.8 "Permanent", p. 32); any
