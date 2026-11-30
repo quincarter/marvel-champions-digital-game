@@ -36,6 +36,7 @@ import { onMixerChange, startMixerWatch, stopMixerWatch } from "../platform/app-
 import { VoiceLevels, fadeOf } from "./voice-level.js";
 import { onAppBackgroundChange } from "../platform/app-background.js";
 import { NativeSound, nativeAudio, nativeAudioPending, setNativeMuted } from "./native-audio.js";
+import { applyAudioSession } from "../platform/ios-audio-session.js";
 import extrasUnlockedUrl from "./sfx/extras-unlocked.mp3?url";
 import achievementUnlockedUrl from "./sfx/achievement-unlocked.mp3?url";
 import handRefillUrl from "./sfx/hand-refill.mp3?url";
@@ -440,6 +441,8 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   syncSettings(settings: Settings): void {
     this.sound.mute = !settings.sound;
     setNativeMuted(!settings.sound);
+    // An iPhone's silent switch otherwise mutes the game's Web Audio (#1085).
+    applyAudioSession(settings.sound);
     const volume = musicGainOf(settings.musicVolume, DEFAULT_MUSIC_VOLUME);
     if (volume !== this.#targetVolume) {
       this.#targetVolume = volume;

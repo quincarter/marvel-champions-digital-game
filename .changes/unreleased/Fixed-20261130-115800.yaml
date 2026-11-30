@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'On an iPhone with a Dynamic Island (iPhone 17 Pro), the iOS app no longer pushes the game below the status bar with the bottom of every screen off the glass, so New game''s Suit up can be pressed; and the music and sounds play with the silent switch on while the game''s sound is on (issue #1085, reported by @kirangp).'
+time: 2026-11-30T11:58:00.000000+00:00
