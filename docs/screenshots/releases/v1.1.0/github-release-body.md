@@ -125,6 +125,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Dialog button and dismissal ownership lives in one shared place
 - The live web game now updates only when a release is published, built from the release tag, so web and app players on the same version can share a room; every merge to main goes to one beta site at beta.champions-digital-game.com instead, labelled 1.0.0-<commit> with a Beta badge
 - A pull request's Windows build now uploads only the -setup.exe installer, halving the preview download
+- Take your seats' Deck check and Play use the same 52px call-to-action button as Scenario select.
 
 ### Fixed
 
@@ -196,6 +197,11 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - A feature page binds no tap part while disconnected or outside its render root, and the title footer and banner keep their buttons keyed by id
 - The lobby chat keys its window buttons by stop, the chat transcript is a labelled polite log that announces new lines only, the Mod Store scroll regions ignore updates that finish after they detach and a reset no longer overwrites the previous list's saved place, and the trophy sort and direction rows use the shared filter chip group
 - The lobby footer and chat buttons share one keyed button sequence, search results and pack actions key their rows by stable ids and resolve presses against the current list, the stats list and the Mod Store share one scroll region controller, and the stats bars carry translated summaries for screen readers
+- On an ultrawide screen the Title's picture keeps its usual width and the menu block is centred beside it again.
+- Settings no longer blanks the Title behind it; the Title stays drawn, dimmed.
+- Only one focus ring shows with a controller; a control last clicked no longer draws a second ring.
+- On Decks and Collection a controller can move Right from Check to Edit a copy, and Check, Edit and Delete are full-height buttons.
+- In a room lobby, Down from the seat count buttons goes to the first seat's Take.
 - The game log now says which card leaves your hand when an effect discards it (an Outrider boost's random discard, Hunted by Hydra) or when you discard down to your hand size (#1060, reported by @javgoro).
 
 ### Engine
