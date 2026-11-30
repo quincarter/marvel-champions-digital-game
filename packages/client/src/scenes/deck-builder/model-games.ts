@@ -5,14 +5,7 @@
  */
 import type { AnyCard, CardId, Deck } from "@mc/content";
 import { artFor } from "../../art/art-source.js";
-import {
-  NOTHING_STANDS_OUT,
-  againstStepOf,
-  againstVillainOf,
-  fromYourGamesOf,
-  type DeckInsights,
-  type SuggestedCard,
-} from "../../view/deck-insights.js";
+import { NOTHING_STANDS_OUT, againstStepOf, type DeckInsights, type SuggestedCard } from "../../view/deck-insights.js";
 import { globalVillainDecksOf } from "../../global-stats/global-stats-model.js";
 import { readConsent } from "../../global-stats/global-consent.js";
 import {
@@ -28,8 +21,8 @@ import {
   shareLine,
   type AgainstSource,
 } from "../../view/global-stats-ui.js";
-import { POOL_STATS_NAMES } from "../../view/player-stats-names.js";
 import { campaignRefusesAdd, campaignRefusesCut } from "../../view/campaign-deck-edit-model.js";
+import { readGames } from "../../view/pool-games.js";
 import { t } from "../../i18n/translate.js";
 import type { GamesAgainstModel } from "../../components/deck-builder/mc-games-against/mc-games-against.types.js";
 import type { GamesPanelModel } from "../../components/deck-builder/mc-games-panel/mc-games-panel.types.js";
@@ -91,6 +84,20 @@ function againstModel(
   };
 }
 
+/** What Everyone's decks against one villain read as, in the shape the suggestions take: made once per answer, so the worker is sent it once. */
+const GLOBAL_INSIGHTS = new WeakMap<object, DeckInsights>();
+function globalInsightsFor(
+  villain: string,
+  theirs: { readonly data: Parameters<typeof globalVillainDecksOf>[0] },
+): DeckInsights {
+  let insights = GLOBAL_INSIGHTS.get(theirs.data);
+  if (!insights) {
+    insights = { heroes: {}, decks: {}, villains: { [villain]: globalVillainDecksOf(theirs.data) } };
+    GLOBAL_INSIGHTS.set(theirs.data, insights);
+  }
+  return insights;
+}
+
 export function gamesModel(
   state: BuilderState,
   env: ModelEnv,
@@ -109,6 +116,28 @@ export function gamesModel(
   };
   const insights = state.insights;
   if (!insights) return { ...none, reading: t("deckBuilder.gamesReading") };
+  // The panel is on screen only on its own tab (the wide layout's rail, or the narrow layout's third tab).
+  if (!(env.layout === "wide" ? state.railTab === "games" : state.tab === "games")) return none;
+  const villain = againstVillainFor(state, state.againstSource);
+  const everyone = state.againstSource === "everyone";
+  const theirs = everyone && villain !== undefined ? state.againstGlobal.get(villain) : undefined;
+  const global = villain !== undefined && theirs?.kind === "ready" ? globalInsightsFor(villain, theirs) : null;
+  // The suggestions are worked out by the pool worker; until its answer lands the panel says it is reading.
+  const worked = readGames(state.client(), {
+    slot: "games",
+    insights,
+    identityId: deck.identityCardId as string,
+    deck,
+    villain: villain === undefined || (everyone && theirs?.kind !== "ready") ? null : villain,
+    global,
+    listed: false,
+    byDeck: false,
+  });
+  // A list for another source or villain is never shown (personal recommendations under community labels); one for the
+  // same source that a deck edit has outdated stays, with its buttons shut until the new one lands.
+  if (!worked.value) return { ...none, reading: t("deckBuilder.gamesReading") };
+  const actionOf = <A>(action: A): A | null => (worked.fresh ? action : null);
+  const { view, against } = worked.value;
   const pool = new Set(browsable.map((card) => card.id as string));
   // The same refusals the pool's -/+ read: a suggestion never cuts a campaign's granted card, or adds a refused one.
   const frozen = state.campaignModel?.editingDisabled ?? false;
@@ -119,8 +148,6 @@ export function gamesModel(
     pool.has(entry.cardId) &&
     !campaignRefusesAdd(state.campaignRowFor(entry.cardId), frozen) &&
     state.ruleRefusal(deck, entry.cardId as CardId, 1) === null;
-  const held = deck.cards.map((line) => line.cardId as string);
-  const view = fromYourGamesOf(insights, deck.identityCardId as string, held, deck.aspects, POOL_STATS_NAMES);
   const cutLabel = t("deckBuilder.gamesCutLabel");
   const addLabel = t("deckBuilder.gamesAddLabel");
   const section = (
@@ -144,20 +171,19 @@ export function gamesModel(
     }),
   });
   const first = [
-    section("cut", t("deckBuilder.gamesCutTitle"), view.cut.filter(canCut), { label: cutLabel, kind: "remove" }),
-    section("try", t("deckBuilder.gamesTryTitle"), view.tryCards.filter(canAdd), { label: addLabel, kind: "add" }),
+    section(
+      "cut",
+      t("deckBuilder.gamesCutTitle"),
+      view.cut.filter(canCut),
+      actionOf({ label: cutLabel, kind: "remove" as const }),
+    ),
+    section(
+      "try",
+      t("deckBuilder.gamesTryTitle"),
+      view.tryCards.filter(canAdd),
+      actionOf({ label: addLabel, kind: "add" as const }),
+    ),
   ];
-  const villain = againstVillainFor(state, state.againstSource);
-  const everyone = state.againstSource === "everyone";
-  const theirs = everyone && villain !== undefined ? state.againstGlobal.get(villain) : undefined;
-  const insightsHere: DeckInsights =
-    villain !== undefined && theirs?.kind === "ready"
-      ? { heroes: {}, decks: {}, villains: { [villain]: globalVillainDecksOf(theirs.data) } }
-      : insights;
-  const against =
-    villain === undefined || (everyone && theirs?.kind !== "ready")
-      ? null
-      : againstVillainOf(insightsHere, villain, deck.identityCardId as string, held, deck.aspects, POOL_STATS_NAMES);
   const block = againstModel(state, villain, theirs);
   const stepper =
     block.stepper && villain !== undefined
