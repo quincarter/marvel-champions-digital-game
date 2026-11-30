@@ -213,6 +213,7 @@ import {
   putIntoPlayControllerSlot,
   putIntoPlayHostSlot,
   threatRemoverOf,
+  unengagedActivatesAgainst,
 } from "./apply-effect.js";
 import { applyFindCard, findCandidates } from "./find.js";
 import { putIntoPlayHostCandidates } from "./reveal.js";
@@ -2312,8 +2313,24 @@ function orderEnemies(
   context: EffectContext,
 ): boolean {
   const inPlay = cardsInPlay(ctx.state);
+  // "Attacks your hero" (`enemyAttack.heroOnly`): an enemy whose attacked player is in alter-ego form makes no attack
+  // (RRG 1.8 "Form, Change Form", p. 21; `applyEffect` skips it), so it is not offered for ordering. Read from the
+  // players' forms only: nothing is spent or changed (a stun stays for `applyEffect` to read).
+  const heroOnlyAgainst =
+    effect.kind === "enemyAttack" && effect.heroOnly && !effect.targetCharacter
+      ? effect.against
+        ? resolvePlayers(ctx.state, effect.against, context)
+        : null
+      : undefined;
+  const canAttackAHero = (id: InstanceId): boolean => {
+    if (heroOnlyAgainst === undefined) return true;
+    const players = heroOnlyAgainst ?? [
+      getInstance(ctx.state, id)?.engagedWith ?? unengagedActivatesAgainst(ctx.state, id, frame.controllerId),
+    ];
+    return players.some((p) => p !== null && getPlayer(ctx.state, p)?.identity.form === "hero");
+  };
   const enemies = [...new Set(resolveRef(ctx.state, effect.enemies, context))].filter(
-    (id) => inPlay.includes(id) && categoriesOf(ctx.state, id).includes("enemy"),
+    (id) => inPlay.includes(id) && categoriesOf(ctx.state, id).includes("enemy") && canAttackAHero(id),
   );
   const isVillain = (id: InstanceId): boolean => categoriesOf(ctx.state, id).includes("villain");
   const villains = enemies.filter(isVillain);
