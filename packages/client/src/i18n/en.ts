@@ -3143,6 +3143,8 @@ export const en = {
   "briefing.error.load": "Could not open this run: {reason}",
   "briefing.loadFailed.title": "Briefing",
   "briefing.error.route": "Could not open the next screen.",
+  "briefing.error.finishedGame":
+    "Could not open the result of the game you just finished. Try again, or go back: nothing was lost.",
   "briefing.composing": "Composing this issue…",
   "briefing.call.heading": "Your call",
   "briefing.waiting.composing": "Setting up this issue…",

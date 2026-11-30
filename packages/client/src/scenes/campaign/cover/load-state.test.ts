@@ -18,4 +18,14 @@ describe("coverLoadStateOf", () => {
     expect(coverLoadStateOf("run-1", null, true)).toBe("error");
     expect(coverLoadStateOf(null, null, true)).toBe("error");
   });
+
+  it("is finished when the recovered game's results hand-over was refused, never ready (the mission it played is not offered), and ready again once a retry is accepted", () => {
+    expect(coverLoadStateOf("run-1", record, false, true)).toBe("finished");
+    // Try again re-runs the route: this time nothing is refused.
+    expect(coverLoadStateOf("run-1", record, false, false)).toBe("ready");
+  });
+
+  it("still says a read that threw is an error, even with a refused hand-over", () => {
+    expect(coverLoadStateOf("run-1", null, true, true)).toBe("error");
+  });
 });
