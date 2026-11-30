@@ -20,9 +20,10 @@
       layout, and on an iPhone 17 Pro the iOS app's web view had by then laid the page out without it: the game was
       sized to the whole screen (402x874) yet drawn below the status bar, so the bottom of every screen hung off the
       glass (#1085). Capacitor and Tauri set their globals before any page script, so this sniff sees them.
-      `applyViewportFit` still runs, and does nothing once the meta says cover.
+      `applyViewportFit` still runs, and does nothing once the meta says cover. The two are kept in step by
+      src/platform/viewport-fit-bootstrap.test.ts, which runs this very script.
     -->
-    <script>
+    <script id="mc-viewport-fit">
       (function () {
         var shell = window.Capacitor;
         var native =

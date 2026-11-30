@@ -6,9 +6,9 @@
  * API (`navigator.audioSession`, iOS 16.4 and later, in Safari and in the iOS app's web view) changes that:
  * `"playback"` is what a music or video app uses, heard over the switch.
  *
- * Only while the game's sound is on. With it off the session goes back to `"ambient"`, so the game never stops a
- * podcast or another app's music when it has nothing to play. Browsers without the API (everything but WebKit) are
- * left alone.
+ * Only while a song is meant to be heard (`MusicScene#syncAudioSession`: sound on, music not paused or stopped). Then
+ * the session goes back to `"ambient"`, so the game never stops a podcast or another app's music when it has nothing
+ * to play. Browsers without the API (everything but WebKit) are left alone.
  */
 
 /** The session types the game uses; WebKit has more (`"transient"`, `"play-and-record"`, ...). */
@@ -19,19 +19,28 @@ export interface AudioSessionLike {
   type: string;
 }
 
-/** The session type for the game's sound setting. */
-export function audioSessionTypeFor(soundOn: boolean): GameAudioSessionType {
-  return soundOn ? "playback" : "ambient";
+/** Whether the game's music is meant to be heard right now: the sound setting on, and a song neither paused nor stopped. */
+export function musicAudible(state: {
+  readonly soundOn: boolean;
+  readonly paused: boolean;
+  readonly stopped: boolean;
+}): boolean {
+  return state.soundOn && !state.paused && !state.stopped;
 }
 
-/** Sets the page's audio session for the sound setting; does nothing where the browser has no audio session. */
+/** The session type for whether the game's music is meant to be heard right now. */
+export function audioSessionTypeFor(audible: boolean): GameAudioSessionType {
+  return audible ? "playback" : "ambient";
+}
+
+/** Sets the page's audio session; does nothing where the browser has no audio session. */
 export function applyAudioSession(
-  soundOn: boolean,
+  audible: boolean,
   session: AudioSessionLike | undefined = (globalThis.navigator as { audioSession?: AudioSessionLike } | undefined)
     ?.audioSession,
 ): void {
   if (session === undefined) return;
-  const type = audioSessionTypeFor(soundOn);
+  const type = audioSessionTypeFor(audible);
   if (session.type === type) return;
   try {
     session.type = type;

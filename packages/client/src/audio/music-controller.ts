@@ -36,7 +36,7 @@ import { onMixerChange, startMixerWatch, stopMixerWatch } from "../platform/app-
 import { VoiceLevels, fadeOf } from "./voice-level.js";
 import { onAppBackgroundChange } from "../platform/app-background.js";
 import { NativeSound, nativeAudio, nativeAudioPending, setNativeMuted } from "./native-audio.js";
-import { applyAudioSession } from "../platform/ios-audio-session.js";
+import { applyAudioSession, musicAudible } from "../platform/ios-audio-session.js";
 import extrasUnlockedUrl from "./sfx/extras-unlocked.mp3?url";
 import achievementUnlockedUrl from "./sfx/achievement-unlocked.mp3?url";
 import handRefillUrl from "./sfx/hand-refill.mp3?url";
@@ -339,14 +339,27 @@ export class MusicScene extends Phaser.Scene implements MusicController {
     if (this.#currentSound?.isPlaying) this.#currentSound.pause();
     // The player paused it: nothing to watch until it plays again.
     if (!this.#pausedForMute) stopMixerWatch();
+    this.#syncAudioSession();
   }
 
   resume(): void {
     this.#paused = false;
     // The player chose to play while muted: unmuting later has nothing to resume.
     this.#pausedForMute = false;
+    this.#syncAudioSession();
     if (this.#currentSound?.isPaused) this.#currentSound.resume();
     startMixerWatch();
+  }
+
+  /**
+   * WebKit's audio session follows the music (#1085, `platform/ios-audio-session.ts`): `"playback"`, heard over an
+   * iPhone's silent switch and pausing another app's audio (the owner, 2026-11-30), only while a song is meant to be
+   * heard (sound on, not paused or stopped); `"ambient"` otherwise, so a paused, stopped or muted game holds nothing
+   * back from other apps. In the background the iOS app plays nothing at all: it has no background audio mode
+   * (`ios/App/App/Info.plist`), so iOS suspends its web view.
+   */
+  #syncAudioSession(soundOn: boolean = appSession().settings.sound): void {
+    applyAudioSession(musicAudible({ soundOn, paused: this.#paused, stopped: this.#mode === "stopped" }));
   }
 
   progress(): { readonly seek: number; readonly duration: number } | null {
@@ -441,8 +454,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   syncSettings(settings: Settings): void {
     this.sound.mute = !settings.sound;
     setNativeMuted(!settings.sound);
-    // An iPhone's silent switch otherwise mutes the game's Web Audio (#1085).
-    applyAudioSession(settings.sound);
+    this.#syncAudioSession(settings.sound);
     const volume = musicGainOf(settings.musicVolume, DEFAULT_MUSIC_VOLUME);
     if (volume !== this.#targetVolume) {
       this.#targetVolume = volume;
@@ -499,6 +511,7 @@ export class MusicScene extends Phaser.Scene implements MusicController {
   stop(fadeDurationMs = CROSSFADE_DURATION_MS): void {
     this.#mode = "stopped";
     stopMixerWatch();
+    this.#syncAudioSession();
     this.#targetKey = null;
     this.#targetTrack = null;
     if (!this.#currentSound) return;
@@ -600,6 +613,8 @@ export class MusicScene extends Phaser.Scene implements MusicController {
       if (this.#mode === "shuffle") this.#advance();
       else newSound.play();
     });
+    // Before it plays, so a song that is heard starts in the session that lets it be.
+    this.#syncAudioSession();
     newSound.play();
     if (this.#paused) newSound.pause();
     this.#currentSound = newSound;

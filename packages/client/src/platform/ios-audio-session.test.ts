@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applyAudioSession, audioSessionTypeFor } from "./ios-audio-session.js";
+import { applyAudioSession, audioSessionTypeFor, musicAudible } from "./ios-audio-session.js";
 
 describe("iOS audio session (#1085)", () => {
-  it("plays over the silent switch while the sound is on, and goes back to ambient when it is off", () => {
+  it("counts the music as heard only with the sound on and a song neither paused nor stopped", () => {
+    expect(musicAudible({ soundOn: true, paused: false, stopped: false })).toBe(true);
+    expect(musicAudible({ soundOn: false, paused: false, stopped: false })).toBe(false);
+    expect(musicAudible({ soundOn: true, paused: true, stopped: false })).toBe(false);
+    expect(musicAudible({ soundOn: true, paused: false, stopped: true })).toBe(false);
+  });
+
+  it("plays over the silent switch while the music is heard, and goes back to ambient when it is not", () => {
     expect(audioSessionTypeFor(true)).toBe("playback");
     expect(audioSessionTypeFor(false)).toBe("ambient");
   });
