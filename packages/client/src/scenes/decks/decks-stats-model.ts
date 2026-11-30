@@ -30,15 +30,7 @@ import {
   communityStatusText,
   type CommunityOffer,
 } from "../../view/community-decks-model.js";
-import { browsablePool } from "../../view/deck-builder-model.js";
-import {
-  NOTHING_STANDS_OUT,
-  againstVillainOf,
-  cardPlayOf,
-  fromYourGamesOf,
-  villainsFacedOf,
-  type SuggestedCard,
-} from "../../view/deck-insights.js";
+import { NOTHING_STANDS_OUT, cardPlayOf, villainsFacedOf, type SuggestedCard } from "../../view/deck-insights.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { deckDisplayName, identityLabelOf, localHeroName } from "../../view/deck-names.js";
 import { deckReasonText } from "../../view/deck-reason.js";
@@ -130,13 +122,27 @@ export function gamesModelOf(input: StatsInput, deck: Deck): DecksGamesModel {
   if (!st.insights) {
     return { reading: t("decks.games.reading").toUpperCase(), headline: null, insight: null, blocks: [], open };
   }
-  const ids = deck.cards.map((line) => line.cardId as string);
-  const view = fromYourGamesOf(st.insights, deck.identityCardId as string, ids, deck.aspects, POOL_STATS_NAMES);
-  // Only cards this deck pool lists, as the builder rail shows them.
+  const insights = st.insights;
   const identity = book.identityOf(deck);
-  const listed = identity
-    ? new Set(browsablePool(currentPool(), identity, deck.aspects, {}).map((card) => card.id as string))
-    : new Set<string>();
+  const faced = villainsFacedOf(insights);
+  const villain = faced.length > 0 ? (faced.includes(st.againstVillain ?? "") ? st.againstVillain! : faced[0]!) : null;
+  // The suggestions are worked out by the pool worker; until its answer lands the pane says it is reading.
+  const worked = identity
+    ? st.pool().read("games", "games", (blob) => ({
+        insights: blob("insights", insights),
+        identityId: identity.id as string,
+        deck,
+        against: villain === null ? null : { villain, own: true },
+        againstInsights: null,
+        listed: true,
+      }))
+    : null;
+  if (!worked?.value) {
+    return { reading: t("decks.games.reading").toUpperCase(), headline: null, insight: null, blocks: [], open };
+  }
+  const { view, against } = worked.value;
+  // Only cards this deck pool lists, as the builder rail shows them.
+  const listed = new Set(worked.value.listed ?? []);
   const blocks: DecksGamesBlock[] = [];
   const section = (title: string, cards: readonly SuggestedCard[]): void => {
     if (cards.length > 0) blocks.push({ kind: "section", title, entries: entriesOf(st, cards) });
@@ -146,17 +152,7 @@ export function gamesModelOf(input: StatsInput, deck: Deck): DecksGamesModel {
     t("decks.games.try"),
     view.tryCards.filter((entry) => listed.has(entry.cardId)),
   );
-  const faced = villainsFacedOf(st.insights);
-  if (faced.length > 0) {
-    const villain = faced.includes(st.againstVillain ?? "") ? st.againstVillain! : faced[0]!;
-    const against = againstVillainOf(
-      st.insights,
-      villain,
-      deck.identityCardId as string,
-      ids,
-      deck.aspects,
-      POOL_STATS_NAMES,
-    );
+  if (villain !== null) {
     blocks.push({
       kind: "against",
       label: `${against?.headline ?? villain}${faced.length > 1 ? " ▸" : ""}`,

@@ -6,7 +6,7 @@
 import type { AnyCard, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
 import type { DecksCardsModel, DecksPoolCard, FilterChip } from "../../components/decks/decks.types.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
-import { currentPool, currentPoolKey, packNameOf } from "../../content/pool.js";
+import { currentCardsById, currentPool, currentPoolKey, packNameOf } from "../../content/pool.js";
 import { t } from "../../i18n/translate.js";
 import { inputDevice } from "../../platform/input-device.js";
 import { appSession } from "../../session.js";
@@ -17,6 +17,8 @@ import { localizedLabelOf } from "../../view/card-text.js";
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
 import { browsablePool, subtitleCutFrom, typeWordOf, type PoolFilter } from "../../view/deck-builder-model.js";
 import type { SearchDocument } from "../../view/deck-search.js";
+import { rankingBlob } from "../../view/pool-client.js";
+import type { DocumentSpec } from "../../view/pool-protocol.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
@@ -82,28 +84,43 @@ export function poolDocuments(st: DecksState): { readonly docs: readonly SearchD
   };
 }
 
-/** The cards the selected deck pool lists now: the aspect filter, the text search and the cost sort applied. */
+/** What the pool worker makes the card search documents from itself: the whole pool, the card language and the pack names. */
+export function poolDocumentSpec(): DocumentSpec {
+  const lang = artLanguageNow();
+  return {
+    version: `${currentPoolKey()}:${lang}`,
+    lang,
+    packNames: [...new Set(currentPool().map((card) => card.setCode as string))].map(
+      (code) => [code, packNameOf(code)] as const,
+    ),
+  };
+}
+
+/**
+ * The cards the selected deck pool lists now: the aspect filter, the text search and the cost sort, worked out by the pool
+ * worker. Null before its first answer; while a newer one is on its way the last one is listed.
+ */
 export function poolCardsOf(
   st: DecksState,
   deck: Deck,
   identity: HeroIdentityCard,
   deckListOnly: boolean,
-): readonly AnyCard[] {
+): readonly AnyCard[] | null {
   // The text words are still being ranked: nothing is listed, never the previous text matches.
   if (st.poolSearch.pending) return [];
   const filter: PoolFilter = st.poolAspectFilter ? { aspect: st.poolAspectFilter } : {};
-  const browsable = browsablePool(currentPool(), identity, deck.aspects, st.poolSearch.filterFor(filter));
-  const inDeck = new Set(deck.cards.map((entry) => entry.cardId as string));
-  const inScope = deckListOnly ? browsable.filter((card) => inDeck.has(card.id as string)) : browsable;
   const ranking = st.poolSearch.ranking;
-  const found = ranking ? inScope.filter((card) => ranking.has(card.id as string)) : inScope;
-  const pool = ranking
-    ? [...found].sort((a, b) => (ranking.get(b.id as string) ?? 0) - (ranking.get(a.id as string) ?? 0))
-    : found;
-  if (!st.poolSortByCost) return pool;
-  const costOf = (card: AnyCard): number =>
-    "cost" in card ? (card as unknown as { cost: number }).cost : Number.POSITIVE_INFINITY;
-  return [...pool].sort((a, b) => costOf(a) - costOf(b) || a.name.localeCompare(b.name));
+  const { value } = st.pool().read("pool", "decksPool", (blob) => ({
+    identityId: identity.id as string,
+    deck,
+    filter: st.poolSearch.filterFor(filter),
+    ranking: blob("ranking", rankingBlob(ranking)),
+    deckListOnly,
+    byCost: st.poolSortByCost,
+  }));
+  if (!value) return null;
+  const byId = currentCardsById();
+  return value.ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /** A pool card as a cell shows it: its scan, name, type and how many the deck holds of its limit. */
@@ -165,14 +182,15 @@ export function cardsModelOf(input: CardsInput): {
     st.poolDocsVersion = version;
     st.poolSearch.refresh();
   }
-  const cards = poolCardsOf(st, selected.deck, identity, deckListOnly);
+  const listed = poolCardsOf(st, selected.deck, identity, deckListOnly);
+  const cards = listed ?? [];
   const steam = inputDevice().mode === "pad" && inputDevice().pad?.steam === true;
   const active = (st.poolAspectFilter ? 1 : 0) + (st.poolSortByCost ? 1 : 0);
   const searched = st.poolSearchText.trim();
   const empty =
     cards.length > 0
       ? null
-      : st.poolSearch.pending
+      : st.poolSearch.pending || listed === null
         ? t("pause.searching")
         : searched
           ? t("decks.poolNoMatchSearch", { text: searched })
