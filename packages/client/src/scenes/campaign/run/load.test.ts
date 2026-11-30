@@ -62,7 +62,7 @@ describe("the Run load", () => {
       resume: async (rec, guard: UnfoldedRouteGuard) => {
         const mine = call++;
         await gates[mine]!.promise; // listSaves / resume are still pending
-        if (!guard.alive()) return true; // a superseded read does nothing (as routeUnfoldedGame does)
+        if (guard.signal?.aborted || !guard.alive()) return true; // a superseded request's queued resume does nothing (as SessionStore.resume does)
         resumed.push(rec.id);
         await guard.navigate(() => {
           navigated.push(rec.id);
@@ -120,5 +120,35 @@ describe("the Run load", () => {
     expect(built.status === "ok" && built.value !== null && built.value !== "routed" && built.value.model).toBe(
       "model",
     );
+  });
+
+  test("two overlapping loads in the SAME visit: the first resume is queued and then superseded, and its request signal is aborted so it never resumes", async () => {
+    const scope = host().scope();
+    const seen: { id: string; aborted: () => boolean }[] = [];
+    const gate = deferred<void>();
+    const deps = (runId: string): RunLoadDeps<string> => ({
+      runId,
+      load: async (id) => record(id),
+      resume: async (rec, guard) => {
+        seen.push({ id: rec.id, aborted: () => guard.signal?.aborted === true });
+        await gate.promise;
+        return false;
+      },
+      build: () => "model",
+      open: () => true,
+    });
+    const first = loadRun(scope, deps("first"));
+    await Promise.resolve();
+    await Promise.resolve();
+    const second = loadRun(scope, deps("second"));
+    await Promise.resolve();
+    await Promise.resolve();
+    const [a, b] = seen;
+    expect(a?.id).toBe("first");
+    expect(a?.aborted(), "the superseded request's own signal is aborted (the visit's is not)").toBe(true);
+    expect(b?.aborted()).toBe(false);
+    gate.resolve();
+    expect((await first).status).toBe("stale");
+    expect((await second).status).toBe("ok");
   });
 });

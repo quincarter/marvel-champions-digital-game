@@ -32,8 +32,9 @@ export function loadRun<M>(
     if (!record) return null;
     const folded = await deps.resume(record, {
       alive: () => !signal.aborted && deps.open(),
-      // The visit's signal: a resume still queued in the session store for a visit that ended does nothing (`SessionStore.resume`).
-      signal: scope.signal,
+      // This REQUEST's signal (it aborts when the visit ends and when a newer request of the same key supersedes this one, e.g. a retry):
+      // a resume still queued in the session store for it does nothing (`SessionStore.resume`).
+      signal,
       navigate: (go) => scope.navigate(go),
     });
     if (folded) return "routed";

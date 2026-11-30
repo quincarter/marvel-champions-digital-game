@@ -613,13 +613,21 @@ export class CampaignService {
    * `storage.put`. The legacy keys are left for the caller to clear once its hand-over is committed (`clearMigratedLegacyDeckFreezeOptIns`).
    * A run with nothing to discard or migrate comes back as it is and writes nothing.
    */
-  async beginDeckEdit(record: CampaignRecord): Promise<CampaignRecord> {
+  async beginDeckEdit(record: CampaignRecord): Promise<{ readonly record: CampaignRecord; readonly wrote: boolean }> {
     const toMigrate = record.seats
       .map((seat) => seat.seatNumber)
       .filter(
         (seatNumber) => !this.isDeckFreezeOptedIn(record, seatNumber) && legacyDeckFreezeOptIn(record.id, seatNumber),
       );
-    if (!record.attempt && toMigrate.length === 0) return record;
+    if (!record.attempt && toMigrate.length === 0) {
+      // Nothing to change: nothing is written (and so nothing is compensated later). The input must still be the run as stored, or the
+      // caller would build the editor from a record that has moved on: that is a conflict, reloaded by the caller.
+      const stored = await this.load(record.id);
+      if (!stored || revisionOf(stored) !== revisionOf(record)) {
+        throw new Error("the run changed before the deck edit began; nothing was written");
+      }
+      return { record, wrote: false };
+    }
     const withOptIns: CampaignRecord =
       toMigrate.length > 0
         ? { ...record, deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate] }
@@ -631,7 +639,7 @@ export class CampaignService {
     const outcome = await this.putIfUnchanged(record, next);
     if (outcome.status === "conflict")
       throw new Error("the run changed while the deck edit was beginning; nothing was written");
-    return outcome.record;
+    return { record: outcome.record, wrote: true };
   }
 
   /**

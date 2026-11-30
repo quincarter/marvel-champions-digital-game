@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { CampaignService } from "../../../campaign/campaign-service.js";
-import { legacyDeckFreezeOptIn, writeLegacyDeckFreezeOptIn } from "../../../campaign/deck-freeze-choice.js";
+import {
+  clearLegacyDeckFreezeOptIn,
+  legacyDeckFreezeOptIn,
+  writeLegacyDeckFreezeOptIn,
+} from "../../../campaign/deck-freeze-choice.js";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../../../content/pool.js";
 import { MemoryCampaignStorage } from "../../../engine/campaign-storage.js";
 import { preconDecks } from "../../../view/deck-list-model.js";
@@ -41,6 +45,8 @@ function visits() {
 }
 
 async function setup() {
+  // Run ids repeat across tests (run-1): a legacy key a test left behind must not turn the next one's no-op into a migration.
+  for (const seat of [1, 2]) clearLegacyDeckFreezeOptIn("run-1", seat);
   const storage = new MemoryCampaignStorage();
   let clock = 1_000;
   let ids = 0;
@@ -198,5 +204,59 @@ describe("Deck edit's transaction", () => {
     const after = await service.load(record.id);
     expect(after?.name).toBe("Updated by another visit");
     expect(after?.attempt, "the attempt was not discarded").toBeDefined();
+  });
+
+  test("a refused hand-over of a no-op edit (no attempt, nothing to migrate) runs no compensating write and reports no rollback error", async () => {
+    const { storage, service, record } = await setup();
+    // A run with no composed attempt and no legacy opt-in: opening the editor changes nothing.
+    const idle = await service.discardAttempt(record);
+    let writes = 0;
+    const putIf = storage.putIfRevision.bind(storage);
+    const put = storage.put.bind(storage);
+    storage.putIfRevision = (...args) => {
+      writes++;
+      return putIf(...args);
+    };
+    storage.put = (...args) => {
+      writes++;
+      return put(...args);
+    };
+    const revision = (await service.load(idle.id))!.revision;
+    const { result } = await runDeckEditTransaction({
+      service,
+      scope: visits().scope(),
+      before: idle,
+      targetOf: () => "builder",
+      open: () => false,
+    });
+    storage.putIfRevision = putIf;
+    storage.put = put;
+    expect(result.status).toBe("refused");
+    if (result.status === "refused") expect(result.compensationErrors, "no false rollback error").toEqual([]);
+    expect(writes, "no write at all, forward or compensating").toBe(0);
+    expect((await service.load(idle.id))!.revision, "the revision did not move (so no sync is triggered)").toBe(
+      revision,
+    );
+  });
+
+  test("a no-op edit whose input is stale (the run moved on since it was read) is a conflict: nothing is written and no editor is built", async () => {
+    const { storage, service, record } = await setup();
+    const idle = await service.discardAttempt(record);
+    const stored = (await service.load(idle.id))!;
+    await storage.put({ ...stored, name: "Moved on" });
+    let built = 0;
+    const { result } = await runDeckEditTransaction({
+      service,
+      scope: visits().scope(),
+      before: idle,
+      targetOf: () => {
+        built++;
+        return "builder";
+      },
+      open: () => true,
+    });
+    expect(result.status).toBe("failed");
+    expect(built, "the target is not built from a stale record").toBe(0);
+    expect((await service.load(idle.id))?.name).toBe("Moved on");
   });
 });

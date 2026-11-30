@@ -116,7 +116,8 @@ describe("the read-only view Deck edit and Frozen deck share", () => {
     if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
     writeLegacyDeckFreezeOptInForTest(started.id, 2);
     const puts = storage.puts;
-    const edited = await service.beginDeckEdit(composed.record);
+    const { record: edited, wrote } = await service.beginDeckEdit(composed.record);
+    expect(wrote).toBe(true);
     expect(storage.puts - puts, "one write for both changes").toBe(1);
     expect(edited.attempt).toBeUndefined();
     expect(service.isDeckFreezeOptedIn(edited, 2)).toBe(true);

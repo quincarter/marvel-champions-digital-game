@@ -38,10 +38,14 @@ export async function runDeckEditTransaction<T>(
       step({
         name: "begin-deck-edit",
         apply: async () => {
-          current = await service.beginDeckEdit(before);
-          return current;
+          const begun = await service.beginDeckEdit(before);
+          current = begun.record;
+          return begun;
         },
-        compensate: async () => {
+        compensate: async (begun) => {
+          // Nothing was written (no attempt to discard, no opt-in to migrate): there is nothing to restore, so no write, no revision bump,
+          // no sync and no false rollback error.
+          if (!begun.wrote) return;
           // A compare-and-set: if something wrote the run since this write (a later operation of another visit), that newer update is kept
           // and the failure to put the run back is reported, never silently reverted.
           const restored = await service.restoreIfUnchanged(before, current);
