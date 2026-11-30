@@ -349,4 +349,73 @@ describe("CampaignHost", () => {
     finish("late");
     expect(await pending).toEqual({ status: "stale" });
   });
+
+  it("an older navigation that completes after its visit closed never touches the newer visit (accepted)", async () => {
+    const { host: h, emit, count } = host();
+    h.open();
+    let finish!: (value: boolean) => void;
+    const older = h.navigate(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    // The scene is left and reopened as visit B while A's hand-over is still pending.
+    emit("shutdown");
+    h.open();
+    const visitB = h.signal;
+    const resizeBefore = count("resize");
+    finish(true);
+    await older;
+    expect(visitB.aborted).toBe(false);
+    expect(h.leaving).toBe(false);
+    expect(count("resize")).toBe(resizeBefore);
+  });
+
+  it("an older refused navigation does not clear the newer visit's own leaving state", async () => {
+    const { host: h, emit } = host();
+    h.open();
+    let finishA!: (value: boolean) => void;
+    const older = h.navigate(() => new Promise<boolean>((resolve) => (finishA = resolve)));
+    emit("shutdown");
+    h.open();
+    // B has its own hand-over pending: B is leaving.
+    let finishB!: (value: boolean) => void;
+    const newer = h.navigate(() => new Promise<boolean>((resolve) => (finishB = resolve)));
+    expect(h.leaving).toBe(true);
+    finishA(false);
+    await older;
+    expect(h.leaving).toBe(true);
+    finishB(true);
+    expect(await newer).toBe(true);
+    expect(h.signal.aborted).toBe(true);
+  });
+
+  it("load: nothing runs for a visit that already ended, and a stale scope cannot load, draw or navigate the reopened scene", async () => {
+    const { host: h, emit, paint } = host();
+    h.open();
+    const scopeA = h.scope();
+    h.leave();
+    const run = vi.fn(async () => "x");
+    expect(await h.load("k", run)).toEqual({ status: "stale" });
+    expect(run).not.toHaveBeenCalled();
+    emit("shutdown");
+    h.open();
+    paint.mockClear();
+    expect(await scopeA.load("k", run)).toEqual({ status: "stale" });
+    expect(run).not.toHaveBeenCalled();
+    scopeA.draw();
+    expect(paint).not.toHaveBeenCalled();
+    const go = vi.fn(() => true);
+    expect(await scopeA.navigate(go)).toBe(false);
+    expect(go).not.toHaveBeenCalled();
+    // The new visit still works through its own scope.
+    expect(await h.scope().load("k", run)).toEqual({ status: "ok", value: "x" });
+  });
+
+  it("load: a request in flight when its visit ends is dropped even if the scene reopens before it returns", async () => {
+    const { host: h, emit } = host();
+    h.open();
+    let finish!: (value: string) => void;
+    const pending = h.load("k", () => new Promise<string>((resolve) => (finish = resolve)));
+    emit("shutdown");
+    h.open();
+    finish("late");
+    expect(await pending).toEqual({ status: "stale" });
+  });
 });

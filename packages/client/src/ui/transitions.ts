@@ -439,6 +439,47 @@ export function requestScreen(
   return leaveScreen(scene, key, data, durationMs);
 }
 
+/**
+ * The awaited hand-over for a caller that must know whether it happened (a campaign screen inside a transaction): resolves true
+ * once the request is accepted with the next screen's code in and the fade or start begun, false when it is refused: a hand-over
+ * already under way, a lazy chunk that failed to load (or still is not registered afterwards), or the screen left meanwhile. A
+ * failed chunk leaves the screen where it is, so the caller can give it back and roll back; `goToScreen` keeps its fire-and-forget
+ * behaviour for everything else.
+ */
+export async function requestScreenAsync(
+  scene: Phaser.Scene,
+  key: string,
+  data?: object,
+  durationMs: number = motion.screenFadeMs,
+): Promise<boolean> {
+  data ??= {};
+  if (isStartPending(scene.scene) || preloading.has(scene)) return false;
+  prewarmTextPainter();
+  const loader = sceneLoader();
+  const missing = loader ? needed(key).filter((one) => LAZY_SCENE_KEYS.includes(one) && !loader.isRegistered(one)) : [];
+  if (loader && missing.length > 0) {
+    preloading.add(scene);
+    let left = false;
+    const leave = (): void => {
+      left = true;
+      preloading.delete(scene);
+    };
+    scene.events.once("shutdown", leave);
+    let loaded = true;
+    try {
+      await Promise.all(missing.map((one) => loader.load(one)));
+    } catch {
+      loaded = false;
+    }
+    // The screen was left (or reopened, as Phaser reuses the instance) meanwhile: that request no longer applies.
+    if (left) return false;
+    scene.events.off("shutdown", leave);
+    preloading.delete(scene);
+    if (!loaded || missing.some((one) => !loader.isRegistered(one))) return false;
+  }
+  return leaveScreen(scene, key, data, durationMs);
+}
+
 /** `goToScreen` once the next screen's code is in. */
 function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs: number): boolean {
   // Still on the void, waiting to fade in: there is nothing on screen to fade out.

@@ -15,7 +15,7 @@ import { BRIEFING_EVENT, type BriefingDetail } from "../../components/briefing/b
 import { liveWatchDefault } from "../../platform/live-watch.js";
 import { cssOf } from "../../ui/theme.js";
 import { surface } from "../../tokens.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import type { CardId } from "@mc/content";
 import { SCENES } from "../keys.js";
 import { FORWARD_STOPS, briefingBusy, newBriefingState } from "./briefing/context.js";
@@ -90,7 +90,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
     this.game.events.on("mc-choice-toggle", this.#onInspectTake, this);
     host.own(() => this.game.events.off("mc-choice-toggle", this.#onInspectTake, this));
     host.element.addEventListener(BRIEFING_EVENT, (event) => this.#heard(event.detail));
-    this.#flow = new BriefingFlow(this, this.#state, host);
+    this.#flow = new BriefingFlow(this, this.#state, host.scope());
     void this.#flow.load();
     fadeScreenIn(this);
   }
@@ -126,7 +126,7 @@ export class CampaignBriefingScene extends Phaser.Scene {
   }
 
   #back(): void {
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId: this.#state.data.runId }));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignRun, { runId: this.#state.data.runId }));
   }
 
   #inspectCard(cardId: string, choice?: { readonly optionId: string; readonly label: string }): void {

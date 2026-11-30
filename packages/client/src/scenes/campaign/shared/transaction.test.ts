@@ -1,59 +1,121 @@
 import { describe, expect, it, vi } from "vitest";
-import { runTransaction } from "./transaction.js";
+import { runTransaction, step, type TransactionPlan } from "./transaction.js";
 
-const steps = (over: Partial<Parameters<typeof runTransaction<string>>[0]> = {}) => ({
-  apply: vi.fn(async () => "saved"),
-  proceed: vi.fn(async () => true),
-  rollback: vi.fn(),
-  alive: () => true,
+const make = (name: string, log: string[], over: { apply?: () => Promise<string>; compensate?: () => void } = {}) =>
+  step<string>({
+    name,
+    apply: over.apply ?? (async () => (log.push(`apply ${name}`), name)),
+    compensate: over.compensate ?? ((applied) => void log.push(`undo ${name} (${applied})`)),
+  });
+
+const plan = (log: string[], over: Partial<TransactionPlan> = {}): TransactionPlan => ({
+  steps: [make("a", log), make("b", log)],
+  proceed: async () => true,
   ...over,
 });
 
 describe("runTransaction", () => {
-  it("commits when the change is saved and the hand-over is accepted, with no rollback", async () => {
-    const s = steps();
-    expect(await runTransaction(s)).toEqual({ status: "committed", value: "saved" });
-    expect(s.rollback).not.toHaveBeenCalled();
+  it("commits when every step is applied and the hand-over is accepted, with no compensation", async () => {
+    const log: string[] = [];
+    expect(await runTransaction(plan(log))).toEqual({ status: "committed" });
+    expect(log).toEqual(["apply a", "apply b"]);
   });
 
-  it("rolls back from what was saved when the hand-over is refused", async () => {
-    const s = steps({ proceed: vi.fn(async () => false) });
-    expect(await runTransaction(s)).toEqual({ status: "refused", value: "saved" });
-    expect(s.rollback).toHaveBeenCalledWith("saved");
+  it("writes nothing when the preflight says no (a stale record, a second press, an already-dead caller)", async () => {
+    const log: string[] = [];
+    const proceed = vi.fn(async () => true);
+    expect(await runTransaction(plan(log, { preflight: () => false, proceed }))).toEqual({ status: "skipped" });
+    expect(log).toEqual([]);
+    expect(proceed).not.toHaveBeenCalled();
   });
 
-  it("treats a hand-over that throws as refused, and reports a rollback that fails", async () => {
-    const boom = new Error("rollback failed");
-    const s = steps({
-      proceed: vi.fn(async () => {
-        throw new Error("chunk");
-      }),
-      rollback: vi.fn(async () => {
-        throw boom;
-      }),
+  it("compensates every applied step in reverse when the hand-over is refused", async () => {
+    const log: string[] = [];
+    expect(await runTransaction(plan(log, { proceed: async () => false }))).toEqual({
+      status: "refused",
+      compensationErrors: [],
     });
-    expect(await runTransaction(s)).toEqual({ status: "refused", value: "saved", rollbackError: boom });
+    expect(log).toEqual(["apply a", "apply b", "undo b (b)", "undo a (a)"]);
   });
 
-  it("changes nothing when the save itself fails: no hand-over, no rollback", async () => {
+  it("a hand-over that throws is a refusal", async () => {
+    const log: string[] = [];
+    const result = await runTransaction(
+      plan(log, {
+        proceed: async () => {
+          throw new Error("chunk");
+        },
+      }),
+    );
+    expect(result.status).toBe("refused");
+    expect(log).toContain("undo a (a)");
+  });
+
+  it("a partial write failure: the step that threw is not compensated, the earlier ones are, in reverse", async () => {
+    const log: string[] = [];
     const error = new Error("disk full");
-    const s = steps({ apply: vi.fn(async () => Promise.reject(error)) });
-    expect(await runTransaction(s)).toEqual({ status: "failed", error });
-    expect(s.proceed).not.toHaveBeenCalled();
-    expect(s.rollback).not.toHaveBeenCalled();
+    const result = await runTransaction(
+      plan(log, {
+        steps: [make("a", log), make("b", log), make("c", log, { apply: () => Promise.reject(error) })],
+      }),
+    );
+    expect(result).toEqual({ status: "failed", error, failedStep: "c", compensationErrors: [] });
+    expect(log).toEqual(["apply a", "apply b", "undo b (b)", "undo a (a)"]);
   });
 
-  it("does nothing more once the visit ended, before the hand-over and before a rollback", async () => {
-    let alive = true;
-    const first = steps({ alive: () => alive, apply: vi.fn(async () => ((alive = false), "saved")) });
-    expect((await runTransaction(first)).status).toBe("cancelled");
-    expect(first.proceed).not.toHaveBeenCalled();
-    alive = true;
-    const second = steps({
-      alive: () => alive,
-      proceed: vi.fn(async () => ((alive = false), false)),
-    });
-    expect((await runTransaction(second)).status).toBe("cancelled");
-    expect(second.rollback).not.toHaveBeenCalled();
+  it("a compensation that fails is reported and the rest still run", async () => {
+    const log: string[] = [];
+    const boom = new Error("cannot undo");
+    const result = await runTransaction(
+      plan(log, {
+        steps: [
+          make("a", log),
+          make("b", log, {
+            compensate: () => {
+              throw boom;
+            },
+          }),
+        ],
+        proceed: async () => false,
+      }),
+    );
+    expect(result).toEqual({ status: "refused", compensationErrors: [{ step: "b", error: boom }] });
+    expect(log).toContain("undo a (a)");
+  });
+
+  it("the writes run to the end whatever the visit does; a visit that ended after them keeps them by default", async () => {
+    const log: string[] = [];
+    let open = true;
+    const proceed = vi.fn(async () => true);
+    const result = await runTransaction(
+      plan(log, {
+        visit: () => open,
+        steps: [make("a", log, { apply: async () => ((open = false), "a") }), make("b", log)],
+        proceed,
+      }),
+    );
+    expect(result).toEqual({ status: "cancelled", compensated: false, compensationErrors: [] });
+    expect(log).toEqual(["apply b"]);
+    expect(proceed).not.toHaveBeenCalled();
+  });
+
+  it("a visit that ended can ask for the writes to be compensated", async () => {
+    const log: string[] = [];
+    const result = await runTransaction(plan(log, { visit: () => false, whenLeft: "compensate" }));
+    expect(result).toEqual({ status: "cancelled", compensated: true, compensationErrors: [] });
+    expect(log).toEqual(["apply a", "apply b", "undo b (b)", "undo a (a)"]);
+  });
+
+  it("a hand-over refused after the visit ended still compensates the writes", async () => {
+    const log: string[] = [];
+    let open = true;
+    const result = await runTransaction(
+      plan(log, {
+        visit: () => open,
+        proceed: async () => ((open = false), false),
+      }),
+    );
+    expect(result.status).toBe("refused");
+    expect(log).toContain("undo a (a)");
   });
 });
