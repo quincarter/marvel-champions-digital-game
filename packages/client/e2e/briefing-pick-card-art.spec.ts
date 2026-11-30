@@ -13,7 +13,7 @@ import {
 /**
  * The Briefing's "Your call" shows the cards a pick is about as pictures, and each picture opens the card in Inspect
  * (`view/campaign-briefing-model.ts`'s `sideSchemePickCards` / `cardPickOptionsOf`, drawn by
- * `scenes/campaign/briefing-pick-cards.ts`). Two boxes: NeXt Evolution's side-scheme pick at issue #1 (six rows, three
+ * `components/briefing/mc-briefing-card-thumb`). Two boxes: NeXt Evolution's side-scheme pick at issue #1 (six rows, three
  * cards each: the scheme, the environment it earns, the encounter card it brings) and Age of Apocalypse's Desperate
  * Measures offer (a plain pick whose one option is a card). Reading a card never answers the question, the list keeps
  * its scroll position across Inspect, and PICK still records the choice. Runs come from `campaign/dev-fixtures.ts`.
@@ -58,21 +58,24 @@ const stopKeys = async (page: Page): Promise<string[]> =>
 const stopRect = async (page: Page, key: string) =>
   (await routeStops(page, "CampaignBriefing"))?.stops.find((stop) => stop.key === key)?.rect ?? null;
 
-/** How many card scans the Briefing has drawn (images whose texture is a card's art). */
+/** How many card scans the Briefing shows: loaded card-art images in the page (the Lit panel, shadow roots included). */
 const cardScansDrawn = (page: Page): Promise<number> =>
   page.evaluate(() => {
-    interface Obj {
-      type?: string;
-      texture?: { key?: string };
-      list?: Obj[];
-    }
-    const scene = (window as unknown as { __mcGame: any }).__mcGame.scene.getScene("CampaignBriefing");
     let count = 0;
-    const walk = (object: Obj): void => {
-      if (object.type === "Image" && String(object.texture?.key).startsWith("art:bundles/cards/")) count += 1;
-      for (const child of object.list ?? []) walk(child);
+    const visit = (node: ParentNode): void => {
+      for (const element of Array.from(node.querySelectorAll("*"))) {
+        if (
+          element instanceof HTMLImageElement &&
+          element.complete &&
+          element.naturalWidth > 0 &&
+          /\/card-art\/bundles\/cards\//.test(element.src)
+        )
+          count += 1;
+        if (element.shadowRoot) visit(element.shadowRoot);
+      }
     };
-    for (const child of scene.children.list as Obj[]) walk(child);
+    const layer = document.getElementById("mc-ui");
+    if (layer) visit(layer);
     return count;
   });
 
@@ -105,7 +108,12 @@ test("NeXt Evolution issue #1: each side scheme shows its three cards, each open
     }
     expect(keys, `${name}'s Pick`).toContain(`call-option:${name}`);
   }
-  expect((await findText(page, "PICK", "CampaignBriefing")).filter((t) => t.text.trim() === "PICK")).toHaveLength(6);
+  // Exactly one PICK stop per scheme row: no more, no fewer.
+  expect(keys.filter((key) => key.startsWith("call-option:"))).toHaveLength(6);
+  // Only the rows in view are on screen to read (the Pick buttons of the others are the stops asserted above).
+  expect(
+    (await findText(page, "PICK", "CampaignBriefing")).filter((t) => t.text.trim() === "PICK").length,
+  ).toBeGreaterThan(0);
   // The scans themselves are on the page: 18 pictures once the art has arrived.
   await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(18);
   await assertNoRawText(page, "side-scheme picker");
@@ -142,14 +150,19 @@ test("Age of Apocalypse: a pick whose option is a card shows the card, which ope
 }) => {
   test.setTimeout(180_000);
   await openBriefing(page, "seedAoaRun", "afterIssue3");
-  await expect.poll(async () => await stopKeys(page)).toContain("call-inspect:0");
+  // A call's option stops are keyed by option id: the first card's picture and its button are the first two of each kind.
+  const firstOf = async (prefix: string): Promise<string> =>
+    (await stopKeys(page)).find((key) => key.startsWith(prefix)) ?? "";
+  await expect.poll(async () => await firstOf("call-inspect:")).not.toBe("");
+  const inspectKey = await firstOf("call-inspect:");
+  const optionKey = await firstOf("call-option:");
   expect((await findText(page, "SEAT 1", "CampaignBriefing")).length).toBeGreaterThan(0);
   await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
-  await inspectAndClose(page, "call-inspect:0", "DESPERATE MEASURES");
+  await inspectAndClose(page, inspectKey, "DESPERATE MEASURES");
   expect((await findText(page, "SEAT 1", "CampaignBriefing")).length, "reading did not answer").toBeGreaterThan(0);
 
   // The option's own button answers for seat 1; seat 2 is asked the same thing next.
-  await clickStop(page, "call-option:0", "CampaignBriefing");
+  await clickStop(page, optionKey, "CampaignBriefing");
   await expect.poll(async () => (await findText(page, "SEAT 2", "CampaignBriefing")).length).toBeGreaterThan(0);
-  expect(await stopKeys(page)).toContain("call-inspect:0");
+  expect(await firstOf("call-inspect:"), "seat 2 is asked with the card shown").not.toBe("");
 });
