@@ -171,6 +171,29 @@ the web and in the apps can share a room:
   Netlify address: with the repository variable `SITE_MOVED` set to `true` (it is), its production deploy is the
   "we have moved" page, not a playable build, so no web build of `main` still calls itself the plain release.
 
+#### If the live address stops resolving
+
+A Workers custom domain belongs to whichever Worker last deployed it, and Cloudflare creates and deletes its DNS record
+with it. A deploy that names the live domain under another Worker moves the domain there, and that Worker's next deploy
+without it deletes the record. The live site then answers "site not found" while the beta site works.
+
+This happened on 2026-11-29. The first beta deploy after #1068 built `e9dac711`, the newest main commit whose tests had
+passed (#1068's own CI run was cancelled by the next merge). That commit's `wrangler.game.jsonc` has no `beta`
+environment, so `wrangler deploy --env=beta` only warned (`No environment found in configuration with name "beta"`)
+and deployed the top-level config as `mc-game-beta`, live custom domain included. The next beta deploy listed only
+the beta domain, and Cloudflare deleted the live record. The site was down from 20:39 UTC until a release redeploy the
+next morning.
+
+- **Check it:** look up the live hostname's A record (for example `https://dns.google/resolve?name=marvel.champions-digital-game.com&type=A`;
+  add `&cd=1` to skip Google's cached answer). `"Status":3` (NXDOMAIN) with Cloudflare's SOA means the record is gone.
+- **Find the cause:** search the **Deploy the game** run logs for a `Deployed <worker> triggers` block that lists
+  `marvel.champions-digital-game.com` under a Worker other than `mc-game`, or for the `No environment found` warning.
+- **Fix it:** run **Deploy the game** with the release channel (`gh workflow run game-deploy.yml -f channel=release -f ref=latest`).
+  It redeploys the latest release to `mc-game`, and wrangler re-creates the domain and its record. Resolvers that
+  cached the "not found" answer can take up to 30 minutes to see it.
+- It can't recur from that cause on its own, since every main commit a beta deploy can pick now has the `beta`
+  environment. It could recur if a deploy runs a config from before #1068, or if anything else claims the domain.
+
 ### Platform builds on a pull request
 
 A pull request builds the native apps only for the platform labels it carries. With no label, none of them runs.
