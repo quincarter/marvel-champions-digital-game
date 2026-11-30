@@ -74,8 +74,18 @@ export class MarketFlow {
     await this.compose();
   }
 
-  /** Retry after a failure: where it stopped, the load or the compose. */
+  /** The hand-over to Briefing; a refusal says so and keeps what was composed. */
+  async #handOver(): Promise<void> {
+    const state = this.state;
+    state.busy = false;
+    if (await this.host.leave("briefing")) return;
+    state.status = "error";
+    this.draw();
+  }
+
+  /** Retry after a failure: only the hand-over if the composition is committed, else where it stopped, the load or the compose. */
   retry(): Promise<void> {
+    if (this.state.composed) return this.#handOver();
     return this.state.record ? this.compose() : this.load();
   }
 
@@ -115,7 +125,16 @@ export class MarketFlow {
   ): Promise<"stays" | "left" | "refused"> {
     const state = this.state;
     state.answers = [...answers];
-    if (result.kind === "done" || !isMarketPendingChoice(result.choice, cardOf)) {
+    if (result.kind === "done") {
+      // A done compose has written the composed record: that is a committed result, not something a refused hand-over undoes. Adopt
+      // it and keep the answers, so Retry only asks the hand-over again.
+      state.record = result.record;
+      state.composed = true;
+      state.pending = null;
+      await this.#handOver();
+      return "left";
+    }
+    if (!isMarketPendingChoice(result.choice, cardOf)) {
       state.pending = null;
       return (await this.host.leave("briefing")) ? "left" : "refused";
     }

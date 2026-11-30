@@ -77,13 +77,13 @@ export class AftermathFlow {
   /** Runs `work` as the newest request of `key`; `done` only for it while the visit is open; a failure shows Retry. */
   async #run<T>(
     key: string,
-    work: (alive: () => void) => Promise<T>,
+    work: (alive: () => void, signal: AbortSignal) => Promise<T>,
     done: (value: T) => void | Promise<void>,
   ): Promise<void> {
     const outcome = await this.host.load(key, (signal) =>
       work(() => {
         if (signal.aborted) throw new Superseded();
-      }),
+      }, signal),
     );
     if (outcome.status === "stale") return;
     if (outcome.status === "error") {
@@ -104,7 +104,7 @@ export class AftermathFlow {
     this.draw();
     return this.#run(
       "fold",
-      async (check) => {
+      async (check, signal) => {
         const service = campaignService();
         const record = await service.load(state.data.runId);
         check();
@@ -118,7 +118,9 @@ export class AftermathFlow {
           check();
           const own = unfoldedGameOf(record, saves);
           if (own) {
-            await store.resume(own.id);
+            // The store opens games one at a time and skips an open whose visit ended before it began: a late resume can never
+            // replace a newer game (`SessionStore.#begin`).
+            await store.resume(own.id, { signal });
             check();
           }
           if (!store.state.game?.outcome || !isAttemptGame(record, store.state.config)) {
