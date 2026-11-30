@@ -77,6 +77,19 @@ describe("regionTakesEvents", () => {
       "mc-epic",
       "mc-dialog-dismiss",
       "mc-briefing",
+      "mc-saga",
+      "mc-cover",
+      "mc-roster",
+      "mc-campaign-status",
+      "mc-frozen-deck",
+      "mc-issue",
+      "mc-balanced",
+      "mc-rewind",
+      "mc-finale",
+      "mc-run",
+      "mc-dossier",
+      "mc-market",
+      "mc-aftermath",
     ]);
   });
 });
