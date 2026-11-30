@@ -16,9 +16,9 @@ export const TROPHY_ROOM_FEATURE = defineFeature<TrophyRoomEventDetail>(TROPHY_R
   },
   family: {
     id: oneOfAt<TrophyRoomEventDetail, "family", "id">()([
+      "decks",
       "heroes",
       "villains",
-      "decks",
       "expert",
       "wins",
       "doppelgangers",
