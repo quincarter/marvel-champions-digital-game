@@ -2,6 +2,7 @@
   "v1.1.0 · Marvel Champions: Digital Edition": "v1.1.0 · Marvel Champions: Digital Edition",
   "Marvel Champions: Digital Edition · Release report": "Marvel Champions: Digital Edition · Informe de la versión",
   "Chi Flows Faster<span class=\"g sub\">Iron Fist, Elektra and a lighter game</span>": "El chi fluye más rápido<span class=\"g sub\">Iron Fist, Elektra y un juego más ligero</span>",
+  "<span class=\"v\">v1.1.0</span> · release PR <a href=\"https://github.com/quincarter/marvel-champions-digital-game/pull/1024\">#1024</a><br />after v1.0.0 (Nov 25)<br />Android · iOS · Web · Windows · macOS · Linux<br />Nov 29, 2026<span data-history-link ><br /><a href=\"../index.html#v1.1.0\">All releases</a> · <a href=\"index.es.html\" lang=\"es\">Español</a></span >": "<span class=\"v\">v1.1.0</span> · PR de la versión <a href=\"https://github.com/quincarter/marvel-champions-digital-game/pull/1024\">#1024</a><br />después de v1.0.0 (25 nov)<br />Android · iOS · Web · Windows · macOS · Linux<br />29 nov 2026<span data-history-link ><br /><a href=\"../index.html?lang=es#v1.1.0\">Todas las versiones</a> · <a href=\"index.html\" lang=\"en\">English</a></span >",
   "<small>Achievement unlocked</small><span>Two new heroes</span>": "<small>Logro desbloqueado</small><span>Dos héroes nuevos</span>",
   "<b>Elektra and Iron Fist are playable</b>, with their precon decks, their obligation and nemesis sets, and card scans in English and Spanish from @bluefireF5ran. Under the hood, every menu and list screen has moved off the game's canvas onto plain web pages drawn over it: <b>the same look, with less drawing work for the game</b>, and each one reads in Spanish. Online rooms get an Undo for every player, the Fear No Evil scenarios get Skirmish, memory grows more slowly in long games, and a stack of your reports is fixed.": "<b>Elektra e Iron Fist ya se pueden jugar</b>, con sus mazos preconstruidos, sus sets de obligación y némesis, y escaneos de las cartas en inglés y en español de @bluefireF5ran. Por dentro, todas las pantallas de menú y de listas se mudaron del lienzo del juego a páginas web normales dibujadas encima: <b>el mismo aspecto, con menos trabajo de dibujo para el juego</b>, y cada una se lee en español. Las salas en línea traen Deshacer para cada jugador, los escenarios de Fear No Evil traen Escaramuza, la memoria crece más despacio en las partidas largas, y se corrigió un montón de lo que reportaste.",
   "New heroes": "Héroes nuevos",
@@ -71,7 +72,7 @@
   "Painted labels kept: <b>2,200 down to 500 at most</b>.": "Etiquetas pintadas guardadas: <b>de 2.200 a 500 como máximo</b>.",
   "The game still grows, just less. These are Chromium numbers, which the Windows app and the browser use; the Mac check is still to come.": "El juego todavía crece, solo que menos. Son cifras de Chromium, que usan la app de Windows y el navegador; la comprobación en Mac todavía está pendiente.",
   "You asked, we fixed": "Lo pediste, lo corregimos",
-  "Issues #1001, #1006, #1012, #1017, #1018, #1021, #1028, #1050 · PR #1057": "Issues #1001, #1006, #1012, #1017, #1018, #1021, #1028, #1050 · PR #1057",
+  "Issues #1001, #1006, #1012, #1017, #1018, #1021, #1028, #1050, #1060 · PR #1057": "Issues #1001, #1006, #1012, #1017, #1018, #1021, #1028, #1050, #1060 · PR #1057",
   "#1012 · reported by @bluefireF5ran": "#1012 · reportado por @bluefireF5ran",
   "A rules audit of 26 games": "Una auditoría de reglas de 26 partidas",
   "An enemy attack now <b>ends when a player it involves is eliminated</b> partway through. Bitter Rival, Apocryphus and the ready effects only offer what they can change, The Red House goes to the side-scheme discard pile, Giant Wasp's divided attack keeps Rapid Growth's +2, and The Rise of Red Skull's campaign log records its Experimental weapon and each rescued ally once.": "Un ataque enemigo ahora <b>termina cuando un jugador involucrado queda eliminado</b> a mitad de camino. Bitter Rival, Apocryphus y los efectos de preparar solo ofrecen lo que pueden cambiar, The Red House va a la pila de descartes de planes secundarios, el ataque dividido de Giant Wasp conserva el +2 de Rapid Growth, y el registro de campaña de The Rise of Red Skull anota su arma Experimental y cada aliado rescatado una sola vez.",
@@ -102,6 +103,9 @@
   "Reported by GarethMagis on Discord": "Reportado por GarethMagis en Discord",
   "Main schemes show their A side": "Los planes principales muestran su cara A",
   "Four The Rise of Red Skull main schemes showed their B side on both sides in Inspect. The <b>A side scans are in place</b>, in English and in Spanish where a Spanish scan exists.": "Cuatro planes principales de The Rise of Red Skull mostraban su cara B en los dos lados en Examinar. <b>Los escaneos de la cara A ya están</b>, en inglés y en español donde existe un escaneo en español.",
+  "#1060 · reported by @javgoro": "#1060 · reportado por @javgoro",
+  "The log names discarded cards": "El registro nombra las cartas descartadas",
+  "When an effect discards a card from your hand, such as an Outrider boost or Hunted by Hydra, or you discard down to your hand size, the game log now <b>says which card left</b>, and the card's history says what discarded it.": "Cuando un efecto descarta una carta de tu mano, como el Aumento de un Outrider o Hunted by Hydra, o cuando descartas hasta tu tamaño de mano, el registro de la partida ahora <b>dice qué carta salió</b>, y el historial de la carta dice qué la descartó.",
   "Reported by kitkat on Discord · PR #1057": "Reportado por kitkat en Discord · PR #1057",
   "Handheld controllers work in the Android app": "Los mandos de consolas portátiles funcionan en la app de Android",
   "The Android app saw a Retroid Pocket's built-in controls but ignored their buttons, because Android has no layout for them. It now <b>reads controllers like these</b>, and kitkat confirmed it on their Retroid Pocket.": "La app de Android veía los controles integrados de una Retroid Pocket pero ignoraba sus botones, porque Android no tiene distribución para ellos. Ahora <b>lee mandos como estos</b>, y kitkat lo confirmó en su Retroid Pocket.",
@@ -128,6 +132,8 @@
   "Reported <b>#1017</b>, <b>#1018</b> and the main scheme A sides on Discord, and asked for Each player Undo.": "Reportó <b>#1017</b>, <b>#1018</b> y las caras A de los planes principales en Discord, y pidió Deshacer para cada jugador.",
   "@FirePenguin17": "@FirePenguin17",
   "Reported <b>#1028</b> and asked for <b>#1001</b>.": "Reportó <b>#1028</b> y pidió <b>#1001</b>.",
+  "@javgoro": "@javgoro",
+  "Reported the hand discards the game log didn't name, <b>#1060</b>.": "Reportó los descartes de la mano que el registro de la partida no nombraba, <b>#1060</b>.",
   "@andy-xxvii27": "@andy-xxvii27",
   "Asked for Skirmish at Fear No Evil, <b>#995</b>.": "Pidió Escaramuza en Fear No Evil, <b>#995</b>.",
   "@VladsEpitaph": "@VladsEpitaph",
@@ -178,6 +184,5 @@
   "A game against Rhino with the card hover open on Black Cat at full size": "Una partida contra Rhino con la vista ampliada abierta en Black Cat a tamaño completo",
   "Choosing a target for Repulsor Blast: Ultron and two facedown Drones, one saying vs Iron Man and the other vs Spider-Man": "Elegir un objetivo para Repulsor Blast: Ultron y dos Drones boca abajo, uno dice vs Iron Man y el otro vs Spider-Man",
   "A room game opened from its watch link, in the replay viewer": "Una partida en sala abierta desde su enlace para mirar, en el visor de repeticiones",
-  "Code shipped since v1.0.0": "Código publicado desde v1.0.0",
-  "<span class=\"v\">v1.1.0</span> · release PR <a href=\"https://github.com/quincarter/marvel-champions-digital-game/pull/1024\">#1024</a><br />after v1.0.0 (Nov 25)<br />Android · iOS · Web · Windows · macOS · Linux<br />Nov 29, 2026<span data-history-link ><br /><a href=\"../index.html#v1.1.0\">All releases</a> · <a href=\"index.es.html\" lang=\"es\">Español</a></span >": "<span class=\"v\">v1.1.0</span> · PR de la versión <a href=\"https://github.com/quincarter/marvel-champions-digital-game/pull/1024\">#1024</a><br />después de v1.0.0 (25 nov)<br />Android · iOS · Web · Windows · macOS · Linux<br />29 nov 2026<span data-history-link ><br /><a href=\"../index.html?lang=es#v1.1.0\">Todas las versiones</a> · <a href=\"index.html\" lang=\"en\">English</a></span >"
+  "Code shipped since v1.0.0": "Código publicado desde v1.0.0"
 }
