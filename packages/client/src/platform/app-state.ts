@@ -20,7 +20,10 @@ export interface AppStateSource {
 
 async function capacitorApp(): Promise<AppStateSource> {
   const { App } = await import("@capacitor/app");
-  return App as unknown as AppStateSource;
+  // Wrapped, never returned bare: the plugin is a proxy that answers every property, `then` included, so this async
+  // function's promise, resolved with it, called `App.then()`. The native side rejects that ("App.then()" is not
+  // implemented on ios), and the unhandled rejection stopped the iOS app before its first screen (#1085).
+  return { addListener: (event, listener) => App.addListener(event, listener) };
 }
 
 /** The source for this build, or null where the shell reports no app state. */
