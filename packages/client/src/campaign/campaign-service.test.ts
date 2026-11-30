@@ -16,12 +16,7 @@ import { campaignDefinitionOf } from "@mc/cards";
 import { factsOf } from "../progression/achievements.js";
 import { extrasProgressOf } from "../progression/extras.js";
 import { progressOf } from "../progression/unlocks.js";
-import {
-  CAMPAIGN_RECORDS,
-  CampaignRecordConflictError,
-  CampaignService,
-  enteredPlayAtSetup,
-} from "./campaign-service.js";
+import { CAMPAIGN_RECORDS, CampaignService, enteredPlayAtSetup } from "./campaign-service.js";
 
 const POOL = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
 
@@ -315,12 +310,11 @@ describe("CampaignService", () => {
     if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
     // The step: discard the attempt. Its compensation: restore the composed record, if nothing wrote the run since.
     const discarded = await campaigns.discardAttempt(composed.record);
-    const restored = await campaigns.restoreIfUnchanged(discarded, composed.record);
-    expect(restored.attempt).toBeDefined();
+    expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(true);
     expect((await campaigns.load(signed.id))?.attempt).toBeDefined();
   });
 
-  test("a conditional restore leaves a newer record alone and reports the conflict", async () => {
+  test("a conditional restore leaves a newer record alone and answers false", async () => {
     const campaigns = service();
     const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
     const composed = await campaigns.compose(signed);
@@ -328,21 +322,17 @@ describe("CampaignService", () => {
     const discarded = await campaigns.discardAttempt(composed.record);
     // Something else writes the run after the step (a newer update): the compensation must not overwrite it.
     const newer = await campaigns.setSeatDeck(discarded, 1, { ...ROSTER[0]!.deck, aspects: ["justice"] });
-    await expect(campaigns.restoreIfUnchanged(discarded, composed.record)).rejects.toBeInstanceOf(
-      CampaignRecordConflictError,
-    );
+    expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(false);
     const stored = await campaigns.load(signed.id);
     expect(stored?.attempt).toBeUndefined();
     expect(stored?.seats[0]!.deck.aspects).toEqual(["justice"]);
     expect(stored?.updatedAt).toBe(newer.updatedAt);
   });
 
-  test("a conditional restore of a run that is gone reports the conflict", async () => {
+  test("a conditional restore of a run that is gone answers false", async () => {
     const campaigns = service();
     const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
-    await expect(campaigns.restoreIfUnchanged({ ...signed, id: "missing" }, signed)).rejects.toBeInstanceOf(
-      CampaignRecordConflictError,
-    );
+    expect(await campaigns.restoreIfUnchanged({ ...signed, id: "missing" }, signed)).toBe(false);
   });
 
   test("starting a run over retires that run's game in progress and no other; dropping a composed issue retires nothing", async () => {
