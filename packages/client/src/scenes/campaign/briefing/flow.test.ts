@@ -27,7 +27,9 @@ vi.mock("../../../session.js", () => ({
   campaignService: () => service,
   appSession: () => ({ store, music: null }),
 }));
-vi.mock("../../../ui/transitions.js", () => ({ requestScreen: (...args: unknown[]) => goToScreen(...args) }));
+vi.mock("../../../ui/transitions.js", () => ({
+  requestScreenAsync: async (...args: unknown[]) => goToScreen(...args),
+}));
 vi.mock("../unfolded-game-route.js", () => ({
   routeUnfoldedGame: (...args: unknown[]) => (routeUnfolded as (...a: unknown[]) => Promise<boolean>)(...args),
 }));

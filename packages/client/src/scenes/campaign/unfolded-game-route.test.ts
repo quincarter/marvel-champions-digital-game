@@ -11,7 +11,7 @@ const store = {
 const requestScreen = vi.fn(() => true);
 vi.mock("../../session.js", () => ({ appSession: () => ({ store }) }));
 vi.mock("../../ui/transitions.js", () => ({
-  requestScreen: (...args: unknown[]) => (requestScreen as (...a: unknown[]) => boolean)(...args),
+  requestScreenAsync: async (...args: unknown[]) => (requestScreen as (...a: unknown[]) => boolean)(...args),
 }));
 vi.mock("../../campaign/unfolded-game.js", () => ({
   unfoldedGameOf: (_record: unknown, saves: unknown[]) => saves[0] ?? null,

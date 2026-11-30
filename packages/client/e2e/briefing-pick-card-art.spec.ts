@@ -150,14 +150,19 @@ test("Age of Apocalypse: a pick whose option is a card shows the card, which ope
 }) => {
   test.setTimeout(180_000);
   await openBriefing(page, "seedAoaRun", "afterIssue3");
-  await expect.poll(async () => await stopKeys(page)).toContain("call-inspect:0");
+  // A call's option stops are keyed by option id: the first card's picture and its button are the first two of each kind.
+  const firstOf = async (prefix: string): Promise<string> =>
+    (await stopKeys(page)).find((key) => key.startsWith(prefix)) ?? "";
+  await expect.poll(async () => await firstOf("call-inspect:")).not.toBe("");
+  const inspectKey = await firstOf("call-inspect:");
+  const optionKey = await firstOf("call-option:");
   expect((await findText(page, "SEAT 1", "CampaignBriefing")).length).toBeGreaterThan(0);
   await expect.poll(() => cardScansDrawn(page), { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
-  await inspectAndClose(page, "call-inspect:0", "DESPERATE MEASURES");
+  await inspectAndClose(page, inspectKey, "DESPERATE MEASURES");
   expect((await findText(page, "SEAT 1", "CampaignBriefing")).length, "reading did not answer").toBeGreaterThan(0);
 
   // The option's own button answers for seat 1; seat 2 is asked the same thing next.
-  await clickStop(page, "call-option:0", "CampaignBriefing");
+  await clickStop(page, optionKey, "CampaignBriefing");
   await expect.poll(async () => (await findText(page, "SEAT 2", "CampaignBriefing")).length).toBeGreaterThan(0);
-  expect(await stopKeys(page)).toContain("call-inspect:0");
+  expect(await firstOf("call-inspect:"), "seat 2 is asked with the card shown").not.toBe("");
 });

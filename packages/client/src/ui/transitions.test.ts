@@ -22,7 +22,8 @@ vi.mock("./lazy-text.js", () => ({
   },
 }));
 
-const { fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, revealWhenPainted } = await import("./transitions.js");
+const { fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, requestScreenAsync, revealWhenPainted } =
+  await import("./transitions.js");
 
 type Handler = (...args: unknown[]) => void;
 
@@ -97,6 +98,47 @@ beforeEach(() => {
   loader.load.mockReset();
   paint.waiting = 0;
   paint.held.clear();
+});
+
+describe("requestScreenAsync", () => {
+  it("resolves true once the chunk is in and the fade out has begun", async () => {
+    loader.load.mockImplementation(async (key) => void loader.registered.add(key));
+    const screen = fakeScene();
+    expect(await requestScreenAsync(screen.scene, "Extras")).toBe(true);
+    expect(screen.fades).toEqual([{ direction: "out", durationMs: 200 }]);
+    screen.finishFadeOut();
+    expect(screen.start).toHaveBeenCalledWith("Extras", {});
+  });
+
+  it("a chunk that rejects is a refusal: no fade, no start, and the screen stays up", async () => {
+    loader.load.mockRejectedValue(new Error("404"));
+    const screen = fakeScene();
+    expect(await requestScreenAsync(screen.scene, "Broken")).toBe(false);
+    expect(screen.fades).toEqual([]);
+    expect(screen.start).not.toHaveBeenCalled();
+    // The screen is given back: a later request is not blocked as if still loading.
+    loader.load.mockImplementation(async (key) => void loader.registered.add(key));
+    expect(await requestScreenAsync(screen.scene, "Extras")).toBe(true);
+  });
+
+  it("a chunk that resolves but is still not registered is a refusal", async () => {
+    loader.load.mockResolvedValue(undefined);
+    const screen = fakeScene();
+    expect(await requestScreenAsync(screen.scene, "Extras")).toBe(false);
+    expect(screen.fades).toEqual([]);
+  });
+
+  it("a request while another is loading is refused, and a screen left meanwhile refuses its own", async () => {
+    let arrive: () => void = () => undefined;
+    loader.load.mockReturnValue(new Promise<void>((resolve) => (arrive = resolve)));
+    const screen = fakeScene();
+    const first = requestScreenAsync(screen.scene, "Extras");
+    expect(await requestScreenAsync(screen.scene, "Extras")).toBe(false);
+    screen.shutdown();
+    arrive();
+    expect(await first).toBe(false);
+    expect(screen.start).not.toHaveBeenCalled();
+  });
 });
 
 describe("goToScreen", () => {
