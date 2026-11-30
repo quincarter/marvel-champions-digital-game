@@ -1,0 +1,58 @@
+/**
+ * The shared overlay layer: what every overlay over a routed page has in common, once. An overlay draws its own box and scrim
+ * in the DOM (`scenes/overlay/overlay-scene.ts`, `mc-dialog`), over the page in `#mc-outlet`; this is the page's side of it. While
+ * any overlay is up the page is `inert` (no focus, no press, hidden from assistive technology: the scrim shows it dimmed, and it
+ * takes nothing under it), and when the last one closes the page is live again and focus returns to the control that had it
+ * when the first opened (as `dom/modal-controller.ts` does for one dialog), if that control is still in the page.
+ *
+ * Which scenes are overlays is a pure rule (`overlayUp`): a running scene that is no screen, no chrome and no always-on music or
+ * loader. A canvas overlay (`router/canvas-overlays.ts`) is not counted here: it hides the page instead.
+ */
+import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
+import { CANVAS_OVERLAYS } from "../router/canvas-overlays.js";
+import { routeForScene } from "../router/routes.js";
+
+const ALWAYS: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
+
+/** Whether a DOM overlay is up among the running scenes' keys. */
+export function overlayUp(runningKeys: readonly string[]): boolean {
+  return runningKeys.some(
+    (key) =>
+      !ALWAYS.has(key) && !CHROME_SCENES.has(key) && !CANVAS_OVERLAYS.has(key) && routeForScene(key) === undefined,
+  );
+}
+
+export interface OverlayLayer {
+  /** Reads the running scenes and updates the page; called on each scene operation and on a timer. */
+  sync(): void;
+  dispose(): void;
+}
+
+/** `outlet` is the page's container; `running` lists the running scenes' keys. */
+export function installOverlayLayer(outlet: HTMLElement, running: () => readonly string[]): OverlayLayer {
+  let opener: HTMLElement | null = null;
+  let up = false;
+  const sync = (): void => {
+    const now = overlayUp(running());
+    if (now === up) return;
+    up = now;
+    if (now) {
+      const active = document.activeElement;
+      opener = active instanceof HTMLElement && outlet.contains(active) ? active : null;
+      outlet.toggleAttribute("inert", true);
+    } else {
+      outlet.toggleAttribute("inert", false);
+      const back = opener;
+      opener = null;
+      if (back?.isConnected && outlet.contains(back)) back.focus({ preventScroll: true });
+    }
+  };
+  return {
+    sync,
+    dispose: () => {
+      outlet.toggleAttribute("inert", false);
+      up = false;
+      opener = null;
+    },
+  };
+}

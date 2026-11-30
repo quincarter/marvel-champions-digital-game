@@ -1,0 +1,76 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from "vitest";
+import { SCENES } from "../scenes/keys.js";
+import { installOverlayLayer, overlayUp } from "./overlay-layer.js";
+
+afterEach(() => document.body.replaceChildren());
+
+describe("overlayUp", () => {
+  it("is false with only screens, chrome and the always-on scenes running", () => {
+    expect(overlayUp([SCENES.boot, SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton])).toBe(false);
+  });
+
+  it("is true for a DOM overlay", () => {
+    for (const key of [SCENES.settings, SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
+      expect(overlayUp([SCENES.music, SCENES.title, key]), key).toBe(true);
+  });
+
+  it("is false for a canvas overlay, which hides the page instead", () => {
+    expect(overlayUp([SCENES.music, SCENES.title, SCENES.gamesList])).toBe(false);
+  });
+});
+
+describe("installOverlayLayer", () => {
+  function rig() {
+    const outlet = document.createElement("div");
+    const button = document.createElement("button");
+    outlet.append(button);
+    document.body.append(outlet);
+    let running: string[] = [SCENES.music, SCENES.title];
+    const layer = installOverlayLayer(outlet, () => running);
+    return { outlet, button, layer, set: (keys: string[]) => (running = keys) };
+  }
+
+  it("makes the page inert while an overlay is up, and live again when it closes", () => {
+    const { outlet, layer, set } = rig();
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(false);
+    set([SCENES.music, SCENES.title, SCENES.settings]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(true);
+    set([SCENES.music, SCENES.title]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(false);
+  });
+
+  it("returns focus to the control that had it when the first overlay opened", () => {
+    const { button, layer, set } = rig();
+    button.focus();
+    set([SCENES.music, SCENES.title, SCENES.settings]);
+    layer.sync();
+    button.blur();
+    set([SCENES.music, SCENES.title, SCENES.settings, SCENES.languagePopup]);
+    layer.sync();
+    set([SCENES.music, SCENES.title]);
+    layer.sync();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("does not move focus when the control is gone", () => {
+    const { button, layer, set } = rig();
+    button.focus();
+    set([SCENES.music, SCENES.title, SCENES.settings]);
+    layer.sync();
+    button.remove();
+    set([SCENES.music, SCENES.title]);
+    expect(() => layer.sync()).not.toThrow();
+  });
+
+  it("leaves the page live when disposed", () => {
+    const { outlet, layer, set } = rig();
+    set([SCENES.music, SCENES.title, SCENES.settings]);
+    layer.sync();
+    layer.dispose();
+    expect(outlet.hasAttribute("inert")).toBe(false);
+  });
+});

@@ -15,6 +15,7 @@ import { setSceneLeaver } from "../services/screen-host.js";
 import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
+import { installOverlayLayer } from "../services/overlay-layer.js";
 import { installPageServices } from "../services/install-services.js";
 import { canvasStateFor } from "./canvas-overlays.js";
 import { mayRest, setPageRouteUp } from "./loop-rest.js";
@@ -58,7 +59,17 @@ export function installRouting(
     app.dataset.canvas = state;
     setPageRouteUp(state === "hidden");
   };
-  const watching = setInterval(syncCanvas, 250);
+  // Every DOM overlay over a page shares the page's side of it: the page is inert under them, and focus returns after.
+  const overlays = document.getElementById("mc-outlet")
+    ? installOverlayLayer(document.getElementById("mc-outlet")!, () =>
+        game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+      )
+    : null;
+  undo.push(() => overlays?.dispose());
+  const watching = setInterval(() => {
+    syncCanvas();
+    overlays?.sync();
+  }, 250);
   undo.push(() => clearInterval(watching));
   setSceneLeaver(goToScreen);
   if (app) app.pages = new Map([["title", () => html`<mc-title-route></mc-title-route>`]]);
@@ -71,6 +82,7 @@ export function installRouting(
     installSceneBridge(game, router, classes, () => {
       poke();
       syncCanvas();
+      overlays?.sync();
     }),
   );
   const sleep = installLoopSleep(
