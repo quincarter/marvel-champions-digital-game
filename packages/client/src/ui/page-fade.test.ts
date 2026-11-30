@@ -13,11 +13,11 @@ afterEach(() => {
 });
 
 describe("PageFade", () => {
-  it("starts on the void, blocking the page", () => {
+  it("starts on the void, taking no press (a screen on the void is pressable, as a Phaser one is)", () => {
     const host = document.body;
     const fade = new PageFade(host);
     expect(fade.opacity).toBe(1);
-    expect(overlay().style.pointerEvents).toBe("auto");
+    expect(overlay().style.pointerEvents).toBe("none");
   });
 
   it("fades in linearly over the screen fade, and lets the page take presses", () => {
