@@ -19,6 +19,8 @@ import { McConfirmPromptStyles } from "./mc-confirm-prompt.styles.js";
  * @prop width - The box's widest, px (560; Pause's ink confirm sets 420).
  * @prop tone - paper (default) | ink: the destructive confirm over Pause. An ink box with a bold sentence and Bangers
  *   buttons, drawn above the sheet it covers.
+ * @prop plain - With the ink tone: the one-time questions and notices over a screen (sync setup, win rates, renderer notice):
+ *   a regular sentence and the plain buttons, not Pause's bold sentence and Bangers buttons.
  * @prop locked - A tap on the scrim answers nothing (a confirm that must be answered).
  * @prop alert - The box is an alertdialog.
  * @prop label - The box's assistive name when it has no heading (the sentence).
@@ -36,6 +38,7 @@ export class McConfirmPrompt extends LitElement {
     width: { type: Number },
     tone: { type: String, reflect: true },
     locked: { type: Boolean },
+    plain: { type: Boolean, reflect: true },
     alert: { type: Boolean },
     label: { type: String },
   };
@@ -47,6 +50,7 @@ export class McConfirmPrompt extends LitElement {
   declare width: number;
   declare tone: "paper" | "ink";
   declare locked: boolean;
+  declare plain: boolean;
   declare alert: boolean;
   declare label: string;
 
@@ -59,6 +63,7 @@ export class McConfirmPrompt extends LitElement {
     this.width = 560;
     this.tone = "paper";
     this.locked = false;
+    this.plain = false;
     this.alert = false;
     this.label = "";
   }
@@ -82,7 +87,7 @@ export class McConfirmPrompt extends LitElement {
             html`<mc-popup-button
               .button=${button}
               .glyph=${this.glyphs[button.key] ?? null}
-              ?display=${ink}
+              ?display=${ink && !this.plain}
             ></mc-popup-button>`,
         )}
       </mc-button-row>

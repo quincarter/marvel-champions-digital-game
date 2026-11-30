@@ -36,6 +36,13 @@ export const McConfirmPromptStyles = css`
   :host([tone="ink"]) .buttons {
     --button-row-gap: 10px;
   }
+  /* The ink tone for a one-time question or notice: the same box, with the sentence as written. */
+  :host([tone="ink"][plain]) .sentence {
+    font-weight: 400;
+    line-height: 1.45;
+    opacity: 0.9;
+    white-space: pre-line;
+  }
   @media (max-width: 380px), (max-height: 480px) {
     :host([tone="ink"]) mc-dialog {
       --dialog-pad: 14px;
