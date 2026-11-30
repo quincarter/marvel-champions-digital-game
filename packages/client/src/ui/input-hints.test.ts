@@ -1,7 +1,7 @@
-// @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
 import { bindInputHints, type HintsHost } from "./input-hints.js";
 
+vi.mock("phaser", () => ({ default: { Scenes: { Events: { UPDATE: "update", SHUTDOWN: "shutdown" } } } }));
 vi.mock("../session.js", () => ({ appSession: () => ({ settings: { reducedMotion: false } }) }));
 
 function host() {
