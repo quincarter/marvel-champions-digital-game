@@ -118,6 +118,8 @@ export interface ComicBeat {
    * the framing as is (a pull-back to the whole page, or any box whose panels are framed exactly).
    */
   readonly show?: ComicPanelRect;
+  /** A stable name for the beat, for text keyed by beat (`scenario-intros-es.ts`) rather than by position. */
+  readonly id?: string;
   readonly caption?: string;
   readonly lines: readonly StoryLine[];
   readonly sfx?: string;
