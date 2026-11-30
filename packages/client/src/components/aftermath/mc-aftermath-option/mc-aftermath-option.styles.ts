@@ -65,4 +65,10 @@ export const McAftermathOptionStyles = css`
     right: 10px;
     font-size: var(--mc-small-10);
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .text,
+  .tag,
+  .with {
+    pointer-events: none;
+  }
 `;

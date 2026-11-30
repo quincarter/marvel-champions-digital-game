@@ -132,7 +132,7 @@ function pickerOf(
   const decision = group.decisions[seat];
   const confirmed = group.confirmedSeatNumbers.includes(seat);
   const filtered = filterCollectionPicker(rowsAll, {
-    ranking: state.pickerText.trim() === "" ? null : state.pickerRanking,
+    ranking: state.search.query.trim() === "" ? null : state.search.ranking,
     aspect: state.pickerAspect,
   });
   return {
@@ -157,7 +157,7 @@ function pickerOf(
     search: confirmed
       ? null
       : {
-          value: state.pickerText,
+          value: state.search.query,
           placeholder: t("aftermath.picker.search"),
           clearLabel: t("deckPicker.searchClear"),
         },

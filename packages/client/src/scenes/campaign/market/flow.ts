@@ -20,9 +20,14 @@ import type { CampaignChoiceAnswer, CampaignPendingChoice } from "@mc/engine";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignService } from "../../../session.js";
-import { answerMarketAsk, canAddToCart, isMarketPendingChoice } from "../../../view/campaign-market-model.js";
+import {
+  answerMarketAsk,
+  canAddToCart,
+  isMarketPendingChoice,
+  type MarketCartItem,
+} from "../../../view/campaign-market-model.js";
 import type { CampaignHost } from "../shared/campaign-host.js";
-import { runTransaction } from "../shared/transaction.js";
+import { runTransaction, step as step_ } from "../shared/transaction.js";
 import { cardOf, numberField } from "./catalog.js";
 import type { MarketState } from "./state.js";
 
@@ -98,20 +103,28 @@ export class MarketFlow {
     return this.host.load<ComposeResult>("compose", () => campaignService().compose(record!, answers));
   }
 
-  /** Makes a compose's answer the state: the next Market ask, or the hand-over to Briefing. Returns whether the visit goes on here. */
-  async #adopt(answers: readonly CampaignChoiceAnswer[], result: ComposeResult): Promise<boolean> {
+  /**
+   * Makes a compose's answer the state: the next Market ask, or the hand-over to Briefing. `carry` is the cart left after the ask that
+   * was just answered, and `seat` the seat that ask belonged to: the leftover belongs to that seat only, so a new seat's ask starts
+   * from an empty basket and never inherits it. Answers "stays" (the next Market ask is up), "left" or "refused" (the hand-over was).
+   */
+  async #adopt(
+    answers: readonly CampaignChoiceAnswer[],
+    result: ComposeResult,
+    carry?: { readonly cart: readonly MarketCartItem[]; readonly seat: number | null },
+  ): Promise<"stays" | "left" | "refused"> {
     const state = this.state;
     state.answers = [...answers];
     if (result.kind === "done" || !isMarketPendingChoice(result.choice, cardOf)) {
       state.pending = null;
-      await this.host.leave("briefing");
-      return false;
+      return (await this.host.leave("briefing")) ? "left" : "refused";
     }
     state.pending = result.choice;
     this.syncSeat();
+    if (carry && result.choice.seatNumber === carry.seat) state.cart = [...carry.cart];
     state.status = "ready";
     this.draw();
-    return true;
+    return "stays";
   }
 
   /** Adds or removes `cardId` from the active seat's cart: never talks to the runner. */
@@ -163,38 +176,51 @@ export class MarketFlow {
   }
 
   /**
-   * One ask as one transaction. `apply` stages its answer and composes with it; `proceed` makes the result the state (the answers,
-   * the next ask and the cart move together); `rollback` puts back what the ask found. Returns whether the checkout may go on.
+   * One ask as one transaction (`runTransaction`). The step stages its answer and composes with it; `proceed` makes the result the
+   * state (the answers, the next ask and the cart move together; a hand-over to Briefing is awaited and may be refused); a refused
+   * hand-over or a failed compose puts back what the ask found. Returns whether the checkout may go on.
    */
   async #askOnce(pending: CampaignPendingChoice): Promise<boolean> {
     const state = this.state;
     const before = { answers: state.answers, pending, cart: state.cart };
+    const seat = pending.seatNumber;
     const step = answerMarketAsk(pending, before.cart);
     const staged: readonly CampaignChoiceAnswer[] = [...before.answers, step.answer];
     state.busy = true;
     this.draw();
-    let stays = false;
-    const result = await runTransaction<ComposeResult>({
-      apply: async () => {
-        const outcome = await this.#compose(staged);
-        if (outcome.status === "stale") throw new StaleCheckout();
-        if (outcome.status === "error") throw outcome.error;
-        return outcome.value;
-      },
-      proceed: async (composed) => {
+    let composed: ComposeResult | null = null;
+    const adopted: { value: "stays" | "left" | "refused" } = { value: "refused" };
+    const result = await runTransaction({
+      steps: [
+        step_({
+          name: "compose",
+          apply: async () => {
+            const outcome = await this.#compose(staged);
+            if (outcome.status === "stale") throw new StaleCheckout();
+            if (outcome.status === "error") throw outcome.error;
+            composed = outcome.value;
+            return null;
+          },
+          compensate: () => undefined,
+        }),
+      ],
+      proceed: async () => {
         state.busy = false;
-        stays = await this.#adopt(staged, composed);
-        if (stays) state.cart = [...step.remainingCart];
-        return true;
+        adopted.value = await this.#adopt(staged, composed!, { cart: step.remainingCart, seat });
+        return adopted.value !== "refused";
       },
-      rollback: () => {
-        state.answers = before.answers;
-        state.pending = before.pending;
-        state.cart = before.cart;
-      },
-      alive: () => this.host.alive(),
+      visit: () => this.host.alive(),
     });
     state.busy = false;
+    if (result.status === "refused") {
+      // The hand-over was refused: the ask is put back as it was found, with a word for the player.
+      state.answers = before.answers;
+      state.pending = before.pending;
+      state.cart = before.cart;
+      state.notice = t("market.checkoutFailed");
+      this.draw();
+      return false;
+    }
     if (result.status === "failed") {
       // The compose failed (or a newer one took over): nothing was staged. A failure says so; the cart is as it was.
       if (!(result.error instanceof StaleCheckout)) {
@@ -203,7 +229,7 @@ export class MarketFlow {
       }
       return false;
     }
-    return result.status === "committed" && stays;
+    return result.status === "committed" && adopted.value === "stays";
   }
 
   /** A new active seat always starts from an empty basket. */

@@ -18,7 +18,7 @@ import { storyFor } from "../../campaign/story.js";
 import { appSession, campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignDossierLog, campaignDossierOverview } from "../../view/campaign-dossier-model.js";
 import { campaignRunModel, lostAtLineOf } from "../../view/campaign-run-model.js";
 import { SCENES } from "../keys.js";
@@ -209,7 +209,7 @@ export class CampaignDossierScene extends Phaser.Scene {
 
   /** The one way out of this screen: the host's requested-then-committed hand-over (a refused one gives the screen back). */
   #go(key: (typeof SCENES)[keyof typeof SCENES], data?: object): void {
-    void this.#host.navigate(() => requestScreen(this, key, data));
+    void this.#host.navigate(() => requestScreenAsync(this, key, data));
   }
 
   #setTab(tab: DossierTab): void {

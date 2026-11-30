@@ -59,4 +59,8 @@ export const McDossierIssueRowStyles = css`
     opacity: 0.7;
     font-size: var(--mc-small-10);
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .text {
+    pointer-events: none;
+  }
 `;

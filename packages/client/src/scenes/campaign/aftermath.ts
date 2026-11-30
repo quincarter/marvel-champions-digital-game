@@ -20,7 +20,7 @@ import { POOL_VERSION } from "../../content/pool.js";
 import { campaignCardsById } from "../../content/campaign-pool.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import {
   collectionPickerAspects,
   collectionPickerRows,
@@ -37,18 +37,19 @@ import { BriefingHints } from "./briefing/hints.js";
 import { AftermathFlow } from "./aftermath/flow.js";
 import { aftermathPageModelOf } from "./aftermath/page-model.js";
 import { newAftermathState, type AftermathState } from "./aftermath/state.js";
+import { PickerSearch } from "./roster/picker-search.js";
 import { searchKeyOf } from "./roster/search-key.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignAftermathData } from "./routes.js";
 
 export class CampaignAftermathScene extends Phaser.Scene {
-  #state: AftermathState = newAftermathState({ runId: "" });
+  /** Ranks the collection picker's cards for the query off the main thread; one per visit. */
+  #worker = new DeckSearchClient();
+  #state: AftermathState = newAftermathState({ runId: "" }, new PickerSearch(this.#worker, () => undefined));
   #flow!: AftermathFlow;
   #hints: BriefingHints | null = null;
   /** The caret is in the picker's field: the route stands aside while someone types. */
   #typing = false;
-  /** Ranks the collection picker's cards for the query off the main thread. */
-  readonly #search = new DeckSearchClient();
   /**
    * The comic summary's page and camera are the Phaser reader's (`ui/comic-reader.ts`), drawn into the canvas behind the host's
    * transparent stage: what it adds to the display list is replaced on every paint, and its tweens redraw only that.
@@ -57,7 +58,6 @@ export class CampaignAftermathScene extends Phaser.Scene {
   readonly #cinematic = new CinematicDriver(() => this.#paintComic());
   #spotPan: SpotlightAutoPan | null = null;
   #comicSeen: unknown = null;
-  #searchDocsKey = "";
   readonly #host: CampaignHost<"mc-aftermath-page"> = new CampaignHost(this, {
     tag: "mc-aftermath-page",
     ready: () => this.#hints !== null,
@@ -92,9 +92,10 @@ export class CampaignAftermathScene extends Phaser.Scene {
   }
 
   init(data: CampaignAftermathData): void {
-    this.#state = newAftermathState(data);
+    // A new visit: its own worker and its own search epochs, so nothing a past visit asked can answer into this one.
+    this.#worker = new DeckSearchClient();
+    this.#state = newAftermathState(data, new PickerSearch(this.#worker, () => this.#host.draw()));
     this.#typing = false;
-    this.#searchDocsKey = "";
   }
 
   create(): void {
@@ -110,7 +111,8 @@ export class CampaignAftermathScene extends Phaser.Scene {
       this.#spotPan = null;
       this.#hints?.dispose();
       this.#hints = null;
-      this.#search.destroy();
+      this.#state.search.close();
+      this.#worker.destroy();
     });
     // Before the route, so the press that puts the caret in the picker's search field is not also the one that takes it out.
     bindTextFieldEscape(
@@ -125,13 +127,12 @@ export class CampaignAftermathScene extends Phaser.Scene {
     host.element.addEventListener("mc-search-focus", (event) => {
       this.#typing = event.detail.focused;
     });
-    this.#flow = new AftermathFlow(
-      this.#state,
-      () => host.draw(),
-      (key, data) => void host.navigate(() => requestScreen(this, key, data)),
-      () => host.alive && !host.signal.aborted,
-      () => this.#search.cancel(),
-    );
+    // Every async step runs on this visit's own scope: once the visit is replaced its loads are stale and its hand-overs refused.
+    const scope = host.scope();
+    this.#flow = new AftermathFlow(this.#state, () => scope.draw(), {
+      load: (key, run) => scope.load(key, run),
+      go: (key, data) => scope.navigate(() => requestScreenAsync(this, key, data)),
+    });
     // Folding replays the finished game, which takes a phone a moment: the page says so rather than leave the screen black.
     void this.#flow.load();
     fadeScreenIn(this);
@@ -166,7 +167,8 @@ export class CampaignAftermathScene extends Phaser.Scene {
         state.pickerAspect = detail.aspect === "all" ? null : (detail.aspect as AftermathState["pickerAspect"]);
         return this.#host.draw();
       case "search":
-        return this.#requestSearch(detail.value);
+        this.#state.search.setQuery(detail.value);
+        return this.#host.draw();
       case "inspect":
         return this.#inspectCard(detail.cardId);
       case "retry":
@@ -182,30 +184,9 @@ export class CampaignAftermathScene extends Phaser.Scene {
     if (!group?.collectionPick) return;
     const optionIds = group.catalog.map((option) => option.cardId as string);
     const documents = collectionPickerSearchDocumentsOf(optionIds, campaignCardsById());
-    const key = searchKeyOf(POOL_VERSION, documents);
-    if (key === this.#searchDocsKey) return;
-    this.#searchDocsKey = key;
-    this.#search.setDocuments(documents, key);
-    const text = this.#state.pickerText;
-    // After this draw, not inside it: the answer draws again.
-    if (text.trim() !== "") queueMicrotask(() => this.#host.alive && this.#requestSearch(text));
-  }
-
-  /** Asks the worker to rank the cards for the text; the picker draws when the newest answer arrives. An empty text clears at once. */
-  #requestSearch(text: string): void {
-    const state = this.#state;
-    state.pickerText = text;
-    if (text.trim() === "") {
-      this.#search.cancel();
-      state.pickerRanking = null;
-      this.#host.draw();
-      return;
-    }
-    this.#search.search(text, (ranked) => {
-      if (!this.#host.alive || state.pickerText !== text) return;
-      state.pickerRanking = new Map(ranked.map((r) => [r.id, r.score]));
-      this.#host.draw();
-    });
+    // PickerSearch hands the worker the cards only when their words changed, drops the ranking it held, and asks the open query of
+    // the new list unless something newer happened first.
+    this.#state.search.documents(documents, searchKeyOf(POOL_VERSION, documents));
   }
 
   #clearComic(): void {
@@ -290,13 +271,13 @@ export class CampaignAftermathScene extends Phaser.Scene {
     if (!record || this.#state.busy) return;
     const finale = leaveSummaryDestination(record.status) === "finale";
     void this.#host.navigate(() =>
-      requestScreen(this, finale ? SCENES.campaignFinale : SCENES.campaignOpener, { runId: record.id }),
+      requestScreenAsync(this, finale ? SCENES.campaignFinale : SCENES.campaignOpener, { runId: record.id }),
     );
   }
 
   #leaveToRun(): void {
     const runId = this.#state.data.runId;
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId }));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignRun, { runId }));
   }
 
   /** Y: the card in full. */
