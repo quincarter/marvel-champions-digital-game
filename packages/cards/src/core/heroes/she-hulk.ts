@@ -138,7 +138,7 @@ export const SHE_HULK_NEMESIS = defineAbilities({
   "01163.genetically-enhanced-constant-2": constant(gets("hp", 3, { hostOfSelf: true })),
   // Titania's Fury — When Revealed: Titania attacks your hero. If Titania did not attack, heal all damage from Titania and this card gains surge.
   "01164.when-revealed": whenRevealed(
-    // "Your hero": in alter-ego form Titania does not attack (RRG 1.8 "Form, Change Form", p. 20).
+    // "Your hero": in alter-ego form Titania does not attack (RRG 1.8 "Form, Change Form", p. 21).
     enemyAttack(named(TITANIA), { against: you, bind: "fury", heroOnly: true }),
     ifThen(not(made("fury")), [heal(damageOn(named(TITANIA)), named(TITANIA)), surge()]),
   ),

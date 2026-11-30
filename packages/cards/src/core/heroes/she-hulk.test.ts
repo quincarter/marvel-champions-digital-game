@@ -83,7 +83,7 @@ describe("Superhuman Strength (01028) when the attacked enemy leaves play (FFG r
 });
 
 // Titania's Fury (01164) — "Titania attacks your hero. If Titania did not attack, heal all damage from Titania and this
-// card gains surge." RRG 1.8 "Form, Change Form" (p. 20): a card ability that interacts with your hero does not
+// card gains surge." RRG 1.8 "Form, Change Form" (p. 21): a card ability that interacts with your hero does not
 // interact with your identity while you are in alter-ego form, so Titania does not attack an alter-ego.
 describe("Titania's Fury (01164) and your form", () => {
   const TITANIA = "01162";

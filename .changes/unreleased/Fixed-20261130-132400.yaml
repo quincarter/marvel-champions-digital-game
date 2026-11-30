@@ -1,3 +1,3 @@
 kind: Fixed
-body: Masters of Mayhem, Hail Hydra!, Titania's Fury and Tail Sweep no longer attack a player in alter-ego form, who has no hero to attack; their "if no attack was made" text resolves instead (#1088, reported by @javgoro).
+body: Masters of Mayhem, Swarm Attack, Hail Hydra!, Titania's Fury and Tail Sweep no longer attack a player in alter-ego form, who has no hero to attack; their "if no attack was made" text resolves instead (#1088, reported by @javgoro).
 time: 2026-11-30T13:24:00.0000000+00:00

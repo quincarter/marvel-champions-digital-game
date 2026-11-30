@@ -103,7 +103,7 @@ describe("A Mess of Things", () => {
   });
 
   it("Tail Sweep: with Scorpion engaged with you in alter-ego form, he has no hero to attack, so you are stunned", () => {
-    // RRG 1.8 "Form, Change Form" (p. 20): an ability that interacts with your hero does not interact with your
+    // RRG 1.8 "Form, Change Form" (p. 21): an ability that interacts with your hero does not interact with your
     // identity while you are in alter-ego form.
     const start = spiderManVsRiskyBusiness(["a_mess_of_things"]);
     const identity = identityOf(start);

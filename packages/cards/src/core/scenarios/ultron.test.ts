@@ -1,5 +1,5 @@
 import { activeEncounterDeck, activeVillain, applyCommand } from "@mc/engine";
-import { characterProfile, type GameState, type InstanceId } from "@mc/engine";
+import { characterProfile, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
@@ -17,6 +17,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
+import { driveEvents } from "../../testing/staging.js";
 
 const vsUltron = () =>
   startCoreGame(coreScenario("ultron", { players: [{ starterDeckId: "core-iron-man-aggression" }], seed: 8 }));
@@ -114,5 +115,37 @@ describe("Assault on NORAD (main scheme 2B)", () => {
     const { after, prompts } = playRound(stackEncounterDeck(stage1, "01186", "01149"), "0");
     expect(after.mainScheme.stageIndex).toBe(1);
     expect(prompts).toBe(0);
+  });
+});
+
+// Swarm Attack (01147) — "Each Drone minion engaged with your hero attacks. If no attacks were made this way, put the
+// top card of your deck into play facedown, engaged with you as a Drone minion." RRG 1.8 "Form, Change Form" (p. 21):
+// in alter-ego form you have no hero, so no Drone attacks and the fallback happens (#1088).
+describe("Swarm Attack (01147) and your form", () => {
+  const attacksBy = (events: readonly GameEvent[], enemy: InstanceId) =>
+    events.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === enemy).length;
+
+  it("alter-ego: your Drone does not attack, so the top card of your deck becomes a second Drone", () => {
+    const start = vsUltron();
+    expect(playerOf(start, P1).identity.form).toBe("alterEgo");
+    const [drone] = dronesOf(start) as [InstanceId];
+    const { state: after, events } = driveEvents(CORE_DEPS, stackEncounterDeck(start, "01186", "01147"), endTurn());
+    expect(attacksBy(events, drone)).toBe(0);
+    // A Drone entered play after Swarm Attack was revealed (the main scheme's advance gives one earlier, too).
+    const revealedAt = events.findIndex(
+      (e) => e.type === "encounterCardRevealed" && inst(after, e.instanceId).cardId === "01147",
+    );
+    const dronesAfter = events
+      .slice(revealedAt)
+      .flatMap((e) => (e.type === "cardMoved" && dronesOf(after).includes(e.instanceId) ? [e.instanceId] : []));
+    expect(dronesAfter).toHaveLength(1);
+  });
+
+  it("hero form: your Drone attacks your hero a second time", () => {
+    const start = vsUltron();
+    const [drone] = dronesOf(start) as [InstanceId];
+    const { events } = driveEvents(CORE_DEPS, stackEncounterDeck(start, "01186", "01147"), toHero(), endTurn());
+    // Once as the villain phase activates it, once for Swarm Attack.
+    expect(attacksBy(events, drone)).toBe(2);
   });
 });

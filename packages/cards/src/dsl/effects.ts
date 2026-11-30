@@ -682,7 +682,7 @@ export const enemyAttack = (
     readonly targetCharacter?: TargetRef;
     /**
      * "X attacks your hero" / "attacks the hero it is engaged with": no attack against a player in alter-ego form
-     * (`EffectSpec enemyAttack.heroOnly`, RRG 1.8 "Form, Change Form", p. 20). Not for "X attacks you".
+     * (`EffectSpec enemyAttack.heroOnly`, RRG 1.8 "Form, Change Form", p. 21). Not for "X attacks you".
      */
     readonly heroOnly?: boolean;
     /**

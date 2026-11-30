@@ -285,12 +285,48 @@ describe("Hail Hydra! (03030): 'each player who was not attacked this way' (ruli
     expect(found(run, P2)).toBe(1);
   });
 
-  it("P1 in alter-ego form: the Hydra minion engaged with P1 has no hero to attack, so P1 searches too (RRG 1.8 p. 20)", () => {
+  // RRG 1.8 "Form, Change Form" (p. 21): a player in alter-ego form has no hero to attack (#1088).
+  it("P1 in alter-ego form: the Hydra minion engaged with P1 does not attack, so P1 searches too", () => {
     const run = resolveHailHydra(() => firstLegal, { spares: 2, prepare: (state) => withForm(state, "alterEgo", P1) });
     expect(run.before.players.find((p) => p.playerId === P1)!.identity.form).toBe("alterEgo");
     expect(hydraEngagedWith(run.before, P1)).toEqual(run.base.soldiers);
     expect(found(run, P1)).toBe(1);
     expect(found(run, P2)).toBe(1);
+  });
+
+  it("mixed forms: P1's minion attacks P1's hero; P2's does not attack P2 (alter-ego), so only P2 searches", () => {
+    const run = resolveHailHydra(() => firstLegal, {
+      engaged: [P1, P2],
+      spares: 2,
+      prepare: (state) => withForm(state, "alterEgo", P2),
+    });
+    expect(run.before.players.find((p) => p.playerId === P2)!.identity.form).toBe("alterEgo");
+    const [mine, theirs] = run.base.soldiers;
+    expect(hydraEngagedWith(run.before, P1)).toEqual([mine]);
+    expect(hydraEngagedWith(run.before, P2)).toEqual([theirs]);
+    expect(found(run, P1)).toBe(0);
+    expect(found(run, P2)).toBe(1);
+  });
+
+  it("mixed forms, P2 (alter-ego) defends P1's attack with an ally: P2 was attacked and does not search", () => {
+    let ally: InstanceId | null = null;
+    const prepare = (state: GameState): GameState => {
+      const placed = allyInPlay(withForm(state, "alterEgo", P2), P2);
+      ally = placed.id;
+      return placed.state;
+    };
+    const run = resolveHailHydra(
+      defendingWith(() => (ally ? [ally] : [])),
+      { engaged: [P1, P2], spares: 2, prepare },
+    );
+    expect(run.before.players.find((p) => p.playerId === P2)!.identity.form).toBe("alterEgo");
+    expect(run.after.instances[ally!]!.exhausted).toBe(true);
+    // P2's own minion attacked nobody: P2's alter-ego took no damage.
+    const p2 = identityOf(run.after, P2);
+    expect(run.after.instances[p2]!.damage).toBe(run.before.instances[p2]!.damage);
+    // P2's own minion made no attack (P2 has no hero), but P2's ally defended the attack on P1 (ruling July 25, 2024).
+    expect(found(run, P1)).toBe(1);
+    expect(found(run, P2)).toBe(0);
   });
 
   it("P2 defends the attacks on both P1 and P3 (hero, then an ally): P2 skips the search, P1 and P3 search", () => {

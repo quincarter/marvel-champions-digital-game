@@ -4216,12 +4216,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // schemes"): the ability's controller, unless the enemy is on the other side of the table, where the activation
       // is against the first player of the team there, the player who turns its boost cards (MC56 p. 16, Q5; engine
       // reading, authority step 5).
-      const activatesAgainstOnItsSide = (enemy: InstanceId): PlayerId | null => {
-        const controller = frame.controllerId;
-        const there = firstPlayerOfAreaHolding(ctx.state, enemy);
-        if (there === null || controller === null) return controller ?? there;
-        return teamOf(ctx.state, controller).playerIds.includes(there) ? controller : there;
-      };
+      const activatesAgainstOnItsSide = (enemy: InstanceId): PlayerId | null =>
+        unengagedActivatesAgainst(ctx.state, enemy, frame.controllerId);
       const inPlayNow = cardsInPlay(ctx.state);
       const [character] =
         effect.kind === "enemyAttack" && effect.targetCharacter
@@ -4312,7 +4308,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           const player = getPlayer(ctx.state, playerId);
           if (!player || player.eliminated) continue;
           // "Attacks your hero" / "attacks the hero it is engaged with" (`heroOnly`): a player in alter-ego form has no
-          // hero to attack (RRG 1.8 "Form, Change Form", p. 20), so no attack is made against them; a "Then" or an
+          // hero to attack (RRG 1.8 "Form, Change Form", p. 21), so no attack is made against them; a "Then" or an
           // "if no attack was made this way" after it reads that.
           if (effect.kind === "enemyAttack" && effect.heroOnly && player.identity.form !== "hero") continue;
           const attacking = attacksAgainst(player);
@@ -4984,4 +4980,20 @@ function villainFaceRevealedByFlip(ctx: Ctx, id: InstanceId): void {
 function turnFacedown(ctx: Ctx, id: InstanceId): void {
   updateInstance(ctx, id, (i) => ({ ...i, faceup: false, facedownAs: { kind: "blank", traits: [] } }));
   emit(ctx, { type: "cardTurnedFacedown", instanceId: id });
+}
+
+/**
+ * Whom an enemy activated by a card ability (`enemyAttack` / `enemyScheme` / `enemyActivation` with no `against`)
+ * activates against when it is not engaged with anyone: the ability's controller, unless the enemy is on the other side
+ * of the table, where it is the first player of the team there (MC56 p. 16, Q5; engine reading, authority step 5).
+ * Shared with `orderEnemies`, which must agree with `applyEffect` on who an enemy would attack (`enemyAttack.heroOnly`).
+ */
+export function unengagedActivatesAgainst(
+  state: GameState,
+  enemy: InstanceId,
+  controller: PlayerId | null,
+): PlayerId | null {
+  const there = firstPlayerOfAreaHolding(state, enemy);
+  if (there === null || controller === null) return controller ?? there;
+  return teamOf(state, controller).playerIds.includes(there) ? controller : there;
 }

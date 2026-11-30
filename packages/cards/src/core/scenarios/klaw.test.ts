@@ -157,7 +157,7 @@ describe("Legions of Hydra modular set", () => {
 });
 
 // Masters of Mayhem (01133) — "Each Masters of Evil minion attacks the hero it is engaged with. If no attacks were made
-// this way, search …". RRG 1.8 "Form, Change Form" (p. 20): "While a player is in alter-ego form, card abilities that
+// this way, search …". RRG 1.8 "Form, Change Form" (p. 21): "While a player is in alter-ego form, card abilities that
 // interact with their hero do not interact with their identity." A minion engaged with an alter-ego has no hero to
 // attack, so the search happens instead (reported on Discord, Black Panther vs Klaw).
 describe("Masters of Mayhem (01133) and the engaged player's form", () => {

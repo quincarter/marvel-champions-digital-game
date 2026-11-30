@@ -54,7 +54,7 @@ export const CAP_NEMESIS = defineAbilities({
   // (a category search: the player chooses one of possibly several matches, unlike Core's `fetchIntoPlay`'s
   // single named card). Shuffle the encounter deck if it was searched.
   // A minion engaged with a player in alter-ego form is not engaged with a hero and has no hero to attack (RRG 1.8
-  // "Form, Change Form", p. 20: abilities that interact with a hero do not interact with an alter-ego), so it makes
+  // "Form, Change Form", p. 21: abilities that interact with a hero do not interact with an alter-ego), so it makes
   // no attack and that player was not attacked this way (`heroOnly`, as Masters of Mayhem; #1088).
   // "Attacked this way" is the attacked player of each of those attacks as it finished, not the player it was
   // initiated against: a player whose character defends an attack on another player is the attacked player (FFG
