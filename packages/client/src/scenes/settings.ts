@@ -131,7 +131,7 @@ export class SettingsOverlay extends Phaser.Scene implements SettingsHost {
     addPressShield(this, { x: 0, y: 0, width, height });
     // Nothing drawn: the entrance and exit tween this, and the panel rises and fades with it (`DomRegion.follow`).
     this.#anchor = this.add.graphics();
-    const mounted = mountElement(this, "mc-settings-page", { x: 0, y: 0, width, height });
+    const mounted = mountElement(this, "mc-settings-page", { x: 0, y: 0, width, height }, { overlay: true });
     this.#mounted = mounted;
     mounted.region.follow(this.#anchor);
     const { element } = mounted;

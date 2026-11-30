@@ -396,6 +396,7 @@ export class RoomLobbyScene extends Phaser.Scene {
     const { order, stops } = lobbyStops(
       { element: mounted.element, rectOf: (target) => mounted.region.rectOf(target) },
       floating,
+      (key) => this.#route?.focusKey(key),
     );
     this.#stops = stops;
     this.#route?.set(order, stops);

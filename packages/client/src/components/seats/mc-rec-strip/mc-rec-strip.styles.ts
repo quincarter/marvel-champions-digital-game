@@ -35,7 +35,7 @@ export const McRecStripStyles = css`
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
-  .tap:focus-visible {
+  .tap:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
