@@ -1,5 +1,6 @@
 /**
- * Export and import of everything the client keeps on this device, as one `SaveFile` (`save-file.ts`).
+ * Export and import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
+import of everything the client keeps on this device, as one `SaveFile` (`save-file.ts`).
  *
  * Export reads each database in `SAVED_DATABASES` store by store, plus the `mc-*` `localStorage` entries. Import
  * replaces all of it: every known store is cleared and refilled from the file in one transaction per database, and
@@ -9,6 +10,7 @@
  *
  * The factory and storage are injectable so the tests run on `fake-indexeddb` and a plain map.
  */
+import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import { IdbSyncStateStore } from "../sync/sync-state.js";
 import { CLIENT_VERSION } from "../version.js";
 import { SAVED_DATABASES, SAVED_LOCAL_STORAGE_PREFIX, type DatabaseSpec } from "./databases.js";
@@ -76,7 +78,11 @@ async function readDatabase(factory: IDBFactory, spec: DatabaseSpec): Promise<Sa
     const done = committed(transaction);
     const records = await Promise.all(names.map((name) => settle(transaction.objectStore(name).getAll())));
     await done;
-    return { version: spec.version, stores: Object.fromEntries(names.map((name, i) => [name, records[i]!])) };
+    // A campaign row's write token is local to this device: an export carries none.
+    const carried = names.map((name, i) =>
+      isCampaignRows(spec.name, name) ? records[i]!.map((row) => withoutLocalToken(row as object)) : records[i]!,
+    );
+    return { version: spec.version, stores: Object.fromEntries(names.map((name, i) => [name, carried[i]!])) };
   } finally {
     db.close();
   }
@@ -90,6 +96,18 @@ async function writeDatabase(factory: IDBFactory, spec: DatabaseSpec, saved: Sav
     const done = committed(transaction);
     for (const name of names) {
       const store = transaction.objectStore(name);
+      if (isCampaignRows(spec.name, name)) {
+        // Imported campaign rows replace the old ones through the same write path: each takes the next revision over the row it
+        // replaces and a fresh write id, so a compensation holding a token from before the import conflicts.
+        const read = store.getAll() as IDBRequest<{ id: string }[]>;
+        read.onsuccess = () => {
+          const previous = new Map(read.result.map((row) => [row.id, row as object]));
+          store.clear();
+          for (const record of saved?.stores[name] ?? [])
+            store.put(stampedWrite(record as object, previous.get((record as { id: string }).id)));
+        };
+        continue;
+      }
       store.clear();
       for (const record of saved?.stores[name] ?? []) store.put(record);
     }
