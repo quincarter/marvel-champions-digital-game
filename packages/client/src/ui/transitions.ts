@@ -379,7 +379,9 @@ const isText = (object: Phaser.GameObjects.GameObject): object is Phaser.GameObj
  * Use in place of a bare `this.scene.start(key, data)` wherever one screen
  * hands off to another (never for an overlay `launch`, which runs over the
  * board). Immediate under reduced motion. A second call while already fading
- * *out* is ignored, so a double-click on "Start game" starts one game.
+ * *out* is ignored, so a double-click on "Start game" starts one game. Returns whether the request was accepted (a
+ * fade out, a start or a pending lazy load began): false when it was ignored, so a caller that blocked its screen for
+ * the hand-over can give the screen back.
  *
  * **Only guards against a fade already leaving, not one still arriving.** A
  * scene whose own entrance fade-in (`fadeScreenIn`, `create()`) hasn't
@@ -392,12 +394,21 @@ const isText = (object: Phaser.GameObjects.GameObject): object is Phaser.GameObj
  * just sat on its own faded-in frame forever. Found live (agent C, Aftermath's
  * loss → Rewind hand-off, played back through a real concede rather than
  * guessed at).
- *
- * Returns whether the change was accepted: false when it was ignored (a start already waiting on its chunk, or a fade
- * already leaving), true when the screen is leaving or about to. The router needs the answer to tell a requested
- * navigation from one that will happen (`router/app-router.ts`).
  */
 export function goToScreen(
+  scene: Phaser.Scene,
+  key: string,
+  data?: object,
+  durationMs: number = motion.screenFadeMs,
+): void {
+  requestScreen(scene, key, data, durationMs);
+}
+
+/**
+ * `goToScreen` that says whether the request was accepted (a fade out, a start or a pending lazy load began) or ignored (a
+ * hand-over already under way): for a screen that blocks itself while it leaves and must give itself back when nothing started.
+ */
+export function requestScreen(
   scene: Phaser.Scene,
   key: string,
   data?: object,
@@ -439,7 +450,49 @@ export function goToScreen(
   return leaveScreen(scene, key, data, durationMs);
 }
 
-/** `goToScreen` once the next screen's code is in; false when a fade is already leaving. */
+/**
+ * The awaited hand-over for a caller that must know whether it happened (a campaign screen inside a transaction): resolves true
+ * once the request is accepted with the next screen's code in and the fade or start begun, false when it is refused: a hand-over
+ * already under way, a lazy chunk that failed to load (or still is not registered afterwards), or the screen left meanwhile. A
+ * failed chunk leaves the screen where it is, so the caller can give it back and roll back; `goToScreen` keeps its fire-and-forget
+ * behaviour for everything else.
+ */
+export async function requestScreenAsync(
+  scene: Phaser.Scene,
+  key: string,
+  data?: object,
+  durationMs: number = motion.screenFadeMs,
+): Promise<boolean> {
+  data ??= {};
+  onScreenChange();
+  if (isStartPending(scene.scene) || preloading.has(scene)) return false;
+  prewarmTextPainter();
+  const loader = sceneLoader();
+  const missing = loader ? needed(key).filter((one) => LAZY_SCENE_KEYS.includes(one) && !loader.isRegistered(one)) : [];
+  if (loader && missing.length > 0) {
+    preloading.add(scene);
+    let left = false;
+    const leave = (): void => {
+      left = true;
+      preloading.delete(scene);
+    };
+    scene.events.once("shutdown", leave);
+    let loaded = true;
+    try {
+      await Promise.all(missing.map((one) => loader.load(one)));
+    } catch {
+      loaded = false;
+    }
+    // The screen was left (or reopened, as Phaser reuses the instance) meanwhile: that request no longer applies.
+    if (left) return false;
+    scene.events.off("shutdown", leave);
+    preloading.delete(scene);
+    if (!loaded || missing.some((one) => !loader.isRegistered(one))) return false;
+  }
+  return leaveScreen(scene, key, data, durationMs);
+}
+
+/** `goToScreen` once the next screen's code is in. */
 function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs: number): boolean {
   // Still on the void, waiting to fade in: there is nothing on screen to fade out.
   const hold = holds.get(scene);

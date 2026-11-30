@@ -14,13 +14,13 @@
  * console, the dev jumps, a test) is a screen start whatever else is up.
  *
  * The other direction, `router.navigate(route, data)`, is the driver installed here: it opens the route through
- * `goToScreen` from the screen that is up (the same fade and chunk preload as any screen change) and reports whether
+ * `requestScreen` from the screen that is up (the same fade and chunk preload as any screen change) and reports whether
  * that was accepted. Later layers replace a route's scene with a Lit page; this file shrinks as they do.
  *
  * Every wrapper is removed by the returned teardown, so installing twice (a second game) never stacks.
  */
 import type Phaser from "phaser";
-import { goToScreen } from "../ui/transitions.js";
+import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter } from "./app-router.js";
 import { routeForScene } from "./routes.js";
 
@@ -132,7 +132,7 @@ export function installSceneBridge(
   undo.push(
     router.drive((route, data) => {
       const from = screenUp(game);
-      if (from) return goToScreen(from, route.scene, data);
+      if (from) return requestScreen(from, route.scene, data);
       game.scene.start(route.scene, data);
       return true;
     }),

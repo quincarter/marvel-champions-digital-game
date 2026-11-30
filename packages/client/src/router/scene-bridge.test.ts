@@ -5,8 +5,8 @@ import { AppRouter } from "./app-router.js";
 import { routeForPath } from "./routes.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
-const goToScreen = vi.hoisted(() => vi.fn<(...args: unknown[]) => boolean>());
-vi.mock("../ui/transitions.js", () => ({ goToScreen }));
+const requestScreen = vi.hoisted(() => vi.fn<(...args: unknown[]) => boolean>());
+vi.mock("../ui/transitions.js", () => ({ requestScreen }));
 
 type Status = "off" | "running" | "paused" | "sleeping";
 
@@ -84,7 +84,7 @@ function rig() {
 
 const fresh = () => new AppRouter(undefined);
 
-afterEach(() => goToScreen.mockReset());
+afterEach(() => requestScreen.mockReset());
 
 describe("the scene bridge commits a route when its scene starts", () => {
   it("not before: a queued start has not committed until the step runs it", () => {
@@ -229,7 +229,7 @@ describe("entry points", () => {
     installSceneBridge(game, router, classes);
     const seen: string[] = [];
     router.onChange((change) => seen.push(change.route.id));
-    goToScreen.mockImplementationOnce(() => {
+    requestScreen.mockImplementationOnce(() => {
       new Plugin(SCENES.title).start(SCENES.decks);
       return true;
     });
@@ -242,16 +242,16 @@ describe("entry points", () => {
 });
 
 describe("the bridge as the router's driver", () => {
-  it("opens a requested route from the screen that is up, and reports what goToScreen answered", () => {
+  it("opens a requested route from the screen that is up, and reports what requestScreen answered", () => {
     const { manager, classes, game } = rig();
     manager.add(SCENES.title);
     manager.get(SCENES.title).status = "running";
     const router = fresh();
     installSceneBridge(game, router, classes);
-    goToScreen.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    requestScreen.mockReturnValueOnce(true).mockReturnValueOnce(false);
     expect(router.navigate(routeForPath("/decks")!, { a: 1 })).toBe(true);
     expect(router.navigate(routeForPath("/extras")!)).toBe(false);
-    expect(goToScreen.mock.calls[0]?.slice(1)).toEqual([SCENES.decks, { a: 1 }]);
+    expect(requestScreen.mock.calls[0]?.slice(1)).toEqual([SCENES.decks, { a: 1 }]);
     expect(router.pending?.route.id).toBe("decks");
     expect(router.current.id).toBe("title");
   });

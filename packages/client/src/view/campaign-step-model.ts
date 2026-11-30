@@ -16,6 +16,7 @@
  *  - `campaignPostGameFold` composes `campaignResultOf` + `applyCampaignResult` — the read-the-finished-game,
  *    write-the-log half of the same boundary — so a caller never has to get the two-call order right by hand.
  */
+import { t } from "../i18n/translate.js";
 import { mojoModularSetPicks } from "@mc/cards";
 import { SHADOWLAND_SCENARIOS, difficultyOf, type CardId } from "@mc/content";
 import {
@@ -176,21 +177,21 @@ function effectsOf(
     const rendered =
       write.value.kind === "strikeList"
         ? write.value.struck.length === 0
-          ? "(none)"
+          ? t("step.none")
           : [...new Set(write.value.struck)].map(titleCase).join(", ")
         : write.mode === "add"
-          ? `${renderLogValue(write.value, cardName)} (running total)`
+          ? t("step.runningTotal", { value: renderLogValue(write.value, cardName) })
           : renderLogValue(write.value, cardName);
     if (write.mode === "set" && chosenText.has(rendered)) return;
     // A write that only records a name the instruction's own printed sentence already says ("Reveal the Protect the
     // Professor side scheme" setting the current mission to Protect the Professor) is bookkeeping, not a second fact.
     if (write.mode === "set" && rendered.length >= 6 && step.text.toLowerCase().includes(rendered.toLowerCase()))
       return;
-    const seat = write.seatNumber === null ? "" : ` (seat ${write.seatNumber})`;
+    const seat = write.seatNumber === null ? "" : t("step.recordedSeat", { number: write.seatNumber });
     lines.push(
       isStrike
         ? `${sentenceCase(humanizeId(write.field))}${seat}: ${rendered}`
-        : `Recorded ${humanizeId(write.field)}${seat}: ${rendered}`,
+        : t("step.recorded", { field: humanizeId(write.field), seat, value: rendered }),
     );
   });
   for (const choice of step.choices) {
@@ -205,23 +206,32 @@ function effectsOf(
       if (said !== "") lines.push(said);
       continue;
     }
-    const who = choice.seatNumber === null ? "The group" : `Seat ${choice.seatNumber}`;
+    const who =
+      choice.seatNumber === null ? t("step.group") : t("briefing.seatFallback", { number: choice.seatNumber });
     // `picked` is card ids, node ids or option strings depending on the choice's source (design §5's
     // `CampaignChoiceRecord`); `cardName` is applied to all of them alike, which only matters for a caller that
     // resolves real titles — the default (identity) renders every kind exactly as recorded.
-    const picked =
-      choice.picked.length === 0 ? "declined" : choice.picked.map((id) => cardName(id as CardId)).join(", ");
+    const slot = humanizeId(choice.slot);
+    const picked = choice.picked.map((id) => cardName(id as CardId)).join(", ");
     lines.push(
-      `${who} ${choice.picked.length === 0 ? picked : `chose ${picked}`}${choice.random ? " at random" : ""} for ${humanizeId(choice.slot)}.`,
+      choice.picked.length === 0
+        ? t("step.declined", { who, slot })
+        : t(choice.random ? "step.choseRandom" : "step.chose", { who, picked, slot }),
     );
   }
   for (const grant of step.grants) {
     lines.push(
-      `Granted ${cardName(grant.cardId)} (${grant.permanence === "campaign" ? "for the campaign" : "for this game"}).`,
+      t(grant.permanence === "campaign" ? "step.grantedCampaign" : "step.grantedGame", {
+        card: cardName(grant.cardId),
+      }),
     );
   }
   for (const face of step.removedFromCampaign) {
-    lines.push(`Removed ${cardName(face.cardId)}${face.face ? ` (${face.face})` : ""} from the campaign.`);
+    lines.push(
+      face.face
+        ? t("step.removedFace", { card: cardName(face.cardId), face: face.face })
+        : t("step.removed", { card: cardName(face.cardId) }),
+    );
   }
   return lines;
 }

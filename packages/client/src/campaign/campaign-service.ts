@@ -36,11 +36,13 @@ import type { SaveMeta } from "../engine/game-storage.js";
 import { activeAttemptGamesOf } from "./unfolded-game.js";
 import {
   CAMPAIGN_STORAGE_SCHEMA,
+  type PutOutcome,
   type CampaignRecord,
   type CampaignStorage,
   type IssueModes,
   type PackCampaignRef,
 } from "../engine/campaign-storage.js";
+import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import { reconcileRewards, setRewardIncluded } from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
@@ -50,7 +52,7 @@ import type { PackRuntime } from "../packs/pack-runtime.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { BALANCED_CAMPAIGN_ID } from "../view/campaign-balanced-model.js";
-import { clearLegacyDeckFreezeOptIn, legacyDeckFreezeOptIn } from "./deck-freeze-choice.js";
+import { clearLegacyDeckFreezeOptIn, legacyDeckFreezeOptIn, writeLegacyDeckFreezeOptIn } from "./deck-freeze-choice.js";
 
 /**
  * Setup's own events are not stored with a save, so a card that entered play during setup (an Experimental attachment
@@ -150,6 +152,26 @@ export interface CampaignGames {
   retire(gameId: string): Promise<void>;
 }
 
+/**
+ * `record` as it stood before its composed-but-unplayed attempt: the snapshot the attempt was composed from (seats, shared and hidden records,
+ * position, RNG), minus the attempt. Pure. `discardAttempt` writes exactly this, and every screen that only wants to *look* past an attempt
+ * (the Cover, the Frozen deck, Deck edit's decision) reads it through `viewWithoutAttempt`, so the two can never drift apart.
+ */
+export function rolledBackRecord(record: CampaignRecord): CampaignRecord {
+  const { attempt, ...rest } = record;
+  const before = attempt!.logBefore;
+  return {
+    ...rest,
+    seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign }).seats,
+    shared: before.shared,
+    hidden: before.hidden,
+    // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
+    removedFromCampaign: record.removedFromCampaign,
+    position: before.position,
+    rng: before.rng,
+  };
+}
+
 export class CampaignService {
   readonly storage: CampaignStorage;
   readonly #campaignDeps: () => CampaignDeps;
@@ -187,13 +209,14 @@ export class CampaignService {
   }
 
   /** Marks the record's in-progress attempt game(s) abandoned. A storage failure leaves them active (harmless). */
-  async #retireAttemptGames(record: CampaignRecord): Promise<void> {
+  async #retireAttemptGames(record: CampaignRecord): Promise<boolean> {
     const games = this.#games;
-    if (!games || !record.attempt) return;
+    if (!games || !record.attempt) return true;
     try {
       for (const save of activeAttemptGamesOf(record, await games.list())) await games.retire(save.id);
+      return true;
     } catch {
-      // see above
+      return false;
     }
   }
 
@@ -253,10 +276,10 @@ export class CampaignService {
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
     };
-    await this.storage.create(record);
+    const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);
-    setOpenRunPacks(runPacksOf(record));
-    return record;
+    setOpenRunPacks(runPacksOf(stored));
+    return stored;
   }
 
   /**
@@ -300,30 +323,54 @@ export class CampaignService {
   }
 
   /**
+   * The conditional forward write: stores `next` only if the run is still the revision `base` was read at, in one storage
+   * transaction (`CampaignStorage.putIfRevision`). A write derived from an earlier read (a deck edit's first write) uses this so
+   * it can never overwrite a newer one, an abandon included. `ok` carries the record as stored (its revision advanced); a
+   * `conflict` carries the run as it is now (null: gone), and nothing was written.
+   */
+  async putIfUnchanged(base: CampaignRecord, next: CampaignRecord): Promise<PutOutcome> {
+    return this.storage.putIfRevision({ ...next, updatedAt: this.#now() }, tokenOf(base));
+  }
+
+  /**
+   * Puts `before` back only if the stored run is still exactly what `applied` wrote: a compare-and-set on the REVISION (the
+   * storage advances it on every write, status changes and rollbacks included), so a superseded operation's compensation can
+   * never overwrite a newer update, a status-only update, or a write sharing its timestamp. The comparison and the write are one
+   * storage transaction. Answers whether it restored; `false` is a conflict (the newer record is left as it is) that the caller
+   * reports as a compensation error. `applied` is the record the step's write returned (its revision is what is compared).
+   */
+  async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
+    const outcome = await this.storage.putIfRevision(before, tokenOf(applied));
+    return outcome.status === "ok";
+  }
+
+  /**
    * Throws away a composed-but-unplayed attempt so the issue can be composed again — the Briefing's "change my
    * answer" and the deck-edit round trip. Restores the snapshot the attempt was composed from, so a `random` draw
    * re-runs from the same RNG state and reproduces itself.
    */
   async discardAttempt(record: CampaignRecord): Promise<CampaignRecord> {
-    const attempt = record.attempt;
-    if (!attempt) return record;
-    const { attempt: _dropped, ...rest } = record;
-    const before = attempt.logBefore;
-    return this.#put(
-      record,
-      {
-        ...rest,
-        seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign })
-          .seats,
-        shared: before.shared,
-        hidden: before.hidden,
-        // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
-        removedFromCampaign: record.removedFromCampaign,
-        position: before.position,
-        rng: before.rng,
-      },
-      { composedAgain: true },
-    );
+    if (!record.attempt) return record;
+    return this.#put(record, this.#rolledBack(record), { composedAgain: true });
+  }
+
+  /** The log of `record` as it stood before its composed attempt (the snapshot the attempt was composed from); pure. */
+  #rolledBack(record: CampaignRecord): CampaignLog {
+    return rolledBackRecord(record);
+  }
+
+  /**
+   * What composing the next issue would ask, read-only: the next unanswered choice, or null when the issue composes without
+   * one. Nothing is written and `record` is not touched: a composed attempt is looked past in memory (as `discardAttempt`
+   * would roll it back), and the answers and RNG the stored record holds stay as they are. A screen that only wants to know
+   * what the next question is (the Cover's Market button) uses this, never `compose` / `discardAttempt`.
+   */
+  async previewNextChoice(record: CampaignRecord): Promise<CampaignPendingChoice | null> {
+    const base = record.attempt ? (this.#rolledBack(record) as CampaignRecord) : record;
+    const definition = this.definitionFor(base);
+    const modes = { ...base.modes, ...base.issueModes };
+    const result = resolveBetweenGames(definition, base, this.#depsFor(base), modes, []);
+    return result.kind === "pending" ? result.choice : null;
   }
 
   /**
@@ -368,8 +415,7 @@ export class CampaignService {
       ...(on ? { easierStartNodeId: attempt.nodeId } : {}),
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -383,8 +429,7 @@ export class CampaignService {
       ...(Object.keys(modes).length > 0 ? { issueModes: modes } : {}),
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -501,11 +546,21 @@ export class CampaignService {
     });
   }
 
-  /** "Start over": the run is kept on the shelf as abandoned, never deleted; its game in progress is retired too. */
-  async abandon(id: string): Promise<void> {
+  /**
+   * "Start over": the run is kept on the shelf as abandoned, never deleted; its game in progress is retired too. The status is
+   * written FIRST (one atomic storage write), and only then are the games retired, best effort: a failure of the status write
+   * retires nothing, and a failure of the retire leaves an abandoned run whose stray game can be retired by
+   * `retireAbandonedGames`, never an active run with a retired game. Answers whether every game was retired.
+   */
+  async abandon(id: string): Promise<{ readonly gamesRetired: boolean }> {
     const record = await this.storage.load(id);
-    if (record) await this.#retireAttemptGames(record);
     await this.storage.setStatus(id, "abandoned");
+    return { gamesRetired: record ? await this.retireAbandonedGames(record) : true };
+  }
+
+  /** Retires the in-progress attempt games of an abandoned run: idempotent, and the retry of an `abandon` whose retire failed. */
+  async retireAbandonedGames(record: CampaignRecord): Promise<boolean> {
+    return this.#retireAttemptGames(record);
   }
 
   /** Whether this seat has opted into MC27 p. 6's optional Expert Campaign deck freeze. */
@@ -521,8 +576,7 @@ export class CampaignService {
       deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), seatNumber],
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -531,7 +585,10 @@ export class CampaignService {
    * already have recorded, then clears each migrated key so it is never re-read. A record with nothing to migrate
    * (a fresh run, or one already migrated) is returned unchanged and writes nothing.
    */
-  async migrateLegacyDeckFreezeOptIn(record: CampaignRecord): Promise<CampaignRecord> {
+  async migrateLegacyDeckFreezeOptIn(
+    record: CampaignRecord,
+    options: { readonly keepLegacy?: boolean } = {},
+  ): Promise<CampaignRecord> {
     const toMigrate = record.seats
       .map((seat) => seat.seatNumber)
       .filter(
@@ -544,8 +601,60 @@ export class CampaignService {
       updatedAt: this.#now(),
     };
     await this.storage.put(next);
-    for (const seatNumber of toMigrate) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
+    // `keepLegacy`: the caller will clear the keys itself once what it is doing is committed (`clearMigratedLegacyDeckFreezeOptIns`), so a
+    // step it has to undo cannot lose the preference: the run goes back and the key is still there.
+    if (!options.keepLegacy) for (const seatNumber of toMigrate) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
     return next;
+  }
+
+  /**
+   * What opening a deck edit changes in the run, as ONE write (so it is atomic: it happens whole or not at all): a composed attempt is thrown
+   * away (`discardAttempt`) and any seat's legacy freeze opt-in is folded into the record (`migrateLegacyDeckFreezeOptIn`), both in the same
+   * `storage.put`. The legacy keys are left for the caller to clear once its hand-over is committed (`clearMigratedLegacyDeckFreezeOptIns`).
+   * A run with nothing to discard or migrate comes back as it is and writes nothing.
+   */
+  async beginDeckEdit(record: CampaignRecord): Promise<{ readonly record: CampaignRecord; readonly wrote: boolean }> {
+    const toMigrate = record.seats
+      .map((seat) => seat.seatNumber)
+      .filter(
+        (seatNumber) => !this.isDeckFreezeOptedIn(record, seatNumber) && legacyDeckFreezeOptIn(record.id, seatNumber),
+      );
+    if (!record.attempt && toMigrate.length === 0) {
+      // Nothing to change: nothing is written (and so nothing is compensated later). The input must still be the run as stored, or the
+      // caller would build the editor from a record that has moved on: that is a conflict, reloaded by the caller.
+      const stored = await this.load(record.id);
+      if (!stored || !sameToken(tokenOf(stored), tokenOf(record))) {
+        throw new Error("the run changed before the deck edit began; nothing was written");
+      }
+      return { record, wrote: false };
+    }
+    const withOptIns: CampaignRecord =
+      toMigrate.length > 0
+        ? { ...record, deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate] }
+        : record;
+    const next: CampaignRecord = record.attempt
+      ? this.#nextRecord(withOptIns, this.#rolledBack(withOptIns), { composedAgain: true })
+      : { ...withOptIns, updatedAt: this.#now() };
+    // A conditional forward write: if the run changed since the caller read it, nothing is written (and so nothing has to be compensated).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed while the deck edit was beginning; nothing was written");
+    return { record: outcome.record, wrote: true };
+  }
+
+  /**
+   * Puts back the legacy key of every seat that `after` records as opted in but `before` did not (a `beginDeckEdit` undone): the compensation
+   * of the migration, so a preference that lived only in the legacy key is never lost to a rollback. Idempotent.
+   */
+  restoreLegacyDeckFreezeOptIns(before: CampaignRecord, after: CampaignRecord): void {
+    for (const seatNumber of after.deckFreezeOptIns ?? []) {
+      if (!(before.deckFreezeOptIns ?? []).includes(seatNumber)) writeLegacyDeckFreezeOptIn(before.id, seatNumber);
+    }
+  }
+
+  /** Clears the legacy keys of every seat the run itself now records as opted in (idempotent): the second half of a `keepLegacy` migration. */
+  clearMigratedLegacyDeckFreezeOptIns(record: CampaignRecord): void {
+    for (const seatNumber of record.deckFreezeOptIns ?? []) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
   }
 
   /**
@@ -632,6 +741,15 @@ export class CampaignService {
     log: CampaignLog,
     options: { readonly composedAgain?: boolean; readonly adjusted?: boolean } = {},
   ): Promise<CampaignRecord> {
+    return this.storage.put(this.#nextRecord(previous, log, options));
+  }
+
+  /** The record `#put` writes for `log` over `previous`, built and not written (a conditional write builds it the same way). */
+  #nextRecord(
+    previous: CampaignRecord,
+    log: CampaignLog,
+    options: { readonly composedAgain?: boolean; readonly adjusted?: boolean } = {},
+  ): CampaignRecord {
     const keepEasierStart =
       previous.easierStartNodeId !== undefined &&
       (options.composedAgain === true ||
@@ -660,7 +778,6 @@ export class CampaignService {
       ...(previous.adjusted === true || options.adjusted === true ? { adjusted: true as const } : {}),
       ...(keepIssueModes && previous.issueModes ? { issueModes: previous.issueModes } : {}),
     };
-    await this.storage.put(next);
     return next;
   }
 }
