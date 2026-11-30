@@ -22,6 +22,7 @@ import { qualifiedHeroName } from "../../view/hero-names.js";
 import { identityOptions, type PackInfo } from "../../view/deck-builder-model.js";
 import { createPoolDocumentCache, poolSearchDocuments } from "../../view/card-pool-search.js";
 import type { SearchDocument } from "../../view/deck-search.js";
+import type { DocumentSpec } from "../../view/pool-protocol.js";
 
 let campaignMode = false;
 
@@ -88,6 +89,16 @@ export const poolDocuments = (): { readonly docs: readonly SearchDocument[]; rea
       poolDocumentCache,
     ),
     version: `${poolKeyNow()}:${lang}`,
+  };
+};
+
+/** What the pool worker makes the search documents from itself (its own pool, the language's names, the pack names). */
+export const poolDocumentSpec = (): DocumentSpec => {
+  const lang = artLanguageNow();
+  return {
+    version: `${poolKeyNow()}:${lang}`,
+    lang,
+    packNames: packInfos().map((pack) => [pack.code, pack.name] as const),
   };
 };
 

@@ -19,6 +19,7 @@
 
 import type { Deck } from "@mc/content";
 import type { DeckVerdict } from "./deck-list-model.js";
+import type { PoolMessage, PoolResponse } from "./pool-protocol.js";
 
 export interface SearchDocument {
   readonly id: string;
@@ -240,7 +241,8 @@ export class DeckSearchHost {
 export type DeckSearchRequest =
   | { readonly type: "docs"; readonly documents: readonly SearchDocument[] }
   | { readonly type: "query"; readonly requestId: number; readonly query: string }
-  | { readonly type: "status"; readonly requestId: number; readonly decks: readonly Deck[] };
+  | { readonly type: "status"; readonly requestId: number; readonly decks: readonly Deck[] }
+  | PoolMessage;
 
 export interface DeckSearchResponse {
   readonly requestId: number;
@@ -253,10 +255,12 @@ export interface DeckStatusResponse {
   readonly statuses: readonly DeckVerdict[];
 }
 
-export type DeckWorkerResponse = DeckSearchResponse | DeckStatusResponse;
+export type DeckWorkerResponse = DeckSearchResponse | DeckStatusResponse | PoolResponse;
 
 export const isStatusResponse = (response: DeckWorkerResponse): response is DeckStatusResponse =>
   "statuses" in response;
+
+export const isPoolResponse = (response: DeckWorkerResponse): response is PoolResponse => "pool" in response;
 
 /** `shelves` with each shelf's items best match first, and the shelves ordered by their best item (ties keep the order given). */
 export function rankShelvesByScore<T, S extends { readonly items: readonly T[] }>(

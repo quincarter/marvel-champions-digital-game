@@ -298,7 +298,7 @@ export class BuilderActions {
     if (!deck || state.busy) return;
     const frozen = state.campaignModel?.editingDisabled ?? false;
     if (campaignRefusesAdd(state.campaignRowFor(cardId as string), frozen)) return;
-    if (state.ruleRefusal(deck, cardId, 1)) return;
+    if (state.ruleRefusalNow(deck, cardId, 1)) return;
     // A search match of an aspect the deck did not choose is shown, never added.
     if (state.outsideAspects.has(cardId as string)) return;
     this.#host.setDeck(addCard(deck, cardId));
@@ -311,7 +311,7 @@ export class BuilderActions {
     if (!deck || state.busy) return;
     const frozen = state.campaignModel?.editingDisabled ?? false;
     if (campaignRefusesCut(state.campaignRowFor(cardId as string), frozen)) return;
-    if (state.ruleRefusal(deck, cardId, -1)) return;
+    if (state.ruleRefusalNow(deck, cardId, -1)) return;
     this.#host.setDeck(removeCard(deck, cardId));
   }
 

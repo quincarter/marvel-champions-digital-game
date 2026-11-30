@@ -5,7 +5,7 @@ import { artLanguageNow } from "../../art/art-source.js";
 import { cssOf } from "../../ui/theme.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
-import { SELECTABLE_ASPECTS, aspectCountFor, legalityOf, resetToPrecon } from "../../view/deck-builder-model.js";
+import { SELECTABLE_ASPECTS, aspectCountFor, resetToPrecon } from "../../view/deck-builder-model.js";
 import { campaignDeckSizeLabel, campaignDeckSizeSplit } from "../../view/campaign-deck-edit-model.js";
 import {
   costCurveBars,
@@ -33,6 +33,9 @@ import type { RewardsModel } from "../../components/deck-builder/mc-rewards-stri
 import { DECK_BUILDER_TABS } from "../../view/deck-builder-tabs.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById } from "./pool-data.js";
+
+/** The deck's stats before the worker has answered: nothing is counted. */
+const NO_STATS = deckStatsOf({ cards: [] }, []);
 import type { ModelEnv } from "./model-env.js";
 
 export function aspectsModel(state: BuilderState, deck: Deck): AspectPickerModel {
@@ -64,20 +67,23 @@ export const nameModel = (deck: Deck): DeckNameModel => ({
 });
 
 /** The engine's own verdict in words (or a campaign's), the frozen reason, the unsaved note and the last status. */
-export function legalityModel(state: BuilderState, deck: Deck): LegalityModel {
-  const verdict = state.campaignModel ? state.campaignModel.validation : legalityOf(deck, state.pool());
+export function legalityModel(state: BuilderState): LegalityModel {
+  // The engine's verdict and stats come from the pool worker; until its first answer the line says nothing.
+  const verdict = state.campaignModel ? state.campaignModel.validation : (state.answer?.validation ?? null);
   // Campaign mode's own count (the Briefing's "N cards + M pinned", MC10 p. 3): granted lines don't count toward deck size.
   const count = state.campaignModel
     ? campaignDeckSizeLabel(campaignDeckSizeSplit(state.campaignModel))
-    : deckCountText(deckStatsOf(deck, state.pool()), artLanguageNow());
+    : deckCountText(state.answer?.stats ?? NO_STATS, artLanguageNow());
   return {
-    text: verdict.ok
-      ? t("deckBuilder.legal", { count })
-      : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
-          count: verdict.problems.length,
-          list: verdict.problems.map((p) => p.message).join(" "),
-        }),
-    ok: verdict.ok,
+    text: !verdict
+      ? ""
+      : verdict.ok
+        ? t("deckBuilder.legal", { count })
+        : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
+            count: verdict.problems.length,
+            list: verdict.problems.map((p) => p.message).join(" "),
+          }),
+    ok: verdict?.ok ?? true,
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:
       !state.status && !state.campaign && state.isDirty()
@@ -111,10 +117,10 @@ export function rewardsModel(state: BuilderState): RewardsModel | null {
 }
 
 /** The narrow tab row's words: Pool, Deck with its live count, and From your games. */
-export function tabsModel(state: BuilderState, deck: Deck, env: ModelEnv): BuilderTabsModel {
+export function tabsModel(state: BuilderState, env: ModelEnv): BuilderTabsModel {
   const counted = state.campaignModel
     ? campaignDeckSizeSplit(state.campaignModel).counted
-    : deckStatsOf(deck, state.pool()).countedCards;
+    : (state.answer?.stats ?? NO_STATS).countedCards;
   const label = (tab: (typeof DECK_BUILDER_TABS)[number]): string =>
     tab === "pool"
       ? t("deckBuilder.tabPool")
@@ -173,8 +179,7 @@ export function oddsModel(state: BuilderState, deck: Deck): OddsModel {
 
 /** The cost curve: a bar per cost (the last "N+"), blue (spent colour for the last). */
 export function chartsModel(state: BuilderState, deck: Deck): DeckChartsModel {
-  const stats = deckStatsOf(deck, state.pool());
-  const bars = costCurveBars(stats);
+  const bars = costCurveBars(state.answer?.stats ?? NO_STATS);
   return {
     curveLabel: t("deckBuilder.costCurveLabel"),
     curveTab: t("deckBuilder.chartCurve"),

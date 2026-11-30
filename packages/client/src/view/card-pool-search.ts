@@ -12,14 +12,15 @@
  * request is tagged with a generation: an answer for an older text or another language is dropped, and a name table
  * that is still loading never holds back the terms (they filter at once) or lets an older answer through.
  */
-import type { AnyCard } from "@mc/content";
 import type { CardLanguage } from "../art/card-language.js";
 import { DeckSearchClient } from "./deck-search-client.js";
 import type { RankedDocument, SearchDocument } from "./deck-search.js";
-import { cardNamesReady, loadCardNames, localizedNameOf } from "./card-names.js";
-import { cardSearchDocumentOf } from "./card-search-document.js";
+import { cardNamesReady, loadCardNames } from "./card-names.js";
 import type { PoolFilter } from "./deck-builder-model.js";
+import type { DocumentSpec } from "./pool-protocol.js";
 import { parsePoolQuery } from "./pool-query.js";
+
+export { createPoolDocumentCache, poolSearchDocuments, type PoolDocumentCache } from "./pool-documents.js";
 
 /** `filter` plus the search's `field:value` terms as clauses the pool applies; the worker answers the free words. */
 export function withSearchClauses(filter: PoolFilter, search: string): PoolFilter {
@@ -30,36 +31,6 @@ export function withSearchClauses(filter: PoolFilter, search: string): PoolFilte
 /** The free words of a search, for the search worker; its `field:value` terms filter without it. */
 export const freeTextOf = (text: string): string => parsePoolQuery(text).text.trim();
 
-/**
- * Documents already made, by the card they were made from (a pool revision or an updated pack makes new card objects,
- * so an old document is never reused for changed text) and by the language and whether that language's names had
- * loaded (an English-only document made while the names failed is never final).
- */
-export type PoolDocumentCache = WeakMap<AnyCard, Map<string, SearchDocument>>;
-
-export const createPoolDocumentCache = (): PoolDocumentCache => new WeakMap();
-
-/** The documents the worker ranks for `cards` in `lang`: each card's names, traits, type and rules text. */
-export function poolSearchDocuments(
-  cards: readonly AnyCard[],
-  lang: CardLanguage,
-  packName: (setCode: string) => string | undefined,
-  cache?: PoolDocumentCache,
-): readonly SearchDocument[] {
-  const state = `${lang}:${cardNamesReady(lang) ? "names" : "bare"}`;
-  return cards.map((card) => {
-    let byState = cache?.get(card);
-    const cached = byState?.get(state);
-    if (cached) return cached;
-    const doc = cardSearchDocumentOf(card, packName(card.setCode as string), localizedNameOf(card.id as string, lang));
-    if (cache) {
-      if (!byState) cache.set(card, (byState = new Map()));
-      byState.set(state, doc);
-    }
-    return doc;
-  });
-}
-
 /** What a screen gives a `CardPoolSearch`. */
 export interface CardPoolSearchHost {
   /** The screen is still up (an answer for a screen that has gone is dropped). */
@@ -68,12 +39,20 @@ export interface CardPoolSearchHost {
   readonly language: () => CardLanguage;
   /** The cards the worker ranks, and a version that changes when they do. Asked once the language's names are loaded. */
   readonly documents: () => { readonly docs: readonly SearchDocument[]; readonly version: string };
+  /**
+   * What the worker builds the documents from, itself, since it holds the pool: used instead of `documents` while the
+   * client runs a worker, so neither the pool nor its documents cross from the main thread, and the names load there.
+   */
+  readonly documentSpec?: () => DocumentSpec;
   /** The ranking changed or was cleared: the pool goes back to its top and is drawn again. */
   readonly onChange: () => void;
 }
 
 /** The part of `DeckSearchClient` this uses, so a test can stand in for it. */
 export interface PoolSearchClient {
+  /** True while a worker builds the documents from a `DocumentSpec`. */
+  buildsDocuments?(): boolean;
+  setDocumentSpec?(spec: DocumentSpec): void;
   setDocuments(documents: readonly SearchDocument[], version: string): void;
   search(text: string, onResult: (ranked: readonly RankedDocument[]) => void): void;
   cancel(): void;
@@ -143,13 +122,15 @@ export class CardPoolSearch {
     // The previous text's ranking is not this text's: it is dropped now, and the words are pending until the worker answers.
     this.#ranking = null;
     const lang = this.#host.language();
-    if (!cardNamesReady(lang) && !this.#namesGaveUp.has(lang)) {
+    const spec = this.#client.buildsDocuments?.() ? this.#host.documentSpec?.() : undefined;
+    if (spec) this.#sendSpec(spec);
+    else if (!cardNamesReady(lang) && !this.#namesGaveUp.has(lang)) {
       // The new terms filter now; the words are ranked once the names are in.
       this.#host.onChange();
       this.#awaitNames(lang);
       return;
     }
-    this.#sendDocuments();
+    if (!spec) this.#sendDocuments();
     this.#client.search(free, (ranked) => {
       if (this.#destroyed || !this.#host.alive() || generation !== this.#generation || lang !== this.#host.language())
         return;
@@ -177,6 +158,12 @@ export class CardPoolSearch {
     this.#namesGaveUp.clear();
     if (this.#text.trim() !== "")
       queueMicrotask(() => !this.#destroyed && this.#host.alive() && this.request(this.#text));
+  }
+
+  #sendSpec(spec: DocumentSpec): void {
+    if (spec.version === this.#version) return;
+    this.#version = spec.version;
+    this.#client.setDocumentSpec?.(spec);
   }
 
   #sendDocuments(): void {

@@ -8,12 +8,15 @@ import type { Deck } from "@mc/content";
 import type { DeckVerdict } from "./deck-list-model.js";
 import {
   DeckSearchHost,
+  isPoolResponse,
   isStatusResponse,
   type DeckSearchRequest,
   type DeckWorkerResponse,
   type RankedDocument,
   type SearchDocument,
 } from "./deck-search.js";
+import { PoolChannel } from "./pool-channel.js";
+import type { BlobName, DocumentSpec, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `Worker` used, so a test can stand in for it. */
 export interface SearchWorkerLike {
@@ -40,6 +43,9 @@ export const spawnDeckSearchWorker: SearchWorkerFactory = () => {
 
 /** How long the worker lives after its last answer with nothing pending. */
 export const SEARCH_WORKER_IDLE_MS = 5000;
+
+/** The same for a screen that also keeps its card pool in the worker: starting it again costs the pool, so it stays longer. */
+export const POOL_WORKER_IDLE_MS = 60_000;
 
 /** The synchronous way to get `checkDecks`' answer. */
 export type StatusCompute = (decks: readonly Deck[]) => readonly DeckVerdict[];
@@ -71,6 +77,8 @@ export class DeckSearchClient {
     }
   >();
   #nextStatusId = 0;
+  /** The pool requests and what the worker must hold to answer them (`pool-channel.ts`). */
+  readonly #pool = new PoolChannel();
 
   constructor(factory: SearchWorkerFactory = spawnDeckSearchWorker, idleMs = SEARCH_WORKER_IDLE_MS) {
     this.#factory = factory;
@@ -107,6 +115,11 @@ export class DeckSearchClient {
     }
     worker.onmessage = (event) => {
       const data = event.data;
+      if (isPoolResponse(data)) {
+        this.#pool.answer(data);
+        this.#armIdle();
+        return;
+      }
       if (isStatusResponse(data)) {
         const asked = this.#statusPending.get(data.requestId);
         if (!asked) return;
@@ -133,10 +146,53 @@ export class DeckSearchClient {
       this.#noWorker = true;
       pending?.done(this.#local.search(pending.query));
       for (const request of asked) request.done(request.compute(request.decks));
+      this.#pool.failAll();
     };
     this.#worker = worker;
     this.#sendDocuments(worker);
+    this.#pool.flush((message) => worker.postMessage(message));
     return worker;
+  }
+
+  /** True while a worker (started now if need be) builds the search documents itself from a `DocumentSpec`. */
+  buildsDocuments(): boolean {
+    return this.#start() !== null;
+  }
+
+  /** What the worker makes the search documents from (its own pool and names); sent again to a later worker. */
+  setDocumentSpec(spec: DocumentSpec): void {
+    const worker = this.#start();
+    if (!this.#pool.setDocs(spec) || !worker) return;
+    this.#pool.flush((message) => worker.postMessage(message));
+  }
+
+  /** The loaded packs (and the open run's) the worker builds its pool from; nothing is sent until a request needs it. */
+  setPoolSpec(spec: PoolSpec): void {
+    this.#pool.setSpec(spec);
+  }
+
+  /** Keeps `value` in the worker under `name`; returns the id a request names it by. */
+  setBlob(name: BlobName, value: unknown): number {
+    return this.#pool.setBlob(name, value);
+  }
+
+  /**
+   * Asks the pool worker `op`. The answer goes to `done` whenever it arrives, whatever has been asked since (the pool
+   * client decides what is still wanted). With no worker, or one that fails, `local` works it out here.
+   */
+  askPool<K extends PoolOpName>(
+    op: K,
+    args: PoolArgs<K>,
+    local: () => PoolAnswer<K>,
+    done: (answer: PoolAnswer<K>) => void,
+  ): void {
+    this.#clearIdle();
+    const worker = this.#start();
+    if (!worker) {
+      done(local());
+      return;
+    }
+    this.#pool.ask((message) => worker.postMessage(message), op, args, local, done);
   }
 
   /** Ranks the documents against `query` and calls `onResult` with the matches, best first, unless a newer `search` has been made since. */
@@ -188,7 +244,7 @@ export class DeckSearchClient {
     this.#clearIdle();
     this.#idle = setTimeout(() => {
       this.#idle = null;
-      if (!this.#pending && this.#statusPending.size === 0) this.#end();
+      if (!this.#pending && this.#statusPending.size === 0 && this.#pool.pending === 0) this.#end();
     }, this.#idleMs);
   }
 
@@ -203,11 +259,13 @@ export class DeckSearchClient {
     this.#worker?.terminate();
     this.#worker = null;
     this.#sentVersion = null;
+    this.#pool.forget();
   }
 
   /** The scene is going away. */
   destroy(): void {
     this.#statusPending.clear();
+    this.#pool.drop();
     this.cancel();
     this.#end();
   }

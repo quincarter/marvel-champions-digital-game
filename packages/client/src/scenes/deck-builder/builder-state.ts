@@ -4,16 +4,13 @@
  * scene turns this into the page's model (`builder-model.ts`) and answers the page's events (`builder-actions.ts`).
  */
 import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
-import { requiredIdentitySet } from "@mc/engine";
 import type { GlobalVillainCards } from "@mc/sync-worker/global-protocol";
 import { appSession } from "../../session.js";
 import { campaignPool } from "../../content/campaign-pool.js";
+import { poolSourceOf, poolSpecOf } from "../../content/pool-spec.js";
 import {
   DEFAULT_POOL_SORT,
-  browsablePool,
-  deckRuleRefusals,
-  foldOutsideAspects,
-  outsideAspectMatches,
+  deckRuleRefusal,
   hasUnsavedChanges,
   type DeckBuildingRules,
   type PoolFilter,
@@ -32,18 +29,14 @@ import {
   type CampaignDeckEditRow,
 } from "../../view/campaign-deck-edit-model.js";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
-import type { DeckSearchClient } from "../../view/deck-search-client.js";
+import { DeckSearchClient } from "../../view/deck-search-client.js";
+import { PoolClient, rankingBlob, type PoolTransport } from "../../view/pool-client.js";
+import type { BuilderAnswer, ChoicesAnswer } from "../../view/pool-protocol.js";
 import type { CampaignReturn } from "../campaign/routes.js";
-import { packInfos, poolNow } from "./pool-data.js";
+import { RefusalBook, rulesArgOf } from "./refusal-book.js";
+import { cardById, packInfos, poolNow } from "./pool-data.js";
 import type { PoolView } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
-
-/** The rule settings' verdicts for the deck last drawn (`ruleRefusal`). */
-interface RefusalCache {
-  readonly deck: Deck;
-  readonly rules: string;
-  readonly refusal: (cardId: CardId, step: 1 | -1) => string | null;
-}
 
 export class BuilderState {
   identity: HeroIdentityCard | null = null;
@@ -103,7 +96,24 @@ export class BuilderState {
   shareFailed = false;
   /** When Share first appeared (ms), for the 400 ms grace; null while it is not shown. */
   shareShownAt: number | null = null;
-  #refusals: RefusalCache | null = null;
+  /** The pool worker's client (the scene sets it, with the redraw its answers ask for); made on first use otherwise. */
+  poolClient: PoolClient | null = null;
+  /** The worker's last answer for the list, the deck's verdict and its stats: drawn while a newer one is on its way. */
+  answer: BuilderAnswer | null = null;
+  readonly #book = new RefusalBook(
+    () => {
+      const client = this.client();
+      return {
+        get async() {
+          return client.async;
+        },
+        ask: (args, done) => client.ask("refusals", () => args, done),
+      };
+    },
+    () => this.onAnswer(),
+  );
+  /** Called when a worker answer lands that the page must be drawn again for; the scene sets it. */
+  onAnswer: () => void = () => undefined;
 
   /** The cards this screen builds against: everything installed, and in a campaign the run's own pack copies too. */
   pool(): readonly AnyCard[] {
@@ -131,15 +141,46 @@ export class BuilderState {
       : { signature: settings.deckSignatureCards, copyLimits: settings.deckCopyLimits };
   }
 
-  /** Why the rule settings refuse adding (`1`) or removing (`-1`) one `cardId`, or null; built once per deck. */
+  /** The pool worker's client for this visit, made on first use (the scene makes its own over its search worker). */
+  client(): PoolClient {
+    return (this.poolClient ??= this.makeClient(new DeckSearchClient()));
+  }
+
+  /** A pool client over `transport` that asks this screen to draw again when an answer lands. */
+  makeClient(transport: PoolTransport): PoolClient {
+    return new PoolClient(
+      transport,
+      { spec: () => poolSpecOf(this.campaign !== null), source: () => poolSourceOf(() => this.campaign !== null) },
+      () => this.onAnswer(),
+    );
+  }
+
+  /** Why the rule settings refuse adding (`1`) or removing (`-1`) one `cardId`, or null; asked of the worker, as a draw wants it. */
   ruleRefusal(deck: Deck, cardId: CardId, step: 1 | -1): string | null {
     if (!this.identity) return null;
-    const rules = this.rules();
-    const key = rules.signature + rules.copyLimits;
-    const cached = this.#refusals;
-    if (!cached || cached.deck !== deck || cached.rules !== key)
-      this.#refusals = { deck, rules: key, refusal: deckRuleRefusals(deck, this.identity, this.pool(), rules) };
-    return this.#refusals!.refusal(cardId, step);
+    return this.#book.lookup(
+      { identityId: this.identity.id as string, deck, rules: rulesArgOf(this.rules()) },
+      cardId,
+      step,
+    );
+  }
+
+  /** The same verdict, worked out here at once: for a press that acts on it, which must not read a stale answer. */
+  ruleRefusalNow(deck: Deck, cardId: CardId, step: 1 | -1): string | null {
+    if (!this.identity) return null;
+    return deckRuleRefusal(deck, this.identity, this.pool(), cardId, step, this.rules());
+  }
+
+  /** The trait, pack and cycle choices the filter steppers walk, to `then` once the worker has worked them out. */
+  withChoices(deck: Deck, then: (choices: ChoicesAnswer) => void): void {
+    const identity = this.identity;
+    if (!identity) return;
+    const filter = this.poolSearch?.filterFor(this.filter) ?? this.filter;
+    this.client().ask(
+      "choices",
+      () => ({ identityId: identity.id as string, aspects: deck.aspects, filter, packs: packInfos() }),
+      then,
+    );
   }
 
   /** The open deck differs from what storage holds (or was never saved), so leaving would lose something. */
@@ -156,81 +197,36 @@ export class BuilderState {
   prohibitedCampaignIds(): ReadonlySet<string> | null {
     return this.campaign ? new Set([...prohibitedCampaignCardIds(this.campaign.context)].map(String)) : null;
   }
-
   /**
-   * With search text, the matches of aspects the deck did not choose follow the legal ones (so an Aggression card
-   * searched for in a Justice deck is found, marked, not missing); the unfiltered pool stays as it is.
-   */
-  #withOutsideAspects(
-    legal: readonly AnyCard[],
-    identity: HeroIdentityCard,
-    deck: Deck,
-    filter: PoolFilter,
-    ranking: ReadonlyMap<string, number> | null,
-  ): readonly AnyCard[] {
-    if (this.filterText.trim() === "") return legal;
-    const found = outsideAspectMatches(
-      this.pool(),
-      identity,
-      deck.aspects,
-      filter,
-      this.sort,
-      packInfos(),
-      ranking ?? undefined,
-    );
-    const outside = [...found].filter(([card]) => !ranking || ranking.has(card.id as string));
-    if (outside.length === 0) return legal;
-    const folded = foldOutsideAspects(legal, outside);
-    this.outsideAspects = new Map(folded.aspects);
-    return folded.cards;
-  }
-
-  /**
-   * `browsablePool`, narrowed for the rules and for campaign mode: a removed card the deck does not currently hold is left
-   * out of what browsing turns up; one it still holds stays, so its row's own "-" can fix the deck.
+   * The cards the pool lists for `deck`: `browsablePool` narrowed for the rules, the search and campaign mode, worked out
+   * by the pool worker (`view/pool-host.ts`). While a newer answer is on its way the last one is listed, so the list never
+   * goes blank; a search whose words are still being ranked lists nothing, never the previous text's matches.
    */
   browsable(deck: Deck, identity: HeroIdentityCard): readonly AnyCard[] {
-    // A card the deck already holds stays listed even if its rules now refuse it (so its "-" can remove it); campaign
-    // mode keeps its own marks for that (`campaignModel`), and its granted lines are never browsable.
-    const held = this.campaign ? new Set<string>() : new Set(deck.cards.map((line) => line.cardId as string));
     this.outsideAspects = new Map();
-    // The text's words are still being ranked: nothing is listed, never the previous text's matches.
     if (this.poolSearch?.pending) return [];
     const ranking = this.poolSearch?.ranking ?? null;
     const filter = this.poolSearch?.filterFor(this.filter) ?? this.filter;
-    const listed = browsablePool(
-      this.pool(),
-      identity,
-      deck.aspects,
+    // A card the deck already holds stays listed even if its rules now refuse it (so its "-" can remove it); campaign
+    // mode keeps its own marks for that (`campaignModel`), and its granted lines are never browsable.
+    const held = this.campaign ? [] : deck.cards.map((line) => line.cardId as string);
+    const { value } = this.client().read("builder", "builder", (blob) => ({
+      identityId: identity.id as string,
+      deck,
       filter,
-      this.sort,
-      packInfos(),
+      sort: this.sort,
+      packs: packInfos(),
       held,
-      ranking ?? undefined,
-    );
-    // The search worker answers the text search: only its matches stay, in the chosen sort.
-    const searched = ranking ? listed.filter((card) => ranking.has(card.id as string)) : listed;
-    // "Hidden" signature cards stay in the deck but leave the pool list, except one the deck holds fewer of than its
-    // set's count, so it can be put back.
-    const hidden =
-      this.rules().signature === "hidden"
-        ? new Set(
-            requiredIdentitySet(identity, this.pool())
-              .filter((line) => (deck.cards.find((c) => c.cardId === line.cardId)?.quantity ?? 0) >= line.quantity)
-              .map((line) => line.cardId as string),
-          )
-        : null;
-    const legal = hidden ? searched.filter((card) => !hidden.has(card.id as string)) : searched;
-    const pool = this.#withOutsideAspects(legal, identity, deck, filter, ranking);
-    const removed = this.removedFromCampaignIds();
-    const prohibited = this.prohibitedCampaignIds();
-    if (!removed && !prohibited) return pool;
-    const alreadyHeld = (cardId: AnyCard["id"]): boolean =>
-      (deck.cards.find((line) => line.cardId === cardId)?.quantity ?? 0) > 0;
-    return pool.filter((card) => {
-      if (removed?.has(card.id as string) && !alreadyHeld(card.id)) return false;
-      if (prohibited?.has(card.id as string) && !alreadyHeld(card.id)) return false;
-      return true;
-    });
+      hideSignature: this.rules().signature === "hidden",
+      searched: this.filterText.trim() !== "",
+      ranking: blob("ranking", rankingBlob(ranking)),
+      removed: this.campaign ? [...(this.removedFromCampaignIds() ?? [])] : null,
+      prohibited: this.campaign ? [...(this.prohibitedCampaignIds() ?? [])] : null,
+    }));
+    this.answer = value;
+    if (!value) return [];
+    this.outsideAspects = new Map(value.outside);
+    const byId = cardById();
+    return value.ids.flatMap((id) => byId.get(id) ?? []);
   }
 }
