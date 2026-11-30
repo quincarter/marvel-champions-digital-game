@@ -1,0 +1,3 @@
+kind: Fixed
+body: The game log now says which card leaves your hand when an effect discards it (an Outrider boost's random discard, Hunted by Hydra) or when you discard down to your hand size (#1060, reported by @javgoro).
+time: 2026-11-29T18:45:32.7537133-05:00

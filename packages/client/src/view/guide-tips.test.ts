@@ -372,7 +372,7 @@ describe("event-driven situations", () => {
 
   test("situation:mulligan fires on leaving the mulligan step having discarded a card", () => {
     const events: GameEvent[] = [
-      { type: "cardDiscardedFromHand", playerId: me, instanceId: instanceId("mull-1") },
+      { type: "cardDiscardedFromHand", playerId: me, instanceId: instanceId("mull-1"), why: { kind: "mulligan" } },
       {
         type: "stepChanged",
         from: { phase: "setup", kind: "mulligan", remainingPlayerIds: [] },
