@@ -18,7 +18,7 @@ import type {
   DecksStatsModel,
 } from "../../components/decks/decks.types.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
-import { currentCardsById, currentPool } from "../../content/pool.js";
+import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { t } from "../../i18n/translate.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
@@ -30,16 +30,9 @@ import {
   communityStatusText,
   type CommunityOffer,
 } from "../../view/community-decks-model.js";
-import { browsablePool } from "../../view/deck-builder-model.js";
-import {
-  NOTHING_STANDS_OUT,
-  againstVillainOf,
-  cardPlayOf,
-  fromYourGamesOf,
-  villainsFacedOf,
-  type SuggestedCard,
-} from "../../view/deck-insights.js";
+import { NOTHING_STANDS_OUT, cardPlayOf, villainsFacedOf, type SuggestedCard } from "../../view/deck-insights.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
+import { readGames } from "../../view/pool-games.js";
 import { deckDisplayName, identityLabelOf, localHeroName } from "../../view/deck-names.js";
 import { deckReasonText } from "../../view/deck-reason.js";
 import {
@@ -48,6 +41,7 @@ import {
   deckCountText,
   deckStatsOf,
   type CostCurveBar,
+  type DeckStats,
 } from "../../view/deck-stats.js";
 import { deckStatusOf } from "../../view/deck-status.js";
 import { cardTitleOf, deckAspectsText } from "../../view/deck-title.js";
@@ -130,13 +124,29 @@ export function gamesModelOf(input: StatsInput, deck: Deck): DecksGamesModel {
   if (!st.insights) {
     return { reading: t("decks.games.reading").toUpperCase(), headline: null, insight: null, blocks: [], open };
   }
-  const ids = deck.cards.map((line) => line.cardId as string);
-  const view = fromYourGamesOf(st.insights, deck.identityCardId as string, ids, deck.aspects, POOL_STATS_NAMES);
-  // Only cards this deck pool lists, as the builder rail shows them.
+  const insights = st.insights;
   const identity = book.identityOf(deck);
-  const listed = identity
-    ? new Set(browsablePool(currentPool(), identity, deck.aspects, {}).map((card) => card.id as string))
-    : new Set<string>();
+  const faced = villainsFacedOf(insights);
+  const villain = faced.length > 0 ? (faced.includes(st.againstVillain ?? "") ? st.againstVillain! : faced[0]!) : null;
+  // The suggestions are worked out by the pool worker; until its answer lands the pane says it is reading.
+  const worked = identity
+    ? readGames(st.pool(), {
+        slot: "games",
+        insights,
+        identityId: identity.id as string,
+        deck,
+        villain,
+        global: null,
+        listed: true,
+        byDeck: true,
+      })
+    : null;
+  if (!worked?.value) {
+    return { reading: t("decks.games.reading").toUpperCase(), headline: null, insight: null, blocks: [], open };
+  }
+  const { view, against } = worked.value;
+  // Only cards this deck pool lists, as the builder rail shows them.
+  const listed = new Set(worked.value.listed ?? []);
   const blocks: DecksGamesBlock[] = [];
   const section = (title: string, cards: readonly SuggestedCard[]): void => {
     if (cards.length > 0) blocks.push({ kind: "section", title, entries: entriesOf(st, cards) });
@@ -146,17 +156,7 @@ export function gamesModelOf(input: StatsInput, deck: Deck): DecksGamesModel {
     t("decks.games.try"),
     view.tryCards.filter((entry) => listed.has(entry.cardId)),
   );
-  const faced = villainsFacedOf(st.insights);
-  if (faced.length > 0) {
-    const villain = faced.includes(st.againstVillain ?? "") ? st.againstVillain! : faced[0]!;
-    const against = againstVillainOf(
-      st.insights,
-      villain,
-      deck.identityCardId as string,
-      ids,
-      deck.aspects,
-      POOL_STATS_NAMES,
-    );
+  if (villain !== null) {
     blocks.push({
       kind: "against",
       label: `${against?.headline ?? villain}${faced.length > 1 ? " ▸" : ""}`,
@@ -221,11 +221,23 @@ export function cardViewOf(input: StatsInput, card: AnyCard, deck: Deck): DecksC
   };
 }
 
+/** Nothing counted: what the rail shows before the pool worker has answered. */
+const NO_STATS = deckStatsOf({ cards: [] }, []);
+
+/** The deck's numbers, worked out by the pool worker; the last answer stands in while a new one is on its way. */
+const statsOf = (st: DecksState, deck: Deck): DeckStats =>
+  st.pool().read(
+    "stats",
+    "deckState",
+    () => ({ deck }),
+    () => deck.id as string,
+  ).value?.stats ?? NO_STATS;
+
 /** The deck own rail. */
 function deckModelOf(input: StatsInput, option: DeckOption): DecksDeckStatsModel {
   const { st, glyphs, row } = input;
   const deck = option.deck;
-  const stats = deckStatsOf(deck, currentPool());
+  const stats = statsOf(st, deck);
   const status = deckStatusOf(option);
   const lang = artLanguageNow();
   const basedOn = communityEntryOf(deck, communityDecks());
@@ -297,7 +309,7 @@ function deckModelOf(input: StatsInput, option: DeckOption): DecksDeckStatsModel
 /** A community deck rail: whose it is, that this game tested it, when it was published, the author notes, and Check / Add. */
 function communityModelOf(input: StatsInput, offer: CommunityOffer): DecksCommunityModel {
   const { entry, option } = offer;
-  const stats = deckStatsOf(option.deck, currentPool());
+  const stats = statsOf(input.st, option.deck);
   const statusText = communityStatusText(offer);
   const problem = offer.lock !== null || !option.legal;
   const published = communityPublishedText(entry);

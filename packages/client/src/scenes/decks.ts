@@ -45,7 +45,10 @@ import { installDecksDebug } from "./decks/decks-debug.js";
 import { DecksActions } from "./decks/decks-actions.js";
 import { DecksBook } from "./decks/decks-book.js";
 import { buildDecksPage, type PageBuild } from "./decks/decks-page-model.js";
-import { poolDocuments } from "./decks/decks-pool-model.js";
+import { poolDocumentSpec, poolDocuments } from "./decks/decks-pool-model.js";
+import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../view/deck-search-client.js";
+import { PoolClient } from "../view/pool-client.js";
+import { poolSourceOf, poolSpecOf } from "../content/pool-spec.js";
 import { DecksState, type DecksSceneData } from "./decks/decks-state.js";
 import { bindCaretEscape } from "./text-field-escape.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -88,15 +91,29 @@ export class DecksScene extends Phaser.Scene {
     // Title only sends a message here when a deck could not be seated.
     st.status = data.message ? { text: data.message, tone: "error" } : null;
     st.selectedDeckId = data.focusDeckId ?? null;
-    st.poolSearch = new CardPoolSearch({
-      alive: () => this.sys.isActive(),
-      language: () => artLanguageNow(),
-      documents: () => poolDocuments(st),
-      onChange: () => {
-        st.poolTop += 1;
-        this.#rebuild();
+    // One worker holds the pool and the search documents: the card search ranks in it and the pool, verdicts and suggestions come from it.
+    const poolWorker = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
+    st.poolSearch = new CardPoolSearch(
+      {
+        alive: () => this.sys.isActive(),
+        language: () => artLanguageNow(),
+        documents: () => poolDocuments(st),
+        documentSpec: poolDocumentSpec,
+        onChange: () => {
+          st.poolTop += 1;
+          this.#rebuild();
+        },
       },
-    });
+      poolWorker,
+    );
+    st.poolClient = new PoolClient(
+      poolWorker,
+      { spec: () => poolSpecOf(false), source: () => poolSourceOf(() => false) },
+      () => {
+        if (this.sys.isActive()) this.#queueRebuild();
+      },
+    );
+    st.poolClient.start();
     // A deck asked for by id (just saved, or sent here) is looked for in every list, so it is never filtered away.
     const settings = appSession().settings;
     const visit = freshDeckVisit(
@@ -162,6 +179,7 @@ export class DecksScene extends Phaser.Scene {
       this.#hover?.destroy();
       this.#hover = null;
       st.deckSearch.destroy();
+      st.poolClient?.destroy();
       st.poolSearch.destroy();
       st.pictures.dispose();
       this.#glyphs.dispose();
