@@ -13,7 +13,7 @@
 import { inputDevice, onInputDeviceChange } from "../../platform/input-device.js";
 import { currentKeyboardHand } from "../../scenes/board/input.js";
 import { stepKey } from "../../view/focus.js";
-import { GAMEPAD_AXIS, directionOf, gamepadIntentFor, type GamepadIntent } from "../../view/gamepad.js";
+import { directionOf, type GamepadIntent } from "../../view/gamepad.js";
 import { navIntentOf, peekExpandOf } from "../../view/keyboard-intent.js";
 import { spatialStep } from "../../view/spatial-nav.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";

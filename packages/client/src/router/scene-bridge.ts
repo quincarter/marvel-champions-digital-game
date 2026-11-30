@@ -22,6 +22,7 @@
 import type Phaser from "phaser";
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter } from "./app-router.js";
+import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
 import { routeForScene } from "./routes.js";
 
 type Key = string | Phaser.Scene | undefined;
@@ -149,6 +150,20 @@ export function installSceneBridge(
         function (this: unknown, ...args) {
           const result = original.apply(this, args);
           started(this as SceneLike["sys"]);
+          emitSceneLifecycle();
+          return result;
+        },
+    );
+  }
+  // The rest of a scene's life, for what follows which scenes are up (`services/scene-lifecycle.ts`).
+  for (const name of ["shutdown", "sleep", "pause", "resume"]) {
+    wrap(
+      classes.Systems.prototype,
+      name,
+      (original) =>
+        function (this: unknown, ...args) {
+          const result = original.apply(this, args);
+          emitSceneLifecycle();
           return result;
         },
     );

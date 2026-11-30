@@ -51,6 +51,8 @@ describe("installOverlayLayer", () => {
   it("returns focus to the control that had it when the first overlay opened", () => {
     const { button, layer, set } = rig();
     button.focus();
+    // The launch is asked for before it happens: the opener is the control with focus then.
+    layer.capture();
     set([SCENES.music, SCENES.title, SCENES.settings]);
     layer.sync();
     button.blur();
@@ -64,11 +66,15 @@ describe("installOverlayLayer", () => {
   it("does not move focus when the control is gone", () => {
     const { button, layer, set } = rig();
     button.focus();
+    layer.capture();
     set([SCENES.music, SCENES.title, SCENES.settings]);
     layer.sync();
     button.remove();
     set([SCENES.music, SCENES.title]);
-    expect(() => layer.sync()).not.toThrow();
+    layer.sync();
+    // Nothing to give focus back to: it is not moved onto something else.
+    expect(document.activeElement).not.toBe(button);
+    expect(document.activeElement === document.body || document.activeElement === null).toBe(true);
   });
 
   it("leaves the page live when disposed", () => {

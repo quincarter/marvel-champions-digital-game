@@ -1,5 +1,6 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { overlays } from "../../../services/overlays.js";
+import { onSceneLifecycle } from "../../../services/scene-lifecycle.js";
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../../../components/title/mc-title-art/mc-title-art.js";
 import "../mc-title-page/mc-title-page.js";
@@ -40,21 +41,13 @@ import { appSession } from "../../../session.js";
 import { TitleStore } from "../../../shared/stores/title.store.js";
 import { watchSyncChip, type SyncChipWatch } from "../../../sync/sync-chip-watch.js";
 import { setChromeDrawnByDom } from "../../../ui/dom-chrome.js";
-import { setMusicSlot } from "../../../ui/music-slot.js";
 import { PageFade } from "../../../ui/page-fade.js";
-import { setReportSlot } from "../../../ui/report-slot.js";
 import { motion } from "../../../tokens.js";
-import { musicSlotBeside } from "../../../view/music-player.js";
 import { artPanelOf } from "../../../view/title-art-panel.js";
 import { titlePageInputOf } from "../../../view/title-page-model.js";
 import { rankUpAnnouncementOf } from "../../../view/title-rank-badge.js";
-import {
-  CHROME_MUSIC_STOP,
-  CHROME_REPORT_STOP,
-  titleFocusHandlers,
-  titleStopsOf,
-  type TitleStops,
-} from "./title-route-focus.js";
+import { installTitleRouteHooks, publishChromeSlots } from "./title-route-hooks.js";
+import { titleFocusHandlers, titleStopsOf, type TitleStops } from "./title-route-focus.js";
 
 /** One art picker for the whole session: a visit never shows the picture the last one did. */
 const artVisits = new TitleArtVisits();
@@ -63,8 +56,6 @@ const RANK_UP_MS = 5000;
 const REPLAY_PROBLEM_MS = 6000;
 /** How long after the Title opens the next visit's picture starts loading. */
 const NEXT_ART_PRELOAD_MS = 1500;
-/** How often the pop-ups' open state and the chrome slots are read again (a web font arriving moves them without a redraw). */
-const WATCH_MS = 250;
 
 /**
  * # Title route
@@ -162,14 +153,14 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     this.#fade?.destroy();
     this.#fade = null;
     setChromeDrawnByDom(SCENES.title, false);
-    setReportSlot(SCENES.title, null);
-    setMusicSlot(SCENES.title, null);
+    publishChromeSlots(null);
   }
 
   #start(visit: TitleVisit): void {
     this.#visit = visit;
     const scene = visit.scene;
-    const host = hostOfScene(scene);
+    // The page takes no input while the host holds it (the renderer notice's chunk loading): the page itself is inert.
+    const host: ScreenHost = { ...hostOfScene(scene), holdInput: (held) => void this.toggleAttribute("inert", held) };
     this.#host = host;
     const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
     const feeds = new TitleStore(alive);
@@ -211,8 +202,12 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (this.#art === null) this.#resolveArt();
     this.#checkRankUp();
     // Pop-ups' open state and the chrome slots, read now and then: no frame loop drives this page.
-    const watching = setInterval(() => this.#watch(), WATCH_MS);
-    this.#end.push(() => clearInterval(watching));
+    // The pop-ups' state follows the scenes' lifecycle; the row moves when a web font arrives or the box resizes.
+    this.#end.push(onSceneLifecycle(() => this.#watch()));
+    const fonts = document.fonts;
+    const onFonts = (): void => this.#watch();
+    fonts?.addEventListener?.("loadingdone", onFonts);
+    this.#end.push(() => fonts?.removeEventListener?.("loadingdone", onFonts));
     const preload = setTimeout(
       () => artVisits.preloadNext(artPanelOf(this.size.width, this.size.height), drawnDensity()),
       NEXT_ART_PRELOAD_MS,
@@ -244,39 +239,19 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
       this.#reads = true;
       this.#reveal();
     });
-    if (__MC_TEST_HOOKS__) {
-      // Dev-only e2e hooks (never referenced by product code), the shape `FocusRoute` published for the Title.
-      const hooks = window as unknown as {
-        __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean }>;
-        __mcFocusRoutes?: Record<
-          string,
-          () => { key: string; rect: { x: number; y: number; width: number; height: number } }[]
-        >;
-      };
-      hooks.__mcFocusState = {
-        ...hooks.__mcFocusState,
-        [SCENES.title]: () => ({ focus: this.#focus.focused, ringShown: this.#focusRingShown() }),
-      };
-      hooks.__mcFocusRoutes = {
-        ...hooks.__mcFocusRoutes,
-        [SCENES.title]: () =>
-          (this.#stops?.stops ?? []).map((stop) => ({ key: stop.id, rect: this.#stops!.box(stop.id)! })),
-      };
-      // Dev-only visual-QA hook (never read by product code): puts saves, an update, a status or a replay problem on the Title.
-      void import("../../../scenes/title-demo.js").then(({ installTitleDemo }) =>
-        installTitleDemo(
-          feeds,
-          (text) => (this.statusText = text),
-          (text) => this.#replayProblem(text),
-          () => this.requestUpdate(),
-        ),
+    if (__MC_TEST_HOOKS__)
+      installTitleRouteHooks(
+        {
+          focused: () => this.#focus.focused,
+          stops: () => this.#stops,
+        },
+        feeds,
+        {
+          status: (text) => (this.statusText = text),
+          problem: (text) => this.#replayProblem(text),
+          redraw: () => this.requestUpdate(),
+        },
       );
-    }
-  }
-
-  #focusRingShown(): boolean {
-    const ring = document.querySelector<HTMLElement>(".mc-focus-ring");
-    return ring !== null && ring.style.display !== "none";
   }
 
   #measure(): void {
@@ -311,17 +286,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     this.#focus.refreshRing();
   }
 
-  /** The Report and music slots are where the page drew those buttons, in game coordinates; language and theme follow. */
+  /** The Report and music slots are where the page drew those buttons (`title-route-hooks.ts`). */
   #placeChrome(): void {
-    const game = document.getElementById("game")?.getBoundingClientRect();
-    const slot = (id: string): { x: number; y: number; width: number; height: number } | null => {
-      const box = this.#stops?.box(id) ?? null;
-      return box && game ? { ...box, x: box.x - game.left, y: box.y - game.top } : box;
-    };
-    const report = slot(CHROME_REPORT_STOP);
-    const music = slot(CHROME_MUSIC_STOP);
-    setReportSlot(SCENES.title, report);
-    setMusicSlot(SCENES.title, music ?? (report ? musicSlotBeside(report) : null));
+    publishChromeSlots(this.#stops);
   }
 
   #checkRankUp(): void {

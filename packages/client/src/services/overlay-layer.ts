@@ -30,6 +30,8 @@ export function overlayUp(runningKeys: readonly string[]): boolean {
 }
 
 export interface OverlayLayer {
+  /** Called as a scene operation is asked for (a launch is queued, not yet up): remembers the control that has focus now. */
+  capture(): void;
   /** Reads the running scenes and updates the page; called on each scene operation and on a timer. */
   sync(): void;
   dispose(): void;
@@ -39,13 +41,17 @@ export interface OverlayLayer {
 export function installOverlayLayer(outlet: HTMLElement, running: () => readonly string[]): OverlayLayer {
   let opener: HTMLElement | null = null;
   let up = false;
+  /** The control that has focus while no overlay is up: it is the opener of whichever overlay comes next. */
+  const capture = (): void => {
+    if (up) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && outlet.contains(active)) opener = active;
+  };
   const sync = (): void => {
     const now = overlayUp(running());
     if (now === up) return;
     up = now;
     if (now) {
-      const active = document.activeElement;
-      opener = active instanceof HTMLElement && outlet.contains(active) ? active : null;
       outlet.toggleAttribute("inert", true);
     } else {
       outlet.toggleAttribute("inert", false);
@@ -55,6 +61,7 @@ export function installOverlayLayer(outlet: HTMLElement, running: () => readonly
     }
   };
   return {
+    capture,
     sync,
     dispose: () => {
       outlet.toggleAttribute("inert", false);

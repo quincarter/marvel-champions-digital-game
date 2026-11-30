@@ -17,6 +17,7 @@ import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installOverlayLayer } from "../services/overlay-layer.js";
+import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { installPageServices } from "../services/install-services.js";
 import { canvasStateFor } from "./canvas-overlays.js";
 import { mayRest, setPageRouteUp } from "./loop-rest.js";
@@ -67,11 +68,13 @@ export function installRouting(
       )
     : null;
   undo.push(() => overlays?.dispose());
-  const watching = setInterval(() => {
-    syncCanvas();
-    overlays?.sync();
-  }, 250);
-  undo.push(() => clearInterval(watching));
+  // Kept in step by the scenes' own lifecycle, not by polling: the canvas and the overlay layer follow what is really up.
+  undo.push(
+    onSceneLifecycle(() => {
+      syncCanvas();
+      overlays?.sync();
+    }),
+  );
   setSceneLeaver(goToScreen);
   // Settings and the top row's pop-ups open through one service, launched over whatever is up (`services/overlays.ts`).
   setOverlayHost({
@@ -90,8 +93,8 @@ export function installRouting(
   undo.push(
     installSceneBridge(game, router, classes, () => {
       poke();
-      syncCanvas();
-      overlays?.sync();
+      // A launch is asked for before it happens: the control with focus now is the one to give focus back to.
+      overlays?.capture();
     }),
   );
   const sleep = installLoopSleep(
