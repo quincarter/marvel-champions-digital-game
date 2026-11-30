@@ -197,7 +197,7 @@ export const McGameLogStyles = css`
     font-family: inherit;
     box-sizing: border-box;
   }
-  .newer:focus-visible {
+  .newer:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-paper);
     outline-offset: -5px;
   }

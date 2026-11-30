@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
-import { domFocusRing } from "./dom-ring.js";
+import { domFocusRing, ROUTE_RING_ATTRIBUTE } from "./dom-ring.js";
 
 type Handler = () => void;
 
@@ -113,5 +113,140 @@ describe("domFocusRing under a pop-up", () => {
     handlers.get("postupdate")?.forEach((fn) => fn());
     expect(wrapper.style.display).toBe("block");
     region.destroy();
+  });
+});
+
+describe("domFocusRing marks only the control it frames", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  /** A panel control with a button in its shadow root, as every `mc-*` control is. */
+  function control(layer: HTMLElement): { host: HTMLElement; button: HTMLButtonElement } {
+    const host = document.createElement("div");
+    const button = document.createElement("button");
+    host.attachShadow({ mode: "open" }).append(button);
+    layer.append(host);
+    return { host, button };
+  }
+  const marked = (el: Element): boolean => el.hasAttribute(ROUTE_RING_ATTRIBUTE);
+
+  it("marks the focused control inside the ringed target, leaves focus where it is, and clears it on hide and destroy", () => {
+    const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
+    const ring = domFocusRing(scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const { host, button } = control(layer);
+    button.focus();
+    ring.show(rect, "static", false, host);
+    expect(marked(button)).toBe(true);
+    expect(host.shadowRoot!.activeElement).toBe(button);
+    ring.show({ ...rect, x: 40 }, "static", false, host);
+    expect(marked(button)).toBe(true);
+    expect(host.shadowRoot!.activeElement).toBe(button);
+    ring.hide();
+    expect(marked(button)).toBe(false);
+    expect(host.shadowRoot!.activeElement).toBe(button);
+    ring.show(rect, "static", false, host);
+    expect(marked(button)).toBe(true);
+    ring.destroy();
+    expect(marked(button)).toBe(false);
+  });
+
+  it("ring on A, DOM focus on B: B keeps its own outline (it is not marked) and keeps focus", () => {
+    const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
+    const ring = domFocusRing(scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const a = control(layer);
+    const b = control(layer);
+    b.button.focus();
+    ring.show(rect, "static", false, a.host);
+    expect(marked(b.button)).toBe(false);
+    expect(b.host.shadowRoot!.activeElement).toBe(b.button);
+    // Focus moves to A: it is now the ring's control and is marked; B is not touched.
+    a.button.focus();
+    ring.show(rect, "static", false, a.host);
+    expect(marked(a.button)).toBe(true);
+    expect(marked(b.button)).toBe(false);
+  });
+
+  it("never marks or moves a text field, and a focusout unmarks", () => {
+    const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
+    const ring = domFocusRing(scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const field = document.createElement("input");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    layer.append(field, box);
+    field.focus();
+    ring.show(rect, "static", false, field);
+    expect(marked(field)).toBe(false);
+    expect(document.activeElement).toBe(field);
+    const { host, button } = control(layer);
+    button.focus();
+    ring.show(rect, "static", false, host);
+    expect(marked(button)).toBe(true);
+    // Focus leaving the control (here, a blur that the target hears) unmarks it; coming back marks it again.
+    button.blur();
+    host.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
+    expect(marked(button)).toBe(false);
+    button.focus();
+    host.dispatchEvent(new FocusEvent("focusin", { bubbles: true, composed: true }));
+    expect(marked(button)).toBe(true);
+  });
+
+  it("marks nothing for a ring whose scene is covered", () => {
+    const { scene } = fakeScene({ fadeAlpha: 0, fading: false });
+    (scene.game.scene.scenes as unknown as { sys: unknown }[]).push({
+      sys: { settings: { key: "Above", visible: true }, isActive: () => true, isPaused: () => false },
+    });
+    const ring = domFocusRing(scene, undefined);
+    const { host, button } = control(document.getElementById("mc-ui")!);
+    button.focus();
+    ring.show(rect, "static", false, host);
+    expect(marked(button)).toBe(false);
+  });
+
+  it("writes only where the ring starts or stops counting, and a ring faded to nothing stops counting", () => {
+    const camera = { fadeAlpha: 0, fading: false };
+    const { scene, emit } = fakeScene(camera);
+    const ring = domFocusRing(scene, undefined);
+    const { host, button } = control(document.getElementById("mc-ui")!);
+    button.focus();
+    ring.show(rect, "static", false, host);
+    const set = vi.spyOn(button, "setAttribute");
+    const remove = vi.spyOn(button, "removeAttribute");
+    for (let frame = 0; frame < 30; frame += 1) emit("postupdate");
+    expect(set).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    camera.fading = true;
+    camera.fadeAlpha = 1;
+    emit("postupdate");
+    expect(marked(button)).toBe(false);
+    for (let frame = 0; frame < 30; frame += 1) emit("postupdate");
+    expect(remove).toHaveBeenCalledTimes(1);
+    camera.fading = false;
+    emit("postupdate");
+    expect(marked(button)).toBe(true);
+  });
+
+  it("two rings each mark their own control; hiding or destroying one leaves the other's mark", () => {
+    const first = fakeScene({ fadeAlpha: 0, fading: false });
+    const second = fakeScene({ fadeAlpha: 0, fading: false });
+    const ringA = domFocusRing(first.scene, undefined);
+    const ringB = domFocusRing(second.scene, undefined);
+    const layer = document.getElementById("mc-ui")!;
+    const a = control(layer);
+    const b = control(layer);
+    a.button.focus();
+    ringA.show(rect, "static", false, a.host);
+    expect(marked(a.button)).toBe(true);
+    b.button.focus();
+    ringB.show(rect, "static", false, b.host);
+    expect(marked(b.button)).toBe(true);
+    ringA.hide();
+    expect(marked(a.button)).toBe(false);
+    expect(marked(b.button)).toBe(true);
+    ringB.destroy();
+    expect(marked(b.button)).toBe(false);
   });
 });

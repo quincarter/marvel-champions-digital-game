@@ -1,5 +1,5 @@
 import { html, nothing, type PropertyDeclarations } from "lit";
-import "../mc-seats-part/mc-seats-part.js";
+import { hintGlyphOf } from "../../../dom/hint-glyph.js";
 import { SeatsElement } from "../SeatsElement.js";
 import type { SeatsFooterModel } from "../seats.types.js";
 import { McSeatsFooterStyles } from "./mc-seats-footer.styles.js";
@@ -38,41 +38,37 @@ export class McSeatsFooter extends SeatsElement {
     if (!foot) return nothing;
     const noHeroes = foot.deckCheckBlocked !== null;
     const glyph = foot.playGlyph;
+    // The same buttons as Scenario select's foot (`mc-hint-button`, `primary` call to action), so the two screens' calls
+    // to action cannot drift apart.
     return html`<div class="foot">
-      <mc-seats-part .action=${noHeroes ? null : { type: "action", action: "deck-check" }}
-        ><button
-          type="button"
-          class="deck-check"
-          data-stop=${noHeroes ? "" : "deck-check"}
-          ?disabled=${noHeroes}
-          title=${foot.deckCheckBlocked ?? ""}
-        >
-          ${foot.deckCheckLabel}
-        </button></mc-seats-part
-      >
-      <mc-seats-part .action=${{ type: "action", action: "play" }}
-        ><button
-          type="button"
-          class="play"
-          data-stop=${noHeroes ? "" : "play"}
-          aria-disabled=${foot.playBlocked !== null ? "true" : "false"}
-          title=${foot.playBlocked ?? ""}
-        >
-          ${
-            glyph
-              ? html`<mc-glyph
-                  class="glyph"
-                  .specs=${glyph.specs}
-                  .height=${glyph.height}
-                  .ground=${glyph.ground}
-                  .openness=${glyph.openness}
-                  ?still=${glyph.still ?? false}
-                ></mc-glyph>`
-              : nothing
-          }
-          <span class="word">${foot.playLabel}</span>
-        </button></mc-seats-part
-      >
+      <mc-hint-button
+        class="deck-check"
+        data-stop=${noHeroes ? "" : "deck-check"}
+        kind="onInk"
+        display
+        ?disabled=${noHeroes}
+        .reason=${foot.deckCheckBlocked ?? ""}
+        .label=${foot.deckCheckLabel}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.emit({ type: "action", action: "deck-check" });
+        }}
+      ></mc-hint-button>
+      <mc-hint-button
+        class="play"
+        data-stop=${noHeroes ? "" : "play"}
+        kind="primary"
+        display
+        pressable
+        ?disabled=${foot.playBlocked !== null}
+        .reason=${foot.playBlocked ?? ""}
+        .label=${foot.playLabel}
+        .glyph=${hintGlyphOf(glyph)}
+        @mc-press=${(event: Event) => {
+          event.stopPropagation();
+          this.emit({ type: "action", action: "play" });
+        }}
+      ></mc-hint-button>
     </div>`;
   }
 }

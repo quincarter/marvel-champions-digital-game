@@ -127,9 +127,9 @@ export const McShelfRosterStyles = css`
       background: var(--mc-fill-ink);
     }
   }
-  .tap:focus-visible,
-  .all:focus-visible,
-  .chevrons button:focus-visible {
+  .tap:focus-visible:not([data-route-ring]),
+  .all:focus-visible:not([data-route-ring]),
+  .chevrons button:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
