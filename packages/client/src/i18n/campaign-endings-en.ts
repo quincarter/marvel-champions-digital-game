@@ -208,4 +208,6 @@ export const ENDINGS_EN = {
   "run.cta.briefing": "Briefing ▸",
   "run.notFound": "This run could not be found.",
   "run.failed": "This run could not be opened. Try again.",
+  "deckEdit.rollbackFailed":
+    "This deck could not be opened, and the campaign could not be put back as it was. Reload the campaign before trying again.",
 } as const;

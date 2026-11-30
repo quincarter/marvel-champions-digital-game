@@ -44,6 +44,8 @@ import { LOADING, statusScreenOf } from "./status/status.js";
 
 export class CampaignDeckEditScene extends Phaser.Scene {
   #data: CampaignDeckEditData | null = null;
+  /** The run is being written: Back, Try again and the pad take no input until it settles (a write must not race a hand-over). */
+  #writing = false;
   // The status screens (loading, a run that is gone, a load that failed) have one control; B and A leave through it.
   readonly #screen = statusScreenOf(this, {
     title: () => t("deckEdit.title"),
@@ -66,12 +68,12 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   #goBack(): void {
     const data = this.#data;
-    if (!data) return;
+    if (!data || this.#writing) return;
     void this.#screen.host.navigate(() => requestScreen(this, data.returnTo.key, data.returnTo.data));
   }
 
   #retry(): void {
-    if (!this.#data) return;
+    if (!this.#data || this.#writing) return;
     this.#screen.show(LOADING);
     void this.#load(this.#data);
   }
@@ -127,34 +129,45 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   /**
    * The editing path, as one transaction (`shared/transaction.ts`). A composed attempt freezes the log's own snapshot; editing a deck under it
-   * would go stale the moment the Briefing recomposes, so the attempt is thrown away first (`discardAttempt`), and a save from before the
-   * freeze opt-in moved off `localStorage` folds its seat's legacy key into the run (`migrateLegacyDeckFreezeOptIn`). If the hand-over to the
-   * deck editor is refused, the run is put back as it was and the screen shows an error with Try again.
+   * would go stale the moment the Briefing recomposes, so the attempt is thrown away, and a save from before the freeze opt-in moved off
+   * `localStorage` folds its seat's legacy key into the run: both in ONE storage write (`CampaignService.beginDeckEdit`), so it is atomic. The
+   * legacy keys are cleared only once the hand-over is committed, so a refused one (the run is put back as it was) loses no preference. The
+   * visit's own signal is captured, so a visit that ended (Back, a reopened screen) never hands over, and the screen takes no input while the
+   * write is pending. A rollback that itself fails is reported as its own error.
    */
   async #edit(data: CampaignDeckEditData, before: CampaignRecord): Promise<void> {
     const service = campaignService();
-    const result = await runTransaction({
-      apply: async () => {
-        const discarded = before.attempt ? await service.discardAttempt(before) : before;
-        // The legacy keys stay until the hand-over is committed: a refused one restores the run and the preference is still there.
-        return service.migrateLegacyDeckFreezeOptIn(discarded, { keepLegacy: true });
-      },
-      proceed: async (current) => {
-        const target = this.#builderTarget(data, current);
-        if (!target) return false;
-        return this.#screen.host.navigate(() => requestScreen(this, SCENES.deckBuilder, target));
-      },
-      rollback: async () => {
-        // The store goes back to what it held before the writes; a failure here is reported below, never swallowed.
-        await service.storage.put(before);
-      },
-      alive: () => this.#screen.host.alive && !this.#screen.host.signal.aborted,
-    });
-    if (result.status === "committed" || result.status === "cancelled") {
-      service.clearMigratedLegacyDeckFreezeOptIns(result.value);
-      return;
+    const visit = this.#screen.host.signal;
+    this.#writing = true;
+    try {
+      const result = await runTransaction({
+        apply: () => service.beginDeckEdit(before),
+        proceed: async (current) => {
+          const target = this.#builderTarget(data, current);
+          if (!target) return false;
+          return this.#screen.host.navigate(() => requestScreen(this, SCENES.deckBuilder, target));
+        },
+        rollback: async () => {
+          // The store goes back to what it held before the write (one put); a failure is reported below, never swallowed.
+          await service.storage.put(before);
+        },
+        alive: () => !visit.aborted && this.#screen.host.alive,
+      });
+      if (result.status === "committed" || result.status === "cancelled") {
+        service.clearMigratedLegacyDeckFreezeOptIns(result.value);
+        return;
+      }
+      if (visit.aborted) return;
+      this.#writing = false;
+      this.#fail(
+        result.status === "refused" && result.rollbackError !== undefined
+          ? t("deckEdit.rollbackFailed")
+          : t("deckEdit.failed"),
+        true,
+      );
+    } finally {
+      if (!visit.aborted) this.#writing = false;
     }
-    this.#fail(t("deckEdit.failed"), true);
   }
 
   /** What the deck builder is opened with, from the record as edited, or null when the seat or the box cannot be read. */

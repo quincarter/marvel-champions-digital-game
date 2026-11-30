@@ -575,6 +575,29 @@ export class CampaignService {
     return next;
   }
 
+  /**
+   * What opening a deck edit changes in the run, as ONE write (so it is atomic: it happens whole or not at all): a composed attempt is thrown
+   * away (`discardAttempt`) and any seat's legacy freeze opt-in is folded into the record (`migrateLegacyDeckFreezeOptIn`), both in the same
+   * `storage.put`. The legacy keys are left for the caller to clear once its hand-over is committed (`clearMigratedLegacyDeckFreezeOptIns`).
+   * A run with nothing to discard or migrate comes back as it is and writes nothing.
+   */
+  async beginDeckEdit(record: CampaignRecord): Promise<CampaignRecord> {
+    const toMigrate = record.seats
+      .map((seat) => seat.seatNumber)
+      .filter(
+        (seatNumber) => !this.isDeckFreezeOptedIn(record, seatNumber) && legacyDeckFreezeOptIn(record.id, seatNumber),
+      );
+    if (!record.attempt && toMigrate.length === 0) return record;
+    const withOptIns: CampaignRecord =
+      toMigrate.length > 0
+        ? { ...record, deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate] }
+        : record;
+    if (record.attempt) return this.#put(withOptIns, this.#rolledBack(withOptIns), { composedAgain: true });
+    const next: CampaignRecord = { ...withOptIns, updatedAt: this.#now() };
+    await this.storage.put(next);
+    return next;
+  }
+
   /** Clears the legacy keys of every seat the run itself now records as opted in (idempotent): the second half of a `keepLegacy` migration. */
   clearMigratedLegacyDeckFreezeOptIns(record: CampaignRecord): void {
     for (const seatNumber of record.deckFreezeOptIns ?? []) clearLegacyDeckFreezeOptIn(record.id, seatNumber);

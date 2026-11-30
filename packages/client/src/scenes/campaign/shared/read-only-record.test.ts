@@ -104,4 +104,36 @@ describe("the read-only view Deck edit and Frozen deck share", () => {
     service.clearMigratedLegacyDeckFreezeOptIns(migrated);
     expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(false);
   });
+
+  test("beginDeckEdit discards the attempt and folds the legacy opt-in of another seat in ONE write, and keeps the key until cleared", async () => {
+    const { storage, service } = setup();
+    const started = await service.start({ campaignId: "sm", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await service.compose(started);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
+    writeLegacyDeckFreezeOptInForTest(started.id, 2);
+    const puts = storage.puts;
+    const edited = await service.beginDeckEdit(composed.record);
+    expect(storage.puts - puts, "one write for both changes").toBe(1);
+    expect(edited.attempt).toBeUndefined();
+    expect(service.isDeckFreezeOptedIn(edited, 2)).toBe(true);
+    expect(legacyDeckFreezeOptIn(started.id, 2), "the legacy key waits for the committed hand-over").toBe(true);
+    // A refused hand-over puts the stored record back: the attempt returns and the legacy key is still there, so nothing is lost.
+    await storage.put(composed.record);
+    expect((await service.load(started.id))?.attempt).toBeDefined();
+    expect(legacyDeckFreezeOptIn(started.id, 2)).toBe(true);
+  });
+
+  test("beginDeckEdit that fails to write changes nothing", async () => {
+    const { storage, service } = setup();
+    const started = await service.start({ campaignId: "sm", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await service.compose(started);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
+    writeLegacyDeckFreezeOptInForTest(started.id, 1);
+    const before = JSON.stringify(await service.load(started.id));
+    storage.put = () => Promise.reject(new Error("quota"));
+    await expect(service.beginDeckEdit(composed.record)).rejects.toThrow("quota");
+    expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(true);
+    storage.put = MemoryCampaignStorage.prototype.put.bind(storage);
+    expect(JSON.stringify(await service.load(started.id))).toBe(before);
+  });
 });

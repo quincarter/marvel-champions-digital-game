@@ -147,12 +147,13 @@ export class CampaignRunScene extends Phaser.Scene {
       this.#host.draw();
     };
     // Visit-scoped and latest-wins (`CampaignHost.load`).
-    const outcome = await this.#host.load("run", async () => {
+    const outcome = await this.#host.load("run", async (signal) => {
       const service = campaignService();
       const record = await service.load(data.runId);
       if (!record) return null;
       const folded = await routeUnfoldedGame(this, record, {
-        alive: () => this.#host.alive && !this.#host.signal.aborted,
+        // This request's own signal: an older run read (a retry, Back and a reopened visit) can never resume a game or navigate the new visit.
+        alive: () => !signal.aborted && this.#host.alive,
         navigate: (go) => this.#host.navigate(go),
       });
       if (folded) return "routed" as const;
