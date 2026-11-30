@@ -165,6 +165,32 @@ describe("AppRouter requests", () => {
   });
 });
 
+describe("AppRouter page routes", () => {
+  it("commits a page route at once, with its data, and tells listeners even for the route already up", () => {
+    const router = new AppRouter(envAt("/decks"));
+    const title = route("/");
+    router.registerPage(title);
+    const seen: string[] = [];
+    router.onChange((change) => seen.push(change.route.id));
+    router.openPage(title, { initialSeatDeckId: "d1" });
+    expect(router.current.id).toBe("title");
+    expect(router.pageData).toEqual({ initialSeatDeckId: "d1" });
+    router.openPage(title, { n: 2 });
+    expect(seen).toEqual(["title", "title"]);
+    expect(router.pageData).toEqual({ n: 2 });
+  });
+
+  it("knows which routes are pages, and forgets one when unregistered", () => {
+    const router = new AppRouter(envAt("/"));
+    const off = router.registerPage(route("/"));
+    expect(router.isPage(route("/"))).toBe(true);
+    expect(router.isPage(route("/decks"))).toBe(false);
+    expect(router.isPage(undefined)).toBe(false);
+    off();
+    expect(router.isPage(route("/"))).toBe(false);
+  });
+});
+
 describe("AppRouter cold start", () => {
   it("hands Boot the screen a cold load names, once", () => {
     const router = new AppRouter(envAt("/decks/builder?lang=es"));

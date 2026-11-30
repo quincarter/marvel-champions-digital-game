@@ -55,7 +55,7 @@ function rig() {
   const manager = new FakeScenes();
   class Plugin {
     constructor(readonly key: string) {}
-    start(key?: string): void {
+    start(key?: string, _data?: object): void {
       const target = key ?? this.key;
       manager.queue.push(() => {
         manager.get(this.key).status = "off";
@@ -193,6 +193,52 @@ describe("the scene bridge commits a route when its scene starts", () => {
     plugin.start(SCENES.title);
     plugin.launch(SCENES.settings);
     expect(wake).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a route drawn by a page", () => {
+  it("opens the page when its scene key is started, stopping the caller, with the data", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.decks).status = "running";
+    const router = fresh();
+    router.registerPage(routeForPath("/")!);
+    const opened: object[] = [];
+    router.onChange((change) => opened.push({ id: change.route.id, data: router.pageData }));
+    installSceneBridge(game, router, classes);
+    (Plugin.prototype as unknown as { stop: () => void }).stop = function (this: { key: string }) {
+      manager.queue.push(() => (manager.get(this.key).status = "off"));
+    };
+    new Plugin(SCENES.decks).start(SCENES.title, { replayProblem: "x" });
+    manager.flush();
+    expect(opened).toEqual([{ id: "title", data: { replayProblem: "x" } }]);
+    expect(manager.get(SCENES.decks).status).toBe("off");
+    // No scene was started for it.
+    expect(manager.get(SCENES.title).status).toBe("off");
+  });
+
+  it("replaces the screen that is up for a direct start on the manager", () => {
+    const { manager, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.decks).status = "running";
+    const router = fresh();
+    router.registerPage(routeForPath("/")!);
+    (manager as unknown as { stop: (key: string) => void }).stop = (key) => (manager.get(key).status = "off");
+    installSceneBridge(game, router, classes);
+    manager.start(SCENES.title);
+    expect(router.current.id).toBe("title");
+    expect(manager.get(SCENES.decks).status).toBe("off");
+  });
+
+  it("leaves a route with no page registered to its scene", () => {
+    const { manager, Plugin, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    new Plugin(SCENES.title).start(SCENES.decks);
+    manager.flush();
+    expect(router.current.id).toBe("decks");
   });
 });
 

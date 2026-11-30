@@ -86,6 +86,23 @@ export function installSceneBridge(
     );
   }
 
+  // A route drawn by a Lit page has no scene to start: its scene key opens the page instead. `scene.start(key)` stops the
+  // caller first, as it does for a scene.
+  wrap(
+    classes.ScenePlugin.prototype,
+    "start",
+    (original) =>
+      function (this: unknown, ...args) {
+        const key = (args[0] as Key) ?? (this as { key?: string }).key;
+        const route = typeof key === "string" ? routeForScene(key) : undefined;
+        if (!router.isPage(route)) return original.apply(this, args);
+        onSceneOp();
+        (this as { stop?: () => void }).stop?.();
+        router.openPage(route, args[1] as object | undefined);
+        return this;
+      },
+  );
+
   // Keys started straight on the manager: a screen start whatever else is running.
   const explicit = new Set<string>();
   wrap(
@@ -95,6 +112,14 @@ export function installSceneBridge(
       function (this: unknown, ...args) {
         onSceneOp();
         const key = args[0] as Key;
+        const route = typeof key === "string" ? routeForScene(key) : undefined;
+        if (router.isPage(route)) {
+          // The page replaces whatever screen is up.
+          for (const scene of game.scene.scenes as unknown as SceneLike[])
+            if (routeForScene(scene.sys.settings.key) && scene.sys.isActive()) game.scene.stop(scene.sys.settings.key);
+          router.openPage(route, args[1] as object | undefined);
+          return this;
+        }
         if (typeof key === "string") explicit.add(key);
         return original.apply(this, args);
       },

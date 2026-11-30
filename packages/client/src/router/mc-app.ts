@@ -3,7 +3,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { TITLE_ROUTE, type RouteDef } from "./routes.js";
 
 /** What a route draws in the outlet: a Lit template. Later layers register one per screen they move out of Phaser. */
-export type RoutePage = () => TemplateResult;
+export type RoutePage = (data: object | undefined) => TemplateResult;
 
 /**
  * # App shell
@@ -28,9 +28,14 @@ export type RoutePage = () => TemplateResult;
 export class McApp extends LitElement {
   static override properties: PropertyDeclarations = {
     routeId: { state: true },
+    visit: { state: true },
   };
 
   declare routeId: string;
+  /** Counts each `show`, so a route opened again is a new visit with a fresh page. */
+  declare visit: number;
+  /** What the page of this visit was opened with (`AppRouter.pageData`). */
+  pageData: object | undefined;
 
   /** The Lit page for each route that has one, by route id. */
   pages: ReadonlyMap<string, RoutePage> = new Map();
@@ -38,6 +43,7 @@ export class McApp extends LitElement {
   constructor() {
     super();
     this.routeId = TITLE_ROUTE.id;
+    this.visit = 0;
   }
 
   /** The shell draws in the light DOM: Phaser looks `#game` up by id, and the panel layer is a sibling of the canvas. */
@@ -51,19 +57,23 @@ export class McApp extends LitElement {
   }
 
   /** Makes `route` the current one. The router's committed change is the only caller. */
-  show(route: RouteDef): void {
+  show(route: RouteDef, data?: object): void {
+    this.pageData = data;
     this.dataset.route = route.id;
     this.dataset.kind = route.kind;
     // A panel route with a Lit page hides the canvas: nothing Phaser draws is on screen, so its loop can sleep.
     if (route.kind === "panel" && this.hasPage(route)) this.dataset.canvas = "hidden";
     else delete this.dataset.canvas;
     this.routeId = route.id;
+    this.visit++;
   }
 
   protected override render(): TemplateResult {
     const page = this.pages.get(this.routeId);
     return html`<div id="game"></div>
-      <div id="mc-outlet" data-route=${this.routeId}>${keyed(this.routeId, page ? page() : nothing)}</div>`;
+      <div id="mc-outlet" data-route=${this.routeId}>
+        ${keyed(`${this.routeId}:${this.visit}`, page ? page(this.pageData) : nothing)}
+      </div>`;
   }
 }
 

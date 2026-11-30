@@ -81,6 +81,22 @@ describe("mc-app", () => {
     expect(app.dataset.canvas).toBeUndefined();
   });
 
+  it("draws a page afresh for each visit, even to the route already up, with the visit's data", async () => {
+    const app = document.createElement("mc-app");
+    app.pages = new Map([["title", (data) => html`<p class="page" data-data=${JSON.stringify(data ?? null)}>t</p>`]]);
+    document.body.append(app);
+    mounted.push(app);
+    await app.updateComplete;
+    app.show(route("/"), { n: 1 });
+    await app.updateComplete;
+    const first = outlet(app).querySelector(".page");
+    app.show(route("/"), { n: 2 });
+    await app.updateComplete;
+    const second = outlet(app).querySelector<HTMLElement>(".page");
+    expect(second).not.toBe(first);
+    expect(second?.dataset.data).toBe('{"n":2}');
+  });
+
   it("marks the table route as the one that keeps the canvas", async () => {
     const app = await mount();
     app.show(route("/table"));
