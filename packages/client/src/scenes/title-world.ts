@@ -34,7 +34,10 @@ export function watchTitleWorld(scene: Phaser.Scene, redraw: () => void, savesCh
   // Checked again while the Title stays open (the checker fetches at most once an interval) and when the network comes
   // back, so an update published meanwhile, or a check that failed offline, still reaches the badge.
   void checkPackUpdates();
-  const timer = scene.time.addEvent({ delay: CHECK_INTERVAL_MS, loop: true, callback: () => void checkPackUpdates() });
+  // A browser timer, not a Phaser clock event: a looping scene timer is something only the loop can run, so the Title
+  // never counted as idle and Phaser's loop never slept on it (`router/loop-rest.ts`). The poll is fifteen minutes apart
+  // and needs no frame.
+  const timer = globalThis.setInterval(() => void checkPackUpdates(), CHECK_INTERVAL_MS);
   // The "Play online" panel reads as unavailable while offline, and again as available once the network is back.
   const recheck = (): void => {
     void checkPackUpdates();
@@ -43,7 +46,7 @@ export function watchTitleWorld(scene: Phaser.Scene, redraw: () => void, savesCh
   globalThis.addEventListener?.("online", recheck);
   globalThis.addEventListener?.("offline", live);
   return () => {
-    timer.remove();
+    globalThis.clearInterval(timer);
     scene.scale.off("resize", live);
     globalThis.removeEventListener?.("online", recheck);
     globalThis.removeEventListener?.("offline", live);

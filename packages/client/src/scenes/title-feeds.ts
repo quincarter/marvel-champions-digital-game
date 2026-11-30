@@ -176,7 +176,9 @@ export class TitleFeeds {
     // A download left going in the background can finish while the player stays here: ask again now and then, so the
     // banner turns to "restart to apply" without leaving the screen. (Phaser stops the timer with the scene.)
     if (detectPlatform() === "tauri") {
-      this.#scene.time.addEvent({ delay: READY_CHECK_MS, loop: true, callback: () => this.checkReady() });
+      // A browser timer (a looping Phaser timer would keep the loop from sleeping, `router/loop-rest.ts`), stopped with the scene.
+      const poll = globalThis.setInterval(() => this.checkReady(), READY_CHECK_MS);
+      this.#scene.events.once("shutdown", () => globalThis.clearInterval(poll));
     }
     void lastUpdateFailed().then((failed) => {
       if (!failed || !this.#live()) return;
