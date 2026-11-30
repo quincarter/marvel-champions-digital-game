@@ -8,7 +8,8 @@
  * and scrolls itself into view when focus lands on it.
  */
 import type { FocusStop } from "../scenes/focus-route.js";
-import { composedSelfAndElements } from "./composed-tree.js";
+import { composedElements, composedSelfAndElements } from "./composed-tree.js";
+import { isTextEntry } from "../view/keyboard-intent.js";
 import { revealInRegion } from "./scroll-region.controller.js";
 import type { Rect } from "../view/layout.js";
 
@@ -103,6 +104,41 @@ export function scrollerOf(element: Element): HTMLElement | null {
   return null;
 }
 
+/** The element that has focus now, through every shadow root (null for none or the page itself). */
+export function deepActiveElement(): Element | null {
+  let active: Element | null = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active === document.body ? null : active;
+}
+
+/** Whether `node` is `ancestor` or sits inside it, through slots and shadow roots. */
+export function composedContains(ancestor: Node, node: Node): boolean {
+  for (let at: Node | null = node; at; at = composedParentOf(at)) if (at === ancestor) return true;
+  return false;
+}
+
+/**
+ * Gives a stop its real DOM focus as the route moves to it, so the browser's focus and the route's ring name the same
+ * control (a screen reader follows the ring; a control last clicked no longer keeps a second, stale focus). A text field
+ * or an element with its own caret is left alone: focusing it would start typing. No scroll: `ensureVisible` has the say.
+ */
+export function focusStopElement(element: HTMLElement): void {
+  if (isTextEntry(element) || typeof (element as { focusInput?: () => void }).focusInput === "function") return;
+  const held = (): boolean => {
+    const active = deepActiveElement();
+    return active !== null && composedContains(element, active);
+  };
+  if (held()) return;
+  element.focus({ preventScroll: true });
+  if (held()) return;
+  // A stop that is a wrapper (a tile whose button is inside it) is not focusable itself: its first focusable part is.
+  for (const part of composedElements(element)) {
+    if (!(part instanceof HTMLElement) || !part.matches("button:not([disabled]), a[href], [tabindex]")) continue;
+    part.focus({ preventScroll: true });
+    if (held()) return;
+  }
+}
+
 /** What Enter does on `element`: a field takes the caret, anything else is pressed. */
 export function activateStop(element: HTMLElement): void {
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) element.focus();
@@ -148,6 +184,8 @@ export function focusStopsOf(
     if (stops.has(key)) continue;
     const inspect = (element as { inspect?: () => void }).inspect;
     stops.set(key, {
+      element,
+      focusDom: () => focusStopElement(element),
       rect: () => toGame(element),
       activate: () => activateStop(element),
       ...(typeof inspect === "function" ? { inspect: () => inspect.call(element) } : {}),

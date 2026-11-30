@@ -1,0 +1,3 @@
+kind: Fixed
+body: Only one focus ring shows with a controller; a control last clicked no longer draws a second ring.
+time: 2026-11-29T16:34:00.7446322-05:00

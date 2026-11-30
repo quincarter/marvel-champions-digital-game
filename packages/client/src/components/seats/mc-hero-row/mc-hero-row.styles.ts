@@ -56,7 +56,7 @@ export const McHeroRowStyles = css`
       background: var(--mc-fill-ink);
     }
   }
-  .chev:focus-visible {
+  .chev:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }

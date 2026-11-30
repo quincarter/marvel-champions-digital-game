@@ -61,8 +61,8 @@ export const McHeroShelfStyles = css`
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
-  .tap:focus-visible,
-  .all:focus-visible {
+  .tap:focus-visible:not([data-route-ring]),
+  .all:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
