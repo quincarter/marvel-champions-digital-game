@@ -77,6 +77,9 @@ describe("regionTakesEvents", () => {
       "mc-epic",
       "mc-dialog-dismiss",
       "mc-briefing",
+      "mc-saga",
+      "mc-cover",
+      "mc-roster",
     ]);
   });
 });

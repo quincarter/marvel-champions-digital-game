@@ -12,10 +12,10 @@ Size it with `--stamp-height` (20px), `--stamp-pad` (8px) and `--stamp-size` (9p
 
 ## Properties
 
-| Name    | Type   | Meaning                                                             |
-| ------- | ------ | ------------------------------------------------------------------- |
-| `label` | string | The word, already translated.                                       |
-| `tone`  | string | `heal`, `red`, `caution`, `ink` or `parchment` (default, outlined). |
+| Name    | Type   | Meaning                                                                                                                           |
+| ------- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `label` | string | The word, already translated.                                                                                                     |
+| `tone`  | string | `heal`, `red`, `caution`, `ink`, `outline` (paper words in a faint outline, on an ink ground) or `parchment` (default, outlined). |
 
 ## Events
 

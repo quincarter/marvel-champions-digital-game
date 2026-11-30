@@ -14,6 +14,7 @@ import { currentPool } from "../content/pool.js";
 import { type AspectStamp, aspectName, aspectStampsOf } from "./aspect-stamp.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
+import { deckDisplayName } from "./deck-names.js";
 import { cardDisplayName } from "./hero-names.js";
 import { matchesSearch } from "./roster-filter.js";
 import type { SearchDocument } from "./deck-search.js";
@@ -232,9 +233,12 @@ export function pickerSearchDocumentsOf(
     const hero = identity?.type === "hero_identity" ? identity : undefined;
     return {
       id: option.deck.id as string,
-      primary: [pickerHeroNameOf(option, pool), option.deck.name, hero?.hero.faceName, hero?.alterEgo.faceName].filter(
-        (t): t is string => typeof t === "string" && t !== "",
-      ),
+      primary: [
+        pickerHeroNameOf(option, pool),
+        deckDisplayName(option.deck),
+        hero?.hero.faceName,
+        hero?.alterEgo.faceName,
+      ].filter((t): t is string => typeof t === "string" && t !== ""),
       secondary: [
         ...option.deck.aspects.map((aspect) => aspectName(aspect)),
         option.sourceLabel,
@@ -270,7 +274,7 @@ export function pickerEntriesOf(
       return matchesSearch(
         [
           names[index],
-          option.deck.name,
+          deckDisplayName(option.deck),
           option.sourceLabel,
           ...option.deck.aspects.map((aspect) => aspectName(aspect)),
         ],
@@ -282,7 +286,9 @@ export function pickerEntriesOf(
       ? (ranking.get(options[b]!.deck.id as string) ?? 0) - (ranking.get(options[a]!.deck.id as string) ?? 0)
       : 0) ||
     names[a]!.localeCompare(names[b]!, undefined, { sensitivity: "base" }) ||
-    options[a]!.deck.name.localeCompare(options[b]!.deck.name, undefined, { sensitivity: "base" }) ||
+    deckDisplayName(options[a]!.deck).localeCompare(deckDisplayName(options[b]!.deck), undefined, {
+      sensitivity: "base",
+    }) ||
     a - b;
   const recOf = new Map(recommendations.map((rec) => [rec.deckId, rec]));
   const recRank = new Map(recommendations.map((rec, rank) => [rec.deckId, rank]));

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import "./mc-button.js";
 import { McButtonStyles } from "./mc-button.styles.js";
 
@@ -144,6 +144,64 @@ describe("mc-button tap height", () => {
     const { element } = await button();
     element.focus();
     expect(element.shadowRoot!.activeElement).toBe(element.shadowRoot!.querySelector("button"));
+    element.remove();
+  });
+
+  it("is a row button with a subtitle and a chevron, and still presses like any button", async () => {
+    const { element, presses } = await button();
+    element.row = true;
+    element.label = "Read issue #3";
+    element.subtitle = "Taskmaster";
+    element.chevron = true;
+    await element.updateComplete;
+    const root = element.shadowRoot!;
+    expect(root.querySelector(".label")?.textContent).toBe("Read issue #3");
+    expect(root.querySelector(".sub")?.textContent).toBe("Taskmaster");
+    expect(root.querySelector(".chevron")?.textContent).toBe("▸");
+    element.dispatchEvent(pointer("pointerdown", 10, 10));
+    element.dispatchEvent(pointer("pointerup", 10, 10));
+    expect(presses()).toBe(1);
+    element.remove();
+  });
+
+  it("draws no subtitle or chevron outside a row", async () => {
+    const { element } = await button();
+    element.subtitle = "ignored";
+    element.chevron = true;
+    await element.updateComplete;
+    expect(element.shadowRoot!.querySelector(".sub")).toBeNull();
+    expect(element.shadowRoot!.querySelector(".chevron")).toBeNull();
+    element.remove();
+  });
+
+  it("fits a row's label to its own text box, whatever the glyph slot and the chevron take", async () => {
+    // The label is 10px wide per px of font; the host would allow it at 20px, the text box (less the glyph and chevron) at 12px.
+    const style = vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (element) =>
+        ({
+          fontSize: (element as HTMLElement).style.fontSize || "20px",
+          getPropertyValue: () => "8",
+        }) as unknown as CSSStyleDeclaration,
+    );
+    const { element } = await button();
+    element.row = true;
+    element.chevron = true;
+    element.label = "Continuar la partida";
+    element.style.setProperty("--mc-label-inset", "40px");
+    await element.updateComplete;
+    const root = element.shadowRoot!;
+    const label = root.querySelector<HTMLElement>(".label")!;
+    const text = root.querySelector<HTMLElement>(".text")!;
+    Object.defineProperty(element, "clientWidth", { value: 300, configurable: true });
+    Object.defineProperty(text, "clientWidth", { value: 120, configurable: true });
+    Object.defineProperty(label, "scrollWidth", {
+      get: () => parseFloat(label.style.fontSize || "20") * 10,
+      configurable: true,
+    });
+    element.label = "Continuar la partida guardada";
+    await element.updateComplete;
+    expect(label.style.fontSize).toBe("12px");
+    style.mockRestore();
     element.remove();
   });
 });
