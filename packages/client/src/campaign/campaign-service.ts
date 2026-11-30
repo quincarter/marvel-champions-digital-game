@@ -33,10 +33,10 @@ import {
 } from "@mc/engine";
 import type { SessionConfig, SavedGame } from "../engine/host.js";
 import type { SaveMeta } from "../engine/game-storage.js";
+import { tokenOf } from "../engine/campaign-token.js";
 import { activeAttemptGamesOf } from "./unfolded-game.js";
 import {
   CAMPAIGN_STORAGE_SCHEMA,
-  revisionOf,
   type PutOutcome,
   type CampaignRecord,
   type CampaignStorage,
@@ -329,7 +329,7 @@ export class CampaignService {
    * `conflict` carries the run as it is now (null: gone), and nothing was written.
    */
   async putIfUnchanged(base: CampaignRecord, next: CampaignRecord): Promise<PutOutcome> {
-    return this.storage.putIfRevision({ ...next, updatedAt: this.#now() }, revisionOf(base));
+    return this.storage.putIfRevision({ ...next, updatedAt: this.#now() }, tokenOf(base));
   }
 
   /**
@@ -340,7 +340,7 @@ export class CampaignService {
    * reports as a compensation error. `applied` is the record the step's write returned (its revision is what is compared).
    */
   async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
-    const outcome = await this.storage.putIfRevision(before, revisionOf(applied));
+    const outcome = await this.storage.putIfRevision(before, tokenOf(applied));
     return outcome.status === "ok";
   }
 
