@@ -3122,6 +3122,7 @@ export const en = {
   "briefing.error.edit": "Could not open that deck: {reason}",
   "briefing.error.load": "Could not open this run: {reason}",
   "briefing.loadFailed.title": "Briefing",
+  "briefing.error.route": "Could not open the next screen.",
   "briefing.composing": "Composing this issue…",
   "briefing.call.heading": "Your call",
   "briefing.waiting.composing": "Setting up this issue…",

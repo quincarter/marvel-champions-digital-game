@@ -150,6 +150,17 @@ export interface CampaignGames {
   retire(gameId: string): Promise<void>;
 }
 
+/** What a conditional restore compares: the record's last write time and its whole content. */
+export const recordRevisionOf = (record: CampaignRecord): string => `${record.updatedAt}:${JSON.stringify(record)}`;
+
+/** A conditional restore found the stored run changed since the step applied, and left the newer record as it is. */
+export class CampaignRecordConflictError extends Error {
+  constructor(readonly runId: string) {
+    super(`campaign ${runId} changed since the step applied; its newer record was kept`);
+    this.name = "CampaignRecordConflictError";
+  }
+}
+
 export class CampaignService {
   readonly storage: CampaignStorage;
   readonly #campaignDeps: () => CampaignDeps;
@@ -297,6 +308,25 @@ export class CampaignService {
     const result = resolveBetweenGames(definition, record, this.#depsFor(record), modes, answers);
     if (result.kind === "pending") return result;
     return { kind: "done", record: await this.#put(record, result.value) };
+  }
+
+  /**
+   * A conditional restore, for the compensation of a step that wrote `applied`: puts `previous` (the record as it was before the
+   * step) back ONLY if the stored record is still exactly `applied`. If anything has written the run since (a newer update from
+   * another screen, a second tab), the newer record is left alone and a `CampaignRecordConflictError` is thrown, which a
+   * transaction reports in its `compensationErrors` instead of destroying the newer write. Pass the record the step returned
+   * (the one the store holds after it) as `applied`, and the one it started from as `previous`.
+   *
+   * The check and the write are two storage calls (the storage has no compare-and-set), so this closes the window a screen's own
+   * compensation can see, not a write from another tab landing between them.
+   */
+  async restoreIfUnchanged(applied: CampaignRecord, previous: CampaignRecord): Promise<CampaignRecord> {
+    const stored = await this.storage.load(applied.id);
+    if (!stored || recordRevisionOf(stored) !== recordRevisionOf(applied)) {
+      throw new CampaignRecordConflictError(applied.id);
+    }
+    await this.storage.put(previous);
+    return previous;
   }
 
   /**

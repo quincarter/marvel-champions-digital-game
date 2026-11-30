@@ -10,7 +10,9 @@
  *   already applied are compensated in REVERSE order. A compensation that throws is recorded and the rest still run, so a partial
  *   failure is reported (`compensationErrors`), never swallowed.
  * - **Preflight comes first.** `preflight` runs before any step; `false` means nothing is written (`skipped`): a stale record, a
- *   second press, a precondition gone.
+ *   second press, a precondition gone. A preflight that throws or rejects is a `failed` outcome with `failedStep: "preflight"`.
+ *   It is advisory: it can go stale before the first write, so each step's `apply` must enforce its own precondition at the
+ *   storage boundary (a conditional write that throws when the record changed) and a throw there is an ordinary step failure.
  * - **Persisted work is independent of the UI's lifetime.** Once the first step starts the sequence runs to its end (or fails and
  *   compensates) whether or not the visit is still open. `visit` is only the guard for the UI half: whether to run `proceed` at all.
  * - **A visit that ended after the writes** keeps them (`whenLeft: "keep"`, default; the change stands and there is no screen to
@@ -85,7 +87,16 @@ export function step<S>(definition: TransactionStep<S>): TransactionStep<never> 
 }
 
 export async function runTransaction(plan: TransactionPlan): Promise<TransactionResult> {
-  if (plan.preflight && !(await plan.preflight())) return { status: "skipped" };
+  if (plan.preflight) {
+    let allowed: boolean;
+    try {
+      allowed = await plan.preflight();
+    } catch (error) {
+      // A preflight that throws or rejects is a failed outcome, never an unhandled rejection: nothing was written.
+      return { status: "failed", error, failedStep: "preflight", compensationErrors: [] };
+    }
+    if (!allowed) return { status: "skipped" };
+  }
   const applied: Applied[] = [];
   for (const one of plan.steps) {
     try {

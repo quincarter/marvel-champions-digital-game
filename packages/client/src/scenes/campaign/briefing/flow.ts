@@ -25,7 +25,6 @@ import { SCENES } from "../../keys.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import type { CampaignOpenerData } from "../routes.js";
 import type { LoadOutcome } from "../shared/campaign-host.js";
-import { runTransaction, step } from "../shared/transaction.js";
 import type { BriefingState } from "./context.js";
 
 /** What the flow needs from the screen's host (`shared/campaign-host.ts`). */
@@ -66,6 +65,16 @@ export class BriefingFlow {
     return this.#host.navigate(() => requestScreenAsync(this.#scene, key, data));
   }
 
+  /**
+   * A redirect away from a run that is gone or finished. A hand-over that is not accepted (the next screen's chunk would not load)
+   * leaves a recoverable error on the page, with Back and Try again, never a screen that loads forever.
+   */
+  async #redirect(key: string, data?: object): Promise<void> {
+    if ((await this.#go(key, data)) || !this.#alive) return;
+    this.#state.loadError = t("briefing.error.route");
+    this.#redraw();
+  }
+
   /** Loads the run; a failure is shown (with Try again and Back) instead of leaving a blank page. */
   async load(): Promise<void> {
     const state = this.#state;
@@ -97,14 +106,14 @@ export class BriefingFlow {
     const record = loaded ? await service.discardStaleAttempt(loaded) : null;
     if (!this.#alive) return;
     if (!record) {
-      await this.#go(SCENES.campaignSaga);
+      await this.#redirect(SCENES.campaignSaga);
       return;
     }
     const definition = service.definitionFor(record);
     // A `choice` graph (Fear No Evil) has no next node until the group has drawn and picked one, and that draw is
     // part of composing this briefing: only a finished run has nowhere left to go.
     if (!currentNodeIdOf(record) && !awaitsIssuePick(definition, record)) {
-      await this.#go(SCENES.campaignDossier, { runId: record.id });
+      await this.#redirect(SCENES.campaignDossier, { runId: record.id });
       return;
     }
     appSession().music?.playInterlude(record.campaignId as string);
@@ -277,55 +286,24 @@ export class BriefingFlow {
     state.editing = true;
     state.startError = null;
     this.#redraw();
-    // The composed attempt is discarded in the store before the editor opens (a deck edit makes it stale). That change must not
-    // outlive a hand-over that does not happen: a refused one installs what the store now holds and composes the kept answers
-    // again, so the page never draws, or launches from, the attempt that was discarded.
-    const result = await runTransaction({
-      preflight: () => this.#alive,
-      steps: [
-        step<CampaignRecord>({
-          name: "discard-attempt",
-          apply: () => (record.attempt ? campaignService().discardAttempt(record) : Promise.resolve(record)),
-          // The store keeps the discarded attempt gone, so the screen takes on what it holds and composes the kept answers again.
-          compensate: (saved) => {
-            state.record = saved;
-            state.answers = kept;
-            state.pending = null;
-            state.deckProblemsFor = null;
-            state.editing = false;
-            this.#syncIssue(saved);
-            this.#redraw();
-            void this.compose();
-          },
-        }),
-      ],
-      visit: () => this.#alive,
-      proceed: () =>
-        this.#go(SCENES.campaignDeckEdit, {
+    // The Briefing writes nothing here: the deck editor owns the preparation (it discards the composed attempt at its entry, and
+    // decides what a read-only or refused hand-off does to it). The calls already answered ride along in the route payload.
+    const went = await this.#go(SCENES.campaignDeckEdit, {
+      runId: state.data.runId,
+      seatNumber: target,
+      returnTo: {
+        key: SCENES.campaignBriefing,
+        data: {
           runId: state.data.runId,
-          seatNumber: target,
-          returnTo: {
-            key: SCENES.campaignBriefing,
-            data: {
-              runId: state.data.runId,
-              ...(kept.length > 0 ? { answers: kept } : {}),
-              ...(record.attempt ? { openerReadNodeId: record.attempt.nodeId } : {}),
-            },
-          },
-        }),
+          ...(kept.length > 0 ? { answers: kept } : {}),
+          ...(record.attempt ? { openerReadNodeId: record.attempt.nodeId } : {}),
+        },
+      },
     });
-    if (!this.#alive) return;
-    const reason = (error: unknown): string =>
-      t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
-    if (result.status === "failed") {
+    // Not accepted: nothing was changed, so the page is simply given back.
+    if (!went && this.#alive) {
       state.editing = false;
-      state.startError = reason(result.error);
       this.#redraw();
-    } else if (result.status === "refused" && result.compensationErrors.length > 0) {
-      state.startError = reason(result.compensationErrors[0]!.error);
-      this.#redraw();
-    } else if (result.status === "skipped") {
-      state.editing = false;
     }
   }
 
