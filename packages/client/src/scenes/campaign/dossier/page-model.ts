@@ -174,10 +174,12 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
       ? null
       : state.status === "notFound"
         ? t("dossier.notFound")
-        : state.status === "error"
-          ? t("dossier.error")
-          : t("dossier.loading"),
-    retry: !loaded && state.status === "error" ? t("dossier.retry") : null,
+        : state.status === "refused"
+          ? t("briefing.error.finishedGame")
+          : state.status === "error"
+            ? t("dossier.error")
+            : t("dossier.loading"),
+    retry: !loaded && (state.status === "error" || state.status === "refused") ? t("dossier.retry") : null,
     tabs: TABS.map((id) => ({ id, label: t(`dossier.tab.${id}`) })),
     tab: state.tab,
     body: loaded ? bodyOf(state, loaded, leases) : null,

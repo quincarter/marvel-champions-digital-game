@@ -36,7 +36,7 @@ export interface DossierState {
   tab: DossierTab;
   seatNumber: number;
   /** "Loading…" or why there is nothing to show; the scene sets it. */
-  status: "loading" | "notFound" | "error";
+  status: "loading" | "notFound" | "error" | "refused";
 }
 
 export const TABS: readonly DossierTab[] = ["overview", "log", "heroes", "issues"];

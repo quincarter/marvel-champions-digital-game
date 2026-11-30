@@ -5,10 +5,20 @@
  */
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 
-export type CoverLoadState = "ready" | "error" | "missing";
+/**
+ * `finished`: the run has a finished game that was recovered, and the hand-over to its results was refused: the page says so with Try
+ * again (it re-asks only that hand-over) and never offers the mission that game already played.
+ */
+export type CoverLoadState = "ready" | "error" | "missing" | "finished";
 
-export function coverLoadStateOf(runId: string | null, record: CampaignRecord | null, threw: boolean): CoverLoadState {
+export function coverLoadStateOf(
+  runId: string | null,
+  record: CampaignRecord | null,
+  threw: boolean,
+  finishedRefused = false,
+): CoverLoadState {
   if (threw) return "error";
+  if (finishedRefused) return "finished";
   if (runId !== null && record === null) return "missing";
   return "ready";
 }

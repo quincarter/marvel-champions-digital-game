@@ -54,7 +54,7 @@ export class CampaignCoverScene extends Phaser.Scene {
   /** Whether the runner's very next question is Market-shaped: read without writing the run (`previewNextChoice`). */
   #marketOpenNow = false;
   /** The save would not open: the page offers a retry. */
-  #problem: "error" | "missing" | null = null;
+  #problem: "error" | "missing" | "finished" | null = null;
   readonly #host: CampaignHost<"mc-cover-page"> = new CampaignHost(this, {
     tag: "mc-cover-page",
     ready: () => this.#model !== null && this.#hints !== null,
@@ -135,15 +135,18 @@ export class CampaignCoverScene extends Phaser.Scene {
         campaignService().storage.list(),
       ]);
       if (signal.aborted) return null;
-      if (
-        record &&
-        (await routeUnfoldedGame(this, record, {
+      // A finished game that was never folded is recovered and the screen hands over to its results. Refused: the page says so with Try
+      // again (which re-runs this and re-asks only the hand-over) and never offers the mission that game already played.
+      let finishedRefused = false;
+      if (record) {
+        const routed = await routeUnfoldedGame(this, record, {
           alive: () => this.#host.alive && !signal.aborted,
           signal,
           navigate: (go) => this.#host.navigate(go),
-        }))
-      )
-        return null;
+        });
+        if (routed.kind === "routed") return null;
+        finishedRefused = routed.kind === "refused";
+      }
       let marketOpenNow = false;
       const definition = campaignDefinitionIn(campaignId, record ?? undefined);
       if (record && definition && walletFieldsOf(definition)) {
@@ -156,14 +159,14 @@ export class CampaignCoverScene extends Phaser.Scene {
           marketOpenNow = false;
         }
       }
-      return { record, summaries, marketOpenNow };
+      return { record, summaries, marketOpenNow, finishedRefused };
     });
     // A newer read answers, or the visit ended, or the game was resumed and the screen handed over: nothing to build.
     if (outcome.status === "stale" || (outcome.status === "ok" && outcome.value === null)) return;
     const read = outcome.status === "ok" ? outcome.value : null;
     const record = read?.record ?? null;
     // A run that was asked for and has no save is a missing save, never a fresh campaign.
-    const loadState = coverLoadStateOf(runId, record, outcome.status === "error");
+    const loadState = coverLoadStateOf(runId, record, outcome.status === "error", read?.finishedRefused ?? false);
     const content = campaignRecordOf(campaignId, record ?? undefined);
     const definition = campaignDefinitionIn(campaignId, record ?? undefined);
     this.#model = coverModelOf({
