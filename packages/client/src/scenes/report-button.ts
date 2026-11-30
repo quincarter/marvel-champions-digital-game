@@ -9,6 +9,7 @@
  * (`dom/chrome-layer.ts`) draws it and calls `openReportIssue`.
  */
 import Phaser from "phaser";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { setChromeButton } from "../ui/chrome-state.js";
 import { reportSlots, setShownReportButton } from "../ui/report-slot.js";
 import { reportButtonSlot } from "../view/report-button.js";
@@ -73,7 +74,8 @@ export class ReportButtonScene extends Phaser.Scene {
 }
 
 /** Opens the report panel over whatever is on screen, once. */
-export function openReportIssue(scene: Phaser.Scene): void {
-  if (scene.scene.isActive(SCENES.reportIssue)) return;
-  scene.scene.launch(SCENES.reportIssue);
+export function openReportIssue(screen: Phaser.Scene | ScreenHost): void {
+  const host = asHost(screen);
+  if (host.isActive(SCENES.reportIssue)) return;
+  host.launch(SCENES.reportIssue);
 }

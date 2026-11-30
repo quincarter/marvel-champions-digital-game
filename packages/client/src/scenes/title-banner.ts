@@ -4,6 +4,7 @@
  * notice (web) and the update on offer. A build only ever has one at a time. The wording is `TitleBannerInput`; what
  * each button does is in `actions`, keyed by the button's focus stop.
  */
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import type Phaser from "phaser";
 import type { TitleBannerButton, TitleBannerInput } from "../components/title/mc-title-banner/mc-title-banner.types.js";
 import { t } from "../i18n/translate.js";
@@ -153,10 +154,10 @@ export function titleBannerOf(state: TitleBannerState, on: TitleBannerHandlers):
 }
 
 /** The update panel: the Steam script's update, or with `installer` the game's own (`platform/self-update.ts`). */
-function openSteamUpdate(scene: Phaser.Scene, feeds: TitleStore, update: AvailableUpdate, installer: boolean): void {
-  if (scene.scene.isActive(SCENES.steamUpdate)) return;
+function openSteamUpdate(scene: ScreenHost, feeds: TitleStore, update: AvailableUpdate, installer: boolean): void {
+  if (scene.isActive(SCENES.steamUpdate)) return;
   const selfKind = feeds.selfUpdate?.kind ?? "";
-  scene.scene.launch(SCENES.steamUpdate, {
+  scene.launch(SCENES.steamUpdate, {
     version: update.version,
     fallbackUrl: update.downloadUrl ?? update.notesUrl,
     ...(installer && update.downloadUrl !== null && update.downloadDigest !== null
@@ -169,13 +170,18 @@ function openSteamUpdate(scene: Phaser.Scene, feeds: TitleStore, update: Availab
       : {}),
   } satisfies SteamUpdateSceneData);
   // Closed with the download ready, the Title says so.
-  scene.game.events.once(STEAM_UPDATE_CLOSED, () => {
-    if (scene.sys.isActive()) feeds.checkReady();
+  scene.onceGame(STEAM_UPDATE_CLOSED, () => {
+    if (scene.alive()) feeds.checkReady();
   });
 }
 
 /** The banner for what `feeds` knows now; its close buttons call `redraw` once the notice is gone. */
-export function titleBannerFor(scene: Phaser.Scene, feeds: TitleStore, redraw: () => void): TitleBanner | null {
+export function titleBannerFor(
+  screen: Phaser.Scene | ScreenHost,
+  feeds: TitleStore,
+  redraw: () => void,
+): TitleBanner | null {
+  const scene = asHost(screen);
   return titleBannerOf(
     {
       update: feeds.update,

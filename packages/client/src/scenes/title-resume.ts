@@ -8,7 +8,7 @@ import { guidePrefs } from "../guide/guide-store.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import { tutorialResumeDecisionFor } from "../guide/tutorial-resume.js";
 import type { SaveMeta } from "../engine/game-storage.js";
-import { goToScreen } from "../ui/transitions.js";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
 import type { TutorialResumeConfirmData } from "./tutorial-resume-confirm.js";
 
@@ -16,7 +16,12 @@ import type { TutorialResumeConfirmData } from "./tutorial-resume-confirm.js";
  * Asks how to open `save`, then starts it. `openPlain` opens it as an ordinary game (the guide off); it is called at once
  * for a save that is not a guided run.
  */
-export async function resumeSave(scene: Phaser.Scene, save: SaveMeta, openPlain: () => Promise<void>): Promise<void> {
+export async function resumeSave(
+  screen: Phaser.Scene | ScreenHost,
+  save: SaveMeta,
+  openPlain: () => Promise<void>,
+): Promise<void> {
+  const scene = asHost(screen);
   const decision = tutorialResumeDecisionFor(save, guidePrefs());
   if (decision.kind === "plain") {
     await openPlain();
@@ -40,9 +45,9 @@ export async function resumeSave(scene: Phaser.Scene, save: SaveMeta, openPlain:
   const resumeLabel = decision.kind === "tutorial" ? "Resume tutorial" : "Restart Try it";
   // Launched directly rather than through `askToResumeTutorial`, so the sheet's module stays out of the entry chunk
   // (`scenes/scene-loader.ts` loads it on this launch).
-  if (scene.scene.isActive(SCENES.tutorialResumeConfirm)) return;
-  scene.scene.launch(SCENES.tutorialResumeConfirm, {
-    from: scene.scene.key,
+  if (scene.isActive(SCENES.tutorialResumeConfirm)) return;
+  scene.launch(SCENES.tutorialResumeConfirm, {
+    from: scene.key,
     title,
     body,
     resumeLabel,
@@ -55,8 +60,8 @@ export async function resumeSave(scene: Phaser.Scene, save: SaveMeta, openPlain:
             ? import("../guide/start-mechanic-tryit.js").then((m) => m.startMechanicTryItGame(decision.mechanic))
             : import("../guide/start-aspect-tryit.js").then((m) => m.startAspectTryItGame(decision.aspect))
       ).then(() => {
-        if (!scene.sys.isActive()) return;
-        goToScreen(scene, SCENES.board);
+        if (!scene.alive()) return;
+        scene.leave(SCENES.board);
       });
     },
     onContinuePlain: () => void openPlain(),

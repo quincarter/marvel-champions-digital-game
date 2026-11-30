@@ -76,6 +76,7 @@ import { titleFactsOf } from "./title-facts.js";
 import { TitleStore } from "../shared/stores/title.store.js";
 import { watch } from "../shared/stores/signals.js";
 import { installTitleDemo } from "./title-demo.js";
+import { hostOfScene } from "../services/screen-host.js";
 import { resumeSave } from "./title-resume.js";
 import { titleRouteOptions, watchTitleWorld } from "./title-world.js";
 import { SYNC_NOW_STOP } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
@@ -393,7 +394,7 @@ export class TitleScene extends Phaser.Scene {
     this.#region?.setRect({ x: 0, y: 0, width, height });
     this.#actions = titleActionsOf(
       {
-        scene: this,
+        scene: hostOfScene(this),
         feeds,
         banner: this.#banner,
         leave: (scene, data) => goToScreen(this, scene, data),
