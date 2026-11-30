@@ -13,6 +13,7 @@ const fresh = (): SagaState => ({
   volumesChosen: null,
   error: null,
   loadFailed: false,
+  refreshing: false,
 });
 
 describe("applyRows", () => {

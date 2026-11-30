@@ -45,7 +45,7 @@ import { rosterPageModelOf, type RosterPageBuild } from "./roster/page-model.js"
 import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
-import { runTransaction } from "./shared/transaction.js";
+import { signRun, type Orphan } from "./roster/signing.js";
 import { PickerSearch } from "./roster/picker-search.js";
 import { SavedDecks } from "./roster/saved-decks.js";
 import type { CampaignRosterData } from "./routes.js";
@@ -57,6 +57,10 @@ export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
   #build: RosterPageBuild | null = null;
   #typing = false;
+  /** Which visit this is: an operation that outlives its visit compares it before it touches the screen. */
+  #visit = 0;
+  /** A run a failed clean-up left behind. It outlives the visit: no second run is started beside it. */
+  readonly #orphan: Orphan = { id: null };
   /** Ranks the picker's decks for the query off the main thread. */
   readonly #worker = new DeckSearchClient();
   readonly #state: RosterState = {
@@ -128,6 +132,7 @@ export class CampaignRosterScene extends Phaser.Scene {
     const host = this.#host;
     this.#build = null;
     this.#typing = false;
+    this.#visit++;
     host.open();
     this.#hints = new BriefingHints(this, () => host.draw());
     host.own(() => {
@@ -367,10 +372,11 @@ export class CampaignRosterScene extends Phaser.Scene {
   }
 
   /**
-   * Writes the run as a transaction: the run is written, then the hand-over to the opener is asked for. While it is pending the page is
-   * held (nothing on it takes a press, a key or a touch, and the route is blocked). A failed write lifts the hold and says why. If the
-   * write worked and the hand-over is refused, the run just made is archived again (no orphan run behind a screen that did not
-   * move) and the page is given back with a line saying so. An answer after the visit ended does nothing.
+   * Signs the run (`roster/signing.ts`). While it is pending the page is held (nothing on it takes a press, a key or a touch, and the
+   * route is blocked). The visit, its signal and its page are captured here and checked when the write finishes, so one that comes
+   * back after a leave and reopen touches nothing in the new visit. A failed write lifts the hold and says why; a refused hand-over
+   * archives the run just made, and if that archive fails the run is kept as an orphan, said on the screen, and no second run is
+   * started until it is cleaned up (the next Sign tries that first).
    */
   #sign(): void {
     const state = this.#state;
@@ -380,37 +386,46 @@ export class CampaignRosterScene extends Phaser.Scene {
     state.signing = true;
     state.error = null;
     const page = this.#host.element;
+    const visit = this.#visit;
+    const signal = this.#host.signal;
+    const alive = (): boolean => this.#visit === visit && !signal.aborted && this.#host.alive;
     gatePanels([page], true);
     this.#host.draw();
     // The run's own copy of each deck carries this run's replacements; the saved deck is never modified.
     const seats = this.#effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
     const tableRules = tableRulesOf(appSession().settings);
-    const release = (error: string): void => {
-      state.signing = false;
-      state.error = error;
-      gatePanels([page], false);
-      this.#host.draw();
-    };
-    void runTransaction({
-      apply: () =>
-        campaignService().start({
-          campaignId: state.campaignId,
-          seats,
-          ...(state.expertCampaign ? { expertCampaign: true } : {}),
-          ...(state.balanced ? { balanced: state.balanced } : {}),
-          poolVersion: POOL_VERSION,
-          seed: rollSeed(),
-          ...(tableRules ? { tableRules } : {}),
-        }),
-      proceed: (record) => this.#host.navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id })),
-      rollback: async (record) => {
-        await campaignService().abandon(record.id);
+    const campaignId = state.campaignId;
+    const expertCampaign = state.expertCampaign;
+    const balanced = state.balanced;
+    void signRun(
+      {
+        start: () =>
+          campaignService().start({
+            campaignId,
+            seats,
+            ...(expertCampaign ? { expertCampaign: true } : {}),
+            ...(balanced ? { balanced } : {}),
+            poolVersion: POOL_VERSION,
+            seed: rollSeed(),
+            ...(tableRules ? { tableRules } : {}),
+          }),
+        abandon: (id) => campaignService().abandon(id),
+        navigate: (record) =>
+          this.#host.navigate(() => requestScreen(this, SCENES.campaignOpener, { runId: record.id })),
+        alive,
+        release: (message) => {
+          state.signing = false;
+          state.error = message;
+          gatePanels([page], false);
+          this.#host.draw();
+        },
+        messages: {
+          fallback: t("roster.error.fallback"),
+          orphaned: t("roster.error.orphaned"),
+          failed: (error) => (error instanceof Error ? error.message : t("roster.error.fallback")),
+        },
       },
-      alive: () => this.#host.alive && !this.#host.signal.aborted,
-    }).then((result) => {
-      if (result.status === "failed")
-        release(result.error instanceof Error ? result.error.message : t("roster.error.fallback"));
-      else if (result.status === "refused") release(t("roster.error.fallback"));
-    });
+      this.#orphan,
+    );
   }
 }

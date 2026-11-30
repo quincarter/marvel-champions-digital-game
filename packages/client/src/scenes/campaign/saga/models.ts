@@ -82,6 +82,8 @@ export function featuredModelOf(
   confirming: boolean,
   ctaGlyph: HintGlyph | null,
   leases: PictureLeases,
+  /** The shelf is being reconciled: the run's buttons are off (they may point at a run that was just archived). */
+  locked = false,
 ): SagaFeaturedModel {
   const copy = featuredCopyOf(row);
   const cta = ctaOfRow(row);
@@ -101,7 +103,7 @@ export function featuredModelOf(
     },
     sub: copy.sub,
     foot: copy.foot,
-    cta: { label: cta.label, enabled: cta.enabled, reason: cta.reason ?? null, glyph: ctaGlyph },
-    alts: alts.map((alt) => ({ label: alt.label, enabled: alt.enabled, reason: null })),
+    cta: { label: cta.label, enabled: cta.enabled && !locked, reason: cta.reason ?? null, glyph: ctaGlyph },
+    alts: alts.map((alt) => ({ label: alt.label, enabled: alt.enabled && !locked, reason: null })),
   };
 }
