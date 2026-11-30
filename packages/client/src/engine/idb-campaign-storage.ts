@@ -6,8 +6,8 @@
  */
 import type { CampaignStatus } from "@mc/engine";
 import { notifySaveDataChanged } from "../sync/save-data-changed.js";
+import { sameToken, stampedWrite, tokenOf, type CampaignToken } from "./campaign-token.js";
 import {
-  revisionOf,
   summaryOf,
   type CampaignRecord,
   type CampaignStorage,
@@ -47,7 +47,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
-    const stored = { ...record, revision: 1 };
+    const stored = stampedWrite(record, null);
     // `add`, not `put`: rejects a duplicate id rather than silently overwriting an existing campaign's whole log.
     transaction.objectStore(STORE).add(stored);
     await done;
@@ -62,14 +62,14 @@ export class IdbCampaignStorage implements CampaignStorage {
     const store = transaction.objectStore(STORE);
     // Read the revision and write the next one inside the same transaction: two writers can never both advance from one value.
     const current = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
-    const stored = { ...record, revision: revisionOf(current) + 1 };
+    const stored = stampedWrite(record, current);
     store.put(stored);
     await done;
     notifySaveDataChanged("campaign");
     return stored;
   }
 
-  async putIfRevision(record: CampaignRecord, expectedRevision: number): Promise<PutOutcome> {
+  async putIfRevision(record: CampaignRecord, expected: CampaignToken): Promise<PutOutcome> {
     const db = await this.#open();
     const transaction = db.transaction(STORE, "readwrite");
     const done = committed(transaction);
@@ -77,11 +77,11 @@ export class IdbCampaignStorage implements CampaignStorage {
     // The comparison and the write are one `readwrite` transaction: IndexedDB runs overlapping ones one after the other, so a
     // writer that commits between a caller's earlier read and this write makes the revisions differ, and nothing is written.
     const current = await settle(store.get(record.id) as IDBRequest<CampaignRecord | undefined>);
-    if (!current || revisionOf(current) !== expectedRevision) {
+    if (!current || !sameToken(tokenOf(current), expected)) {
       await done;
       return { status: "conflict", current: current ?? null };
     }
-    const stored = { ...record, revision: expectedRevision + 1 };
+    const stored = stampedWrite(record, current);
     store.put(stored);
     await done;
     notifySaveDataChanged("campaign");
@@ -112,7 +112,7 @@ export class IdbCampaignStorage implements CampaignStorage {
     const done = committed(transaction);
     const store = transaction.objectStore(STORE);
     const record = await settle(store.get(id) as IDBRequest<CampaignRecord | undefined>);
-    if (record) store.put({ ...record, status, revision: revisionOf(record) + 1 });
+    if (record) store.put(stampedWrite({ ...record, status }, record));
     await done;
     notifySaveDataChanged("campaign");
   }
