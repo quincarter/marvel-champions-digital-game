@@ -108,15 +108,17 @@ const ONE_PLAYER: readonly (readonly [string, number, string, number, number[][]
   [
     "rhino",
     3,
-    "mainSchemeCompleted",
+    // Round 5: Captain America is in alter-ego form when Hail Hydra! is revealed, so the engaged Hydra minion makes no
+    // attack and a second one is searched out (#1088, RRG 1.8 "Form, Change Form", p. 20); the two defeat him in round 6.
+    "allPlayersDefeated",
     6,
     [
       [1, 0, 1, 0, 5, 0],
       [2, 1, 1, 0, 0, 1],
       [3, 0, 1, 0, 0, 4],
       [4, 2, 1, 0, 0, 4],
-      [5, 1, 4, 0, 0, 5],
-      [6, 0, 5, 0, 0, 1],
+      [5, 1, 4, 0, 0, 1],
+      [6, 0, 2, 0, 0, 17],
     ],
   ],
   [
