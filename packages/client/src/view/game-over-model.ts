@@ -45,8 +45,7 @@ import type { CardLanguage } from "../art/card-language.js";
 import { t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { localizedNameOf } from "./card-names.js";
 import { localizedFaceOf } from "./card-text.js";
-import { UNLOCK_HEROES } from "../progression/unlocks.js";
-import { en } from "../i18n/en.js";
+import { unlockNameIn } from "../progression/unlock-names.js";
 import { cardDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { competitiveGameOverOf, type CompetitiveGameOver } from "./competitive-game-over.js";
 
@@ -676,18 +675,6 @@ export function turningPoints(
   // read in order, never R3, R2, R3.
   if (tone === "loss" && lead) return [...rest.slice(0, 3), { round: state.round, text: lead }];
   return rest.slice(0, 4);
-}
-
-/**
- * A wave's or hero's name in `lang`: a wave by the official product name (`unlock.name.*`, matched on its English
- * value), a hero by the Spanish card name. Anything else keeps its English name.
- */
-export function unlockNameIn(name: string, lang: CardLanguage): string {
-  if (lang === "en") return name;
-  const key = (Object.keys(en) as MessageKey[]).find((k) => k.startsWith("unlock.name.") && en[k] === name);
-  if (key) return t(key, undefined, lang);
-  const hero = UNLOCK_HEROES.find((h) => h.name === name);
-  return (hero && localizedNameOf(hero.identityCardId, lang)) || name;
 }
 
 /** The news ribbon's phrases, in order: points earned, what a win opened, what is new in Extras. Empty when there is none. */

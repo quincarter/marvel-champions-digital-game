@@ -22,6 +22,10 @@ import Phaser from "phaser";
 import type { AchievementToast as AchievementModel, ChromeToast } from "@mc/ui";
 import { typeRole } from "../tokens.js";
 import { t } from "../i18n/translate.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { achievementTextIn } from "../progression/achievements-es.js";
+import { cardNamesReady, loadCardNames } from "../view/card-names.js";
+import { cardTextReady, loadCardText } from "../view/card-text.js";
 import { setToasts } from "../ui/toast-state.js";
 import { appSession } from "../session.js";
 import { achievementPopupHoldMs, achievementPopupScale } from "../settings.js";
@@ -193,11 +197,17 @@ export class AchievementToastScene extends Phaser.Scene {
     const gathered = this.#gathered;
     this.#gathered = null;
     if (!gathered) return;
-    const sources = gathered.achievements.flatMap((id) => {
-      const def = achievementDefNow(id);
-      return def ? [def] : [];
-    });
-    this.#queue.push(...achievementToastsOf(sources), ...extrasToastsOf(gathered.extras));
+    const lang = artLanguageNow();
+    const push = (): void => {
+      const sources = gathered.achievements.flatMap((id) => {
+        const def = achievementDefNow(id);
+        return def ? [{ ...def, ...achievementTextIn(def, lang) }] : [];
+      });
+      this.#queue.push(...achievementToastsOf(sources), ...extrasToastsOf(gathered.extras));
+    };
+    // Proper names inside an achievement come from the language's card tables: wait for them rather than show English.
+    if (cardNamesReady(lang) && cardTextReady(lang)) push();
+    else void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(push, push);
   }
 
   override update(time: number): void {
