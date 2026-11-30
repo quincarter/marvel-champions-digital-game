@@ -3,6 +3,11 @@
  * told before it can answer (the pool's packs, the search document spec, the blobs), the requests on their way, and
  * what to do when the worker goes away. Kept apart so the search client stays about search. A worker that ends (idle)
  * or restarts forgets everything, so each part is remembered here and sent again when the next worker starts.
+ *
+ * Every request ends in exactly one of three ways: an answer (`done`), a failure (`fail`: the worker could not answer
+ * and neither could the local computation), or a cancel. Nothing waits forever: a worker error, a crash, a message that
+ * cannot be sent or cloned, and a local computation that throws all settle the requests they touch, each on its own, so
+ * one request that cannot be answered never stops the others from being.
  */
 import type {
   BlobName,
@@ -18,7 +23,11 @@ import type {
 interface Asked {
   readonly local: () => unknown;
   readonly done: (answer: unknown) => void;
+  readonly fail: (error: unknown) => void;
 }
+
+/** Stops a request: its answer, if one still comes, is not delivered. */
+export type PoolCancel = () => void;
 
 export class PoolChannel {
   #spec: PoolSpec | null = null;
@@ -58,7 +67,7 @@ export class PoolChannel {
     return id;
   }
 
-  /** Sends whatever the worker has not been told yet, in the order its requests rely on. */
+  /** Sends whatever the worker has not been told yet, in the order its requests rely on. A part counts as sent once posted. */
   flush(post: (message: PoolMessage) => void): void {
     if (this.#spec && this.#sentSpec !== this.#spec.key) {
       post({ type: "pool-spec", spec: this.#spec });
@@ -66,7 +75,7 @@ export class PoolChannel {
     }
     for (const [name, { id, value }] of this.#blobs) {
       if (this.#sentBlobs.get(name) === id) continue;
-      post({ type: "blob", name, value });
+      post({ type: "blob", name, id, value });
       this.#sentBlobs.set(name, id);
     }
     if (this.#docs && this.#sentDocs !== this.#docs.version) {
@@ -81,11 +90,19 @@ export class PoolChannel {
     args: PoolArgs<K>,
     local: () => PoolAnswer<K>,
     done: (answer: PoolAnswer<K>) => void,
-  ): void {
-    this.flush(post);
+    fail: (error: unknown) => void,
+  ): PoolCancel {
     const requestId = ++this.#nextId;
-    this.#pending.set(requestId, { local, done: done as (answer: unknown) => void });
-    post({ type: "pool", requestId, op, args });
+    const asked: Asked = { local, done: done as (answer: unknown) => void, fail };
+    this.#pending.set(requestId, asked);
+    try {
+      this.flush(post);
+      post({ type: "pool", requestId, op, args });
+    } catch {
+      // The message could not be sent or cloned: this request is worked out here, and the worker is not waited for.
+      if (this.#pending.delete(requestId)) settleLocally(asked);
+    }
+    return () => void this.#pending.delete(requestId);
   }
 
   /** The worker answered; a failed answer is worked out here instead. */
@@ -93,7 +110,8 @@ export class PoolChannel {
     const asked = this.#pending.get(response.requestId);
     if (!asked) return;
     this.#pending.delete(response.requestId);
-    asked.done(response.failed ? asked.local() : response.pool);
+    if (response.failed) settleLocally(asked);
+    else deliver(asked, response.pool);
   }
 
   /** The worker ended: it will be told everything again, and no request is waiting on it. */
@@ -103,14 +121,40 @@ export class PoolChannel {
     this.#sentBlobs.clear();
   }
 
-  /** The worker failed: every request on its way is answered here. */
+  /** The worker failed: every request on its way is settled here, each on its own. */
   failAll(): void {
     const asked = [...this.#pending.values()];
     this.#pending.clear();
-    for (const request of asked) request.done(request.local());
+    for (const request of asked) settleLocally(request);
   }
 
+  /** The screen is gone: nothing is delivered. */
   drop(): void {
     this.#pending.clear();
   }
+}
+
+function deliver(asked: Asked, answer: unknown): void {
+  try {
+    asked.done(answer);
+  } catch (error) {
+    // A listener that throws must not stop the requests settled after it.
+    console.error(error);
+  }
+}
+
+/** The local computation answers; if it throws too, the request fails (and still settles). */
+function settleLocally(asked: Asked): void {
+  let answer: unknown;
+  try {
+    answer = asked.local();
+  } catch (error) {
+    try {
+      asked.fail(error);
+    } catch (inner) {
+      console.error(inner);
+    }
+    return;
+  }
+  deliver(asked, answer);
 }

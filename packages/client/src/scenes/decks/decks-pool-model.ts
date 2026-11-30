@@ -112,14 +112,19 @@ export function poolCardsOf(
   if (st.poolSearch.pending) return [];
   const filter: PoolFilter = st.poolAspectFilter ? { aspect: st.poolAspectFilter } : {};
   const ranking = st.poolSearch.ranking;
-  const { value } = st.pool().read("pool", "decksPool", (blob) => ({
-    identityId: identity.id as string,
-    deck,
-    filter: st.poolSearch.filterFor(filter),
-    ranking: blob("ranking", rankingBlob(ranking)),
-    deckListOnly,
-    byCost: st.poolSortByCost,
-  }));
+  const { value } = st.pool().read(
+    "pool",
+    "decksPool",
+    (blob) => ({
+      identityId: identity.id as string,
+      deck,
+      filter: st.poolSearch.filterFor(filter),
+      ranking: blob("ranking", rankingBlob(ranking)),
+      deckListOnly,
+      byCost: st.poolSortByCost,
+    }),
+    (args) => `${args.identityId}|${args.ranking}|${args.deckListOnly}`,
+  );
   if (!value) return null;
   const byId = currentCardsById();
   return value.ids.flatMap((id) => byId.get(id) ?? []);

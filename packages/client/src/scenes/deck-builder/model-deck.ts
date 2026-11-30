@@ -68,14 +68,17 @@ export const nameModel = (deck: Deck): DeckNameModel => ({
 
 /** The engine's own verdict in words (or a campaign's), the frozen reason, the unsaved note and the last status. */
 export function legalityModel(state: BuilderState): LegalityModel {
-  // The engine's verdict and stats come from the pool worker; until its first answer the line says nothing.
-  const verdict = state.campaignModel ? state.campaignModel.validation : (state.answer?.validation ?? null);
+  // The engine's verdict and stats come from the pool worker. A verdict that is not for the deck as it stands is "Checking":
+  // never shown as legal, and never as illegal either (the deck may just have been fixed).
+  const read = state.deckRead;
+  const checking = state.campaign ? state.campaignChecking : !(read?.fresh ?? false);
+  const verdict = state.campaignModel ? state.campaignModel.validation : (read?.value?.validation ?? null);
   // Campaign mode's own count (the Briefing's "N cards + M pinned", MC10 p. 3): granted lines don't count toward deck size.
   const count = state.campaignModel
     ? campaignDeckSizeLabel(campaignDeckSizeSplit(state.campaignModel))
-    : deckCountText(state.answer?.stats ?? NO_STATS, artLanguageNow());
+    : deckCountText(read?.value?.stats ?? NO_STATS, artLanguageNow());
   return {
-    text: state.campaignChecking
+    text: checking
       ? t("room.picker.checking")
       : !verdict
         ? ""
@@ -85,7 +88,7 @@ export function legalityModel(state: BuilderState): LegalityModel {
               count: verdict.problems.length,
               list: verdict.problems.map((p) => p.message).join(" "),
             }),
-    ok: !state.campaignChecking && (verdict?.ok ?? true),
+    ok: !checking && (verdict?.ok ?? false),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:
       !state.status && !state.campaign && state.isDirty()
@@ -122,7 +125,7 @@ export function rewardsModel(state: BuilderState): RewardsModel | null {
 export function tabsModel(state: BuilderState, env: ModelEnv): BuilderTabsModel {
   const counted = state.campaignModel
     ? campaignDeckSizeSplit(state.campaignModel).counted
-    : (state.answer?.stats ?? NO_STATS).countedCards;
+    : (state.deckRead?.value?.stats ?? NO_STATS).countedCards;
   const label = (tab: (typeof DECK_BUILDER_TABS)[number]): string =>
     tab === "pool"
       ? t("deckBuilder.tabPool")
@@ -181,7 +184,7 @@ export function oddsModel(state: BuilderState, deck: Deck): OddsModel {
 
 /** The cost curve: a bar per cost (the last "N+"), blue (spent colour for the last). */
 export function chartsModel(state: BuilderState, deck: Deck): DeckChartsModel {
-  const bars = costCurveBars(state.answer?.stats ?? NO_STATS);
+  const bars = costCurveBars(state.deckRead?.value?.stats ?? NO_STATS);
   return {
     curveLabel: t("deckBuilder.costCurveLabel"),
     curveTab: t("deckBuilder.chartCurve"),

@@ -12,7 +12,7 @@ import {
   type RankedDocument,
   type SearchDocument,
 } from "./deck-search.js";
-import { PoolChannel } from "./pool-channel.js";
+import { PoolChannel, type PoolCancel } from "./pool-channel.js";
 import type { BlobName, DocumentSpec, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `Worker` used, so a test can stand in for it. */
@@ -20,6 +20,8 @@ export interface SearchWorkerLike {
   postMessage(message: DeckSearchRequest): void;
   onmessage: ((event: { readonly data: DeckWorkerResponse }) => void) | null;
   onerror: ((event: unknown) => void) | null;
+  /** A message that could not be cloned or read: treated like an error. */
+  onmessageerror?: ((event: unknown) => void) | null | undefined;
   terminate(): void;
 }
 
@@ -115,20 +117,31 @@ export class DeckSearchClient {
       } else pending?.done(ranked);
       this.#armIdle();
     };
-    worker.onerror = () => {
-      // The worker failed: this query, the pool requests and the later ones are answered here.
-      const pending = this.#pending;
-      this.#pending = null;
-      this.#end();
-      this.#noWorker = true;
+    worker.onerror = () => this.#workerFailed();
+    worker.onmessageerror = () => this.#workerFailed();
+    this.#worker = worker;
+    try {
+      this.#sendDocuments(worker);
+      this.#pool.flush((message) => worker.postMessage(message));
+    } catch {
+      this.#workerFailed();
+      return null;
+    }
+    return worker;
+  }
+
+  /** The worker failed (an error, or a message it could not take): this query and every pool request are answered here, each on its own. */
+  #workerFailed(): void {
+    const pending = this.#pending;
+    this.#pending = null;
+    this.#end();
+    this.#noWorker = true;
+    try {
       this.#seedFallback();
       pending?.done(this.#local.search(pending.query));
+    } finally {
       this.#pool.failAll();
-    };
-    this.#worker = worker;
-    this.#sendDocuments(worker);
-    this.#pool.flush((message) => worker.postMessage(message));
-    return worker;
+    }
   }
 
   /** True while a worker (started now if need be) builds the search documents itself from a `DocumentSpec`. */
@@ -153,7 +166,11 @@ export class DeckSearchClient {
     if (fallback) this.#docsFallback = fallback;
     const worker = this.#start();
     if (!this.#pool.setDocs(spec) || !worker) return;
-    this.#pool.flush((message) => worker.postMessage(message));
+    try {
+      this.#pool.flush((message) => worker.postMessage(message));
+    } catch {
+      this.#workerFailed();
+    }
   }
 
   /** The loaded packs (and the open run's) the worker builds its pool from; nothing is sent until a request needs it. */
@@ -175,14 +192,22 @@ export class DeckSearchClient {
     args: PoolArgs<K>,
     local: () => PoolAnswer<K>,
     done: (answer: PoolAnswer<K>) => void,
-  ): void {
+    fail: (error: unknown) => void,
+  ): PoolCancel {
     this.#clearIdle();
     const worker = this.#start();
     if (!worker) {
-      done(local());
-      return;
+      let answer: PoolAnswer<K>;
+      try {
+        answer = local();
+      } catch (error) {
+        fail(error);
+        return () => undefined;
+      }
+      done(answer);
+      return () => undefined;
     }
-    this.#pool.ask((message) => worker.postMessage(message), op, args, local, done);
+    return this.#pool.ask((message) => worker.postMessage(message), op, args, local, done, fail);
   }
 
   /** Ranks the documents against `query` and calls `onResult` with the matches, best first, unless a newer `search` has been made since. */

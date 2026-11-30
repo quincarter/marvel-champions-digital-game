@@ -1,13 +1,24 @@
 /**
  * The main-thread side of the pool worker (issue #1091). A screen reads an answer by asking for it with the state it is
- * showing: `read(slot, op, args)` returns the newest answer it has, and the answer for exactly these arguments if it has
- * that one (`fresh`). A question the worker has not answered is sent once; while it is out the screen keeps drawing the
- * last answer (a list never goes blank or flickers), and the screen is told when the new one lands (`onChange`). Only
- * the newest question of a slot is wanted: an older answer that arrives late is dropped.
+ * showing: `read(slot, op, make, contextOf)` returns what it knows, and says how much to trust it.
  *
- * Where there is no worker (Vitest, a browser that refuses one, a worker that fails) the same `PoolHost` answers here,
- * before `read` returns, so `fresh` is always true and nothing is ever stale.
+ * Each slot keeps three things apart. The DESIRED request is the newest question asked (its key names the pool, the op
+ * and every argument). The ANSWER is the last result accepted, with the key and the context it was worked out for. The
+ * IN-FLIGHT request is the one on its way, tagged with the generation of the desire that sent it. Every change of desire
+ * is a new generation and cancels what was in flight, so an answer that arrives late (A, then B, then A again: B's reply)
+ * can never replace what the screen now wants; an answer for exactly the desire is `fresh`.
+ *
+ * What a screen may show while the answer is not fresh is its choice, by context: `contextOf` names what an answer is
+ * ABOUT (a hero, a search, a villain). An answer for another context is never returned (previous matches and previous
+ * recommendations are invalidated, not retained); one for the same context is returned, `fresh: false`, for the screen to
+ * keep (a list re-sorting) or to replace with "checking" (a verdict).
+ *
+ * Each request is made against an immutable snapshot of the pool, deps and blobs it was asked with, and the local
+ * fallback (no worker, a crash, a message that cannot be sent) computes against that same snapshot, so an answer is
+ * always an answer to the question that was asked, whenever and wherever it is worked out. Every request settles: an
+ * answer, or `failed` (the slot says so until its question changes), never silence.
  */
+import type { PoolCancel } from "./pool-channel.js";
 import { PoolHost, type PoolSource } from "./pool-host.js";
 import type { BlobName, BlobRef, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
@@ -24,7 +35,8 @@ export interface PoolTransport {
     args: PoolArgs<K>,
     local: () => PoolAnswer<K>,
     done: (answer: PoolAnswer<K>) => void,
-  ): void;
+    fail: (error: unknown) => void,
+  ): PoolCancel;
 }
 
 /** What a screen tells the client about the pool it builds against. */
@@ -39,16 +51,26 @@ export interface PoolContext {
 export type BlobFn = (name: BlobName, value: unknown) => BlobRef;
 
 export interface Read<T> {
-  /** The newest answer, or null before the first one. */
+  /** The answer for this slot's context: fresh, or the last one for the same context; null when there is none to show. */
   readonly value: T | null;
-  /** The answer is for exactly the arguments asked. */
+  /** The answer is for exactly the arguments asked (and the pool as it is now). */
   readonly fresh: boolean;
+  /** The question could not be answered, by the worker or here; it stays failed until the question changes. */
+  readonly failed: boolean;
 }
 
 interface Slot {
-  key: string | null;
-  value: unknown;
-  inflight: string | null;
+  desired: string | null;
+  gen: number;
+  answer: { readonly key: string; readonly context: string; readonly value: unknown } | null;
+  inflight: { readonly key: string; readonly gen: number; cancel: PoolCancel } | null;
+  failedKey: string | null;
+}
+
+/** What a request was made against, kept so the fallback answers the same question. */
+interface Snapshot {
+  readonly source: PoolSource;
+  readonly blobs: ReadonlyMap<BlobName, { readonly id: number; readonly value: unknown }>;
 }
 
 export class PoolClient {
@@ -56,8 +78,6 @@ export class PoolClient {
   readonly #context: PoolContext;
   readonly #onChange: () => void;
   readonly #slots = new Map<string, Slot>();
-  #local: PoolHost | null = null;
-  readonly #blobValues = new Map<BlobName, unknown>();
   #destroyed = false;
 
   constructor(transport: PoolTransport, context: PoolContext, onChange: () => void) {
@@ -76,68 +96,150 @@ export class PoolClient {
     return this.#transport.usesWorker;
   }
 
-  readonly #blob: BlobFn = (name, value) => {
-    if (value === null || value === undefined) return null;
-    this.#blobValues.set(name, value);
-    this.#local?.setBlob(name, value);
-    return this.#transport.setBlob(name, value);
-  };
-
-  #localHost(): PoolHost {
-    if (!this.#local) {
-      this.#local = new PoolHost(this.#context.source());
-      for (const [name, value] of this.#blobValues) this.#local.setBlob(name, value);
-    }
-    return this.#local;
+  /** The pool revision a question made now is of: what an answer kept across a pack change must not outlive. */
+  revision(): string {
+    return this.#context.spec().key;
   }
 
-  #send<K extends PoolOpName>(op: K, args: PoolArgs<K>, done: (answer: PoolAnswer<K>) => void): void {
-    this.#transport.setPoolSpec(this.#context.spec());
-    this.#transport.askPool(
+  #collect(): { readonly blob: BlobFn; readonly used: Map<BlobName, { id: number; value: unknown }> } {
+    const used = new Map<BlobName, { id: number; value: unknown }>();
+    const blob: BlobFn = (name, value) => {
+      if (value === null || value === undefined) return null;
+      const id = this.#transport.setBlob(name, value);
+      used.set(name, { id, value });
+      return id;
+    };
+    return { blob, used };
+  }
+
+  /** Sends one request made against a snapshot of the pool and blobs as they are now. */
+  #send<K extends PoolOpName>(
+    op: K,
+    args: PoolArgs<K>,
+    spec: PoolSpec,
+    used: ReadonlyMap<BlobName, { readonly id: number; readonly value: unknown }>,
+    done: (answer: PoolAnswer<K>) => void,
+    fail: (error: unknown) => void,
+  ): PoolCancel {
+    const live = this.#context.source();
+    const snapshot: Snapshot = { source: { cards: constant(live.cards()), deps: constant(live.deps()) }, blobs: used };
+    this.#transport.setPoolSpec(spec);
+    return this.#transport.askPool(
       op,
       args,
-      () => this.#localHost().run(op, args),
+      () => localAnswer(snapshot, op, args),
       (answer) => {
         if (!this.#destroyed) done(answer);
+      },
+      (error) => {
+        if (!this.#destroyed) fail(error);
       },
     );
   }
 
-  /** One question, answered to `done` (here, before this returns, if there is no worker). */
-  ask<K extends PoolOpName>(op: K, make: (blob: BlobFn) => PoolArgs<K>, done: (answer: PoolAnswer<K>) => void): void {
-    if (!this.#destroyed) this.#send(op, make(this.#blob), done);
+  /** One question, answered to `done` (here, before this returns, if there is no worker); `fail` if it cannot be answered. */
+  ask<K extends PoolOpName>(
+    op: K,
+    make: (blob: BlobFn) => PoolArgs<K>,
+    done: (answer: PoolAnswer<K>) => void,
+    fail: (error: unknown) => void = () => undefined,
+  ): PoolCancel {
+    if (this.#destroyed) return () => undefined;
+    const { blob, used } = this.#collect();
+    return this.#send(op, make(blob), this.#context.spec(), used, done, fail);
   }
 
-  /** The newest answer to `op` in `slot`, asking for the one `make` describes if it is not the one held or on its way. */
-  read<K extends PoolOpName>(slot: string, op: K, make: (blob: BlobFn) => PoolArgs<K>): Read<PoolAnswer<K>> {
-    if (this.#destroyed) return { value: null, fresh: false };
+  /**
+   * The answer to `op` in `slot` for what `make` describes, asking for it if it is neither held nor on its way. `contextOf`
+   * names what an answer is about; an answer for another context is not returned.
+   */
+  read<K extends PoolOpName>(
+    slot: string,
+    op: K,
+    make: (blob: BlobFn) => PoolArgs<K>,
+    contextOf?: (args: PoolArgs<K>) => string,
+  ): Read<PoolAnswer<K>> {
+    if (this.#destroyed) return { value: null, fresh: false, failed: false };
     let held = this.#slots.get(slot);
-    if (!held) this.#slots.set(slot, (held = { key: null, value: null, inflight: null }));
+    if (!held) this.#slots.set(slot, (held = { desired: null, gen: 0, answer: null, inflight: null, failedKey: null }));
     const state = held;
-    // The arguments name their blobs by id, so a new ranking is a new key.
-    const args = make(this.#blob);
-    // The pool the question is of is part of it: a pack loaded or a run changed is a new question.
-    const key = `${this.#context.spec().key}|${op}:${JSON.stringify(args)}`;
-    if (state.key !== key && state.inflight !== key) {
-      state.inflight = key;
+    const { blob, used } = this.#collect();
+    const args = make(blob);
+    const spec = this.#context.spec();
+    // The pool the question is of is part of it: a pack loaded or a run changed is a new question, and a new context.
+    const key = `${spec.key}|${op}:${JSON.stringify(args)}`;
+    const context = `${spec.key}|${contextOf?.(args) ?? ""}`;
+    if (state.desired !== key) {
+      // A new desire is a new generation: whatever was on its way is for a question no longer asked, even if the screen
+      // is now back to one it already has the answer to (A, B, A).
+      state.desired = key;
+      state.gen += 1;
+      state.inflight?.cancel();
+      state.inflight = null;
+      state.failedKey = null;
+    }
+    if (state.answer?.key !== key && state.inflight === null && state.failedKey !== key) {
+      const gen = state.gen;
+      const pending = { key, gen, cancel: (() => undefined) as PoolCancel };
+      state.inflight = pending;
       let sync = true;
-      this.#send(op, args, (answer) => {
-        // Only the newest question of a slot is wanted.
-        if (state.inflight !== key) return;
-        state.key = key;
-        state.value = answer;
-        state.inflight = null;
-        if (!sync) this.#onChange();
-      });
+      const current = (): boolean => state.gen === gen && state.desired === key && state.inflight === pending;
+      const cancel = this.#send(
+        op,
+        args,
+        spec,
+        used,
+        (answer) => {
+          if (!current()) return;
+          state.answer = { key, context, value: answer };
+          state.inflight = null;
+          if (!sync) this.#onChange();
+        },
+        () => {
+          if (!current()) return;
+          state.failedKey = key;
+          state.inflight = null;
+          if (!sync) this.#onChange();
+        },
+      );
+      pending.cancel = cancel;
       sync = false;
     }
-    return { value: state.value as PoolAnswer<K> | null, fresh: state.key === key };
+    const answer = state.answer;
+    return {
+      value: answer && answer.context === context ? (answer.value as PoolAnswer<K>) : null,
+      fresh: answer?.key === key,
+      failed: state.failedKey === key,
+    };
+  }
+
+  /** Stops asking for `slot`: what is in flight is cancelled, and nothing it was for is delivered. */
+  cancel(slot: string): void {
+    const state = this.#slots.get(slot);
+    if (!state) return;
+    state.gen += 1;
+    state.desired = null;
+    state.inflight?.cancel();
+    state.inflight = null;
   }
 
   /** The screen is going away: nothing more is asked or delivered. */
   destroy(): void {
     this.#destroyed = true;
+    for (const state of this.#slots.values()) state.inflight?.cancel();
   }
+}
+
+/** The value itself: the pool and deps are never mutated, so holding them is the snapshot. */
+const constant = <T>(value: T): (() => T) => {
+  return () => value;
+};
+
+/** The fallback: the question answered by a host holding the pool, deps and blobs the request was made with. */
+function localAnswer<K extends PoolOpName>(snapshot: Snapshot, op: K, args: PoolArgs<K>): PoolAnswer<K> {
+  const host = new PoolHost(snapshot.source);
+  for (const [name, { id, value }] of snapshot.blobs) host.setBlob(name, value, id);
+  return host.run(op, args);
 }
 
 const RANKINGS = new WeakMap<ReadonlyMap<string, number>, readonly (readonly [string, number])[]>();

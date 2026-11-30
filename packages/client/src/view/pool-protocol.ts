@@ -58,6 +58,13 @@ export interface BuilderAnswer {
   readonly ids: readonly string[];
   /** Cards listed only because a search found them in another aspect (card id, its aspect). */
   readonly outside: readonly (readonly [string, CoreAspect])[];
+}
+
+/** The deck's own verdict and numbers: they depend on the deck and the pool alone, never on a search or a filter. */
+export interface DeckStateArgs {
+  readonly deck: Deck;
+}
+export interface DeckStateAnswer {
   readonly validation: DeckValidation;
   readonly stats: DeckStats;
 }
@@ -114,11 +121,6 @@ export interface GamesAnswer {
   readonly listed: readonly string[] | null;
 }
 
-/** A deck's numbers (the Decks rail): counts, cost curve, average cost. */
-export interface StatsArgs {
-  readonly deck: Deck;
-}
-
 /** The engine's verdict on a deck in a campaign's context (`validateDeck` with `campaign`). */
 export interface CampaignArgs {
   readonly deck: Deck;
@@ -136,7 +138,7 @@ export interface PoolOps {
   readonly choices: { readonly args: ChoicesArgs; readonly answer: ChoicesAnswer };
   readonly decksPool: { readonly args: DecksPoolArgs; readonly answer: DecksPoolAnswer };
   readonly games: { readonly args: GamesArgs; readonly answer: GamesAnswer };
-  readonly stats: { readonly args: StatsArgs; readonly answer: DeckStats };
+  readonly deckState: { readonly args: DeckStateArgs; readonly answer: DeckStateAnswer };
   readonly campaign: { readonly args: CampaignArgs; readonly answer: DeckValidation };
   readonly verdicts: { readonly args: VerdictsArgs; readonly answer: readonly DeckVerdict[] };
 }
@@ -156,7 +158,7 @@ export interface DocumentSpec {
 /** Messages the pool channel adds to the deck-search worker's. */
 export type PoolMessage =
   | { readonly type: "pool-spec"; readonly spec: PoolSpec }
-  | { readonly type: "blob"; readonly name: BlobName; readonly value: unknown }
+  | { readonly type: "blob"; readonly name: BlobName; readonly id: number; readonly value: unknown }
   | { readonly type: "docs-spec"; readonly spec: DocumentSpec }
   | { readonly type: "pool"; readonly requestId: number; readonly op: PoolOpName; readonly args: unknown };
 

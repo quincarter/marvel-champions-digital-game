@@ -32,6 +32,7 @@ import {
 } from "../../view/community-decks-model.js";
 import { NOTHING_STANDS_OUT, cardPlayOf, villainsFacedOf, type SuggestedCard } from "../../view/deck-insights.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
+import { readGames } from "../../view/pool-games.js";
 import { deckDisplayName, identityLabelOf, localHeroName } from "../../view/deck-names.js";
 import { deckReasonText } from "../../view/deck-reason.js";
 import {
@@ -129,14 +130,16 @@ export function gamesModelOf(input: StatsInput, deck: Deck): DecksGamesModel {
   const villain = faced.length > 0 ? (faced.includes(st.againstVillain ?? "") ? st.againstVillain! : faced[0]!) : null;
   // The suggestions are worked out by the pool worker; until its answer lands the pane says it is reading.
   const worked = identity
-    ? st.pool().read("games", "games", (blob) => ({
-        insights: blob("insights", insights),
+    ? readGames(st.pool(), {
+        slot: "games",
+        insights,
         identityId: identity.id as string,
         deck,
-        against: villain === null ? null : { villain, own: true },
-        againstInsights: null,
+        villain,
+        global: null,
         listed: true,
-      }))
+        byDeck: true,
+      })
     : null;
   if (!worked?.value) {
     return { reading: t("decks.games.reading").toUpperCase(), headline: null, insight: null, blocks: [], open };
@@ -223,7 +226,12 @@ const NO_STATS = deckStatsOf({ cards: [] }, []);
 
 /** The deck's numbers, worked out by the pool worker; the last answer stands in while a new one is on its way. */
 const statsOf = (st: DecksState, deck: Deck): DeckStats =>
-  st.pool().read("stats", "stats", () => ({ deck })).value ?? NO_STATS;
+  st.pool().read(
+    "stats",
+    "deckState",
+    () => ({ deck }),
+    () => deck.id as string,
+  ).value?.stats ?? NO_STATS;
 
 /** The deck own rail. */
 function deckModelOf(input: StatsInput, option: DeckOption): DecksDeckStatsModel {

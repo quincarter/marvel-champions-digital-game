@@ -6,7 +6,7 @@ import { PoolHost } from "./pool-host.js";
 import { PoolClient, rankingBlob, type PoolContext } from "./pool-client.js";
 import type { BuilderArgs, PoolMessage } from "./pool-protocol.js";
 import { POOL_VERSION } from "../content/pool.js";
-import { browsablePool, DEFAULT_POOL_SORT, identityOptions, legalityOf, newDeck } from "./deck-builder-model.js";
+import { browsablePool, DEFAULT_POOL_SORT, identityOptions, newDeck } from "./deck-builder-model.js";
 
 const context: PoolContext = {
   spec: () => ({ key: "base", loaded: [], run: null }),
@@ -39,7 +39,7 @@ class FakeWorker implements SearchWorkerLike {
   readonly #host = new PoolHost(context.source());
   postMessage(message: DeckSearchRequest): void {
     this.sent.push(message);
-    if (message.type === "blob") this.#host.setBlob(message.name, message.value);
+    if (message.type === "blob") this.#host.setBlob(message.name, message.value, message.id);
   }
   reply(requestId: number): void {
     const asked = this.sent.find(
@@ -79,14 +79,12 @@ describe("PoolHost", () => {
       (c) => c.id as string,
     );
     expect(answer.ids).toEqual(expected);
-    expect(answer.validation).toEqual(legalityOf(deck, POOL_CARDS));
-    expect(answer.stats.totalCards).toBe(deck.cards.reduce((n, l) => n + l.quantity, 0));
   });
 
   test("a ranking blob narrows the list to the matches", () => {
     const host = new PoolHost(context.source());
     const all = host.run("builder", builderArgs()).ids;
-    host.setBlob("ranking", [[all[0]!, 90]]);
+    host.setBlob("ranking", [[all[0]!, 90]], 1);
     expect(host.run("builder", builderArgs({ ranking: 1 })).ids).toEqual([all[0]]);
   });
 
@@ -117,7 +115,7 @@ describe("PoolClient", () => {
     const changed = vi.fn();
     const client = new PoolClient(new DeckSearchClient(factory), context, changed);
     const first = client.read("builder", "builder", () => builderArgs());
-    expect(first).toEqual({ value: null, fresh: false });
+    expect(first).toEqual({ value: null, fresh: false, failed: false });
     workers[0]!.reply(1);
     expect(changed).toHaveBeenCalledTimes(1);
     const shown = client.read("builder", "builder", () => builderArgs());

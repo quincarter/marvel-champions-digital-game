@@ -21,7 +21,7 @@ import {
 } from "./deck-builder-model.js";
 import { againstVillainOf, fromYourGamesOf, type DeckInsights } from "./deck-insights.js";
 import { verdictOf } from "./deck-list-model.js";
-import { deckStatsOf, type DeckStats } from "./deck-stats.js";
+import { deckStatsOf } from "./deck-stats.js";
 import { POOL_STATS_NAMES } from "./player-stats-names.js";
 import type {
   BlobName,
@@ -40,7 +40,8 @@ import type {
   PoolOpName,
   PoolSpec,
   RefusalsAnswer,
-  StatsArgs,
+  DeckStateAnswer,
+  DeckStateArgs,
   RefusalsArgs,
   VerdictsArgs,
 } from "./pool-protocol.js";
@@ -140,12 +141,11 @@ function builder(ctx: Ctx, a: BuilderArgs): BuilderAnswer {
       if (count(deck, id) > 0) return true;
       return !removed?.has(id) && !prohibited?.has(id);
     });
-  return {
-    ids: cards.map((card) => card.id as string),
-    outside: [...outside],
-    validation: legalityOf(deck, ctx.cards),
-    stats: deckStatsOf(deck, ctx.cards),
-  };
+  return { ids: cards.map((card) => card.id as string), outside: [...outside] };
+}
+
+function deckState(ctx: Ctx, a: DeckStateArgs): DeckStateAnswer {
+  return { validation: legalityOf(a.deck, ctx.cards), stats: deckStatsOf(a.deck, ctx.cards) };
 }
 
 /** The refusal functions built for a deck, kept while the same deck and rules are asked about. */
@@ -211,10 +211,6 @@ function games(ctx: Ctx, a: GamesArgs): GamesAnswer {
   return { view, against, listed };
 }
 
-function stats(ctx: Ctx, a: StatsArgs): DeckStats {
-  return deckStatsOf(a.deck, ctx.cards);
-}
-
 function campaign(ctx: Ctx, a: CampaignArgs): DeckValidation {
   return validateDeck(a.deck, ctx.cards, { campaign: a.context });
 }
@@ -229,29 +225,42 @@ const OPS: { readonly [K in PoolOpName]: (ctx: Ctx, args: PoolArgs<K>) => PoolAn
   choices,
   decksPool,
   games,
-  stats,
+  deckState,
   campaign,
   verdicts,
 };
 
+/** How many values of one blob name are kept: a request names the value it was made with, and a newer one may have landed since. */
+const BLOB_KEEP = 4;
+
 export class PoolHost {
   readonly #source: PoolSource;
-  readonly #blobs = new Map<BlobName, unknown>();
-  #rankingSource: unknown = null;
-  #rankingMap: ReadonlyMap<string, number> | undefined;
+  readonly #blobs = new Map<BlobName, Map<number, unknown>>();
+  readonly #rankingMaps = new WeakMap<object, ReadonlyMap<string, number>>();
 
   constructor(source: PoolSource) {
     this.#source = source;
   }
 
-  setBlob(name: BlobName, value: unknown): void {
-    this.#blobs.set(name, value);
-    if (name === "ranking") this.#rankingSource = null;
+  /** Keeps `value` under `name` as blob `id` (the id the request refers to it by); the newest few stay. */
+  setBlob(name: BlobName, value: unknown, id = 0): void {
+    let held = this.#blobs.get(name);
+    if (!held) this.#blobs.set(name, (held = new Map()));
+    held.set(id, value);
+    while (held.size > BLOB_KEEP) held.delete(held.keys().next().value!);
   }
 
   /** The cards this host builds against. */
   get cards(): readonly AnyCard[] {
     return this.#source.cards();
+  }
+
+  #blob(name: BlobName, ref: BlobRef): unknown {
+    if (ref === null) return undefined;
+    const value = this.#blobs.get(name)?.get(ref);
+    // A value the request names that is gone is an error, never another value: the client works the request out itself.
+    if (value === undefined) throw new Error(`pool worker: ${name} blob ${ref} is not held`);
+    return value;
   }
 
   run<K extends PoolOpName>(op: K, args: PoolArgs<K>): PoolAnswer<K> {
@@ -267,16 +276,13 @@ export class PoolHost {
         return card;
       },
       ranking: (ref) => {
-        if (ref === null) return undefined;
-        const entries = this.#blobs.get("ranking") as readonly (readonly [string, number])[] | undefined;
+        const entries = this.#blob("ranking", ref) as readonly (readonly [string, number])[] | undefined;
         if (!entries) return undefined;
-        if (this.#rankingSource !== entries) {
-          this.#rankingSource = entries;
-          this.#rankingMap = new Map(entries);
-        }
-        return this.#rankingMap;
+        let map = this.#rankingMaps.get(entries);
+        if (!map) this.#rankingMaps.set(entries, (map = new Map(entries)));
+        return map;
       },
-      insights: (name, ref) => (ref === null ? null : ((this.#blobs.get(name) as DeckInsights | undefined) ?? null)),
+      insights: (name, ref) => (this.#blob(name, ref) as DeckInsights | undefined) ?? null,
     };
     return (OPS[op] as (ctx: Ctx, args: PoolArgs<K>) => PoolAnswer<K>)(ctx, args);
   }

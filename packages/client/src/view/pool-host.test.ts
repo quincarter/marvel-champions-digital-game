@@ -10,6 +10,7 @@ import {
   DEFAULT_POOL_SORT,
   browsablePool,
   identityOptions,
+  legalityOf,
   newDeck,
   packFilterChoices,
   traitFilterChoices,
@@ -69,7 +70,7 @@ describe("PoolHost answers what the screens used to work out", () => {
   test("games: the suggestions and the deck's listed ids equal the functions they replaced", () => {
     const insights: DeckInsights = { heroes: {}, decks: {}, villains: {} };
     const own = new PoolHost(base);
-    own.setBlob("insights", insights);
+    own.setBlob("insights", insights, 1);
     const held = deck.cards.map((line) => line.cardId as string);
     const answer = own.run("games", {
       insights: 1,
@@ -87,7 +88,10 @@ describe("PoolHost answers what the screens used to work out", () => {
   });
 
   test("stats, campaign, verdicts and choices equal deckStatsOf, validateDeck, verdictOf and the filter choices", () => {
-    expect(host.run("stats", { deck })).toEqual(deckStatsOf(deck, POOL_CARDS));
+    expect(host.run("deckState", { deck })).toEqual({
+      validation: legalityOf(deck, POOL_CARDS),
+      stats: deckStatsOf(deck, POOL_CARDS),
+    });
     const context = { grantedCardIds: [], optionalGrantCardIds: [] } as unknown as CampaignDeckContext;
     expect(host.run("campaign", { deck, context })).toEqual(validateDeck(deck, POOL_CARDS, { campaign: context }));
     expect(host.run("verdicts", { decks: [deck] })).toEqual([verdictOf(deck, POOL_CARDS, POOL_VERSION, POOL_DEPS)]);

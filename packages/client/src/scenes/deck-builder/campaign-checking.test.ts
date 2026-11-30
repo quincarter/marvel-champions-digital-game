@@ -13,7 +13,7 @@ const silent: PoolTransport = {
   buildsDocuments: () => true,
   setPoolSpec: () => undefined,
   setBlob: () => 1,
-  askPool: () => undefined,
+  askPool: () => () => undefined,
 };
 
 const hero = identityOptions(POOL_CARDS)[0]!;

@@ -58,10 +58,11 @@ describe("the pool channel", () => {
     client.setDocumentSpec(docsSpec("v1", spec("k")), () => docs);
     const answers: unknown[] = [];
     client.askPool(
-      "stats",
+      "deckState",
       { deck: { cards: [] } as never },
       () => ({ local: true }) as never,
       (a) => answers.push(a),
+      () => undefined,
     );
     const found = vi.fn();
     client.search("spider", found);

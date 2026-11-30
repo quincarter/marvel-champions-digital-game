@@ -118,6 +118,7 @@ export function pageModel(
       pool: [],
     };
   state.refreshCampaign();
+  state.readDeckState(state.deck);
   const pool = state.browsable(state.deck, state.identity);
   return {
     model: {

@@ -22,6 +22,7 @@ import {
   type AgainstSource,
 } from "../../view/global-stats-ui.js";
 import { campaignRefusesAdd, campaignRefusesCut } from "../../view/campaign-deck-edit-model.js";
+import { readGames } from "../../view/pool-games.js";
 import { t } from "../../i18n/translate.js";
 import type { GamesAgainstModel } from "../../components/deck-builder/mc-games-against/mc-games-against.types.js";
 import type { GamesPanelModel } from "../../components/deck-builder/mc-games-panel/mc-games-panel.types.js";
@@ -122,15 +123,20 @@ export function gamesModel(
   const theirs = everyone && villain !== undefined ? state.againstGlobal.get(villain) : undefined;
   const global = villain !== undefined && theirs?.kind === "ready" ? globalInsightsFor(villain, theirs) : null;
   // The suggestions are worked out by the pool worker; until its answer lands the panel says it is reading.
-  const worked = state.client().read("games", "games", (blob) => ({
-    insights: blob("insights", insights),
+  const worked = readGames(state.client(), {
+    slot: "games",
+    insights,
     identityId: deck.identityCardId as string,
     deck,
-    against: villain === undefined || (everyone && theirs?.kind !== "ready") ? null : { villain, own: global === null },
-    againstInsights: blob("againstInsights", global),
+    villain: villain === undefined || (everyone && theirs?.kind !== "ready") ? null : villain,
+    global,
     listed: false,
-  }));
+    byDeck: false,
+  });
+  // A list for another source or villain is never shown (personal recommendations under community labels); one for the
+  // same source that a deck edit has outdated stays, with its buttons shut until the new one lands.
   if (!worked.value) return { ...none, reading: t("deckBuilder.gamesReading") };
+  const actionOf = <A>(action: A): A | null => (worked.fresh ? action : null);
   const { view, against } = worked.value;
   const pool = new Set(browsable.map((card) => card.id as string));
   // The same refusals the pool's -/+ read: a suggestion never cuts a campaign's granted card, or adds a refused one.
@@ -165,8 +171,18 @@ export function gamesModel(
     }),
   });
   const first = [
-    section("cut", t("deckBuilder.gamesCutTitle"), view.cut.filter(canCut), { label: cutLabel, kind: "remove" }),
-    section("try", t("deckBuilder.gamesTryTitle"), view.tryCards.filter(canAdd), { label: addLabel, kind: "add" }),
+    section(
+      "cut",
+      t("deckBuilder.gamesCutTitle"),
+      view.cut.filter(canCut),
+      actionOf({ label: cutLabel, kind: "remove" as const }),
+    ),
+    section(
+      "try",
+      t("deckBuilder.gamesTryTitle"),
+      view.tryCards.filter(canAdd),
+      actionOf({ label: addLabel, kind: "add" as const }),
+    ),
   ];
   const block = againstModel(state, villain, theirs);
   const stepper =
