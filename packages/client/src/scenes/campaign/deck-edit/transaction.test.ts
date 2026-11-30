@@ -168,7 +168,9 @@ describe("Deck edit's transaction", () => {
     });
     expect(result.status).toBe("refused");
     if (result.status === "refused") expect(result.compensationErrors.map((e) => e.step)).toEqual(["begin-deck-edit"]);
-    expect((await service.load(record.id))?.name, "the newer update is not silently reverted").toBe("Updated by a later visit");
+    expect((await service.load(record.id))?.name, "the newer update is not silently reverted").toBe(
+      "Updated by a later visit",
+    );
     expect(legacyDeckFreezeOptIn(record.id, 1), "the migrated preference is left in the run, not deleted").toBe(true);
   });
 });

@@ -136,4 +136,41 @@ describe("the read-only view Deck edit and Frozen deck share", () => {
     storage.put = MemoryCampaignStorage.prototype.put.bind(storage);
     expect(JSON.stringify(await service.load(started.id))).toBe(before);
   });
+
+  test("Briefing, then Deck edit, then the Frozen summary, then Back: a frozen Expert deck with a composed attempt is decided and shown without one write", async () => {
+    const { storage, service } = setup();
+    const started = await service.start({
+      campaignId: "gmw",
+      seats: roster,
+      poolVersion: POOL_VERSION,
+      seed: 11,
+      expertCampaign: true,
+    });
+    // The Briefing composes the issue (an attempt) and now only navigates to Deck edit with the run id: it no longer discards.
+    const composed = await service.compose(started);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
+    // The freeze applies once the opening scenario has been attempted: its snapshot is the history entry the freeze reads.
+    const attempted = {
+      ...composed.record,
+      history: [
+        { nodeId: composed.record.attempt!.nodeId, logBefore: composed.record.attempt!.logBefore },
+        ...composed.record.history,
+      ],
+    } as unknown as typeof composed.record;
+    await storage.put(attempted);
+    const puts = storage.puts;
+    const before = JSON.stringify(await service.load(started.id));
+
+    // Deck edit's decision (read-only): the frozen branch. The Frozen summary reads the same view. Back then leaves.
+    const view = viewWithoutAttempt(attempted);
+    expect(frozenCardsOf(service, view, 1), "the deck is frozen").not.toBeNull();
+    expect(frozenCardsOf(service, view, 99), "a missing seat is no frozen deck").toBeNull();
+
+    expect(storage.puts, "deciding and showing the summary wrote nothing").toBe(puts);
+    expect(
+      JSON.stringify(await service.load(started.id)),
+      "the stored run, attempt and RNG are untouched after Back",
+    ).toBe(before);
+    expect((await service.load(started.id))?.attempt).toBeDefined();
+  });
 });
