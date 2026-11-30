@@ -6,11 +6,14 @@
  *
  * Controller: every seat button wears LB + a face button, by seat order (seat 1 LB + A, seat 2 LB + B, seat 3 LB + X,
  * seat 4 LB + Y), the bumper row of the direct-pick combos (`view/pick-assign.ts`), so the same seat wears the same
- * combo on the banner and in the team rail and nothing pages.
+ * combo on the banner and in the team rail and nothing pages. The rail's Act (acting for a seat off turn) wears RB and
+ * the same face button (`seatActSlot`). On the keyboard the rail's View is F1 to F4 by seat and Act is Shift + the
+ * same key (`view/input-shortcuts.ts` `viewSeat1`-`4`, `actSeat1`-`4`).
  *
  * Pure: the scenes draw into these.
  */
 import type { PlayerId } from "@mc/engine";
+import type { PickBumper } from "./pad-layer-bindings.js";
 import { PAD_PICK_FACES, PAD_PICK_MODIFIERS, padPickBinding } from "./pick-assign.js";
 
 export interface SeatPeekChip {
@@ -30,6 +33,42 @@ export function seatPeekSlot(index: number): number | null {
   if (!Number.isInteger(index) || index < 0 || index >= PAD_PICK_FACES.length) return null;
   const slot = PAD_PICK_MODIFIERS.indexOf("lb") * PAD_PICK_FACES.length + index;
   return padPickBinding(slot) ? slot : null;
+}
+
+/**
+ * The pick slot seat `index`'s Act wears on the team rail (a seat holding an Action off turn, RRG "Player Turn" pp.
+ * 34-35): RB with A, B, X, Y in turn, the bumper beside View's, so a seat's two buttons share its face button.
+ */
+export function seatActSlot(index: number): number | null {
+  if (!Number.isInteger(index) || index < 0 || index >= PAD_PICK_FACES.length) return null;
+  const slot = PAD_PICK_MODIFIERS.indexOf("rb") * PAD_PICK_FACES.length + index;
+  return padPickBinding(slot) ? slot : null;
+}
+
+/** A team rail shortcut: View or Act on the seat `seat` (0-based, seat order), from a pad combo or a key. */
+export interface SeatShortcut {
+  readonly kind: "view" | "act";
+  readonly seat: number;
+}
+
+/** The rail shortcut a bumper and a face button (standard-layout meaning, after any Nintendo swap) mean, or null. */
+export function seatShortcutOfPad(bumper: PickBumper, faceIndex: number): SeatShortcut | null {
+  const seat = PAD_PICK_FACES.indexOf(faceIndex);
+  if (seat < 0) return null;
+  return { kind: bumper === "lb" ? "view" : "act", seat };
+}
+
+/**
+ * Whether a rail shortcut may act now, the one rule for the pad and the keyboard (#1079 review): an open direct pick
+ * owns the combos and keys (its candidates wear them), and a replay only reads, so View works there but never Act.
+ * Whether the seat's button is on the rail at all is the caller's to check, at the moment of the press.
+ */
+export function seatShortcutAllowed(
+  shortcut: SeatShortcut,
+  table: { readonly pickOpen: boolean; readonly replay: boolean },
+): boolean {
+  if (table.pickOpen) return false;
+  return !(table.replay && shortcut.kind === "act");
 }
 
 /** The seat index (0-based) a seat combo's slot means, or null for a slot that is no seat's. */
