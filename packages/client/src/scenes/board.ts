@@ -84,7 +84,7 @@ import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName } from "../view/names.js";
-import { linearIntent, type GamepadIntent } from "../view/gamepad.js";
+import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import { primaryPressOf, sameTarget, stepFocus, turnKeyOf, turnStartFocus, type FocusTarget } from "../view/focus.js";
 import {
@@ -185,6 +185,13 @@ import {
   pickSlotOfDigit,
   pickWindow,
 } from "../view/pick-assign.js";
+import {
+  seatActSlot,
+  seatPeekSlot,
+  seatShortcutAllowed,
+  seatShortcutOfPad,
+  type SeatShortcut,
+} from "../view/seat-peek.js";
 import { escapeMeaning } from "../view/escape-meaning.js";
 import { guideHintText } from "../view/guide-hint.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
@@ -903,18 +910,31 @@ export class BoardScene extends Phaser.Scene {
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
+        appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // While a direct pick is open LB / RB are modifiers too, and a quick tap of one keeps its zone jump on release.
-      // The team rail's View buttons make LB one as well: LB + a face button views that seat (`view/seat-peek.ts`).
-      pickModifiers: (bumper) =>
-        this.#controller.pickIds() !== null || (this.#frame.seatViews.size > 0 && bumper !== "rb"),
+      // The team rail's View buttons make LB one as well: LB + a face button views that seat (`view/seat-peek.ts`), and
+      // its Act buttons make RB one: RB + the seat's face button acts for it (#1079).
+      pickModifiers: (bumper) => {
+        if (this.#controller.pickIds() !== null) return true;
+        const views = this.#frame.seatViews.size > 0;
+        const acts = this.#frame.seatActs.size > 0;
+        if (bumper === "lb") return views;
+        if (bumper === "rb") return acts;
+        return views || acts;
+      },
+      pickOpen: () => this.#controller.pickIds() !== null,
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
-        const slot = padPickSlotOf(bumper, index);
-        if (slot === null) return;
-        if (this.#controller.pickIds() !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
-        else this.#frame.seatViews.get(slot)?.();
+        if (this.#controller.pickIds() !== null) {
+          appSession().store.cancelSeatTake();
+          const slot = padPickSlotOf(bumper, index);
+          if (slot !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
+          return;
+        }
+        const shortcut = seatShortcutOfPad(bumper, index);
+        if (shortcut) this.#pressSeatShortcut(shortcut);
       },
     };
     bindKeyboard(this, binding);
@@ -2388,6 +2408,14 @@ export class BoardScene extends Phaser.Scene {
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */
   #actOnIntent(intent: GamepadIntent): void {
+    // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
+    // that acts on the table drops it, so the seat never switches under a menu or a pick begun meanwhile. The table's
+    // own keys, the hold layers and a direct pick drop it where they are handled.
+    const store = appSession().store;
+    if (store.seatTakePending && directionOf(intent) === null) {
+      store.cancelSeatTake();
+      if (intent === "cancel") return;
+    }
     if (this.#replay) {
       // Looking around a paused replay (#735): moving and reading pass, acting is dropped, and backing out returns to
       // the bar, once nothing on the table (the log) is still open to back out of first.
@@ -2671,6 +2699,8 @@ export class BoardScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => {
       // Phaser replays a frame's queue on every key event, so a chord (Shift+Enter) arrives more than once.
       if (!firstDelivery(event)) return;
+      // F1 to F4 are the team rail's seat keys (#1079): never the browser's Help or Find over the table, a popup or a replay.
+      if (/^F[1-4]$/.test(event.code) && !event.ctrlKey && !event.altKey && !event.metaKey) event.preventDefault();
       if (binding.blocked() || inputOwnedElsewhere(this) || typingInTextField(event)) return;
       const hand = currentKeyboardHand();
       // A replay answers nothing and plays nothing: only the keys that read the table work while looking around it.
@@ -2700,6 +2730,8 @@ export class BoardScene extends Phaser.Scene {
       }
       const shortcut = boardKeyActionOf(event, hand);
       if (!shortcut) return;
+      // Any table key but another seat shortcut drops a seat take still waiting on the host (#1079 review).
+      if (shortcut.kind !== "seatAct" && shortcut.kind !== "seatView") appSession().store.cancelSeatTake();
       switch (shortcut.kind) {
         case "basic":
           if (this.#actionBarLive()) this.#pressBasic(shortcut.action);
@@ -2745,8 +2777,29 @@ export class BoardScene extends Phaser.Scene {
         case "ability":
           this.#useAbilityInSlot(shortcut.slot);
           break;
+        case "seatView":
+          this.#pressSeatShortcut({ kind: "view", seat: shortcut.seat });
+          break;
+        case "seatAct":
+          this.#pressSeatShortcut({ kind: "act", seat: shortcut.seat });
+          break;
       }
     });
+  }
+
+  /**
+   * The team rail's View or Act on a seat, from LB / RB + a face button or F1-F4 / Shift+F1-F4 (#1079): one path for
+   * both devices. The rule (`seatShortcutAllowed`) gives an open direct pick the press and keeps a replay read-only;
+   * the button must be on the rail as drawn now, and the store checks the seat again when it acts.
+   */
+  #pressSeatShortcut(shortcut: SeatShortcut): void {
+    if (
+      !seatShortcutAllowed(shortcut, { pickOpen: this.#controller.pickIds() !== null, replay: this.#replay !== null })
+    )
+      return;
+    const slot = shortcut.kind === "view" ? seatPeekSlot(shortcut.seat) : seatActSlot(shortcut.seat);
+    if (slot === null) return;
+    (shortcut.kind === "view" ? this.#frame.seatViews : this.#frame.seatActs).get(slot)?.();
   }
 
   /**
@@ -3468,6 +3521,8 @@ export class BoardScene extends Phaser.Scene {
   };
 
   readonly #onTableDown = (pointer: Phaser.Input.Pointer): void => {
+    // A press anywhere on the table drops a seat take still waiting on the host (#1079 review).
+    appSession().store.cancelSeatTake();
     if (pointer.wasTouch && this.#tableTakes(pointer)) this.#tableDrag.down(pointer.id, pointer.x, pointer.y);
   };
 
