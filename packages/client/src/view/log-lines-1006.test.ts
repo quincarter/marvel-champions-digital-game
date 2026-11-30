@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, test } from "vitest";
 import { appendEvents, emptyLog } from "./log-lines.js";
-import type { EncounterDeckId, GameEvent, GameState, InstanceId, PlayerId } from "@mc/engine";
+import type { EncounterDeckId, GameEvent, GameState, HandDiscardWhy, InstanceId, PlayerId } from "@mc/engine";
 import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
@@ -40,7 +40,7 @@ beforeAll(async () => {
 const lines = (events: readonly GameEvent[], viewer: PlayerId = p1): string[] =>
   appendEvents(emptyLog(), events, state, viewer, POOL_DEPS).lines.map((line) => line.text);
 const cardIdOf = (id: InstanceId) => state.instances[id]!.cardId;
-const discard = (playerId: PlayerId, id: InstanceId): GameEvent[] => [
+const discard = (playerId: PlayerId, id: InstanceId, why?: HandDiscardWhy): GameEvent[] => [
   {
     type: "cardMoved",
     instanceId: id,
@@ -48,19 +48,19 @@ const discard = (playerId: PlayerId, id: InstanceId): GameEvent[] => [
     from: { kind: "hand", playerId },
     to: { kind: "discard", playerId },
   },
-  { type: "cardDiscardedFromHand", playerId, instanceId: id },
+  { type: "cardDiscardedFromHand", playerId, instanceId: id, ...(why ? { why } : {}) },
 ];
 
 describe("hand discards (1.1)", () => {
   test("a mulligan reads as one for both seats, though the command ends the setup", () => {
     const events: GameEvent[] = [
-      ...discard(p1, hand1[0]!),
+      ...discard(p1, hand1[0]!, { kind: "mulligan" }),
       {
         type: "stepChanged",
         from: { phase: "setup", kind: "mulligan", remainingPlayerIds: [p1, p2] },
         to: { phase: "setup", kind: "mulligan", remainingPlayerIds: [p2] },
       } as GameEvent,
-      ...discard(p2, hand2[0]!),
+      ...discard(p2, hand2[0]!, { kind: "mulligan" }),
       {
         type: "stepChanged",
         from: { phase: "setup", kind: "mulligan", remainingPlayerIds: [p2] },
@@ -74,7 +74,7 @@ describe("hand discards (1.1)", () => {
 
   test("another seat's discard before a play is help paying for it", () => {
     const events: GameEvent[] = [
-      ...discard(p2, hand2[0]!),
+      ...discard(p2, hand2[0]!, { kind: "spent", paidFor: p1 }),
       {
         type: "paymentCommitted",
         playerId: p1,
@@ -102,7 +102,7 @@ describe("hand discards (1.1)", () => {
 
   test("the player's own payment and an effect's discard by another seat are not help", () => {
     const own: GameEvent[] = [
-      ...discard(p1, hand1[1]!),
+      ...discard(p1, hand1[1]!, { kind: "spent", paidFor: p1 }),
       {
         type: "cardPlayed",
         playerId: p1,

@@ -227,7 +227,7 @@ export type {
   ResourceAbilityUse,
   SpentCardAbilityUse,
 } from "./commands.js";
-export type { GameEvent, GameEventType } from "./events.js";
+export type { GameEvent, GameEventType, HandDiscardWhy } from "./events.js";
 export type { EngineError, EngineErrorCode, IllegalDeck } from "./errors.js";
 
 /** Deck legality (RRG 1.8 Appendix I) and playability in this build: two separate questions. */
