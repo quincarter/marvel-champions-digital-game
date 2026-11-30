@@ -37,7 +37,8 @@ export const A_MESS_OF_THINGS = defineAbilities({
 
   // Tail Sweep — When Revealed: Scorpion attacks your hero. If no attack was made this way, you are stunned.
   "02040.when-revealed": whenRevealed(
-    enemyAttack(SCORPION, { against: you, bind: "sweep" }),
+    // "Your hero": in alter-ego form no attack is made, so you are stunned (RRG 1.8 "Form, Change Form", p. 20).
+    enemyAttack(SCORPION, { against: you, bind: "sweep", heroOnly: true }),
     ifThen(not(varAtLeast("sweep.made")), stun(yourIdentity)),
   ),
   // [star] Boost: You are stunned.

@@ -681,6 +681,11 @@ export const enemyAttack = (
      */
     readonly targetCharacter?: TargetRef;
     /**
+     * "X attacks your hero" / "attacks the hero it is engaged with": no attack against a player in alter-ego form
+     * (`EffectSpec enemyAttack.heroOnly`, RRG 1.8 "Form, Change Form", p. 20). Not for "X attacks you".
+     */
+    readonly heroOnly?: boolean;
+    /**
      * "The villain attacks you. That attack gains overkill" (Total Annihilation; Avatar of Death; Calvin Zabo): keywords
      * for exactly the attacks this effect initiates (docs/phase7-wave4.md §3.51). Not `modifyAttack` after it, which
      * runs once the attack has already resolved.
@@ -703,6 +708,7 @@ export const enemyAttack = (
   enemies,
   ...(opts.against ? { against: opts.against } : {}),
   ...(opts.targetCharacter ? { targetCharacter: opts.targetCharacter } : {}),
+  ...(opts.heroOnly ? { heroOnly: true as const } : {}),
   ...withBind(opts.bind),
   ...(opts.noBoost ? { boost: false } : {}),
   ...(opts.afterCurrentActivation ? { after: "currentActivation" as const } : {}),

@@ -3705,6 +3705,14 @@ export type EffectSpec =
        */
       readonly targetCharacter?: TargetRef;
       /**
+       * "X attacks your hero" / "each minion attacks the hero it is engaged with" (Tail Sweep, Titania's Fury, Masters
+       * of Mayhem): the attack is against the player's hero, so a player in alter-ego form is not attacked and no
+       * attack is made against them. RRG 1.8 "Form, Change Form" (p. 20): "While a player is in alter-ego form, card
+       * abilities that interact with their hero do not interact with their identity." Contrast "X attacks you" (I See
+       * You), which attacks a player in either form (FFG ruling, Green Goblin, RRG 1.0 to 1.4 rulings).
+       */
+      readonly heroOnly?: true;
+      /**
        * `"currentActivation"`: "that villain attacks you after this attack" (Escaped Convict's boost). RRG 1.8
        * "Activation" (p. 6): "the newly initiated activation resolves after the current activation has finished
        * resolving"; ruling, Feb 28, 2026 (1) answer 2: every ability the ongoing attack triggered, Retaliate and

@@ -4311,6 +4311,10 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         for (const playerId of players) {
           const player = getPlayer(ctx.state, playerId);
           if (!player || player.eliminated) continue;
+          // "Attacks your hero" / "attacks the hero it is engaged with" (`heroOnly`): a player in alter-ego form has no
+          // hero to attack (RRG 1.8 "Form, Change Form", p. 20), so no attack is made against them; a "Then" or an
+          // "if no attack was made this way" after it reads that.
+          if (effect.kind === "enemyAttack" && effect.heroOnly && player.identity.form !== "hero") continue;
           const attacking = attacksAgainst(player);
           // "Cannot activate" (docs/phase7-wave6.md §3.34): no activation begins and no status card is spent. Like a
           // status-cancelled one, it did not happen for a "Then".

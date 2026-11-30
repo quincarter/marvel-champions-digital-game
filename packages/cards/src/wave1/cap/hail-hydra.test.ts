@@ -285,6 +285,14 @@ describe("Hail Hydra! (03030): 'each player who was not attacked this way' (ruli
     expect(found(run, P2)).toBe(1);
   });
 
+  it("P1 in alter-ego form: the Hydra minion engaged with P1 has no hero to attack, so P1 searches too (RRG 1.8 p. 20)", () => {
+    const run = resolveHailHydra(() => firstLegal, { spares: 2, prepare: (state) => withForm(state, "alterEgo", P1) });
+    expect(run.before.players.find((p) => p.playerId === P1)!.identity.form).toBe("alterEgo");
+    expect(hydraEngagedWith(run.before, P1)).toEqual(run.base.soldiers);
+    expect(found(run, P1)).toBe(1);
+    expect(found(run, P2)).toBe(1);
+  });
+
   it("P2 defends the attacks on both P1 and P3 (hero, then an ally): P2 skips the search, P1 and P3 search", () => {
     let ally: InstanceId | null = null;
     const prepare = (state: GameState): GameState => {
