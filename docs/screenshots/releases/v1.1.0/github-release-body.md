@@ -1,6 +1,6 @@
 ## Chi Flows Faster
 
-Elektra and Iron Fist are playable, with their precon decks, their obligation and nemesis sets, and English and Spanish card scans from @bluefireF5ran (#699). Every menu and list screen, the campaign screens included, has moved off the game's canvas onto plain web pages drawn over it: the same look, with less drawing work for the game, and Decks & Collection no longer keeps the device busy while idle, and each one reads in Spanish. Online rooms get Each player Undo, a sound for the host, kept host settings and controller and keyboard shortcuts for another hero's View and Act, thanks to GarethMagis; the Fear No Evil scenarios get Skirmish (#995, @andy-xxvii27); memory grows more slowly in long games; and your reports are fixed, from @bluefireF5ran's 26-game rules audit (#1012, #1006) to @FirePenguin17's Crushing Blow (#1028) and engaged minions (#1001), @VladsEpitaph's Make the Call (#1050) and @javgoro's hand discards in the game log (#1060), and the Android app now reads handheld controllers like the Retroid Pocket's, thanks to kitkat, and progress syncs sooner between devices, thanks to Borja.
+Elektra and Iron Fist are playable, with their precon decks, their obligation and nemesis sets, and English and Spanish card scans from @bluefireF5ran (#699). Every menu and list screen, the campaign screens included, has moved off the game's canvas onto plain web pages drawn over it: the same look, with less drawing work for the game, and Decks & Collection no longer keeps the device busy while idle, and each one reads in Spanish. Online rooms get Each player Undo, a sound for the host, kept host settings and controller and keyboard shortcuts for another hero's View and Act, thanks to GarethMagis; the Fear No Evil scenarios get Skirmish (#995, @andy-xxvii27); memory grows more slowly in long games; and your reports are fixed, from @bluefireF5ran's 26-game rules audit (#1012, #1006) to @FirePenguin17's Crushing Blow (#1028) and engaged minions (#1001), @VladsEpitaph's Make the Call (#1050) and @javgoro's hand discards in the game log (#1060) and alter-ego attacks (#1088), and the Android app now reads handheld controllers like the Retroid Pocket's, thanks to kitkat, and progress syncs sooner between devices, thanks to Borja (@javgoro).
 
 **[Read the full v1.1.0 report on the site ↗](https://champions-digital-game.com/releases/v1.1.0/)**: Elektra and Iron Fist, faster menus with the same look, more of the game in Spanish, smoother online rooms, Skirmish at Fear No Evil, lighter memory and the fixes you asked for.
 
@@ -24,7 +24,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 
 ![Also in v1.1.0: Rules reference fixes, main scheme timing, Dark Reader, mod pack checks, the Spanish rules guide, the Threat bar setting, Spanish precon names, the phone keyboard fix, the desktop-app join link, the Title on ultrawide screens, controller focus and newer card pictures](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/4a9f39ef03698e8dba1b829a5a569dfb081cc759/docs/screenshots/releases/v1.1.0/v1-1-0-release-09-also-in-v1-1-0.jpg)
 
-![Thank you to @bluefireF5ran, GarethMagis, @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro, kitkat, Stay Humble Eh and Borja](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/4a9f39ef03698e8dba1b829a5a569dfb081cc759/docs/screenshots/releases/v1.1.0/v1-1-0-release-10-thank-you.jpg)
+![Thank you to @bluefireF5ran, GarethMagis, @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro (Borja), kitkat and Stay Humble Eh](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/4a9f39ef03698e8dba1b829a5a569dfb081cc759/docs/screenshots/releases/v1.1.0/v1-1-0-release-10-thank-you.jpg)
 
 ![Code shipped since v1.0.0: 39 pull requests, 4,678 files, 247,777 lines added and 78,724 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/4a9f39ef03698e8dba1b829a5a569dfb081cc759/docs/screenshots/releases/v1.1.0/v1-1-0-release-11-code-shipped.jpg)
 
@@ -208,6 +208,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Decks & Collection no longer keeps the main thread busy while idle: it looked for its text fields by walking the whole page every frame, and the deck list rebuilt the card pool's id index for every deck row (#1078)
 - A failed campaign setup shows an error with Try again instead of leaving the screen stuck.
 - The game log now says which card leaves your hand when an effect discards it (an Outrider boost's random discard, Hunted by Hydra) or when you discard down to your hand size (#1060, reported by @javgoro).
+- Masters of Mayhem, Swarm Attack, Hail Hydra!, Titania's Fury and Tail Sweep no longer attack a player in alter-ego form, who has no hero to attack; their "if no attack was made" text resolves instead (#1088, reported by @javgoro).
 
 ### Engine
 
@@ -236,7 +237,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - @FirePenguin17 reported #1001 and #1028.
 - @javgoro reported #1060.
 - @VladsEpitaph reported #1050.
-- Borja reported progress syncing slowly between devices on Discord.
+- Borja (@javgoro) reported progress syncing slowly between devices on Discord.
 - GarethMagis reported #1017, #1018 and the Rise of Red Skull main scheme A sides on Discord.
 - kitkat reported the Retroid Pocket controls on Discord and tested the fix.
 - Stay Humble Eh reported the memory growth on a Mac on Discord.

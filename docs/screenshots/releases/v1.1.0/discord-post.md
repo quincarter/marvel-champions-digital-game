@@ -11,14 +11,14 @@
 - **Skirmish at Fear No Evil:** pick one version of the Underling, in quick play and in the campaign.
 - **Lighter on memory:** memory grows more slowly in long games (38% less growth in our five-round Chromium test).
 - **Handheld controllers on Android:** controls like the Retroid Pocket's now work in the Android app.
-- **Your reports, fixed:** a 26-game rules audit, a clearer game log, Crushing Blow at cost 0, Make the Call's 0-cost allies, engaged minions named, faster sync, and more.
+- **Your reports, fixed:** a 26-game rules audit, a clearer game log, Crushing Blow at cost 0, Make the Call's 0-cost allies, no attacks on an alter-ego, engaged minions named, faster sync, and more.
 
 ## Links
 
 Full report: https://champions-digital-game.com/releases/v1.1.0/
 Downloads: https://champions-digital-game.com/#download
 
-Thank you @bluefireF5ran for the card scans and the rules audit, GarethMagis for the room reports, @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro, kitkat, Borja and Stay Humble Eh.
+Thank you @bluefireF5ran for the card scans and the rules audit, GarethMagis for the room reports, @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro (Borja), kitkat and Stay Humble Eh.
 
 ---
 
@@ -35,11 +35,11 @@ Thank you @bluefireF5ran for the card scans and the rules audit, GarethMagis for
 - **Escaramuza en Fear No Evil:** elige una versión del Underling, en partida rápida y en la campaña.
 - **Más ligero en memoria:** se reduce el aumento del consumo de memoria en partidas largas (38% menos en nuestra prueba de cinco rondas en Chromium).
 - **Mandos de portátiles en Android:** controles como los de la Retroid Pocket ahora funcionan en la app de Android.
-- **Lo que reportaste, corregido:** una auditoría de reglas de 26 partidas, un registro de partida más claro, Crushing Blow con coste 0, los aliados de coste 0 de Make the Call, los esbirros enfrentados con su nombre, la sincronización más rápida, y más.
+- **Lo que reportaste, corregido:** una auditoría de reglas de 26 partidas, un registro de partida más claro, Crushing Blow con coste 0, los aliados de coste 0 de Make the Call, sin ataques a un álter ego, los esbirros enfrentados con su nombre, la sincronización más rápida, y más.
 
 ## Enlaces
 
 Informe completo: https://champions-digital-game.com/releases/v1.1.0/index.es.html
 Descargas: https://champions-digital-game.com/#download
 
-Gracias a @bluefireF5ran por los escaneos y la auditoría de reglas, a GarethMagis por los reportes de las salas, y a @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro, kitkat, Borja y Stay Humble Eh.
+Gracias a @bluefireF5ran por los escaneos y la auditoría de reglas, a GarethMagis por los reportes de las salas, y a @FirePenguin17, @andy-xxvii27, @VladsEpitaph, @javgoro (Borja), kitkat y Stay Humble Eh.
