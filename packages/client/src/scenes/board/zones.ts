@@ -83,7 +83,13 @@ import { seatRailGlyphSpecs } from "../../view/input-glyph-model.js";
 import { glyphsFitLayout, scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { McInputGlyph } from "../../ui/input-glyph.js";
 import type { InputHintsSnapshot } from "../../ui/input-hints.js";
-import { seatChipFit, seatChipReserve, seatTextBudget, type SeatChipButton } from "../../view/seat-chip-fit.js";
+import {
+  seatChipFit,
+  seatChipReserve,
+  seatTextBudget,
+  type GlyphSize,
+  type SeatChipButton,
+} from "../../view/seat-chip-fit.js";
 import { glyphSetOf } from "../../view/input-mode.js";
 import { seatLineOffsets, teamLayout, type TeamLayout } from "../../view/team-layout.js";
 import {
@@ -1939,8 +1945,10 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     // The row's text keeps clear of the chips at its right end, and of each one's shortcut glyph left of it (#1079).
     // A narrow rail (a tablet's) narrows the chips and the glyphs before it gives up a glyph (`view/seat-chip-fit.ts`).
     const seatIndex = appSession().store.state.game?.players.findIndex((p) => p.playerId === seat.playerId) ?? -1;
+    const chipHeight = layout.rowStyle === "one-line" ? drawn.height - 2 : 24;
     const fit = seatChipFit({
       rowWidth: drawn.width,
+      chipHeight,
       textBudget: seatTextBudget(layout.rowStyle, drawn.height),
       views,
       acts,
@@ -1975,9 +1983,17 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
         ctx,
         chipAt(acts ? fit.chip + fit.gap + fit.actGap : 0),
         seat.playerId,
-        fit.viewGlyph ? fit.glyph : null,
+        fit.viewGlyph && fit.glyph !== null ? { height: fit.glyph, room: fit.leadGap - 3 } : null,
       );
-    if (acts) drawSeatAct(ctx, chipAt(0), seat.playerId, fit.actGlyph ? fit.glyph : null);
+    if (acts)
+      drawSeatAct(
+        ctx,
+        chipAt(0),
+        seat.playerId,
+        fit.actGlyph && fit.glyph !== null
+          ? { height: fit.glyph, room: views ? fit.actGap + fit.gap - 3 : fit.leadGap - 3 }
+          : null,
+      );
     const strip = layout.chips[index];
     if (strip)
       drawSeatChips(
@@ -1998,7 +2014,7 @@ export function drawTeam(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
  * The team rail's View (or Back, on the row of the seat a peek left): it shows that seat's side of the table to read,
  * and wears the seat's combo, LB + a face button by seat order, which presses it from the pad.
  */
-function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: number | null): void {
+function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const { store } = appSession();
   const game = store.state.game;
   if (!game) return;
@@ -2022,66 +2038,100 @@ function drawSeatView(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, gly
   if (glyph !== null) drawSeatRailGlyph(ctx, chip, "view", seatIndex, glyph);
 }
 
-/** What the hints last drew for, per Board scene: the team rail is laid out for it (#1079). */
-const railLooks = new WeakMap<
-  Phaser.Scene,
-  {
-    readonly key: string;
-    readonly snapshot: InputHintsSnapshot;
-    /** Measured glyph widths for this look, kept across redraws until the look changes. */
-    readonly widths: Map<string, number>;
-  }
->();
+/** A seat chip's glyph as laid out: its base height, and the width left of the chip it must fit in. */
+interface RailGlyph {
+  readonly height: number;
+  readonly room: number;
+}
+
+/** What the team rail is laid out for, per Board scene (#1079): the hints' last input, and the glyphs measured for it. */
+interface RailLook {
+  readonly key: string;
+  readonly snapshot: InputHintsSnapshot;
+  /** Measured glyph sizes, kept across redraws until the look changes, a texture lands or a glyph outgrew its room. */
+  readonly sizes: Map<string, GlyphSize | null>;
+  /** Lays the rail out again (the latest draw's). */
+  redraw: () => void;
+  /** Whether a glyph outgrowing its room already asked for a measure again: once per look, so it never loops. */
+  remeasured: boolean;
+}
+const railLooks = new WeakMap<Phaser.Scene, RailLook>();
+const railTextureWatch = new WeakSet<Phaser.Scene>();
+
+/** The look's identity: the glyphs the rail would show (labels, pictures, swap), and the hint size they draw at. */
+function railLookKey(snapshot: InputHintsSnapshot): string | null {
+  const set = glyphSetOf(snapshot.state, snapshot.settings.inputGlyphs, snapshot.settings.glyphSource);
+  if (set === null) return null;
+  const specs = (["view", "act"] as const).map((button) =>
+    (seatRailGlyphSpecs(button, 0, snapshot.state, snapshot.settings, null) ?? [])
+      .map((spec) => `${spec.label}:${spec.kind === "pad" ? (spec.art ?? spec.shape) : "key"}`)
+      .join("+"),
+  );
+  return [set, snapshot.settings.glyphSize, ...specs].join("|");
+}
 
 /**
- * The drawn width of a seat chip's glyph (`seatRailGlyphSpecs`) at a base height, measured from an `McInputGlyph` at
- * the hint size the hints use, for the input the hints last drew; null until the hints have drawn once. Registers the
- * redraw that lays the rail out again when the input, its labels or the hint size change.
+ * The drawn size of a seat chip's glyph (`seatRailGlyphSpecs`) at a base height, measured from an `McInputGlyph` built
+ * the way the hints build it, for the input the hints last drew; null until the hints have drawn with a keyboard or a
+ * pad. The rail is laid out again when the glyphs it would show change (input, labels, swap, hint size) or a pad
+ * picture finishes loading. A touch or a mouse (no glyphs) keeps the last layout, so a press is never redrawn away.
  */
 function seatGlyphMeasure(
   ctx: BoardDrawContext,
-): ((button: SeatChipButton, seatIndex: number, base: number) => number) | null {
+): ((button: SeatChipButton, seatIndex: number, base: number) => GlyphSize | null) | null {
   const { scene } = ctx;
   ctx.hints.onSnapshot((snapshot) => {
-    const set = glyphSetOf(snapshot.state, snapshot.settings.inputGlyphs, snapshot.settings.glyphSource);
-    const key = [
-      set,
-      snapshot.settings.glyphSize,
-      snapshot.settings.padGlyphFamily,
-      snapshot.settings.nintendoLayout,
-      snapshot.settings.keyboardHand,
-      snapshot.state.pad?.family ?? "",
-    ].join("|");
+    const key = railLookKey(snapshot);
+    if (key === null) return;
     const was = railLooks.get(scene);
     if (was?.key === key) return;
-    railLooks.set(scene, { key, snapshot, widths: new Map() });
+    railLooks.set(scene, { key, snapshot, sizes: new Map(), redraw: ctx.requestDraw, remeasured: false });
     ctx.requestDraw();
   });
   const look = railLooks.get(scene);
   if (!look) return null;
+  look.redraw = ctx.requestDraw;
+  if (!railTextureWatch.has(scene)) {
+    railTextureWatch.add(scene);
+    // A pad picture decoding changes a glyph's width: measure again and lay the rail out again.
+    scene.textures.on("addtexture", () => {
+      const now = railLooks.get(scene);
+      if (!now || now.sizes.size === 0) return;
+      now.sizes.clear();
+      now.redraw();
+    });
+  }
   const { state, settings } = look.snapshot;
-  const { widths } = look;
   return (button, seatIndex, base) => {
     const at = `${button}|${seatIndex}|${base}`;
-    const known = widths.get(at);
-    if (known !== undefined) return known;
+    if (look.sizes.has(at)) return look.sizes.get(at)!;
     const specs = seatRailGlyphSpecs(button, Math.max(0, seatIndex), state, settings, null);
-    let width = 0;
+    let size: GlyphSize | null = null;
     if (specs) {
-      const glyph = new McInputGlyph(scene, 0, 0, specs, { height: scaledGlyphHeight(base, settings.glyphSize) });
-      width = glyph.fullWidth;
+      const height = scaledGlyphHeight(base, settings.glyphSize);
+      const glyph = new McInputGlyph(scene, 0, 0, specs, { height });
+      size = { width: glyph.fullWidth, height };
       glyph.destroy();
     }
-    widths.set(at, width);
-    return width;
+    look.sizes.set(at, size);
+    return size;
   };
+}
+
+/** A glyph drew wider than the room measured for it (a font or picture still loading then): measure again, once. */
+function remeasureRail(scene: Phaser.Scene): void {
+  const look = railLooks.get(scene);
+  if (!look || look.remeasured) return;
+  look.remeasured = true;
+  look.sizes.clear();
+  look.redraw();
 }
 
 /**
  * The team rail's Act, on a seat holding an Action for this turn (RRG "Player Turn", pp. 34-35): it takes the board to
  * that seat. It wears RB + the seat's face button on a pad and Shift + the seat's F key on the keyboard (#1079).
  */
-function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: number | null): void {
+function drawSeatAct(ctx: BoardDrawContext, chip: Rect, playerId: PlayerId, glyph: RailGlyph | null): void {
   const act = (): void => void appSession().store.takeOffTurnSeat(playerId);
   ctx.frame.buttons.push(
     new McButton(ctx.scene, { kind: "secondary", label: "Act", type: typeRole.label, rect: chip, onClick: act }),
@@ -2101,7 +2151,7 @@ function drawSeatRailGlyph(
   chip: Rect,
   button: "view" | "act",
   seatIndex: number,
-  height: number,
+  glyph: RailGlyph,
 ): void {
   ctx.hints.custom(
     // Under a hold layer the triggers mean other things, and a direct pick owns the combos while it is open.
@@ -2109,8 +2159,17 @@ function drawSeatRailGlyph(
       layer === null && ctx.controller.pickIds() === null
         ? seatRailGlyphSpecs(button, seatIndex, snapshot.state, snapshot.settings, held)
         : null,
-    height,
-    ({ width, height }) => (chip.height < height ? null : { x: chip.x - width - 3, y: chip.y + chip.height / 2 }),
+    glyph.height,
+    // Never on the chip before it or the hero's text: a glyph wider than its room is not drawn, and the rail measures
+    // again (a font or a picture that was still loading when it was measured).
+    ({ width, full, height }) => {
+      if (chip.height < height) return null;
+      if (full > glyph.room) {
+        remeasureRail(ctx.scene);
+        return null;
+      }
+      return { x: chip.x - width - 3, y: chip.y + chip.height / 2 };
+    },
     { ground: "ink" },
   );
 }

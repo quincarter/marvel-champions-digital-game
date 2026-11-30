@@ -178,16 +178,96 @@ test("with Act on the rail, RB keeps its other jobs on a pad: LT + RB, RT + RB, 
   await untouched("RT + RB");
   expect(await focused(), "RT + RB is no zone jump").toBe(before);
 
-  // LT + RB is still End turn: Spider-Man has actions left, so it asks first.
+  // LT + RB is still End turn: it asks first if Spider-Man has actions left (the confirm setting), or ends the turn.
+  const version = await store(page, (s) => s.version as number);
   await padHold(page, PAD.lt);
   await padTap(page, PAD.rb);
   await padRelease(page, PAD.lt);
-  await waitFor(
-    async () => ((await activeScenes(page)).includes("EndTurnConfirmOverlay") ? true : null),
-    "End turn asks first",
+  const ended = await waitFor(
+    async () => {
+      if ((await activeScenes(page)).includes("EndTurnConfirmOverlay")) return "asked";
+      return (await store(page, (s) => s.version as number)) > version ? "ended" : null;
+    },
+    "End turn asks first or ends the turn",
     10000,
   );
+  expect(["asked", "ended"]).toContain(ended);
   await untouched("LT + RB");
+  expect(errors).toEqual([]);
+});
+
+const pickView = (page: Page): Promise<{ ids: string[] } | null> =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __mcBoardDebug?: { pickView(): { ids: string[] } | null } }).__mcBoardDebug?.pickView() ??
+      null,
+  );
+
+test("an open direct pick owns RB + a face button and Shift+F: neither acts for the rail's hero", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  await installPad(page);
+  await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  await padWake(page);
+  // Spider-Man flips to hero (LT + B), then attacks (LT + A): "which target?" opens as a direct pick.
+  await padHold(page, PAD.lt);
   await padTap(page, PAD.b);
+  await padRelease(page, PAD.lt);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  await padHold(page, PAD.lt);
+  await padTap(page, PAD.a);
+  await padRelease(page, PAD.lt);
+  await waitFor(async () => ((await pickView(page)) !== null ? true : null), "the attack's target pick", 10000);
+  // RB + A is the pick's ninth slot, empty here: it picks nothing and acts for nobody.
+  await padHold(page, PAD.rb);
+  await padTap(page, PAD.a);
+  await padRelease(page, PAD.rb);
+  await page.keyboard.press("Shift+F2");
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  expect(await store(page, (s) => [s.peekSeat, s.offTurnSeat])).toEqual([null, null]);
+  expect(await pickView(page), "the pick is still open").not.toBeNull();
+  await padTap(page, PAD.b);
+  expect(errors).toEqual([]);
+});
+
+test("on a Switch layout, RB + the button that means B acts for the second hero", async ({ page }, info) => {
+  test.skip(info.project.name === "phone", "a controller is a desktop's");
+  test.setTimeout(120_000);
+  const errors = trackErrors(page);
+  // A Nintendo Pro Controller: with the Switch layout on (the default), the bottom button (index 0) means B.
+  await page.addInitScript(() => {
+    const pad = {
+      connected: true,
+      id: "Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)",
+      index: 0,
+      mapping: "standard",
+      timestamp: 0,
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      axes: [0, 0, 0, 0],
+    };
+    (window as unknown as { __fakePad: unknown }).__fakePad = pad;
+    Object.defineProperty(navigator, "getGamepads", {
+      value: () => {
+        pad.timestamp = performance.now();
+        return [pad];
+      },
+      configurable: true,
+    });
+  });
+  const { p2 } = await openOffTurnGame(page);
+  await settle(page, { quietMs: 600, maxMs: 4000 });
+  await padWake(page);
+  await padHold(page, PAD.rb);
+  await padTap(page, 0);
+  await padRelease(page, PAD.rb);
+  await waitFor(
+    async () => ((await store(page, (s) => s.offTurnSeat)) === p2 ? true : null),
+    "the board takes Deadpool's seat",
+    10000,
+  );
   expect(errors).toEqual([]);
 });

@@ -13,6 +13,12 @@
 
 export type SeatChipButton = "view" | "act";
 
+/** A glyph's drawn size, in px. */
+export interface GlyphSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Chip width, glyph base height (before the hint size scales it) and the space after each chip, largest first. */
 const TIERS: readonly (readonly [chip: number, glyph: number, gap: number])[] = [
   [64, 14, 6],
@@ -39,11 +45,13 @@ export interface SeatChipFitInput {
   readonly textBudget: number;
   readonly views: boolean;
   readonly acts: boolean;
+  /** The chips' height: a glyph taller than this is not drawn, so it cannot count as fitting. */
+  readonly chipHeight: number;
   /**
-   * The drawn width of a chip's glyph at a base height, or null when no glyphs are in use (touch, hints off, a tabbed
-   * layout).
+   * The drawn size of a chip's glyph at a base height (null: that chip has no glyph), or null when no glyphs are in
+   * use at all (touch, hints off, a tabbed layout).
    */
-  readonly measure: ((button: SeatChipButton, baseHeight: number) => number) | null;
+  readonly measure: ((button: SeatChipButton, baseHeight: number) => GlyphSize | null) | null;
 }
 
 export interface SeatChipFit {
@@ -81,10 +89,16 @@ export function seatChipFit(input: SeatChipFitInput): SeatChipFit {
   const total = (chip: number, gap: number, glyphs: number): number => count * (chip + gap) + glyphs;
   if (measure) {
     const lead: SeatChipButton = views ? "view" : "act";
+    // A glyph counts only when it is drawn: it has a size, and that size fits the chip's height.
+    const room1 = (button: SeatChipButton, glyph: number, gap: number): number | null => {
+      const size = measure(button, glyph);
+      return size && size.width > 0 && size.height <= input.chipHeight ? Math.ceil(size.width) + gap : null;
+    };
     // Both glyphs (or the one chip's), at each size in turn.
     for (const [chip, glyph, gap] of TIERS) {
-      const leadGap = Math.ceil(measure(lead, glyph)) + gap;
-      const actGap = views && acts ? Math.ceil(measure("act", glyph)) + gap : 0;
+      const leadGap = room1(lead, glyph, gap);
+      const actGap = views && acts ? room1("act", glyph, gap) : 0;
+      if (leadGap === null || actGap === null) continue;
       if (total(chip, gap, leadGap + actGap) <= room) {
         return { chip, gap, actGap, leadGap, glyph, viewGlyph: views, actGlyph: acts };
       }
@@ -92,8 +106,8 @@ export function seatChipFit(input: SeatChipFitInput): SeatChipFit {
     // Then View's glyph alone, Act's chip beside it bare.
     if (views && acts) {
       for (const [chip, glyph, gap] of TIERS) {
-        const leadGap = Math.ceil(measure("view", glyph)) + gap;
-        if (total(chip, gap, leadGap) <= room) {
+        const leadGap = room1("view", glyph, gap);
+        if (leadGap !== null && total(chip, gap, leadGap) <= room) {
           return { chip, gap, actGap: 0, leadGap, glyph, viewGlyph: true, actGlyph: false };
         }
       }

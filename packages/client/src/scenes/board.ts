@@ -84,7 +84,7 @@ import { appendEvents, withSeedLine, emptyLog, type LogState } from "../view/log
 import type { PaymentView } from "../view/payment-model.js";
 import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName } from "../view/names.js";
-import { linearIntent, type GamepadIntent } from "../view/gamepad.js";
+import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
 import { primaryPressOf, sameTarget, stepFocus, turnKeyOf, turnStartFocus, type FocusTarget } from "../view/focus.js";
 import {
@@ -2406,6 +2406,13 @@ export class BoardScene extends Phaser.Scene {
 
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */
   #actOnIntent(intent: GamepadIntent): void {
+    // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
+    // that acts on the table drops it, so the seat never switches under a menu or a pick begun meanwhile.
+    const store = appSession().store;
+    if (store.seatTakePending && directionOf(intent) === null) {
+      store.cancelSeatTake();
+      if (intent === "cancel") return;
+    }
     if (this.#replay) {
       // Looking around a paused replay (#735): moving and reading pass, acting is dropped, and backing out returns to
       // the bar, once nothing on the table (the log) is still open to back out of first.
@@ -3509,6 +3516,8 @@ export class BoardScene extends Phaser.Scene {
   };
 
   readonly #onTableDown = (pointer: Phaser.Input.Pointer): void => {
+    // A press anywhere on the table drops a seat take still waiting on the host (#1079 review).
+    appSession().store.cancelSeatTake();
     if (pointer.wasTouch && this.#tableTakes(pointer)) this.#tableDrag.down(pointer.id, pointer.x, pointer.y);
   };
 
