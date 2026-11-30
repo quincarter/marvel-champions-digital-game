@@ -69,6 +69,10 @@ export interface SeatedPair {
 
 const aspectWord = (aspect: CoreAspect): string => aspectName(aspect, artLanguageNow());
 
+/** "Team-Up: Groot and Rocket Raccoon" in the chosen language ("Equipo: Groot y Rocket Raccoon"): the names joined by the language's own "and". */
+export const teamUpLabelOf = (pair: Pick<TeamUpPair, "names">): string =>
+  t("seats.rec.teamUpLabel", { label: listAnd(pair.names) });
+
 const listOf = (words: readonly string[]): string => listAnd(words);
 
 function identityOf(deck: Deck, pool: SeatCardPool) {
@@ -152,7 +156,7 @@ export function seatedTeamUps(
       heroNames: [pair.names[a < b ? 0 : 1], pair.names[a < b ? 1 : 0]],
       cardNames: cardNamesOf(ids, pool),
       inDecks,
-      label: t("seats.rec.teamUpLabel", { label: pair.label }),
+      label: teamUpLabelOf(pair),
     });
   }
   return result;

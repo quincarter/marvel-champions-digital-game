@@ -10,6 +10,7 @@
  * their beats are written for them"); a line whose hero is not on the roster is shown as a narrator caption with
  * its `fallback` text instead, so any roster gets the same beats.
  */
+import { comicSpeakerIn, comicTextIn } from "./comic-text-es.js";
 import { TRORS_STORY } from "./stories/trors.js";
 import { GMW_STORY } from "./stories/gmw.js";
 import { MTS_STORY } from "./stories/mts.js";
@@ -118,6 +119,8 @@ export interface ComicBeat {
    * the framing as is (a pull-back to the whole page, or any box whose panels are framed exactly).
    */
   readonly show?: ComicPanelRect;
+  /** A stable name for the beat, for text keyed by beat (`scenario-intros-es.ts`) rather than by position. */
+  readonly id?: string;
   readonly caption?: string;
   readonly lines: readonly StoryLine[];
   readonly sfx?: string;
@@ -454,11 +457,6 @@ export const SAGA_VOLUMES: readonly SagaVolume[] = [
   { number: 11, campaignId: "shadowland", boxCode: "MC65", name: "Shadowland" },
 ];
 
-// Matches the current design canvas (`Marvel Champions game screens/Campaign - *.dc.html`'s `saga()`), the
-// sequential-unlock wording, plus the way out of it: Settings ▸ Unlocks opens every volume (`progression/`).
-export const SAGA_NOTE =
-  "Win a volume on Standard to open the next, or open everything in Settings ▸ Unlocks. Finished volumes can be reread or started again. Civil War (MC56) is competitive only, so it has no campaign.";
-
 /** Every box's story, by `Campaign.id`. Adding a box's story is one entry. */
 const STORIES: Readonly<Record<string, CampaignStory>> = {
   [TRORS_STORY.campaignId]: TRORS_STORY,
@@ -509,8 +507,12 @@ export function lineForRoster(
   line: StoryLine,
   rosterIdentityIds: readonly string[],
 ): { readonly speaker: StorySpeaker; readonly text: string } | null {
-  if (line.speaker.kind !== "hero" || rosterIdentityIds.includes(line.speaker.identityId)) return line;
-  return line.fallback ? { speaker: { kind: "narrator" }, text: line.fallback } : null;
+  // In Spanish the text, its narration fallback and the speaker's name read through `comic-text-es.ts` (English as given
+  // where there is no entry); in English that is the line as written.
+  if (line.speaker.kind !== "hero" || rosterIdentityIds.includes(line.speaker.identityId)) {
+    return { ...line, speaker: comicSpeakerIn(line.speaker), text: comicTextIn(line.text) };
+  }
+  return line.fallback ? { speaker: { kind: "narrator" }, text: comicTextIn(line.fallback) } : null;
 }
 
 /** "Issue #3" numbering is a node's 1-based position in the definition's own node order. */

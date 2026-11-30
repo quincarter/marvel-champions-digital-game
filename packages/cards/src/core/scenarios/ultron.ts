@@ -192,7 +192,9 @@ export const ULTRON = defineAbilities({
   // Swarm Attack — When Revealed: Each Drone minion engaged with your hero attacks. If no attacks were made this way, put the top
   // card of your deck into play facedown, engaged with you as a Drone minion.
   "01147.when-revealed": whenRevealed(
-    enemyAttack(each(YOUR_DRONES), { bind: "swarm" }),
+    // "Engaged with your hero": in alter-ego form no Drone attacks, so one comes from your deck (RRG 1.8 "Form, Change
+    // Form", p. 21; #1088).
+    enemyAttack(each(YOUR_DRONES), { bind: "swarm", heroOnly: true }),
     ifThen(not(made("swarm")), droneFromDeck(you)),
   ),
   // Drone Factory — When Revealed: Each player puts the top card of their deck into play facedown as a Drone minion. Place 1 threat here for each Drone minion in play.

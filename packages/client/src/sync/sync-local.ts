@@ -20,6 +20,7 @@
  * A store or database this build doesn't know (written by a newer build) is neither read nor written: records for it
  * are ignored on apply. The spec list, the factory and `localStorage` are injectable so tests run on `fake-indexeddb`.
  */
+import { isCampaignRows, stampedWrite, withoutLocalToken } from "../engine/campaign-token.js";
 import {
   SAVED_DATABASES,
   SAVED_LOCAL_STORAGE_PREFIX,
@@ -206,10 +207,12 @@ export class IdbLocalSaveData implements LocalSaveData {
         if (saves && GAME_STORES.has(store.name)) continue;
         for (const value of rows.get(store.name) ?? []) {
           const stamp = rowStamp(value);
+          // A campaign row's write token is local to this device's storage: it is in no synced value and no hash.
+          const carried = isCampaignRows(spec.name, store.name) ? withoutLocalToken(value as object) : value;
           records.push({
             key: `db:${spec.name}:${store.name}:${rowKey(store, value)}`,
-            value,
-            hash: await hashValue(value),
+            value: carried,
+            hash: await hashValue(carried),
             stamp,
           });
         }
@@ -375,7 +378,19 @@ export class IdbLocalSaveData implements LocalSaveData {
         // Deletions first, so a game removed and written in one apply ends up written.
         for (const { store, key } of dbDeletes) transaction.objectStore(store.name).delete(storeKey(store, key));
         await this.#writeGames(transaction, gameDeletes, gameWrites);
-        for (const { store, value } of dbWrites) transaction.objectStore(store.name).put(value);
+        for (const { store, value } of dbWrites) {
+          const rows = transaction.objectStore(store.name);
+          if (!isCampaignRows(spec.name, store.name)) {
+            rows.put(value);
+            continue;
+          }
+          // A remote campaign row goes through the same write path as a local one: it replaces the row with this device's next
+          // revision and a fresh write id (inside this transaction), so any compensation holding the old token conflicts.
+          const key = (value as { id?: string }).id;
+          const read = rows.get(key as IDBValidKey) as IDBRequest<object | undefined>;
+          read.onsuccess = () =>
+            rows.put(stampedWrite(value as object, read.result as Record<string, unknown> | undefined));
+        }
       } catch (cause) {
         // One bad record undoes the database's whole share, so a retry starts from where this began.
         transaction.abort();
