@@ -74,7 +74,7 @@ export const McScenarioPickedStyles = css`
     -webkit-tap-highlight-color: transparent;
     user-select: none;
   }
-  .bar:focus-visible {
+  .bar:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: -3px;
   }
