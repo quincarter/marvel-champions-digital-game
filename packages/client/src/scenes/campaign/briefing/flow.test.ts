@@ -22,7 +22,9 @@ const store = {
 const goToScreen = vi.fn();
 let playing: () => unknown = () => null;
 vi.mock("../../../campaign/unfolded-game.js", () => ({ gameInProgressOf: () => playing() }));
-const routeUnfolded = vi.fn(async (..._args: unknown[]) => false);
+const routeUnfolded = vi.fn(
+  async (..._args: unknown[]): Promise<{ kind: string; gameId?: string; error?: string }> => ({ kind: "none" }),
+);
 vi.mock("../../../session.js", () => ({
   campaignService: () => service,
   appSession: () => ({ store, music: null }),
@@ -31,7 +33,7 @@ vi.mock("../../../ui/transitions.js", () => ({
   requestScreenAsync: async (...args: unknown[]) => goToScreen(...args),
 }));
 vi.mock("../unfolded-game-route.js", () => ({
-  routeUnfoldedGame: (...args: unknown[]) => (routeUnfolded as (...a: unknown[]) => Promise<boolean>)(...args),
+  routeUnfoldedGame: (...args: unknown[]) => (routeUnfolded as (...a: unknown[]) => Promise<{ kind: string }>)(...args),
 }));
 
 const attempt = { nodeId: "n1", steps: [] };
@@ -78,7 +80,7 @@ beforeEach(() => {
   store.start.mockReset();
   store.state = { status: "ready" };
   goToScreen.mockReset();
-  routeUnfolded.mockReset().mockResolvedValue(false);
+  routeUnfolded.mockReset().mockResolvedValue({ kind: "none" });
   playing = () => null;
 });
 
@@ -136,7 +138,7 @@ describe("loading the run", () => {
     routeUnfolded.mockImplementationOnce(async (_scene: unknown, _record: unknown, guard: unknown) => {
       visit.abort();
       expect((guard as { alive: () => boolean }).alive()).toBe(false);
-      return false;
+      return { kind: "none" };
     });
     await flow.load();
     expect(service.discardStaleAttempt).not.toHaveBeenCalled();
@@ -168,6 +170,30 @@ describe("redirecting away from a run that is gone or finished", () => {
     await flow.load();
     expect(state.loadError).not.toBeNull();
     expect(state.record).toBeNull();
+  });
+});
+
+describe("a finished game waiting to be folded in", () => {
+  it("a refused Aftermath hand-over shows a recoverable error and never offers the mission again; Try again re-asks only the hand-over", async () => {
+    const { state, flow, redraw } = setup({ record: null });
+    service.load.mockResolvedValue(record(true));
+    routeUnfolded.mockResolvedValueOnce({ kind: "refused", gameId: "g", error: "chunk" });
+    await flow.load();
+    expect(state.loadError).not.toBeNull();
+    expect(state.record).toBeNull();
+    expect(redraw).toHaveBeenCalled();
+    // Nothing was discarded, restarted, composed or started.
+    expect(service.discardStaleAttempt).not.toHaveBeenCalled();
+    expect(service.discardAttempt).not.toHaveBeenCalled();
+    expect(service.compose).not.toHaveBeenCalled();
+    expect(store.start).not.toHaveBeenCalled();
+    // Try again: the route is asked again and this time it hands over.
+    routeUnfolded.mockResolvedValueOnce({ kind: "routed" });
+    flow.retry();
+    await vi.waitFor(() => expect(routeUnfolded).toHaveBeenCalledTimes(2));
+    expect(state.loadError).toBeNull();
+    expect(service.discardStaleAttempt).not.toHaveBeenCalled();
+    expect(store.start).not.toHaveBeenCalled();
   });
 });
 

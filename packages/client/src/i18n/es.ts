@@ -3193,6 +3193,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.error.load": "No se pudo abrir esta partida: {reason}",
   "briefing.loadFailed.title": "Informe",
   "briefing.error.route": "No se pudo abrir la pantalla siguiente.",
+  "briefing.error.finishedGame":
+    "No se pudo abrir el resultado de la partida que acabas de terminar. Inténtalo de nuevo o vuelve: no se perdió nada.",
   "briefing.composing": "Preparando este número…",
   "briefing.call.heading": "Tu decisión",
   "briefing.waiting.composing": "Preparando este número…",

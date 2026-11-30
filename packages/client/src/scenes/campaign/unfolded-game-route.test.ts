@@ -43,7 +43,7 @@ describe("routeUnfoldedGame under a visit guard", () => {
     });
     alive = false;
     saves.resolve([{ id: "g" }]);
-    expect(await routed).toBe(true);
+    expect(await routed).toEqual({ kind: "routed" });
     expect(store.resume).not.toHaveBeenCalled();
     expect(requestScreen).not.toHaveBeenCalled();
   });
@@ -59,24 +59,51 @@ describe("routeUnfoldedGame under a visit guard", () => {
     // The player went Back and reopened another run meanwhile.
     alive = false;
     resumed.resolve();
-    expect(await routed).toBe(true);
+    expect(await routed).toEqual({ kind: "routed" });
     expect(navigate).not.toHaveBeenCalled();
     expect(requestScreen).not.toHaveBeenCalled();
   });
 
-  it("goes to Aftermath through the guard's hand-over, and carries on when it is refused", async () => {
+  it("goes to Aftermath through the guard's hand-over, and a refusal is its own result, not 'none'", async () => {
     store.listSaves.mockResolvedValue([{ id: "g" }]);
     store.resume.mockResolvedValue(undefined);
     const accepting = vi.fn(async (go: () => boolean | void | Promise<boolean | void>) => (await go()) !== false);
-    expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: accepting })).toBe(true);
+    expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: accepting })).toEqual({
+      kind: "routed",
+    });
     expect(requestScreen).toHaveBeenCalledOnce();
-    expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: async () => false })).toBe(false);
+    expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: async () => false })).toMatchObject({
+      kind: "refused",
+      gameId: "g",
+    });
   });
 
   it("without a guard it behaves as before: the scene being active is the visit", async () => {
     store.listSaves.mockResolvedValue([{ id: "g" }]);
     store.resume.mockResolvedValue(undefined);
-    expect(await routeUnfoldedGame(scene, record)).toBe(true);
+    expect(await routeUnfoldedGame(scene, record)).toEqual({ kind: "routed" });
     expect(requestScreen).toHaveBeenCalledOnce();
+  });
+
+  it("none, routed and refused are three different results: no game is none, a refused hand-over keeps the finished game and a retry routes it", async () => {
+    store.listSaves.mockResolvedValue([]);
+    expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: async () => true })).toEqual({
+      kind: "none",
+    });
+    expect(await routeUnfoldedGame(scene, { id: "run" } as never)).toEqual({ kind: "none" });
+    store.listSaves.mockResolvedValue([{ id: "g" }]);
+    store.resume.mockResolvedValue(undefined);
+    let accept = false;
+    const guard = {
+      alive: () => true,
+      navigate: async (go: () => boolean | void | Promise<boolean | void>) => accept && (await go()) !== false,
+    };
+    const refused = await routeUnfoldedGame(scene, record, guard);
+    expect(refused).toMatchObject({ kind: "refused", gameId: "g" });
+    // The finished game is still the one recovered; nothing new was started.
+    accept = true;
+    expect(await routeUnfoldedGame(scene, record, guard)).toEqual({ kind: "routed" });
+    expect(store.resume).toHaveBeenCalledTimes(2);
+    expect(store.resume.mock.calls.every((call) => call[0] === "g")).toBe(true);
   });
 });

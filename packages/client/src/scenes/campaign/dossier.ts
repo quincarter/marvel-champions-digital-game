@@ -54,7 +54,7 @@ import type { GlyphHints } from "../../ui/glyph-hints.js";
 import { createHints, forwardHint, tabStripHints } from "./pad-hints.js";
 import { tabEndLabels } from "../../view/tab-strip-hints.js";
 import { SCENES } from "../keys.js";
-import { routeUnfoldedGame } from "./unfolded-game-route.js";
+import { routeUnfoldedGameOrForce } from "./unfolded-game-route.js";
 import type { CampaignDossierData, DossierTab } from "./routes.js";
 
 const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id;
@@ -181,7 +181,7 @@ export class CampaignDossierScene extends Phaser.Scene {
       this.#draw();
       return;
     }
-    if (await routeUnfoldedGame(this, record)) return;
+    if (await routeUnfoldedGameOrForce(this, record)) return;
     appSession().music?.playInterlude(record.campaignId as string);
     const definition = service.definitionFor(record);
     this.#record = record;

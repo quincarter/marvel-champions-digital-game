@@ -33,7 +33,7 @@ import type { GlyphHints } from "../../ui/glyph-hints.js";
 import { createHints, forwardHintAtEnd } from "./pad-hints.js";
 import { SCENES } from "../keys.js";
 import { goToCampaignStart } from "./start-route.js";
-import { routeUnfoldedGame } from "./unfolded-game-route.js";
+import { routeUnfoldedGameOrForce } from "./unfolded-game-route.js";
 import type { CampaignCoverData } from "./routes.js";
 
 const cardOf = (id: string) => campaignCardsById().get(id);
@@ -82,7 +82,7 @@ export class CampaignCoverScene extends Phaser.Scene {
       campaignService().storage.list(),
     ]);
     if (!this.sys.isActive()) return;
-    if (record && (await routeUnfoldedGame(this, record))) return;
+    if (record && (await routeUnfoldedGameOrForce(this, record))) return;
     const content = campaignRecordOf(this.#campaignId, record ?? undefined);
     const definition = campaignDefinitionIn(this.#campaignId, record ?? undefined);
     this.#model = coverModelOf({

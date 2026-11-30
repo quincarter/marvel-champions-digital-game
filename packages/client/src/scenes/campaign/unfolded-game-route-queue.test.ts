@@ -46,7 +46,7 @@ describe("routeUnfoldedGame on the real session queue", () => {
     visit.abort();
     release();
     await earlier;
-    expect(await routed).toBe(true);
+    expect(await routed).toEqual({ kind: "routed" });
     expect(landed).toEqual(["earlier"]);
     expect(requestScreenAsync).not.toHaveBeenCalled();
   });
