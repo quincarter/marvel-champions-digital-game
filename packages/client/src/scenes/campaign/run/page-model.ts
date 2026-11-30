@@ -11,6 +11,7 @@ import type {
   RunPageModel,
 } from "../../../components/run/run.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
+import { campaignNameIn, issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignFrame, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignRunModel, RunIssueRow } from "../../../view/campaign-run-model.js";
@@ -33,7 +34,7 @@ export interface RunPageInput {
 }
 
 function kickerOf(issue: RunIssueRow): string {
-  const villain = (issue.villain ?? "").toLocaleUpperCase();
+  const villain = villainIn(issue.villain ?? "").toLocaleUpperCase();
   if (issue.status === "sealed") return t("run.kicker.sealed", { number: issue.number });
   if (issue.status === "open") return t("run.kicker.open");
   return issue.status === "current"
@@ -64,7 +65,7 @@ function cardOf(input: RunPageInput, issue: RunIssueRow): RunIssueCardModel {
     status: issue.status,
     kicker: kickerOf(issue),
     // Sealed's title is always "Sealed" — the kicker already says it, so no second line repeats it.
-    title: sealed ? "" : issue.title,
+    title: sealed ? "" : issueTitleIn(input.campaignId, issue.nodeId, issue.title),
     blurb: issue.blurb,
     teaser: issue.teaser,
     progress: issue.pageProgressLine,
@@ -73,7 +74,10 @@ function cardOf(input: RunPageInput, issue: RunIssueRow): RunIssueCardModel {
     sealedWord: t("run.sealed"),
     readLabel: t("run.read"),
     readName: t("run.readName", { number: issue.number }),
-    openName: t("run.openName", { number: issue.number, title: issue.title }),
+    openName: t("run.openName", {
+      number: issue.number,
+      title: issueTitleIn(input.campaignId, issue.nodeId, issue.title),
+    }),
   };
 }
 
@@ -82,7 +86,7 @@ export function runPageModelOf(input: RunPageInput): RunPageModel {
   const frame = campaignFrame(scene);
   const back = t("run.back");
   const bar = {
-    title: model?.campaignName ?? t("run.title"),
+    title: model ? campaignNameIn(input.campaignId, model.campaignName) : t("run.title"),
     right: model ? t("campaign.issueOf", { number: model.issueNumber, total: model.totalIssues }) : "",
     backLabel: frame.phone ? "◂" : back,
     backGlyph: input.glyphs.back,

@@ -6,6 +6,7 @@ import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type { IssuePageModel } from "../../../components/issue/issue.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
+import { issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignIssueModel } from "../../../view/campaign-issue-model.js";
@@ -59,8 +60,8 @@ export function issuePageModelOf(input: IssuePageInput): IssuePageModel {
       recap: model.recap,
     },
     detail: {
-      kicker: `#${model.number} · ${model.villain.toLocaleUpperCase()}`,
-      title: model.title,
+      kicker: `#${model.number} · ${villainIn(model.villain).toLocaleUpperCase()}`,
+      title: issueTitleIn(input.campaignId, model.nodeId, model.title),
       attemptsHeading: t("issue.attempts"),
       attempts: model.attempts.map((attempt) => ({
         key: `attempt:${attempt.index}`,
