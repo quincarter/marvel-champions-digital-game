@@ -49,6 +49,8 @@ export interface FocusHandlers {
   readonly onHomeEnd?: (edge: "home" | "end") => void;
   /** True while something above the page (a sheet, a text field) owns the keyboard and pad. */
   readonly blocked?: () => boolean;
+  /** True while something above the page answers the pad though it leaves the page its keys (a pop-up from the top row). */
+  readonly padHeld?: () => boolean;
   /** The key of the primary stop right now (Start, Continue), pressed by Enter with nothing focused. */
   readonly primary?: () => string | null;
   /** An arrow that finds nothing in its cone goes to the nearest stop strictly that way. */
@@ -82,6 +84,9 @@ const boxOf = (element: HTMLElement): Box => {
   const r = element.getBoundingClientRect();
   return { x: r.left, y: r.top, width: r.width, height: r.height };
 };
+
+/** How long the page stays deaf to the pad after what held it went away. */
+const PAD_HELD_GRACE_MS = 80;
 
 export class FocusService {
   readonly #owners = new Map<object, { stops: readonly FocusStop[]; handlers: FocusHandlers }>();
@@ -211,7 +216,19 @@ export class FocusService {
       return true;
     }
     if (stops.length === 0) return false;
-    this.#ringHidden = false;
+    if (this.#ringHidden) {
+      // The mouse hid the ring: the first move, press or inspect only brings it back, on the stop it was on (a press never
+      // acts on a stop the player cannot see). With nothing focused a direction moves as usual.
+      this.#ringHidden = false;
+      this.#draw(false);
+      const reveals =
+        intent === "activate" ||
+        intent === "inspect" ||
+        directionOf(intent) !== null ||
+        intent === "next" ||
+        intent === "previous";
+      if (this.#focus !== null && reveals) return true;
+    }
     const ids = stops.map((stop) => stop.id);
     const current = this.#focus === null ? undefined : this.#stop(this.#focus);
     switch (intent) {
@@ -349,8 +366,15 @@ export class FocusService {
       }
     });
     win.addEventListener("keydown", onKey);
+    let heldAt = -Infinity;
     const stopPad = pollPad(win, {
-      held: () => this.#handlers().blocked?.() ?? false,
+      held: () => {
+        const handlers = this.#handlers();
+        const now = Date.now();
+        if (handlers.blocked?.() || handlers.padHeld?.()) heldAt = now;
+        // A pop-up closes on the same press that is still down: it stays held a moment past it, so that press is not also the page's.
+        return now - heldAt < PAD_HELD_GRACE_MS;
+      },
       onIntent: (intent) => void this.intent(intent),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });

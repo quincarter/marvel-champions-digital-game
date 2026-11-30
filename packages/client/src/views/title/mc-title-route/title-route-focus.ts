@@ -104,6 +104,8 @@ export interface TitleFocusHooks {
   readonly trophies: () => void;
 }
 
+const POPUPS: ReadonlySet<string> = new Set([SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue]);
+
 /** The Title's rules for the focus service (the old `titleRouteOptions`). */
 export function titleFocusHandlers(order: readonly string[], hooks: TitleFocusHooks): FocusHandlers {
   const { host } = hooks;
@@ -124,6 +126,8 @@ export function titleFocusHandlers(order: readonly string[], hooks: TitleFocusHo
         listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
         noticePending: rendererNoticePending(),
       }),
+    // The pop-ups of the top row leave the page its keys but answer the pad themselves.
+    padHeld: () => host.runningKeys().some((key) => POPUPS.has(key)),
     // R3 (and the Expand key, F / ;) snaps focus to the in-progress games, ready to scroll.
     onExpand: () => {
       if (hooks.starting()) return;

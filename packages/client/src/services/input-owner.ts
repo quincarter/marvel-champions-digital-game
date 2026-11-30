@@ -10,7 +10,8 @@
  *  - the one-time questions and notices are up, or on their way (the sync setup question, the win-rates question, the renderer
  *    notice, the tutorial resume question): their Enter or B must not also press the page's menu;
  *  - an overlay that draws on the canvas is up (the page is hidden under it), or a modal DOM overlay (Settings, Inspect, ...);
- *    the top row's own pop-ups are not modal and leave the page its keys.
+ *    the language menu and the report dialog are not modal and leave the page its keys; the music player is the exception
+ *    (it owns the pad while it is up).
  */
 import { CANVAS_OVERLAYS } from "../router/canvas-overlays.js";
 import { SCENES } from "../scenes/keys.js";
@@ -22,6 +23,8 @@ const QUESTIONS: ReadonlySet<string> = new Set([
   SCENES.globalStatsPrompt,
   SCENES.rendererNotice,
   SCENES.tutorialResumeConfirm,
+  // The music player answers the pad itself (its own D-pad moves, RB / LB, A and B), so the page behind it takes none of it.
+  SCENES.musicPlayer,
 ]);
 
 export interface InputOwners {

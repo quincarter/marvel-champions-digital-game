@@ -32,8 +32,11 @@ describe("pageInputOwnedElsewhere", () => {
       expect(owned([key]), key).toBe(true);
   });
 
-  it("is false under the top row's own pop-ups, which leave the page its keys", () => {
-    for (const key of [SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
-      expect(owned([key]), key).toBe(false);
+  it("is true under the music player (it owns the pad)", () => {
+    expect(owned([SCENES.musicPlayer])).toBe(true);
+  });
+
+  it("is false under the language menu and the report dialog, which leave the page its keys", () => {
+    for (const key of [SCENES.languagePopup, SCENES.reportIssue]) expect(owned([key]), key).toBe(false);
   });
 });

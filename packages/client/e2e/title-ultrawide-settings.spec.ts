@@ -131,6 +131,7 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
 
   // A press on a Title control outside Settings' column opens nothing and leaves Settings up; the keys do not walk the Title.
   const before = (await activeScenes(page)).slice().sort();
+  const titleFocusBefore = (await focusOf(page, "Title")).focus;
   const at = (await menuButton("new-game").boundingBox()) ?? (await menuButton("decks").boundingBox())!;
   const point = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
   // The press lands on a Title control, outside Settings' centred column, and Settings' region is what it hits.
@@ -147,7 +148,8 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   await page.waitForTimeout(700);
   await page.mouse.up();
   await pressKey(page, "ArrowDown");
-  expect((await focusOf(page, "Title")).ringShown).toBe(false);
+  // The ring that may show now is Settings' own (the one ring is shared); the Title's focus must not have moved.
+  expect((await focusOf(page, "Title")).focus).toBe(titleFocusBefore);
   await page.waitForTimeout(500);
   expect((await activeScenes(page)).slice().sort()).toEqual(before);
 

@@ -151,6 +151,11 @@ export function installSceneBridge(
           const result = original.apply(this, args);
           started(this as SceneLike["sys"]);
           emitSceneLifecycle();
+          // The scene is not running until its create has finished: tell the listeners again then.
+          (this as { events?: { once?(event: string, fn: () => void): void } }).events?.once?.(
+            "create",
+            emitSceneLifecycle,
+          );
           return result;
         },
     );
