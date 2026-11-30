@@ -11,9 +11,6 @@ import { appSession } from "../../session.js";
 import { requestScreenAsync } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 
-/** Resumes share one store: a second resume starts only after the first has settled, so two never interleave in it. */
-let resuming: Promise<unknown> = Promise.resolve();
-
 /**
  * True when the record had a finished, unfolded game and the scene has been sent on to Aftermath with that game
  * loaded (or has stopped meanwhile), so the caller should draw nothing more. The replay runs in the engine host,
@@ -33,12 +30,7 @@ export async function routeUnfoldedGame(
   if (!alive()) return true;
   const game = unfoldedGameOf(record, saves);
   if (!game) return false;
-  const turn = resuming.then(async () => {
-    // A call that waited its turn behind another may have ended meanwhile.
-    if (alive()) await store.resume(game.id);
-  });
-  resuming = turn.catch(() => undefined);
-  await turn;
+  await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
   if (!alive()) return true;
   if (store.state.status === "failed" || !store.state.game?.outcome) return false;
   const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
@@ -50,5 +42,7 @@ export async function routeUnfoldedGame(
 /** What a screen with a visit lifetime hands the route: whether its visit is still open, and a hand-over that can be refused. */
 export interface UnfoldedRouteGuard {
   readonly alive: () => boolean;
+  /** The visit's signal (`CampaignHost.scope().signal`): a queued resume of a visit that ended does nothing. */
+  readonly signal?: AbortSignal;
   readonly navigate: (go: () => boolean | void | Promise<boolean | void>) => Promise<boolean>;
 }

@@ -46,6 +46,7 @@ import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { SigningGate, signRun } from "./roster/signing.js";
+import { archiveRunOf } from "./shared/archive-run.js";
 import { PickerSearch } from "./roster/picker-search.js";
 import { SavedDecks } from "./roster/saved-decks.js";
 import type { CampaignRosterData } from "./routes.js";
@@ -408,7 +409,7 @@ export class CampaignRosterScene extends Phaser.Scene {
             seed: rollSeed(),
             ...(tableRules ? { tableRules } : {}),
           }),
-        abandon: (id) => campaignService().abandon(id),
+        abandon: (id) => archiveRunOf(campaignService(), id),
         navigate: (record) =>
           scope.navigate(() => requestScreenAsync(this, SCENES.campaignOpener, { runId: record.id })),
         alive,
