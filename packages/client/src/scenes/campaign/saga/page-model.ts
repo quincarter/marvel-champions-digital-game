@@ -30,6 +30,8 @@ export interface SagaState {
   error: string | null;
   /** The first read of the shelf failed and there is nothing to show yet. */
   loadFailed: boolean;
+  /** The shelf is being read again after a run was archived: the run's controls are off until it agrees. */
+  refreshing: boolean;
 }
 
 export interface SagaPageInput {
@@ -111,7 +113,7 @@ export function sagaPageModelOf(input: SagaPageInput): SagaPageModel | null {
       }),
       backGlyph: glyphs.back,
     },
-    featured: featuredModelOf(row, state.confirmAbandon, glyphs.cta, leases),
+    featured: featuredModelOf(row, state.confirmAbandon, glyphs.cta, leases, state.refreshing),
     volumes,
     toggle: stacked && chooses ? { label: t(tiles ? "saga.viewList" : "saga.viewGrid") } : null,
     allVolumes: t("saga.allVolumes"),
