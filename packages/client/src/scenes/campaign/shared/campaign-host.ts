@@ -42,6 +42,18 @@ export type LoadOutcome<T> =
   | { readonly status: "stale" }
   | { readonly status: "error"; readonly error: unknown };
 
+/**
+ * What a screen's flow holds of ONE visit: its signal, and a draw, a load and a navigation that act only while that visit is
+ * still the host's current one. A scene object is reused, so a callback from visit A that fires after visit B opened must never
+ * draw, load for or navigate B: it holds the scope of A, whose methods then do nothing (`stale` / `false`).
+ */
+export interface VisitScope {
+  readonly signal: AbortSignal;
+  draw(): void;
+  load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>>;
+  navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean>;
+}
+
 export interface CampaignHostOptions<K extends keyof HTMLElementTagNameMap> {
   /** The page element's tag. */
   readonly tag: K;
@@ -68,6 +80,8 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
   readonly #own: (() => void)[] = [];
   readonly #requests = new Map<string, { readonly id: number; readonly control: AbortController }>();
   #requestId = 0;
+  /** Which visit this is: bumped by every `open()`; an asynchronous result checks the one it started under. */
+  #visitId = 0;
   #alive = false;
   /** A hand-over was asked for and has not been refused: the screen takes no input and draws nothing new. */
   #leaving = false;
@@ -141,28 +155,54 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     return collectStops(page).find((stop) => stop.key === key)?.element ?? null;
   }
 
+  /** The current visit's scope: hand this (not the host) to a flow that outlives callbacks, so a late one cannot touch a reopened scene. */
+  scope(): VisitScope {
+    const visit = this.#visit;
+    const id = this.#visitId;
+    return {
+      signal: visit.signal,
+      draw: () => {
+        if (this.#visitId === id && !visit.signal.aborted) this.draw();
+      },
+      load: (key, run) => this.#load(visit, id, key, run),
+      navigate: (go) => this.#navigate(visit, id, go),
+    };
+  }
+
   /**
-   * A visit-scoped load: `run(signal)` is one request under `key`. A newer `load` of the same key aborts this one (latest wins), and
-   * so does the visit ending; the signal passed to `run` is aborted then, so a fetch that takes it stops. The outcome is `ok`
-   * only for the latest request of an open visit, `stale` for any other (the caller does nothing), and `error` for a rejection of
-   * the latest. No hand-kept counters: each screen keeps its own error state and says what it shows for `error`.
+   * A visit-scoped load under the current visit: `run(signal)` is one request under `key`. Nothing runs for a visit that has
+   * ended (`stale` at once, `run` never called). A newer `load` of the same key aborts this one (latest wins), and so does the
+   * visit ending; the signal passed to `run` is aborted then, so a fetch that takes it stops, and its result is dropped. The
+   * outcome is `ok` only for the latest request of the still-open visit it started in, `stale` for any other, and `error` for a
+   * rejection of that same one.
    */
-  async load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>> {
+  load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>> {
+    return this.#load(this.#visit, this.#visitId, key, run);
+  }
+
+  async #load<T>(
+    visit: AbortController,
+    visitId: number,
+    key: string,
+    run: (signal: AbortSignal) => Promise<T>,
+  ): Promise<LoadOutcome<T>> {
+    const open = (): boolean =>
+      this.#visitId === visitId && this.#visit === visit && !visit.signal.aborted && this.#alive;
+    if (!open()) return { status: "stale" };
     this.#requests.get(key)?.control.abort();
     const id = ++this.#requestId;
     const control = new AbortController();
-    const visit = this.#visit.signal;
     const endWithVisit = (): void => control.abort();
-    visit.addEventListener("abort", endWithVisit, { once: true });
+    visit.signal.addEventListener("abort", endWithVisit, { once: true });
     this.#requests.set(key, { id, control });
-    const latest = (): boolean => !control.signal.aborted && this.#requests.get(key)?.id === id;
+    const latest = (): boolean => !control.signal.aborted && open() && this.#requests.get(key)?.id === id;
     try {
       const value = await run(control.signal);
       return latest() ? { status: "ok", value } : { status: "stale" };
     } catch (error) {
       return latest() ? { status: "error", error } : { status: "stale" };
     } finally {
-      visit.removeEventListener("abort", endWithVisit);
+      visit.signal.removeEventListener("abort", endWithVisit);
       if (this.#requests.get(key)?.id === id) this.#requests.delete(key);
     }
   }
@@ -178,6 +218,7 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
    */
   open(): void {
     this.#alive = true;
+    this.#visitId += 1;
     this.#leaving = false;
     this.#turns.reopen();
     this.#visit = new AbortController();
@@ -320,8 +361,22 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
    * it returns. A transition that throws, rejects or is ignored gives the screen back (input works, it draws again) and answers
    * false. Concurrent calls: the second answers false at once.
    */
-  async navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean> {
-    if (this.#leaving || !this.#alive) return false;
+  navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean> {
+    return this.#navigate(this.#visit, this.#visitId, go);
+  }
+
+  /**
+   * The navigation of ONE visit: it captures the visit at entry and, after the transition, touches the host only if that visit is
+   * still the current one. An older navigation that completes after its visit closed (the scene reopened as another) changes
+   * nothing: it cannot abort the newer visit, drop its resize listener or clear its leaving state.
+   */
+  async #navigate(
+    visit: AbortController,
+    visitId: number,
+    go: () => boolean | void | Promise<boolean | void>,
+  ): Promise<boolean> {
+    const current = (): boolean => this.#visitId === visitId && this.#visit === visit;
+    if (!current() || this.#leaving || !this.#alive) return false;
     this.#leaving = true;
     let accepted = false;
     try {
@@ -329,9 +384,9 @@ export class CampaignHost<K extends keyof HTMLElementTagNameMap> {
     } catch (error) {
       console.error("CampaignHost: the hand-over failed", error);
     }
-    if (!this.#alive) return accepted;
+    if (!current() || !this.#alive) return accepted;
     if (accepted) {
-      this.#visit.abort();
+      visit.abort();
       this.#scene.scale.off("resize", this.#onResize, this);
       return true;
     }
