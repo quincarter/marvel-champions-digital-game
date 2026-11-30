@@ -9,7 +9,8 @@ import type Phaser from "phaser";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
-import { setScreenChangeHook } from "../ui/transitions.js";
+import { setSceneLeaver } from "../services/screen-host.js";
+import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installPageServices } from "../services/install-services.js";
@@ -46,6 +47,7 @@ export function installRouting(
     }),
     () => setPageRouteUp(false),
   ];
+  setSceneLeaver(goToScreen);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   if (app) undo.push(installPageServices(app).dispose);
 

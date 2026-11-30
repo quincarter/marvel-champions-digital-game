@@ -56,11 +56,11 @@ export function maybeShowRendererNotice(screen: Phaser.Scene | ScreenHost): bool
     clearInterval(timer);
     if (scene.alive()) scene.holdInput(false);
   };
-  const started = performance.now();
+  const started = Date.now();
   const timer = setInterval(() => {
     // Up: its full-screen zone takes Title's pointer from here, and the input check holds Title's keys.
     if (scene.isActive(SCENES.rendererNotice)) release();
-    else if (performance.now() - started > GIVE_UP_MS) release();
+    else if (Date.now() - started > GIVE_UP_MS) release();
   }, CHECK_MS);
   // Title going away (a link's screen, say) ends the wait; a notice still on its way is stopped as it starts.
   scene.onEnd(() => {

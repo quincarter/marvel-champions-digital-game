@@ -6,7 +6,6 @@
  * is a scene keeps calling them as it always did.
  */
 import type Phaser from "phaser";
-import { goToScreen } from "../ui/transitions.js";
 
 export interface ScreenHost {
   /** The screen's key, handed to an overlay as `from`. */
@@ -33,6 +32,14 @@ export interface ScreenHost {
   onceGame(event: string, fn: () => void): void;
 }
 
+/** How a scene leaves for another screen (`ui/transitions.ts#goToScreen`), set once at start so this file imports no scene code. */
+type SceneLeaver = (scene: Phaser.Scene, key: string, data?: object) => unknown;
+let leaveScene: SceneLeaver = (scene, key, data) => scene.scene.start(key, data);
+
+export function setSceneLeaver(leaver: SceneLeaver): void {
+  leaveScene = leaver;
+}
+
 export function hostOfScene(scene: Phaser.Scene): ScreenHost {
   return {
     key: scene.scene.key,
@@ -40,9 +47,9 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
     isActive: (key) => scene.scene.isActive(key),
     getScene: (key) => scene.scene.manager.getScene(key) as Phaser.Scene | null,
     runningKeys: () => scene.scene.manager.getScenes(true).map((other) => other.sys.settings.key),
-    launch: (key, data) => void scene.scene.launch(key, data),
+    launch: (key, data) => void (data === undefined ? scene.scene.launch(key) : scene.scene.launch(key, data)),
     stop: (key) => void scene.scene.manager.stop(key),
-    leave: (key, data) => void goToScreen(scene, key, data),
+    leave: (key, data) => void leaveScene(scene, key, data),
     holdInput: (held) => {
       if (held || scene.sys.isActive()) scene.input.enabled = !held;
     },
