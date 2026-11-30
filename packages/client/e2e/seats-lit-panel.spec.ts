@@ -211,3 +211,148 @@ test.describe("Take your seats panels", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Take your seats footer", () => {
+  const foot = (page: Page, which: "deck-check" | "play") =>
+    page.locator(`#mc-ui [data-scene="Seats"] mc-seats-footer .${which}`);
+
+  /** Counts the footer's `mc-seats` events, by action, from here on. */
+  const countPresses = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __footerPresses: string[] };
+      w.__footerPresses = [];
+      const footer = document
+        .querySelector('#mc-ui [data-scene="Seats"] mc-seats-page')!
+        .shadowRoot!.querySelector("mc-seats-footer")!;
+      footer.addEventListener("mc-seats", (event) =>
+        w.__footerPresses.push(((event as CustomEvent).detail as { action?: string }).action ?? "?"),
+      );
+    });
+  const presses = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __footerPresses: string[] }).__footerPresses);
+
+  test("a real pointer click on Deck check opens the deck check, and one on Play goes on, each raising exactly one press", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    await expect(foot(page, "deck-check")).not.toHaveAttribute("disabled", /.*/);
+    await countPresses(page);
+    await foot(page, "deck-check").click();
+    await waitFor(
+      async () => ((await activeScenes(page)).includes("DeckCheck") ? true : null),
+      "the deck check opens",
+      15_000,
+    );
+    expect(await presses(page)).toEqual(["deck-check"]);
+    // Back from the deck check (the overlay's own Escape), then Play: one press and the next screen.
+    await page.keyboard.press("Escape");
+    await waitFor(
+      async () => (!(await activeScenes(page)).includes("DeckCheck") ? true : null),
+      "the deck check closes",
+      15_000,
+    );
+    await countPresses(page);
+    await foot(page, "play").click();
+    await waitFor(
+      async () => (!(await activeScenes(page)).includes("Seats") ? true : null),
+      "Play leaves Take your seats",
+      15_000,
+    );
+    expect(await presses(page)).toEqual(["play"]);
+    expect(errors).toEqual([]);
+  });
+
+  test("with a controller the Play button carries its glyph beside the word, and the word stays whole", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await page.addInitScript(() => {
+      const button = () => ({ pressed: false, touched: false, value: 0 });
+      const pad = {
+        connected: true,
+        id: "Xbox 360 Controller (STANDARD GAMEPAD Vendor: 045e Product: 028e)",
+        index: 0,
+        mapping: "standard",
+        timestamp: 0,
+        buttons: Array.from({ length: 17 }, button),
+        axes: [0, 0, 0, 0],
+      };
+      (window as unknown as { __fakePad: unknown }).__fakePad = pad;
+      Object.defineProperty(navigator, "getGamepads", {
+        value: () => {
+          pad.timestamp = performance.now();
+          return [pad];
+        },
+        configurable: true,
+      });
+    });
+    await open(page);
+    // Wake the pad (a D-pad Down held until the glyphs appear), as a player's first press does.
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
+      pad.buttons[13] = { pressed: true, touched: true, value: 1 };
+    });
+    const play = foot(page, "play");
+    await waitFor(
+      async () => ((await play.evaluate((el) => (el as unknown as { glyph: unknown }).glyph)) !== null ? true : null),
+      "the pad's glyph on Play",
+      15_000,
+    );
+    await page.evaluate(() => {
+      const pad = (window as unknown as { __fakePad: { buttons: unknown[] } }).__fakePad;
+      pad.buttons[13] = { pressed: false, touched: false, value: 0 };
+    });
+    const boxes = await play.evaluate((el) => {
+      const root = el.shadowRoot!;
+      const rect = (node: Element | null) => node?.getBoundingClientRect();
+      const glyph = rect(root.querySelector("mc-glyph"));
+      const label = rect(root.querySelector("mc-button")!.shadowRoot!.querySelector(".label"));
+      const host = rect(el)!;
+      return {
+        glyph: glyph && { x: glyph.x, right: glyph.right },
+        label: label && { x: label.x, right: label.right, width: label.width },
+        host: { x: host.x, right: host.right },
+      };
+    });
+    expect(boxes.glyph).toBeTruthy();
+    expect(boxes.label).toBeTruthy();
+    expect(boxes.label!.width).toBeGreaterThan(0);
+    // The glyph sits inside the button, left of the word, and the word does not run past the button.
+    expect(boxes.glyph!.x).toBeGreaterThanOrEqual(boxes.host.x);
+    expect(boxes.glyph!.right).toBeLessThanOrEqual(boxes.label!.x + 1);
+    expect(boxes.label!.right).toBeLessThanOrEqual(boxes.host.right + 1);
+    expect(errors).toEqual([]);
+  });
+
+  for (const size of [
+    { name: "se", width: 375, height: 667 },
+    { name: "pixel", width: 412, height: 924 },
+  ]) {
+    test(`on a ${size.name} phone in Spanish both buttons sit whole inside the screen (${size.width}x${size.height})`, async ({
+      page,
+    }, info) => {
+      test.skip(info.project.name !== "phone", "a phone");
+      test.setTimeout(120_000);
+      const errors = trackPageErrors(page);
+      await page.addInitScript(() => localStorage.setItem("mc-settings", '{"cardLanguage":"es"}'));
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await open(page);
+      const boxes = [];
+      for (const which of ["deck-check", "play"] as const) {
+        await expect(foot(page, which)).toBeVisible();
+        const box = await foot(page, which).boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.width).toBeGreaterThan(0);
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(size.width + 1);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+        boxes.push(box!);
+      }
+      expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x + 1);
+      expect(errors).toEqual([]);
+    });
+  }
+});

@@ -74,10 +74,11 @@ export const McDecksStatsStyles = css`
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 7px;
   }
+  /* Check, Edit (a copy) and Delete are as tall as the footer's Duplicate and Play: a 28px strip was too short to hit. */
   .actions {
     display: flex;
     gap: 6px;
-    height: 28px;
+    height: 52px;
   }
   .actions .ctl {
     flex: 1;
@@ -114,8 +115,7 @@ export const McDecksStatsStyles = css`
     opacity: 0.85;
   }
   @media (pointer: coarse), (max-width: 1279px) {
-    .tabs,
-    .actions {
+    .tabs {
       height: 44px;
     }
   }
