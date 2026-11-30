@@ -9,9 +9,7 @@ import { SCENES } from "../scenes/keys.js";
 export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
   SCENES.gamesList,
   SCENES.steamUpdate,
-  SCENES.rendererNotice,
   SCENES.syncSetupPrompt,
-  SCENES.globalStatsPrompt,
   SCENES.syncData,
 ]);
 
