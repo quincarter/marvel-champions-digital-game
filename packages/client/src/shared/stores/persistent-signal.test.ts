@@ -42,6 +42,25 @@ describe("persistentSignal", () => {
     expect(n.get()).toBe(3);
   });
 
+  it("treats a validator that throws as a value it does not understand: ready resolves and the initial value stays", async () => {
+    const storage = new MemoryKeyValue();
+    storage.values.set("n", "boom");
+    const n = persistentSignal(storage, "n", 3, () => {
+      throw new Error("bad shape");
+    });
+    await expect(n.ready).resolves.toBeUndefined();
+    expect(n.get()).toBe(3);
+  });
+
+  it("exposes a read-only signal: a page can watch it but only `set` writes back", async () => {
+    const storage = new MemoryKeyValue();
+    const n = persistentSignal(storage, "n", 1);
+    await n.ready;
+    expect("set" in n.signal).toBe(false);
+    n.set(2);
+    expect(n.signal.get()).toBe(2);
+  });
+
   it("keeps working in memory when the storage fails", async () => {
     const broken: KeyValueStorage = {
       get: () => Promise.reject(new Error("no storage")),

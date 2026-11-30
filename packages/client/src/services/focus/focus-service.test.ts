@@ -245,7 +245,7 @@ describe("Back", () => {
     expect(back).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves Escape in a text field to the field", () => {
+  it("leaves a key typed in a text field to the field", () => {
     const s = service();
     const back = vi.fn();
     const input = document.createElement("input");

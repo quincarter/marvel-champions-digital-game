@@ -15,7 +15,12 @@ export interface PageServices {
   readonly dispose: () => void;
 }
 
-export function installPageServices(shell: HTMLElement, win: Window = window): PageServices {
+export function installPageServices(
+  shell: HTMLElement,
+  win: Window = window,
+  /** Whether a card popover may open over what is up now: false under a modal overlay (read from the scenes, not the DOM, so a shadow-root dialog counts). */
+  allowed: () => boolean = () => true,
+): PageServices {
   // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the shell
   // and have their own hover popover and focus route, so a second popover must not open for them.
   const outlet = shell.querySelector<HTMLElement>("#mc-outlet") ?? shell;
@@ -24,8 +29,7 @@ export function installPageServices(shell: HTMLElement, win: Window = window): P
     cardOf: (cardId) => CARDS_BY_ID.get(cardId),
     scale: () => appSession().settings.cardHoverScale,
     viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
-    // A dialog or an overlay above the page owns the pointer: no card popover over it.
-    allowed: () => document.querySelector("dialog[open], [aria-modal='true']") === null,
+    allowed,
   });
   const answer = (event: Event): void => {
     (event as FocusServiceRequest).service = focus;

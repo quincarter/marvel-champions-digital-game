@@ -6,7 +6,7 @@
  * never touches the saves) and an in-memory one for tests and for a context with no IndexedDB. A storage that fails is
  * not an error to the page: the signal keeps working in memory, and `ready` resolves either way.
  */
-import { state, type Signal } from "./signals.js";
+import { computed, state, type Signal } from "./signals.js";
 
 export interface KeyValueStorage {
   get(key: string): Promise<unknown>;
@@ -62,7 +62,8 @@ export class IdbKeyValue implements KeyValueStorage {
 }
 
 export interface PersistentSignal<T> {
-  readonly signal: Signal.State<T>;
+  /** What a page reads: read-only, so every write goes through `set` and is written back. */
+  readonly signal: Signal.Computed<T>;
   /** Resolves once the stored value has been read (or the read failed): the signal then holds what the page should show. */
   readonly ready: Promise<void>;
   get(): T;
@@ -81,14 +82,20 @@ export function persistentSignal<T>(
   let written = false;
   const ready = storage.get(key).then(
     (stored) => {
-      const value = validate(stored);
+      let value: T | undefined;
+      try {
+        value = validate(stored);
+      } catch {
+        // A validator that throws on what is stored: a value this version does not understand, as if none were stored.
+        value = undefined;
+      }
       // Something already wrote: the player's choice wins over what the read brought in late.
       if (!written && value !== undefined) signal.set(value);
     },
     () => undefined,
   );
   return {
-    signal,
+    signal: computed(() => signal.get()),
     ready,
     get: () => signal.get(),
     set: (value) => {

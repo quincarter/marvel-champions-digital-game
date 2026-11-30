@@ -24,6 +24,18 @@ describe("overlays", () => {
     expect(host.launch).toHaveBeenCalledWith(SCENES.settings, { openControls: true });
   });
 
+  it("refuses a second ask for a launch that has not run yet, but not once it has had its moment", () => {
+    vi.useFakeTimers();
+    const launched: string[] = [];
+    setOverlayHost({ isActive: () => false, launch: (key) => void launched.push(key), stop: () => {} });
+    expect(overlays.openReport()).toBe(true);
+    expect(overlays.openReport()).toBe(false);
+    expect(launched).toEqual([SCENES.reportIssue]);
+    vi.advanceTimersByTime(1500);
+    expect(overlays.openReport()).toBe(true);
+    vi.useRealTimers();
+  });
+
   it("opens the report panel and the music player once each", () => {
     const { host } = fakeHost();
     setOverlayHost(host);

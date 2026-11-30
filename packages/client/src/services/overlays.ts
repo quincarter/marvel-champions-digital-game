@@ -20,6 +20,7 @@ let host: OverlayHost | null = null;
 /** Binds the service to the running game (the shell does this once); null unbinds it. */
 export function setOverlayHost(next: OverlayHost | null): void {
   host = next;
+  pending.clear();
 }
 
 /** What the language popup is given: where the button is, and whether it opens with focus on its list. */
@@ -29,8 +30,19 @@ export interface LanguagePopupData {
   readonly focused: boolean;
 }
 
+/** Launches asked for and not up yet: a second ask in the same moment (Phaser runs a launch on its next step) is refused. */
+const pending = new Map<string, number>();
+const PENDING_MS = 1000;
+
 function once(key: string, data?: object): boolean {
-  if (!host || host.isActive(key)) return false;
+  if (!host) return false;
+  if (host.isActive(key)) {
+    pending.delete(key);
+    return false;
+  }
+  const asked = pending.get(key);
+  if (asked !== undefined && Date.now() - asked < PENDING_MS) return false;
+  pending.set(key, Date.now());
   host.launch(key, data);
   return true;
 }

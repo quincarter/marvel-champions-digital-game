@@ -6,6 +6,9 @@ import type { McTitleArt } from "./McTitleArt.js";
 const bake = vi.hoisted(() => ({
   calls: [] as { url: string; slot: { width: number; height: number } }[],
   fail: false,
+  /** When set, a decode waits for it: the test settles decodes in the order it chooses. */
+  deferred: new Map<string, (canvas: HTMLCanvasElement) => void>(),
+  defer: false,
 }));
 vi.mock("../../../art/picture-bake-client.js", () => ({
   decodedBakedPicture: async (url: string, slot: { width: number; height: number }) => {
@@ -13,6 +16,7 @@ vi.mock("../../../art/picture-bake-client.js", () => ({
     if (bake.fail) throw new Error("no worker");
     const canvas = document.createElement("canvas");
     canvas.dataset.url = url;
+    if (bake.defer) return new Promise<HTMLCanvasElement>((resolve) => bake.deferred.set(url, resolve));
     return canvas;
   },
 }));
@@ -38,6 +42,8 @@ afterEach(() => {
   document.body.replaceChildren();
   bake.calls.length = 0;
   bake.fail = false;
+  bake.defer = false;
+  bake.deferred.clear();
 });
 
 describe("mc-title-art", () => {
@@ -81,10 +87,28 @@ describe("mc-title-art", () => {
     expect(ready).toHaveBeenCalled();
   });
 
-  it("drops a picture that arrives after the source changed", async () => {
-    const el = await mount("/a.jpg");
+  it("drops a picture that arrives after the source changed: /a resolves after /b and is not shown", async () => {
+    bake.defer = true;
+    const el = document.createElement("mc-title-art");
+    Object.defineProperty(el, "clientWidth", { value: 400, configurable: true });
+    Object.defineProperty(el, "clientHeight", { value: 800, configurable: true });
+    el.src = "/a.jpg";
+    document.body.append(el);
+    await el.updateComplete;
+    await flush();
     el.src = "/b.jpg";
     await el.updateComplete;
+    await flush();
+    const canvasOf = (url: string): HTMLCanvasElement => {
+      const canvas = document.createElement("canvas");
+      canvas.dataset.url = url;
+      return canvas;
+    };
+    // The newer picture lands first, then the older one arrives late.
+    bake.deferred.get("/b.jpg")!(canvasOf("/b.jpg"));
+    await flush();
+    await el.updateComplete;
+    bake.deferred.get("/a.jpg")!(canvasOf("/a.jpg"));
     await flush();
     await el.updateComplete;
     expect(el.shadowRoot!.querySelector("canvas")?.dataset.url).toBe("/b.jpg");

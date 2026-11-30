@@ -69,6 +69,8 @@ export class TitleScene extends Phaser.Scene {
     clearGameAddress();
     clearWatchAddress();
     if (data.initialSeatDeckId) {
+      // The Title does not draw on this visit: a page waiting for it must not be resolved by a later one.
+      waiting.length = 0;
       // The player still picks what to play against first; the deck waits in seat one on Take your seats (#958).
       const draft = withSeatOne(newGameDraft(), data.initialSeatDeckId);
       const seedDecks =

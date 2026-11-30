@@ -67,7 +67,9 @@ export class AppRouter {
     this.#parts = parts;
   }
 
-  /** Marks `route` as drawn by a Lit page: a `scene.start` of its scene key opens the page instead (`scene-bridge.ts`). */
+  /** Marks `route` as drawn by a Lit page. (Not used in production yet: the Title is a Phaser scene identity that a page draws over, so it commits through its scene start; the first screen with no scene registers here.)
+   *
+   * Marks `route` as drawn by a Lit page: a `scene.start` of its scene key opens the page instead (`scene-bridge.ts`). */
   registerPage(route: RouteDef): () => void {
     this.#pages.add(route.id);
     return () => this.#pages.delete(route.id);

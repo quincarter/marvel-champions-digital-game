@@ -16,7 +16,7 @@ import { setSceneLeaver } from "../services/screen-host.js";
 import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
-import { installOverlayLayer } from "../services/overlay-layer.js";
+import { installOverlayLayer, overlayUp } from "../services/overlay-layer.js";
 import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { installPageServices } from "../services/install-services.js";
 import { canvasStateFor } from "./canvas-overlays.js";
@@ -86,7 +86,14 @@ export function installRouting(
   undo.push(() => setOverlayHost(null));
   if (app) app.pages = new Map([["title", () => html`<mc-title-route></mc-title-route>`]]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
-  if (app) undo.push(installPageServices(app).dispose);
+  // A modal overlay or a canvas overlay owns the pointer: no card popover opens under it.
+  if (app)
+    undo.push(
+      installPageServices(app, window, () => {
+        const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
+        return !overlayUp(keys) && canvasStateFor(keys) === "hidden";
+      }).dispose,
+    );
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};
