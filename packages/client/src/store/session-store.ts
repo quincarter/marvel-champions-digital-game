@@ -174,6 +174,8 @@ export class SessionStore {
   readonly #unsubscribeHost: () => void;
   /** The host's prefetched legal actions for whoever must act, kept while the board shows an off-turn seat. */
   #activeLegal: LegalActionsFor | null = null;
+  /** The open (start or resume) in flight or queued, so the next waits for it; null when none (see `#begin`). */
+  #opening: Promise<void> | null = null;
 
   constructor(host: EngineHost) {
     this.#host = host;
@@ -207,12 +209,15 @@ export class SessionStore {
    * Picks a saved game back up. A save that no longer replays fails here with
    * the host's reason, and the host has already retired it, so it isn't offered again.
    */
-  async resume(gameId: string, options: { readonly sync?: boolean } = {}): Promise<void> {
+  async resume(
+    gameId: string,
+    options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {},
+  ): Promise<void> {
     // Device sync pulls in a newer copy of this game first (`store/resume-hook.ts`); a no-op when sync is off. A reload
     // resume skips it (`sync: false`): this device's save is the one that was being played, and single player never
     // waits on the network.
     if (options.sync !== false) await runBeforeResume(gameId);
-    return this.#begin(() => this.#host.resume(gameId));
+    return this.#begin(() => this.#host.resume(gameId), options.signal);
   }
 
   /**
@@ -464,14 +469,34 @@ export class SessionStore {
   }
 
   /** Starting and resuming share one shape: reset, ask the host, report its failure verbatim. */
-  async #begin(open: () => Promise<EngineUpdate>): Promise<void> {
-    this.#set({ ...INITIAL, status: "starting" });
-    try {
-      await open();
-      this.#set({ ...this.#state, status: "playing" });
-    } catch (cause) {
-      this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
-    }
+  /**
+   * Opens a game (a start, a resume): **one at a time, in the order asked**. The host swaps its one session when its call completes,
+   * and a call that has begun cannot be cancelled, so two overlapping opens would let the slower, older one replace the newer
+   * game when it lands. Each open instead waits for the one before it, so the newest asked is always the last to land. `signal`
+   * cancels an open that has not begun yet (a visit that ended while it waited its turn): it does nothing and the session is left
+   * as it was. The first open runs at once, so the state is "starting" as soon as it is asked.
+   */
+  #begin(open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (signal?.aborted) return;
+      this.#set({ ...INITIAL, status: "starting" });
+      try {
+        await open();
+        this.#set({ ...this.#state, status: "playing" });
+      } catch (cause) {
+        this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+      }
+    };
+    const started = this.#opening === null ? run() : this.#opening.then(run);
+    const settled = started.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#opening = settled;
+    void settled.then(() => {
+      if (this.#opening === settled) this.#opening = null;
+    });
+    return started;
   }
 
   /**

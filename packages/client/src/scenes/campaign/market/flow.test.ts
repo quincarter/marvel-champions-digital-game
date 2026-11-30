@@ -106,24 +106,31 @@ describe("Market carts", () => {
     expect(state.cart).toEqual([]);
   });
 
-  it("puts an ask back as it was found when the hand-over to Briefing is refused", async () => {
+  it("keeps a committed composition when the hand-over to Briefing is refused, and Retry asks only the hand-over", async () => {
     const { state } = setup();
-    const left: string[] = [];
-    const refusing = new MarketFlow(state, () => undefined, {
+    const left: boolean[] = [];
+    const answers = [true, false];
+    const flow = new MarketFlow(state, () => undefined, {
       load: async (_key, run) => ({ status: "ok", value: await run(new AbortController().signal) }),
-      leave: async (to) => {
-        left.push(to);
-        return false;
+      // Refused the first time, accepted the second.
+      leave: async () => {
+        const accepted = answers.pop()!;
+        left.push(accepted);
+        return accepted;
       },
       alive: () => true,
     });
-    compose.mockResolvedValueOnce({ kind: "done" });
-    await refusing.checkout();
-    expect(left).toEqual(["briefing"]);
-    expect(state.answers).toEqual([]);
-    expect(state.pending?.slot).toBe("market-1-1");
-    expect(state.cart).toHaveLength(2);
-    expect(state.notice).toBe("market.checkoutFailed");
+    const composed = { id: "r", attempt: { nodeId: "n2" }, seats: [{ seatNumber: 1, fields: {} }] };
+    compose.mockResolvedValueOnce({ kind: "done", record: composed });
+    await flow.checkout();
+    // The compose wrote the composed record: it is adopted with the staged answer, not restored to the old ask.
+    expect(state.record).toBe(composed);
+    expect(state.composed).toBe(true);
+    expect(state.answers.map((a: CampaignChoiceAnswer) => a.slot)).toEqual(["market-1-1"]);
+    expect(state.status).toBe("error");
+    await flow.retry();
+    expect(compose, "retry never composes again from the stale record").toHaveBeenCalledTimes(1);
+    expect(left).toEqual([false, true]);
   });
 });
 
