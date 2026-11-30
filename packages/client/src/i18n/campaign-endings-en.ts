@@ -210,4 +210,5 @@ export const ENDINGS_EN = {
   "run.failed": "This run could not be opened. Try again.",
   "deckEdit.rollbackFailed":
     "This deck could not be opened, and the campaign could not be put back as it was. Reload the campaign before trying again.",
+  "run.finishedGame": "A finished game of this campaign could not be recovered. Try again.",
 } as const;

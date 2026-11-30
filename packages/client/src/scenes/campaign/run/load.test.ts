@@ -62,12 +62,12 @@ describe("the Run load", () => {
       resume: async (rec, guard: UnfoldedRouteGuard) => {
         const mine = call++;
         await gates[mine]!.promise; // listSaves / resume are still pending
-        if (guard.signal?.aborted || !guard.alive()) return true; // a superseded request's queued resume does nothing (as SessionStore.resume does)
+        if (guard.signal?.aborted || !guard.alive()) return { kind: "routed" } as const; // a superseded request's queued resume does nothing (as SessionStore.resume does)
         resumed.push(rec.id);
         await guard.navigate(() => {
           navigated.push(rec.id);
         });
-        return true;
+        return { kind: "routed" } as const;
       },
       build: () => "model",
       open: () => true,
@@ -94,12 +94,12 @@ describe("the Run load", () => {
       load: async (id) => record(id),
       resume: async (rec, guard) => {
         await gate.promise;
-        if (!guard.alive()) return true;
+        if (!guard.alive()) return { kind: "routed" } as const;
         resumed.push(rec.id);
         await guard.navigate(() => {
           navigated.push(rec.id);
         });
-        return true;
+        return { kind: "routed" } as const;
       },
       build: () => "model",
       open: () => true,
@@ -114,12 +114,21 @@ describe("the Run load", () => {
 
   test("a run that is gone reads as null, and one with nothing to resume builds its model", async () => {
     const scope = host().scope();
-    const base = { runId: "r", resume: async () => false, build: () => "model", open: () => true };
+    const base = {
+      runId: "r",
+      resume: async () => ({ kind: "none" }) as const,
+      build: () => "model",
+      open: () => true,
+    };
     expect(await loadRun(scope, { ...base, load: async () => null })).toEqual({ status: "ok", value: null });
     const built = await loadRun(scope, { ...base, load: async (id) => record(id) });
-    expect(built.status === "ok" && built.value !== null && built.value !== "routed" && built.value.model).toBe(
-      "model",
-    );
+    expect(
+      built.status === "ok" &&
+        built.value !== null &&
+        built.value !== "routed" &&
+        built.value !== "refused" &&
+        built.value.model,
+    ).toBe("model");
   });
 
   test("two overlapping loads in the SAME visit: the first resume is queued and then superseded, and its request signal is aborted so it never resumes", async () => {
@@ -132,7 +141,7 @@ describe("the Run load", () => {
       resume: async (rec, guard) => {
         seen.push({ id: rec.id, aborted: () => guard.signal?.aborted === true });
         await gate.promise;
-        return false;
+        return { kind: "none" } as const;
       },
       build: () => "model",
       open: () => true,
@@ -150,5 +159,26 @@ describe("the Run load", () => {
     gate.resolve();
     expect((await first).status).toBe("stale");
     expect((await second).status).toBe("ok");
+  });
+
+  test("a refused Aftermath hand-over reads as refused (never the mission), and a retry asks the hand-over again for the same game", async () => {
+    const scope = host().scope();
+    let asks = 0;
+    const deps: RunLoadDeps<string> = {
+      runId: "r",
+      load: async (id) => record(id),
+      resume: async () =>
+        ++asks === 1 ? ({ kind: "refused", gameId: "g", error: "no" } as const) : ({ kind: "routed" } as const),
+      build: () => "model",
+      open: () => true,
+    };
+    const first = await loadRun(scope, deps);
+    expect(
+      first.status === "ok" && first.value,
+      "refused: no model is built, so the finished mission is not offered",
+    ).toBe("refused");
+    const retry = await loadRun(scope, deps);
+    expect(retry.status === "ok" && retry.value, "the retry re-asks the hand-over and is routed").toBe("routed");
+    expect(asks).toBe(2);
   });
 });

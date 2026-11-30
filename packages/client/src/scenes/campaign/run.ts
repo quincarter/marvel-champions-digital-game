@@ -166,6 +166,9 @@ export class CampaignRunScene extends Phaser.Scene {
     if (outcome.status === "error") return fail(t("run.failed"), true);
     if (outcome.value === null) return fail(t("run.notFound"), false);
     if (outcome.value === "routed") return;
+    // A finished game was recovered but Aftermath refused the hand-over: an error with Try again (which asks the hand-over again for the same
+    // game) and Back; the finished mission is never offered.
+    if (outcome.value === "refused") return fail(t("run.finishedGame"), true);
     appSession().music?.playInterlude(outcome.value.campaignId);
     this.#campaignId = outcome.value.campaignId;
     this.#model = outcome.value.model;

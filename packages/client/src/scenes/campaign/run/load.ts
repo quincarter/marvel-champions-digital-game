@@ -6,18 +6,20 @@
  */
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { LoadOutcome, VisitScope } from "../shared/campaign-host.js";
-import type { UnfoldedRouteGuard } from "../unfolded-game-route.js";
+import type { UnfoldedRoute, UnfoldedRouteGuard } from "../unfolded-game-route.js";
 
 export type RunRead<M> =
   | null
   | "routed"
+  /** A finished game was recovered but the Aftermath hand-over was refused: the screen says so and offers Try again; it never offers the mission. */
+  | "refused"
   | { readonly campaignId: string; readonly record: CampaignRecord; readonly model: M };
 
 export interface RunLoadDeps<M> {
   readonly runId: string;
   readonly load: (runId: string) => Promise<CampaignRecord | null>;
   /** Resumes a finished game that was never folded; true when it did (the caller draws nothing more). */
-  readonly resume: (record: CampaignRecord, guard: UnfoldedRouteGuard) => Promise<boolean>;
+  readonly resume: (record: CampaignRecord, guard: UnfoldedRouteGuard) => Promise<UnfoldedRoute>;
   readonly build: (record: CampaignRecord) => M;
   /** Whether the screen is still open (the host's own). */
   readonly open: () => boolean;
@@ -37,7 +39,8 @@ export function loadRun<M>(
       signal,
       navigate: (go) => scope.navigate(go),
     });
-    if (folded) return "routed";
+    if (folded.kind === "routed") return "routed";
+    if (folded.kind === "refused") return "refused";
     return { campaignId: record.campaignId as string, record, model: deps.build(record) };
   });
 }

@@ -211,4 +211,5 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "run.failed": "No se pudo abrir esta campaña. Inténtalo de nuevo.",
   "deckEdit.rollbackFailed":
     "No se pudo abrir este mazo y no se pudo dejar la campaña como estaba. Recarga la campaña antes de volver a intentarlo.",
+  "run.finishedGame": "No se pudo recuperar una partida terminada de esta campaña. Inténtalo de nuevo.",
 };

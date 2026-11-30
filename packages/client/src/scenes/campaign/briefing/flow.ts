@@ -101,8 +101,16 @@ export class BriefingFlow {
       signal: this.#host.signal,
       navigate: (go: () => boolean | void | Promise<boolean | void>) => this.#host.navigate(go),
     };
-    if (loaded && (await routeUnfoldedGame(this.#scene, loaded, guard))) return;
+    const route = loaded ? await routeUnfoldedGame(this.#scene, loaded, guard) : ({ kind: "none" } as const);
+    if (route.kind === "routed") return;
     if (!this.#alive) return;
+    if (route.kind === "refused") {
+      // A finished game is waiting to be folded in and Aftermath would not open: never carry on to offer the mission again. Try again
+      // re-asks the hand-over (`load` runs this route first, before anything is discarded); Back leaves.
+      state.loadError = t("briefing.error.finishedGame");
+      this.#redraw();
+      return;
+    }
     // An issue composed before removed cards left decks on their own is composed again, without them.
     const record = loaded ? await service.discardStaleAttempt(loaded) : null;
     if (!this.#alive) return;
