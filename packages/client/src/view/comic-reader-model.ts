@@ -6,6 +6,7 @@
  */
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
+import { comicTextIn } from "../campaign/comic-text-es.js";
 import { lineForRoster } from "../campaign/story.js";
 import type { BubblePlacement, ComicBeat, ComicPage, ComicBeatRef, StorySpeaker } from "../campaign/story.js";
 
@@ -112,9 +113,9 @@ export function comicReaderViewOf(
       panel: resolved.beat.panel,
       ...(resolved.beat.show ? { show: resolved.beat.show } : {}),
       pan: resolved.beat.pan ?? null,
-      caption: resolved.beat.caption ?? null,
+      caption: resolved.beat.caption === undefined ? null : comicTextIn(resolved.beat.caption),
       lines,
-      sfx: resolved.beat.sfx ?? null,
+      sfx: resolved.beat.sfx === undefined ? null : comicTextIn(resolved.beat.sfx),
       pageLabel: `PAGE ${pageNumber} · PANEL ${resolved.beatIndexInPage + 1}`,
       beatLabel: `BEAT ${clamped + 1} OF ${total}`,
       credit: resolved.page.credit ?? null,

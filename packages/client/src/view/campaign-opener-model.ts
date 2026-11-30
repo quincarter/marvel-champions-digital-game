@@ -6,6 +6,7 @@
  * from here.
  */
 import type { IssueStory, PanelArt, StoryPanel, StorySpeaker } from "../campaign/story.js";
+import { comicTextIn } from "../campaign/comic-text-es.js";
 import { lineForRoster } from "../campaign/story.js";
 
 export interface OpenerLineView {
@@ -52,9 +53,9 @@ function panelViewOf(
     revealed: true,
     isNext: false,
     art: panel.art,
-    caption: panel.caption ?? null,
+    caption: panel.caption === undefined ? null : comicTextIn(panel.caption),
     lines,
-    sfx: panel.sfx ?? null,
+    sfx: panel.sfx === undefined ? null : comicTextIn(panel.sfx),
   };
 }
 
