@@ -11,7 +11,7 @@ import { CAMPAIGN_ART, campaignRulebookPageFor } from "../art/campaign-art.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { introArtFor, ART_CATALOG } from "../art/scenario-art.js";
 import type { ComicBeat } from "../campaign/story.js";
-import { scenarioIntroFor, type ScenarioIntro } from "../campaign/scenario-intros.js";
+import { scenarioIntroIn, type ScenarioIntro } from "../campaign/scenario-intros.js";
 import { t } from "../i18n/translate.js";
 import { onLanguageChange } from "../language-change.js";
 import { appSession } from "../session.js";
@@ -58,8 +58,11 @@ export class ScenarioIntroScene extends Phaser.Scene {
     super(SCENES.scenarioIntro);
   }
 
-  init(data: ScenarioIntroData): void {
-    this.#intro = scenarioIntroFor(data.scenarioId);
+  #scenarioId = "";
+
+  /** The intro lettered in the current language: read again on a language switch, the beat index kept. */
+  #resolve(): void {
+    this.#intro = scenarioIntroIn(this.#scenarioId, artLanguageNow());
     const page = this.#intro?.page;
     this.#steps = page
       ? resolveComicBeats(
@@ -67,6 +70,11 @@ export class ScenarioIntroScene extends Phaser.Scene {
           page.beats.map((_, beatIndex) => ({ page: page.file, beatIndex })),
         )
       : [];
+  }
+
+  init(data: ScenarioIntroData): void {
+    this.#scenarioId = data.scenarioId;
+    this.#resolve();
     this.#current = 0;
     this.#panFrom = null;
     this.#panProgress = 1;
@@ -110,7 +118,9 @@ export class ScenarioIntroScene extends Phaser.Scene {
     });
     // A language switch (#390): SKIP, ONE-SHOT and BACK read again in the new language.
     const unsubscribeLanguage = onLanguageChange(() => {
-      if (this.sys.isActive()) this.#draw();
+      if (!this.sys.isActive()) return;
+      this.#resolve();
+      this.#draw();
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribeLanguage();
