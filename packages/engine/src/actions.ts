@@ -2974,7 +2974,7 @@ export function payPayment(
           used.push({ instanceId: use.instanceId, abilityId: use.abilityId, spender: spenderOfCard });
       }
       if (zone?.kind === "tucked") spendTuckedCard(ctx, spenderOfCard, entry.fromHand, zone.hostInstanceId);
-      else discardFromHand(ctx, spenderOfCard, entry.fromHand);
+      else discardFromHand(ctx, spenderOfCard, entry.fromHand, undefined, { kind: "spent", paidFor: playerId });
       spent.push(entry.fromHand);
       // Its owner is who a spent card's spender is taken to be; a tucked card may be spent by another player.
       if (zone?.kind === "tucked") tuckedSpenders[entry.fromHand] = spenderOfCard;
