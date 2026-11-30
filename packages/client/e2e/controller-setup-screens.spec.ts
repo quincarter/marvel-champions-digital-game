@@ -419,14 +419,11 @@ test("Take your seats: the team bubble is one stop, Enter opens it, and B shuts 
   await page.keyboard.press("Enter");
   await waitFor(async () => ((await routeKeys(page, "Seats")).includes("seat:0") ? true : null), "the seats", 10_000);
   const open = await routeKeys(page, "Seats");
-  // The seat stops come back in the order they always had, right after the toggle.
-  expect(open.slice(open.indexOf("team-toggle"), open.indexOf("team-toggle") + 6)).toEqual([
+  // The seat stops come back in the order they always had, right after the toggle (a seat still to fill first has no stop).
+  expect(open.slice(open.indexOf("team-toggle"), open.indexOf("team-toggle") + 3)).toEqual([
     "team-toggle",
     "seat:0",
     "seat:1",
-    "seat:2",
-    "seat:3",
-    "clear-seat",
   ]);
   await page.keyboard.press("Tab");
   expect(await focusOf(page, "Seats")).toBe("seat:0");
@@ -449,7 +446,7 @@ test("Scenario select: the Filters toggle is a stop and the chip stops exist onl
   await tabTo(page, "ScenarioSelect", "filters-toggle");
   await page.keyboard.press("Enter");
   await waitFor(async () => ((await chips()).length > 10 ? true : null), "the chip stops appear", 10_000);
-  await page.keyboard.press("Tab");
+  // Opening lands on the first chip, as Y always did; Shift+Tab returns to the toggle.
   expect(((await focusOf(page, "ScenarioSelect")) ?? "").startsWith("scenario-chip:")).toBe(true);
   await page.keyboard.press("Shift+Tab");
   expect(await focusOf(page, "ScenarioSelect")).toBe("filters-toggle");

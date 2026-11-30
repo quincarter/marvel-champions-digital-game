@@ -383,12 +383,12 @@ test.describe("Take your seats team bubble", () => {
       "the cards are folded away",
     ).toEqual([]);
     await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team .avatar")).toHaveCount(4);
-    expect((await findText(page, "is picking", "Seats")).length).toBeGreaterThan(0);
+    expect((await findText(page, "Editing seat 1", "Seats")).length).toBeGreaterThan(0);
 
     await pressHookStop(page, "__mcSeatsDebug", "team-toggle");
     await waitFor(async () => ((await stopKeys(page)).includes("seat:0") ? true : null), "the seat cards", 10_000);
     keys = await stopKeys(page);
-    for (const key of ["seat:0", "seat:1", "seat:2", "seat:3"]) expect(keys).toContain(key);
+    for (const key of ["seat:0", "seat:1"]) expect(keys).toContain(key);
     expect((await findText(page, "Done", "Seats")).length).toBeGreaterThan(0);
 
     // Choosing a seat makes it the picking seat and shuts the bubble.
