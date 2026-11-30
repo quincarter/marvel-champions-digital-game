@@ -58,6 +58,9 @@ import { seatResultOf } from "../view/team-outcome.js";
 import { extras, refreshUnlocks, unlocks } from "../progression/progression.js";
 import { setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { t } from "../i18n/translate.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { cardNamesReady, loadCardNames } from "../view/card-names.js";
+import { cardTextReady, loadCardText } from "../view/card-text.js";
 import { openReplay, replayErrorKey } from "../replay/replay-files.js";
 import { introReplay } from "./replay-entry.js";
 import { floatingThemeSlot } from "../view/theme-button.js";
@@ -227,6 +230,13 @@ export class GameOverScene extends Phaser.Scene {
       const heard = seatResultOf(game.outcome, game.teams, config.localSeats);
       appSession().music?.playOutcome(config.scenarioId, heard === "tie" ? "conceded" : heard, packCode);
     }
+    // Names in the player's language, drawn English until the table is in.
+    const lang = artLanguageNow();
+    if (!cardNamesReady(lang) || !cardTextReady(lang)) {
+      void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(() => {
+        if (this.sys.isActive()) this.#draw();
+      });
+    }
     this.#draw();
     fadeScreenIn(this);
   }
@@ -250,7 +260,7 @@ export class GameOverScene extends Phaser.Scene {
       this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
       this.#button(
         "primary",
-        "Back to title",
+        t("gameOver.backToTitle"),
         { x: (width - 280) / 2, y: height / 2 - 26, width: 280, height: hit.primary },
         () => goToScreen(this, SCENES.title),
       );
@@ -362,7 +372,15 @@ export class GameOverScene extends Phaser.Scene {
     if (model.finalBlow) {
       const box: Rect = { x: width - pad - blowWidth, y: top, width: blowWidth, height: 0 };
       const frame = this.add.graphics();
-      const caption = label(this, box.x + 16, box.y + 16, "Final blow", typeRole.label, surface.paper.hex, ink.meta);
+      const caption = label(
+        this,
+        box.x + 16,
+        box.y + 16,
+        t("gameOver.finalBlow"),
+        typeRole.label,
+        surface.paper.hex,
+        ink.meta,
+      );
       // The card whose text ended the game, when one did: its scan, which opens Inspect for the whole text.
       const scan = model.finalBlow.cardInstanceId
         ? this.#causeCard(model.finalBlow.cardInstanceId, {
@@ -452,7 +470,7 @@ export class GameOverScene extends Phaser.Scene {
     // Right column: the table, then the actions.
     const sideX = width - pad - sideWidth;
     const tablePanel = this.add.graphics();
-    const tableTitle = this.#display(sideX + 16, bodyTop + 14, "The table", 20, surface.paper.hex);
+    const tableTitle = this.#display(sideX + 16, bodyTop + 14, t("gameOver.theTable"), 20, surface.paper.hex);
     let rowY = tableTitle.y + tableTitle.height + 10;
     for (const seat of model.seats) {
       const alpha = seat.defeated || seat.satOut ? 0.55 : 1;
@@ -484,7 +502,7 @@ export class GameOverScene extends Phaser.Scene {
         action.unavailable,
       );
     });
-    this.#button("quiet", "Back to title", stack.back, () => goToScreen(this, SCENES.title));
+    this.#button("quiet", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
     this.#status = this.add
       .text(stack.status.x, stack.status.y, "", textStyle(typeRole.emphasis, surface.paper.hex))
       .setWordWrapWidth(sideWidth);
@@ -619,7 +637,7 @@ export class GameOverScene extends Phaser.Scene {
     if (model.mvp) {
       const row = this.add.graphics();
       row.lineStyle(2.5, surface.paper.hex, 1).strokeRect(pad, y, column, 52);
-      label(this, pad + 11, y + 10, "Table MVP", typeRole.label, surface.paper.hex, ink.meta);
+      label(this, pad + 11, y + 10, t("gameOver.tableMvp"), typeRole.label, surface.paper.hex, ink.meta);
       this.add.text(
         pad + 11,
         y + 26,
@@ -653,7 +671,7 @@ export class GameOverScene extends Phaser.Scene {
         action.unavailable,
       );
     });
-    this.#button("secondary", "Back to title", stack.back, () => goToScreen(this, SCENES.title));
+    this.#button("secondary", t("gameOver.backToTitle"), stack.back, () => goToScreen(this, SCENES.title));
     return stack.overflow;
   }
 
@@ -728,12 +746,7 @@ export class GameOverScene extends Phaser.Scene {
     let y = heading.y + heading.height + 14;
     const textWidth = rect.width - 40 - 64;
     if (model.beats.length === 0) {
-      this.add.text(
-        rect.x + 20,
-        y,
-        "Nothing in the log stood out as a turning point.",
-        textStyle(typeRole.body, surface.paper.hex, 0.7),
-      );
+      this.add.text(rect.x + 20, y, t("gameOver.noTurningPoint"), textStyle(typeRole.body, surface.paper.hex, 0.7));
     }
     for (const beat of model.beats) {
       if (y > rect.y + rect.height - 50) break;
@@ -744,15 +757,7 @@ export class GameOverScene extends Phaser.Scene {
         .setWordWrapWidth(textWidth);
       y += Math.max(26, text.height) + 12;
     }
-    label(
-      this,
-      rect.x + 20,
-      rect.y + rect.height - 26,
-      "Derived from the game log — no hidden information used",
-      typeRole.label,
-      surface.paper.hex,
-      0.5,
-    );
+    label(this, rect.x + 20, rect.y + rect.height - 26, t("gameOver.derived"), typeRole.label, surface.paper.hex, 0.5);
   }
 
   /**
@@ -792,14 +797,14 @@ export class GameOverScene extends Phaser.Scene {
       const campaign = config.campaign;
       return [
         {
-          label: "Continue the campaign ▸",
+          label: t("gameOver.continueCampaign"),
           primary: true,
           run: () => void this.#continueCampaign(campaign),
           unavailable: undefined,
         },
       ];
     }
-    const missing = config ? undefined : "this game's setup isn't available";
+    const missing = config ? undefined : t("gameOver.setupMissing");
     return rematchActionsOf(config).map((action) => ({
       label: action.label,
       primary: action.primary,
@@ -853,7 +858,7 @@ export class GameOverScene extends Phaser.Scene {
     const record = await campaignService().recordForGame(campaign);
     this.#busy = false;
     if (!record) {
-      this.#status?.setText("Couldn't find this campaign run — it may have been abandoned or its data cleared.");
+      this.#status?.setText(t("gameOver.campaignMissing"));
       return;
     }
     goToScreen(this, SCENES.campaignAftermath, { runId: record.id });
@@ -873,7 +878,7 @@ export class GameOverScene extends Phaser.Scene {
     await store.start(config);
     if (store.state.status === "failed") {
       this.#busy = false;
-      this.#status?.setText(store.state.error ?? "could not start the rematch");
+      this.#status?.setText(store.state.error ?? t("gameOver.rematchFailed"));
       return;
     }
     // A rematch is a new game, so it opens where every new game does: the setup deal & mulligan screen, which hands

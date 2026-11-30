@@ -3,7 +3,9 @@
  * grouped by family (docs/achievements.md). What is earned, and the rank, is `progression/achievements.ts`'s; this
  * module only words and orders it. State is always a word as well as a look (EARNED / LOCKED / SOON), never color alone.
  */
+import { artLanguageNow } from "../art/art-source.js";
 import { t, type MessageKey } from "../i18n/translate.js";
+import { achievementTextIn } from "../progression/achievements-es.js";
 import {
   ACHIEVEMENT_FAMILIES,
   rankProgressOf,
@@ -195,7 +197,7 @@ export function trophyRowsOf(
       : view.sort === "points"
         ? s.def.points
         : view.sort === "name"
-          ? s.def.name
+          ? achievementTextIn(s.def, artLanguageNow()).name
           : order.get(s.def.id)!;
   for (const f of ordered(families, familyKey, (x) => x.index, view.descending)) {
     const expanded = view.expanded.has(f.family.id);
@@ -237,11 +239,12 @@ export function trophyRowsOf(
             fraction: status.progress.target > 0 ? Math.min(1, status.progress.current / status.progress.target) : 0,
           }
         : null;
+      const words = achievementTextIn(status.def, artLanguageNow());
       rows.push({
         kind: "achievement",
         id: status.def.id,
-        name: status.def.name,
-        detail: state === "untracked" ? `${status.def.description} ${trackedLater()}.` : status.def.description,
+        name: words.name,
+        detail: state === "untracked" ? `${words.description} ${trackedLater()}.` : words.description,
         state,
         stateLabel: t(
           state === "earned"

@@ -1,5 +1,5 @@
-import { activeEncounterDeck, activeVillain, applyCommand } from "@mc/engine";
-import { characterProfile, type GameState, type InstanceId } from "@mc/engine";
+import { activeEncounterDeck, activeEncounterDeckId, activeVillain, applyCommand } from "@mc/engine";
+import { characterProfile, type GameEvent, type GameState, type InstanceId } from "@mc/engine";
 import { CORE_DEPS } from "../index.js";
 import { coreScenario } from "../setup.js";
 import {
@@ -12,6 +12,7 @@ import {
   instancesOf,
   moveToHand,
   P1,
+  patchInstance,
   playerOf,
   run,
   settle,
@@ -20,6 +21,7 @@ import {
   startCoreGame,
   toHero,
 } from "../../testing/harness.js";
+import { driveEvents } from "../../testing/staging.js";
 
 const vsKlaw = (difficulty: "standard" | "expert" = "standard", modularSetIds?: readonly string[]) =>
   startCoreGame(
@@ -151,5 +153,70 @@ describe("Legions of Hydra modular set", () => {
     expect(legionsPrompts).toEqual([expect.arrayContaining([first, second])]);
     expect(inst(round4, second).threat - inst(round3, second).threat).toBe(2);
     expect(inst(round4, first).threat).toBe(inst(round3, first).threat);
+  });
+});
+
+// Masters of Mayhem (01133) — "Each Masters of Evil minion attacks the hero it is engaged with. If no attacks were made
+// this way, search …". RRG 1.8 "Form, Change Form" (p. 21): "While a player is in alter-ego form, card abilities that
+// interact with their hero do not interact with their identity." A minion engaged with an alter-ego has no hero to
+// attack, so the search happens instead (reported on Discord, Black Panther vs Klaw).
+describe("Masters of Mayhem (01133) and the engaged player's form", () => {
+  const MASTERS_OF_EVIL = ["01129", "01130", "01131", "01132"];
+  const mastersInPlay = (state: GameState) =>
+    MASTERS_OF_EVIL.flatMap((code) => instancesOf(state, code)).filter((id) =>
+      playerOf(state, P1).playArea.includes(id),
+    );
+  const attacksBy = (events: readonly GameEvent[], enemy: InstanceId) =>
+    events.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === enemy).length;
+  /** Klaw with Melter (01132) taken from the encounter deck and engaged with you (surgery: no reveal). */
+  function withMelterEngaged(): { state: GameState; melter: InstanceId } {
+    const start = vsKlaw();
+    const deckId = activeEncounterDeckId(start);
+    const piles = activeEncounterDeck(start);
+    const melter = instancesOf(start, "01132").find((id) => piles.deck.includes(id)) as InstanceId;
+    const placed: GameState = {
+      ...start,
+      encounterDecks: {
+        ...start.encounterDecks,
+        [deckId]: { ...piles, deck: piles.deck.filter((id) => id !== melter) },
+      },
+      players: start.players.map((p) => (p.playerId === P1 ? { ...p, playArea: [...p.playArea, melter] } : p)),
+    };
+    return { state: patchInstance(placed, melter, { faceup: true, engagedWith: P1, controllerId: null }), melter };
+  }
+
+  it("alter-ego: the engaged minion does not attack, so a Masters of Evil minion is searched out and engaged with you", () => {
+    const { state: start, melter: engaged } = withMelterEngaged();
+    expect(mastersInPlay(start)).toEqual([engaged]);
+    expect(playerOf(start, P1).identity.form).toBe("alterEgo");
+    const { state: after, events } = driveEvents(CORE_DEPS, stackEncounterDeck(start, "01186", "01133"), endTurn());
+    expect(attacksBy(events, engaged)).toBe(0);
+    expect(inst(after, identityOf(after)).damage).toBe(0);
+    const masters = mastersInPlay(after);
+    expect(masters).toHaveLength(2);
+    expect(masters.every((id) => inst(after, id).engagedWith === P1)).toBe(true);
+  });
+
+  it("alter-ego: a stunned engaged minion keeps its stun (it never tries to attack) and the search still happens", () => {
+    const { state: engaged, melter } = withMelterEngaged();
+    const start = patchInstance(engaged, melter, { statuses: { ...inst(engaged, melter).statuses, stunned: 1 } });
+    const { state: after, events } = driveEvents(CORE_DEPS, stackEncounterDeck(start, "01186", "01133"), endTurn());
+    expect(events.some((e) => e.type === "statusRemoved" && e.instanceId === melter)).toBe(false);
+    expect(inst(after, melter).statuses.stunned).toBe(1);
+    expect(mastersInPlay(after)).toHaveLength(2);
+  });
+
+  it("hero form: the engaged minion attacks the hero a second time and nothing is searched out", () => {
+    const { state: start, melter: engaged } = withMelterEngaged();
+    const { state: after, events } = driveEvents(
+      CORE_DEPS,
+      // Klaw gives himself 1 additional boost card when he attacks, so two fillers before Masters of Mayhem is dealt.
+      stackEncounterDeck(start, "01186", "01186", "01133"),
+      toHero(),
+      endTurn(),
+    );
+    // Once as the villain phase activates it, once for Masters of Mayhem.
+    expect(attacksBy(events, engaged)).toBe(2);
+    expect(mastersInPlay(after)).toEqual([engaged]);
   });
 });
