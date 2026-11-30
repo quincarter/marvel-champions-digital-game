@@ -139,7 +139,7 @@ export function poolListModel(
     empty:
       pool.length > 0
         ? null
-        : state.poolSearch?.pending
+        : state.poolSearch?.pending || state.answer === null
           ? t("pause.searching")
           : searched
             ? t("deckBuilder.noMatchSearch", { text: searched })

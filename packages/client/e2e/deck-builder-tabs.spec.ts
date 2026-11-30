@@ -57,6 +57,13 @@ const deckTabText = async (page: Page): Promise<string> => {
 async function openBuilder(page: Page): Promise<void> {
   await openApp(page, "screen=deck-builder&unlock=all", { landing: "DeckBuilder" });
   await settle(page);
+  // The pool worker loads the card pool before it answers the first list (issue #1091).
+  await waitFor(
+    async () => ((await stops(page)).some((s) => s.key.startsWith("card:")) ? true : null),
+    "the pool list",
+    20_000,
+  );
+  await settle(page);
 }
 
 test.describe("deck builder tabs on a phone", () => {
