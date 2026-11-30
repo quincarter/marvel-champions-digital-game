@@ -51,6 +51,8 @@ import { accent, dotGrid, ink, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
 import { McButton, dashedRect, fitText, label, paintDotGrid } from "../../ui/widgets.js";
+import { issueTitleIn } from "../../campaign/campaign-text.js";
+import { t } from "../../i18n/translate.js";
 import { destroyChildren } from "../../ui/destroy-children.js";
 import { fadeScreenIn, goToScreen } from "../../ui/transitions.js";
 import type { Rect } from "../../view/layout.js";
@@ -434,7 +436,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
     const skipRect: Rect = { x: width - headerPad - (phone ? 78 : 96), y: 14, width: phone ? 78 : 96, height: 30 };
     const skipButton = new McButton(this, {
       kind: "secondary",
-      label: "SKIP ▸▸",
+      label: t("scenario.skip"),
       type: typeRole.label,
       rect: skipRect,
       onClick: () => this.#leave(),
@@ -448,7 +450,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
       .text(
         headerPad,
         26,
-        view.title.toUpperCase(),
+        this.#titleIn(view.title).toUpperCase(),
         textStyle({ ...typeRole.barTitle, size: phone ? 26 : 36 }, surface.ink.hex),
       )
       .setOrigin(0, 0);
@@ -538,6 +540,13 @@ export class CampaignOpenerScene extends Phaser.Scene {
    * BEAT X OF Y", the current page spot-lit panel by panel, a beat-progress dot row, and an ink action bar with
    * "◂ BACK" (once past the first beat) and the reader's own "NEXT ▸"/"SUIT UP ▸" CTA.
    */
+  /** The issue's billed title in the player's language (the Spanish title where the box has one). */
+  #titleIn(english: string): string {
+    const nodeId = this.#story?.nodeId;
+    const campaignId = this.#reading?.campaignId;
+    return nodeId && campaignId ? issueTitleIn(campaignId, nodeId, english) : english;
+  }
+
   #drawComicReader(
     campaignId: string,
     width: number,
@@ -558,7 +567,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
     const skipRect: Rect = { x: width - headerPad - (phone ? 78 : 96), y: 14, width: phone ? 78 : 96, height: 30 };
     const skipButton = new McButton(this, {
       kind: "onInk",
-      label: "SKIP ▸▸",
+      label: t("scenario.skip"),
       type: typeRole.label,
       rect: skipRect,
       onClick: () => this.#leave(),
@@ -571,7 +580,9 @@ export class CampaignOpenerScene extends Phaser.Scene {
       this,
       headerPad,
       14,
-      this.#data.finale ? "FINALE" : `ISSUE #${this.#issueNumber} OF ${this.#issueTotal}`,
+      this.#data.finale
+        ? t("opener.finale")
+        : t("opener.issueOf", { number: this.#issueNumber, total: this.#issueTotal }),
       typeRole.label,
       surface.paper.hex,
       ink.label,
@@ -580,7 +591,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
       .text(
         headerPad,
         26,
-        story.title.toUpperCase(),
+        this.#titleIn(story.title).toUpperCase(),
         textStyle({ ...typeRole.barTitle, size: phone ? 22 : 30 }, surface.paper.hex),
       )
       .setOrigin(0, 0);
@@ -589,7 +600,7 @@ export class CampaignOpenerScene extends Phaser.Scene {
       .text(
         headerPad,
         26 + title.height + 4,
-        `${view.step.pageLabel} · ${view.step.beatLabel}${
+        `${view.step.counterLabel}${
           view.step.credit
             ? `
 ${view.step.credit}`
@@ -638,7 +649,7 @@ ${view.step.credit}`
         };
     const nextButton = new McButton(this, {
       kind: "primary",
-      label: this.#data.finale && view.isLast ? "DONE ▸" : view.ctaLabel,
+      label: this.#data.finale && view.isLast ? t("opener.done") : view.ctaLabel,
       type: typeRole.barTitle,
       rect: ctaRect,
       onClick: () => this.#advanceComic(),
@@ -652,7 +663,7 @@ ${view.step.credit}`
       this.#buttons.push(
         new McButton(this, {
           kind: "onInk",
-          label: "◂ BACK",
+          label: t("scenario.backCaps"),
           type: typeRole.label,
           rect: backRect,
           onClick: () => this.#backComic(),
