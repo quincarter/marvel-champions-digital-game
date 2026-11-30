@@ -364,3 +364,36 @@ describe("FocusStopsController", () => {
     expect(s.intent("next")).toBe(false);
   });
 });
+
+describe("virtual stops and tabs", () => {
+  it("measures a stop by its own box when it has one, and scrolls it in before the ring is drawn", () => {
+    const s = service();
+    const grid = button("grid", 0, 0, 400, 400);
+    const ensured = vi.fn();
+    const a = stopOf(grid, { id: "card-a", box: () => ({ x: 0, y: 0, width: 50, height: 50 }) });
+    const b = stopOf(grid, {
+      id: "card-b",
+      box: () => ({ x: 100, y: 0, width: 50, height: 50 }),
+      ensureVisible: ensured,
+    });
+    s.register({}, [a, b]);
+    s.focus("card-a");
+    s.intent("right");
+    expect(s.focused).toBe("card-b");
+    expect(ensured).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a pad shoulder button to onTab and the keyboard Page keys to onPage", () => {
+    const s = service();
+    const el = button("a", 0, 0);
+    const onTab = vi.fn();
+    const onPage = vi.fn();
+    s.register({}, [stopOf(el)], { onTab, onPage });
+    s.intent("pageNext");
+    s.intent("pagePrevious");
+    expect(onTab.mock.calls).toEqual([[1], [-1]]);
+    s.intent("pageNext", "key");
+    expect(onPage).toHaveBeenCalledWith(1);
+    expect(onTab).toHaveBeenCalledTimes(2);
+  });
+});
