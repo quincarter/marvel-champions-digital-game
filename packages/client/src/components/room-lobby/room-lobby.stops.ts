@@ -36,3 +36,18 @@ export const LOBBY_STOP = {
   /** The footer's line of words (`data-key`, read by the specs). */
   footerWords: "footer-words",
 } as const;
+
+/**
+ * Whether a stop key belongs to a seat card (its Take / Leave, take over, Give to and the people it lists, Set deck, a
+ * request's Approve and Deny, a missing pack's Mod Store link), by the builders above, so the lobby's Down steering and the
+ * seat model cannot drift apart. Not seat stops, by design: the seat count's `seats:*` buttons, the settings' own Mod Store
+ * link (`modstore:<mod>`, one segment after the prefix, where a seat's is `modstore:<seat>:<mod>`), the tabs, header and chat.
+ */
+export function isSeatStop(key: string): boolean {
+  const families = [LOBBY_STOP.seat, LOBBY_STOP.play, LOBBY_STOP.give, LOBBY_STOP.deck].map((family) => family(""));
+  if (families.some((prefix) => key.startsWith(prefix))) return true;
+  const request = [LOBBY_STOP.approve, LOBBY_STOP.deny].map((family) => family("", ""));
+  if (request.some((prefix) => key.startsWith(prefix.slice(0, prefix.indexOf(":") + 1)))) return true;
+  const modPrefix = LOBBY_STOP.seatModStore("", "").slice(0, LOBBY_STOP.seatModStore("", "").indexOf(":") + 1);
+  return key.startsWith(modPrefix) && key.split(":").length === 3;
+}

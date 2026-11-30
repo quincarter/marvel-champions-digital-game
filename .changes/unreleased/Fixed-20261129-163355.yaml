@@ -1,0 +1,3 @@
+kind: Fixed
+body: Settings no longer blanks the Title behind it; the Title stays drawn, dimmed.
+time: 2026-11-29T16:33:55.8528856-05:00
