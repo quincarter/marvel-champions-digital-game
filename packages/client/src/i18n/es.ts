@@ -2497,6 +2497,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "controls.shortcut.evidence": "Pruebas",
   "controls.shortcut.discard": "Abrir tu pila de descartes",
   "controls.shortcut.deckLeft": "Ver las cartas que quedan en tus mazos",
+  "controls.shortcut.viewSeat": "Ver el lado de la mesa del héroe {seat}",
+  "controls.shortcut.actSeat": "Actuar por el héroe {seat} fuera de su turno",
   "controls.layer.attack": "Atacar",
   "controls.layer.thwart": "Intervenir",
   "controls.layer.recover": "Recuperar",
@@ -2570,6 +2572,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "En una ventana de decisión. En la mesa, lista las cartas que quedan en tus mazos si esa opción está activada",
   "controls.pad.discard.action": "Abrir tu pila de descartes",
   "controls.pad.discard.note": "En la mesa, cuando la pila tiene una carta. A sobre la pila hace lo mismo",
+  "controls.pad.viewSeat.action": "Ver el lado de un héroe",
+  "controls.pad.viewSeat.note":
+    "En la mesa: mantén LB y pulsa un botón frontal por orden de asiento (A asiento 1, B 2, X 3, Y 4)",
+  "controls.pad.actSeat.action": "Actuar por un héroe fuera de turno",
+  "controls.pad.actSeat.note":
+    "En la mesa, donde la fila de un héroe ofrece Actuar: mantén RB y pulsa el botón de su asiento",
   "controls.layerNote.attack": "El ataque básico de tu héroe",
   "controls.layerNote.thwart": "La intervención básica de tu héroe",
   "controls.layerNote.recover": "La recuperación básica del alter ego",
@@ -2617,6 +2625,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "controls.kb.evidence": "Cuando hay pruebas en la mesa",
   "controls.kb.discard": "Cuando tu pila de descartes tiene una carta",
   "controls.kb.deckLeft": "Cuando una opción de Cartas restantes está activada",
+  "controls.kb.viewSeat.action": "Ver el lado de un héroe",
+  "controls.kb.viewSeat.note": "El botón Ver de los otros héroes, F1 a F4 por orden de asiento",
+  "controls.kb.actSeat.action": "Actuar por un héroe fuera de turno",
+  "controls.kb.actSeat.note":
+    "El botón Actuar de los otros héroes, Mayús + la tecla F del asiento, donde la fila lo ofrece",
   "controls.kb.peek": "Muestra la mesa detrás de la ventana",
   "controls.kb.expand": "Abre o cierra la ventana completa",
   "controls.kb.choose.action": "Responder una elección pequeña",
