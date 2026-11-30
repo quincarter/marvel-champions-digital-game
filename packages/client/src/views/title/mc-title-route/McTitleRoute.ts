@@ -120,7 +120,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
   #end: (() => void)[] = [];
   #resize: ResizeObserver | null = null;
   #wiring = 0;
-  #artReady = false;
+  /** Resolves when the art column has painted (or failed, or there is none). */
+  #artPromise: Promise<void> = Promise.resolve();
+  #resolveArt: () => void = () => undefined;
   #reads = false;
   #popupState = { language: false, music: false };
 
@@ -203,7 +205,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     camera.on("camerafadeoutstart", fadeOut);
     this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
     setChromeDrawnByDom(SCENES.title, true);
+    this.#artPromise = new Promise((resolve) => (this.#resolveArt = resolve));
     this.#choose();
+    if (this.#art === null) this.#resolveArt();
     this.#checkRankUp();
     // Pop-ups' open state and the chrome slots, read now and then: no frame loop drives this page.
     const watching = setInterval(() => this.#watch(), WATCH_MS);
@@ -232,7 +236,8 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     feeds.start((teardown) => void this.#end.push(teardown));
     // The screen stays on the void until the picture is in and the reads have landed, at most as long as a Phaser screen holds.
     void Promise.race([
-      Promise.all([refreshUnlocks().catch(() => false), feeds.refreshSaves()]),
+      // The picture too, but never past the same cap: a slow decode must not leave the screen on the void.
+      Promise.all([refreshUnlocks().catch(() => false), feeds.refreshSaves(), this.#artPromise]),
       new Promise((resolve) => setTimeout(resolve, motion.screenHoldMaxMs)),
     ]).then(() => {
       this.#reads = true;
@@ -285,7 +290,7 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
   }
 
   #reveal(): void {
-    if (!this.#reads || (!this.#artReady && this.#art !== null) || this.ready) return;
+    if (!this.#reads || this.ready) return;
     this.ready = true;
     this.#fade?.in();
   }
@@ -434,10 +439,7 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
         style=${dim || "position:absolute;inset:0"}
         .src=${this.#art?.url ?? null}
         ?phone=${!this.#wide}
-        @mc-title-art-ready=${() => {
-          this.#artReady = true;
-          this.#reveal();
-        }}
+        @mc-title-art-ready=${() => this.#resolveArt()}
       ></mc-title-art>
       <mc-title-page
         style="position:absolute;inset:0;visibility:${this.ready ? "visible" : "hidden"}"

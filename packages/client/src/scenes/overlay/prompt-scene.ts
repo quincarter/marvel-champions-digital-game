@@ -29,6 +29,8 @@ export interface PromptBegin {
   readonly silence: string | readonly string[];
   /** Start: pressed from anywhere (the tutorial's Resume). Without one Start does nothing. */
   readonly onPause?: () => void;
+  /** True while something above owns the keyboard and pad (the sync screen the sync question opens). */
+  readonly blocked?: () => boolean;
   /** The stop A presses with nothing focused (the renderer notice's OK). */
   readonly primary?: () => string | null;
 }
@@ -54,6 +56,7 @@ export abstract class PromptScene extends OverlayScene<"mc-confirm-prompt"> {
         onCancel: () => this.dismissed(),
         ...(options.onPause ? { onPause: options.onPause } : {}),
         ...(options.primary ? { primary: options.primary } : {}),
+        ...(options.blocked ? { blocked: options.blocked } : {}),
       },
     });
     this.#draw();

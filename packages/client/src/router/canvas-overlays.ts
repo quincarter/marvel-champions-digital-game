@@ -6,12 +6,7 @@
  */
 import { SCENES } from "../scenes/keys.js";
 
-export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
-  SCENES.gamesList,
-  SCENES.steamUpdate,
-  SCENES.syncSetupPrompt,
-  SCENES.syncData,
-]);
+export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([SCENES.gamesList, SCENES.steamUpdate, SCENES.syncData]);
 
 /** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */
 export function canvasStateFor(runningKeys: readonly string[]): "hidden" | "overlay" {
