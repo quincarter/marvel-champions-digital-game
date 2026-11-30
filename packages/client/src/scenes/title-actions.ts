@@ -25,7 +25,7 @@ import { openReportIssue } from "./report-button.js";
 import type { ScenarioSelectData } from "./scenario-select.js";
 import type { ThemeButtonScene } from "./theme-button.js";
 import type { TitleBanner } from "./title-banner.js";
-import type { TitleFeeds } from "./title-feeds.js";
+import type { TitleStore } from "../shared/stores/title.store.js";
 import { newGameDraft } from "./title-draft.js";
 import { guidePrefs, setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { isFirstLaunch } from "../guide/guide-prefs.js";
@@ -34,7 +34,7 @@ import { appSession } from "../session.js";
 /** What the actions need of the scene. */
 export interface TitleActionHost {
   readonly scene: Phaser.Scene;
-  readonly feeds: TitleFeeds;
+  readonly feeds: TitleStore;
   readonly banner: TitleBanner | null;
   /** Goes to another screen. */
   readonly leave: (scene: string, data?: object) => void;

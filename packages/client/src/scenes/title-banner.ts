@@ -12,7 +12,7 @@ import { dismissUpdate } from "../platform/update-dismissal.js";
 import { STEAM_UPDATE_CLOSED } from "../view/steam-update.js";
 import { SCENES } from "./keys.js";
 import type { SteamUpdateSceneData } from "./steam-update.js";
-import type { TitleFeeds } from "./title-feeds.js";
+import type { TitleStore } from "../shared/stores/title.store.js";
 import { openExternal } from "../platform/platform.js";
 import { quitForSteamUpdate, type SteamInstall } from "../platform/steam-install.js";
 import type { SelfUpdate } from "../platform/self-update.js";
@@ -153,7 +153,7 @@ export function titleBannerOf(state: TitleBannerState, on: TitleBannerHandlers):
 }
 
 /** The update panel: the Steam script's update, or with `installer` the game's own (`platform/self-update.ts`). */
-function openSteamUpdate(scene: Phaser.Scene, feeds: TitleFeeds, update: AvailableUpdate, installer: boolean): void {
+function openSteamUpdate(scene: Phaser.Scene, feeds: TitleStore, update: AvailableUpdate, installer: boolean): void {
   if (scene.scene.isActive(SCENES.steamUpdate)) return;
   const selfKind = feeds.selfUpdate?.kind ?? "";
   scene.scene.launch(SCENES.steamUpdate, {
@@ -175,7 +175,7 @@ function openSteamUpdate(scene: Phaser.Scene, feeds: TitleFeeds, update: Availab
 }
 
 /** The banner for what `feeds` knows now; its close buttons call `redraw` once the notice is gone. */
-export function titleBannerFor(scene: Phaser.Scene, feeds: TitleFeeds, redraw: () => void): TitleBanner | null {
+export function titleBannerFor(scene: Phaser.Scene, feeds: TitleStore, redraw: () => void): TitleBanner | null {
   return titleBannerOf(
     {
       update: feeds.update,

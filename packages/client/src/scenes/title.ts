@@ -9,11 +9,8 @@
  * (`title-facts.ts`), and hears the one `mc-title` event (`title-actions.ts`); the ink ground and the picture under the
  * page's art column are Phaser's (`title-art-layer.ts`). Navigation, the focus route and the pop-ups' hand-off stay the
  * scene's.
- *
- * This retires the setup half `TitleScene` used to carry (scenario, difficulty, modular sets, seats, seed): that flow
- * lives across `ScenarioSelectScene` → `SeatsScene` → `TableSetupScene`, each reading and writing the one `SetupDraft`
- * `New game` hands off to the first of them. Campaign opens The Saga (`scenes/campaign/saga.ts`); Extras
- * (`scenes/extras.ts`) opens the comics, artwork, hero and villain files and soundtrack that play has unlocked.
+ * This retires the setup half `TitleScene` used to carry: that flow lives across `ScenarioSelectScene` → `SeatsScene` →
+ * `TableSetupScene`. Campaign opens The Saga (`scenes/campaign/saga.ts`); Extras (`scenes/extras.ts`) opens what play has unlocked.
  */
 
 import Phaser from "phaser";
@@ -76,7 +73,9 @@ import { TitleArtLayer } from "./title-art-layer.js";
 import { titleBannerFor, type TitleBanner } from "./title-banner.js";
 import { newGameDraft } from "./title-draft.js";
 import { titleFactsOf } from "./title-facts.js";
-import { TitleFeeds } from "./title-feeds.js";
+import { TitleStore } from "../shared/stores/title.store.js";
+import { watch } from "../shared/stores/signals.js";
+import { installTitleDemo } from "./title-demo.js";
 import { resumeSave } from "./title-resume.js";
 import { titleRouteOptions, watchTitleWorld } from "./title-world.js";
 import { SYNC_NOW_STOP } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
@@ -111,7 +110,7 @@ const CHROME_REPLACE_MS = 250;
 const NOTICE_RING_INSET = 6;
 
 export class TitleScene extends Phaser.Scene {
-  #feeds: TitleFeeds | null = null;
+  #feeds: TitleStore | null = null;
   /** Why the game picked to resume could not be, said above the footer. */
   #statusText: string | null = null;
   #starting = false;
@@ -159,10 +158,16 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
-    const feeds = new TitleFeeds(this, () => this.#rebuild(true));
+    const feeds = new TitleStore(() => this.sys.isActive());
     this.#turns.reopen();
     this.#feeds = feeds;
     feeds.reset();
+    // The store's facts are signals: any answer that lands redraws the page (`shared/stores/title.store.ts`).
+    const stopFeeds = watch(
+      () => feeds.read(),
+      () => this.#rebuild(true),
+    );
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopFeeds);
     this.#starting = false;
     this.#rankUp = null;
     this.#popups = { language: false, music: false };
@@ -246,19 +251,15 @@ export class TitleScene extends Phaser.Scene {
     // Read now so Settings ▸ More can offer Add to Steam (#844) when it opens; once it has added the game, the Title
     // takes the Steam script's update and says so, without a relaunch.
     void steamAdd();
-    feeds.start();
+    feeds.start((teardown) => this.events.once(Phaser.Scenes.Events.SHUTDOWN, teardown));
     // Dev-only visual-QA hook (never read by product code): puts saves, an update, a status or a replay problem on the Title.
-    if (__MC_TEST_HOOKS__) {
-      (window as unknown as { __mcTitleDemo?: unknown }).__mcTitleDemo = (
-        patch: Partial<TitleFeeds> & { status?: string; problem?: string },
-      ): void => {
-        const { status, problem, ...rest } = patch;
-        Object.assign(feeds, rest);
-        if (status !== undefined) this.#statusText = status;
-        if (problem !== undefined) this.#replayProblem(problem);
-        this.#rebuild(true);
-      };
-    }
+    if (__MC_TEST_HOOKS__)
+      installTitleDemo(
+        feeds,
+        (text) => (this.#statusText = text),
+        (text) => this.#replayProblem(text),
+        () => this.#rebuild(true),
+      );
   }
 
   /** Mounts the page once; its one event is a press on a control, by the control's focus stop key. */
@@ -290,11 +291,7 @@ export class TitleScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * The Report and music buttons' slots are where the page drew them, so the chrome scenes (which paint nothing here)
-   * keep the pop-ups, the focus route and the music player anchored to the buttons the player sees. The language and
-   * theme slots follow from these two by the same measures the CSS row uses (`view/language-button.ts`).
-   */
+  /** The Report and music slots are where the page drew those buttons; language and theme follow by the CSS row's measures. */
   #placeChrome(): void {
     const rectOf = (key: string): Rect | null => {
       const stop = this.#stops.get(key);
@@ -307,11 +304,7 @@ export class TitleScene extends Phaser.Scene {
     setMusicSlot(SCENES.title, music ?? (report ? musicSlotBeside(report) : null));
   }
 
-  /**
-   * The rank-up fanfare (docs/achievements.md): when the Title shows a higher rank than the last visit stored, the badge
-   * turns red and reads "Rank up: <name>" for a few seconds, with the short Extras sting. The rank is remembered at once,
-   * so a second check (after the refresh) or a redraw never repeats it.
-   */
+  /** The rank-up fanfare (docs/achievements.md): a higher rank than the last visit's, said once, with the Extras sting. */
   #checkRankUp(): void {
     // Not on points nobody has read yet: Boot can reach Title before the first progress read lands (#871).
     if (earnedAchievementIds() === null) return;
