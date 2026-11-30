@@ -8,12 +8,14 @@
  * the card's scan as an image beside the pointer, sized and placed by the same pure rules (`view/card-hover.ts`:
  * `hoverCardSize`, `hoverPlacement`, `hoverArea`'s desktop and setting gate, `hoverWorthShowing`). It never takes input.
  *
- * A card with no scan (a missing file, a custom card) shows no popover here: the generated frame is drawn by the Phaser card-face
- * baker, which a scene-free service does not have; the picture's own Inspect still opens the full card.
+ * A card with no scan (a pack that ships none, a scan that does not load) shows its generated face instead
+ * (`generated-face.ts`, the DOM twin of the Phaser drawing), from the card's own record.
  */
 import type { AnyCard } from "@mc/content";
 import type { CardHoverDetail } from "@mc/ui";
 import { artFor, defaultFaceFor, type CardFace } from "../../art/art-source.js";
+import { faceModelOf } from "../../view/generated-face-model.js";
+import { renderGeneratedFace } from "./generated-face.js";
 import type { CardHoverScale } from "../../settings.js";
 import { HOVER_DELAY_MS, hoverCardSize, hoverPlacement, hoverWorthShowing, type Size } from "../../view/card-hover.js";
 import { formFactorFor, type Rect } from "../../view/layout.js";
@@ -120,8 +122,17 @@ export class HoverService {
     if (!pending || this.#deps.allowed?.() === false) return;
     const { cardId, face, rect } = pending.detail;
     const card = this.#deps.cardOf(cardId);
-    const art = artFor(card, (face as CardFace | undefined) ?? defaultFaceFor(card));
-    if (!art) return;
+    const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
+    const art = artFor(card, shownFace);
+    // No picture, or none that loads: the card's own generated face, when its record is known.
+    const generated = (): void => {
+      if (!card || this.#shownFor !== cardId) return;
+      this.#image.style.display = "none";
+      this.#face?.remove();
+      this.#face = renderGeneratedFace(faceModelOf(card, shownFace), this.#size.width, this.#size.height);
+      this.#popover.append(this.#face);
+    };
+    if (!art && !card) return;
     const view = this.#deps.viewport();
     const area: Rect = { x: 0, y: 0, width: view.width, height: view.height };
     const onTable: Rect = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -132,12 +143,16 @@ export class HoverService {
       this.#place();
     };
     this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
-    this.#image.src = art.url;
     this.#shownFor = cardId;
+    this.#image.style.display = "block";
+    this.#image.onerror = generated;
+    if (art) this.#image.src = art.url;
+    else generated();
     this.#place();
   }
 
   #size: Size = { width: 0, height: 0 };
+  #face: HTMLElement | null = null;
 
   #place(): void {
     const view = this.#deps.viewport();
@@ -149,6 +164,14 @@ export class HoverService {
       width: `${this.#size.width}px`,
       height: `${this.#size.height}px`,
     });
+    // A generated face is laid out at the popover's size, so a resize of the popover (the scan's shape arriving) redraws it.
+    if (
+      this.#face &&
+      (this.#face.style.width !== `${this.#size.width}px` || this.#face.style.height !== `${this.#size.height}px`)
+    ) {
+      this.#face.style.width = `${this.#size.width}px`;
+      this.#face.style.height = `${this.#size.height}px`;
+    }
   }
 
   #clear(): void {
@@ -156,6 +179,9 @@ export class HoverService {
     this.#timer = null;
     this.#pending = null;
     this.#shownFor = null;
+    this.#face?.remove();
+    this.#face = null;
+    this.#image.removeAttribute("src");
     this.#popover.style.display = "none";
   }
 }

@@ -8,6 +8,24 @@ vi.mock("../../art/art-source.js", () => ({
   defaultFaceFor: () => ({ kind: "front" }),
 }));
 
+vi.mock("../../view/generated-face-model.js", () => ({
+  PIP_GLYPH: { physical: "P", mental: "M", energy: "E", wild: "*" },
+  faceScaleOf: (width: number) => Math.max(0.62, Math.min(1.8, width / 150)),
+  statLineOf: (stats: { label: string; value: string }[]) =>
+    stats.map((stat) => stat.label + " " + stat.value).join(" / "),
+  faceModelOf: (card: { name: string }) => ({
+    name: card.name,
+    typeLine: "Ally",
+    cost: 2,
+    traits: ["Avenger"],
+    rulesText: "Does a thing.",
+    resourceIcons: ["physical"],
+    stats: [{ label: "ATK", value: "3" }],
+  }),
+}));
+
+const record = { name: "Black Widow" } as never;
+
 const shell = (): HTMLElement => {
   const el = document.createElement("div");
   document.body.append(el);
@@ -120,11 +138,39 @@ describe("HoverService", () => {
     expect(popover().style.display).toBe("none");
   });
 
-  it("shows nothing for a card with no scan", () => {
+  it("shows nothing for a card with no scan and no record", () => {
     art.url = null;
     hover(root, small);
     vi.advanceTimersByTime(1000);
     expect(popover().style.display).toBe("none");
+  });
+
+  it("shows the generated face from the card's record when it has no scan", () => {
+    art.url = null;
+    service.destroy();
+    service = new HoverService({ cardOf: () => record, scale: () => scale, viewport: () => view });
+    service.attach(root);
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    expect(popover().style.display).toBe("block");
+    const face = popover().querySelector(".mc-generated-face")!;
+    expect(face.textContent).toContain("Black Widow");
+    expect(face.textContent).toContain("ATK 3");
+    expect(face.textContent).toContain("Does a thing.");
+    expect(popover().querySelector("img")?.style.display).toBe("none");
+  });
+
+  it("swaps to the generated face when the scan does not load, and clears it with the hover", () => {
+    service.destroy();
+    service = new HoverService({ cardOf: () => record, scale: () => scale, viewport: () => view });
+    service.attach(root);
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    expect(popover().querySelector(".mc-generated-face")).toBeNull();
+    popover().querySelector("img")!.dispatchEvent(new Event("error"));
+    expect(popover().querySelector(".mc-generated-face")).not.toBeNull();
+    end(root);
+    expect(popover().querySelector(".mc-generated-face")).toBeNull();
   });
 
   it("closes on a press, a wheel turn or a key", () => {
