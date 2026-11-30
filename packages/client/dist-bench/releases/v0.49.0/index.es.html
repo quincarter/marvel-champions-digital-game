@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v0.49.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="Novedades de la v0.49.0 del juego digital de Marvel Champions hecho por fans: Undo llega más allá del inicio de tu turno, un robo o una revelación, Pause tiene una pantalla Manual adjust para corregir la mesa a mano y una búsqueda que encuentra cualquier ajuste, y quince reportes de jugadores están atendidos, desde Giant Strength hasta Wolverine's Claws."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v0.49.0" />
+    <meta
+      property="og:description"
+      content="Undo past your turn y Manual adjust: deshaz una jugada o arregla la mesa a mano."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v0.49.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v0.49.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    .notice { border: 0; background: var(--gold); color: var(--gold-ink); font: 700 16px/1.5 var(--b); margin: 0 0 24px; }
+      h1 { line-height: 1.04; } .thanks h2 { font-size: clamp(48px, 6vw, 70px); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="notice" role="note" data-history-link>Todo el texto en español fue traducido con IA y puede contener errores.</div>
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Informe de la versión</div>
+          <h1>El parche más poderoso<br /><span class="g">de la Tierra</span></h1>
+        </div>
+        <div class="meta"><span class="v">v0.49.0</span> · PR de la versión <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/798">#798</a><br />después de v0.48.0 (17 nov)<br />Android · Web · Windows · macOS · Linux<br />18 nov 2026<span data-history-link ><br /><a href="../index.html?lang=es#v0.49.0">Todas las versiones</a> · <a href="index.html" lang="en">English</a></span ></div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Logro desbloqueado</small><span>Vengadores reunidos</span></div>
+        </div>
+        <p><b>Un clic equivocado o un error ya no tienen por qué costarte la partida.</b> Undo ahora llega más allá del inicio de tu turno, un robo, una revelación y la fase de villano, y Pause tiene una pantalla Manual adjust para corregir la mesa a mano. Las dos funciones nacen de la petición de @sgaon42, y una partida que cambias así simplemente deja de contar para tus estadísticas. La búsqueda de Pause ahora encuentra cualquier ajuste, todas las búsquedas perdonan las erratas, los planes se pueden dibujar en grande y las cartas hablan español. Los diez reportes de @bluefireF5ran corrigen Madame Web, Wolverine's Claws, Silk Sense y más, y Giant Strength, One Way or Another y Morphogenetics también están corregidas.</p>
+      </section>
+
+      <section class="grid" aria-label="Esta versión en números">
+        <div class="tile big">
+          <h4>Hasta dónde llega Undo</h4>
+          <div class="n">Jugada 1</div>
+          <p>una jugada por pulsación, hasta la primera jugada de la partida, si quieres llegar tan lejos.</p>
+        </div>
+        <div class="tile">
+          <h4>Opciones de Undo</h4>
+          <div class="n c-blue">3</div>
+          <p>Allow, Warn u Off, en Settings ▸ Gameplay.</p>
+        </div>
+        <div class="tile">
+          <h4>Reportes atendidos</h4>
+          <div class="n c-green">15</div>
+          <p>de seis jugadores, diez de ellos de @bluefireF5ran.</p>
+        </div>
+      </section>
+
+      <!-- ============ UNDO ============ -->
+      <div class="band gold">
+        <h2>Undo más allá de tu turno</h2>
+        <div class="lab">Issue #791 · PR #793</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>La Gema del Tiempo</span></div>
+      </div>
+      <p class="lead"><b>Undo se detenía al inicio de tu turno o en la última carta que robaste o revelaste.</b> Ahora, cuando el Undo normal ya no tiene nada que deshacer, cada pulsación retrocede una jugada más: más allá de un robo, una revelación, el turno de otro héroe y la fase de villano, hasta la primera jugada de la partida.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/undo-setting.webp"
+            alt="Settings, la pestaña Game: Undo past your turn, una regla de la casa, con Allow, Warn y Off, Warn seleccionado"
+            width="644"
+            height="210"
+            loading="lazy"
+          />
+          <figcaption>Settings ▸ Gameplay ▸ Undo past your turn</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Allow, Warn u Off</h3>
+          <ul class="ck">
+            <li><b>Warn</b>, la opción por defecto, muestra un aviso "This game won't count" una vez por partida antes de que Undo llegue tan lejos.</li>
+            <li><b>Allow</b> retrocede sin preguntar.</li>
+            <li><b>Off</b> limita Undo a tu propio turno, como antes.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Mismo robo, misma partida</h3>
+          <p>Terminar tu turno se deshace junto con la fase de villano que vino después. Retroceder vuelve a reproducir la partida guardada, así que repetir la misma jugada <b>da el mismo robo</b>: Undo es para un clic equivocado, no para volver a tirar.</p>
+        </div>
+        <div class="box">
+          <h3>Jump to a moment</h3>
+          <p>Pause ▸ <b>Jump to a moment</b> sigue el mismo ajuste, así que puedes elegir una línea del registro de un turno anterior y volver directamente a ella.</p>
+        </div>
+      </div>
+
+      <!-- ============ MANUAL ADJUST ============ -->
+      <div class="band">
+        <h2>Manual adjust</h2>
+        <div class="lab">Issue #791 · PR #793</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Deformador de la realidad</span></div>
+      </div>
+      <p class="lead"><b>Pause ▸ Manual adjust corrige la mesa a mano.</b> Elige qué corregir, un héroe, el villano, un esbirro, un plan, una carta en juego o en tu mano, y luego el cambio. Cada corrección es una línea en el registro de la partida, así que las partidas guardadas, los retrocesos y las repeticiones la conservan.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/adjust-list.webp"
+            alt="La lista de Manual adjust: los héroes con su daño y su estado, Rhino, cuatro esbirros y el plan principal con 14 de amenaza"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Elige qué corregir</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/adjust-phone.webp"
+            alt="La misma lista en un teléfono, con Done abajo"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un teléfono, bajo Reference en Pause</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/adjust-target.webp"
+            alt="Manual adjust para Stephen Strange, agotado: +1 damage, Give stunned, Give confused, Give tough, Ready, Draw 1 y Change to hero"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Los ajustes de un héroe</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/adjust-warning.webp"
+            alt="This game won't count: Manual adjust cambia la mesa a mano, y la partida dejará de contar para tus estadísticas o logros, con Cancel y Adjust anyway"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>El aviso antes de tu primer ajuste</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Lo que puedes corregir</h3>
+          <ul class="ck">
+            <li><b>Daño, amenaza y contadores</b>, de uno en uno, hacia arriba o hacia abajo.</li>
+            <li><b>Aturdido, confundido y tough</b>, para darlos o quitarlos.</li>
+            <li><b>Agotar o preparar</b> una carta, <b>descartar</b> una del juego o de la mano, <b>robar 1</b>.</li>
+            <li><b>Cambiar de forma</b>, a héroe o a álter ego.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Las reglas siguen valiendo</h3>
+          <p>Una corrección no abre respuestas propias, pero las reglas permanentes del juego se aplican después: un esbirro con 0 puntos de vida es derrotado y un plan que llega a su objetivo se completa. No se puede ajustar nada mientras haya una elección abierta.</p>
+        </div>
+      </div>
+
+      <!-- ============ ADJUSTED ============ -->
+      <div class="band gold">
+        <h2>Estadísticas justas, pase lo que pase</h2>
+        <div class="lab">Issue #791 · PR #793</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Palabra de héroe</span></div>
+      </div>
+      <p class="lead"><b>Una partida que ajustas o deshaces más allá de tu turno queda marcada como ajustada, y la marca no se quita.</b> Los logros, los desbloqueos, los Extras, tus estadísticas, los análisis de mazos y las estadísticas globales la dejan fuera, así que una victoria ahí sigue siendo una partida que jugaste, solo que no cuenta.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/pause-adjusted.webp"
+            alt="Pause después de un ajuste: Adjusted: not counted toward stats sobre Manual adjust y Concede, y Manual adjust: +1 damage on Peter Parker en Jump to a moment"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Pause dice que la partida está ajustada, y el registro nombra la corrección</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>Past games sigue mostrando una partida ajustada, y la marca se conserva al retroceder, al recargar y al sincronizar dispositivos.</li>
+          <li>Un registro exportado, una repetición compartida y un reporte de problema dicen cuándo se ajustó una partida.</li>
+        </ul>
+      </div>
+
+      <!-- ============ SEARCH ============ -->
+      <div class="band">
+        <h2>Encuentra cualquier ajuste desde Pause</h2>
+        <div class="lab">Issue #800 · PR #801</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Heimdall lo ve todo</span></div>
+      </div>
+      <p class="lead"><b>Escribe en la búsqueda de Pause y los resultados ocupan el menú,</b> agrupados con Settings primero, luego Rules, las filas Reference de Pause y más. Un ajuste se cambia ahí mismo: "undo" muestra Undo past your turn con Allow, Warn y Off.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/search-undo.webp"
+            alt="Pause con undo escrito: Undo past your turn con Allow, Warn y Off en Settings, luego la búsqueda en el glosario, Game log y los controles de Undo"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>"undo": el ajuste, que se cambia ahí mismo</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/search-phone.webp"
+            alt="La misma búsqueda en un teléfono, con los resultados llenando el panel de Pause sobre Resume"
+            width="412"
+            height="924"
+            loading="lazy"
+          />
+          <figcaption>En un teléfono, los resultados llenan el panel</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/search-zoom.webp"
+            alt="Pause con zoom escrito: Card size y Card size on hover con sus opciones, e Inspect, hold to zoom, en Controls"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>"zoom", un sinónimo, encuentra Card size</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Todas las búsquedas perdonan</h3>
+          <ul class="ck">
+            <li><b>Sinónimos</b>: "rewind" encuentra Undo past your turn, "mute" encuentra las filas de sonido.</li>
+            <li><b>Los acentos, las mayúsculas, las erratas y las letras que faltan</b> no importan: "crd siz" encuentra Card size, en cualquier búsqueda del juego.</li>
+            <li>La lista de héroes, el glosario de Rules, el lector del reglamento y el selector de cartas de campaña ahora buscan igual que Settings, Pause y el constructor de mazos.</li>
+            <li>Las tabletas y el escritorio también tienen el campo de búsqueda de Pause.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ SCHEMES ============ -->
+      <div class="band gold">
+        <h2>Planes que se pueden leer</h2>
+        <div class="lab">Issue #808 · PRs #831, #834</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Planes tamaño gigante</span></div>
+      </div>
+      <p class="lead"><b>Un jugador en Discord veía las cartas de plan demasiado pequeñas para leerlas.</b> Dos ajustes nuevos en Settings ▸ Cards, desactivados por defecto, dibujan los planes en grande sin que la mesa crezca ni se desplace.</p>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/schemes-large.webp"
+            alt="Large schemes en escritorio: Night of the Sentinels dibujado como carta grande en el panel de planes, con el siguiente plan asomando debajo"
+            width="1280"
+            height="720"
+            loading="lazy"
+          />
+          <figcaption>Large schemes: cada plan una carta grande, el panel se desplaza</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/schemes-stack.webp"
+            alt="Stack schemes en escritorio: Night of the Sentinels delante, con los nombres de tres planes secundarios detrás, y Schemes 1 of 4 con flechas y Fan out"
+            width="1280"
+            height="720"
+            loading="lazy"
+          />
+          <figcaption>Stack schemes: una carta grande delante, los nombres detrás</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/schemes-fan-none.webp"
+            alt="Fan out sin fondo: el plan principal y tres planes secundarios extendidos en una fila inclinada sobre la mesa atenuada, cada uno con su amenaza"
+            width="1280"
+            height="720"
+            loading="lazy"
+          />
+          <figcaption>Fan out sin fondo, la opción por defecto</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/schemes-fan-50.webp"
+            alt="Los mismos planes con un fondo al 50%, una hoja de papel atenuada detrás de las cartas"
+            width="1280"
+            height="720"
+            loading="lazy"
+          />
+          <figcaption>Los mismos planes extendidos sobre un fondo al 50%</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/schemes-settings.webp"
+            alt="Settings, Cards: Large schemes desactivado, Stack schemes activado, y Scheme fan background con None, 25%, 50%, 75% y Solid, None seleccionado"
+            width="1245"
+            height="560"
+            loading="lazy"
+          />
+          <figcaption>Las tres filas nuevas de Settings ▸ Cards</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/schemes-phone.webp"
+            alt="La pila de planes en la pestaña Threat de un teléfono"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>La pila en un teléfono</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Large schemes</h3>
+          <p>El plan principal y cada plan secundario se dibujan como los muestra la ventana al pasar el ratón, <b>sin pasar el ratón</b>. Cuando no caben todos, solo se desplaza el panel de planes.</p>
+        </div>
+        <div class="box">
+          <h3>Stack schemes</h3>
+          <p>Desliza, toca un nombre o usa ◂ ▸ para traer un plan al frente, y toca la carta delantera para <b>extenderlos todos</b>. Scheme fan background ajusta el fondo detrás de los planes extendidos, de None a Solid.</p>
+          <p>Cuando una elección puede apuntar a un plan escondido detrás de la pila, el panel muestra todos los planes, así que un <b>mando o el teclado</b> también pueden alcanzarlo, y la cruceta ahora puede llegar a un plan que quedó fuera de la vista en cualquier lista de planes.</p>
+        </div>
+      </div>
+
+      <!-- ============ SPANISH ============ -->
+      <div class="band">
+        <h2>Cartas que hablan español</h2>
+        <div class="lab">Issue #391 · PR #835</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>El don de lenguas de Thor</span></div>
+      </div>
+      <p class="lead"><b>Con el juego en español, la ficha Inspect muestra el nombre, el texto de reglas y el texto de ambientación de cada carta en español,</b> y las listas de mazos muestran los títulos en español y se ordenan por ellos. El texto viene de la base de datos de cartas en español de MarvelCDB.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/spanish-inspect.webp"
+            alt="La ficha Inspect en español: Voltereta hacia atrás, con su texto de reglas y de ambientación en español debajo de la carta"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Inspect en español: Voltereta hacia atrás (Backflip)</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/spanish-phone.webp"
+            alt="La ficha Inspect en español en un teléfono: ¡Por la justicia!, con su texto de reglas y de ambientación en español"
+            width="412"
+            height="924"
+            loading="lazy"
+          />
+          <figcaption>En un teléfono: ¡Por la justicia! (For Justice!)</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>Unas <b>4.000 caras de carta</b> muestran el texto en español. Cualquier carta aún sin traducir sigue en inglés.</li>
+          <li>Una cara cuyo español no coincide con su inglés, o una carta con errata, conserva el texto en inglés, así que lo que lees es siempre lo que juega el juego.</li>
+          <li>Las sesiones en inglés nunca descargan el texto en español.</li>
+        </ul>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band">
+        <h2>Lo pediste, lo corregimos</h2>
+        <div class="lab">Issues #794, #795, #804, #806 · PRs #796, #797, #822, #824</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Servicio a los fans</span></div>
+      </div>
+      <div class="cards">
+        <div class="paper">
+          <div class="eb">#794 · reportado por GarethMagis en Discord</div>
+          <h3>Giant Strength espera a la forma Giant</h3>
+          <p>Giant Strength de Ant-Man pedía usarse en cada cambio de forma, incluso al cambiar a la forma de héroe Tiny.</p>
+          <p>Ahora se ofrece <b>solo después de cambiar a la forma de héroe Giant</b>. Ant-Man's Helmet tenía el mismo problema y recibe la misma corrección: curar 2 solo después de Giant, robar 1 solo después de Tiny.</p>
+        </div>
+        <div class="paper">
+          <div class="eb">#795 · reportado por @javgoro</div>
+          <h3>One Way or Another necesita un plan secundario</h3>
+          <p>One Way or Another de Nebula robaba 3 cartas aunque la búsqueda no encontrara ningún plan secundario en el mazo de encuentros. La copia de Spider-Ham tenía el mismo error.</p>
+          <p>Ahora <b>solo roba cuando la búsqueda encuentra uno</b>, y el plan secundario que encuentra siempre se toma. El mazo se sigue barajando en cualquier caso.</p>
+          <div class="src">Resolución del 21 de octubre de 2024: una búsqueda que no encuentra nada significa que el coste no se pagó.</div>
+        </div>
+        <div class="paper">
+          <div class="eb">#804 · reportado por Gooffrey [KRBY] en Discord</div>
+          <h3>Morphogenetics te devuelve el evento, de verdad</h3>
+          <p>Ms. Marvel frustra la última amenaza, juega Turn the Tide y lo devuelve a su mano con Morphogenetics. El juego no volvía a ofrecer Turn the Tide para esa misma frustración.</p>
+          <p>Ahora un evento que devuelve a su mano <b>se ofrece otra vez con el mismo disparador</b>, así que un segundo Turn the Tide hace otros 3, y Wiggle Room puede responder dos veces al mismo ataque. Una carta en juego que ya usó su capacidad se sigue ofreciendo una sola vez.</p>
+          <div class="src">Resolución de FFG (Ms. Marvel): un Wiggle Room devuelto puede jugarse otra vez, "the same as if you had 2 copies".</div>
+        </div>
+        <div class="paper">
+          <div class="eb">#806 · pedido por @andy-xxvii27</div>
+          <h3>Encuentra cartas por su nombre en español</h3>
+          <p>Con el juego en español, la búsqueda de cartas del constructor de mazos y de la pantalla Decks encuentra el nombre en español de cada carta además del nombre en inglés.</p>
+          <p><b>"La Balsa"</b> encuentra The Raft, con o sin acentos, entre 1.880 nombres en español tomados de MarvelCDB.</p>
+        </div>
+      </div>
+
+      <!-- ============ BLUEFIRE ============ -->
+      <div class="band gold">
+        <h2>Diez reportes, diez correcciones</h2>
+        <div class="lab">Issues #809 a #818 · PRs #820, #821, #822, #825, #826</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>La pared de trofeos de Kraven</span></div>
+      </div>
+      <p class="lead"><b>@bluefireF5ran jugó a fondo mazos de Spider-Verse y de Wolverine y envió diez reportes precisos.</b> Todos están corregidos en esta versión.</p>
+      <div class="cols">
+        <div class="box">
+          <h3>Cartas que funcionan como están impresas</h3>
+          <ul class="ck">
+            <li><b>Madame Web</b> cuenta todas las cartas Web-Warrior que controlas, no solo los personajes (#809).</li>
+            <li>La potenciación de <b>Deathunt 9000</b> da tough al enemigo que la recibe (#815).</li>
+            <li><b>Across the Spider-Verse</b> necesita un aliado Web-Warrior en tu pila de descartes, y solo ofrece su repetición a un jugador que tenga uno (#818).</li>
+            <li><b>Silk Sense</b> y otras cartas "after you defeat" solo se activan cuando la derrota la hace tu identidad, o un evento, recurso o mejora tuyo, no un aliado (#817).</li>
+            <li><b>Change of Fortune</b> se activa cuando el daño redirigido de Psychic Misdirection derrota a un enemigo (#817).</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Momentos, costes y el registro</h3>
+          <ul class="ck">
+            <li>Un <b>Berserker Barrage</b> repetido ya no conserva la perforación de Wolverine's Claws (#811).</li>
+            <li>Cuando el coste de Wolverine's Claws elimina a Wolverine, <b>el evento elegido se juega igual</b> y su ataque llega (#816).</li>
+            <li><b>White Fox</b> y otras respuestas "after this is discarded from your deck" se ofrecen cuando el mismo descarte vacía el mazo (#810).</li>
+            <li>El daño de coste de <b>Clarity of Purpose</b> se aplica al pagar, antes de la carta que paga (#813).</li>
+            <li>El registro llama frustración a una frustración cancelada (#812), y nombra quién controla una mejora en el héroe de otro jugador (#814).</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>También en v0.49.0</h2>
+        <div class="lab">Issues #805, #807, #829 · PRs #819, #830, #832</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Lee la letra pequeña</span></div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li><b>Crossbones empieza con un Experimental Weapon</b>, revelado cuando Attack on Mount Athena 1B entra en juego, y en la campaña The Rise of Red Skull cada Experimental Weapon anotado en el registro se baraja en los escenarios 2 a 5.</li>
+          <li><b>Shawarma</b>, de la campaña The Mad Titan's Shadow, muestra su texto impreso "Max 1 per deck." y el constructor de mazos permite una copia, no tres.</li>
+          <li><b>Public Support (High)</b> de Kingpin reemplaza una carta de potenciación solo cuando puede quitar todos los contadores de apoyo, 1 por héroe. El especialista en reglas de FFG respondió por correo que el efecto completo tiene que resolverse, así que con menos contadores Kingpin recibe la carta de potenciación y los contadores se quedan.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>¡Gracias!</h2>
+          <p>Sigue enviando ideas y reportes desde Pause ▸ Report a problem, un issue en GitHub o el Discord de la comunidad.</p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@sgaon42</h3>
+            <p>Pidió <b>un modo manual y ajustes para Undo</b>, #791, que se convirtieron en Undo past your turn y Manual adjust.</p>
+          </div>
+          <div class="person">
+            <h3>GarethMagis</h3>
+            <p>Reportó en Discord que Giant Strength se activaba en la forma Tiny, <b>#794</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@javgoro</h3>
+            <p>Reportó que One Way or Another robaba tras una búsqueda que no encontraba nada, <b>#795</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>Envió <b>diez</b> reportes, de #809 a #818, desde la cuenta de Madame Web hasta Wolverine's Claws, y todos están corregidos en esta versión.</p>
+          </div>
+          <div class="person">
+            <h3>@andy-xxvii27</h3>
+            <p>Pidió buscar cartas por su nombre en español, <b>#806</b>.</p>
+          </div>
+          <div class="person">
+            <h3>Gooffrey [KRBY]</h3>
+            <p>Reportó en Discord que Morphogenetics no dejaba volver a jugar Turn the Tide con la misma frustración, <b>#804</b>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Código publicado</h2>
+        <div class="lab">Desde v0.48.0</div>
+      </div>
+      <section class="stats" aria-label="Código publicado desde v0.48.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">20</div>
+          <p>fusionados en main.</p>
+        </div>
+        <div class="tile">
+          <h4>Archivos cambiados</h4>
+          <div class="n">350</div>
+          <p>en el motor, las cartas, el cliente y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas añadidas</h4>
+          <div class="n c-green">271,471</div>
+          <p>la mayoría, los datos de cartas en español de MarvelCDB, guardados en el repositorio.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas eliminadas</h4>
+          <div class="n c-red">649</div>
+          <p>código que reemplazaron los nuevos caminos de Undo y de ajuste.</p>
+        </div>
+      </section>
+      <div class="credits">La banda sonora está generada con IA con Gemini. Los efectos de sonido son sonidos libres de derechos de varios sitios web. Arte de los mandos: mando de Xbox One de Akshay Kumar (ArtStation), mando de PlayStation de Uttam Das (Vecteezy), icono de Switch de Sweet Farm (Noun Project).</div>
+
+      <footer class="foot"><span >Marvel Champions: Digital Edition es un proyecto hecho por fans y sin fines comerciales. Marvel Champions, el texto de sus cartas, sus ilustraciones y sus personajes pertenecen a Fantasy Flight Games y Marvel.</span > <span ><a href="../../">Juega en tu navegador ↗</a> · <a data-history-link href="../index.html?lang=es#v0.49.0">Todas las versiones</a><span data-history-link> ·</span> <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v0.49.0" >Descargas ↗</a ></span ></footer>
+    </div>
+  </body>
+</html>

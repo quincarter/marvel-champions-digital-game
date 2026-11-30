@@ -1,0 +1,1466 @@
+{
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/cards/src/playable/scenario-options.ts": {
+  "file": "assets/e2e-0-bE1Vj65V.js",
+  "exports": [
+   "INFINITES_GENE_POOL_THREAT_MAX",
+   "RANDOM_VILLAIN",
+   "checkPlayableDifficultySets",
+   "civilWarGameModes",
+   "civilWarModularSets",
+   "civilWarSidesOffer",
+   "difficultySetAlternativesFor",
+   "expertSetReplaceable",
+   "genePoolThreatOffer",
+   "horsemanSidesOffer",
+   "infinitesGenePoolThreatRecommendation",
+   "mainSchemePicksOffer",
+   "offersEasierStart",
+   "offersGenePoolThreat",
+   "packScenarioOffer",
+   "playableScenarioOffer",
+   "scenarioGameSetIds",
+   "skirmishOffer",
+   "standardSetReplaceable",
+   "villainChoiceOffer"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/art/art-source.ts": {
+  "file": "assets/e2e-1-D7FQLlYo.js",
+  "exports": [
+   "CARD_ART_ROUTE",
+   "CARD_BACKS",
+   "DRONE_STAND_IN_ATKS",
+   "STAND_IN_ART",
+   "allArtFor",
+   "artFor",
+   "artLanguageNow",
+   "artPathOf",
+   "balancedScanOf",
+   "cardArtRouteFor",
+   "defaultFaceFor",
+   "isHiddenArt",
+   "isStandInArt",
+   "packPictureCodes",
+   "printedFaceCodeOf",
+   "promoArtOf",
+   "setArtLanguage",
+   "setHouseRuleFaceSource",
+   "setPackArtResolver",
+   "setShownBalancedScans",
+   "setShownHouseRules",
+   "setShownPromos",
+   "setShownStandIns",
+   "standInArt"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/engine/local-host.ts": {
+  "file": "assets/e2e-10-E99NqijF.js",
+  "exports": [
+   "LocalEngineHost"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/guide/tutorial-config.ts": {
+  "file": "assets/e2e-11-B1CJwtCW.js",
+  "exports": [
+   "TUTORIAL_CONFIG",
+   "TUTORIAL_PLAYER_ID",
+   "TUTORIAL_SCRIPT"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/language-change.ts": {
+  "file": "assets/e2e-12-zmOnHQjY.js",
+  "exports": [
+   "announceArtChange",
+   "announceLanguageChange",
+   "onArtChange",
+   "onLanguageChange"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/platform/live-watch.ts": {
+  "file": "assets/e2e-13-CBVrxx8A.js",
+  "exports": [
+   "leaveRoomAtTitle",
+   "liveStatus",
+   "liveWatchDefault",
+   "onLiveStatus",
+   "postRoomCommand",
+   "setChatPopoutListener",
+   "setRoomDecksListener",
+   "setRoomResumeGameListener",
+   "setRoomStartRefusedHandler",
+   "setRoomStateListener",
+   "setSealedListener",
+   "setSeatLeaver",
+   "startLiveWatch",
+   "takeRoomSalvage",
+   "watchBaseOf"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/platform/room.ts": {
+  "file": "assets/e2e-14-N2Uju0nA.js",
+  "exports": [
+   "answerRequest",
+   "armChatPopout",
+   "askHost",
+   "assignSeat",
+   "assignTableHost",
+   "chatPopoutOpen",
+   "chooseDeck",
+   "denySeat",
+   "dismissAsk",
+   "dropTable",
+   "followTables",
+   "giveBackSeat",
+   "hostRoom",
+   "joinRoom",
+   "leaveRoom",
+   "onChatPopout",
+   "onRejoinGame",
+   "onRoomPlayFinished",
+   "onRoomState",
+   "onlineName",
+   "presetDeck",
+   "previewRoomState",
+   "reachableRemoteTargets",
+   "recallChatPopout",
+   "rejoinRoom",
+   "releasePod",
+   "releaseSeat",
+   "reportHostActivity",
+   "reportTablePlan",
+   "reportVillainCursor",
+   "requestSeat",
+   "resyncTablePlan",
+   "roomState",
+   "say",
+   "seatMappingAt",
+   "seatOfPlayer",
+   "setCompetitive",
+   "setEpic",
+   "setLobby",
+   "setOnlineName",
+   "setSeatShowsHand",
+   "setTeam",
+   "setTeamReady",
+   "setTieBreaks",
+   "startCompetitive",
+   "startEpicGame",
+   "startEpicTable",
+   "startEpicTableRoomGame",
+   "startGame",
+   "startRoomGame",
+   "submitScenario",
+   "takeOverSeat",
+   "warmDeckWorker",
+   "watchRoomGame",
+   "watchTable"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/progression/stats-backfill.ts": {
+  "file": "assets/e2e-15-C_oWeAtH.js",
+  "exports": [
+   "BACKFILL_SKIP_KEY",
+   "backfillProgress",
+   "onBackfillProgress",
+   "runStatsBackfill"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/replay/replay-files.ts": {
+  "file": "assets/e2e-16-D5mMQlcU.js",
+  "exports": [
+   "deliverGameLog",
+   "deliverReplayFile",
+   "deliverTrackerCsv",
+   "openReplay",
+   "pickReplayFile",
+   "replayErrorKey"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/save-data/transfer-crypto.ts": {
+  "file": "assets/e2e-17-Cswdt_N_.js",
+  "exports": [
+   "fromBase64Url",
+   "newKeyPart",
+   "openSealed",
+   "proofOf",
+   "randomCode",
+   "sealPayload",
+   "sealSaveFile",
+   "toBase64Url"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/save-data/transfer-fixtures.ts": {
+  "file": "assets/e2e-18-BNP7b0_h.js",
+  "exports": [
+   "sampleSaveFile"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/scenes/scene-table.ts": {
+  "file": "assets/e2e-19-Bc9BGoOt.js",
+  "exports": [
+   "SCENE_LOADERS"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/art/picture-bake-client.ts": {
+  "file": "assets/e2e-2-BrkKpX3t.js",
+  "exports": [
+   "BAKE_WORKER_TIMEOUT_MS",
+   "decodedBakedPicture"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/scenes/title.ts": {
+  "file": "assets/e2e-20-D2rLGVkr.js",
+  "exports": [
+   "TitleScene",
+   "newGameDraft"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/session.ts": {
+  "file": "assets/e2e-21-CVmFNPBC.js",
+  "exports": [
+   "appSession",
+   "campaignService",
+   "deckStorage",
+   "holdGameArt",
+   "registerDevCampaignDefinition",
+   "swapSessionHost",
+   "useDevHost"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-alliance-game.ts": {
+  "file": "assets/e2e-22-CREtfqmL.js",
+  "exports": [
+   "ALLIANCE_DEV_CARD",
+   "ALLIANCE_DEV_CONFIG",
+   "startAllianceDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-angel-game.ts": {
+  "file": "assets/e2e-23-sA3BIn1c.js",
+  "exports": [
+   "ANGEL_DEV_CONFIG",
+   "startAngelDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-assault-game.ts": {
+  "file": "assets/e2e-24-DplgTO0i.js",
+  "exports": [
+   "assaultSchemeConfig",
+   "startAssaultSchemeGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-attackers-game.ts": {
+  "file": "assets/e2e-25-Dc8V1GA0.js",
+  "exports": [
+   "ATTACKERS",
+   "ATTACKERS_CONFIG",
+   "alliesInPlay",
+   "attackersReached",
+   "startAttackersGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-break-time-game.ts": {
+  "file": "assets/e2e-26-Bhf3UUCl.js",
+  "exports": [
+   "BREAK_TIME_CARD",
+   "BREAK_TIME_DEV_CONFIG",
+   "BREAK_TIME_TWO_PLAYER_DEV_CONFIG",
+   "startBreakTimeDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-combat-sense-game.ts": {
+  "file": "assets/e2e-27-wrUDdhP2.js",
+  "exports": [
+   "startCombatSenseGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-competitive-game.ts": {
+  "file": "assets/e2e-28-BvDRFA8l.js",
+  "exports": [
+   "startDevCompetitiveGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-crowded-game.ts": {
+  "file": "assets/e2e-29-DKQEeOFr.js",
+  "exports": [
+   "CROWDED_CONFIG",
+   "crowdedReached",
+   "minionCount",
+   "ownCards",
+   "sideSchemeCount",
+   "startCrowdedGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/art/team-up-art.ts": {
+  "file": "assets/e2e-3-CQK6iq_E.js",
+  "exports": [
+   "BADGE_FOCUS",
+   "DEFAULT_BADGE_FOCUS",
+   "SPLASH_FALLBACK_FOCUS",
+   "TEAM_UP_ART",
+   "badgeFocusFor",
+   "parseTeamUpArt",
+   "teamUpArtFor",
+   "teamUpSlug"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-damage-interrupt-game.ts": {
+  "file": "assets/e2e-30-CG3KdHK1.js",
+  "exports": [
+   "DAMAGE_INTERRUPT_CONFIG",
+   "damageInterruptReached",
+   "startDamageInterruptGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-defend-allies-game.ts": {
+  "file": "assets/e2e-31-BLCQpnFN.js",
+  "exports": [
+   "DEFEND_ALLIES_CONFIG",
+   "defendAlliesReached",
+   "playDefendAlliesGame",
+   "startDefendAlliesGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-dynamic-duo-game.ts": {
+  "file": "assets/e2e-32-BE1ZL5Ng.js",
+  "exports": [
+   "DYNAMIC_DUO_CONFIG",
+   "startDynamicDuoGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-enchantress-game.ts": {
+  "file": "assets/e2e-33-wxbtZHpu.js",
+  "exports": [
+   "CROWN",
+   "ENCHANTRESS_CONFIG",
+   "KISS",
+   "SEDUCED",
+   "enchantressConfigFor",
+   "enchantressFixtureReachedBoundary",
+   "startEnchantressGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-engaged-target-game.ts": {
+  "file": "assets/e2e-34-CXXhxgOO.js",
+  "exports": [
+   "ENGAGED_TARGET_CONFIG",
+   "startEngagedTargetGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-game-steps.ts": {
+  "file": "assets/e2e-35-BnWrHR4E.js",
+  "exports": [
+   "codeOf",
+   "copies",
+   "ids",
+   "nextTurn"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-gamma-blast-game.ts": {
+  "file": "assets/e2e-36-CSbaEiyj.js",
+  "exports": [
+   "GAMMA_BLAST",
+   "GAMMA_BLAST_DEV_CONFIG",
+   "gammaBlastWindowReached",
+   "startGammaBlastDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-giant-wasp-game.ts": {
+  "file": "assets/e2e-37-D3pezV2G.js",
+  "exports": [
+   "BREAKIN_AND_TAKIN",
+   "GIANT_FORM",
+   "GIANT_WASP_DEV_CONFIG",
+   "GIANT_WASP_THWART_DEV_CONFIG",
+   "HYDRA_MERCENARY",
+   "giantWaspReached",
+   "giantWaspThwartReached",
+   "mercenaries",
+   "startGiantWaspDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-god-of-lies-game.ts": {
+  "file": "assets/e2e-38-B78e_jdB.js",
+  "exports": [
+   "GOD_OF_LIES_CONFIG",
+   "lokiHasTakenDamage",
+   "readyFixtureState",
+   "startGodOfLiesGame",
+   "swapFixtureState"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-heart-panther-game.ts": {
+  "file": "assets/e2e-39-BYNPiC_g.js",
+  "exports": [
+   "HEART_OF_THE_PANTHER",
+   "HEART_PANTHER_CONFIG",
+   "TCHALLA_ALLY",
+   "stageHeartOfThePanther",
+   "startDevHeartPantherGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/audio/music-catalog.ts": {
+  "file": "assets/e2e-4-D3JqKf-U.js",
+  "exports": [
+   "MUSIC_CATALOG",
+   "MUSIC_EXTENSIONS",
+   "battleTrackFor",
+   "finaleTrackFor",
+   "interludeToStart",
+   "interludeTrackFor",
+   "outcomeTrackFor",
+   "parseMusicCatalog",
+   "pickTrack",
+   "titleTrackFor",
+   "villainTracksFor"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-hold-on-game.ts": {
+  "file": "assets/e2e-40-CKT1g75h.js",
+  "exports": [
+   "HOLDON_CLOSE_CONFIG",
+   "HOLDON_LETHAL_CONFIG",
+   "HOLDON_SCHEME_CONFIG",
+   "startHoldOnCloseGame",
+   "startHoldOnLethalGame",
+   "startHoldOnSchemeGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-in-play-cost-games.ts": {
+  "file": "assets/e2e-41-SsX9Dinw.js",
+  "exports": [
+   "PEACEKEEPERS_CARD",
+   "PEACEKEEPERS_DEV_CONFIG",
+   "STRENGTH_IN_NUMBERS_CARD",
+   "STRENGTH_IN_NUMBERS_DEV_CONFIG",
+   "TEAM_STRIKE_CARD",
+   "TEAM_STRIKE_DEV_CONFIG",
+   "startPeacekeepersDevGame",
+   "startStrengthInNumbersDevGame",
+   "startTeamStrikeDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-iron-lad-game.ts": {
+  "file": "assets/e2e-42-DwzgntiY.js",
+  "exports": [
+   "ANEKA",
+   "ANEKA_CONFIG",
+   "IRON_LAD",
+   "IRON_LAD_CONFIG",
+   "NOT_OFFERED_GAMES",
+   "playAllyAttack",
+   "playIronLadAttack"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-jackpot-game.ts": {
+  "file": "assets/e2e-43-DTNMjn4F.js",
+  "exports": [
+   "playToJackpotWindow",
+   "startDevJackpotGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-make-the-call-game.ts": {
+  "file": "assets/e2e-44-DW0NlSkL.js",
+  "exports": [
+   "MAKE_THE_CALL",
+   "MOON_KNIGHT",
+   "playToMakeTheCall",
+   "startDevMakeTheCallGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-many-abilities-game.ts": {
+  "file": "assets/e2e-45-DdFPqlwe.js",
+  "exports": [
+   "MANY_ABILITIES",
+   "MANY_ABILITIES_CONFIG",
+   "startManyAbilitiesGame",
+   "usableAbilityCount",
+   "wantedInPlay"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-mission-game.ts": {
+  "file": "assets/e2e-46-CHakhkOW.js",
+  "exports": [
+   "startDevGroundedGame",
+   "startDevHorsemenGame",
+   "startDevMissionGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-multi-gun-game.ts": {
+  "file": "assets/e2e-47-DiTyL8-e.js",
+  "exports": [
+   "MULTI_GUN_CONFIG",
+   "multiGunReached",
+   "startMultiGunGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-off-turn-game.ts": {
+  "file": "assets/e2e-48-R0x7-UIf.js",
+  "exports": [
+   "MULLIGAN_CARD",
+   "OFF_TURN_DEV_CONFIG",
+   "startOffTurnDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-option-reasons-game.ts": {
+  "file": "assets/e2e-49-DMvLd32p.js",
+  "exports": [
+   "playToNickFuryChoice",
+   "startDevOptionReasonsGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/campaign/dev-fixtures.ts": {
+  "file": "assets/e2e-5-v0KC34rN.js",
+  "exports": [
+   "HIDDEN_EVIDENCE_DEFINITION",
+   "HIDDEN_EVIDENCE_FIXTURE_CAMPAIGN_ID",
+   "seedAoaRun",
+   "seedAoaWonGame",
+   "seedAosRun",
+   "seedAosWonGame",
+   "seedDesignRun",
+   "seedDesignWonGame",
+   "seedFneFresh",
+   "seedFreshRun",
+   "seedGmwComposed",
+   "seedGmwRun",
+   "seedGmwWonGame",
+   "seedHiddenEvidenceFixture",
+   "seedMojoRun",
+   "seedMojoWonGame",
+   "seedMtsComposed",
+   "seedMtsRun",
+   "seedMtsWonGame",
+   "seedNextEvolRun",
+   "seedNextEvolWonGame",
+   "seedShadowlandRun",
+   "seedSmComposed",
+   "seedSmRun",
+   "seedSmWonGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-order-surge-game.ts": {
+  "file": "assets/e2e-50-BoossJR5.js",
+  "exports": [
+   "SURGE_CONFIG",
+   "startDevPlayAreaOrderGame",
+   "startDevSurgeGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-org-support-game.ts": {
+  "file": "assets/e2e-51-DkW-3GMO.js",
+  "exports": [
+   "COMMAND_TEAM_CARD",
+   "GRANT_WARD_CARD",
+   "ORG_SUPPORT_CARD",
+   "ORG_SUPPORT_DEV_CONFIG",
+   "VICTORIA_HAND_CARD",
+   "startOrgSupportDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-past-games.ts": {
+  "file": "assets/e2e-52-yWPbsfxQ.js",
+  "exports": [
+   "seedCustomScenarioGame",
+   "seedDemoPastGames"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-power-man-chi-game.ts": {
+  "file": "assets/e2e-53-D2a0MdaS.js",
+  "exports": [
+   "POWER_MAN_CHI_CONFIG",
+   "POWER_MAN_CHI_INSTANCE",
+   "startPowerManChiDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-qa-deadpool-game.ts": {
+  "file": "assets/e2e-54-DVlQdfX-.js",
+  "exports": [
+   "DEADPOOL_QA",
+   "deadpoolQaConfig",
+   "startDeadpoolQaGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-qa-screens-game.ts": {
+  "file": "assets/e2e-55-P5_O85T5.js",
+  "exports": [
+   "BARELY_A_SCRATCH",
+   "EVER_VIGILANT",
+   "KATANA",
+   "REPLACEMENT_SEED",
+   "RESTRICTED",
+   "WARPATH",
+   "screensQaConfig",
+   "startScreensQaGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-red-house-game.ts": {
+  "file": "assets/e2e-56-BKhLH7E8.js",
+  "exports": [
+   "RED_HOUSE",
+   "redHouseConfig",
+   "startRedHouseGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-replay-game.ts": {
+  "file": "assets/e2e-57-CJc4czGb.js",
+  "exports": [
+   "openDevReplay"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-repurpose-game.ts": {
+  "file": "assets/e2e-58-C1A1QRtY.js",
+  "exports": [
+   "REPURPOSE",
+   "REPURPOSE_CONFIG",
+   "REPURPOSE_TECH_WANTED",
+   "startRepurposeGame",
+   "techInPlay"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-routed-game.ts": {
+  "file": "assets/e2e-59-D7P_l-73.js",
+  "exports": [
+   "ROUTED_DEV_CONFIG",
+   "startRoutedDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/content/pool.ts": {
+  "file": "assets/e2e-6-Cca0_4V5.js",
+  "exports": [
+   "CARDS_BY_ID",
+   "CORE_MODULAR_SET_IDS",
+   "CUSTOM_SHELF_ID",
+   "POOL_CARDS",
+   "POOL_DEPS",
+   "POOL_ENCOUNTER_SETS",
+   "POOL_HERO_SHELF_PACKS",
+   "POOL_PACKS",
+   "POOL_SCENARIOS",
+   "POOL_STARTER_DECKS",
+   "POOL_VERSION",
+   "buildScenario",
+   "buildScenarioWithLoadedPacks",
+   "currentCardsById",
+   "currentDeps",
+   "currentEncounterSets",
+   "currentHeroShelfPacks",
+   "currentPool",
+   "currentPoolKey",
+   "currentScenarios",
+   "currentStarterDecks",
+   "isPackEncounterSet",
+   "isPackScenario",
+   "packNameOf",
+   "poolViewOfPacks",
+   "poolViewWithPacks"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-sense-game.ts": {
+  "file": "assets/e2e-60-Bq6faplz.js",
+  "exports": [
+   "startDevSenseGame",
+   "startDevSenseHeroGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-shadowland-game.ts": {
+  "file": "assets/e2e-61-BPM62ESR.js",
+  "exports": [
+   "shadowlandFixtureState",
+   "startDevShadowlandGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-slingshot-game.ts": {
+  "file": "assets/e2e-62-kXcWHbRz.js",
+  "exports": [
+   "ENERGY_CARD",
+   "SLINGSHOT_ACTION",
+   "SLINGSHOT_CARD",
+   "SLINGSHOT_DEV_CONFIG",
+   "startSlingshotDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-spectrum-tuck-game.ts": {
+  "file": "assets/e2e-63-B-HREY39.js",
+  "exports": [
+   "SPECTRUM_TUCK_CONFIG",
+   "spectrumTuckReached",
+   "startSpectrumTuckGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-stat-stars-game.ts": {
+  "file": "assets/e2e-64-zdaf-P8-.js",
+  "exports": [
+   "STAT_STAR_ALLIES",
+   "isStatStarAlly",
+   "startStatStarsGame",
+   "statStarsConfig"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-stolen-memories-game.ts": {
+  "file": "assets/e2e-65-BN20GBwk.js",
+  "exports": [
+   "STOLEN_MEMORIES",
+   "STOLEN_MEMORIES_DEV_CONFIG",
+   "startStolenMemoriesDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-sync-ratio-game.ts": {
+  "file": "assets/e2e-66-l2MKLQUr.js",
+  "exports": [
+   "SYNC_RATIO_CONFIG",
+   "startSyncRatioGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-table-readability-game.ts": {
+  "file": "assets/e2e-67-BfzzEWto.js",
+  "exports": [
+   "KLAW_ATTACHMENT_CONFIG",
+   "PLAYER_SIDE_SCHEME_CONFIG",
+   "RENDER_MEDICAL_AID",
+   "SOLID_SOUND_BODY",
+   "playToKlawAttachment",
+   "playToPlayerSideScheme",
+   "startDevKlawAttachmentGame",
+   "startDevPlayerSideSchemeGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-team-building-pay-game.ts": {
+  "file": "assets/e2e-68-zhMF0zqY.js",
+  "exports": [
+   "startTeamBuildingPayGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-tech-hand-game.ts": {
+  "file": "assets/e2e-69-ZdFAsXi8.js",
+  "exports": [
+   "TECH_HAND_CONFIG",
+   "startTechHandGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/engine/dev-state-host.ts": {
+  "file": "assets/e2e-7-TSgL8K1o.js",
+  "exports": [
+   "DevStateHost"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-threat-popup-game.ts": {
+  "file": "assets/e2e-70-CvyybXBj.js",
+  "exports": [
+   "BREAKIN_AND_TAKIN",
+   "CROWD_CONTROL",
+   "DAREDEVIL",
+   "HYDRA_BOMBER",
+   "SURVEILLANCE_TEAM",
+   "enemyPopupConfig",
+   "startEnemyPopupGame",
+   "startThreatPopupGame",
+   "threatPopupConfig"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-tips-game.ts": {
+  "file": "assets/e2e-71-805xjOC9.js",
+  "exports": [
+   "TIPS_CONFIG",
+   "startTipsGame",
+   "tipsFixtureReachedBoundary"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-uncanny-game.ts": {
+  "file": "assets/e2e-72-CVfNG1zL.js",
+  "exports": [
+   "UNCANNY_CARD",
+   "UNCANNY_DEV_CONFIG",
+   "startUncannyDevGame",
+   "startUncannySoloDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-upgraded-drones-game.ts": {
+  "file": "assets/e2e-73-hF3kGjOt.js",
+  "exports": [
+   "UPGRADED_DRONES_CONFIG",
+   "startUpgradedDronesGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-victory-game.ts": {
+  "file": "assets/e2e-74-CkfpghU2.js",
+  "exports": [
+   "VICTORY_DEV_CARD",
+   "VICTORY_DEV_CONFIG",
+   "startVictoryDevGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-which-ability-game.ts": {
+  "file": "assets/e2e-75-xLgcuFfV.js",
+  "exports": [
+   "PLUMAGE_ATTACK",
+   "PLUMAGE_CARD",
+   "PLUMAGE_THWART",
+   "WHICH_ABILITY_DEV_CONFIG",
+   "startWhichAbilityDevGame",
+   "unscopeAdaptivePlumage"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-work-life-game.ts": {
+  "file": "assets/e2e-76-CCQ2j6jo.js",
+  "exports": [
+   "WORK_LIFE",
+   "playToWorkLifeRefusal",
+   "playWorkLifeWithAlly",
+   "startDevWorkLifeAllyGame",
+   "startDevWorkLifeGame"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/dev-zemo-game.ts": {
+  "file": "assets/e2e-77-JarxGPAk.js",
+  "exports": [
+   "startDevZemoGame",
+   "zemoFixtureState"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/store/session-store.ts": {
+  "file": "assets/e2e-78-DI1kk8qq.js",
+  "exports": [
+   "SessionStore"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/sync/sync-chip-watch.ts": {
+  "file": "assets/e2e-79-Dh66weNS.js",
+  "exports": [
+   "SYNC_CHIP_TICK_MS",
+   "lastSyncNowPress",
+   "pressSyncNow",
+   "resetSyncNowPress",
+   "watchSyncChip"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/engine/game-storage.ts": {
+  "file": "assets/e2e-8-x7T37-qa.js",
+  "exports": [
+   "MemoryGameStorage",
+   "SAVE_SCHEMA",
+   "finishedRowOf",
+   "isAdjustedSave",
+   "isCompetitiveSave",
+   "isCurrentSchema",
+   "isCustomSave",
+   "isLessonSave",
+   "isNewerSchema",
+   "migrateSaveMeta",
+   "newestActive",
+   "stampedPlayedOn",
+   "writtenByNewerApp",
+   "writtenByOtherBuild"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/sync/sync-wiring.ts": {
+  "file": "assets/e2e-80-CmoeHJNe.js",
+  "exports": [
+   "describeGameMeta",
+   "startDeviceSync",
+   "syncService"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/tokens.ts": {
+  "file": "assets/e2e-81-D9K0dark.js",
+  "exports": [
+   "RULES_TEXT_TABLE_LINES",
+   "STATUS_DISABLES",
+   "WEB_FONTS",
+   "WEB_FONT_SAMPLE",
+   "accent",
+   "border",
+   "dotGrid",
+   "font",
+   "guideSpotlight",
+   "guideTag",
+   "hit",
+   "ink",
+   "minType",
+   "motion",
+   "pileRunOut",
+   "selectionRing",
+   "signal",
+   "statHue",
+   "status",
+   "surface",
+   "threatMeter",
+   "typeRole"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/board-model.ts": {
+  "file": "assets/e2e-82-DXVmELxE.js",
+  "exports": [
+   "abilityFaceOf",
+   "areaLabelOf",
+   "attachmentChipDamage",
+   "attachmentChipDamageTag",
+   "attachmentChipLabel",
+   "attachmentChipText",
+   "boardModel",
+   "boostLineOf",
+   "boostNoteOf",
+   "characterPanel",
+   "compactVillainNote",
+   "competitiveTurnLine",
+   "counterNote",
+   "countersOf",
+   "damageNote",
+   "deckAspect",
+   "deckAspects",
+   "enemyTableOrder",
+   "engagedNameOf",
+   "environmentPanel",
+   "faceOf",
+   "handCardView",
+   "handSizeChipText",
+   "heldByOf",
+   "isLandscapeType",
+   "ownedEncounterLabel",
+   "printedStatsOf",
+   "profileStatTiles",
+   "remoteStandInLabel",
+   "resourceIconList",
+   "scenarioAreaPanels",
+   "scenarioAreaTag",
+   "scenarioDeckPanels",
+   "scenarioPlayAreaPanels",
+   "schemeAreaNote",
+   "schemePanel",
+   "seatRow",
+   "setAsidePanel",
+   "threatNote",
+   "threatOnCard",
+   "tuckFacts",
+   "tuckedCardsUnder",
+   "tuckedLine"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/room-lobby-fixture.ts": {
+  "file": "assets/e2e-83-CPgPK9oQ.js",
+  "exports": [
+   "FIXTURE_TABLE_PLAN",
+   "roomLobbyFixture"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/room-table-setup.ts": {
+  "file": "assets/e2e-84-BIZoOiaf.js",
+  "exports": [
+   "ROOM_SEATS_DEFAULT",
+   "ROOM_SEATS_MAX",
+   "ROOM_SEATS_MIN",
+   "clampSeatCount",
+   "clearRoomTable",
+   "enterRoomSetup",
+   "isPlaceholderSeat",
+   "keepRoomDraft",
+   "leaveRoomSetup",
+   "placeholderSeats",
+   "roomBaseConfig",
+   "roomDraft",
+   "roomSeatCount",
+   "roomSetupActive",
+   "seatSpecsOf",
+   "setRoomDraftListener"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/rules-reference.ts": {
+  "file": "assets/e2e-85-C0bHFFrt.js",
+  "exports": [
+   "cardKeywordNames",
+   "citeLabelOf",
+   "everyGlossaryEntry",
+   "glossaryWordsOf",
+   "playerCiteLabelOf",
+   "rulesGlossaryOf",
+   "rulesGlossaryPoolOf",
+   "villainPhaseOrder"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/sync-chip-model.ts": {
+  "file": "assets/e2e-86-B7JLZJY5.js",
+  "exports": [
+   "SYNC_NOW_COOLDOWN_MS",
+   "sameSyncChip",
+   "syncChipInputOf",
+   "syncNowAvailableAt"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/view/team-up-model.ts": {
+  "file": "assets/e2e-87-iitIYOxL.js",
+  "exports": [
+   "TEAM_UP_BLURB",
+   "TEAM_UP_BLURB_SHORT",
+   "TEAM_UP_RULE",
+   "activeTeamUps",
+   "observeTeamUps",
+   "poolTeamUpPairs",
+   "presentTeamUps",
+   "resumedGame",
+   "ringLabel",
+   "seatLabel",
+   "teamUpBlurbFor",
+   "teamUpDetail",
+   "teamUpMissingForm",
+   "teamUpNoticeFor",
+   "teamUpPairsOf",
+   "teamUpProviders",
+   "teamUpRoleOf",
+   "teamUpStatus",
+   "teamUpTagFor",
+   "teamUpWaitingSeats",
+   "teamUpWhyNot"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/engine/src/index.ts": {
+  "file": "assets/e2e-88-BEHvLq4Z.js",
+  "exports": [
+   "ALL_PURPOSE_COUNTER",
+   "ANY_COUNTER",
+   "ATTACK_DAMAGE_RESULT",
+   "BASIC_POWER_STAT",
+   "BORROWED_BOOST_ICONS_SLOT",
+   "CAMPAIGN_ACCEPT",
+   "CAMPAIGN_GRANTS_COUNT_TOWARD_COPY_LIMIT",
+   "CAMPAIGN_LOG_FRONT_FACE",
+   "CAMPAIGN_LOG_SCHEMA",
+   "CAMPAIGN_NEXT_NODE_INSTRUCTION",
+   "CAMPAIGN_WINDOW_ORDER",
+   "CHOOSABLE_ASPECTS",
+   "COMPETITIVE_MODE_UNAVAILABLE_MESSAGE",
+   "COUNTED_AWAY_SUFFIX",
+   "DECK_COPY_LIMIT",
+   "DECK_MAX_CARDS",
+   "DECK_MIN_CARDS",
+   "DEFAULT_CAMPAIGN_WINDOW",
+   "DEFAULT_DEPS",
+   "DEFENDER_DEF_RESULT",
+   "DEFENSE_BAR_MESSAGE",
+   "DELEGABLE_COST_PARTS",
+   "EMPTY_POOL",
+   "ENEMY_TEAM_CHOICE_INSTRUCTION",
+   "ENEMY_TEAM_CHOICE_RULE",
+   "ENGINE_VERSION",
+   "EXACTLY_DEFEATED_RESULT",
+   "EXACTLY_DEFENDED_RESULT",
+   "EXCESS_AS_DEALT_RESULT",
+   "EngineInvariantError",
+   "GRANTED_BY_SLOT",
+   "MOMENT_PREFIX",
+   "NO_ABILITIES",
+   "NO_CAMPAIGN_WRITES",
+   "NO_STATUSES",
+   "PAID_CARDS_SLOT",
+   "PAID_FOR_SLOT",
+   "PAID_IN_PLAY_CARDS_SLOT",
+   "PLAY_TO_OWN_AREA",
+   "POD_MOMENT",
+   "READIED_CARDS_SLOT",
+   "REPORTED_FACT_ANSWER",
+   "REPORT_NO",
+   "REPORT_YES",
+   "RESOURCE_TYPES",
+   "RULES_CARD_TYPES",
+   "SINGLE_GROUP",
+   "SINGLE_TEAM",
+   "TAKEN_AWAY_SUFFIX",
+   "TIE_BREAK_ORDER",
+   "TOGETHER_TARGETS_SLOT",
+   "TOTAL_ATK_RESULT",
+   "TYPED_RESOURCES",
+   "UNRESOLVED_VAR",
+   "abilityIgnored",
+   "abilityRefsOf",
+   "abilityUseKey",
+   "activeAbilityRefs",
+   "activeEncounterDeck",
+   "activeEncounterDeckId",
+   "activeTeamOf",
+   "activeVillain",
+   "addPools",
+   "additionalPlayCostOf",
+   "allyLimitFor",
+   "appendCommand",
+   "applyCampaignResult",
+   "applyCommand",
+   "applyCommands",
+   "applySharedEvent",
+   "areaOfCard",
+   "asIfInHandPermissions",
+   "asIfInHandPlayOf",
+   "aspectOutsideDeck",
+   "attackForbiddenBy",
+   "attackPreventedVars",
+   "attackableAsMinion",
+   "auditVillainPhases",
+   "autoIncludedSetsInGame",
+   "basicPowerCost",
+   "basicPowerDivisionTotal",
+   "boostIconsFor",
+   "campaignChoiceKey",
+   "campaignFaceOf",
+   "campaignGrantInclusionProblems",
+   "campaignLogCardCounter",
+   "campaignLogCardIds",
+   "campaignLogCardRecorded",
+   "campaignLogCardState",
+   "campaignLogContains",
+   "campaignLogField",
+   "campaignLogIsSet",
+   "campaignLogNumber",
+   "campaignModularSetIds",
+   "campaignResultOf",
+   "campaignSeatNumber",
+   "canAttack",
+   "canDivideBasicPower",
+   "cannotBeDealtDamage",
+   "cannotEnterPlay",
+   "cannotFlip",
+   "cannotLeavePlay",
+   "cannotTakeDamage",
+   "cardAbilitiesCannotRemove",
+   "cardLegalForIdentity",
+   "cardOf",
+   "cardOfferedToDeck",
+   "cardTotalFault",
+   "cardTotalOf",
+   "cardTypeName",
+   "cardTypeOf",
+   "cardZoneCandidates",
+   "cardsInPlay",
+   "cardsMatch",
+   "carriedByEvent",
+   "categoriesOf",
+   "characterProfile",
+   "characterTitledAs",
+   "choiceExclusions",
+   "choiceId",
+   "chosenFromList",
+   "chosenVar",
+   "chosenVillainOf",
+   "classificationsOf",
+   "collectionCandidates",
+   "combineRequirements",
+   "competitiveOutcome",
+   "consideredRemainingHitPoints",
+   "controllerOf",
+   "coordinatorGroup",
+   "copiesUpToLimit",
+   "costAsDetermined",
+   "costHelpFor",
+   "countSchemeIcons",
+   "countUsableAs",
+   "counterRoom",
+   "countersOfType",
+   "createCampaignLog",
+   "createGame",
+   "createLog",
+   "createPodCoordinator",
+   "createRng",
+   "currentActivationFrameId",
+   "currentName",
+   "damageSourceCard",
+   "damageTakenAfterConstants",
+   "damageTakenAllowance",
+   "damageTakenBeforeSustainedCap",
+   "damageTakenBreakdown",
+   "damageTakenKey",
+   "deckTopFaceupPlayers",
+   "deckTopPermission",
+   "deckTopPlayOf",
+   "declaredPool",
+   "defendPreview",
+   "defenseBarFor",
+   "defenseClaimOf",
+   "definedCounterType",
+   "definedCounterTypeOrNull",
+   "describeFrame",
+   "discardZoneFor",
+   "displayNameOf",
+   "doubledPaymentSource",
+   "effectChoiceAuthority",
+   "encounterDeckId",
+   "encounterDeckOf",
+   "encounterDecksFaceup",
+   "encounterFace",
+   "encounterSearchCostCandidates",
+   "encounterTargetSelector",
+   "encounterTopFaceup",
+   "enemyLeaderOf",
+   "enemyTeamDecider",
+   "enemyTeamOf",
+   "enterPlayBarMessage",
+   "entersPlayWhenPlayed",
+   "evenlyDividesBasicPower",
+   "eventSubjects",
+   "evidenceRowId",
+   "evidenceRowsLeft",
+   "excessDamageBonus",
+   "explainQuery",
+   "faceHidden",
+   "faceVisible",
+   "facedownAttachments",
+   "facedownOptionId",
+   "fixedResourcesOf",
+   "forcedActionOptionId",
+   "formChangeCostsFor",
+   "frameCardId",
+   "frameId",
+   "gainedAbilities",
+   "gameModeOf",
+   "generatedResources",
+   "getCard",
+   "getInstance",
+   "getPlayer",
+   "getsBoostCard",
+   "grantDeckSizesOf",
+   "grantedIcons",
+   "grantedLabeledAbilities",
+   "grantsOf",
+   "groupId",
+   "groupStatusOf",
+   "groupVar",
+   "handCardResources",
+   "handCountTowardHandSize",
+   "handDiscardCandidates",
+   "handSize",
+   "hasKeyword",
+   "hasStarIcon",
+   "hearsEncounterDeckDiscard",
+   "heldBoostCardsOf",
+   "heldStatusCapacity",
+   "heroFacesOf",
+   "hiddenPileSize",
+   "hiddenPileViews",
+   "hiddenPilesSealed",
+   "hitPointFloor",
+   "iconsBlankedOn",
+   "iconsInPlay",
+   "iconsOn",
+   "identityCardTitledAs",
+   "identityFace",
+   "ignoredAbilities",
+   "illegalDecksOf",
+   "inClosedScenarioPlayArea",
+   "inPlayCostCandidates",
+   "inPlayPicksOf",
+   "inactiveTeamMessage",
+   "inboundCommand",
+   "inboundSince",
+   "includedGrantsOf",
+   "instanceId",
+   "isAnnouncement",
+   "isAttackTarget",
+   "isAuthorityCommand",
+   "isCaptiveAlly",
+   "isEncounterSide",
+   "isFacedownAttachment",
+   "isFixedOrderDeck",
+   "isHeldMinion",
+   "isLooseVillainCard",
+   "isMinion",
+   "isOwnedEncounterCard",
+   "isPermanent",
+   "isPermanentCard",
+   "isResourcesChoice",
+   "isRulesCardType",
+   "isSealedPileCard",
+   "isTerminal",
+   "isUnique",
+   "isVillain",
+   "keywordTotal",
+   "keywordsOf",
+   "labeledResolvedVar",
+   "legalActions",
+   "legalDefenders",
+   "linkedKeywordNames",
+   "linkedKeywordsOf",
+   "locateCard",
+   "logValueSize",
+   "lookedAtBy",
+   "looseVillainSide",
+   "looseVillainStage",
+   "losesIcon",
+   "mainSchemeCompletionLoses",
+   "mainSchemeStage",
+   "mainSchemeStageCount",
+   "mainSchemeStageIndexesProblem",
+   "mainSchemeStageMatches",
+   "mainSchemeStageOf",
+   "mainSchemeStagePosition",
+   "mainSchemeStateOf",
+   "mainSchemeValue",
+   "markGroupDropped",
+   "matchesQuery",
+   "matchingCardInPlay",
+   "maxHitPoints",
+   "maxSustainedDamageOf",
+   "mayLookThroughSeparateDeck",
+   "mayThwartWithAtk",
+   "minimumChosenX",
+   "minionsEngagedWith",
+   "modifiersFor",
+   "mostCardsUnderTotal",
+   "mustDefendWithAlly",
+   "nextClockwisePlayer",
+   "nextClockwiseTeammate",
+   "nextInt",
+   "nextUint32",
+   "nonSchemeIcons",
+   "notDefeatedWithoutThreat",
+   "offeredByOpenChoice",
+   "onActiveSide",
+   "onInactiveTeam",
+   "openEvidenceRows",
+   "otherFaceVisible",
+   "outstandingForcedActions",
+   "paidAsDeclared",
+   "paidSetOptionId",
+   "paidSetsAsDeclared",
+   "paidTypeCountOf",
+   "paidTypesReading",
+   "paidWith",
+   "pairOfOptionId",
+   "pairOptionId",
+   "pairSelectionFault",
+   "paymentFor",
+   "paymentOptionsPool",
+   "phaseDamageAllowance",
+   "phasePlayerOrder",
+   "placeHiddenPiles",
+   "plannedAttackDamage",
+   "playCostOf",
+   "playCostWith",
+   "playDestinationOfOption",
+   "playDestinationsOf",
+   "playToAreaOption",
+   "playableAsIfInHandOf",
+   "playableOutsideHand",
+   "playerCardOwnerOf",
+   "playerId",
+   "playerOrder",
+   "playerSideSchemeLimit",
+   "playersOnTeam",
+   "podBlocksOf",
+   "podGroupIds",
+   "podOf",
+   "podOutboundOf",
+   "podSetupFault",
+   "podmatesOf",
+   "poolOf",
+   "poolTotal",
+   "preview",
+   "printedCostOf",
+   "printedFormTypes",
+   "printedHandSize",
+   "printedHpNumeral",
+   "printedKeywordsOf",
+   "printedMinionHp",
+   "printedProfile",
+   "printedResources",
+   "printsBoostAbility",
+   "reachableCardsOf",
+   "receiveOutbound",
+   "remainingHitPoints",
+   "remoteTargetFault",
+   "removedCardIdsOf",
+   "replay",
+   "replayCoordinator",
+   "reportedNumberOf",
+   "requiredIdentitySet",
+   "resolveBetweenGames",
+   "resolveGroup",
+   "resolveRef",
+   "resolveValue",
+   "resourceIconsInPlay",
+   "resourceIconsMatch",
+   "resourcesChoiceOf",
+   "resourcesNotFor",
+   "restrictedLimitFor",
+   "restrictedStanding",
+   "retryBaselineOf",
+   "revealedPileCardsOf",
+   "sameCampaignFace",
+   "sameGameArea",
+   "satisfies",
+   "scale",
+   "scaleIn",
+   "scenarioDeckCards",
+   "scenarioDeckWithTop",
+   "scenarioPlayAreaOf",
+   "schemeThreatDestination",
+   "schemesInPlay",
+   "sealCampaignLog",
+   "sealHiddenInformation",
+   "sealHiddenPiles",
+   "sealHiddenReverses",
+   "searchFindableIfSpent",
+   "selectTargets",
+   "selfDamageThreshold",
+   "separateDeckDefinition",
+   "separateDeckOf",
+   "sessionApply",
+   "setCampaignGrantLeftOut",
+   "sharedLost",
+   "sharedScheme",
+   "sharedVillain",
+   "showingResources",
+   "shownDeckTop",
+   "shownEncounterTop",
+   "shuffle",
+   "simultaneousOrderer",
+   "stackEntries",
+   "startGameFromLog",
+   "startSession",
+   "startingThreatOf",
+   "statBonus",
+   "statusActive",
+   "stepOneThreatOf",
+   "stepOneThreats",
+   "stepThreeDealCount",
+   "sustainedDamageAllowance",
+   "teamFirstPlayerOf",
+   "teamId",
+   "teamOf",
+   "teamSize",
+   "teamsOf",
+   "textBoxBlankFor",
+   "textBoxBlankToPlayer",
+   "textBoxBlankedFor",
+   "threatCannotBeRemoved",
+   "tieBreakReport",
+   "traitsOf",
+   "tryPayment",
+   "tuckLimitOf",
+   "tuckRoom",
+   "tuckedPickOf",
+   "undefeatedVillains",
+   "uniqueEntryBlocker",
+   "uniqueLabel",
+   "uniqueNamesOf",
+   "unscriptedCards",
+   "validateDeck",
+   "viewStack",
+   "villainAliasOf",
+   "villainOf",
+   "villainSideShowing",
+   "villainStage",
+   "villainStageOf",
+   "wildDeclarationFault",
+   "wildDeclarations",
+   "withRemovedCardsOutOfDecks",
+   "withoutSealedContents",
+   "withoutSealedFields",
+   "wrongGuessesOf",
+   "yourLeaderOf",
+   "zoneContents",
+   "zoneHidden"
+  ]
+ },
+ "C:/Users/quinc/AppData/Local/Temp/claude/03e7553cb37b48b7/ca0abeb8-ca19-4990-9f34-06cfc38e1cc1/scratchpad/pool-worker/packages/client/src/engine/idb-game-storage.ts": {
+  "file": "assets/e2e-9-BQdRCLsK.js",
+  "exports": [
+   "IdbGameStorage"
+  ]
+ }
+}

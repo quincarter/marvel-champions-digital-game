@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v0.54.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="Novedades de v0.54.0 del juego digital de Marvel Champions hecho por fans: héroes de la Mod Store en campañas, los interruptores Hero y Basic y un selector de varios paquetes y oleadas en el constructor de mazos, y correcciones de tus reportes para Repurpose en un teléfono, Sinking Ferry, las cartas de encuentro por mazo agotado y Firefox sin WebGL."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v0.54.0" />
+    <meta
+      property="og:description"
+      content="Trae tu propio héroe: los héroes de la Mod Store se unen a tus campañas, el constructor de mazos elige varios paquetes a la vez, y seis de tus reportes corregidos."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v0.54.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v0.54.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    .notice { border: 0; background: var(--gold); color: var(--gold-ink); font: 700 16px/1.5 var(--b); margin: 0 0 24px; }
+      h1 { line-height: 1.04; } .thanks h2 { font-size: clamp(48px, 6vw, 70px); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="notice" role="note" data-history-link>Todo el texto en español fue traducido con IA y puede contener errores.</div>
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Informe de la versión</div>
+          <h1>Trae tu<br /><span class="g">propio héroe</span></h1>
+        </div>
+        <div class="meta"><span class="v">v0.54.0</span> · PR de la versión <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/982">#982</a><br />después de v0.53.0 (22 nov)<br />Android · iOS · Web · Windows · macOS · Linux<br />24 nov 2026<span data-history-link ><br /><a href="../index.html?lang=es#v0.54.0">Todas las versiones</a> · <a href="index.html" lang="en">English</a></span ></div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Logro desbloqueado</small><span>Crossover de campaña</span></div>
+        </div>
+        <p><b>Tus héroes de la Mod Store pueden unirse a una campaña.</b> Ficha en la plantilla un héroe personalizado, el mazo preconstruido de un paquete o un mazo con cartas personalizadas, y la partida guarda su propia copia del paquete, así que actualizarlo o quitarlo nunca rompe la campaña. El constructor de mazos suma los interruptores Hero y Basic y un selector para varios paquetes y oleadas a la vez. Y seis de tus reportes están corregidos, desde Repurpose en un teléfono hasta Sinking Ferry y Firefox sin WebGL.</p>
+      </section>
+
+      <section class="grid" aria-label="Esta versión en números">
+        <div class="tile big">
+          <h4>De tus reportes</h4>
+          <div class="n">6</div>
+          <p>de @andy-xxvii27, @benpap24, @bluefireF5ran, @milanga y dos jugadores en Discord.</p>
+        </div>
+        <div class="tile">
+          <h4>Paquetes de la Mod Store probados</h4>
+          <div class="n c-blue">14</div>
+          <p>todos los paquetes de la Mod Store, jugados por las pruebas en cada cambio.</p>
+        </div>
+        <div class="tile">
+          <h4>Formas de acotar las cartas</h4>
+          <div class="n c-green">4</div>
+          <p>Hero, Basic, los paquetes y las oleadas que quieras, en el constructor de mazos.</p>
+        </div>
+      </section>
+
+      <!-- ============ CAMPAIGNS ============ -->
+      <div class="band gold">
+        <h2>Tus héroes, tu campaña</h2>
+        <div class="lab">Issue #978 · PR #979</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Carnage firma en la plantilla</span></div>
+      </div>
+      <p class="lead"><b>Los héroes personalizados pueden unirse a una campaña.</b> Un héroe de la Mod Store, el mazo preconstruido de un paquete o uno de tus mazos con cartas personalizadas aparece en Sign the roster, y se comprueba que sea legal como cualquier otro héroe. Lo pidió @bluefireF5ran.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/campaign-roster.webp"
+            alt="Sign the roster de The Rise of Red Skull con Carnage, un héroe de la Mod Store, en el asiento uno junto a Spider-Woman"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Carnage, de la Mod Store, fichado para The Rise of Red Skull</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <div class="box">
+          <h3>La partida guarda su propia copia</h3>
+          <ul class="ck">
+            <li>Al fichar, cada paquete que usan los asientos se copia a la partida, así que la campaña nunca depende de lo que tengas instalado.</li>
+            <li><b>Actualizar el paquete</b> no cambia nada en una campaña ya empezada, y <b>quitarlo</b> deja que la partida siga con su propia copia, sin reinstalar nada.</li>
+            <li>Cada pantalla de la campaña, desde Briefing y Market hasta Finale, lee la copia del paquete que guarda la partida.</li>
+            <li>Si editas el mazo o una recompensa añade una carta de otro paquete instalado, ese paquete también se copia.</li>
+            <li>Un héroe personalizado sin arte de héroe muestra su carta de identidad en la plantilla y en las pantallas de la campaña.</li>
+          </ul>
+        </div>
+        <figure class="a">
+          <img
+            src="img/campaign-roster-phone.webp"
+            alt="Sign the roster en un iPhone SE con Carnage y Spider-Woman sentados y Sign and open issue #1 abajo"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/campaign-board.webp"
+            alt="El issue #1 de la campaña en juego con el álter ego de Carnage, Eddie Brock, en el tablero contra Crossbones"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>Issue #1, con Eddie Brock en la mesa</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <p><b>Algo a tener en cuenta:</b> si quitas un paquete, sus imágenes se van con él. La partida sigue, y el héroe muestra su marco de carta sin imagen hasta que vuelvas a instalar el paquete.</p>
+      </div>
+
+      <!-- ============ DECK BUILDER ============ -->
+      <div class="band gold">
+        <h2>Elige tus cartas</h2>
+        <div class="lab">Issue #977 · PR #980</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Mockingbird ordena el montón</span></div>
+      </div>
+      <p class="lead"><b>El constructor de mazos muestra solo las cartas que quieres ver.</b> Los interruptores Hero y Basic ocultan esas cartas, así que puedes mirar un solo aspecto. Los botones de paquete y de oleada abren un selector donde eliges tantos como quieras. Lo pidió @benpap24.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/pack-picker.webp"
+            alt="El selector Packs del constructor de mazos con Core Set y Captain America elegidos y el resto de paquetes por oleada"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Elige tantos paquetes como quieras</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/pool-filtered.webp"
+            alt="El constructor de mazos con las cartas filtradas, mostrando las que quedan para construir"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Las cartas, acotadas a lo que elegiste</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <div class="box">
+          <h3>Filtra a tu manera</h3>
+          <ul class="ck">
+            <li>Los interruptores <b>Hero</b> y <b>Basic</b> están bajo Show. Apaga uno para ocultar esas cartas.</li>
+            <li>Los botones de paquete y de oleada abren una lista donde eliges varios. Si no eliges ninguno, se muestran todos.</li>
+            <li>Tus elecciones se mantienen cuando vuelves al constructor de mazos.</li>
+            <li>Cada fila funciona con el tacto, el teclado y un mando.</li>
+          </ul>
+        </div>
+        <figure class="a">
+          <img
+            src="img/pool-toggles-phone.webp"
+            alt="Los filtros del constructor de mazos en un iPhone SE, con los interruptores Hero y Basic bajo Show"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>Los interruptores en un iPhone SE</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ FIXED ============ -->
+      <div class="band">
+        <h2>Lo pediste, lo corregimos</h2>
+        <div class="lab">Issues #984, #991, #993 · PR #983, #990, #992, #994</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Iron Man reorganiza el taller</span></div>
+      </div>
+      <p class="lead"><b>Todas las cartas se pueden alcanzar en un teléfono.</b> Un coste que elige cartas en juego, como la mejora Tech de Repurpose o los aliados de Mutant Peacekeepers, ahora abre la ventana de decisión, con las cartas completas en una lista que se desplaza, vista ampliada al pasar el ratón, Peek at table y Back out. Las selecciones de objetivo del propio tablero también se desplazan cuando no caben. Lo reportó GarethMagis en Discord.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/repurpose-popup.webp"
+            alt="Repurpose: elige una carta para descartar, en la ventana de decisión con las siete mejoras Tech de Iron Man como cartas completas y una elegida"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Repurpose con siete mejoras Tech en juego</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/repurpose-popup-phone.webp"
+            alt="La misma ventana de Repurpose en un iPhone SE, con las cartas en una cuadrícula que se desplaza y Confirm abajo"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/deck-ran-out-strip.webp"
+            alt="La tira de encuentros de la fase de villano con la primera carta marcada DECK RAN OUT, antes de la carta repartida en el paso 3"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>DECK RAN OUT en la tira de encuentros</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/deck-ran-out-recap.webp"
+            alt="El paso 3 del resumen de la ronda con una fila que dice 1 more card dealt earlier: your deck ran out"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>El paso 3 del resumen dice por qué</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>¿Por qué se reveló otra carta?</h3>
+          <p>Cuando se acaba tu mazo, recibes una carta de encuentro boca abajo, y la fase de villano la revela con las demás. Ahora el juego lo dice: en el registro, con la marca DECK RAN OUT en la tira de encuentros y una fila en el paso 3 del resumen.</p>
+          <p>Issue #984 de @milanga · PR #990</p>
+        </div>
+        <div class="box">
+          <h3>Sinking Ferry ya no se atasca</h3>
+          <p>En Sinking Ferry y los demás Disasters, agotar un héroe o un aliado para quitar un contador de civil ya no pide recursos cuando no puedes gastarlos.</p>
+          <p>Issue #993 de @andy-xxvii27 · PR #994</p>
+        </div>
+      </div>
+      <div class="shots s-cards" style="margin-top: 26px">
+        <figure class="a">
+          <img
+            src="img/webgl-notice.webp"
+            alt="La pantalla de título con el aviso Drawing without WebGL, que explica el modo más lento y da los pasos para volver a activar WebGL en Firefox"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>Un aviso que sale una sola vez, con los pasos para tu navegador</figcaption>
+        </figure>
+        <div class="box">
+          <h3>Jugar sin WebGL</h3>
+          <p>Un navegador con WebGL desactivado, como Firefox con <code>webgl.disabled</code>, se detenía con "Cannot create WebGL context". Ahora el juego usa el renderizador Canvas, más lento, y te dice una vez cómo volver a activar WebGL.</p>
+          <p>Reportado en Discord · PR #983</p>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>También en v0.54.0</h2>
+        <div class="lab">PR #976, #985, #986, #987</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Sentinel hace las revisiones</span></div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>El APK de Android lleva el registro de verificación de desarrollador de Google, así que instalarlo desde GitHub seguirá funcionando cuando Android exija desarrolladores verificados.</li>
+          <li>Las pruebas juegan los 14 paquetes de la Mod Store, y suman Don't Make Me Angry! (Hulk), The Punisher, Sentinel, Spider-Punisher y The Rose.</li>
+          <li>Para quienes crean paquetes: las pruebas de paquetes de la comunidad del Mod SDK corren en un job propio, una prueba por partida de humo, así que ya no se quedan sin tiempo.</li>
+          <li>Los botones de descarga del README apuntan a v0.53.0.</li>
+          <li>Este informe, en inglés y en español.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>¡Gracias!</h2>
+          <p>Sigue enviando ideas y reportes desde Pause ▸ Report a problem, un issue en GitHub o el Discord de la comunidad.</p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>Pidió los héroes personalizados en campañas, <b>#978</b>, tras su reporte de Deck check en v0.53.0.</p>
+          </div>
+          <div class="person">
+            <h3>@benpap24</h3>
+            <p>Pidió los interruptores Hero y Basic y el selector de paquetes, <b>#977</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@milanga</h3>
+            <p>Reportó la carta de encuentro de más, <b>#984</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@andy-xxvii27</h3>
+            <p>Reportó los contadores de civil de Sinking Ferry, <b>#993</b>.</p>
+          </div>
+          <div class="person">
+            <h3>En Discord</h3>
+            <p>GarethMagis reportó la lista de Repurpose en un teléfono, <b>#991</b>, y un jugador de Firefox reportó el error de WebGL.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Código publicado</h2>
+        <div class="lab">Desde v0.53.0</div>
+      </div>
+      <section class="stats" aria-label="Código publicado desde v0.53.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">12</div>
+          <p>fusionados en main.</p>
+        </div>
+        <div class="tile">
+          <h4>Archivos cambiados</h4>
+          <div class="n">158</div>
+          <p>en el motor, el cliente, el Mod SDK, la CI y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas añadidas</h4>
+          <div class="n c-green">6,828</div>
+          <p>los paquetes en campañas, el selector del constructor de mazos, las correcciones, sus pruebas y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas eliminadas</h4>
+          <div class="n c-red">995</div>
+          <p>en los mismos pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">La banda sonora está generada con IA con Gemini. Los efectos de sonido son sonidos libres de derechos de varios sitios web. Arte de los mandos: mando de Xbox One de Akshay Kumar (ArtStation), mando de PlayStation de Uttam Das (Vecteezy), icono de Switch de Sweet Farm (Noun Project).</div>
+
+      <footer class="foot"><span >Marvel Champions: Digital Edition es un proyecto hecho por fans y sin fines comerciales. Marvel Champions, el texto de sus cartas, su arte y sus personajes pertenecen a Fantasy Flight Games y Marvel.</span > <span ><a href="../../">Juega en tu navegador ↗</a> · <a data-history-link href="../index.html?lang=es#v0.54.0">Todas las versiones</a><span data-history-link> ·</span> <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v0.54.0" >Descargas ↗</a ></span ></footer>
+    </div>
+  </body>
+</html>

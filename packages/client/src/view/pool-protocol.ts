@@ -114,6 +114,11 @@ export interface GamesAnswer {
   readonly listed: readonly string[] | null;
 }
 
+/** A deck's numbers (the Decks rail): counts, cost curve, average cost. */
+export interface StatsArgs {
+  readonly deck: Deck;
+}
+
 /** The engine's verdict on a deck in a campaign's context (`validateDeck` with `campaign`). */
 export interface CampaignArgs {
   readonly deck: Deck;
@@ -131,6 +136,7 @@ export interface PoolOps {
   readonly choices: { readonly args: ChoicesArgs; readonly answer: ChoicesAnswer };
   readonly decksPool: { readonly args: DecksPoolArgs; readonly answer: DecksPoolAnswer };
   readonly games: { readonly args: GamesArgs; readonly answer: GamesAnswer };
+  readonly stats: { readonly args: StatsArgs; readonly answer: DeckStats };
   readonly campaign: { readonly args: CampaignArgs; readonly answer: DeckValidation };
   readonly verdicts: { readonly args: VerdictsArgs; readonly answer: readonly DeckVerdict[] };
 }

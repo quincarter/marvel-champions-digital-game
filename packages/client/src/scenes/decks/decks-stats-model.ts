@@ -18,7 +18,7 @@ import type {
   DecksStatsModel,
 } from "../../components/decks/decks.types.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
-import { currentCardsById, currentPool } from "../../content/pool.js";
+import { currentCardsById } from "../../content/pool.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { t } from "../../i18n/translate.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
@@ -40,6 +40,7 @@ import {
   deckCountText,
   deckStatsOf,
   type CostCurveBar,
+  type DeckStats,
 } from "../../view/deck-stats.js";
 import { deckStatusOf } from "../../view/deck-status.js";
 import { cardTitleOf, deckAspectsText } from "../../view/deck-title.js";
@@ -217,11 +218,18 @@ export function cardViewOf(input: StatsInput, card: AnyCard, deck: Deck): DecksC
   };
 }
 
+/** Nothing counted: what the rail shows before the pool worker has answered. */
+const NO_STATS = deckStatsOf({ cards: [] }, []);
+
+/** The deck's numbers, worked out by the pool worker; the last answer stands in while a new one is on its way. */
+const statsOf = (st: DecksState, deck: Deck): DeckStats =>
+  st.pool().read("stats", "stats", () => ({ deck })).value ?? NO_STATS;
+
 /** The deck own rail. */
 function deckModelOf(input: StatsInput, option: DeckOption): DecksDeckStatsModel {
   const { st, glyphs, row } = input;
   const deck = option.deck;
-  const stats = deckStatsOf(deck, currentPool());
+  const stats = statsOf(st, deck);
   const status = deckStatusOf(option);
   const lang = artLanguageNow();
   const basedOn = communityEntryOf(deck, communityDecks());
@@ -293,7 +301,7 @@ function deckModelOf(input: StatsInput, option: DeckOption): DecksDeckStatsModel
 /** A community deck rail: whose it is, that this game tested it, when it was published, the author notes, and Check / Add. */
 function communityModelOf(input: StatsInput, offer: CommunityOffer): DecksCommunityModel {
   const { entry, option } = offer;
-  const stats = deckStatsOf(option.deck, currentPool());
+  const stats = statsOf(input.st, option.deck);
   const statusText = communityStatusText(offer);
   const problem = offer.lock !== null || !option.legal;
   const published = communityPublishedText(entry);

@@ -21,7 +21,7 @@ import {
 } from "./deck-builder-model.js";
 import { againstVillainOf, fromYourGamesOf, type DeckInsights } from "./deck-insights.js";
 import { verdictOf } from "./deck-list-model.js";
-import { deckStatsOf } from "./deck-stats.js";
+import { deckStatsOf, type DeckStats } from "./deck-stats.js";
 import { POOL_STATS_NAMES } from "./player-stats-names.js";
 import type {
   BlobName,
@@ -40,6 +40,7 @@ import type {
   PoolOpName,
   PoolSpec,
   RefusalsAnswer,
+  StatsArgs,
   RefusalsArgs,
   VerdictsArgs,
 } from "./pool-protocol.js";
@@ -204,6 +205,10 @@ function games(ctx: Ctx, a: GamesArgs): GamesAnswer {
   return { view, against, listed };
 }
 
+function stats(ctx: Ctx, a: StatsArgs): DeckStats {
+  return deckStatsOf(a.deck, ctx.cards);
+}
+
 function campaign(ctx: Ctx, a: CampaignArgs): DeckValidation {
   return validateDeck(a.deck, ctx.cards, { campaign: a.context });
 }
@@ -218,6 +223,7 @@ const OPS: { readonly [K in PoolOpName]: (ctx: Ctx, args: PoolArgs<K>) => PoolAn
   choices,
   decksPool,
   games,
+  stats,
   campaign,
   verdicts,
 };

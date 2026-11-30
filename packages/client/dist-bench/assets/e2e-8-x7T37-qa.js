@@ -1,0 +1,1 @@
+export { t as MemoryGameStorage, n as SAVE_SCHEMA, r as finishedRowOf, i as isAdjustedSave, a as isCompetitiveSave, o as isCurrentSchema, s as isCustomSave, c as isLessonSave, l as isNewerSchema, u as migrateSaveMeta, d as newestActive, f as stampedPlayedOn, p as writtenByNewerApp, m as writtenByOtherBuild } from "./game-storage-DtGzLCd2.js";

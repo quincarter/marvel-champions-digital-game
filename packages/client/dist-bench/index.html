@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      The game draws its own light and dark themes (the moon button), and its panels are DOM over the canvas: a
+      page-recoloring extension such as Dark Reader would repaint them (paper text on a paper panel). This tells Dark
+      Reader to leave the page alone; the meta is its documented opt-out.
+    -->
+    <meta name="darkreader-lock" />
+    <!--
+      interactive-widget=overlays-content: the on-screen keyboard lays over the
+      canvas rather than shrinking the page, so typing a few letters doesn't
+      re-lay out and redraw the screen (#537).
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=overlays-content" />
+    <title>Marvel Champions</title>
+    <!--
+      The only DOM in the app. Phaser draws every screen (PLAN.md Phase 4), so
+      this page exists to host the canvas and nothing else. VOID (#0E0C0A) is
+      the design system's canvas-behind-screens colour, so the page never
+      flashes white before the game boots.
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #0e0c0a;
+        color-scheme: dark;
+      }
+      /*
+        The game sits inside the safe area, so a notch, a Dynamic Island or the
+        home indicator never covers a control; VOID fills the insets. The insets
+        are only non-zero with viewport-fit=cover, which main.ts adds in a
+        native shell or an installed app (platform.ts#applyViewportFit). With
+        Phaser's RESIZE scale mode the canvas takes this box's size, so scenes
+        lay out against the safe rect with no inset logic of their own. Every
+        inset is 0 on desktop, so this is the whole-window box there.
+      */
+      #game {
+        position: fixed;
+        top: env(safe-area-inset-top, 0px);
+        right: env(safe-area-inset-right, 0px);
+        bottom: env(safe-area-inset-bottom, 0px);
+        left: env(safe-area-inset-left, 0px);
+      }
+      /*
+        Press-and-hold is the game's Inspect gesture, so the browser's own
+        long-press behaviours have to stay out of it: on iOS and Android a held
+        finger otherwise starts a text selection, a callout or a magnifier and
+        the page gets a `touchcancel` instead of the rest of the hold. Canvas
+        only: the one DOM text field (`McTextInput`) must stay selectable.
+      */
+      canvas {
+        display: block;
+        touch-action: none;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/main-BosccMUz.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/700-DpIz48hr.js">
+    <link rel="modulepreload" crossorigin href="/assets/language-change-FOdj55m0.js">
+    <link rel="modulepreload" crossorigin href="/assets/art-source-BkYxbMUr.js">
+    <link rel="modulepreload" crossorigin href="/assets/es-BWBBODjg.js">
+    <link rel="modulepreload" crossorigin href="/assets/translate-7QrPtBxA.js">
+    <link rel="modulepreload" crossorigin href="/assets/input-shortcuts-BDd0Axu9.js">
+    <link rel="modulepreload" crossorigin href="/assets/keys-cAzz-xfx.js">
+    <link rel="modulepreload" crossorigin href="/assets/preload-helper-BhofnfyO.js">
+    <link rel="modulepreload" crossorigin href="/assets/platform-gHsC5gzk.js">
+    <link rel="modulepreload" crossorigin href="/assets/input-device-Dd1CTaHi.js">
+    <link rel="modulepreload" crossorigin href="/assets/pad-layer-bindings-CBUsQovO.js">
+    <link rel="modulepreload" crossorigin href="/assets/pad-mapping-dbUknEPe.js">
+    <link rel="modulepreload" crossorigin href="/assets/src-CjKF1qqL.js">
+    <link rel="modulepreload" crossorigin href="/assets/setup-DwgtlrGq.js">
+    <link rel="modulepreload" crossorigin href="/assets/src-Bd5ah3Vu.js">
+    <link rel="modulepreload" crossorigin href="/assets/setup-B2CYFpGG.js">
+    <link rel="modulepreload" crossorigin href="/assets/core-z89V8WXK.js">
+    <link rel="modulepreload" crossorigin href="/assets/campaign-BkCTHFs4.js">
+    <link rel="modulepreload" crossorigin href="/assets/setup-DBR9_Mxt.js">
+    <link rel="modulepreload" crossorigin href="/assets/deadly-contraptions-D6uU7icy.js">
+    <link rel="modulepreload" crossorigin href="/assets/cards-DaRWqPGn.js">
+    <link rel="modulepreload" crossorigin href="/assets/wave11-DRQrzolw.js">
+    <link rel="modulepreload" crossorigin href="/assets/scenario-options-ieT5nTSj.js">
+    <link rel="modulepreload" crossorigin href="/assets/src-DScCXzM6.js">
+    <link rel="modulepreload" crossorigin href="/assets/pack-registry-v1TXLJl5.js">
+    <link rel="modulepreload" crossorigin href="/assets/pool-H7vPnMc2.js">
+    <link rel="modulepreload" crossorigin href="/assets/pad-family-D_HkGtTP.js">
+    <link rel="modulepreload" crossorigin href="/assets/campaign-storage-CWlS0x0x.js">
+    <link rel="modulepreload" crossorigin href="/assets/decks-BO4Ly5jq.js">
+    <link rel="modulepreload" crossorigin href="/assets/packs-Cx7JSjdH.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-deps-B_0NJ16s.js">
+    <link rel="modulepreload" crossorigin href="/assets/deck-search-BIRMHXTh.js">
+    <link rel="modulepreload" crossorigin href="/assets/hero-names-Ca-JpI-O.js">
+    <link rel="modulepreload" crossorigin href="/assets/names-Bs13_Idf.js">
+    <link rel="modulepreload" crossorigin href="/assets/foe-words-1gIsln3S.js">
+    <link rel="modulepreload" crossorigin href="/assets/log-lines-BpMwm75_.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-packs-BubFS9oL.js">
+    <link rel="modulepreload" crossorigin href="/assets/save-data-changed-uh6zJI-g.js">
+    <link rel="modulepreload" crossorigin href="/assets/app-version-Bfkgcw2n.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-storage-DtGzLCd2.js">
+    <link rel="modulepreload" crossorigin href="/assets/hidden-reverse-OYP4jsIK.js">
+    <link rel="modulepreload" crossorigin href="/assets/team-outcome-ZLUncJd6.js">
+    <link rel="modulepreload" crossorigin href="/assets/record-together-BEyVKPiQ.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-record-Ct8Uw8l3.js">
+    <link rel="modulepreload" crossorigin href="/assets/payment-verdict-B20P-zRR.js">
+    <link rel="modulepreload" crossorigin href="/assets/version-CV8y2rRT.js">
+    <link rel="modulepreload" crossorigin href="/assets/summary-backfill-CYIi3Kq0.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-play-DUOxtgzl.js">
+    <link rel="modulepreload" crossorigin href="/assets/session-core-nZsStAzY.js">
+    <link rel="modulepreload" crossorigin href="/assets/seat-context-C_y0C3I0.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-state-DjyPSKJY.js">
+    <link rel="modulepreload" crossorigin href="/assets/highlights-Ps3aF7yr.js">
+    <link rel="modulepreload" crossorigin href="/assets/session-store-Br3D6ePJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/color-scheme-CdFQ4fsx.js">
+    <link rel="modulepreload" crossorigin href="/assets/session-DZB5jeGQ.js">
+    <link rel="modulepreload" crossorigin href="/assets/tokens-73oS1jOt.js">
+    <link rel="modulepreload" crossorigin href="/assets/aspect-stamp-CfxuPBrd.js">
+    <link rel="modulepreload" crossorigin href="/assets/scene-table-nuCi_0g7.js">
+    <link rel="modulepreload" crossorigin href="/assets/scene-loader-THBwn5d4.js">
+    <link rel="modulepreload" crossorigin href="/assets/input-DMPENlYx.js">
+    <link rel="modulepreload" crossorigin href="/assets/input-glyph-model-Bok7nXPn.js">
+    <link rel="modulepreload" crossorigin href="/assets/dom-ring-DIjOu6gq.js">
+    <link rel="modulepreload" crossorigin href="/assets/phaser.esm-BDwlYpnm.js">
+    <link rel="modulepreload" crossorigin href="/assets/theme-Cwdm7LOU.js">
+    <link rel="modulepreload" crossorigin href="/assets/bitmap-canvas-DziMgXH3.js">
+    <link rel="modulepreload" crossorigin href="/assets/focus-BvlFw55X.js">
+    <link rel="modulepreload" crossorigin href="/assets/memory-budget-BnwtPa3n.js">
+    <link rel="modulepreload" crossorigin href="/assets/lazy-text-Co7sUOnp.js">
+    <link rel="modulepreload" crossorigin href="/assets/stats-backfill-D457pxsp.js">
+    <link rel="modulepreload" crossorigin href="/assets/earned-items-BY3HUmF8.js">
+    <link rel="modulepreload" crossorigin href="/assets/guide-prefs-CzNMKVzA.js">
+    <link rel="modulepreload" crossorigin href="/assets/guide-store-BNm0s3vv.js">
+    <link rel="modulepreload" crossorigin href="/assets/watch-history-Jv1zIOcC.js">
+    <link rel="modulepreload" crossorigin href="/assets/aspects-r_ZbQDO6.js">
+    <link rel="modulepreload" crossorigin href="/assets/tutorial-lessons-DysqgprR.js">
+    <link rel="modulepreload" crossorigin href="/assets/pack-store-D24Yf28V.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-seats-Cux08ftV.js">
+    <link rel="modulepreload" crossorigin href="/assets/picture-bake-client-DwJB9Jvy.js">
+    <link rel="modulepreload" crossorigin href="/assets/pictures-WLbUCBA8.js">
+    <link rel="modulepreload" crossorigin href="/assets/scenario-art-C13ueZXn.js">
+    <link rel="modulepreload" crossorigin href="/assets/hero-art-B0d4E6cL.js">
+    <link rel="modulepreload" crossorigin href="/assets/side-stories-MX-wMtsK.js">
+    <link rel="modulepreload" crossorigin href="/assets/team-up-art-DvWSinwI.js">
+    <link rel="modulepreload" crossorigin href="/assets/title-art-BtbCBIWf.js">
+    <link rel="modulepreload" crossorigin href="/assets/music-catalog-BUwvw1-q.js">
+    <link rel="modulepreload" crossorigin href="/assets/story-BYbBQe1z.js">
+    <link rel="modulepreload" crossorigin href="/assets/books-B4olIkoi.js">
+    <link rel="modulepreload" crossorigin href="/assets/unlocks-CShbzcl5.js">
+    <link rel="modulepreload" crossorigin href="/assets/progression-CQTdvYyC.js">
+    <link rel="modulepreload" crossorigin href="/assets/site-urls-DNRKsixW.js">
+    <link rel="modulepreload" crossorigin href="/assets/app-links-C6J0Igsy.js">
+    <link rel="modulepreload" crossorigin href="/assets/chat-popout-protocol-DevHZq_g.js">
+    <link rel="modulepreload" crossorigin href="/assets/watch-link-CF0-_aDw.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-address-cNskcKla.js">
+    <link rel="modulepreload" crossorigin href="/assets/roster-filter-f09bs0Cg.js">
+    <link rel="modulepreload" crossorigin href="/assets/seed-DO1nJUFA.js">
+    <link rel="modulepreload" crossorigin href="/assets/modular-candidates-DWf_q8w5.js">
+    <link rel="modulepreload" crossorigin href="/assets/custom-content-DgIElML9.js">
+    <link rel="modulepreload" crossorigin href="/assets/setup-draft-DtQ6zPy2.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-table-setup-C-U6VIJJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/civil-war-builder-art-D7F8ERpz.js">
+    <link rel="modulepreload" crossorigin href="/assets/scaling-text-Dn211_rV.js">
+    <link rel="modulepreload" crossorigin href="/assets/live-publisher-BJ-fze4Q.js">
+    <link rel="modulepreload" crossorigin href="/assets/continue-label-Wy4wmbIM.js">
+    <link rel="modulepreload" crossorigin href="/assets/game-label-names-Q7auDcyv.js">
+    <link rel="modulepreload" crossorigin href="/assets/pile-run-out-BV1jKkKz.js">
+    <link rel="modulepreload" crossorigin href="/assets/board-model-BGIy28j4.js">
+    <link rel="modulepreload" crossorigin href="/assets/civil-war-blind-Bu3a_911.js">
+    <link rel="modulepreload" crossorigin href="/assets/layout-DGbpO-ga.js">
+    <link rel="modulepreload" crossorigin href="/assets/new-in-box-model-sPZAM-62.js">
+    <link rel="modulepreload" crossorigin href="/assets/rules-reference-B2qmc0io.js">
+    <link rel="modulepreload" crossorigin href="/assets/team-up-model-BZr7LaEb.js">
+    <link rel="modulepreload" crossorigin href="/assets/inspect-model-x0RNV9Ub.js">
+    <link rel="modulepreload" crossorigin href="/assets/competitive-over-DrIYE7Mp.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-host-Blb0ZhWZ.js">
+    <link rel="modulepreload" crossorigin href="/assets/transfer-config-C9eU-U5f.js">
+    <link rel="modulepreload" crossorigin href="/assets/save-file-DTKmYj8o.js">
+    <link rel="modulepreload" crossorigin href="/assets/file-transfer-DI4L_neR.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-files-DVXnqWkd.js">
+    <link rel="modulepreload" crossorigin href="/assets/language-button-DwFagrJs.js">
+    <link rel="modulepreload" crossorigin href="/assets/live-presence-link-D7-Wb4YW.js">
+    <link rel="modulepreload" crossorigin href="/assets/live-watch-D67-b6K5.js">
+    <link rel="modulepreload" crossorigin href="/assets/competitive-start-DreeeSWg.js">
+    <link rel="modulepreload" crossorigin href="/assets/deck-names-D_XtwO2N.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-lobby-model-DSnFThL2.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-Dz31bzXh.js">
+    <link rel="modulepreload" crossorigin href="/assets/pad-layers-DOSOlqOe.js">
+    <link rel="modulepreload" crossorigin href="/assets/controls-rows-CWwK1_D1.js">
+    <link rel="modulepreload" crossorigin href="/assets/pad-toast-FOj4DlUc.js">
+    <link rel="modulepreload" crossorigin href="/assets/report-export-DEAtEnKr.js">
+    <link rel="modulepreload" crossorigin href="/assets/transitions-BhnwY3dE.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-toast-D1GUWzvs.js">
+    <link rel="modulepreload" crossorigin href="/assets/pack-art-B4J1_eE9.js">
+    <link rel="modulepreload" crossorigin href="/assets/active-packs-BuO9aId4.js">
+    <link rel="modulepreload" crossorigin href="/assets/catalog-DN4T1J2s.js">
+    <link rel="modulepreload" crossorigin href="/assets/discord-presence-Daa2LR6K.js">
+    <link rel="modulepreload" crossorigin href="/assets/motion-math-Cpgdm6Bp.js">
+    <link rel="modulepreload" crossorigin href="/assets/first-player-token-motion-B-dETJe5.js">
+    <link rel="modulepreload" crossorigin href="/assets/sound-effects-CQv8Bw16.js">
+    <link rel="modulepreload" crossorigin href="/assets/glyph-placement-Coi3m9df.js">
+    <link rel="modulepreload" crossorigin href="/assets/glyph-hints-EN0xHyr5.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-share-BmUt27Ua.js">
+    <link rel="modulepreload" crossorigin href="/assets/join-link-BJZ3WOe2.js">
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-CO0Nlsmt.js">
+    <link rel="modulepreload" crossorigin href="/assets/tap-Dadqy6dX.js">
+    <link rel="modulepreload" crossorigin href="/assets/widgets-BW_6LTr4.js">
+    <link rel="modulepreload" crossorigin href="/assets/couch-mode-B8EU434h.js">
+    <link rel="modulepreload" crossorigin href="/assets/screen-settings-CqjeaOsQ.js">
+    <link rel="modulepreload" crossorigin href="/assets/primary-activation-WIr1W3fm.js">
+    <link rel="modulepreload" crossorigin href="/assets/spatial-nav-roYtT_8u.js">
+    <link rel="modulepreload" crossorigin href="/assets/extra-input-DVu6WJ6l.js">
+    <link rel="modulepreload" crossorigin href="/assets/focus-route-BXQuLvGr.js">
+    <link rel="modulepreload" crossorigin href="/assets/error-log-DnfutHzV.js">
+    <link rel="modulepreload" crossorigin href="/assets/report-button-Com-Qxhm.js">
+    <link rel="modulepreload" crossorigin href="/assets/pack-updates-D-pxuOYS.js">
+    <link rel="modulepreload" crossorigin href="/assets/toast-state-C_KDgVKn.js">
+    <link rel="modulepreload" crossorigin href="/assets/theme-button-9u-X_bff.js">
+    <link rel="modulepreload" crossorigin href="/assets/mc-sync-chip-BMdpepUi.js">
+    <link rel="modulepreload" crossorigin href="/assets/feature-relay-DTyu1jQK.js">
+    <link rel="modulepreload" crossorigin href="/assets/control-glyphs-DdiC6V3A.js">
+    <link rel="modulepreload" crossorigin href="/assets/element-settle-mwDfdOgy.js">
+    <link rel="modulepreload" crossorigin href="/assets/scene-render-h3VhiOX0.js">
+    <link rel="modulepreload" crossorigin href="/assets/desktop-window-DvvZzwYs.js">
+    <link rel="modulepreload" crossorigin href="/assets/steam-add-x6ayJ9f5.js">
+    <link rel="modulepreload" crossorigin href="/assets/transfer-crypto-CDXswlv2.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-status-C3nU6mIV.js">
+    <link rel="modulepreload" crossorigin href="/assets/music-player-B0w8UwS4.js">
+    <link rel="modulepreload" crossorigin href="/assets/screen-focus-Bmm8sjJZ.js">
+    <link rel="modulepreload" crossorigin href="/assets/games-list-model-C5OtCj-6.js">
+    <link rel="modulepreload" crossorigin href="/assets/beta-tag-DID-bXLI.js">
+    <link rel="modulepreload" crossorigin href="/assets/number-format-xQjwX8ve.js">
+    <link rel="modulepreload" crossorigin href="/assets/trophy-room-model-DGVw2Xdm.js">
+    <link rel="modulepreload" crossorigin href="/assets/global-consent-DAJNIse5.js">
+    <link rel="modulepreload" crossorigin href="/assets/global-ask-D-4ePsxE.js">
+    <link rel="modulepreload" crossorigin href="/assets/save-data-model-VtjobiSa.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-model-BOIMIeob.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-setup-prompt-CALtQZ0m.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-mode-CzB3mFB4.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-entry-yGhpnQCE.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-credentials-ztWRIsXJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/civil-war-builder-model-Ba_iX_d5.js">
+    <link rel="modulepreload" crossorigin href="/assets/civil-war-entry-DkOD3Z3C.js">
+    <link rel="modulepreload" crossorigin href="/assets/pause-log-window-BDeakoKn.js">
+    <link rel="modulepreload" crossorigin href="/assets/destroy-children-BzZ_i2fM.js">
+    <link rel="modulepreload" crossorigin href="/assets/setup-metrics-AqnKm5nj.js">
+    <link rel="modulepreload" crossorigin href="/assets/power-saving-notice-Cy3EEVej.js">
+    <link rel="modulepreload" crossorigin href="/assets/live-rooms-By0-dh0h.js">
+    <link rel="modulepreload" crossorigin href="/assets/self-update-Begn029v.js">
+    <link rel="modulepreload" crossorigin href="/assets/tutorial-resume-C3dDGIha.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-events-D2L_f6vR.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-chip-model-8cBEhY6B.js">
+    <link rel="modulepreload" crossorigin href="/assets/sync-chip-watch-CspPa8yl.js">
+    <link rel="modulepreload" crossorigin href="/assets/title-Bm_T44S3.js">
+    <link rel="modulepreload" crossorigin href="/assets/app-volume-s-6nvkwl.js">
+    <link rel="modulepreload" crossorigin href="/assets/feature-element-Cv7aVlLH.js">
+    <link rel="modulepreload" crossorigin href="/assets/music-volume-C5ugNFbJ.js">
+    <link rel="modulepreload" crossorigin href="/assets/text-field-escape-DFcB3uix.js">
+    <link rel="modulepreload" crossorigin href="/assets/press-guard-DRYt_260.js">
+    <link rel="modulepreload" crossorigin href="/assets/overlay-scene-B39esnhS.js">
+    <link rel="modulepreload" crossorigin href="/assets/room-seat-note-CZvwoy3I.js">
+    <link rel="modulepreload" crossorigin href="/assets/replay-transport-BIVWpH5n.js">
+    <link rel="modulepreload" crossorigin href="/assets/desktop-type-DeH1_BYe.js">
+    <link rel="modulepreload" crossorigin href="/assets/idle-render-D-G2v3WN.js">
+    <link rel="stylesheet" crossorigin href="/assets/700-Daq60V2B.css">
+    <link rel="stylesheet" crossorigin href="/assets/main-Lvwd3SyM.css">
+  </head>
+  <body>
+    <div id="game"></div>
+    <!--
+      Issue #157: the last-resort report when the game never reaches a screen. A plain script, written for the oldest
+      browser, so it runs even when the game's module cannot load or parse; `ui/startup-watchdog.ts` moves
+      `__mcBoot.stage` along (page, module, game, frame, screen) and covers the failures it can see itself.
+      Issue #871: `__mcBoot.waiting` names what Boot is still waiting on, the panel offers a Reload, and it goes away
+      by itself if the game reaches a screen after all (a slow start is not a failed one).
+    -->
+    <script>
+      (function () {
+        var boot = (window.__mcBoot = { stage: "page", errors: [], waiting: null });
+        window.addEventListener("error", function (event) {
+          boot.errors.push(String((event.error && event.error.message) || event.message));
+        });
+        setTimeout(function () {
+          if (boot.stage === "screen" || document.getElementById("mc-startup-failure")) return;
+          var panel = document.createElement("div");
+          panel.id = "mc-startup-failure";
+          panel.setAttribute("role", "alert");
+          panel.style.cssText =
+            "position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;overflow:auto;padding:24px 16px;" +
+            "background:#0e0c0a;color:#f3ead8;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-word";
+          var text = document.createElement("div");
+          text.textContent = [
+            "The game did not start.",
+            "Reached: " + boot.stage + (boot.waiting ? " (waiting on " + boot.waiting + ")" : ""),
+            boot.errors.length ? "Errors: " + boot.errors.slice(-5).join(" | ") : "Errors: none",
+            "Screen: " +
+              window.innerWidth +
+              "x" +
+              window.innerHeight +
+              " at device pixel ratio " +
+              window.devicePixelRatio,
+            "Browser: " + navigator.userAgent,
+          ].join("\n");
+          panel.appendChild(text);
+          var reload = document.createElement("button");
+          reload.textContent = "Reload";
+          reload.style.cssText = "display:block;margin-top:16px;padding:10px 20px;font:inherit";
+          reload.addEventListener("click", function () {
+            window.location.reload();
+          });
+          panel.appendChild(reload);
+          document.body.appendChild(panel);
+          var late = setInterval(function () {
+            if (boot.stage !== "screen") return;
+            clearInterval(late);
+            if (panel.parentNode) panel.parentNode.removeChild(panel);
+          }, 1000);
+        }, 30000);
+      })();
+    </script>
+  </body>
+</html>

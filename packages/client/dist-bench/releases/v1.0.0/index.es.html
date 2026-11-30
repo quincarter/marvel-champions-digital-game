@@ -1,0 +1,1102 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.0.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="Novedades de la v1.0.0 del juego digital de Marvel Champions hecho por fans: multijugador en línea. Crea una sala o únete a una y juega tu propio héroe desde tu propio dispositivo, mira una partida en directo desde un enlace, juega el Epic Multiplayer de Trickster Takeover contra un solo Loki y Civil War Competitive equipo contra equipo, y gana 49 logros nuevos."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.0.0" />
+    <meta
+      property="og:description"
+      content="Reúnanse en línea: juega Marvel Champions con tus amigos, cada uno en su dispositivo, mira partidas en directo, enfrenta a un solo Loki entre muchas mesas y elige un bando en Civil War."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.0.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.0.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    .notice { border: 0; background: var(--gold); color: var(--gold-ink); font: 700 16px/1.5 var(--b); margin: 0 0 24px; }
+      h1 { line-height: 1.04; } .thanks h2 { font-size: clamp(48px, 6vw, 70px); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="notice" role="note" data-history-link>Todo el texto en español fue traducido con IA y puede contener errores.</div>
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Informe de la versión</div>
+          <h1>Reúnanse<br /><span class="g">en línea</span></h1>
+        </div>
+        <div class="meta"><span class="v">v1.0.0</span> · PR de la versión <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1007">#1007</a><br />después de v0.55.0 (25 nov)<br />Android · iOS · Web · Windows · macOS · Linux<br />25 nov 2026<span data-history-link ><br /><a href="../index.html?lang=es#v1.0.0">Todas las versiones</a> · <a href="index.html" lang="en">English</a></span ></div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Logro desbloqueado</small><span>Versión 1.0.0</span></div>
+        </div>
+        <p><b>Marvel Champions ahora es un juego para jugar juntos.</b> Crea una sala, comparte un código de 6 caracteres, y tus amigos juegan sus propios héroes desde sus propios teléfonos, tabletas y computadoras, con sala de espera, chat y sus propios mazos. O envía un enlace y deja que cualquiera vea tu partida en directo. El Epic Multiplayer de Trickster Takeover pone varias mesas contra un solo Loki, y Civil War Competitive enfrenta a dos equipos, líder contra líder. Esta es la versión 1.0.0: todos los productos publicados de Marvel Champions, para jugar solo o en línea.</p>
+      </section>
+
+      <section class="grid" aria-label="Esta versión en números">
+        <div class="tile big">
+          <h4>Formas de jugar en línea</h4>
+          <div class="n">4</div>
+          <p>ver una partida en directo, salas cooperativas, Epic Multiplayer y Civil War Competitive.</p>
+        </div>
+        <div class="tile">
+          <h4>Trofeos nuevos</h4>
+          <div class="n c-blue">49</div>
+          <p>por jugar juntos, Epic, Competitive, mirar y ser anfitrión.</p>
+        </div>
+        <div class="tile">
+          <h4>Jugadores en una mesa</h4>
+          <div class="n c-green">1–4</div>
+          <p>cada uno en su propio dispositivo, con su propio héroe y mazo.</p>
+        </div>
+      </section>
+
+      <div class="box" style="margin-top: 26px">
+        <h3>Es totalmente nuevo, así que cuéntanos qué falla</h3>
+        <p>El juego en línea es lo más grande que hemos publicado, y es muy nuevo. Seguramente encontrarás errores. Cuando pase, repórtalos desde Pause ▸ Report a problem, un issue de GitHub o el Discord de la comunidad, y di que era una sala en línea (el formulario Bug report ahora lo pregunta). Los iremos resolviendo pronto. El juego de un jugador y sin conexión no cambia: nada en línea empieza hasta que eliges Play online.</p>
+      </div>
+
+      <!-- ============ PLAY TOGETHER ============ -->
+      <div class="band gold">
+        <h2>Jugar juntos</h2>
+        <div class="lab">Issue #881 · PR #904</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>¡Vengadores, reúnanse!</span></div>
+      </div>
+      <p class="lead"><b>Cada jugador juega su propio héroe, en su propio dispositivo.</b> El dispositivo del anfitrión lleva la partida, y el motor de reglas del anfitrión revisa cada jugada de un invitado frente a la mesa que ese invitado vio, así que todos siguen en la misma partida.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/play-guest-turn.webp"
+            alt="El tablero de un invitado en una partida en sala: el turno de Captain Marvel en el propio dispositivo del invitado, contra Rhino, con Spider-Man en manos del anfitrión"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>El turno de un invitado, en su propio dispositivo</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <div class="box">
+          <h3>En la mesa</h3>
+          <ul class="ck">
+            <li>Una línea en la barra superior dice a quién le toca, y tu tablero se desbloquea cuando es tu turno.</li>
+            <li>Pide al anfitrión que deshaga o pide un cambio desde tu tablero. El anfitrión acepta o rechaza, y las salas Strict no tienen Undo.</li>
+            <li>Un jugador que se desconecta puede ser reemplazado o pasarle su asiento a otra persona, o la mesa puede esperarlo.</li>
+            <li>Chat durante la partida, con una insignia de no leídos y un sonido cuando llega mientras no estás.</li>
+            <li>Las manos quedan ocultas para los demás jugadores. Show my hand muestra la tuya a la mesa, y el anfitrión puede abrir todas las manos para una partida de enseñanza.</li>
+            <li>El anfitrión elige quién marca el ritmo de la fase de villano: el anfitrión guía, o cada jugador va a su ritmo.</li>
+            <li>Recarga y vuelves a tu sala y a tu partida. Si el anfitrión cierra la sala a mitad de partida, el invitado conserva la partida como partida guardada de un jugador.</li>
+          </ul>
+        </div>
+        <figure class="a">
+          <img
+            src="img/play-guest-phone.webp"
+            alt="La misma partida en sala en un iPhone SE, con el héroe y la mano del invitado y Your turn en la barra superior"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/play-host-request.webp"
+            alt="El tablero del anfitrión con la petición de un invitado para deshacer su última jugada, y los botones Decline y Accept"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Un invitado pide al anfitrión que deshaga</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/play-away-seat.webp"
+            alt="El tablero del anfitrión diciendo que el jugador de Captain Marvel no está, con Take over, Give to, Message y Wait"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Un jugador se desconecta: reemplazarlo, pasar su asiento o esperar</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ ROOMS ============ -->
+      <div class="band gold">
+        <h2>Salas y sala de espera</h2>
+        <div class="lab">Issue #880 · PR #901</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Nick Fury reúne al equipo</span></div>
+      </div>
+      <p class="lead"><b>Play online está en la pantalla de título.</b> Elige tu nombre en línea, crea una sala y comparte su código de 6 caracteres o su enlace, o únete a la de un amigo. El anfitrión prepara la mesa, cada uno se sienta y elige un mazo, y la partida empieza cuando todos los asientos están listos.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/lobby-host.webp"
+            alt="La sala de espera en la pantalla del anfitrión: el código de sala 8F2 CH9, Copy link, los asientos, los ajustes del anfitrión y el chat"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La sala del anfitrión: código, asientos, ajustes y chat</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/lobby-host-phone.webp"
+            alt="La misma sala de espera en un iPhone SE, con pestañas para los asientos, los ajustes y el chat"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/take-a-seat.webp"
+            alt="La sala de espera de un invitado con Spider-Man tomado por el invitado, un asiento con un mazo fijado y los ajustes de mesa del anfitrión"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Siéntate y trae tu propio mazo</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/table-plan.webp"
+            alt="La sala de espera después de que el anfitrión preparó la mesa: Rhino y Bomb Scare en dificultad estándar, a la vista de todos"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Todos ven la mesa que preparó el anfitrión</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Tu mazo, revisado</h3>
+          <p>Cada jugador elige su propio héroe y mazo, incluidos los mazos personalizados y de la Mod Store, desde una cuadrícula de héroes. Construye un mazo nuevo o importa uno de MarvelCDB sin salir de la sala. El anfitrión puede fijar un mazo para un asiento y revisa todos los mazos al pulsar Start, y solo le dice a ese jugador por qué se rechazó el suyo.</p>
+        </div>
+        <div class="box">
+          <h3>La sala del anfitrión</h3>
+          <p>Elige Standard, Epic o Competitive entre tres portadas de cómic. Elige juego Strict o Host control, quién puede deshacer (Off, Host only o Ask the host), reglas de la casa, mods permitidos y si los trucos están activos. Incluye la sala en Live now para que otros la encuentren (desactivado por defecto). Todos ven el dispositivo de cada persona en la sala de espera.</p>
+        </div>
+      </div>
+      <div class="shots" style="margin-top: 26px">
+        <figure class="a">
+          <img
+            src="img/lobby-chat.webp"
+            alt="La sala de espera en una pantalla ancha con el chat abierto como panel abajo a la derecha, lleno de mensajes"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>El chat flota en una pantalla ancha y se abre en su propia ventana</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ WATCH ============ -->
+      <div class="band gold">
+        <h2>Ver en directo</h2>
+        <div class="lab">Issue #876 · PR #878</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>El Vigilante está mirando</span></div>
+      </div>
+      <p class="lead"><b>Deja que cualquiera vea tu partida desde un enlace.</b> Actívalo para una partida en la preparación, o siempre en Settings, y comparte el enlace desde el ojo de la barra superior del tablero o desde Pause. Los espectadores siguen cada jugada en el visor de repeticiones, con una marca LIVE, y no ven las manos.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/watch-live.webp"
+            alt="La vista de un espectador de una partida en directo en el visor de repeticiones, con la barra de reproducción abajo"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Viendo una partida en directo</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/watch-live-phone.webp"
+            alt="Una partida en directo vista en un iPhone SE"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <p><b>En Discord:</b> mientras tu partida está abierta a espectadores, tu tarjeta de Discord muestra un botón Watch live y cuántas personas están mirando.</p>
+      </div>
+
+      <!-- ============ EPIC ============ -->
+      <div class="band gold">
+        <h2>Epic Multiplayer: muchas mesas, un solo Loki</h2>
+        <div class="lab">Issue #882 · PR #905</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Propósito glorioso</span></div>
+      </div>
+      <p class="lead"><b>Trickster Takeover, como se pensó para jugarlo.</b> Varias mesas de uno a cuatro jugadores, cada una con su anfitrión, enfrentan a un Loki, God of Lies y un Worlds Collide compartidos, con un grupo que mantiene todas las mesas al mismo paso.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/epic-board.webp"
+            alt="Una mesa de Epic Multiplayer después de que Loki se volteó: Loki the Wretch, la tira del grupo con cada mesa y Worlds Collide en el área neutral"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Loki se volteó: la tira del grupo muestra cada mesa</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/epic-lobby.webp"
+            alt="La sala Epic: mesas, grupos, el anfitrión y los héroes de cada mesa"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La sala Epic: mesas, grupos, anfitriones y héroes</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/epic-mangog.webp"
+            alt="El Mangog de otra mesa ofrecido como objetivo, con su vista ampliada"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Ataca al Mangog de otra mesa</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>El volteo, la regla de parada, y la victoria y la derrota de cada mesa, según las reglas.</li>
+          <li>Ataques y frustraciones reales sobre Mangog y Door Between Worlds de otra mesa.</li>
+          <li>Los espectadores cambian de mesa desde la hoja Tables.</li>
+        </ul>
+      </div>
+
+      <!-- ============ CIVIL WAR ============ -->
+      <div class="band gold">
+        <h2>Civil War Competitive: elige un bando</h2>
+        <div class="lab">Issue #883 · PR #923</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>¿De qué lado estás?</span></div>
+      </div>
+      <p class="lead"><b>Registration contra Resistance, en una sala en línea.</b> Elige un bando para cada asiento (1v1 o 2v2), sella un escenario para el otro equipo, prepárate y juega con las dos áreas en el tablero, líder contra líder.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/cw-board.webp"
+            alt="Un tablero de Civil War Competitive: la fase de héroe de Registration, con Captain America al frente del otro equipo"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Líder contra líder</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/cw-lobby.webp"
+            alt="La sala de Civil War Competitive: los asientos de Registration y Resistance, el escenario sellado y Ready"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Elige un bando, sella un escenario, prepárate</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/cw-result.webp"
+            alt="Registration Victory: la pantalla de resultado con el arte de Iron Man, los líderes y las cartas de ambos equipos, y los desempates"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La pantalla de resultado, con los desempates</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/cw-result-phone.webp"
+            alt="El mismo resultado en un iPhone SE"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Se juegan todas las cartas de líder</h3>
+          <p>Todas las cartas de jugador de líder de Synthezoid Smackdown están programadas, de las de She-Hulk y Vision a Calculated Risk y Synthezoid Strike, con pruebas de dos equipos para las cartas JcJ estándar y las cartas del conjunto que se disparan en el turno del otro equipo. Choosing Sides muestra las cartas de líder que gana un equipo.</p>
+        </div>
+        <div class="box">
+          <h3>Juego amistoso, por ahora</h3>
+          <p>El dispositivo del anfitrión ve toda la partida, y la sala de espera lo dice. Ocultar la mano de cada equipo al otro es lo siguiente (#924). Las partidas Competitive cuentan solo como jugadas: sin desbloqueos, logros ni porcentajes de victoria.</p>
+        </div>
+      </div>
+
+      <!-- ============ ACHIEVEMENTS ============ -->
+      <div class="band gold">
+        <h2>Logros multijugador</h2>
+        <div class="lab">Issue #909 · PR #954</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Logro desbloqueado</small><span>Los compañeros más poderosos de la Tierra</span></div>
+      </div>
+      <p class="lead"><b>49 logros nuevos.</b> Por jugar juntos, Epic Multiplayer, Civil War Competitive, mirar y ser anfitrión, más hazañas de mesa de la lista de @bluefireF5ran y un bono por la primera victoria con amigos según el tamaño de la mesa.</p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/trophies.webp"
+            alt="La familia Playing Together de la Trophy Room, con Tag Team, No One Left Behind y más"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Las nuevas familias de la Trophy Room</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/trophies-phone.webp"
+            alt="Logros de Playing Together en un iPhone SE"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>En un iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <p><b>Puntos justos:</b> cada dispositivo guarda su propio resultado de una partida en sala, las partidas en sala de un anfitrión cuentan solo para los asientos que jugó, y una sala con Cheats activos o una partida ajustada no da puntos, logros ni estadísticas.</p>
+      </div>
+
+      <!-- ============ ROAD TO 1.0 ============ -->
+      <div class="band">
+        <h2>El camino a la 1.0</h2>
+        <div class="lab">Todo lo que puedes jugar en v1.0.0</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li><b>Todos los productos publicados</b>, del Core Set a Shadowland: 64 paquetes, 69 héroes, 68 escenarios y 331 sets de encuentro, cada carta programada según su texto impreso y sus erratas.</li>
+          <li><b>Las once campañas</b>, con reglas expertas, momentos de la historia y las decisiones entre partidas de cada caja.</li>
+          <li><b>La Mod Store</b>: héroes, villanos, escenarios, campañas y reglas de la casa de la comunidad, revisados.</li>
+          <li><b>Mazos</b>: preconstruidos, el constructor de mazos y la importación de MarvelCDB, revisados con las reglas de construcción de mazos.</li>
+          <li><b>Repeticiones y Past games</b>, Your stats, la Trophy Room, Extras y el Guided mode.</li>
+          <li><b>Tus partidas guardadas en cada dispositivo</b>, sin iniciar sesión.</li>
+          <li><b>En todas partes</b>: el navegador, Windows, macOS, Linux, Android, y iPhone y iPad, en inglés y español.</li>
+          <li><b>Y ahora en línea</b>, con todo lo anterior.</li>
+        </ul>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>También en v1.0.0</h2>
+        <div class="lab">PR #1010 y este informe</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>La pantalla de título en una tableta o un escritorio muestra Play online como un panel de cómic con el número de salas en directo, y Play online es una pantalla dividida con tus salas recientes para volver.</li>
+          <li>El formulario Bug report pregunta si jugabas solo o en una sala en línea, y el informe del juego lo dice por ti.</li>
+          <li>El README tiene botones de descarga para iPhone y iPad y una sección Mods, y la documentación describe el juego en línea.</li>
+          <li>En las áreas de juego separadas de The Once and Future Kang, las habilidades disparadas y Team-Up solo oyen su propia área.</li>
+          <li>La sección de multijugador de la página principal dice Out now, y la versión conserva su número 1.0.0.</li>
+          <li>Este informe, en inglés y en español.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>¡Gracias!</h2>
+          <p>El juego en línea es nuevo, así que sigue enviando reportes desde Pause ▸ Report a problem, un issue de GitHub o el Discord de la comunidad.</p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>GarethMagis</h3>
+            <p>Probó las vistas previas del multijugador y pidió Show my hand, Build a deck en la sala y una fase de villano que se mantenga bloqueada.</p>
+          </div>
+          <div class="person">
+            <h3>@bluefireF5ran</h3>
+            <p>Nos dio las hazañas de mesa detrás de los logros multijugador, <b>#909</b>.</p>
+          </div>
+          <div class="person">
+            <h3>Todos en Discord</h3>
+            <p>Quienes jugaron las compilaciones de prueba y enviaron comentarios mientras se construían las salas.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Código publicado</h2>
+        <div class="lab">Desde v0.55.0</div>
+      </div>
+      <section class="stats" aria-label="Código publicado desde v0.55.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">9</div>
+          <p>fusionados en main.</p>
+        </div>
+        <div class="tile">
+          <h4>Archivos cambiados</h4>
+          <div class="n">879</div>
+          <p>en el motor, el cliente, el Worker de sincronización, las cartas y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas añadidas</h4>
+          <div class="n c-green">96,100</div>
+          <p>salas en directo, juego Epic y Competitive, sus pruebas y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas eliminadas</h4>
+          <div class="n c-red">1,252</div>
+          <p>en los mismos pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">La banda sonora está generada con IA usando Gemini. Los efectos de sonido son sonidos libres de regalías de varios sitios web. Arte de los mandos: mando de Xbox One de Akshay Kumar (ArtStation), mando de PlayStation de Uttam Das (Vecteezy), icono de Switch de Sweet Farm (Noun Project).</div>
+
+      <footer class="foot"><span >Marvel Champions: Digital Edition es un proyecto hecho por fans y sin fines comerciales. Marvel Champions, el texto de sus cartas, su arte y sus personajes pertenecen a Fantasy Flight Games y Marvel.</span > <span ><a href="../../">Juega en tu navegador ↗</a> · <a data-history-link href="../index.html?lang=es#v1.0.0">Todas las versiones</a><span data-history-link> ·</span> <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.0.0" >Descargas ↗</a ></span ></footer>
+    </div>
+  </body>
+</html>

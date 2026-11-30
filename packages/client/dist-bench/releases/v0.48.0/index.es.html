@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v0.48.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="Novedades de v0.48.0 del juego digital de Marvel Champions hecho por fans: dieciocho ideas de un jugador, desde una mesa más clara y un orden para tu zona de juego hasta estantes que se pliegan, elecciones al azar, cada cara de una carta en la revisión del mazo, una pestaña Decks en Your stats y una exportación para MC Tracker, además de correcciones para Clear the Area y el mazo Sense de Daredevil."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v0.48.0" />
+    <meta
+      property="og:description"
+      content="Dieciocho ideas de un jugador: una mesa más clara, listas más rápidas, cada cara de una carta y tus mazos en números."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v0.48.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v0.48.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    .notice { border: 0; background: var(--gold); color: var(--gold-ink); font: 700 16px/1.5 var(--b); margin: 0 0 24px; }
+      h1 { line-height: 1.04; } .thanks h2 { font-size: clamp(48px, 6vw, 70px); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="notice" role="note" data-history-link>Todo el texto en español fue traducido con IA y puede contener errores.</div>
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Informe de la versión</div>
+          <h1>Grandes reportes conllevan<br /><span class="g">grandes parches</span></h1>
+        </div>
+        <div class="meta"><span class="v">v0.48.0</span> · PR de la versión <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/771">#771</a><br />después de v0.47.0 (16 nov)<br />Android · Web · Windows · macOS · Linux<br />17 nov 2026<span data-history-link ><br /><a href="../index.html?lang=es#v0.48.0">Todas las versiones</a> · <a href="index.html" lang="en">English</a></span ></div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Logro desbloqueado</small><span>La lista de deseos</span></div>
+        </div>
+        <p><b>bluefireF5ran envió dieciocho ideas, y todas están en esta versión.</b> La mesa se lee de un vistazo, tu zona de juego se ordena como prefieras, las listas se pliegan y eligen al azar, la revisión del mazo muestra cada cara de una carta, y Your stats guarda los mazos de cada asiento, con una exportación para MC Tracker. También se corrigen Clear the Area, el mazo Sense de Daredevil y las dificultades de los escenarios de la Mod Store.</p>
+      </section>
+
+      <section class="grid" aria-label="Esta versión en números">
+        <div class="tile big">
+          <h4>Ideas de un jugador</h4>
+          <div class="n">18</div>
+          <p>issues de bluefireF5ran, de #753 a #770, todos cerrados en esta versión.</p>
+        </div>
+        <div class="tile">
+          <h4>Estrellas de estadística</h4>
+          <div class="n c-blue">571</div>
+          <p>estrellas impresas añadidas a los datos de las cartas y dibujadas en la mesa.</p>
+        </div>
+        <div class="tile">
+          <h4>Ajustes nuevos</h4>
+          <div class="n c-green">4</div>
+          <p>para tu zona de juego, tu lista de mazos y los sets modulares extra.</p>
+        </div>
+      </section>
+
+      <!-- ============ TABLE ============ -->
+      <div class="band gold">
+        <h2>Lee la mesa de un vistazo</h2>
+        <div class="lab">Issues #763, #765, #766, #767, #769 · PR #772</div>
+      </div>
+      <p class="lead"><b>La mesa dice más sin pasar el ratón.</b> El plan principal te dice cuánta amenaza gana cada ronda, una estadística cuya carta imprime una estrella muestra esa estrella, una vinculada dice lo que cuesta quitarla, y un mazo que la próxima ronda va a vaciar se tiñe de rojo claro.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/table-klaw.webp"
+            alt="Klaw en la ronda 3 con cuatro héroes: Secret Rendezvous dice +5 por ronda, el ATK de Klaw tiene su estrella, Solid-Sound Body muestra lo que cuesta quitarla con tres iconos de recurso, y el mazo de encuentros y los descartes dicen LOW en rojo claro"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Klaw, ronda 3: +5 por ronda, la estrella de ATK, el coste de quitarla en iconos y dos pilas LOW</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <div class="shots" style="margin: 0">
+          <figure>
+            <img
+              src="img/table-hover.webp"
+              alt="El popover del plan principal: Secret Rendezvous con su barra de amenaza y +5 por ronda: Stage +4, The Immortal Klaw +1"
+              width="1280"
+              height="551"
+              loading="lazy"
+            />
+            <figcaption>El popover dice de dónde sale la amenaza de cada ronda</figcaption>
+          </figure>
+          <figure>
+            <img
+              src="img/table-side-scheme.webp"
+              alt="Render Medical Aid de Angel, un plan secundario de jugador, con su barra de amenaza rellena de azul bajo el plan principal"
+              width="1280"
+              height="444"
+              loading="lazy"
+            />
+            <figcaption>La barra de un plan secundario de jugador, rellena de azul</figcaption>
+          </figure>
+        </div>
+        <figure class="a">
+          <img
+            src="img/table-phone.webp"
+            alt="La pestaña Threat en un teléfono, con la amenaza por ronda del plan principal y los planes secundarios"
+            width="412"
+            height="924"
+            loading="lazy"
+          />
+          <figcaption>La pestaña Threat en un teléfono</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Lo que muestra ahora la mesa</h3>
+          <ul class="ck">
+            <li><b>+N por ronda</b> bajo el plan principal, según su etapa, los iconos de aceleración y las fichas.</li>
+            <li>Una <b>pequeña estrella blanca</b> en una estadística cuya carta imprime una, a partir de 571 entradas en los datos de las cartas.</li>
+            <li>El chip de una vinculada muestra lo que cuesta quitarla con <b>iconos de recurso y de héroe</b>, con el coste en palabras en Inspect y en pantallas más estrechas.</li>
+            <li>Un <b>plan secundario de jugador</b> rellena su barra en azul de jugador, para que nunca parezca del villano.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Mazos que se acaban</h3>
+          <p>El mazo de encuentros y su pila de descartes dicen <b>LOW</b> en rojo claro cuando la próxima fase de villano necesita más cartas de las que tiene el mazo, y tu mazo hace lo mismo antes de robar al final de la ronda.</p>
+          <p>Cuenta las cartas de potenciación, la carta de encuentro de cada jugador, el nivel heroico y los iconos de peligro como lo hace la Referencia de Reglas, y el juego reparte con los mismos números que te muestra.</p>
+        </div>
+      </div>
+
+      <!-- ============ ORDER AND SURGE ============ -->
+      <div class="band">
+        <h2>Tu zona de juego, en orden</h2>
+        <div class="lab">Issues #768, #764 · PR #777</div>
+      </div>
+      <p class="lead"><b>Settings ▸ Cards ahora tiene Play area order:</b> As played, By type, By cost o By name. Solo cambia cómo se dibuja tu zona de juego, nunca la partida, y no hay ningún botón en la mesa que un clic perdido pueda pulsar.</p>
+      <div class="shots">
+        <figure>
+          <img
+            src="img/order-setting.webp"
+            alt="El ajuste Play area order con As played, By type, By cost y By name, con By type elegido"
+            width="960"
+            height="222"
+            loading="lazy"
+          />
+          <figcaption>El ajuste, en la pestaña Cards después de Card size</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/order-played.webp"
+            alt="La zona de juego de Doctor Strange tal como se jugó: Cloak of Levitation, The Eye of Agamotto, Sanctum Sanctorum y luego The Night Nurse"
+            width="1280"
+            height="226"
+            loading="lazy"
+          />
+          <figcaption>As played: el orden en que las cartas entraron en juego</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/order-type.webp"
+            alt="La misma zona de juego por tipo: los apoyos Sanctum Sanctorum y The Night Nurse pasan delante de las mejoras"
+            width="1280"
+            height="226"
+            loading="lazy"
+          />
+          <figcaption>By type: aliados, apoyos, mejoras y luego el resto</figcaption>
+        </figure>
+      </div>
+      <p class="lead"><b>Surge es más fácil de seguir.</b> El registro nombra la carta que hizo surge y marca la carta que repartió su surge, y la tira de encuentros de la fase de villano las etiqueta SURGE y FROM SURGE.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/surge-strip.webp"
+            alt="La tira de la fase de villano: Heart-Shaped Herb con la etiqueta SURGE y la carta siguiente con FROM SURGE, con el registro de la fase debajo"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>SURGE y FROM SURGE en la tira de encuentros</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/surge-recap.webp"
+            alt="El resumen de la fase de villano: Heart-Shaped Herb hace surge y te reparten otra carta de encuentro, Hydra Bomber"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>El resumen, en el orden en que pasó</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ MENUS AND PICKERS ============ -->
+      <div class="band gold">
+        <h2>Encuentra tu partida más rápido</h2>
+        <div class="lab">Issues #753, #755, #759, #760, #761, #762 · PR #778</div>
+      </div>
+      <p class="lead"><b>Las listas de héroes y escenarios se pliegan.</b> Toca la cabecera de un ciclo para plegar su estante, y SEE ALL al final de la cabecera abre la caja. Scenario select elige al azar en cada paso, y el menú principal tiene un botón de Discord.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/pick-random.webp"
+            alt="Scenario select después de Random scenario: el estante Core Set abierto con Ultron elegido, y Random box y Random scenario encima de la lista"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Random box y Random scenario, con Ultron elegido</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/pick-folded.webp"
+            alt="Scenario select con el estante Core Set plegado en su cabecera, y SEE ALL en rojo al final de la cabecera"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Un estante plegado, con SEE ALL para abrir la caja</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <figure>
+          <img
+            src="img/title-discord.webp"
+            alt="El menú principal con un botón con el icono de Discord junto al botón de la Mod Store, con su etiqueta al pasar el ratón"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>El botón de Discord en el menú principal</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/pick-phone.webp"
+            alt="Take your seats en un teléfono con el estante de un ciclo plegado"
+            width="412"
+            height="924"
+            loading="lazy"
+          />
+          <figcaption>Take your seats en un teléfono</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/settings-decks.webp"
+            alt="Settings, la pestaña Game: Deck list on open con All, Precons, Yours, Comm. y Last, Show preconstructed decks y Allow extra modular sets"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Tres filas nuevas en la pestaña Game</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/setup-extra.webp"
+            alt="Table setup para Rhino con Bomb Scare elegido y Masters of Evil y Under Attack añadidos como extra, con la cabecera que dice 1 required, 1 chosen y 2 extra (house rule)"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Sets modulares extra, una regla de la casa que viene desactivada</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Elige tú, o deja que elija</h3>
+          <ul class="ck">
+            <li>Los pliegues <b>se recuerdan en cada lista</b>, y una búsqueda o un filtro los abre todos para que se vean todas las coincidencias.</li>
+            <li><b>Random box</b>, <b>Random scenario</b> y <b>Random villain</b> eligen solo entre lo que muestra ese paso, y se saltan los escenarios bloqueados.</li>
+            <li><b>Deck list on open</b> elige la lista con la que se abre la pantalla Decks, y <b>Show preconstructed decks</b> puede ocultar ahí los mazos preconstruidos.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Más nítido y más amplio</h3>
+          <ul class="ck">
+            <li>Los fondos del menú demasiado pequeños para tu pantalla <b>ya no se estiran</b>, así que dejan de verse pixelados.</li>
+            <li><b>Allow extra modular sets</b> deja que Table setup añada sets más allá de los que pide el escenario. Esas partidas no cuentan en las estadísticas globales, igual que Skirmish.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ CARD FACES ============ -->
+      <div class="band">
+        <h2>Cada cara, cada pack</h2>
+        <div class="lab">Issues #754, #758, #770 · PR #779</div>
+      </div>
+      <p class="lead"><b>La revisión del mazo muestra la identidad completa:</b> Hero, Alter-Ego y cualquier forma de héroe extra, y luego las dos caras de cada carta de doble cara del mazo. Cada cara abre el popover de la carta.</p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/faces-antman.webp"
+            alt="La revisión del mazo de Ant-Man (Leadership): Identity, 3 faces, con Tiny Ant-Man, Scott Lang y Giant Ant-Man"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Las tres caras de Ant-Man</figcaption>
+        </figure>
+        <figure>
+          <img
+            src="img/faces-vision.webp"
+            alt="La revisión del mazo de Vision con Intangible y Dense como cara y reverso, y el popover abierto en la cara Dense"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La carta de dos caras de Vision, con el popover en su reverso</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/past-cover.webp"
+            alt="Past games: una partida de Yondu contra Mephisto, ambos de packs personalizados, con su ilustración en la portada"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Las portadas de Past games muestran héroes y villanos personalizados</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/store-sets.webp"
+            alt="La página de Carnage en la Mod Store, con sus cartas agrupadas como Obligation, Carnage Nemesis y Twisted Killers"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Las cartas de un pack de la Mod Store, agrupadas por set</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>Una portada de Past games lee el pack de la propia partida guardada, así que la ilustración se ve aunque hayas quitado el pack, y los nombres se ven si falta la ilustración.</li>
+          <li>Un pack de la Mod Store muestra Hero, Villain and scheme, Obligation, Nemesis set, Scenario set, cada set modular con su nombre, y luego las cartas de aspecto y básicas.</li>
+        </ul>
+      </div>
+
+      <!-- ============ STATS ============ -->
+      <div class="band gold">
+        <h2>Tus mazos, en números</h2>
+        <div class="lab">Issues #756, #757 · PR #781</div>
+      </div>
+      <p class="lead"><b>Your stats tiene una pestaña Decks.</b> Cada mazo jugado en cualquier asiento, con su récord, porcentaje de victorias, héroe y aspectos, y sus cartas más jugadas con cuántas veces las jugaste y las robaste.</p>
+      <div class="shots">
+        <figure class="a">
+          <img
+            src="img/stats-decks.webp"
+            alt="Your stats, la pestaña Decks: She-Hulk Aggression 2-1 y Spider-Man Justice 2-0, cada uno con sus cartas más jugadas y cuántas veces se jugaron y robaron"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La pestaña Decks, con las cartas más jugadas de cada mazo</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure>
+          <img
+            src="img/stats-past.webp"
+            alt="Los detalles de Past games: She-Hulk y Black Panther, cada uno con su mazo, aspecto y cartas más jugadas"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Past games muestra el mazo y las cartas más jugadas de cada asiento</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/stats-export.webp"
+            alt="Past games con el botón Export for MC Tracker (CSV) y un aviso que dice Exported 3 games for MC Tracker"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Export for MC Tracker (CSV)</figcaption>
+        </figure>
+      </div>
+      <div class="cols">
+        <div class="box">
+          <h3>Guardado para cada asiento</h3>
+          <ul class="ck">
+            <li>El mazo de cada asiento y las cartas que robó se guardan con la partida, junto a las cartas que jugó.</li>
+            <li>Las partidas anteriores se vuelven a reproducir una vez en segundo plano para completar estos datos.</li>
+            <li>Un nombre de mazo que escribiste no sale en los archivos de repetición compartidos ni en los reportes de problemas.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Exportar para MC Tracker</h3>
+          <ul class="ck">
+            <li>Past games guarda las partidas ganadas y perdidas de la pestaña en la que estás como un CSV, una fila por partida, para marvelchampionstracker.com.</li>
+            <li>Escenario, sets modulares, dificultad, modo, y luego cada héroe, aspectos, nombre del mazo y enlace de MarvelCDB, cuando el mazo tiene uno.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band">
+        <h2>Lo pediste, lo corregimos</h2>
+        <div class="lab">Issues #773, #782, #786 · PRs #774, #784, #787</div>
+      </div>
+      <div class="cards">
+        <div class="paper">
+          <div class="eb">#773 · reportado por @sgaon42</div>
+          <h3>Clear the Area roba con Shrink</h3>
+          <p>Clear the Area roba una carta cuando quita la última amenaza de un plan. Con Shrink aumentando lo que quita, vaciaba el plan y no robaba nada.</p>
+          <p>Ahora roba <b>siempre que su frustrar quite la última amenaza</b>, quite lo que quite, e incluso cuando el plan recupera amenaza enseguida, como hace The Search for Spiral.</p>
+          <div class="src">Resolución del 10 de octubre de 2025: Clear the Area sigue robando después de The Search for Spiral.</div>
+        </div>
+        <div class="paper">
+          <div class="eb">#782 · reportado por @javgoro</div>
+          <h3>Juégala desde el mazo Sense</h3>
+          <p>Superhuman Senses de Daredevil juega la carta superior del mazo Sense, pero al tocar el mazo solo se veía la carta.</p>
+          <p>Ahora la carta superior tiene un botón <b>Play it</b> mientras se puede usar la acción, y el registro nombra la mejora Sense que vuelve al mazo en vez de llamarla una carta boca abajo.</p>
+        </div>
+      </div>
+      <div class="shots" style="margin-top: 26px">
+        <figure class="a">
+          <img
+            src="img/sense-play.webp"
+            alt="Heightened Hearing, la carta superior del mazo Sense, con un botón Play it (Daredevil, Superhuman Senses)"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>La carta superior del mazo Sense, con Play it</figcaption>
+        </figure>
+      </div>
+      <div class="cards">
+        <div class="paper wide">
+          <div>
+            <div class="eb">#786 · reportado por @zackburnley en Discord</div>
+            <h3>Todas las dificultades para los escenarios de la Mod Store</h3>
+            <p>Un escenario de un pack de la Mod Store solo ofrecía Standard, Expert y heroico. Ahora Set the table le da la misma fila que tiene un escenario oficial: <b>Standard set I, II o III</b>, <b>Expert set I o II</b> y <b>Skirmish</b>.</p>
+            <p>Los packs de escenario que ya están en la tienda, entre ellos Mephisto, lo tienen todo sin cambiar sus datos.</p>
+          </div>
+          <figure class="a">
+            <img
+              src="img/mod-difficulty.webp"
+              alt="Set the table para Mephisto, un pack de la Mod Store, en Expert con Standard set III, Expert set II y Skirmish en la etapa III"
+              width="1280"
+              height="800"
+              loading="lazy"
+            />
+            <figcaption>Mephisto en Expert, con Standard III, Expert II y Skirmish</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>También en v0.48.0</h2>
+        <div class="lab">PRs #752, #776, #790</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>Un formulario de issue <b>Mod request</b> pide un mod para la Mod Store: su tipo, su creador, su permiso y un enlace o los archivos.</li>
+          <li>Cada versión abre por sí sola la actualización del registro de la Mod Store al nuevo SDK de mods.</li>
+          <li>Los botones de descarga del README pasan a una versión nueva solo cuando esa versión está publicada con todos sus instaladores, así que nunca enlazan a archivos que aún no están.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>¡Gracias!</h2>
+          <p>Sigue enviando ideas y reportes desde Pause ▸ Report a problem, un issue en GitHub o el Discord de la comunidad.</p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>bluefireF5ran</h3>
+            <p>Envió <b>dieciocho</b> ideas, de #753 a #770, desde la barra del plan secundario hasta la exportación para MC Tracker, y compartió la fuente de iconos con la que se dibujan los costes para quitar vinculadas. Todas están en esta versión.</p>
+          </div>
+          <div class="person">
+            <h3>@sgaon42</h3>
+            <p>Reportó que Clear the Area no robaba con Shrink, <b>#773</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@javgoro</h3>
+            <p>Reportó el mazo Sense desde el que no se podía jugar, <b>#782</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>@zackburnley</h3>
+            <p>Pidió en Discord todas las dificultades para los escenarios de la Mod Store, <b>#786</b>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Código publicado</h2>
+        <div class="lab">Desde v0.47.0</div>
+      </div>
+      <section class="stats" aria-label="Código publicado desde v0.47.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">13</div>
+          <p>fusionados en main.</p>
+        </div>
+        <div class="tile">
+          <h4>Archivos cambiados</h4>
+          <div class="n">393</div>
+          <p>en el motor, las cartas, el cliente y este informe.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas añadidas</h4>
+          <div class="n c-green">11,814</div>
+          <p>la mayoría, las pantallas y ajustes nuevos y sus pruebas.</p>
+        </div>
+        <div class="tile">
+          <h4>Líneas eliminadas</h4>
+          <div class="n c-red">452</div>
+          <p>código que reemplazaron los nuevos selectores y grupos.</p>
+        </div>
+      </section>
+      <div class="credits">La banda sonora está generada con IA con Gemini. Los efectos de sonido son sonidos libres de derechos de varios sitios web. Arte de los mandos: mando de Xbox One de Akshay Kumar (ArtStation), mando de PlayStation de Uttam Das (Vecteezy), icono de Switch de Sweet Farm (Noun Project).</div>
+
+      <footer class="foot"><span >Marvel Champions: Digital Edition es un proyecto hecho por fans y sin fines comerciales. Marvel Champions, el texto de sus cartas, sus ilustraciones y sus personajes pertenecen a Fantasy Flight Games y Marvel.</span > <span ><a href="../../">Juega en tu navegador ↗</a> · <a data-history-link href="../index.html?lang=es#v0.48.0">Todas las versiones</a><span data-history-link> ·</span> <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v0.48.0" >Descargas ↗</a ></span ></footer>
+    </div>
+  </body>
+</html>
