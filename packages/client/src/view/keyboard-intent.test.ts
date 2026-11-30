@@ -209,6 +209,21 @@ describe("boardKeyActionOf", () => {
   });
 });
 
+describe("boardKeyActionOf: the team rail's seats (#1079)", () => {
+  it("views a seat on its F key and acts for it on Shift + it, under either hand", () => {
+    expect(["F1", "F2", "F3", "F4"].map((c) => boardKeyActionOf(key(c), "left"))).toEqual(
+      [0, 1, 2, 3].map((seat) => ({ kind: "seatView", seat })),
+    );
+    expect(["F1", "F2", "F3", "F4"].map((c) => boardKeyActionOf(key(c, { shiftKey: true }), "right"))).toEqual(
+      [0, 1, 2, 3].map((seat) => ({ kind: "seatAct", seat })),
+    );
+    // The digits stay the abilities, and Ctrl+F is nothing of the rail's.
+    expect(boardKeyActionOf(key("Digit1"), "left")).toEqual({ kind: "ability", slot: 0 });
+    expect(boardKeyActionOf(key("F1", { ctrlKey: true }), "left")).toBeNull();
+    expect(boardKeyActionOf(key("F5"), "left")).toBeNull();
+  });
+});
+
 describe("choiceSlotOf", () => {
   it("answers a choice bar with 1-3, and under the right hand 7-9 too", () => {
     expect(["Digit1", "Digit2", "Digit3"].map((c) => choiceSlotOf(key(c), "left"))).toEqual([0, 1, 2]);

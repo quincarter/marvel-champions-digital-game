@@ -382,8 +382,40 @@ export class SessionStore {
   }
 
   dispose(): void {
+    this.#updateEpoch++;
+    this.#seatRequest++;
+    this.#pendingSeat = null;
     this.#unsubscribeHost();
     this.#listeners.clear();
+  }
+
+  /** Counts seat changes (taking a seat off turn, a peek, Back): a seat request answered after a newer one is dropped. */
+  #seatRequest = 0;
+  /**
+   * Counts every engine update and session start (`#absorb`, `#begin`): the engine's own version can repeat across a
+   * new game, a resume or an Undo, so a late answer is matched to the update it was asked under by this instead.
+   */
+  #updateEpoch = 0;
+  /** The seat a take is waiting on the host for, or null (#1079 review): the board cancels it, or holds input, while set. */
+  #pendingSeat: PlayerId | null = null;
+  /** The request and update a waiting take belongs to: a newer seat change or update leaves it no longer waiting. */
+  #pendingAt = { request: -1, epoch: -1 };
+
+  /** Whether a seat take is still waiting on the host's answer. */
+  get seatTakePending(): boolean {
+    return (
+      this.#pendingSeat !== null &&
+      this.#pendingAt.request === this.#seatRequest &&
+      this.#pendingAt.epoch === this.#updateEpoch
+    );
+  }
+
+  /** Drops a seat take still waiting on the host, so its answer changes nothing. True when one was waiting. */
+  cancelSeatTake(): boolean {
+    if (!this.seatTakePending) return false;
+    this.#pendingSeat = null;
+    this.#seatRequest++;
+    return true;
   }
 
   /**
@@ -396,8 +428,32 @@ export class SessionStore {
     // In a room, only a hero this device holds right now (#1019 review).
     const room = seatContext();
     if (room && heldElsewhere(room.room, playerId, room.seatGame)) return false;
-    const actions = await this.#host.legalActions(playerId);
-    if (this.#state.version !== version || !hasOffTurnAction(actions)) return false;
+    // The latest seat change wins (#1079 review): a quick second press, for this hero or another, a peek or a Back, a
+    // cancel, a new update or game, or the seat changing hands in a room while the host works out this one's actions,
+    // each leaves a late answer here with nothing to change. Everything is checked again just before the commit.
+    const request = ++this.#seatRequest;
+    const epoch = this.#updateEpoch;
+    this.#pendingSeat = playerId;
+    this.#pendingAt = { request, epoch };
+    const current = (): boolean => request === this.#seatRequest && epoch === this.#updateEpoch;
+    let actions: Awaited<ReturnType<EngineHost["legalActions"]>>;
+    try {
+      actions = await this.#host.legalActions(playerId);
+    } catch {
+      if (current()) {
+        this.#pendingSeat = null;
+        this.advise("Couldn't open that hero's side of the table. Try again.");
+      }
+      return false;
+    }
+    if (!current()) return false;
+    this.#pendingSeat = null;
+    if (this.#state.version !== version || this.#state.game === null || !hasOffTurnAction(actions)) return false;
+    if (this.#state.inFlight || this.#state.offTurnSeat !== null || !this.#state.offTurnSeats.includes(playerId)) {
+      return false;
+    }
+    const roomNow = seatContext();
+    if (roomNow && heldElsewhere(roomNow.room, playerId, roomNow.seatGame)) return false;
     this.#set({
       ...this.#state,
       offTurnSeat: playerId,
@@ -419,7 +475,10 @@ export class SessionStore {
       this.endSeatPeek();
       return true;
     }
-    if (this.#state.peekSeat !== playerId) this.#set({ ...this.#state, peekSeat: playerId });
+    if (this.#state.peekSeat !== playerId) {
+      this.#seatRequest++;
+      this.#set({ ...this.#state, peekSeat: playerId });
+    }
     return true;
   }
 
@@ -434,6 +493,7 @@ export class SessionStore {
   /** Back to the seat the board belongs to, from any looked-at seat. */
   endSeatPeek(): void {
     if (this.#state.peekSeat === null) return;
+    this.#seatRequest++;
     this.#set({ ...this.#state, peekSeat: null });
   }
 
@@ -454,6 +514,7 @@ export class SessionStore {
   leaveOffTurnSeat(): void {
     const { game, offTurnSeat } = this.#state;
     if (!game || offTurnSeat === null) return;
+    this.#seatRequest++;
     this.#set({
       ...this.#state,
       offTurnSeat: null,
@@ -465,6 +526,8 @@ export class SessionStore {
 
   /** Starting and resuming share one shape: reset, ask the host, report its failure verbatim. */
   async #begin(open: () => Promise<EngineUpdate>): Promise<void> {
+    this.#updateEpoch++;
+    this.#pendingSeat = null;
     this.#set({ ...INITIAL, status: "starting" });
     try {
       await open();
@@ -505,6 +568,9 @@ export class SessionStore {
     if (!options.force && !update.rewound && update.version < this.#state.version) return;
     const toAct = actingPlayer(update.state);
     this.#activeLegal = update.legal;
+    // A new update ends any seat take still waiting (the board goes back on whoever must act).
+    this.#updateEpoch++;
+    this.#pendingSeat = null;
     this.#set({
       status: "playing",
       version: update.version,
@@ -533,14 +599,14 @@ export class SessionStore {
         options.commandTrail ?? update.trail ?? this.#withRemote(this.#state.commandTrail, update, this.#state.game),
       adjusted: update.adjusted === true,
     });
-    void this.#findOffTurnSeats(update);
+    void this.#findOffTurnSeats(update, this.#updateEpoch);
   }
 
   /**
    * Asks the engine which other seats hold an Action during the active player's turn. A one-seat game, a pending
    * choice or any step but a player turn asks nothing. A reply for an older update is dropped.
    */
-  async #findOffTurnSeats(update: EngineUpdate): Promise<void> {
+  async #findOffTurnSeats(update: EngineUpdate, epoch: number): Promise<void> {
     const { state } = update;
     const { step } = state;
     if (state.outcome || state.pendingChoice || state.players.length < 2) return;
@@ -554,7 +620,7 @@ export class SessionStore {
     } catch {
       return;
     }
-    if (this.#state.version !== update.version || this.#state.offTurnSeat !== null || found.length === 0) return;
+    if (this.#updateEpoch !== epoch || this.#state.offTurnSeat !== null || found.length === 0) return;
     // Every seat the engine says holds an Action, whoever holds it in a room: who may press Act is the room's to say,
     // and it changes without an engine update (a take-over, a seat given back), so it is read where Act is drawn and
     // pressed (`offTurnSeatsHere`, `takeOffTurnSeat`).

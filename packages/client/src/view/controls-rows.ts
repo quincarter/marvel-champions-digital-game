@@ -11,6 +11,7 @@ import type { GlyphSource } from "./input-mode.js";
 import { shortcutCaps, shortcutOf, type KeyboardHand, type ShortcutId } from "./input-shortcuts.js";
 import { layerSheet, type LayerRow, type PadLayer } from "./pad-layers.js";
 import { glyphArtFor, type GlyphArt } from "./pad-glyph-art.js";
+import { PAD_PICK_FACES } from "./pick-assign.js";
 import {
   padFamilyName,
   PAD_FAMILY_SETTING_VALUES,
@@ -243,6 +244,8 @@ interface PadRowDef {
   readonly id: string;
   /** Standard-layout index, or a fixed glyph for the D-pad and the right stick. */
   readonly index?: number;
+  /** Standard-layout indices drawn in turn: a bumper and the face buttons pressed under it (the seat combos). */
+  readonly combo?: readonly number[];
   /** Drawn the same on every family, apart from the family's picture. */
   readonly fixed?: FixedGlyph;
   readonly action: string;
@@ -312,6 +315,19 @@ const padRowDefs = (): readonly PadRowDef[] => [
     action: t("controls.pad.discard.action"),
     note: t("controls.pad.discard.note"),
   },
+  // The team rail's View and Act, by seat order (`view/seat-peek.ts`, #1079).
+  {
+    id: "viewSeat",
+    combo: [4, ...PAD_PICK_FACES],
+    action: t("controls.pad.viewSeat.action"),
+    note: t("controls.pad.viewSeat.note"),
+  },
+  {
+    id: "actSeat",
+    combo: [5, ...PAD_PICK_FACES],
+    action: t("controls.pad.actSeat.action"),
+    note: t("controls.pad.actSeat.note"),
+  },
 ];
 
 /** What each layer row says it does and where. */
@@ -357,6 +373,10 @@ export function padLayerSectionsOf(family: PadFamily, swap: boolean): readonly P
 /** The BUTTONS list for a family, with the Nintendo swap already applied to each glyph. */
 export function padRowsOf(family: PadFamily, swap: boolean): readonly ControlsListRow[] {
   return padRowDefs().map((def) => {
+    if (def.combo) {
+      const glyphs = def.combo.flatMap((index) => padGlyphSpec(index, family, swap) ?? []);
+      return { id: def.id, glyphs, action: def.action, note: def.note };
+    }
     const spec = def.fixed
       ? fixedFor(def.fixed, family)
       : def.index === undefined
@@ -380,6 +400,18 @@ function capsOf(ids: readonly ShortcutId[], hand: KeyboardHand): readonly GlyphS
 
 function shortcutRow(id: ShortcutId, hand: KeyboardHand, note: string, action?: string): ControlsListRow {
   return { id, glyphs: shortcutCaps(id, hand).map(key), action: action ?? shortcutOf(id).label, note };
+}
+
+/** The team rail's View or Act row: the modifier once, then each seat's key (Shift F1 F2 F3 F4). */
+function seatRow(prefix: "viewSeat" | "actSeat", hand: KeyboardHand): ControlsListRow {
+  const first = shortcutCaps(`${prefix}1`, hand);
+  const digits = ([2, 3, 4] as const).map((seat) => shortcutCaps(`${prefix}${seat}`, hand).at(-1)!);
+  return {
+    id: prefix,
+    glyphs: [...first, ...digits].map(key),
+    action: t(prefix === "viewSeat" ? "controls.kb.viewSeat.action" : "controls.kb.actSeat.action"),
+    note: t(prefix === "viewSeat" ? "controls.kb.viewSeat.note" : "controls.kb.actSeat.note"),
+  };
 }
 
 /** The Keyboard tab's groups for the active hand. Arrows, Enter and Esc work under both hands. */
@@ -443,6 +475,8 @@ export function keyboardGroupsOf(hand: KeyboardHand = "left"): readonly Keyboard
         shortcutRow("evidence", hand, t("controls.kb.evidence")),
         shortcutRow("discard", hand, t("controls.kb.discard")),
         shortcutRow("deckLeft", hand, t("controls.kb.deckLeft")),
+        seatRow("viewSeat", hand),
+        seatRow("actSeat", hand),
       ],
     },
     {

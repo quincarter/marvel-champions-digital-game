@@ -61,7 +61,23 @@ export type ShortcutId =
   /** Opens your discard pile from anywhere on the table (L3 on a pad). */
   | "discard"
   /** Lists the cards left in your decks from the table (R3 on a pad, which Expand only uses on a popup). */
-  | "deckLeft";
+  | "deckLeft"
+  /** The team rail's View on seat 1 to 4, by seat order (LB + A / B / X / Y on a pad, `view/seat-peek.ts`). */
+  | SeatShortcutId<"viewSeat">
+  /** The team rail's Act on seat 1 to 4, by seat order (RB + A / B / X / Y on a pad). */
+  | SeatShortcutId<"actSeat">;
+
+/** One per seat the team rail can name: `viewSeat1` to `viewSeat4`, `actSeat1` to `actSeat4`. */
+export type SeatShortcutId<P extends "viewSeat" | "actSeat"> = `${P}${1 | 2 | 3 | 4}`;
+
+/** The seats (0-based, in seat order) that wear a View and an Act shortcut: the first four, like the pad's faces. */
+export const SEAT_SHORTCUT_SEATS = 4;
+
+/** The View or Act shortcut of seat `index` (0-based, seat order), or null past the fourth seat. */
+export function seatShortcutId<P extends "viewSeat" | "actSeat">(prefix: P, index: number): SeatShortcutId<P> | null {
+  if (!Number.isInteger(index) || index < 0 || index >= SEAT_SHORTCUT_SEATS) return null;
+  return `${prefix}${index + 1}` as SeatShortcutId<P>;
+}
 
 /** One key chord: the caps to draw, and what a keydown must carry to match. */
 export interface KeyChord {
@@ -173,7 +189,23 @@ function bindingsFor(hand: KeyboardHand): Readonly<Record<ShortcutId, readonly K
     // Every left-hand letter is taken, so the digit row's spare 5 (6 under the right hand: 7-0 are its abilities).
     discard: [chord(left ? "Digit5" : "Digit6")],
     deckLeft: [chord(left ? "Digit6" : "Digit5")],
-  };
+    // The team rail's seats on F1 to F4, the party keys of many games, under either hand (#1079): F views a seat's
+    // side, Shift+F acts for it. The digits stay the abilities and the direct picks, and the glyphs stay short enough
+    // for both to sit beside the rail's two buttons.
+    ...seatChords("viewSeat", {}),
+    ...seatChords("actSeat", { shift: true }),
+  } as Readonly<Record<ShortcutId, readonly KeyChord[]>>;
+}
+
+const SEAT_KEYS: readonly string[] = ["F1", "F2", "F3", "F4"];
+
+function seatChords<P extends "viewSeat" | "actSeat">(
+  prefix: P,
+  mods: { readonly shift?: boolean },
+): Readonly<Record<SeatShortcutId<P>, readonly KeyChord[]>> {
+  return Object.fromEntries(
+    SEAT_KEYS.map((code, index) => [`${prefix}${index + 1}`, [chord(code, mods)]]),
+  ) as unknown as Record<SeatShortcutId<P>, readonly KeyChord[]>;
 }
 
 const BINDINGS: Readonly<Record<KeyboardHand, Readonly<Record<ShortcutId, readonly KeyChord[]>>>> = {
@@ -506,7 +538,27 @@ export const SHORTCUTS: readonly Shortcut[] = [
       return t("controls.shortcut.deckLeft");
     },
   },
+  ...seatShortcuts("viewSeat", "controls.shortcut.viewSeat"),
+  ...seatShortcuts("actSeat", "controls.shortcut.actSeat"),
 ];
+
+function seatShortcuts(
+  prefix: "viewSeat" | "actSeat",
+  labelKey: "controls.shortcut.viewSeat" | "controls.shortcut.actSeat",
+): readonly Shortcut[] {
+  return [1, 2, 3, 4].map((seat) => {
+    const id = `${prefix}${seat}` as ShortcutId;
+    return {
+      id,
+      keys: shortcutCaps(id, "left"),
+      // A combo (a bumper and a face button, `view/seat-peek.ts`), not one button's intent.
+      padIntent: null,
+      get label() {
+        return t(labelKey, { seat: String(seat) });
+      },
+    };
+  });
+}
 
 const BY_ID: ReadonlyMap<ShortcutId, Shortcut> = new Map(SHORTCUTS.map((shortcut) => [shortcut.id, shortcut]));
 
