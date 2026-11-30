@@ -7,6 +7,7 @@
  */
 import type { IssueStory, PanelArt, StoryPanel, StorySpeaker } from "../campaign/story.js";
 import { comicTextIn } from "../campaign/comic-text-es.js";
+import { t } from "../i18n/translate.js";
 import { lineForRoster } from "../campaign/story.js";
 
 export interface OpenerLineView {
@@ -79,10 +80,10 @@ export function openerViewOf(
   const withNext = panels.map((panel) => (panel.index === nextIndex ? { ...panel, isNext: true } : panel));
   const allRevealed = clamped >= total;
   return {
-    issueLabel: `ISSUE #${issueNumber} OF ${issueTotal}`,
+    issueLabel: t("opener.issueOf", { number: issueNumber, total: issueTotal }),
     title: story.title,
     panels: withNext,
-    ctaLabel: allRevealed ? "SUIT UP ▸" : `TAP TO CONTINUE ${clamped}/${total}`,
+    ctaLabel: allRevealed ? t("scenario.introSuitUp") : t("opener.tapContinue", { current: clamped, total }),
     allRevealed,
   };
 }
