@@ -782,7 +782,7 @@
       <!-- ============ FASTER MENUS ============ -->
       <div class="band gold">
         <h2>Faster menus, same look</h2>
-        <div class="lab">PRs #1027, #1049, #1051, #1061–#1066</div>
+        <div class="lab">PRs #1027, #1049, #1051, #1061–#1066, #1080</div>
       </div>
       <div class="pill feat">
         <div class="star">★</div>
@@ -872,6 +872,11 @@
             15 wheel ticks through the card pool went from 2.1 to 2.6 seconds of blocked time to under 0.2 seconds. The
             check the game runs every frame to skip unchanged frames took about a third less time in a 400-object test,
             which helps the table too.
+          </p>
+          <p>
+            Decks &amp; Collection also stopped working while it sits still. With nothing happening, it kept the main
+            thread <b>60% busy on desktop and almost 100% on a phone</b>; now it's <b>2.7% and 12%</b>, and the phone is
+            back to 60 frames a second (our panel benchmark, three runs each, the phone with its CPU slowed four times).
           </p>
           <p>
             Pop-ups slide up from the bottom, and on a phone you can swipe one down by its handle. Every close and back
@@ -1223,8 +1228,10 @@
           <li>On a phone, the on-screen keyboard no longer hides the text field you're typing in.</li>
           <li>A room's join link opened in a desktop browser offers to open the desktop app.</li>
           <li>
-            The Title fits an ultrawide screen again, and a controller shows one focus ring and moves more naturally on
-            Decks &amp; Collection and in the room lobby.
+            The Title fits an ultrawide screen again, and Settings opens over it with the Title still drawn, dimmed. A
+            controller shows one focus ring, moves from Check to Edit a copy on Decks &amp; Collection and from the seat
+            count to the first seat in the room lobby, and Take your seats' Deck check and Play are the same big button
+            as Choose a scenario's.
           </li>
           <li>The release bundles carry the newest card pictures.</li>
           <li>This report, in English and Spanish.</li>
