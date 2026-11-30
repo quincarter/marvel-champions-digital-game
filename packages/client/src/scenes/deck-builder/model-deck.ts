@@ -68,27 +68,39 @@ export const nameModel = (deck: Deck): DeckNameModel => ({
 
 /** The engine's own verdict in words (or a campaign's), the frozen reason, the unsaved note and the last status. */
 export function legalityModel(state: BuilderState): LegalityModel {
+  const shown = legalityLine(state);
+  if (!shown.neutral && !state.campaignChecking && state.verdictPhase() === "fresh") state.lastVerdictText = shown.text;
+  return shown;
+}
+
+function legalityLine(state: BuilderState): LegalityModel {
   // The engine's verdict and stats come from the pool worker. A verdict that is not for the deck as it stands is "Checking":
   // never shown as legal, and never as illegal either (the deck may just have been fixed).
   const read = state.deckRead;
-  const checking = state.campaign ? state.campaignChecking : !(read?.fresh ?? false);
+  const phase = state.campaign ? (state.campaignChecking ? "checking" : "fresh") : state.verdictPhase();
+  const checking = phase === "checking";
+  // Just after an edit the line stays quiet (the last words, dimmed) rather than flashing "Checking" for a fast answer.
+  const neutral = phase === "grace";
   const verdict = state.campaignModel ? state.campaignModel.validation : (read?.value?.validation ?? null);
   // Campaign mode's own count (the Briefing's "N cards + M pinned", MC10 p. 3): granted lines don't count toward deck size.
   const count = state.campaignModel
     ? campaignDeckSizeLabel(campaignDeckSizeSplit(state.campaignModel))
     : deckCountText(read?.value?.stats ?? NO_STATS, artLanguageNow());
   return {
-    text: checking
-      ? t("room.picker.checking")
-      : !verdict
-        ? ""
-        : verdict.ok
-          ? t("deckBuilder.legal", { count })
-          : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
-              count: verdict.problems.length,
-              list: verdict.problems.map((p) => p.message).join(" "),
-            }),
-    ok: !checking && (verdict?.ok ?? false),
+    text: neutral
+      ? state.lastVerdictText
+      : checking
+        ? t("room.picker.checking")
+        : !verdict
+          ? ""
+          : verdict.ok
+            ? t("deckBuilder.legal", { count })
+            : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
+                count: verdict.problems.length,
+                list: verdict.problems.map((p) => p.message).join(" "),
+              }),
+    ok: phase === "fresh" && (verdict?.ok ?? false),
+    ...(neutral ? { neutral: true } : {}),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:
       !state.status && !state.campaign && state.isDirty()
@@ -281,7 +293,7 @@ export function saveModel(state: BuilderState, reviewInBar: boolean): SaveBarMod
             : t("deckBuilder.saved"),
       disabled: frozen
         ? (state.campaignModel?.editingDisabledReason ?? true)
-        : state.busy || state.campaignChecking
+        : state.busy || state.campaignChecking || (!state.campaign && state.verdictPhase() !== "fresh")
           ? true
           : null,
     },

@@ -41,6 +41,9 @@ import { cardById, packInfos, poolNow } from "./pool-data.js";
 import type { PoolView } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 
+/** How long a verdict on its way is shown quietly before the line says "Checking". */
+export const VERDICT_GRACE_MS = 250;
+
 export class BuilderState {
   identity: HeroIdentityCard | null = null;
   deck: Deck | null = null;
@@ -111,6 +114,12 @@ export class BuilderState {
   deckRead: Read<DeckStateAnswer> | null = null;
   /** The pool list has no answer for what it is showing yet (a new hero, a new search): the list says it is searching. */
   listLoading = true;
+  /** The clock the verdict's grace is read on (a test sets it). */
+  now: () => number = () => Date.now();
+  /** The words the legality line last showed for a current verdict: what stays, dimmed, while the next one is on its way. */
+  lastVerdictText = "";
+  #pendingSince: number | null = null;
+  #graceTimer: ReturnType<typeof setTimeout> | null = null;
   /** Choice presses wait their turn: each is worked out against the filter as it stands when it runs. */
   readonly #choiceQueue: { readonly deck: Deck; readonly then: (choices: ChoicesAnswer) => void }[] = [];
   #choiceBusy = false;
@@ -293,6 +302,25 @@ export class BuilderState {
       () => ({ deck }),
       () => deck.id as string,
     );
+    if (this.deckRead.fresh) {
+      this.#pendingSince = null;
+      if (this.#graceTimer !== null) clearTimeout(this.#graceTimer);
+      this.#graceTimer = null;
+    } else if (this.#pendingSince === null) {
+      // The verdict for the edited deck is out. For a moment the line stays quiet (a fast answer shows no "Checking" at all);
+      // if it has not landed when the grace ends, the page is drawn again and says so.
+      this.#pendingSince = this.now();
+      this.#graceTimer = setTimeout(() => {
+        this.#graceTimer = null;
+        this.onAnswer();
+      }, VERDICT_GRACE_MS);
+    }
+  }
+
+  /** The deck's verdict as the legality line shows it: current, on its way within the grace (quiet), or on its way past it (Checking). */
+  verdictPhase(): "fresh" | "grace" | "checking" {
+    if (this.deckRead?.fresh ?? false) return "fresh";
+    return this.#pendingSince !== null && this.now() - this.#pendingSince < VERDICT_GRACE_MS ? "grace" : "checking";
   }
 
   /**

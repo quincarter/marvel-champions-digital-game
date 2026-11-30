@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Deck } from "@mc/content";
 import { POOL_CARDS, POOL_VERSION } from "../../content/pool.js";
 import { addCard, identityOptions, newDeck } from "../../view/deck-builder-model.js";
@@ -7,7 +7,7 @@ import type { PoolTransport } from "../../view/pool-client.js";
 import { readGames } from "../../view/pool-games.js";
 import type { PoolAnswer, PoolArgs, PoolOpName } from "../../view/pool-protocol.js";
 import { BuilderState } from "./builder-state.js";
-import { legalityModel } from "./model-deck.js";
+import { legalityModel, saveModel } from "./model-deck.js";
 
 interface Sent {
   readonly op: PoolOpName;
@@ -67,6 +67,9 @@ const illegal = {
   stats: { countedCards: 12, totalCards: 12, costCurve: [] },
 };
 
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
 describe("the deck's verdict is its own question, whatever the search is doing", () => {
   test("editing the deck while a search is pending still asks for the new deck, and says Checking until it is answered", () => {
     const { state, transport } = open();
@@ -81,6 +84,9 @@ describe("the deck's verdict is its own question, whatever the search is doing",
     expect(state.browsable(edited, hero)).toEqual([]);
     expect(transport.of("deckState")).toHaveLength(2);
     expect(transport.of("builder")).toHaveLength(0);
+    // Never legal for the edited deck; quiet at first, "Checking" once the grace has passed.
+    expect(legalityModel(state).ok).toBe(false);
+    vi.advanceTimersByTime(300);
     const line = legalityModel(state);
     expect(line.ok).toBe(false);
     expect(line.text).toBe("Checking this deck…");
@@ -92,6 +98,8 @@ describe("the deck's verdict is its own question, whatever the search is doing",
     transport.of("deckState")[0]!.done(legal as never);
     const edited = addCard(base, anyCard.id);
     state.readDeckState(edited);
+    expect(legalityModel(state).ok).toBe(false);
+    vi.advanceTimersByTime(300);
     const checking = legalityModel(state);
     expect(checking.ok).toBe(false);
     expect(checking.text).toContain("Checking");
@@ -183,5 +191,69 @@ describe("recommendations are about a source and a villain", () => {
     const edited = read(client, "Rhino", null, addCard(base, anyCard.id));
     expect(edited.value).not.toBeNull();
     expect(edited.fresh).toBe(false);
+  });
+});
+
+describe("the legality line after an edit", () => {
+  const settle = (state: BuilderState, transport: ManualTransport, deck: Deck): void => {
+    state.readDeckState(deck);
+    transport
+      .of("deckState")
+      .at(-1)!
+      .done(legal as never);
+    state.readDeckState(deck);
+  };
+
+  test("a fast answer never shows Checking: the last words stay, dimmed and neutral, then the new verdict", () => {
+    const { state, transport } = open();
+    const shown: string[] = [];
+    const seen = (): void => void shown.push(legalityModel(state).text);
+    settle(state, transport, base);
+    seen();
+    const edited = addCard(base, anyCard.id);
+    state.readDeckState(edited);
+    const quiet = legalityModel(state);
+    shown.push(quiet.text);
+    expect(quiet.neutral).toBe(true);
+    expect(quiet.ok).toBe(false);
+    expect(quiet.text).toBe(shown[0]);
+    expect(saveModel(state, false).save.disabled).toBe(true);
+    vi.advanceTimersByTime(100);
+    transport
+      .of("deckState")
+      .at(-1)!
+      .done(legal as never);
+    state.readDeckState(edited);
+    const now = legalityModel(state);
+    shown.push(now.text);
+    expect(now.neutral).toBeUndefined();
+    expect(now.ok).toBe(true);
+    expect(saveModel(state, false).save.disabled).toBeNull();
+    // The grace timer is gone: nothing redraws later and Checking was never on the line.
+    const redraw = vi.fn();
+    state.onAnswer = redraw;
+    vi.advanceTimersByTime(1000);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(shown.some((text) => text.includes("Checking"))).toBe(false);
+  });
+
+  test("a slow answer says Checking once the grace has passed, and the page is drawn again to say so", () => {
+    const { state, transport } = open();
+    settle(state, transport, base);
+    const redraw = vi.fn();
+    state.onAnswer = redraw;
+    const edited = addCard(base, anyCard.id);
+    state.readDeckState(edited);
+    expect(legalityModel(state).neutral).toBe(true);
+    vi.advanceTimersByTime(249);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(legalityModel(state).neutral).toBe(true);
+    vi.advanceTimersByTime(2);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    const slow = legalityModel(state);
+    expect(slow.text).toBe("Checking this deck…");
+    expect(slow.neutral).toBeUndefined();
+    expect(slow.ok).toBe(false);
+    expect(saveModel(state, false).save.disabled).toBe(true);
   });
 });
