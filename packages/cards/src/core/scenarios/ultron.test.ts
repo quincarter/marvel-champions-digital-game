@@ -125,12 +125,14 @@ describe("Swarm Attack (01147) and your form", () => {
   const attacksBy = (events: readonly GameEvent[], enemy: InstanceId) =>
     events.filter((e) => e.type === "attackResolved" && e.enemyInstanceId === enemy).length;
 
-  it("alter-ego: your Drone does not attack, so the top card of your deck becomes a second Drone", () => {
-    const start = vsUltron();
-    expect(playerOf(start, P1).identity.form).toBe("alterEgo");
-    const [drone] = dronesOf(start) as [InstanceId];
+  it("alter-ego: your stunned Drone does not attack and keeps its stun; the top card of your deck becomes a Drone", () => {
+    const unstunned = vsUltron();
+    expect(playerOf(unstunned, P1).identity.form).toBe("alterEgo");
+    const [drone] = dronesOf(unstunned) as [InstanceId];
+    const start = patchInstance(unstunned, drone, { statuses: { ...inst(unstunned, drone).statuses, stunned: 1 } });
     const { state: after, events } = driveEvents(CORE_DEPS, stackEncounterDeck(start, "01186", "01147"), endTurn());
     expect(attacksBy(events, drone)).toBe(0);
+    expect(inst(after, drone).statuses.stunned).toBe(1);
     // A Drone entered play after Swarm Attack was revealed (the main scheme's advance gives one earlier, too).
     const revealedAt = events.findIndex(
       (e) => e.type === "encounterCardRevealed" && inst(after, e.instanceId).cardId === "01147",
