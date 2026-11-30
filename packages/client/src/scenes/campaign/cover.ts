@@ -139,6 +139,7 @@ export class CampaignCoverScene extends Phaser.Scene {
         record &&
         (await routeUnfoldedGame(this, record, {
           alive: () => this.#host.alive && !signal.aborted,
+          signal,
           navigate: (go) => this.#host.navigate(go),
         }))
       )

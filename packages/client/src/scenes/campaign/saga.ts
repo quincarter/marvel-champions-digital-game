@@ -41,6 +41,7 @@ import { settleRead } from "./saga/loader.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { archiveRun } from "./saga/archive.js";
+import { archiveRunOf } from "./shared/archive-run.js";
 import type { CampaignSagaData } from "./routes.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
@@ -248,7 +249,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     const scope = this.#host.scope();
     const alive = (): boolean => !scope.signal.aborted;
     void archiveRun({
-      abandon: () => campaignService().abandon(runId),
+      abandon: () => archiveRunOf(campaignService(), runId),
       navigate: () => scope.navigate(() => requestScreenAsync(this, target.key, target.data)),
       alive,
       reconcile: async () => {
