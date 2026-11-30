@@ -77,6 +77,8 @@ export class BuilderState {
   campaign: DeckBuilderCampaignData | null = null;
   /** Recomputed every compose from `deck` / `campaign`: the row-level marks the pool and the deck list both read. */
   campaignModel: CampaignDeckEditModel | null = null;
+  /** The campaign verdict for the open deck has not come back from the worker yet: the deck is not shown as legal. */
+  campaignChecking = false;
   campaignRows: ReadonlyMap<string, CampaignDeckEditRow> = new Map();
   /** The narrow layout's tab (issue #544); `railTab` is the wide layout's. `setTab` keeps the two in step. */
   tab: DeckBuilderTab = "pool";
@@ -128,16 +130,22 @@ export class BuilderState {
   /** The campaign's model for the deck as it stands; null outside campaign mode. */
   refreshCampaign(): void {
     const { campaign, deck } = this;
-    // The engine's campaign verdict is worked out by the pool worker; until its first answer the deck reads as legal.
-    const verdict =
-      campaign && deck
-        ? this.client().read("campaign", "campaign", () => ({ deck, context: campaign.context })).value
-        : null;
+    // The engine's campaign verdict is worked out by the pool worker. Until an answer for this very deck has landed the
+    // deck is "checking": never shown as legal, and never trusted by a press that acts on it (`campaignModelNow`).
+    const read =
+      campaign && deck ? this.client().read("campaign", "campaign", () => ({ deck, context: campaign.context })) : null;
+    this.campaignChecking = read !== null && !read.fresh;
     this.campaignModel =
       campaign && deck
-        ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, verdict ?? { ok: true })
+        ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, read?.value ?? { ok: true })
         : null;
     this.campaignRows = new Map(this.campaignModel?.rows.map((row) => [row.cardId as string, row]));
+  }
+
+  /** The campaign's model with the engine's verdict worked out here, now: for a press that acts on the verdict. */
+  campaignModelNow(): CampaignDeckEditModel | null {
+    const { campaign, deck } = this;
+    return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
   }
 
   /** The deck-building rule settings (Settings > Gameplay, issue #531). Campaign decks follow their campaign's rules. */

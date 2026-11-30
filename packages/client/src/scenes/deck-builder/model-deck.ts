@@ -75,15 +75,17 @@ export function legalityModel(state: BuilderState): LegalityModel {
     ? campaignDeckSizeLabel(campaignDeckSizeSplit(state.campaignModel))
     : deckCountText(state.answer?.stats ?? NO_STATS, artLanguageNow());
   return {
-    text: !verdict
-      ? ""
-      : verdict.ok
-        ? t("deckBuilder.legal", { count })
-        : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
-            count: verdict.problems.length,
-            list: verdict.problems.map((p) => p.message).join(" "),
-          }),
-    ok: verdict?.ok ?? true,
+    text: state.campaignChecking
+      ? t("room.picker.checking")
+      : !verdict
+        ? ""
+        : verdict.ok
+          ? t("deckBuilder.legal", { count })
+          : t(verdict.problems.length === 1 ? "deckBuilder.problemOne" : "deckBuilder.problems", {
+              count: verdict.problems.length,
+              list: verdict.problems.map((p) => p.message).join(" "),
+            }),
+    ok: !state.campaignChecking && (verdict?.ok ?? true),
     frozen: state.campaignModel?.editingDisabledReason ?? null,
     dirty:
       !state.status && !state.campaign && state.isDirty()
@@ -274,7 +276,11 @@ export function saveModel(state: BuilderState, reviewInBar: boolean): SaveBarMod
           : state.isDirty()
             ? t("deckBuilder.saveDeck")
             : t("deckBuilder.saved"),
-      disabled: frozen ? (state.campaignModel?.editingDisabledReason ?? true) : state.busy ? true : null,
+      disabled: frozen
+        ? (state.campaignModel?.editingDisabledReason ?? true)
+        : state.busy || state.campaignChecking
+          ? true
+          : null,
     },
     review: reviewInBar ? { label: t("deckBuilder.review"), disabled: state.busy ? true : null } : null,
   };
