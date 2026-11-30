@@ -20,6 +20,8 @@ export interface Prompt {
   readonly width?: number;
   /** With the ink tone: the sentence as written and plain buttons (the one-time questions and notices). */
   readonly plain?: boolean;
+  /** A small outlined mark beside the heading (the BETA tag). */
+  readonly tag?: string;
   /** A tap on the scrim answers nothing (a question that must be answered, or a notice that closes by its button). */
   readonly locked?: boolean;
 }
@@ -79,6 +81,7 @@ export abstract class PromptScene extends OverlayScene<"mc-confirm-prompt"> {
         element.width = prompt.width ?? 560;
         element.locked = prompt.locked ?? false;
         element.plain = prompt.plain ?? false;
+        element.tag = prompt.tag ?? "";
       },
       { order: prompt.buttons.map((button) => button.key) },
     );

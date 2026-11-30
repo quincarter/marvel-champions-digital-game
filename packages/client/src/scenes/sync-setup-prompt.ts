@@ -34,6 +34,7 @@ import {
 import { syncService } from "../sync/sync-wiring.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
+import { BETA_TAG_TEXT, SHOW_BETA_TAGS } from "../view/beta-tag.js";
 import { SCENES } from "./keys.js";
 import { PromptScene, type Prompt } from "./overlay/prompt-scene.js";
 import type { SyncDataSceneData } from "./sync-data.js";
@@ -71,10 +72,12 @@ export class SyncSetupPromptOverlay extends PromptScene {
         { key: "join", label: syncSetupButtons.join, kind: "secondary" },
         { key: "not-now", label: syncSetupButtons.notNow, kind: "secondary" },
         // Smaller than the three answers, and not one of them: it opens the guide and the question stays up.
-        { key: "more-info", label: SYNC_INFO_LABEL, kind: "secondary" },
+        { key: "more-info", label: SYNC_INFO_LABEL, kind: "secondary", size: "small" },
       ],
       tone: "ink",
       plain: true,
+      // The small BETA tag beside the heading, behind the one switch every sync screen shares.
+      tag: SHOW_BETA_TAGS ? BETA_TAG_TEXT : "",
       width: 520,
       locked: true,
     };
