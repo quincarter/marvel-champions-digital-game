@@ -7,6 +7,8 @@ export interface LegalityModel {
   /** "Legal: 40 cards" or "2 problems: ...". */
   readonly text: string;
   readonly ok: boolean;
+  /** The verdict is on its way (just after an edit): the last words dimmed, no legal or illegal look, until it lands or "Checking" takes over. */
+  readonly neutral?: boolean;
   /** A campaign's reason the deck cannot be edited; null otherwise. */
   readonly frozen: string | null;
   /** "Unsaved changes" / "Not saved yet"; null when saved or when a status shows. */

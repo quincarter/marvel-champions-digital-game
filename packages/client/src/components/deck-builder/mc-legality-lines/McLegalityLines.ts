@@ -32,7 +32,8 @@ export class McLegalityLines extends LitElement {
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    return html`<p class="verdict ${model.ok ? "ok" : ""}" data-key="legality">${model.text}</p>
+    const verdictClass = ["verdict", model.ok ? "ok" : "", model.neutral ? "neutral" : ""].filter(Boolean).join(" ");
+    return html`<p class=${verdictClass} data-key="legality">${model.text}</p>
       ${model.frozen ? html`<p class="frozen">${model.frozen}</p>` : nothing}
       ${model.dirty ? html`<p class="dirty">${model.dirty}</p>` : nothing}
       ${model.status ? html`<p class="status" data-key="status">${model.status}</p>` : nothing}`;

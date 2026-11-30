@@ -1,15 +1,7 @@
 /** The pool's filters as the elements take them: type chips, Hero / Basic toggles, quick chips, pack and sort, search. */
-import type { Deck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
-import {
-  DEFAULT_POOL_SORT,
-  packFilterChoices,
-  pickSummaryOf,
-  traitFilterChoices,
-  traitLabelOf,
-  type PoolSortKey,
-} from "../../view/deck-builder-model.js";
+import { DEFAULT_POOL_SORT, pickSummaryOf, traitLabelOf, type PoolSortKey } from "../../view/deck-builder-model.js";
 import { activeDeckFilterCount } from "../../view/deck-builder-tabs.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
 import type { PackSortModel } from "../../components/deck-builder/mc-pack-sort/mc-pack-sort.types.js";
@@ -21,9 +13,6 @@ import type { FiltersFoldModel } from "../../views/deck-builder/mc-deck-builder-
 import type { BuilderState } from "./builder-state.js";
 import { QUICK_FILTERS, TYPE_FILTERS, thenChoicesFor } from "./filters-data.js";
 import { packInfos } from "./pool-data.js";
-
-/** The filter the pool is ranked and listed under, with the search text's own clauses. */
-export const filterNow = (state: BuilderState) => state.poolSearch?.filterFor(state.filter) ?? state.filter;
 
 export function typeFiltersModel(state: BuilderState): TypeFiltersModel {
   const active = TYPE_FILTERS.find((f) => f.type === (state.filter.type ?? null))?.id ?? "all";
@@ -90,13 +79,6 @@ export function packSortModel(state: BuilderState): PackSortModel {
     sort: { label: t("deckBuilder.sortBy", { name: sortName(primary) }), on: primary !== DEFAULT_POOL_SORT.primary },
     then: { label: t("deckBuilder.thenBy", { name: sortName(secondary) }), on: secondary !== null },
   };
-}
-
-/** The trait and pack choices the steppers walk: only what the pool holds under the other filters. */
-export function stepChoices(state: BuilderState, deck: Deck) {
-  const args = [state.pool(), state.identity!, deck.aspects, filterNow(state), packInfos()] as const;
-  const { packs, cycles } = packFilterChoices(...args);
-  return { traits: traitFilterChoices(...args), packs, cycles };
 }
 
 export function searchModel(state: BuilderState): PoolSearchModel {
