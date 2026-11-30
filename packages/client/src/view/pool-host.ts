@@ -6,7 +6,7 @@
  * worked out. Importing this evaluates the whole card pool, so the worker loads it only when the first request arrives.
  */
 import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
-import { requiredIdentitySet, type EngineDeps } from "@mc/engine";
+import { requiredIdentitySet, validateDeck, type EngineDeps } from "@mc/engine";
 import { packsClashingWithRun, poolWithRunPacks } from "../campaign/run-packs.js";
 import { POOL_CARDS, POOL_DEPS, POOL_VERSION, poolViewWithPacks } from "../content/pool.js";
 import {
@@ -28,6 +28,7 @@ import type {
   BlobRef,
   BuilderAnswer,
   BuilderArgs,
+  CampaignArgs,
   ChoicesAnswer,
   ChoicesArgs,
   DecksPoolAnswer,
@@ -43,6 +44,7 @@ import type {
   VerdictsArgs,
 } from "./pool-protocol.js";
 import type { DeckVerdict } from "./deck-list-model.js";
+import type { DeckValidation } from "@mc/engine";
 
 /** Where a host reads its cards: the worker derives them from a `PoolSpec`; the fallback reads the screen's own pool. */
 export interface PoolSource {
@@ -202,6 +204,10 @@ function games(ctx: Ctx, a: GamesArgs): GamesAnswer {
   return { view, against, listed };
 }
 
+function campaign(ctx: Ctx, a: CampaignArgs): DeckValidation {
+  return validateDeck(a.deck, ctx.cards, { campaign: a.context });
+}
+
 function verdicts(ctx: Ctx, a: VerdictsArgs): readonly DeckVerdict[] {
   return a.decks.map((deck) => verdictOf(deck, ctx.cards, POOL_VERSION, ctx.deps));
 }
@@ -212,6 +218,7 @@ const OPS: { readonly [K in PoolOpName]: (ctx: Ctx, args: PoolArgs<K>) => PoolAn
   choices,
   decksPool,
   games,
+  campaign,
   verdicts,
 };
 

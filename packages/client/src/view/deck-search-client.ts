@@ -4,12 +4,9 @@
  * delivered, so a slow reply never overwrites a newer one. Where there is no `Worker` (Vitest, a browser that refuses
  * one) the same `DeckSearchHost` runs synchronously and the answer arrives before `search` returns.
  */
-import type { Deck } from "@mc/content";
-import type { DeckVerdict } from "./deck-list-model.js";
 import {
   DeckSearchHost,
   isPoolResponse,
-  isStatusResponse,
   type DeckSearchRequest,
   type DeckWorkerResponse,
   type RankedDocument,
@@ -47,9 +44,6 @@ export const SEARCH_WORKER_IDLE_MS = 5000;
 /** The same for a screen that also keeps its card pool in the worker: starting it again costs the pool, so it stays longer. */
 export const POOL_WORKER_IDLE_MS = 60_000;
 
-/** The synchronous way to get `checkDecks`' answer. */
-export type StatusCompute = (decks: readonly Deck[]) => readonly DeckVerdict[];
-
 export class DeckSearchClient {
   readonly #factory: SearchWorkerFactory;
   readonly #idleMs: number;
@@ -67,16 +61,6 @@ export class DeckSearchClient {
   #latest = 0;
   #pending: { readonly query: string; readonly done: (ranked: readonly RankedDocument[]) => void } | null = null;
   #idle: ReturnType<typeof setTimeout> | null = null;
-  /** Status requests on their way (see `checkDecks`); each is answered whatever has been asked since. */
-  readonly #statusPending = new Map<
-    number,
-    {
-      readonly decks: readonly Deck[];
-      readonly compute: StatusCompute;
-      readonly done: (v: readonly DeckVerdict[]) => void;
-    }
-  >();
-  #nextStatusId = 0;
   /** The pool requests and what the worker must hold to answer them (`pool-channel.ts`). */
   readonly #pool = new PoolChannel();
 
@@ -120,15 +104,6 @@ export class DeckSearchClient {
         this.#armIdle();
         return;
       }
-      if (isStatusResponse(data)) {
-        const asked = this.#statusPending.get(data.requestId);
-        if (!asked) return;
-        this.#statusPending.delete(data.requestId);
-        // A reply of the wrong length means the worker could not load the pool: work the decks out here.
-        asked.done(data.statuses.length === asked.decks.length ? data.statuses : asked.compute(asked.decks));
-        this.#armIdle();
-        return;
-      }
       const { requestId, ranked } = data;
       if (requestId !== this.#latest) return;
       const pending = this.#pending;
@@ -137,15 +112,12 @@ export class DeckSearchClient {
       this.#armIdle();
     };
     worker.onerror = () => {
-      // The worker failed: this query, the status requests and the later ones are answered here.
+      // The worker failed: this query, the pool requests and the later ones are answered here.
       const pending = this.#pending;
       this.#pending = null;
-      const asked = [...this.#statusPending.values()];
-      this.#statusPending.clear();
       this.#end();
       this.#noWorker = true;
       pending?.done(this.#local.search(pending.query));
-      for (const request of asked) request.done(request.compute(request.decks));
       this.#pool.failAll();
     };
     this.#worker = worker;
@@ -211,40 +183,18 @@ export class DeckSearchClient {
     worker.postMessage({ type: "query", requestId, query });
   }
 
-  /**
-   * The engine's verdict on each deck, worked out in the worker (which evaluates the card pool itself), delivered to
-   * `onResult` in the order asked. `compute` is the same work done here, used where there is no worker; then the answer
-   * arrives before this returns. Unlike a query, an answer is delivered even if another request has been made since.
-   */
-  checkDecks(
-    decks: readonly Deck[],
-    compute: StatusCompute,
-    onResult: (verdicts: readonly DeckVerdict[]) => void,
-  ): void {
-    this.#clearIdle();
-    const worker = this.#start();
-    if (!worker) {
-      onResult(compute(decks));
-      return;
-    }
-    if (this.#sentVersion !== this.#version) this.#sendDocuments(worker);
-    const requestId = ++this.#nextStatusId;
-    this.#statusPending.set(requestId, { decks, compute, done: onResult });
-    worker.postMessage({ type: "status", requestId, decks });
-  }
-
   /** Drops any answer still on its way (the query was cleared). */
   cancel(): void {
     this.#latest = ++this.#nextId;
     this.#pending = null;
-    if (this.#worker && this.#statusPending.size === 0) this.#armIdle();
+    if (this.#worker && this.#pool.pending === 0) this.#armIdle();
   }
 
   #armIdle(): void {
     this.#clearIdle();
     this.#idle = setTimeout(() => {
       this.#idle = null;
-      if (!this.#pending && this.#statusPending.size === 0 && this.#pool.pending === 0) this.#end();
+      if (!this.#pending && this.#pool.pending === 0) this.#end();
     }, this.#idleMs);
   }
 
@@ -264,7 +214,6 @@ export class DeckSearchClient {
 
   /** The scene is going away. */
   destroy(): void {
-    this.#statusPending.clear();
     this.#pool.drop();
     this.cancel();
     this.#end();

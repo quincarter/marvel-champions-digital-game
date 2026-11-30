@@ -39,13 +39,13 @@ export class DecksState {
   readonly deckSearch = new DeckSearchClient();
   deckRanking: ReadonlyMap<string, number> | null = null;
   deckDocsVersion: string | null = null;
-  /** The deck list first status pass also runs in the `deckSearch` worker; a deck is asked about once. */
+  /** The deck list first status pass runs in the pool worker; a deck is asked about once. */
   statusAsked = new WeakSet<Deck>();
   /** The pool the asked decks were sent against; a change (a pack loaded) forgets them so each is checked again. */
   statusAskedPool = "";
   /** Bumped whenever a worker answer is remembered, so the offers cache is rebuilt from the new statuses. */
   statusEpoch = 0;
-  /** True while `askStatuses` is calling `checkDecks`: an answer that comes back inside the call (no worker) is used by the draw already under way. */
+  /** True while `askStatuses` is asking the pool worker: an answer that comes back inside the call (no worker) is used by the draw already under way. */
   askingStatuses = false;
   /** The pool search: `field:value` terms filter here, the free words are ranked by the worker (`view/card-pool-search.ts`). */
   poolSearch!: CardPoolSearch;

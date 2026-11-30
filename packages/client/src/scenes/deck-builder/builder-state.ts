@@ -128,8 +128,15 @@ export class BuilderState {
   /** The campaign's model for the deck as it stands; null outside campaign mode. */
   refreshCampaign(): void {
     const { campaign, deck } = this;
+    // The engine's campaign verdict is worked out by the pool worker; until its first answer the deck reads as legal.
+    const verdict =
+      campaign && deck
+        ? this.client().read("campaign", "campaign", () => ({ deck, context: campaign.context })).value
+        : null;
     this.campaignModel =
-      campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
+      campaign && deck
+        ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, verdict ?? { ok: true })
+        : null;
     this.campaignRows = new Map(this.campaignModel?.rows.map((row) => [row.cardId as string, row]));
   }
 

@@ -84,17 +84,6 @@ async function handle(message: DeckSearchRequest): Promise<void> {
     worker.postMessage({ requestId: message.requestId, ranked: host.search(message.query) });
     return;
   }
-  if (message.type === "status") {
-    // The pool is evaluated here, in the worker, the first time a deck is asked about; a search never pays for it.
-    // An empty answer (the module failed to load) tells the client to work the decks out itself.
-    try {
-      const { deckVerdictsOf } = await import("../view/deck-status-host.js");
-      worker.postMessage({ requestId: message.requestId, statuses: deckVerdictsOf(message.decks) });
-    } catch {
-      worker.postMessage({ requestId: message.requestId, statuses: [] });
-    }
-    return;
-  }
   await handlePool(message);
 }
 

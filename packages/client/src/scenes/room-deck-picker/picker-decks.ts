@@ -1,29 +1,29 @@
 /**
  * The room deck picker's decks: read from this device's storage, drawn at once from what is known, and judged in the
- * deck worker (the picker only chooses; whether a deck may be seated is the engine's verdict on each `DeckOption`). A deck
- * with a custom pack's cards is judged here, as the Decks screen does: the worker knows the base pool only.
+ * pool worker (the picker only chooses; whether a deck may be seated is the engine's verdict on each `DeckOption`). The
+ * worker holds the loaded packs, so a deck with a custom pack's cards is judged there like the rest.
  */
 import type { Deck } from "@mc/content";
 import { currentDeps, currentPool, POOL_VERSION } from "../../content/pool.js";
 import { appSession, deckStorage } from "../../session.js";
 import { importedDeckNote, importMarvelCdbDeck } from "../../platform/marvelcdb-import.js";
-import { deckUsesCustomCards } from "../../view/custom-content.js";
 import type { ImportEnv } from "../../view/deck-import-model.js";
-import {
-  cachedDeckOption,
-  deckOptionOf,
-  primeDeckOption,
-  verdictOf,
-  type DeckOption,
-} from "../../view/deck-list-model.js";
+import { cachedDeckOption, primeDeckOption, type DeckOption } from "../../view/deck-list-model.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
+import { PoolClient } from "../../view/pool-client.js";
+import { poolSourceOf, poolSpecOf } from "../../content/pool-spec.js";
 import { seatableDecksOf, seatableOptionsNow } from "../../view/seatable-decks.js";
 
 export class PickerDecks {
   /** null until the first read of storage. */
   options: readonly DeckOption[] | null = null;
   #decks: readonly Deck[] = [];
-  readonly #checker = new DeckSearchClient();
+  readonly #transport = new DeckSearchClient();
+  readonly #checker = new PoolClient(
+    this.#transport,
+    { spec: () => poolSpecOf(false), source: () => poolSourceOf(() => false) },
+    () => undefined,
+  );
   readonly #alive: () => boolean;
   /** Called when the options changed (a read, or the worker's verdicts). */
   readonly #changed: () => void;
@@ -52,21 +52,15 @@ export class PickerDecks {
     const deps = currentDeps();
     const unchecked = this.#decks.filter((deck) => cachedDeckOption(deck, pool, POOL_VERSION, deps) === null);
     if (unchecked.length === 0) return;
-    const custom = unchecked.filter(deckUsesCustomCards);
-    for (const deck of custom) deckOptionOf(deck, pool, POOL_VERSION, deps);
-    const base = unchecked.filter((deck) => !deckUsesCustomCards(deck));
+    const base = unchecked;
     const done = (): void => {
       if (!this.#alive()) return;
       this.options = seatableOptionsNow(this.#decks, pool, POOL_VERSION, deps);
       this.#changed();
     };
-    if (base.length === 0) {
-      done();
-      return;
-    }
-    this.#checker.checkDecks(
-      base,
-      (asked) => asked.map((deck) => verdictOf(deck, pool, POOL_VERSION, deps)),
+    this.#checker.ask(
+      "verdicts",
+      () => ({ decks: base }),
       (verdicts) => {
         base.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
         done();
@@ -96,6 +90,7 @@ export class PickerDecks {
 
   destroy(): void {
     this.#checker.destroy();
+    this.#transport.destroy();
   }
 }
 

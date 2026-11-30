@@ -9,7 +9,7 @@
  * Types only: `pool-host.ts` does the work, `pool-client.ts` is the main-thread side.
  */
 import type { CoreAspect, Deck } from "@mc/content";
-import type { DeckValidation } from "@mc/engine";
+import type { CampaignDeckContext, DeckValidation } from "@mc/engine";
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import type { DeckBuildingRules, PackInfo, PoolFilter, PoolSort, FilterChoice } from "./deck-builder-model.js";
 import type { AgainstVillain, FromYourGames } from "./deck-insights.js";
@@ -114,6 +114,12 @@ export interface GamesAnswer {
   readonly listed: readonly string[] | null;
 }
 
+/** The engine's verdict on a deck in a campaign's context (`validateDeck` with `campaign`). */
+export interface CampaignArgs {
+  readonly deck: Deck;
+  readonly context: CampaignDeckContext;
+}
+
 /** The engine's verdicts on decks that use custom pack cards, worked out against the loaded packs. */
 export interface VerdictsArgs {
   readonly decks: readonly Deck[];
@@ -125,6 +131,7 @@ export interface PoolOps {
   readonly choices: { readonly args: ChoicesArgs; readonly answer: ChoicesAnswer };
   readonly decksPool: { readonly args: DecksPoolArgs; readonly answer: DecksPoolAnswer };
   readonly games: { readonly args: GamesArgs; readonly answer: GamesAnswer };
+  readonly campaign: { readonly args: CampaignArgs; readonly answer: DeckValidation };
   readonly verdicts: { readonly args: VerdictsArgs; readonly answer: readonly DeckVerdict[] };
 }
 export type PoolOpName = keyof PoolOps;
