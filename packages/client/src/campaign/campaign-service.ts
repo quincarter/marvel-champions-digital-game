@@ -300,6 +300,18 @@ export class CampaignService {
   }
 
   /**
+   * Puts `before` back only if the stored run is still exactly what `applied` wrote (nothing has written it since): a compare-and-set on the
+   * run's `updatedAt`, so a superseded operation's compensation can never overwrite a newer update. Answers whether it restored; a
+   * `false` is a conflict (the newer record is left as it is) that the caller reports as a compensation error.
+   */
+  async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
+    const stored = await this.load(before.id);
+    if (!stored || stored.updatedAt !== applied.updatedAt) return false;
+    await this.storage.put(before);
+    return true;
+  }
+
+  /**
    * Throws away a composed-but-unplayed attempt so the issue can be composed again — the Briefing's "change my
    * answer" and the deck-edit round trip. Restores the snapshot the attempt was composed from, so a `random` draw
    * re-runs from the same RNG state and reproduces itself.
