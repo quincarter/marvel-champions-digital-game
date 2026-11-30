@@ -18,6 +18,7 @@ export interface CaretField {
   readonly focused: boolean;
   blur(): void;
 }
+import type { ActiveCaret } from "../dom/active-caret.js";
 import { bindExtraInput } from "./extra-input.js";
 
 export function bindTextFieldEscape(
@@ -33,4 +34,19 @@ export function bindTextFieldEscape(
     blocked: () => covered() || !(field()?.focused ?? false),
     intents: { cancel: leave, activate: leave, pause: leave },
   });
+}
+
+/**
+ * The same for a panel with several fields: one binding that leaves whichever field has the caret, read from the
+ * panel ActiveCaret (no search for the field, idle or typing). Bind it before the screen FocusRoute, as above.
+ */
+export function bindCaretEscape(scene: Phaser.Scene, caret: ActiveCaret, covered: () => boolean = () => false): void {
+  bindTextFieldEscape(
+    scene,
+    () => {
+      const field = caret.field;
+      return field ? { focused: true, blur: () => (field.blurInput ? field.blurInput() : field.blur()) } : null;
+    },
+    covered,
+  );
 }
