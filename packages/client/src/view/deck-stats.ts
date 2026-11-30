@@ -35,6 +35,7 @@
 import type { AnyCard, CardId, CoreAspect, Deck, DeckCardEntry } from "@mc/content";
 import { isPermanentCard, type CardPool } from "@mc/engine";
 import { artLanguageNow } from "../art/art-source.js";
+import { currentCardsById, currentPool } from "../content/pool.js";
 import { localizedLabelOf } from "./card-text.js";
 import { t, tPlural, type MessageKey } from "../i18n/translate.js";
 import { aspectName } from "./aspect-stamp.js";
@@ -78,6 +79,17 @@ export interface DeckStats {
 
 const cardsOf = (pool: CardPool) => (Array.isArray(pool) ? pool : Object.values(pool));
 
+/**
+ * The id index of `pool`. The app's own pool (`currentPool()`, which the deck list asks about for every deck row on
+ * every draw) is indexed once by `content/pool.ts` (`currentCardsById`, replaced with the pool when a pack loads), so
+ * that index is reused. Any other pool (an array a test or a campaign built, or a record shaped like game state) is
+ * indexed on the spot and never cached: nothing here assumes such a pool is left unchanged between two calls.
+ */
+export function poolIndexOf(pool: CardPool): ReadonlyMap<string, AnyCard> {
+  if (pool === currentPool()) return currentCardsById();
+  return new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+}
+
 const PLAYER_CARD_TYPES: ReadonlySet<string> = new Set<PlayerCardType>([
   "ally",
   "event",
@@ -108,7 +120,7 @@ const CORE_ASPECTS: ReadonlySet<CoreAspect> = new Set<CoreAspect>([
 
 /** `deck`'s stats against `pool` — a real card pool (a list, or `GameState.cardPool`-shaped record). */
 export function deckStatsOf(deck: Pick<Deck, "cards">, pool: CardPool): DeckStats {
-  const byId = new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+  const byId = poolIndexOf(pool);
 
   let totalCards = 0;
   let permanentCards = 0;
@@ -342,7 +354,7 @@ export function deckListGroupsOf(
   /** The language of the group titles: English unless a translated screen asks (#390). */
   lang: CardLanguage = "en",
 ): readonly DeckListGroup[] {
-  const byId = new Map(cardsOf(pool).map((card) => [card.id as string, card]));
+  const byId = poolIndexOf(pool);
   const buckets = new Map<string, DeckListEntry[]>();
   const costRanks = new Map<string, number>();
   const identity = deck.identityCardId === undefined ? undefined : byId.get(deck.identityCardId as string);
@@ -418,7 +430,7 @@ export function outsideDeckGroupsOf(
   lang: CardLanguage = "en",
 ): readonly DeckListGroup[] {
   const all: readonly AnyCard[] = cardsOf(pool);
-  const byId = new Map(all.map((card) => [card.id as string, card]));
+  const byId = poolIndexOf(pool);
   const identity = byId.get(identityCardId as string);
   if (identity?.type !== "hero_identity") return [];
   const entryOf = (card: AnyCard, quantity: number): DeckListEntry => ({
