@@ -4,8 +4,10 @@
  * scene; the issue opener (`scenes/campaign/opener.ts`) and any later screen that reads comic pages (The Run, the
  * in-game stage beat, Rewind, the Aftermath, the Finale) share this model over their own `ComicBeatRef` list.
  */
+import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t } from "../i18n/translate.js";
+import { comicTextIn } from "../campaign/comic-text-es.js";
 import { lineForRoster } from "../campaign/story.js";
 import type { BubblePlacement, ComicBeat, ComicPage, ComicBeatRef, StorySpeaker } from "../campaign/story.js";
 
@@ -37,6 +39,8 @@ export interface ComicReaderStepView {
   readonly pageLabel: string;
   /** "BEAT 1 OF 28". */
   readonly beatLabel: string;
+  /** "PAGE 2 · PANEL 6 · BEAT 3 OF 9" in the player's language, for the screens that show the whole counter. */
+  readonly counterLabel: string;
   /** The page's credit line (`ComicPage.credit`), or null when the page carries none. */
   readonly credit: string | null;
 }
@@ -112,17 +116,23 @@ export function comicReaderViewOf(
       panel: resolved.beat.panel,
       ...(resolved.beat.show ? { show: resolved.beat.show } : {}),
       pan: resolved.beat.pan ?? null,
-      caption: resolved.beat.caption ?? null,
+      caption: resolved.beat.caption === undefined ? null : comicTextIn(resolved.beat.caption),
       lines,
-      sfx: resolved.beat.sfx ?? null,
+      sfx: resolved.beat.sfx === undefined ? null : comicTextIn(resolved.beat.sfx),
       pageLabel: `PAGE ${pageNumber} · PANEL ${resolved.beatIndexInPage + 1}`,
       beatLabel: `BEAT ${clamped + 1} OF ${total}`,
+      counterLabel: t("opener.counter", {
+        page: pageNumber,
+        panel: resolved.beatIndexInPage + 1,
+        beat: clamped + 1,
+        total,
+      }),
       credit: resolved.page.credit ?? null,
     },
     pageStrip,
     isFirst: clamped === 0,
     isLast,
-    ctaLabel: isLast ? "SUIT UP ▸" : "NEXT ▸",
+    ctaLabel: introCtaLabelOf(isLast, artLanguageNow()),
   };
 }
 
