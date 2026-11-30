@@ -356,3 +356,46 @@ test.describe("Take your seats footer", () => {
     });
   }
 });
+
+// #1096: on a wide screen the four tall seat cards are one team bubble until it is opened.
+test.describe("Take your seats team bubble", () => {
+  const stopKeys = async (page: Page): Promise<string[]> =>
+    ((await hook<{ key: string }[]>(page, "__mcSeatsDebug", "stops")) ?? []).map((stop) => stop.key);
+
+  test("seats are avatars in one bubble that opens to the seat cards, and choosing a seat shuts it", async ({
+    page,
+  }, info) => {
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    if (info.project.name === "phone") {
+      // A phone keeps its chips: no bubble.
+      const keys = await stopKeys(page);
+      expect(keys).toContain("seat:0");
+      expect(keys).not.toContain("team-toggle");
+      expect(errors).toEqual([]);
+      return;
+    }
+    let keys = await stopKeys(page);
+    expect(keys).toContain("team-toggle");
+    expect(
+      keys.filter((key) => key.startsWith("seat:")),
+      "the cards are folded away",
+    ).toEqual([]);
+    await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team .avatar")).toHaveCount(4);
+    expect((await findText(page, "is picking", "Seats")).length).toBeGreaterThan(0);
+
+    await pressHookStop(page, "__mcSeatsDebug", "team-toggle");
+    await waitFor(async () => ((await stopKeys(page)).includes("seat:0") ? true : null), "the seat cards", 10_000);
+    keys = await stopKeys(page);
+    for (const key of ["seat:0", "seat:1", "seat:2", "seat:3"]) expect(keys).toContain(key);
+    expect((await findText(page, "Done", "Seats")).length).toBeGreaterThan(0);
+
+    // Choosing a seat makes it the picking seat and shuts the bubble.
+    await pressHookStop(page, "__mcSeatsDebug", "seat:1");
+    await waitFor(async () => ((await stopKeys(page)).includes("seat:1") ? null : true), "the bubble shuts", 10_000);
+    expect(await stopKeys(page)).toContain("team-toggle");
+    expect((await findText(page, "Seat 2 is picking", "Seats")).length).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+  });
+});

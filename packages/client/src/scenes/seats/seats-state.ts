@@ -13,6 +13,11 @@ export class SeatsState {
   search!: SeatsSearch;
   /** Narrow only: the active seat's details are open, and the search field is shown. Shut by default. */
   detailsOpen = false;
+  /**
+   * Wide only: the team bubble is open, showing the four seat cards (#1096). Shut on arrival; shut again by its toggle, by
+   * choosing a seat, or once the fourth hero is seated.
+   */
+  teamOpen = false;
   searchOpen = false;
   drill: ShelfDrillState = ALL_PACKS;
   /** The aspect whose tip is open, if any. */

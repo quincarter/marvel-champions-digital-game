@@ -54,6 +54,7 @@ export interface SeatsHost {
   leave(): void;
   toggleFilters(): void;
   focusSearchField(): void;
+  focusTeamToggle(): void;
 }
 
 export class SeatsActions {
@@ -66,6 +67,9 @@ export class SeatsActions {
   onSeats(detail: SeatsEvent): void {
     switch (detail.type) {
       case "seat":
+        // Choosing the seat is what the open bubble was for: it shuts, and its avatar now wears the picking frame.
+        this.st.teamOpen = false;
+        this.host.focusTeamToggle();
         this.set(setActiveSeat(this.st.draft, detail.index));
         return;
       case "clear":
@@ -85,6 +89,7 @@ export class SeatsActions {
       case "toggle":
         if (detail.what === "search") this.#toggleSearch();
         else if (detail.what === "filters") this.host.toggleFilters();
+        else if (detail.what === "team") this.toggleTeam();
         else {
           this.st.detailsOpen = !this.st.detailsOpen;
           this.host.rebuild();
@@ -294,7 +299,15 @@ export class SeatsActions {
     this.host.rebuild();
   }
 
+  /** The wide team bubble opens to the seat cards or shuts back (#1096). */
+  toggleTeam(): void {
+    this.st.teamOpen = !this.st.teamOpen;
+    this.host.rebuild();
+  }
+
   set(draft: SetupDraft, rebuild = true): void {
+    // The fourth hero seated leaves nothing to edit but the heroes themselves: the bubble shuts.
+    if (draft.seats.length >= MAX_SEATS && this.st.draft.seats.length < MAX_SEATS) this.st.teamOpen = false;
     this.st.draft = draft;
     if (rebuild) this.host.rebuild();
   }

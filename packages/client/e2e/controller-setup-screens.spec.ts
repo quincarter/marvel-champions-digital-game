@@ -118,9 +118,9 @@ test("B on Set the Table goes back to Take your seats, which then answers the pa
   await press(page, B, sceneIs(page, "Seats"));
   await waitFor(sceneIs(page, "Seats"), "Back reaches Take your seats", 15_000);
   await page.waitForTimeout(600);
-  // RB steps to seat 2: the seat row says it is being picked.
-  await press(page, RB, async () => (await findText(page, "SEAT 2 · PICKING", "Seats")).length > 0);
-  expect((await findText(page, "SEAT 2 · PICKING", "Seats")).length).toBeGreaterThan(0);
+  // RB steps to seat 2: the team bubble says it is being picked.
+  await press(page, RB, async () => (await findText(page, "Seat 2 is picking", "Seats")).length > 0);
+  expect((await findText(page, "Seat 2 is picking", "Seats")).length).toBeGreaterThan(0);
   // The keyboard: Tab moves the focus ring.
   const before = await focusOf(page, "Seats");
   await page.keyboard.press("Tab");
@@ -386,4 +386,75 @@ test("Take your seats: the pad's B and Y make the same jump", async ({ page }) =
   await press(page, Y, async () => (await focusOf(page, "Seats")) === tile);
   expect(await focusOf(page, "Seats")).toBe(tile);
   expect(await activeScenes(page)).toContain("Seats");
+});
+
+// #1096: the team bubble and the Filters toggle are stops of their own, and the stops they hide are not walked.
+const routeKeys = (page: Page, scene: string): Promise<string[]> =>
+  page.evaluate(
+    (key) =>
+      (window as unknown as { __mcFocusRoutes: Record<string, () => { key: string }[]> }).__mcFocusRoutes[key]!().map(
+        (stop) => stop.key,
+      ),
+    scene,
+  );
+
+async function tabTo(page: Page, scene: string, key: string): Promise<void> {
+  for (let i = 0; i < 20 && (await focusOf(page, scene)) !== key; i += 1) await page.keyboard.press("Tab");
+  expect(await focusOf(page, scene), `Tab reaches ${key}`).toBe(key);
+}
+
+test("Take your seats: the team bubble is one stop, Enter opens it, and B shuts it without leaving the screen", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "the bubble is the wide layout");
+  test.setTimeout(120_000);
+  await openApp(page, "screen=seats&players=1&unlock=all", { landing: "Seats" });
+  const shut = await routeKeys(page, "Seats");
+  expect(shut).toContain("team-toggle");
+  expect(
+    shut.filter((key) => key.startsWith("seat:")),
+    "no seat stops while it is shut",
+  ).toEqual([]);
+  await tabTo(page, "Seats", "team-toggle");
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await routeKeys(page, "Seats")).includes("seat:0") ? true : null), "the seats", 10_000);
+  const open = await routeKeys(page, "Seats");
+  // The seat stops come back in the order they always had, right after the toggle.
+  expect(open.slice(open.indexOf("team-toggle"), open.indexOf("team-toggle") + 6)).toEqual([
+    "team-toggle",
+    "seat:0",
+    "seat:1",
+    "seat:2",
+    "seat:3",
+    "clear-seat",
+  ]);
+  await page.keyboard.press("Tab");
+  expect(await focusOf(page, "Seats")).toBe("seat:0");
+  await page.keyboard.press("Escape");
+  await waitFor(async () => ((await routeKeys(page, "Seats")).includes("seat:0") ? null : true), "B shuts it", 10_000);
+  expect(await focusOf(page, "Seats"), "focus rests on the bubble").toBe("team-toggle");
+  expect(await activeScenes(page)).toContain("Seats");
+  // With it shut, B from the bubble backs out as ever.
+  await page.keyboard.press("Escape");
+  await waitFor(sceneIs(page, "ScenarioSelect"), "B from the shut bubble backs out", 15_000);
+});
+
+test("Scenario select: the Filters toggle is a stop and the chip stops exist only while it is open", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await openApp(page, "screen=scenario-select&unlock=all", { landing: "ScenarioSelect" });
+  const chips = async () => (await routeKeys(page, "ScenarioSelect")).filter((key) => key.startsWith("scenario-chip:"));
+  expect(await chips()).toEqual([]);
+  await tabTo(page, "ScenarioSelect", "filters-toggle");
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await chips()).length > 10 ? true : null), "the chip stops appear", 10_000);
+  await page.keyboard.press("Tab");
+  expect(((await focusOf(page, "ScenarioSelect")) ?? "").startsWith("scenario-chip:")).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  expect(await focusOf(page, "ScenarioSelect")).toBe("filters-toggle");
+  await page.keyboard.press("Enter");
+  await waitFor(async () => ((await chips()).length === 0 ? true : null), "the chip stops go again", 10_000);
+  expect(await focusOf(page, "ScenarioSelect")).toBe("filters-toggle");
+  expect(await activeScenes(page)).toContain("ScenarioSelect");
 });

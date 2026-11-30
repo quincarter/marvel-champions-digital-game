@@ -6,7 +6,8 @@
  * Focus stops (`data-stop`) keep the names the specs and the pad route use: `back`, `seat:<n>`, `seat-clear:<deck id>`,
  * `clear-seat`, `hero-search-toggle`, `hero-search`, `filters-toggle`, `hero-chip:<id>`, `hero-chip-info:<aspect>`,
  * `hero-random`, `hero-art`, `preconstructed`, `rec-toggle`, `drill-back`, `hero:<card id>`, `hero-rec:<card id>`,
- * `hero-shelf:<pack id>`, `hero-clear`, `deck-check`, `play`, `conflict-notice`, `seat-details-toggle`, `aspect-tip-link`.
+ * `hero-shelf:<pack id>`, `hero-clear`, `deck-check`, `play`, `conflict-notice`, `seat-details-toggle`, `aspect-tip-link`,
+ * `team-toggle` (the wide team bubble; the `seat:<n>` stops exist only while it is open).
  */
 import type { ControlGlyph, FilterChip, GlyphSpec, PictureSource } from "@mc/ui";
 import type { AspectTipContent } from "../../view/aspect-tip-model.js";
@@ -41,8 +42,8 @@ export type SeatsEvent =
   | { readonly type: "action"; readonly action: SeatsAction }
   /** The search field's text changed (debounced by the field). */
   | { readonly type: "search"; readonly text: string }
-  /** The magnifier that opens or shuts the search field (narrow layouts), or the Filters button that folds the chips, or the seat summary's disclosure ("details"). */
-  | { readonly type: "toggle"; readonly what: "search" | "filters" | "details" }
+  /** The magnifier that opens or shuts the search field (narrow layouts), or the Filters button that folds the chips, or the seat summary disclosure ("details"), or the wide layout team bubble ("team"). */
+  | { readonly type: "toggle"; readonly what: "search" | "filters" | "details" | "team" }
   /** A filter chip's body pressed (`id` is the chip id: `aspect:justice`, `source:precon`, `playable-now`, `sort:wave`). */
   | { readonly type: "chip"; readonly id: string }
   /** An aspect chip's "i" segment: opens or shuts its tip. */
@@ -75,10 +76,38 @@ export interface SeatModel {
   readonly empty: string | null;
   /** The identity card's picture for the thumbnail. */
   readonly picture: PictureSource | null;
+  /** The seated hero's identity card, for the hover popover on the team bubble's avatar; absent or null on an empty seat. */
+  readonly cardId?: string | null;
   /** The ✕'s accessible name; a filled card has one. */
   readonly clearLabel: string | null;
   /** The narrow chip's own words, where they are shorter than the card's (`SEAT 1`, `Justice · 10 HP`, `Empty` / `Picking`). */
   readonly chip?: { readonly label: string; readonly meta: string | null; readonly empty: string | null };
+}
+
+/** One seat on the team bubble: the hero's art crop, or an empty slot with its number; the picking seat is marked. */
+export interface SeatsTeamAvatarModel {
+  readonly index: number;
+  readonly frame: SeatFrame;
+  /** The seat number as drawn ("1"). */
+  readonly number: string;
+  readonly picture: PictureSource | null;
+  /** The identity card the hover popover shows, or null on an empty seat. */
+  readonly cardId: string | null;
+  /** The accessible name ("Seat 1: Spider-Man"). */
+  readonly label: string;
+}
+
+/**
+ * The wide layouts' collapsed seats: one bubble row of avatars, a short summary and the word that opens it. Pressing it
+ * toggles `open`, which shows today's seat cards under it (stop `team-toggle`).
+ */
+export interface SeatsTeamModel {
+  readonly open: boolean;
+  readonly avatars: readonly SeatsTeamAvatarModel[];
+  /** "Spider-Man + Iron Man · Seat 3 is picking". */
+  readonly summary: string;
+  /** "Edit seats ▾" shut, "Done ▴" open. */
+  readonly action: string;
 }
 
 /** A Team-Up pair under the seats: which two seats, and its pill's words. */
@@ -305,6 +334,8 @@ export interface SeatsPageModel {
   readonly notice?: string | null;
   /** The heading and key hints row, wide layouts only; null on a narrow one. */
   readonly hints?: SeatsHintsModel | null;
+  /** The wide layouts' team bubble over the seat cards (cards only while it is open); null on a narrow one, which keeps its chips. */
+  readonly team?: SeatsTeamModel | null;
 }
 
 declare global {

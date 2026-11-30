@@ -10,6 +10,7 @@ import "../../../components/seats/mc-seats-footer/mc-seats-footer.js";
 import "../../../components/seats/mc-seats-notice/mc-seats-notice.js";
 import "../../../components/seats/mc-seats-roster/mc-seats-roster.js";
 import "../../../components/seats/mc-seats-table/mc-seats-table.js";
+import "../../../components/seats/mc-seats-team/mc-seats-team.js";
 import { McSeatsPageStyles } from "./mc-seats-page.styles.js";
 
 /**
@@ -73,13 +74,18 @@ export class McSeatsPage extends LitElement {
         }}
       ></mc-top-bar>
       <main class="main">
-        <mc-seats-table
-          class="table"
-          .seats=${page.seats}
-          .pairs=${page.pairs}
-          .summary=${page.summary}
-          ?compact=${!wide}
-        ></mc-seats-table>
+        ${page.team ? html`<mc-seats-team class="team" .model=${page.team}></mc-seats-team>` : nothing}
+        ${
+          page.team && !page.team.open
+            ? nothing
+            : html`<mc-seats-table
+                class="table"
+                .seats=${page.seats}
+                .pairs=${page.pairs}
+                .summary=${page.summary}
+                ?compact=${!wide}
+              ></mc-seats-table>`
+        }
         <mc-seats-notice class="notice" .text=${page.notice ?? ""}></mc-seats-notice>
         ${wide && page.hints ? html`<mc-seats-hints class="hints" .model=${page.hints}></mc-seats-hints>` : nothing}
         <mc-seats-filters class="filters" .model=${page.filters}></mc-seats-filters>

@@ -222,6 +222,14 @@ export async function clickStop(page: Page, key: string, sceneKey?: string, time
   ) {
     await clickStop(page, "filters-toggle", sceneKey, timeoutMs);
   }
+  // A seat card on a wide Take your seats sits behind the team bubble (#1096): open it first.
+  if (
+    /^seat:\d$/.test(key) &&
+    !(await hasStop(page, key, sceneKey)) &&
+    (await hasStop(page, "team-toggle", sceneKey))
+  ) {
+    await clickStop(page, "team-toggle", sceneKey, timeoutMs);
+  }
   const stop = await waitFor(
     async () => (await routeStops(page, sceneKey))?.stops.find((s) => s.key === key) ?? null,
     `control "${key}" on ${sceneKey ?? "the current screen"}`,

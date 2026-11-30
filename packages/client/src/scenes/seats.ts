@@ -11,8 +11,7 @@
  */
 import "@mc/ui";
 import Phaser from "phaser";
-import type { Deck } from "@mc/content";
-import type { CardId } from "@mc/content";
+import type { CardId, Deck } from "@mc/content";
 import { PackLeases } from "../art/pack-art.js";
 import "../views/seats/mc-seats-page/mc-seats-page.js";
 import type { McSeatsRoster } from "../components/seats/mc-seats-roster/McSeatsRoster.js";
@@ -32,7 +31,6 @@ import { HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-hover
 import { rebuildOnPackChange } from "../ui/pack-redraw.js";
 import { cssOf } from "../ui/theme.js";
 import { fadeScreenIn } from "../ui/transitions.js";
-import { areaOf } from "../view/focus-areas.js";
 import { pruneSeats, type SetupDraft } from "../view/setup-draft.js";
 import { bindExtraInput } from "./extra-input.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
@@ -40,6 +38,7 @@ import { SCENES } from "./keys.js";
 import { pagingGlyphsOf } from "./seats/seats-paging.js";
 import { installSeatsDebug } from "./seats/seats-debug.js";
 import { unresolvedConflictsOf } from "./seats/seats-flow.js";
+import { cancelSeats } from "./seats/seats-cancel.js";
 import { deckIdOfStop, focusOrderOf, sheetRoute, withInspect } from "./seats/seats-order.js";
 import { type RosterKeys } from "./seats/seats-roster-model.js";
 import { SeatsSearch } from "./seats/seats-search.js";
@@ -105,6 +104,10 @@ export class SeatsScene extends Phaser.Scene {
           () => this.#renderPage(),
         ),
       focusSearchField: () => void this.#focusAfterRender(() => "hero-search"),
+      // A seat press shuts the team bubble, so focus that was on the card moves to the bubble that now holds it.
+      focusTeamToggle: () => {
+        if (this.#route?.focused != null && this.#page?.team != null) void this.#focusAfterRender(() => "team-toggle");
+      },
     });
   }
 
@@ -124,6 +127,7 @@ export class SeatsScene extends Phaser.Scene {
     this.#turns.reopen();
     this.#typing = false;
     this.#st.tipAspect = null;
+    this.#st.teamOpen = false;
     this.#st.decksKey = null;
     this.#st.hoverDeckId = null;
     this.#st.focusDeckId = null;
@@ -285,28 +289,29 @@ export class SeatsScene extends Phaser.Scene {
     return true;
   }
 
-  /** B / Escape: shuts an open sheet or tip, then from the list returns to the filters (scrolled to the top), then backs out. */
+  /** Y / B between the filters and the list: focus moves, and B scrolls the list to its start. */
+  #jumpAreas(fromBack: boolean): void {
+    this.#fa.jump(
+      this.#route,
+      fromBack,
+      this.#scroller(),
+      () => this.#rebuild(),
+      () => this.#renderPage(),
+    );
+  }
+
+  /** B / Escape (`seats-cancel.ts`): the first step that applies. */
   #onCancel(): void {
-    if (this.#st.decksKey !== null) {
-      this.#st.decksKey = null;
-      this.#rebuild();
-      return;
-    }
-    if (this.#st.tipAspect !== null) {
-      this.#st.tipAspect = null;
-      this.#rebuild();
-      return;
-    }
-    if (areaOf(this.#route?.focused ?? null, this.#fa.areas) === "list")
-      this.#fa.jump(
-        this.#route,
-        true,
-        this.#scroller(),
-        () => this.#rebuild(),
-        () => this.#renderPage(),
-      );
-    else if (this.#st.drill.packId !== null) this.#actions.drillOut();
-    else this.#back();
+    cancelSeats({
+      st: this.#st,
+      focused: this.#route?.focused ?? null,
+      areas: this.#fa.areas,
+      rebuild: () => this.#rebuild(),
+      focusAfterRender: (key) => void this.#focusAfterRender(() => key),
+      jumpToFilters: () => this.#jumpAreas(true),
+      drillOut: () => this.#actions.drillOut(),
+      back: () => this.#back(),
+    });
   }
 
   /** LT / RT: pages the shelf row focus is in, as its chevron would, and moves focus to the first card in view. */
@@ -464,14 +469,7 @@ export class SeatsScene extends Phaser.Scene {
     const stops = withInspect(
       focusStopsOf(element, rectOf),
       (key) => this.#actions.onSeats({ type: "hero", key, via: "inspect" }),
-      () =>
-        this.#fa.jump(
-          this.#route,
-          false,
-          this.#scroller(),
-          () => this.#rebuild(),
-          () => this.#renderPage(),
-        ),
+      () => this.#jumpAreas(false),
     );
     this.#stops = stops;
     const chips = folded ? [] : page.filters.chips;
@@ -481,6 +479,7 @@ export class SeatsScene extends Phaser.Scene {
       infoChipIds: new Set(chips.filter((chip) => chip.info).map((chip) => chip.id)),
       narrow: !wide,
       filtersToggle: behindButton,
+      teamToggle: page.team != null,
       hasNotice,
       tipAspect: page.filters.tipChipId?.slice("aspect:".length) ?? null,
     });
