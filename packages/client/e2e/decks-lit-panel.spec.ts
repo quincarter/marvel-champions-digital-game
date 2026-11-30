@@ -85,7 +85,7 @@ test("the keyboard walks the same stops with the ring in the DOM, and Enter on t
   await page.keyboard.press("Tab");
   await waitFor(async () => ((await focusOf(page, "Decks")).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page, "Decks")).focus).toBe("back");
-  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
   for (let step = 0; step < 12 && (await focusOf(page, "Decks")).focus !== "deck-search"; step++) {
     await page.keyboard.press("Tab");
     await page.waitForTimeout(80);

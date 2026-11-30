@@ -33,6 +33,8 @@ export interface FocusStop {
   readonly adjust?: (direction: -1 | 1) => void;
   /** A stop with a cursor of its own: return false at its edge and the arrow moves focus as usual. */
   readonly steer?: (direction: "up" | "down" | "left" | "right") => boolean;
+  /** The ring sits this many pixels inside the control (a bar that spans the window, so the ring stays on screen). */
+  readonly inset?: number;
   /** The scrolling region the stop is seen through: while the stop lies wholly outside it the ring hides. */
   readonly view?: () => Box;
 }
@@ -67,6 +69,9 @@ export interface FocusHandlers {
   /** The right stick, as pixels to scroll (positive down) a frame at a time. */
   readonly onScroll?: (dx: number, dy: number, dtMs: number) => void;
 }
+
+const insetBox = (box: Box, by: number): Box =>
+  by === 0 ? box : { x: box.x + by, y: box.y + by, width: box.width - by * 2, height: box.height - by * 2 };
 
 const overlaps = (a: Box, b: Box): boolean =>
   a.y < b.y + b.height && a.y + a.height > b.y && a.x < b.x + b.width && a.x + a.width > b.x;
@@ -172,7 +177,7 @@ export class FocusService {
     // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
     if (!isTextEntry(stop.element)) stop.element.focus({ preventScroll: true });
     stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    const box = boxOf(stop.element);
+    const box = insetBox(boxOf(stop.element), stop.inset ?? 0);
     if (stop.view && !overlaps(box, stop.view())) this.#ring.hide();
     else this.#ring.show(box, stop.element);
   }
@@ -186,9 +191,14 @@ export class FocusService {
     if (handlers.blocked?.()) return false;
     const stops = this.#order();
     if (intent === "cancel") {
+      // Without a page handler Escape just drops focus (and the key goes on).
+      if (!handlers.onCancel) {
+        this.#set(null);
+        return false;
+      }
       this.#ring.hide();
-      handlers.onCancel?.();
-      return handlers.onCancel !== undefined;
+      handlers.onCancel();
+      return true;
     }
     if (stops.length === 0) return false;
     this.#ringHidden = false;

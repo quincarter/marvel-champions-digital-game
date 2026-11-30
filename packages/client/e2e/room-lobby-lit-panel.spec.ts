@@ -145,7 +145,7 @@ test("the keyboard walks the lobby's stops with the DOM ring, and Escape asks be
   expect(seen.slice(0, 2)).toEqual(["back", "copy"]);
   expect(seen).toContain("setup");
   expect((await focusOf(page)).ringShown).toBe(true);
-  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
   // Escape (B) on a host's lobby asks first: the strip offers Stay and Close room; Stay keeps the lobby.
   await pressKey(page, "Escape");
   await expect(key(page, "stay")).toBeVisible();

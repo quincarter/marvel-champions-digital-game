@@ -78,7 +78,7 @@ test("the keyboard reaches the search stop, Enter puts the caret in, and a secti
   await pressKey(page, "Tab");
   await waitFor(async () => ((await focusOf(page, "ExtrasReader")).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page, "ExtrasReader")).focus).toBe("back");
-  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
   await pressKey(page, "Tab");
   expect((await focusOf(page, "ExtrasReader")).focus).toBe("search");
   await page.keyboard.press("Enter");

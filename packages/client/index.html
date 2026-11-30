@@ -43,8 +43,29 @@
       mc-app {
         display: contents;
       }
-      /* A routed Lit page is on screen with no Phaser scene under it: the canvas is hidden and its loop can sleep. */
+      /*
+        A routed Lit page is the screen: it sits in #mc-outlet under the Phaser layer (so a DOM overlay draws over it, dimming
+        it with its own scrim), the canvas is hidden and its loop can sleep. Under an overlay that draws on the canvas the
+        canvas shows and the page hides instead.
+      */
+      #mc-outlet {
+        position: fixed;
+        top: env(safe-area-inset-top, 0px);
+        right: env(safe-area-inset-right, 0px);
+        bottom: env(safe-area-inset-bottom, 0px);
+        left: env(safe-area-inset-left, 0px);
+        z-index: 0;
+      }
+      #game {
+        z-index: 1;
+      }
       mc-app[data-canvas="hidden"] #game canvas {
+        visibility: hidden;
+      }
+      mc-app[data-canvas="hidden"] #game {
+        pointer-events: none;
+      }
+      mc-app[data-canvas="overlay"] #mc-outlet {
         visibility: hidden;
       }
       #game {

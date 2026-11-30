@@ -128,11 +128,7 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   test.setTimeout(120_000);
   await openScreen(page);
   await pressKey(page, "ArrowDown");
-  await waitFor(
-    async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
-    "the ring shows",
-    8000,
-  );
+  await waitFor(async () => ((await page.locator(".mc-focus-ring").isVisible()) ? true : null), "the ring shows", 8000);
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 15_000);
 });
@@ -145,15 +141,11 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
   await openScreen(page);
   await page.locator('#mc-ui [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
   for (let i = 0; i < 3; i += 1) await pressKey(page, "ArrowRight");
-  await waitFor(
-    async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
-    "the ring shows",
-    8000,
-  );
+  await waitFor(async () => ((await page.locator(".mc-focus-ring").isVisible()) ? true : null), "the ring shows", 8000);
   const state = await page.evaluate(() => {
     let active: Element | null = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const rings = Array.from(document.querySelectorAll<HTMLElement>("#mc-ui .mc-focus-ring")).filter(
+    const rings = Array.from(document.querySelectorAll<HTMLElement>(".mc-focus-ring")).filter(
       (ring) => ring.style.display !== "none",
     ).length;
     const route = (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> })

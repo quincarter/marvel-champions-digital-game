@@ -41,7 +41,7 @@ test("Controls is a panel: tabs switch, a switch flips, the slider steps, Escape
 
   // Down from the header: the ring is drawn over the panel.
   await pressKey(page, "ArrowDown");
-  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeVisible();
+  await expect(page.locator(".mc-focus-ring")).toBeVisible();
 
   await pressKey(page, "Escape");
   await expect(page_(page)).toHaveCount(0);

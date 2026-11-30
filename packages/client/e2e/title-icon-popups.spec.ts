@@ -62,7 +62,7 @@ const sceneUp = (page: Page, scene: string, up: boolean) =>
 /** The Title's menu is drawn (its wrapper is not hidden). */
 const menuShown = (page: Page) =>
   page.evaluate(() => {
-    const element = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"]');
+    const element = document.querySelector<HTMLElement>('[data-scene="Title"]');
     return element !== null && element.style.visibility !== "hidden";
   });
 

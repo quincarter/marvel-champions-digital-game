@@ -114,7 +114,7 @@ test("the keyboard walks Back, About, the tabs and the tiles with the DOM ring, 
   expect(seen.slice(0, 3)).toEqual(["back", "about", "tab:all"]);
   expect(seen).toEqual(expect.arrayContaining(["tab:credits", "search", "sort"]));
   expect((await focusOf(page)).ringShown).toBe(true);
-  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
   // The shoulder-button key steps the tabs.
   await pressKey(page, "]");
   await expect(key(page, "tab:heroes")).toHaveAttribute("selected", "");

@@ -92,10 +92,15 @@ export async function installPageHelpers(page: Page): Promise<void> {
       // element's own text (not its children's) is one match, at its box's center, as a Phaser Text is.
       const shown = new Set(wanted.map((scene) => scene.sys.settings.key));
       const layer = document.getElementById("mc-ui");
+      // A routed page (`#mc-outlet`, the Title) names its scene the same way a panel region does.
+      const outlet = document.getElementById("mc-outlet");
       // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
       // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
       const panels: { wrap: HTMLElement; key: string }[] = [];
-      for (const wrap of Array.from(layer?.children ?? []) as HTMLElement[]) {
+      for (const wrap of [
+        ...Array.from(layer?.children ?? []),
+        ...Array.from(outlet?.children ?? []),
+      ] as HTMLElement[]) {
         if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
         for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
           const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";

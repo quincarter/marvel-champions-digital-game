@@ -42,13 +42,13 @@ test("Art & Credits is a Lit panel that scrolls, takes focus and leaves with its
     "an entry has focus with the ring shown",
     5000,
   );
-  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
 
   // Back to Extras: the panel and its ring go with the screen.
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Extras") ? true : null), "back on Extras", 10000);
   await expect(page.locator('#mc-ui [data-scene="Credits"]')).toHaveCount(0);
-  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
+  await expect(page.locator(".mc-focus-ring")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

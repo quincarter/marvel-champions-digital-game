@@ -91,11 +91,7 @@ test("the keyboard walks the stops with the ring in the DOM, and Escape goes bac
   test.setTimeout(120_000);
   await open(page);
   await pressKey(page, "ArrowDown");
-  await waitFor(
-    async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
-    "the ring shows",
-    8000,
-  );
+  await waitFor(async () => ((await page.locator(".mc-focus-ring").isVisible()) ? true : null), "the ring shows", 8000);
   await pressKey(page, "Escape");
   await waitFor(
     async () => (!(await activeScenes(page)).includes("DeckCheck") ? true : null),

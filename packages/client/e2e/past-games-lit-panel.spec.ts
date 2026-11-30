@@ -56,7 +56,7 @@ test("Past games is a Lit panel: rows and details in the DOM, the keyboard walks
   await pressKey(page, "ArrowDown");
   await waitFor(async () => ((await focusOf(page)).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page)).ringShown).toBe(true);
-  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
   // Down walks the same stops as before: back, the tabs, the file button, the export button, the search, then the rows.
   let focus = (await focusOf(page)).focus;
   for (let step = 0; step < 14 && !focus?.startsWith("game:"); step++) {

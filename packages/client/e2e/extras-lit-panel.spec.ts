@@ -45,7 +45,7 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   await pressKey(page, "Tab");
   await waitFor(async () => ((await focusOf(page, "Extras")).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page, "Extras")).focus).toBe("back");
-  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
   for (let step = 0; step < 6 && (await focusOf(page, "Extras")).focus !== "tab:heroes"; step++) {
     await pressKey(page, "Tab");
     await page.waitForTimeout(80);
@@ -61,7 +61,7 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel("Extras"))).toHaveCount(0);
-  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
+  await expect(page.locator(".mc-focus-ring")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

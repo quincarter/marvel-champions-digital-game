@@ -85,7 +85,7 @@ test("a confirm over Pause is a panel above Pause's, Pause stays shown, Escape c
     focus = await focusOf(page);
   }
   expect(focus).toBe("ok");
-  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
   await pressKey(page, "Enter");
   await expect(confirmSheet(page)).toHaveCount(0, { timeout: 10000 });
   expect(await counts(page)).toEqual({ confirmed: 1, cancelled: 0 });

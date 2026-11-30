@@ -5,7 +5,9 @@
  * One teardown undoes all of it, and runs when the game is destroyed, so a second game (a test, a hot reload) never
  * stacks wrappers or listeners on the first.
  */
+import { html } from "lit";
 import type Phaser from "phaser";
+import "../views/title/mc-title-route/mc-title-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
@@ -14,6 +16,7 @@ import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installPageServices } from "../services/install-services.js";
+import { canvasStateFor } from "./canvas-overlays.js";
 import { mayRest, setPageRouteUp } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
 import type { McApp } from "./mc-app.js";
@@ -43,17 +46,33 @@ export function installRouting(
     tracker.dispose,
     router.onChange((change) => {
       app?.show(change.route, router.pageData);
-      setPageRouteUp(app?.hasPage(change.route) === true && change.route.kind === "panel");
+      syncCanvas();
     }),
     () => setPageRouteUp(false),
   ];
+  // On a routed page the canvas is hidden, unless an overlay that draws on it is up (then it shows, and the page hides).
+  const syncCanvas = (): void => {
+    const route = router.current;
+    if (!app || route.kind !== "panel" || !app.hasPage(route)) return setPageRouteUp(false);
+    const state = canvasStateFor(game.scene.getScenes(true).map((scene) => scene.sys.settings.key));
+    app.dataset.canvas = state;
+    setPageRouteUp(state === "hidden");
+  };
+  const watching = setInterval(syncCanvas, 250);
+  undo.push(() => clearInterval(watching));
   setSceneLeaver(goToScreen);
+  if (app) app.pages = new Map([["title", () => html`<mc-title-route></mc-title-route>`]]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   if (app) undo.push(installPageServices(app).dispose);
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};
-  undo.push(installSceneBridge(game, router, classes, () => poke()));
+  undo.push(
+    installSceneBridge(game, router, classes, () => {
+      poke();
+      syncCanvas();
+    }),
+  );
   const sleep = installLoopSleep(
     game,
     window.location.search,

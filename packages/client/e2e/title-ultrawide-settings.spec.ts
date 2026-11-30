@@ -23,7 +23,7 @@ const wrap = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${
 /** The Title's picture column and menu block, measured in the page. */
 async function titleLayout(page: Page) {
   return page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"] mc-title-page')!.shadowRoot!;
+    const root = document.querySelector<HTMLElement>('[data-scene="Title"] mc-title-page')!.shadowRoot!;
     const box = (selector: string) => root.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
     const art = box(".art");
     const divider = box(".divider");
@@ -90,7 +90,7 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   await expect(title).toHaveAttribute("aria-hidden", "true");
   const scrim = await page.evaluate(() => {
     const settings = document.querySelector<HTMLElement>('#mc-ui [data-scene="SettingsOverlay"]')!;
-    const titleWrap = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"]')!;
+    const titleWrap = document.querySelector<HTMLElement>('[data-scene="Title"]')!;
     const find = (root: ParentNode): HTMLElement | null => {
       for (const node of Array.from(root.querySelectorAll<HTMLElement>("*"))) {
         if (node.classList.contains("scrim")) return node;

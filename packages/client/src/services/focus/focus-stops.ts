@@ -48,6 +48,11 @@ export class FocusStopsController implements ReactiveController {
     return this.#service?.focus(id) ?? false;
   }
 
+  /** Registers stops the page read off its own render (after its children settled), in place of the `read` callback's. */
+  set(stops: readonly FocusStop[], handlers?: FocusHandlers): void {
+    this.#service?.register(this, stops, handlers);
+  }
+
   hostConnected(): void {
     const request = new FocusServiceRequest();
     this.#host.dispatchEvent(request);
