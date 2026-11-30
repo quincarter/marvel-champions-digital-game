@@ -30,7 +30,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 
 ---
 
-## [v1.1.0] - 2026-11-29
+## [v1.1.0] - 2026-11-30
 
 ### Added
 
@@ -223,6 +223,7 @@ Elektra and Iron Fist are playable, with their precon decks, their obligation an
 - Remove the Elektra and Iron Fist PR screenshots from the repo.
 - The official Spanish rules reference guide (Asmodee España, 2019) is archived in docs/rules/es with a searchable text copy, as the source of the app's Spanish game terms.
 - The Spanish rules reference guide's markdown copy is now made with the same PDF-to-markdown script as the English ones.
+- Explain in CONTRIBUTING why the live site lost its address on 2026-11-29 and how to spot and fix it if it happens again.
 
 ### Special thanks
 
