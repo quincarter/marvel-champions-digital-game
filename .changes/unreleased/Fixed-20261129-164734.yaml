@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Decks & Collection no longer keeps the main thread busy while idle: it looked for its text fields by walking the whole page every frame, and the deck list rebuilt the card pool''s id index for every deck row (#1078)'
+time: 2026-11-29T16:47:34.0204916-05:00
