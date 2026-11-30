@@ -3017,6 +3017,7 @@ export const en = {
     "These two ship in this box, so their story beats are written for them. Other heroes get the same beats with narrator captions.",
   "roster.sign": "Sign & open issue #1",
   "roster.signing": "Signing…",
+  "roster.error.orphaned": "The run could not be cleaned up. Press Sign again to try.",
   "roster.error.fallback": "could not start this campaign",
   "roster.sign.conflictContinue": "Sign",
   "roster.picker.title": "Seat #{number}",

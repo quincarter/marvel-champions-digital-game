@@ -3073,6 +3073,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Estos dos vienen en esta caja, así que sus viñetas de historia están escritas para ellos. Los demás héroes reciben las mismas viñetas con textos del narrador.",
   "roster.sign": "Firmar y abrir el número 1",
   "roster.signing": "Firmando…",
+  "roster.error.orphaned": "No se pudo limpiar la partida. Pulsa Firmar otra vez para reintentar.",
   "roster.error.fallback": "no se pudo empezar esta campaña",
   "roster.sign.conflictContinue": "Firmar",
   "roster.picker.title": "Asiento núm. {number}",

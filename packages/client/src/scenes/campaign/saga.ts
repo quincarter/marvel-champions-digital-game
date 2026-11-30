@@ -23,7 +23,7 @@ import { cardDisplayName } from "../../view/hero-names.js";
 import { surface } from "../../tokens.js";
 import { campaignFrame } from "../../ui/campaign-chrome.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignService } from "../../session.js";
 import { campaignSagaRows, type SagaVolumeRow } from "../../view/campaign-saga-model.js";
 import { altsOf } from "../../view/campaign-saga-copy.js";
@@ -40,7 +40,7 @@ import { ctaOfRow } from "./saga/models.js";
 import { applyFailure, applyRows } from "./saga/loader.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
-import { runTransaction } from "./shared/transaction.js";
+import { archiveRun } from "./saga/archive.js";
 import type { CampaignSagaData } from "./routes.js";
 
 /** A hero's name from the pool, else its id. A run's custom hero is named from its own summary (`campaign-saga-model`). */
@@ -61,6 +61,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     volumesChosen: null,
     error: null,
     loadFailed: false,
+    refreshing: false,
   };
   /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
@@ -102,6 +103,7 @@ export class CampaignSagaScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     const host = this.#host;
     this.#abandoning = false;
+    this.#state.refreshing = false;
     this.#state.rows = [];
     this.#state.confirmAbandon = false;
     this.#state.volumesChosen = null;
@@ -131,7 +133,7 @@ export class CampaignSagaScene extends Phaser.Scene {
    * A refused one gives the screen back.
    */
   readonly #go = (key: string, data: object): Promise<boolean> =>
-    this.#host.navigate(() => requestScreen(this, key, data));
+    this.#host.navigate(() => requestScreenAsync(this, key, data));
 
   /** What the page said (a tap, or the focus route's click on a stop). */
   #heard(detail: SagaEvent): void {
@@ -202,11 +204,14 @@ export class CampaignSagaScene extends Phaser.Scene {
    * Reads the shelf under the host's visit-scoped load: of overlapping reads (a pack change, a language switch, an unlock) only the
    * newest of an open visit answers, so an older, slower one never overwrites newer state.
    */
-  async #load(force: boolean): Promise<void> {
+  async #load(force: boolean, reconciling = false): Promise<void> {
     const outcome = await this.#host.load("rows", () => this.#fetchRows());
     if (outcome.status === "stale") return;
-    if (outcome.status === "error") applyFailure(this.#state, t("saga.loadFailed"));
-    else if (!applyRows(this.#state, outcome.value, force)) return;
+    if (outcome.status === "error") {
+      // After an archive the old rows are known to be wrong: none are kept, the page offers Try again.
+      if (reconciling) this.#state.rows = [];
+      applyFailure(this.#state, t("saga.loadFailed"));
+    } else if (!applyRows(this.#state, outcome.value, force) && !reconciling) return;
     this.#host.draw();
   }
 
@@ -237,22 +242,34 @@ export class CampaignSagaScene extends Phaser.Scene {
     const page = this.#host.element;
     gatePanels([page], true);
     const target = campaignStartTarget(row.volume.campaignId);
-    // Archive the run, then hand over to a new roster; a hand-over that is refused cannot un-archive, so the shelf is read again.
-    void runTransaction({
-      apply: () => campaignService().abandon(runId),
-      proceed: () => this.#go(target.key, target.data),
-      rollback: async () => this.#release(page),
-      alive: () => this.#host.alive && !this.#host.signal.aborted,
-    }).then(async (result) => {
-      if (result.status === "failed") {
+    // This visit's scope: what the archive does to the screen is checked against it when it finishes, and after a leave and reopen
+    // its navigate, load and draw do nothing.
+    const scope = this.#host.scope();
+    const alive = (): boolean => !scope.signal.aborted;
+    void archiveRun({
+      abandon: () => campaignService().abandon(runId),
+      navigate: () => scope.navigate(() => requestScreenAsync(this, target.key, target.data)),
+      alive,
+      reconcile: async () => {
+        if (!alive()) return;
+        // The run is archived for good: until the shelf has been read again and agrees, its buttons stay off and the page held.
+        this.#state.refreshing = true;
+        scope.draw();
+        await this.#load(true, true);
+        if (!alive()) return;
+        this.#state.refreshing = false;
+        this.#release(page);
+        scope.draw();
+      },
+      failed: () => {
         this.#release(page);
         this.#state.error = t("saga.abandonFailed");
-        this.#host.draw();
-      } else if (result.status === "refused") await this.#load(true);
+        scope.draw();
+      },
     });
   }
 
-  /** Gives the page back after an archive that did not lead to a new screen. */
+  /** Gives the page back (the run's buttons are drawn from the model, which says whether they are on). */
   #release(page: HTMLElement): void {
     this.#abandoning = false;
     gatePanels([page], false);
