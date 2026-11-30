@@ -53,7 +53,8 @@ export function reviewDeck(host: BuilderHost): void {
   const deck = state.deck;
   if (!deck) return;
   const campaign = state.campaign;
-  const model = state.campaignModel;
+  // The verdict handed to Deck check is the engine's, worked out now, never a worker answer that may not have come back.
+  const model = state.campaignModelNow();
   const data: DeckBuilderSceneData = {
     deck,
     ...(host.isWide() ? {} : { tab: "deck" as const }),

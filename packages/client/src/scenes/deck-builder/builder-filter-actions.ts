@@ -17,7 +17,6 @@ import type { SearchHelpSheetData } from "../search-help-sheet.js";
 import { SCENES } from "../keys.js";
 import type { BuilderHost } from "./builder-host.js";
 import { QUICK_FILTERS, SORT_CYCLE, TYPE_FILTERS, thenChoicesFor } from "./filters-data.js";
-import { stepChoices } from "./model-filters.js";
 import { packInfos } from "./pool-data.js";
 
 /** A new filter, kept for the next visit: the pool starts again from its top. */
@@ -98,46 +97,51 @@ export function handleFilterEvent(host: BuilderHost, detail: DeckBuilderEventDet
       if (chip) apply(host, chip.apply(state.filter, !chip.isOn(state.filter)));
       return true;
     }
+    // The steppers and pickers walk what the pool holds under the other filters, which the pool worker works out.
     case "trait": {
       if (!deck || !state.identity) return true;
-      const { traits } = stepChoices(state, deck);
-      apply(host, { ...state.filter, trait: stepChoice(traits, state.filter.trait, detail.dir) as Trait | null });
+      state.withChoices(deck, ({ traits }) =>
+        apply(host, { ...state.filter, trait: stepChoice(traits, state.filter.trait, detail.dir) as Trait | null }),
+      );
       return true;
     }
     case "pack-step": {
       if (!deck || !state.identity) return true;
-      const { packs } = stepChoices(state, deck);
-      // With several packs picked, an arrow steps from "All packs": it goes back to one pack at a time.
-      const next = stepChoice(packs, singleChoiceOf(state.filter.packCodes), detail.dir);
-      apply(host, { ...state.filter, packCodes: next ? [next] : null });
+      state.withChoices(deck, ({ packs }) => {
+        // With several packs picked, an arrow steps from "All packs": it goes back to one pack at a time.
+        const next = stepChoice(packs, singleChoiceOf(state.filter.packCodes), detail.dir);
+        apply(host, { ...state.filter, packCodes: next ? [next] : null });
+      });
       return true;
     }
     case "pack-pick": {
       if (!deck || !state.identity) return true;
-      const { packs } = stepChoices(state, deck);
-      // Every pack, for picks the other filters have emptied: they stay in the picker, ticked (PR #980 review).
-      const all = packInfos().map((p) => ({ id: p.code, name: p.name, group: p.cycleName }));
-      openPoolPick(
-        host,
-        t("deckBuilder.pickPacksTitle"),
-        withPicks(packs, state.filter.packCodes, all),
-        state.filter.packCodes,
-        (chosen) => apply(host, { ...state.filter, packCodes: chosen.length ? chosen : null }),
-      );
+      state.withChoices(deck, ({ packs }) => {
+        // Every pack, for picks the other filters have emptied: they stay in the picker, ticked (PR #980 review).
+        const all = packInfos().map((p) => ({ id: p.code, name: p.name, group: p.cycleName }));
+        openPoolPick(
+          host,
+          t("deckBuilder.pickPacksTitle"),
+          withPicks(packs, state.filter.packCodes, all),
+          state.filter.packCodes,
+          (chosen) => apply(host, { ...state.filter, packCodes: chosen.length ? chosen : null }),
+        );
+      });
       return true;
     }
     case "cycle-pick": {
       if (!deck || !state.identity) return true;
-      const { cycles } = stepChoices(state, deck);
-      // Every wave, for picks the other filters have emptied: they stay in the picker, ticked (PR #980 review).
-      const all = [...new Map(packInfos().map((p) => [p.cycleId, { id: p.cycleId, name: p.cycleName }])).values()];
-      openPoolPick(
-        host,
-        t("deckBuilder.pickWavesTitle"),
-        withPicks(cycles, state.filter.cycleIds, all),
-        state.filter.cycleIds,
-        (chosen) => apply(host, withCycles(state.filter, chosen)),
-      );
+      state.withChoices(deck, ({ cycles }) => {
+        // Every wave, for picks the other filters have emptied: they stay in the picker, ticked (PR #980 review).
+        const all = [...new Map(packInfos().map((p) => [p.cycleId, { id: p.cycleId, name: p.cycleName }])).values()];
+        openPoolPick(
+          host,
+          t("deckBuilder.pickWavesTitle"),
+          withPicks(cycles, state.filter.cycleIds, all),
+          state.filter.cycleIds,
+          (chosen) => apply(host, withCycles(state.filter, chosen)),
+        );
+      });
       return true;
     }
     case "sort": {

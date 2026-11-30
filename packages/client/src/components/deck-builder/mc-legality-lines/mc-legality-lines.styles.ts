@@ -19,6 +19,12 @@ export const McLegalityLinesStyles = [
     .verdict.ok {
       color: var(--mc-text-heal);
     }
+    /* A verdict on its way: the last words, dimmed, neither the legal nor the problem colour. */
+    .verdict.neutral,
+    :host([on-dark]) .verdict.neutral {
+      color: inherit;
+      opacity: 0.55;
+    }
     .frozen {
       color: var(--mc-text-red-deep);
     }

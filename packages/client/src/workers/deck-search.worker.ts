@@ -1,8 +1,12 @@
 /**
  * The deck-search worker (`view/deck-search-client.ts` owns it): holds the prepared documents and answers each query
- * with the ranked ids, off the main thread. All the logic is `view/deck-search.ts`'s, which the tests call directly.
+ * with the ranked ids, and is the card-pool worker too (issue #1091): it holds the card pool and answers the deck
+ * builder's and Decks' lists, deck verdicts, refusals, choices and suggestions (`view/pool-host.ts`), all off the main
+ * thread. This file is only the wiring; `view/search-worker-core.ts` handles the messages (and is what the tests drive).
  */
-import { DeckSearchHost, type DeckSearchRequest, type DeckWorkerResponse } from "../view/deck-search.js";
+import type { DeckSearchRequest, DeckWorkerResponse } from "../view/deck-search.js";
+import type { PoolSide } from "../view/search-worker-core.js";
+import { SearchWorkerCore } from "../view/search-worker-core.js";
 
 /** The client compiles with the DOM lib, so this names the members of the worker global actually used (as `engine.worker.ts` does). */
 interface WorkerGlobal {
@@ -11,23 +15,29 @@ interface WorkerGlobal {
 }
 
 const worker = self as unknown as WorkerGlobal;
-const host = new DeckSearchHost();
 
-worker.onmessage = (event: MessageEvent<DeckSearchRequest>) => {
-  const message = event.data;
-  if (message.type === "docs") {
-    host.setDocuments(message.documents);
-    return;
-  }
-  if (message.type === "status") {
-    // The pool is evaluated here, in the worker, the first time a deck is asked about; a search never pays for it.
-    // An empty answer (the module failed to load) tells the client to work the decks out itself.
-    void import("../view/deck-status-host.js").then(
-      ({ deckVerdictsOf }) =>
-        worker.postMessage({ requestId: message.requestId, statuses: deckVerdictsOf(message.decks) }),
-      () => worker.postMessage({ requestId: message.requestId, statuses: [] }),
-    );
-    return;
-  }
-  worker.postMessage({ requestId: message.requestId, ranked: host.search(message.query) });
-};
+/** Importing the pool evaluates every card, so it is loaded the first time anything needs it. */
+async function loadPoolSide(): Promise<PoolSide> {
+  const [hostModule, documentsModule, namesModule] = await Promise.all([
+    import("../view/pool-host.js"),
+    import("../view/pool-documents.js"),
+    import("../view/card-names.js"),
+  ]);
+  const spec = hostModule.sourceOfSpec();
+  const pool = new hostModule.PoolHost(spec.source);
+  const cache = documentsModule.createPoolDocumentCache();
+  return {
+    pool,
+    setSpec: spec.set,
+    buildDocuments: async (documentSpec, cards) => {
+      const lang = documentSpec.lang as Parameters<typeof namesModule.loadCardNames>[0];
+      // A names table that fails to load is searched without (English only), as the main thread did.
+      await namesModule.loadCardNames(lang);
+      const names = new Map(documentSpec.packNames);
+      return documentsModule.poolSearchDocuments(cards, lang, (code) => names.get(code), cache);
+    },
+  };
+}
+
+const core = new SearchWorkerCore((message) => worker.postMessage(message), loadPoolSide);
+worker.onmessage = (event: MessageEvent<DeckSearchRequest>) => core.receive(event.data);
