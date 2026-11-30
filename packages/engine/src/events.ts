@@ -109,6 +109,15 @@ export type PreThenFailure =
    */
   | "statusNotGiven";
 
+/** What the game itself discarded a card from a hand for (`cardDiscardedFromHand.why`). */
+export type HandDiscardWhy =
+  | { readonly kind: "spent"; readonly paidFor: PlayerId }
+  /** An ability's effect or cost: the card whose ability it is, when one is named. */
+  | { readonly kind: "effect" | "cost"; readonly sourceInstanceId: InstanceId | null }
+  | { readonly kind: "mulligan" }
+  | { readonly kind: "handSize" }
+  | { readonly kind: "adjust" };
+
 export type GameEvent =
   | {
       readonly type: "gameCreated";
@@ -188,7 +197,19 @@ export type GameEvent =
    * instead of their hand (RRG 1.8 "Obligation", p. 30; MC10 p. 17). A `cardEntersPlay` announcement follows.
    */
   | { readonly type: "drawnObligationPlaced"; readonly playerId: PlayerId; readonly instanceId: InstanceId }
-  | { readonly type: "cardDiscardedFromHand"; readonly playerId: PlayerId; readonly instanceId: InstanceId }
+  /**
+   * A card left `playerId`'s hand for a discard pile. `why` says what the game itself discarded it for, so a log
+   * rebuilt from a whole game's events reads each discard as the live log did (issue #1060): a card spent in a
+   * payment (`paidFor`, the player paying, who is not `playerId` when another player helps pay), a mulligan, the
+   * end-of-turn discard down to hand size, a Manual adjust, or an ability's effect or cost (with its card). Absent for
+   * a discard the game makes for no named reason.
+   */
+  | {
+      readonly type: "cardDiscardedFromHand";
+      readonly playerId: PlayerId;
+      readonly instanceId: InstanceId;
+      readonly why?: HandDiscardWhy;
+    }
   /**
    * A card was discarded from the top of `playerId`'s deck by card `by`'s effect or cost (null when no card is named),
    * after the `cardMoved` that carried it (docs/phase7-wave7.md §3.55). Logged only in a game whose registry has an
