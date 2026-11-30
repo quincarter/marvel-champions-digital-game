@@ -174,6 +174,8 @@ export class SessionStore {
   readonly #unsubscribeHost: () => void;
   /** The host's prefetched legal actions for whoever must act, kept while the board shows an off-turn seat. */
   #activeLegal: LegalActionsFor | null = null;
+  /** The open (start or resume) in flight or queued, so the next waits for it; null when none (see `#begin`). */
+  #opening: Promise<void> | null = null;
 
   constructor(host: EngineHost) {
     this.#host = host;
@@ -199,20 +201,29 @@ export class SessionStore {
     return () => this.#listeners.delete(listener);
   }
 
-  start(config: SessionConfig): Promise<void> {
-    return this.#begin(() => this.#host.start(config));
+  start(config: SessionConfig, options: { readonly signal?: AbortSignal } = {}): Promise<void> {
+    return this.#begin(
+      async () => undefined,
+      () => this.#host.start(config),
+      options.signal,
+    );
   }
 
   /**
    * Picks a saved game back up. A save that no longer replays fails here with
    * the host's reason, and the host has already retired it, so it isn't offered again.
    */
-  async resume(gameId: string, options: { readonly sync?: boolean } = {}): Promise<void> {
-    // Device sync pulls in a newer copy of this game first (`store/resume-hook.ts`); a no-op when sync is off. A reload
-    // resume skips it (`sync: false`): this device's save is the one that was being played, and single player never
-    // waits on the network.
-    if (options.sync !== false) await runBeforeResume(gameId);
-    return this.#begin(() => this.#host.resume(gameId));
+  resume(gameId: string, options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {}): Promise<void> {
+    // The whole open is queued, device sync included: a slow sync of an older request must not let it enter after a newer open. Device
+    // sync pulls in a newer copy of this game first (`store/resume-hook.ts`); a no-op when sync is off. A reload resume skips it
+    // (`sync: false`): this device's save is the one that was being played, and single player never waits on the network.
+    return this.#begin(
+      async () => {
+        if (options.sync !== false) await runBeforeResume(gameId);
+      },
+      () => this.#host.resume(gameId),
+      options.signal,
+    );
   }
 
   /**
@@ -220,7 +231,10 @@ export class SessionStore {
    * (`replay/replay-mode.ts`), where `resume`'s device sync would only cost a round trip for a game nobody is playing.
    */
   open(): Promise<void> {
-    return this.#begin(() => this.#host.resume(""));
+    return this.#begin(
+      async () => undefined,
+      () => this.#host.resume(""),
+    );
   }
 
   /** The saved game to offer as "Continue", or null. A storage failure is treated as "none". */
@@ -524,17 +538,40 @@ export class SessionStore {
     });
   }
 
-  /** Starting and resuming share one shape: reset, ask the host, report its failure verbatim. */
-  async #begin(open: () => Promise<EngineUpdate>): Promise<void> {
-    this.#updateEpoch++;
-    this.#pendingSeat = null;
-    this.#set({ ...INITIAL, status: "starting" });
-    try {
-      await open();
-      this.#set({ ...this.#state, status: "playing" });
-    } catch (cause) {
-      this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
-    }
+  /**
+   * Opens a game (a start, a resume): **one at a time, in the order asked**. The host swaps its one session when its call completes,
+   * and a call that has begun cannot be cancelled, so two overlapping opens would let the slower, older one replace the newer game
+   * when it lands. The WHOLE open is queued at the moment it is asked, `prepare` (device sync) included, so a slow sync of an older
+   * request can never enter after a newer open. `signal` cancels an open that has not reached the host: it is checked when the
+   * open's turn comes, again after `prepare` and before anything is reset; an aborted open returns without touching the session
+   * (it is not reset, "starting" is not shown), so the game a newer open or the player already has is left exactly as it was.
+   * Once the host call has begun it cannot be cancelled. The first open runs at once.
+   */
+  #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<void> {
+    const run = async (): Promise<void> => {
+      if (signal?.aborted) return;
+      await prepare();
+      if (signal?.aborted) return;
+      this.#updateEpoch++;
+      this.#pendingSeat = null;
+      this.#set({ ...INITIAL, status: "starting" });
+      try {
+        await open();
+        this.#set({ ...this.#state, status: "playing" });
+      } catch (cause) {
+        this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+      }
+    };
+    const started = this.#opening === null ? run() : this.#opening.then(run);
+    const settled = started.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#opening = settled;
+    void settled.then(() => {
+      if (this.#opening === settled) this.#opening = null;
+    });
+    return started;
   }
 
   /**

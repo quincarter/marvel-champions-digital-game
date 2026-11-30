@@ -11,6 +11,7 @@ import { deckCountTagOf, heroDeckRowOf, type HeroDeckRowFacts } from "./hero-dec
 import { conflictNoticeOf } from "./name-conflicts.js";
 import { NOT_READY_REASON, shortWarningOf } from "./deck-list-model.js";
 import { reasonLabelOf } from "./deck-status.js";
+import { teamUpLabelOf } from "./seat-recommendations.js";
 
 const base: HeroDeckRowFacts = {
   deckId: "d",
@@ -113,5 +114,12 @@ describe("short status words on Take your seats (#963 review)", () => {
     // English by default, and an engine's own message passes through.
     expect(shortWarningOf("Playable, but Spider-Tracer does nothing yet.")).toBe("Partly playable");
     expect(reasonLabelOf("Too many copies of Swinging Web Kick.", "es")).toBe("Too many copies of Swinging Web Kick.");
+  });
+
+  test("the Team-Up pill joins the two names with the language's own and", () => {
+    const pair = { names: ["Groot", "Rocket Raccoon"] } as const;
+    expect(teamUpLabelOf(pair)).toBe("Team-Up: Groot and Rocket Raccoon");
+    useSpanish();
+    expect(teamUpLabelOf(pair)).toBe("Equipo: Groot y Rocket Raccoon");
   });
 });
