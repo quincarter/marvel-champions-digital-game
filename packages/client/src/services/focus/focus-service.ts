@@ -17,6 +17,8 @@ import { GAMEPAD_AXIS, directionOf, gamepadIntentFor, type GamepadIntent } from 
 import { navIntentOf, peekExpandOf } from "../../view/keyboard-intent.js";
 import { spatialStep } from "../../view/spatial-nav.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";
+import { deepActiveElement } from "../../dom/element-stops.js";
+import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
 
 export interface FocusStop {
@@ -107,7 +109,7 @@ export class FocusService {
     this.#owners.set(owner, { stops, handlers });
     // Focus survives a redraw while its stop is still there; otherwise it is dropped.
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
-    else this.#draw();
+    else this.#draw(false);
   }
 
   /** A page left: its stops go, and focus with them if it was on one. */
@@ -155,7 +157,7 @@ export class FocusService {
 
   /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
   refresh(): void {
-    this.#draw();
+    this.#draw(false);
   }
 
   /** Moves focus to `id` (the ring comes back). Returns false for an id that is not a stop. */
@@ -169,19 +171,22 @@ export class FocusService {
   #set(id: string | null): void {
     const changed = id !== this.#focus;
     this.#focus = id;
-    this.#draw();
+    this.#draw(changed);
     if (changed) this.#handlers().onFocusChange?.(id);
   }
 
-  #draw(): void {
+  /** `moved`: focus just landed on this stop, so DOM focus and the scroll follow it; a redraw only places the ring. */
+  #draw(moved: boolean): void {
     const stop = this.#focus === null ? undefined : this.#stop(this.#focus);
     if (!stop || this.#ringHidden || inputDevice().mode === "touch" || this.#handlers().blocked?.()) {
       this.#ring.hide();
       return;
     }
-    // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
-    if (!isTextEntry(stop.element)) stop.element.focus({ preventScroll: true });
-    stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    if (moved) {
+      // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
+      if (!isTextEntry(stop.element)) stop.element.focus({ preventScroll: true });
+      stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
     const box = insetBox(boxOf(stop.element), stop.inset ?? 0);
     if (stop.view && !overlaps(box, stop.view())) this.#ring.hide();
     else this.#ring.show(box, stop.element);
@@ -325,7 +330,8 @@ export class FocusService {
     const onKey = (event: KeyboardEvent): void => {
       if (event.defaultPrevented) return;
       // A text field keeps its keys, except Escape, which leaves it.
-      if (isTextEntry(event.target as Element | null) && event.code !== "Escape") return;
+      const origin = (event.composedPath?.()[0] ?? event.target) as Element | null;
+      if ((isTextEntry(origin) || isTextEntry(deepActiveElement())) && event.code !== "Escape") return;
       let intent = navIntentOf(event, currentKeyboardHand());
       if (intent === null && !event.repeat) {
         // View (the Peek key) and Expand have their own keys: the same two intents a pad's View and R3 send.
@@ -339,15 +345,15 @@ export class FocusService {
     const off = onInputDeviceChange((state) => {
       if (state.mouseMoving || state.mode === "touch") {
         this.#ringHidden = true;
-        this.#draw();
+        this.#draw(false);
       }
     });
     win.addEventListener("keydown", onKey);
-    const stopPad = pollPad(
-      win,
-      (intent) => void this.intent(intent),
-      (dx, dy, dt) => this.stick(dx, dy, dt),
-    );
+    const stopPad = pollPad(win, {
+      held: () => this.#handlers().blocked?.() ?? false,
+      onIntent: (intent) => void this.intent(intent),
+      onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
+    });
     const detach = (): void => {
       win.removeEventListener("keydown", onKey);
       off();
@@ -364,59 +370,4 @@ export class FocusService {
     this.#ring.destroy();
     this.#owners.clear();
   }
-}
-
-/** The stick's dead zone, and the pixels a full push scrolls per read. */
-const STICK_DEAD = 0.25;
-const STICK_PX = 18;
-
-/** How often a connected pad is read. */
-const PAD_POLL_MS = 16;
-
-/**
- * Reads the first connected pad on a timer while one is connected, and reports each new press as its intent (`view/gamepad.ts`).
- * Nothing runs with no pad: the timer starts on `gamepadconnected` and stops on `gamepaddisconnected`.
- */
-export function pollPad(
-  win: Pick<Window, "addEventListener" | "removeEventListener" | "setInterval" | "clearInterval" | "navigator">,
-  onIntent: (intent: GamepadIntent) => void,
-  onStick?: (dx: number, dy: number, dtMs: number) => void,
-): () => void {
-  let timer: number | null = null;
-  let down = new Set<number>();
-  const poll = (): void => {
-    const pad = [...(win.navigator.getGamepads?.() ?? [])].find((one) => one?.connected);
-    const now = new Set<number>();
-    pad?.buttons.forEach((button, index) => {
-      if (button.pressed) now.add(index);
-    });
-    for (const index of now) {
-      if (down.has(index)) continue;
-      const intent = gamepadIntentFor(index);
-      if (intent) onIntent(intent);
-    }
-    down = now;
-    // The right stick scrolls: pixels a frame, past a dead zone.
-    const axes = pad?.axes ?? [];
-    const sx = axes[GAMEPAD_AXIS.rightX] ?? 0;
-    const sy = axes[GAMEPAD_AXIS.rightY] ?? 0;
-    if (onStick && (Math.abs(sx) > STICK_DEAD || Math.abs(sy) > STICK_DEAD))
-      onStick(sx * STICK_PX, sy * STICK_PX, PAD_POLL_MS);
-  };
-  const start = (): void => {
-    if (timer === null) timer = win.setInterval(poll, PAD_POLL_MS);
-  };
-  const stop = (): void => {
-    if (timer !== null) win.clearInterval(timer);
-    timer = null;
-    down = new Set();
-  };
-  win.addEventListener("gamepadconnected", start);
-  win.addEventListener("gamepaddisconnected", stop);
-  if ([...(win.navigator.getGamepads?.() ?? [])].some((pad) => pad?.connected)) start();
-  return () => {
-    win.removeEventListener("gamepadconnected", start);
-    win.removeEventListener("gamepaddisconnected", stop);
-    stop();
-  };
 }

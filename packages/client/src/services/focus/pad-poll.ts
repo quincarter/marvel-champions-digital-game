@@ -1,0 +1,178 @@
+/**
+ * Controller input for the pages the router renders: the page-side twin of `scenes/board/input.ts#bindGamepad`, built from the
+ * same helpers so a pad behaves the same on a page as on a scene.
+ *
+ * It reads every connected pad from the browser on a timer that runs only while one is connected, and per pad:
+ *  - uses only pads in the standard button order (`padLayoutUsableHere`), and says so once for any other;
+ *  - holds everything while the Guide / Steam / PS button is down (a system chord is not the game's), noting the pad as the
+ *    input in use (`notePadInput`) so the glyphs and the ring follow it;
+ *  - turns a new button press into its intent after the Switch-layout swap (`usesNintendoSwap`, `physicalIndexOf`), and
+ *    drops a press that began while something else owned the pad (`createPressGuard`);
+ *  - walks the focus from the D-pad and the left stick with one repeater (`createPadRepeater`: deadzone, hysteresis, hold to
+ *    repeat), a direction held when the page is released does not repeat;
+ *  - scrolls from the right stick, on a standard pad only.
+ */
+import { notePadInput } from "../../platform/input-device.js";
+import { appSession } from "../../session.js";
+import { GAMEPAD_AXIS, GAMEPAD_BUTTON, gamepadIntentFor, type GamepadIntent } from "../../view/gamepad.js";
+import { padIdentityOf, physicalIndexOf, resolvePadFamily, usesNintendoSwap } from "../../view/pad-family.js";
+import { padLayoutUsableHere, rightStickReadable } from "../../view/pad-mapping.js";
+import { createPressGuard } from "../../view/pad-press-guard.js";
+import { createPadRepeater, scrollDelta, stickDirection } from "../../view/pad-repeat.js";
+import type { FocusDirection } from "../../view/spatial-nav.js";
+
+/** How often a connected pad is read. */
+export const PAD_POLL_MS = 16;
+
+const DPAD: ReadonlyArray<readonly [number, FocusDirection]> = [
+  [GAMEPAD_BUTTON.dpadUp, "up"],
+  [GAMEPAD_BUTTON.dpadDown, "down"],
+  [GAMEPAD_BUTTON.dpadLeft, "left"],
+  [GAMEPAD_BUTTON.dpadRight, "right"],
+];
+const DPAD_INDICES: ReadonlySet<number> = new Set(DPAD.map(([index]) => index));
+
+/** The slice of `window` the poll uses. */
+export type PadWindow = Pick<
+  Window,
+  "addEventListener" | "removeEventListener" | "setInterval" | "clearInterval" | "navigator"
+>;
+
+export interface PadPollOptions {
+  /** True while something else owns the pad (a prompt over the page, the page blocked): nothing is fired, nothing repeats. */
+  readonly held: () => boolean;
+  readonly onIntent: (intent: GamepadIntent) => void;
+  /** The right stick, as pixels to scroll (positive down) for the time since the last read. */
+  readonly onStick?: (dx: number, dy: number, dtMs: number) => void;
+  readonly now?: () => number;
+}
+
+interface PadLike {
+  readonly id: string;
+  readonly index: number;
+  readonly connected: boolean;
+  readonly mapping?: string;
+  readonly buttons: readonly { readonly pressed: boolean }[];
+  readonly axes: readonly number[];
+}
+
+/** Starts reading pads on `win`; returns the way to stop. Nothing runs while no pad is connected. */
+export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
+  const now = options.now ?? (() => performance.now());
+  const ignored = new Set<string>();
+  const guard = createPressGuard();
+  const repeater = createPadRepeater();
+  const leftSticks = new Map<number, FocusDirection | null>();
+  /** Buttons that were down at the last read, per pad. */
+  const downBefore = new Map<number, Set<number>>();
+  let frame = 0;
+  let last = now();
+  let timer: number | null = null;
+
+  const usable = (pad: PadLike): boolean => {
+    if (padLayoutUsableHere(pad.mapping)) return true;
+    if (!ignored.has(pad.id)) {
+      ignored.add(pad.id);
+      console.info(`Gamepad "${pad.id}" reports mapping "${pad.mapping}", not "standard"; ignoring it.`);
+    }
+    return false;
+  };
+  const pads = (): PadLike[] =>
+    [...(win.navigator.getGamepads?.() ?? [])].filter((pad): pad is Gamepad => !!pad?.connected);
+
+  const poll = (): void => {
+    frame++;
+    const at = now();
+    const delta = Math.max(0, at - last);
+    last = at;
+    const held = options.held();
+    let direction: FocusDirection | null = null;
+    let lean: FocusDirection | null = null;
+    let scroll: { dx: number; dy: number } | null = null;
+    const liveDown: number[] = [];
+    for (const pad of pads()) {
+      if (!usable(pad)) continue;
+      const identity = padIdentityOf(pad.id);
+      const down = new Set<number>();
+      pad.buttons.forEach((button, index) => {
+        if (button.pressed) down.add(index);
+      });
+      // A button already down when the pad is first seen began before the page: it is not a press (as Phaser seeds its Button).
+      const before = downBefore.get(pad.index) ?? down;
+      downBefore.set(pad.index, down);
+      for (const index of down) liveDown.push(index);
+      // A system chord (Guide / Steam / PS) in progress: nothing it presses belongs to the page.
+      if (down.has(GAMEPAD_BUTTON.home)) {
+        notePadInput(identity);
+        continue;
+      }
+      let touched = false;
+      for (const [index, dir] of DPAD) {
+        if (down.has(index)) {
+          direction ??= dir;
+          touched = true;
+        }
+      }
+      const stick = stickDirection(
+        pad.axes[GAMEPAD_AXIS.leftX] ?? 0,
+        pad.axes[GAMEPAD_AXIS.leftY] ?? 0,
+        leftSticks.get(pad.index) ?? null,
+      );
+      leftSticks.set(pad.index, stick);
+      if (stick !== null) {
+        lean ??= stick;
+        touched = true;
+      }
+      // An unmapped pad's right-stick slots may hold some other axis: only a standard pad scrolls.
+      const scrolled = rightStickReadable(pad.mapping)
+        ? scrollDelta(pad.axes[GAMEPAD_AXIS.rightX] ?? 0, pad.axes[GAMEPAD_AXIS.rightY] ?? 0, delta)
+        : null;
+      if (scrolled !== null) {
+        scroll ??= scrolled;
+        touched = true;
+      }
+      for (const index of down) {
+        if (before.has(index)) continue;
+        // A new press: the pad is the input in use, whether or not the page takes it.
+        notePadInput(identity);
+        // The D-pad is the repeater's, so a press is not delivered twice.
+        if (DPAD_INDICES.has(index)) continue;
+        if (held || !guard.allows(frame, index)) continue;
+        const settings = appSession().settings;
+        const swap = usesNintendoSwap(
+          resolvePadFamily(settings.padGlyphFamily, identity),
+          settings.nintendoLayout,
+          identity,
+        );
+        const intent = gamepadIntentFor(physicalIndexOf(index, swap));
+        if (intent) options.onIntent(intent);
+      }
+      if (touched) notePadInput(identity);
+    }
+    if (held) guard.noteHeld(frame, liveDown);
+    const fire = repeater.update(direction ?? lean, at, !held);
+    if (fire) options.onIntent(fire);
+    if (scroll && !held) options.onStick?.(scroll.dx, scroll.dy, delta);
+  };
+
+  const start = (): void => {
+    if (timer === null) {
+      last = now();
+      timer = win.setInterval(poll, PAD_POLL_MS);
+    }
+  };
+  const stop = (): void => {
+    if (timer !== null) win.clearInterval(timer);
+    timer = null;
+    downBefore.clear();
+    leftSticks.clear();
+  };
+  win.addEventListener("gamepadconnected", start);
+  win.addEventListener("gamepaddisconnected", stop);
+  if (pads().length > 0) start();
+  return () => {
+    win.removeEventListener("gamepadconnected", start);
+    win.removeEventListener("gamepaddisconnected", stop);
+    stop();
+  };
+}

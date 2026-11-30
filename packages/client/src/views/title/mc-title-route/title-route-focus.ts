@@ -8,6 +8,7 @@ import { hasDesktopWindow } from "../../../platform/desktop-window.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { rendererNoticePending } from "../../../scenes/renderer-notice-launch.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { titleMenuFocusOrder } from "../../../view/screen-focus.js";
 
@@ -116,12 +117,13 @@ export function titleFocusHandlers(order: readonly string[], hooks: TitleFocusHo
     onScroll: (_dx, dy) => hooks.scroller()?.scrollBy({ top: dy }),
     // The press glyphs on the focused control are the page's words: redraw them.
     onFocusChange: hooks.focusChanged,
+    // The same policy a scene's keys and pad are under (`scenes/board/input.ts#inputOwnedElsewhere`), over the running scenes.
     blocked: () =>
-      rendererNoticePending() ||
-      host.isActive(SCENES.inspect) ||
-      host.isActive(SCENES.settings) ||
-      host.isActive(SCENES.steamUpdate) ||
-      host.isActive(SCENES.gamesList),
+      pageInputOwnedElsewhere({
+        runningKeys: host.runningKeys(),
+        listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
+        noticePending: rendererNoticePending(),
+      }),
     // R3 (and the Expand key, F / ;) snaps focus to the in-progress games, ready to scroll.
     onExpand: () => {
       if (hooks.starting()) return;

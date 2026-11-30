@@ -2,7 +2,7 @@
 import { LitElement, html } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FocusRingView } from "./focus-ring.js";
-import { FocusService, pollPad, type FocusStop } from "./focus-service.js";
+import { FocusService, type FocusStop } from "./focus-service.js";
 import { FOCUS_SERVICE_EVENT, FocusStopsController, type FocusServiceRequest } from "./focus-stops.js";
 
 vi.mock("../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
@@ -281,54 +281,56 @@ describe("the ring", () => {
   });
 });
 
-describe("pads", () => {
-  it("reports each new press once, and polls only while a pad is connected", () => {
-    vi.useFakeTimers();
-    const pressed = { value: false };
-    const pad = {
-      connected: true,
-      buttons: Array.from({ length: 16 }, (_, i) => ({
-        get pressed() {
-          return i === 12 && pressed.value;
-        },
-      })),
-    };
-    const listeners = new Map<string, () => void>();
-    const win = {
-      addEventListener: (t: string, fn: () => void) => listeners.set(t, fn),
-      removeEventListener: (t: string) => listeners.delete(t),
-      setInterval: (fn: () => void, ms: number) => setInterval(fn, ms) as unknown as number,
-      clearInterval: (id: number) => clearInterval(id),
-      navigator: { getGamepads: () => [pad] },
-    } as never;
-    const seen: string[] = [];
-    const stop = pollPad(win, (intent) => seen.push(intent));
-    pressed.value = true;
-    vi.advanceTimersByTime(100);
-    expect(seen).toEqual(["up"]);
-    pressed.value = false;
-    vi.advanceTimersByTime(40);
-    pressed.value = true;
-    vi.advanceTimersByTime(40);
-    expect(seen).toEqual(["up", "up"]);
-    stop();
-    expect(vi.getTimerCount()).toBe(0);
-    vi.useRealTimers();
+describe("input the page does not own", () => {
+  it("takes no key and draws no ring while the page is blocked, and takes them again once it is not", () => {
+    const s = service();
+    let blocked = false;
+    const a = button("a", 0, 0);
+    s.register({}, [stopOf(a)], { blocked: () => blocked });
+    s.focus("a");
+    expect(s.ringShown).toBe(true);
+    blocked = true;
+    s.refresh();
+    expect(s.ringShown).toBe(false);
+    expect(s.intent("next")).toBe(false);
+    expect(s.intent("activate")).toBe(false);
+    blocked = false;
+    s.refresh();
+    expect(s.ringShown).toBe(true);
   });
 
-  it("starts no timer with no pad", () => {
-    vi.useFakeTimers();
-    const win = {
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      setInterval: (fn: () => void, ms: number) => setInterval(fn, ms) as unknown as number,
-      clearInterval: (id: number) => clearInterval(id),
-      navigator: { getGamepads: () => [null] },
-    } as never;
-    const stop = pollPad(win, () => {});
-    expect(vi.getTimerCount()).toBe(0);
-    stop();
-    vi.useRealTimers();
+  it("does not steal focus or scroll again on a refresh: only a move of focus does", () => {
+    const s = service();
+    const a = button("a", 0, 0);
+    const b = button("b", 0, 50);
+    s.register({}, [stopOf(a), stopOf(b)]);
+    s.focus("a");
+    const other = button("other", 300, 300);
+    other.focus();
+    const scrolled = vi.fn();
+    a.scrollIntoView = scrolled;
+    s.refresh();
+    s.refresh();
+    expect(document.activeElement).toBe(other);
+    expect(scrolled).not.toHaveBeenCalled();
+    s.intent("next");
+    expect(s.focused).toBe("b");
+  });
+
+  it("leaves a key typed in a text field inside a shadow root to the field", () => {
+    const s = service();
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    const input = document.createElement("input");
+    root.append(input);
+    document.body.append(host);
+    s.register({}, [stopOf(button("a", 0, 0)), stopOf(button("b", 0, 50))]);
+    const detach = s.attach();
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { code: "Tab", key: "Tab", bubbles: true, composed: true, cancelable: true }),
+    );
+    detach();
+    expect(s.focused).toBeNull();
   });
 });
 
