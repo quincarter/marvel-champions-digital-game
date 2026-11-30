@@ -43,6 +43,11 @@ export class FocusStopsController implements ReactiveController {
     return this.#service?.focused ?? null;
   }
 
+  /** Draws the ring again (what blocks the page changed). */
+  refreshRing(): void {
+    this.#service?.refresh();
+  }
+
   /** Moves focus to a stop of this page. */
   focus(id: string | null): boolean {
     return this.#service?.focus(id) ?? false;

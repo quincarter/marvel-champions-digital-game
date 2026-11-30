@@ -306,6 +306,8 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
       this.popups = { language, music };
     }
     this.#placeChrome();
+    // An overlay opening or closing hides or brings back the ring.
+    this.#focus.refreshRing();
   }
 
   /** The Report and music slots are where the page drew those buttons, in game coordinates; language and theme follow. */

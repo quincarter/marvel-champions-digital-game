@@ -47,7 +47,7 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   await waitFor(async () => ((await focusOf(page, "HowToPlay")).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page, "HowToPlay")).focus).toBe("close");
   expect((await focusOf(page, "HowToPlay")).ringShown).toBe(true);
-  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
 
   await walkTo(page, "HowToPlay", "reference");
   await pressKey(page, "Enter");
@@ -67,7 +67,7 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel("HowToPlay"))).toHaveCount(0);
-  await expect(page.locator(".mc-focus-ring")).toHaveCount(0);
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

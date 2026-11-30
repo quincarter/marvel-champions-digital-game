@@ -18,7 +18,7 @@ const focusOf = (page: Page, scene: string): Promise<Focus> =>
     scene,
   );
 
-const wrap = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${scene}"]`);
+const wrap = (page: Page, scene: string) => page.locator(`[data-scene="${scene}"]`);
 
 /** The Title's picture column and menu block, measured in the page. */
 async function titleLayout(page: Page) {
@@ -85,9 +85,9 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   await settingsButton.click();
   await waitFor(async () => ((await activeScenes(page)).includes("SettingsOverlay") ? true : null), "Settings opens");
 
-  // Drawn, but not reachable: visible, aria-hidden, under a scrim that covers the whole screen and sits above it.
+  // Drawn, but not reachable: visible, inert (so hidden from assistive technology), under a scrim that covers the whole screen and sits above it.
   await expect(title).toHaveCSS("visibility", "visible");
-  await expect(title).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#mc-outlet")).toHaveAttribute("inert", "");
   const scrim = await page.evaluate(() => {
     const settings = document.querySelector<HTMLElement>('#mc-ui [data-scene="SettingsOverlay"]')!;
     const titleWrap = document.querySelector<HTMLElement>('[data-scene="Title"]')!;

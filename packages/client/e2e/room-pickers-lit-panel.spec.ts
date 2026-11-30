@@ -77,7 +77,7 @@ test("the game mode picker is a panel: three boxes, the info follows the ring, E
 
   // The ring on the Epic box shows its info; Enter picks it, which turns Play on.
   await walkTo(page, MODE, "mode:epic");
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
   await expect(panel).toContainText("Many tables. One Loki.");
   await pressKey(page, "Enter");
   await expect(panel.locator('[data-stop="play"]')).not.toHaveAttribute("disabled", "");
@@ -111,7 +111,7 @@ test("Give <hero> to... is a panel: it says nobody is free, Cancel is the one st
   await expect(panel).toContainText("Give Spider-Man to");
   await expect(panel).toContainText("Nobody is free to take it");
   await walkTo(page, GIVE, "cancel");
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
   await pressKey(page, "Enter");
   await expect(panel).toHaveCount(0, { timeout: 10000 });
 
@@ -129,7 +129,7 @@ test("Rejoining room is a panel: it names the room, Cancel and Escape both cance
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("Rejoining room ABC123");
   await walkTo(page, REJOIN, "cancel");
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
   await pressKey(page, "Escape");
   await expect(panel).toHaveCount(0, { timeout: 10000 });
   expect(await calls(page)).toEqual(["onCancel:"]);
@@ -154,7 +154,7 @@ test("the notice is a panel: the ring is on OK at once, two notices show Next, E
   await expect(panel).toContainText("First notice");
   await expect(panel).toContainText("Not available: no reason.");
   expect(await focusOf(page, NOTICE)).toBe("ok");
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
   await expect(panel.locator('[data-stop="ok"]')).toContainText(/next/i);
 
   await pressKey(page, "Enter");

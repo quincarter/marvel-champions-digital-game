@@ -14,11 +14,18 @@ import { routeForScene } from "../router/routes.js";
 
 const ALWAYS: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 
-/** Whether a DOM overlay is up among the running scenes' keys. */
+/** Pop-ups that leave the screen under them pressable (the top row's own pop-ups: a second tap on a button closes it). */
+const NON_MODAL: ReadonlySet<string> = new Set([SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue]);
+
+/** Whether a modal DOM overlay is up among the running scenes' keys. */
 export function overlayUp(runningKeys: readonly string[]): boolean {
   return runningKeys.some(
     (key) =>
-      !ALWAYS.has(key) && !CHROME_SCENES.has(key) && !CANVAS_OVERLAYS.has(key) && routeForScene(key) === undefined,
+      !ALWAYS.has(key) &&
+      !NON_MODAL.has(key) &&
+      !CHROME_SCENES.has(key) &&
+      !CANVAS_OVERLAYS.has(key) &&
+      routeForScene(key) === undefined,
   );
 }
 

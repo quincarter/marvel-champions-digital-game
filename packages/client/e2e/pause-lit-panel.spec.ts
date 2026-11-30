@@ -67,7 +67,7 @@ test("Pause is a page of elements the keyboard walks, and Enter on Resume closes
     focus = (await focusState(page)).focus;
   }
   expect(focus).toBe("resume");
-  await expect(page.locator(".mc-focus-ring")).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeVisible();
 
   await pressKey(page, "Enter");
   await expect(page_(page)).toHaveCount(0, { timeout: 10000 });

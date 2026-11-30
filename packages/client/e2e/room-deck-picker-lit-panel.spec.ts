@@ -102,7 +102,7 @@ test("the keyboard walks the picker with the DOM ring, Enter opens a deck, Escap
   }
   expect(seen).toEqual(["back", "search", "view:grid", "view:list", "build", "import"]);
   expect((await focusOf(page)).ringShown).toBe(true);
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
 
   const deck = await walkTo(page, (key) => key?.startsWith("deck:") ?? false);
   expect(deck).toMatch(/^deck:/);

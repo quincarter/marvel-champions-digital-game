@@ -54,7 +54,7 @@ test("the Settings body is a Lit panel the keyboard walks and switches", async (
     ).focus;
   }
   expect(focus).toMatch(/^row:/);
-  await expect(page.locator(".mc-focus-ring")).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeVisible();
 
   // Enter switches the focused row.
   const id = focus!.slice("row:".length);

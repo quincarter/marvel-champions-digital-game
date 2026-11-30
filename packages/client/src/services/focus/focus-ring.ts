@@ -19,7 +19,7 @@ export interface Box {
 const KEYFRAMES = "@keyframes mc-ring-pulse { from { opacity: 1; } to { opacity: 0.45; } }";
 
 export class FocusRingView {
-  readonly #root: HTMLElement;
+  readonly #parent: () => HTMLElement;
   readonly #element: HTMLDivElement;
   readonly #inner: HTMLDivElement;
   #target: Element | null = null;
@@ -27,9 +27,9 @@ export class FocusRingView {
   #shown = false;
   readonly #refocus = (): void => this.#mark();
 
-  /** `root`: where the ring goes, a fixed-position layer the page is under. */
-  constructor(root: HTMLElement = document.body) {
-    this.#root = root;
+  /** `parent`: where the ring goes (the panel layer, above the page), looked up when it first shows. */
+  constructor(parent: () => HTMLElement = () => document.getElementById("mc-ui") ?? document.body) {
+    this.#parent = parent;
     this.#element = document.createElement("div");
     this.#element.className = "mc-focus-ring";
     Object.assign(this.#element.style, {
@@ -42,7 +42,6 @@ export class FocusRingView {
     this.#inner = document.createElement("div");
     Object.assign(this.#inner.style, { position: "absolute", inset: "0", boxSizing: "border-box" });
     this.#element.append(this.#inner);
-    root.append(this.#element);
     if (!document.getElementById("mc-ring-keyframes")) {
       const style = document.createElement("style");
       style.id = "mc-ring-keyframes";
@@ -62,6 +61,7 @@ export class FocusRingView {
 
   show(box: Box, target: Element | null, mode: "static" | "pulse" = "static", reducedMotion = false): void {
     this.#shown = true;
+    if (!this.#element.isConnected) this.#parent().append(this.#element);
     this.#follow(target);
     const { left, top, width, height, ...look } = ringStyle(box);
     Object.assign(this.#element.style, { left, top, width, height, display: "block" });
@@ -107,10 +107,5 @@ export class FocusRingView {
     this.#marked?.removeAttribute(ROUTE_RING_ATTRIBUTE);
     this.#marked = next;
     next?.setAttribute(ROUTE_RING_ATTRIBUTE, "");
-  }
-
-  /** Where the layer is mounted, for tests. */
-  get root(): HTMLElement {
-    return this.#root;
   }
 }

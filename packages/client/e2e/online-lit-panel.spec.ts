@@ -40,7 +40,7 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   }
   expect(seen).toEqual(expect.arrayContaining(["name", "host", "code", "join"]));
   expect((await focusOf(page, "Online")).ringShown).toBe(true);
-  await expect(page.locator(".mc-focus-ring").last()).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring").last()).toBeVisible();
 
   // The name stop opens the prompt (no name is set yet): its dialog sits above Play online's, which stays shown.
   expect(focus).toBe("name");

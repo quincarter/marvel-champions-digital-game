@@ -10,9 +10,14 @@ describe("overlayUp", () => {
     expect(overlayUp([SCENES.boot, SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton])).toBe(false);
   });
 
-  it("is true for a DOM overlay", () => {
-    for (const key of [SCENES.settings, SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
+  it("is true for a modal DOM overlay", () => {
+    for (const key of [SCENES.settings, SCENES.syncSetupPrompt, SCENES.tutorialResumeConfirm])
       expect(overlayUp([SCENES.music, SCENES.title, key]), key).toBe(true);
+  });
+
+  it("is false for the top row's own pop-ups, which leave the screen pressable", () => {
+    for (const key of [SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
+      expect(overlayUp([SCENES.music, SCENES.title, key]), key).toBe(false);
   });
 
   it("is false for a canvas overlay, which hides the page instead", () => {

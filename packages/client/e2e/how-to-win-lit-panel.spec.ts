@@ -42,7 +42,7 @@ test("How to win is a Lit panel: three card scans, the keyboard walks to the ter
   await pressKey(page, "Tab");
   await waitFor(async () => ((await focusOf(page, "HowToWin")).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page, "HowToWin")).focus).toBe("close");
-  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
   await pressKey(page, "Tab");
   expect((await focusOf(page, "HowToWin")).focus).toBe("term:threat");
 
@@ -74,7 +74,7 @@ test("How to win is a Lit panel: three card scans, the keyboard walks to the ter
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel)).toHaveCount(0);
-  await expect(page.locator(".mc-focus-ring")).toHaveCount(0);
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

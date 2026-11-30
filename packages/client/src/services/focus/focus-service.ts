@@ -153,6 +153,11 @@ export class FocusService {
     return last?.handlers ?? {};
   }
 
+  /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
+  refresh(): void {
+    this.#draw();
+  }
+
   /** Moves focus to `id` (the ring comes back). Returns false for an id that is not a stop. */
   focus(id: string | null): boolean {
     if (id !== null && !this.#stop(id)) return false;
@@ -170,7 +175,7 @@ export class FocusService {
 
   #draw(): void {
     const stop = this.#focus === null ? undefined : this.#stop(this.#focus);
-    if (!stop || this.#ringHidden || inputDevice().mode === "touch") {
+    if (!stop || this.#ringHidden || inputDevice().mode === "touch" || this.#handlers().blocked?.()) {
       this.#ring.hide();
       return;
     }

@@ -62,7 +62,7 @@ test("the Trophy Room is a Lit panel: headings fold, the keyboard opens an achie
   await pressKey(page, "ArrowDown");
   await waitFor(async () => ((await focusOf(page)).focus ? true : null), "something has focus", 5000);
   expect((await focusOf(page)).ringShown).toBe(true);
-  expect(await page.locator(".mc-focus-ring").isVisible()).toBe(true);
+  expect(await page.locator("#mc-ui .mc-focus-ring").isVisible()).toBe(true);
   let focus = (await focusOf(page)).focus;
   for (let step = 0; step < 14 && !focus?.startsWith("row:"); step++) {
     await pressKey(page, "ArrowDown");

@@ -82,7 +82,7 @@ test("the keyboard walks the same stops, with the ring drawn in the DOM over the
   expect(seen.indexOf("new-game")).toBeLessThan(seen.indexOf("decks"));
   expect((await focusOf(page)).ringShown).toBe(true);
   // The ring frames the focused row: it sits over the Decks & Collection button.
-  const ring = await page.locator(".mc-focus-ring").last().boundingBox();
+  const ring = await page.locator("#mc-ui .mc-focus-ring").last().boundingBox();
   const row = await panel(page).getByText("Decks & Collection", { exact: true }).first().boundingBox();
   expect(ring).not.toBeNull();
   expect(row).not.toBeNull();

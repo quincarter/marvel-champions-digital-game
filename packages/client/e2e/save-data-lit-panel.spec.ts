@@ -28,7 +28,7 @@ test("Save data is a panel: Receive opens the code step, Back and Escape step ou
 
   // Down from the close button onto the rows: the ring is drawn over the panel.
   await pressKey(page, "ArrowDown");
-  await expect(page.locator(".mc-focus-ring")).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeVisible();
 
   await pressKey(page, "Escape");
   await expect(sheet(page)).toHaveCount(0);

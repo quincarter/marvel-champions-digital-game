@@ -11,7 +11,7 @@ import { openApp } from "./wave6-helpers-b.js";
  * page element, `mc-deck-builder-page`, with real search inputs, native scrolling and a windowed pool list.
  */
 
-const sheetOf = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${scene}"]`);
+const sheetOf = (page: Page, scene: string) => page.locator(`[data-scene="${scene}"]`);
 
 const focusOf = (page: Page, scene: string) =>
   page.evaluate(

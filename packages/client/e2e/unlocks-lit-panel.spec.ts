@@ -28,7 +28,7 @@ test("Unlocks is a panel: the switches press, How it works swaps the view, Escap
   // Down from the header onto a row: the ring is drawn over the panel.
   await pressKey(page, "ArrowDown");
   await pressKey(page, "ArrowDown");
-  await expect(page.locator(".mc-focus-ring")).toBeVisible();
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeVisible();
 
   await pressKey(page, "Escape");
   await expect(sheet(page)).toHaveCount(0);
