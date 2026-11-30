@@ -213,18 +213,20 @@ test("the Briefing: a call is answered with the pad", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openScreen(page, "screen=fne-briefing&unlock=all", "CampaignBriefing");
-  // The Briefing's stops are keyed by the option's id (layer 1), so the first answer is the first `call-option:` stop.
-  const firstOption = async (): Promise<string> =>
-    (await stopKeys(page, "CampaignBriefing")).find((key) => key.startsWith("call-option:")) ?? "";
-  await waitFor(async () => ((await firstOption()) !== "" ? true : null), "the first call is on the Briefing", 30_000);
-  const answer = await firstOption();
+  await waitFor(
+    async () =>
+      (await stopKeys(page, "CampaignBriefing")).some((key) => key.startsWith("call-option:")) ? true : null,
+    "the first call is on the Briefing",
+    30_000,
+  );
   await page.waitForTimeout(1500);
   await shot(page, "briefing-call");
   // The D-pad walks to the first answer; A takes it.
-  for (let step = 0; step < 6 && (await focusOf(page, "CampaignBriefing")) !== answer; step += 1) {
+  const firstOption = (await stopKeys(page, "CampaignBriefing")).find((key) => key.startsWith("call-option:"))!;
+  for (let step = 0; step < 6 && (await focusOf(page, "CampaignBriefing")) !== firstOption; step += 1) {
     await press(page, DOWN);
   }
-  expect(await focusOf(page, "CampaignBriefing")).toBe(answer);
+  expect(await focusOf(page, "CampaignBriefing")).toBe(firstOption);
   const options = async (): Promise<number> =>
     (await stopKeys(page, "CampaignBriefing")).filter((key) => key.startsWith("call-option:")).length;
   expect(await options(), "the first call has two answers").toBe(2);
