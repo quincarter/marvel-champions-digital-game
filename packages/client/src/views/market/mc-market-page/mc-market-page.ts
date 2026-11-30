@@ -17,6 +17,7 @@ import type { McMarketBar } from "../../../components/market/mc-market-bar/McMar
 import type { McMarketSheet } from "../../../components/market/mc-market-sheet/McMarketSheet.js";
 import type { McMarketStall } from "../../../components/market/mc-market-stall/McMarketStall.js";
 import type { MarketEvent } from "../../../components/market/market.types.js";
+import { tierScrollDelta } from "./tier-scroll.js";
 import { McMarketPageStyles } from "./mc-market-page.styles.js";
 import type { MarketPageModel } from "./mc-market-page.types.js";
 
@@ -93,14 +94,21 @@ export class McMarketPage extends LitElement {
     return this.renderRoot.querySelector<McMarketStall>("mc-market-stall");
   }
 
-  /** Scrolls the stall so `price`'s tier heading sits at the top. Returns the tier's first card, or null. */
+  /** Scrolls the stall to `price`'s tier: its heading at the top, or, for a tier taller than the list, its cards ending above the bar (`tier-scroll.ts`). Returns the tier's first card, or null. */
   jumpTo(price: number): string | null {
     const stall = this.#stall;
     const shelf = this.scroller;
     const heading = stall?.tierHeading(price);
     if (!stall || !shelf || !heading) return null;
     this.#programmatic = true;
-    shelf.scrollTop += heading.getBoundingClientRect().top - shelf.getBoundingClientRect().top - 12;
+    const port = shelf.getBoundingClientRect();
+    const headingTop = heading.getBoundingClientRect().top;
+    shelf.scrollTop += tierScrollDelta({
+      headingTop,
+      tierBottom: stall.tierBottom(price) ?? headingTop,
+      portTop: port.top,
+      portHeight: port.height,
+    });
     this.activePrice = price;
     setTimeout(() => (this.#programmatic = false), 80);
     return heading.dataset.first || null;

@@ -46,6 +46,12 @@ export class McMarketStall extends MarketElement {
     return this.renderRoot.querySelector<HTMLElement>(`[data-tier="${price}"]`);
   }
 
+  /** Where tier `price`'s last card ends (viewport pixels), or null: the jump keeps it above the action bar. */
+  tierBottom(price: number): number | null {
+    const cards = this.tierHeading(price)?.parentElement?.querySelector<HTMLElement>(".cards");
+    return cards ? cards.getBoundingClientRect().bottom : null;
+  }
+
   /** The tiers' prices with the heading's offset from the top of this element, in order: what the chips light from. */
   tierOffsets(): readonly { readonly price: number; readonly top: number; readonly first: string | null }[] {
     const base = this.getBoundingClientRect().top;
