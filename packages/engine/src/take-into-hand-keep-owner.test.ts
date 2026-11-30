@@ -167,7 +167,12 @@ describe("takeIntoHand with keepOwner: a card in a hand that is not its owner's"
     expect(pile(after.state, P2)).toContain(hook.id);
     expect(mustInstance(after.state, t.card).controllerId).toBe(P1);
     expect(moves(after.events, t.card)).toEqual([{ kind: "discard", playerId: P1 }]);
-    expect(after.events).toContainEqual({ type: "cardDiscardedFromHand", playerId: P2, instanceId: t.card });
+    expect(after.events).toContainEqual({
+      type: "cardDiscardedFromHand",
+      playerId: P2,
+      instanceId: t.card,
+      why: { kind: "spent", paidFor: P2 },
+    });
   });
 
   it("discarded from that hand by an effect, it goes to its owner's discard pile", () => {
