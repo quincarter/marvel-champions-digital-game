@@ -6,14 +6,12 @@
 import { CAMPAIGNS } from "@mc/cards";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { legacyDeckFreezeOptIn } from "../../../campaign/deck-freeze-choice.js";
-import type { CampaignService } from "../../../campaign/campaign-service.js";
+import { rolledBackRecord, type CampaignService } from "../../../campaign/campaign-service.js";
 import { deckFreezePolicyOf, frozenNonCampaignCardsOf } from "../../../view/campaign-deck-edit-model.js";
 
 /** `record` with a composed-but-unplayed attempt looked past (its snapshot's seats and position); nothing is written. */
 export function viewWithoutAttempt(record: CampaignRecord): CampaignRecord {
-  return record.attempt
-    ? { ...record, seats: record.attempt.logBefore.seats, position: record.attempt.logBefore.position }
-    : record;
+  return record.attempt ? rolledBackRecord(record) : record;
 }
 
 /** Whether the seat has opted into the optional freeze, in the run or (for a save from before) in the legacy key. */

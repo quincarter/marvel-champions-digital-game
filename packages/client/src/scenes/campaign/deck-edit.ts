@@ -136,7 +136,8 @@ export class CampaignDeckEditScene extends Phaser.Scene {
     const result = await runTransaction({
       apply: async () => {
         const discarded = before.attempt ? await service.discardAttempt(before) : before;
-        return service.migrateLegacyDeckFreezeOptIn(discarded);
+        // The legacy keys stay until the hand-over is committed: a refused one restores the run and the preference is still there.
+        return service.migrateLegacyDeckFreezeOptIn(discarded, { keepLegacy: true });
       },
       proceed: async (current) => {
         const target = this.#builderTarget(data, current);
@@ -149,7 +150,10 @@ export class CampaignDeckEditScene extends Phaser.Scene {
       },
       alive: () => this.#screen.host.alive && !this.#screen.host.signal.aborted,
     });
-    if (result.status === "committed" || result.status === "cancelled") return;
+    if (result.status === "committed" || result.status === "cancelled") {
+      service.clearMigratedLegacyDeckFreezeOptIns(result.value);
+      return;
+    }
     this.#fail(t("deckEdit.failed"), true);
   }
 

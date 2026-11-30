@@ -150,6 +150,26 @@ export interface CampaignGames {
   retire(gameId: string): Promise<void>;
 }
 
+/**
+ * `record` as it stood before its composed-but-unplayed attempt: the snapshot the attempt was composed from (seats, shared and hidden records,
+ * position, RNG), minus the attempt. Pure. `discardAttempt` writes exactly this, and every screen that only wants to *look* past an attempt
+ * (the Cover, the Frozen deck, Deck edit's decision) reads it through `viewWithoutAttempt`, so the two can never drift apart.
+ */
+export function rolledBackRecord(record: CampaignRecord): CampaignRecord {
+  const { attempt, ...rest } = record;
+  const before = attempt!.logBefore;
+  return {
+    ...rest,
+    seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign }).seats,
+    shared: before.shared,
+    hidden: before.hidden,
+    // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
+    removedFromCampaign: record.removedFromCampaign,
+    position: before.position,
+    rng: before.rng,
+  };
+}
+
 export class CampaignService {
   readonly storage: CampaignStorage;
   readonly #campaignDeps: () => CampaignDeps;
@@ -311,18 +331,7 @@ export class CampaignService {
 
   /** The log of `record` as it stood before its composed attempt (the snapshot the attempt was composed from); pure. */
   #rolledBack(record: CampaignRecord): CampaignLog {
-    const { attempt, ...rest } = record;
-    const before = attempt!.logBefore;
-    return {
-      ...rest,
-      seats: withRemovedCardsOutOfDecks({ seats: before.seats, removedFromCampaign: record.removedFromCampaign }).seats,
-      shared: before.shared,
-      hidden: before.hidden,
-      // RRG 1.8 p. 29: a removal outlives even a retry, so it outlives an attempt that was never played.
-      removedFromCampaign: record.removedFromCampaign,
-      position: before.position,
-      rng: before.rng,
-    };
+    return rolledBackRecord(record);
   }
 
   /**
@@ -544,7 +553,10 @@ export class CampaignService {
    * already have recorded, then clears each migrated key so it is never re-read. A record with nothing to migrate
    * (a fresh run, or one already migrated) is returned unchanged and writes nothing.
    */
-  async migrateLegacyDeckFreezeOptIn(record: CampaignRecord): Promise<CampaignRecord> {
+  async migrateLegacyDeckFreezeOptIn(
+    record: CampaignRecord,
+    options: { readonly keepLegacy?: boolean } = {},
+  ): Promise<CampaignRecord> {
     const toMigrate = record.seats
       .map((seat) => seat.seatNumber)
       .filter(
@@ -557,8 +569,15 @@ export class CampaignService {
       updatedAt: this.#now(),
     };
     await this.storage.put(next);
-    for (const seatNumber of toMigrate) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
+    // `keepLegacy`: the caller will clear the keys itself once what it is doing is committed (`clearMigratedLegacyDeckFreezeOptIns`), so a
+    // step it has to undo cannot lose the preference: the run goes back and the key is still there.
+    if (!options.keepLegacy) for (const seatNumber of toMigrate) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
     return next;
+  }
+
+  /** Clears the legacy keys of every seat the run itself now records as opted in (idempotent): the second half of a `keepLegacy` migration. */
+  clearMigratedLegacyDeckFreezeOptIns(record: CampaignRecord): void {
+    for (const seatNumber of record.deckFreezeOptIns ?? []) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
   }
 
   /**

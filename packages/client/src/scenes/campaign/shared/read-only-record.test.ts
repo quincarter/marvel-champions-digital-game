@@ -80,4 +80,28 @@ describe("the read-only view Deck edit and Frozen deck share", () => {
     expect(service.isDeckFreezeOptedIn(started, 1)).toBe(false);
     expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(true);
   });
+
+  test("is exactly what discardAttempt would write: the same log, so the two cannot drift apart", async () => {
+    const { service } = setup();
+    const started = await service.start({ campaignId: "trors", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    const composed = await service.compose(started);
+    if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
+    const view = viewWithoutAttempt(composed.record);
+    const discarded = await service.discardAttempt(composed.record);
+    for (const field of ["seats", "shared", "hidden", "removedFromCampaign", "position", "rng"] as const) {
+      expect(view[field], field).toEqual(discarded[field]);
+    }
+    expect(view.attempt).toBeUndefined();
+  });
+
+  test("a keepLegacy migration records the opt-in but leaves the legacy key until it is cleared, so an undone step loses nothing", async () => {
+    const { service } = setup();
+    const started = await service.start({ campaignId: "sm", seats: roster, poolVersion: POOL_VERSION, seed: 11 });
+    writeLegacyDeckFreezeOptInForTest(started.id, 1);
+    const migrated = await service.migrateLegacyDeckFreezeOptIn(started, { keepLegacy: true });
+    expect(service.isDeckFreezeOptedIn(migrated, 1)).toBe(true);
+    expect(legacyDeckFreezeOptIn(started.id, 1), "the key survives until the hand-over is committed").toBe(true);
+    service.clearMigratedLegacyDeckFreezeOptIns(migrated);
+    expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(false);
+  });
 });
