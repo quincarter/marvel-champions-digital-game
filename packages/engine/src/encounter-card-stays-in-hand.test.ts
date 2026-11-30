@@ -237,7 +237,9 @@ describe("§3.10 discarding it from hand", () => {
     expect(seat.hand).not.toContain(id);
     // The event card played and the treachery discarded.
     expect(seat.hand.length).toBe(handBefore - 2);
-    expect(events).toContainEqual({ type: "cardDiscardedFromHand", playerId: P1, instanceId: id });
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "cardDiscardedFromHand", playerId: P1, instanceId: id }),
+    );
     expectReplays(session);
   });
 
@@ -259,7 +261,12 @@ describe("§3.10 discarding it from hand", () => {
         to: { kind: "encounterDiscard", deckId: activeEncounterDeckId(played.state) },
       },
     ]);
-    expect(events).toContainEqual({ type: "cardDiscardedFromHand", playerId: P1, instanceId: id });
+    expect(events).toContainEqual({
+      type: "cardDiscardedFromHand",
+      playerId: P1,
+      instanceId: id,
+      why: { kind: "handSize" },
+    });
     const seat = mustPlayer(session.state, P1);
     expect(seat.discard).not.toContain(id);
     expect(seat.hand).not.toContain(id);
