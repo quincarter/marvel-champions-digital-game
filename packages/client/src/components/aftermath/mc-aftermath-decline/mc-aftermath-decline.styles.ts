@@ -24,4 +24,8 @@ export const McAftermathDeclineStyles = css`
     border-style: solid;
     border-color: var(--mc-line-caution);
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .words {
+    pointer-events: none;
+  }
 `;

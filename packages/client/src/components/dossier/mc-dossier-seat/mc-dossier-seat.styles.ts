@@ -49,4 +49,9 @@ export const McDossierSeatStyles = css`
   .label-only {
     font-size: 15px;
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .text,
+  .label-only {
+    pointer-events: none;
+  }
 `;

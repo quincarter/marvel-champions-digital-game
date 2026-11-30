@@ -141,4 +141,10 @@ export const McMarketCellStyles = css`
     color: var(--mc-text-paper);
     opacity: 1;
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .head,
+  .detail,
+  .tag {
+    pointer-events: none;
+  }
 `;

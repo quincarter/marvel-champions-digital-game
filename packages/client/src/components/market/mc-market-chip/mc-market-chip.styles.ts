@@ -26,4 +26,8 @@ export const McMarketChipStyles = css`
   .display {
     font-size: 22px;
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .display {
+    pointer-events: none;
+  }
 `;

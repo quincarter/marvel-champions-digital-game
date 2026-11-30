@@ -31,4 +31,8 @@ export const McAftermathPickerCellStyles = css`
     text-transform: none;
     overflow-wrap: anywhere;
   }
+  /* The press is the whole control: its words are never the pointer's target (a real pointer on them did not press). */
+  .name {
+    pointer-events: none;
+  }
 `;

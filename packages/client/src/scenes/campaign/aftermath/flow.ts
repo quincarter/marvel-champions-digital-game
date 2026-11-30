@@ -12,8 +12,12 @@
  * Reading it early would mean re-deriving a `record` write from the finished game ourselves, the "client computes state" mistake. So
  * the tag appears only once the fold has nothing left to ask.
  *
- * Every answer that comes back is read only while its visit is open and it is the newest fold (`guard`), and a failure leaves an
- * error with Retry (`state.error`), never a screen that waits for nothing.
+ * **Visit-scoped.** Every step is a `host.load` (the newest of its key wins, a visit that ended reads nothing), and each side effect
+ * (resuming the finished game into the shared store, saving it, folding it) is checked against the request's own signal first: a
+ * visit that has ended changes nothing shared. A failure leaves an error with Retry, never a screen that waits for nothing.
+ *
+ * **A fold is committed once.** When a fold is done its record is adopted at once, and the hand-over that follows (Rewind, the
+ * Finale) is awaited: if it is refused the screen says so and Retry only tries the hand-over again, never the fold.
  */
 import type { CardId } from "@mc/content";
 import { isAttemptGame, unfoldedGameOf } from "../../../campaign/unfolded-game.js";
@@ -37,6 +41,7 @@ import {
 import { resolveComicBeats } from "../../../view/comic-reader-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { SCENES } from "../../keys.js";
+import type { CampaignHost } from "../shared/campaign-host.js";
 import type { AftermathState } from "./state.js";
 
 const heroNameOfCard = (id: string): string | undefined => {
@@ -46,18 +51,20 @@ const heroNameOfCard = (id: string): string | undefined => {
 
 type ScreenKey = (typeof SCENES)[keyof typeof SCENES];
 
-export class AftermathFlow {
-  /** Bumped on every fold: an older one's answer is not read. */
-  #version = 0;
+/** A request that was superseded or whose visit ended: it throws this at its next check and `host.load` reports it as stale. */
+class Superseded extends Error {}
 
+export interface AftermathFlowHost {
+  readonly load: CampaignHost<"mc-aftermath-page">["load"];
+  /** The visit's hand-over to another screen: whether it was accepted. */
+  readonly go: (key: ScreenKey, data?: object) => Promise<boolean>;
+}
+
+export class AftermathFlow {
   constructor(
     private readonly state: AftermathState,
     private readonly draw: () => void,
-    /** The visit's hand-over to another screen (the host's refusable `navigate`). */
-    private readonly go: (key: ScreenKey, data?: object) => void,
-    private readonly alive: () => boolean,
-    /** What starting a new group resets in the scene (the picker's search worker). */
-    private readonly onNewGroup: () => void,
+    private readonly host: AftermathFlowHost,
   ) {}
 
   /** The game being folded was adjusted by hand or undone past a reveal (issue #791): the run stops earning rewards. */
@@ -67,20 +74,26 @@ export class AftermathFlow {
 
   #optionOf = (cardId: CardId) => aftermathOptionOf(cardId, campaignCardsById());
 
-  /** Runs `work`, then `done` while this visit is open and this is the newest fold; a failure shows Retry. */
-  async #guard<T>(work: () => Promise<T>, done: (value: T) => void | Promise<void>): Promise<void> {
-    const version = ++this.#version;
-    const current = (): boolean => this.alive() && version === this.#version;
-    try {
-      const value = await work();
-      if (current()) await done(value);
-    } catch (error) {
-      if (!current()) return;
+  /** Runs `work` as the newest request of `key`; `done` only for it while the visit is open; a failure shows Retry. */
+  async #run<T>(
+    key: string,
+    work: (alive: () => void) => Promise<T>,
+    done: (value: T) => void | Promise<void>,
+  ): Promise<void> {
+    const outcome = await this.host.load(key, (signal) =>
+      work(() => {
+        if (signal.aborted) throw new Superseded();
+      }),
+    );
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") {
       this.state.busy = false;
       this.state.phase = "error";
-      this.state.error = error instanceof Error ? error.message : String(error);
+      this.state.error = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
       this.draw();
+      return;
     }
+    await done(outcome.value);
   }
 
   /** Loads the run and the finished game, folds a loss at once, and opens a win's first question. */
@@ -89,68 +102,100 @@ export class AftermathFlow {
     state.phase = "loading";
     state.error = null;
     this.draw();
-    return this.#guard(
-      async () => {
+    return this.#run(
+      "fold",
+      async (check) => {
         const service = campaignService();
         const record = await service.load(state.data.runId);
+        check();
         if (!record) return { kind: "gone" as const };
         if (!record.attempt) return { kind: "unfolded" as const, record };
         const { store } = appSession();
         // Only the game this issue was dealt as is its result (#451). Anything else on the table (an earlier game of an issue being
         // retried, or none) is never scored: the issue's own finished game is picked up if there is one, else the Briefing opens it.
         if (!store.state.game?.outcome || !isAttemptGame(record, store.state.config)) {
-          const own = unfoldedGameOf(record, await store.listSaves());
-          if (own) await store.resume(own.id);
+          const saves = await store.listSaves();
+          check();
+          const own = unfoldedGameOf(record, saves);
+          if (own) {
+            await store.resume(own.id);
+            check();
+          }
           if (!store.state.game?.outcome || !isAttemptGame(record, store.state.config)) {
             return { kind: "briefing" as const, record };
           }
         }
         const won = store.state.game?.outcome?.result === "win";
         const saved = await store.save();
+        check();
         // The finished game itself: `latestSave` names only an active game, never this one, which has its result.
         const gameId = unfoldedGameOf(record, await store.listSaves())?.id ?? null;
-        return { kind: "ready" as const, record, saved, gameId, won };
+        check();
+        if (!won) {
+          // A loss folds with no question: the completed record is the result, committed once.
+          const result = await service.fold(record, saved, [], gameId, this.#adjusted());
+          check();
+          if (result.kind !== "done") {
+            // MC10 never asks a defeat question; another box that did would need its own screen, not a silent guess.
+            throw new Error("This box's loss asks a question this screen doesn't know how to show yet.");
+          }
+          return { kind: "lost" as const, record: result.record, saved, gameId };
+        }
+        return { kind: "won" as const, record, saved, gameId };
       },
       async (loaded) => {
-        if (loaded.kind === "gone") return this.go(SCENES.campaignSaga);
+        if (loaded.kind === "gone") return void (await this.#exit(SCENES.campaignSaga));
         if (loaded.kind === "unfolded") {
           // Nothing to fold (a stale or repeated visit): land somewhere that still makes sense of the record.
           const { record } = loaded;
-          return record.status === "won"
-            ? this.go(SCENES.campaignFinale, { runId: record.id })
-            : this.go(SCENES.campaignRun, { runId: record.id });
+          return void (await (record.status === "won"
+            ? this.#exit(SCENES.campaignFinale, { runId: record.id })
+            : this.#exit(SCENES.campaignRun, { runId: record.id })));
         }
-        if (loaded.kind === "briefing") return this.go(SCENES.campaignBriefing, { runId: loaded.record.id });
+        if (loaded.kind === "briefing") {
+          return void (await this.#exit(SCENES.campaignBriefing, { runId: loaded.record.id }));
+        }
         const { record } = loaded;
         state.record = record;
-        state.nodeId = record.attempt!.nodeId;
+        state.nodeId = loaded.kind === "lost" ? state.nodeId : record.attempt!.nodeId;
+        if (loaded.kind === "won" || state.nodeId === null) state.nodeId = record.attempt?.nodeId ?? state.nodeId;
         state.seats = record.seats.map((seat) => ({
           seatNumber: seat.seatNumber,
           heroName: heroNameOfCard(seat.identityCardId as string) ?? `Seat ${seat.seatNumber}`,
         }));
         state.saved = loaded.saved;
         state.gameId = loaded.gameId;
-        // `campaignResultOf` treats anything but "win" as a campaign loss (RRG 1.8 has no "conceded" campaign outcome: a conceded
-        // game is a game the players did not win), so this branch matches that rather than narrowing itself to "loss".
-        if (!loaded.won) return this.#foldLoss();
+        if (loaded.kind === "lost") {
+          // The fold is committed: adopt the completed record, and only the hand-over can be retried.
+          const nodeId = (loaded.record.history.at(-1)?.nodeId as string | undefined) ?? state.nodeId;
+          state.record = loaded.record;
+          return void (await this.#exit(SCENES.campaignRewind, { runId: loaded.record.id, nodeId }));
+        }
         await this.advance();
       },
     );
   }
 
-  async #foldLoss(): Promise<void> {
+  /**
+   * Hands over to another screen. A refused hand-over gives the screen back saying so; the destination is kept so that Retry only
+   * asks the hand-over again, never the fold that is already committed.
+   */
+  async #exit(key: ScreenKey, data?: object): Promise<void> {
     const state = this.state;
-    const record = state.record!;
-    const result = await campaignService().fold(record, state.saved!, [], state.gameId, this.#adjusted());
-    if (result.kind !== "done") {
-      // MC10 never asks a defeat question; another box that did would need its own screen, not a silent guess.
-      throw new Error("This box's loss asks a question this screen doesn't know how to show yet.");
-    }
-    this.go(SCENES.campaignRewind, { runId: record.id, nodeId: state.nodeId });
+    state.exit = { key, ...(data ? { data } : {}) };
+    state.busy = false;
+    const went = await this.host.go(key, data);
+    if (went) return;
+    state.phase = "error";
+    state.error = "The hand-over to the next screen did not go through.";
+    this.draw();
   }
 
+  /** Retry after a failure: only the hand-over if the fold is already committed, else where the fold stopped. */
   retry(): Promise<void> {
-    return this.state.record ? this.advance() : this.load();
+    const exit = this.state.exit;
+    if (exit) return this.#exit(exit.key, exit.data);
+    return this.state.record && this.state.saved ? this.advance() : this.load();
   }
 
   /** `startAftermathGroup`, plus resetting the picker's own search and filter: a fresh group starts with none carried over. */
@@ -160,23 +205,26 @@ export class AftermathFlow {
   }
 
   resetPicker(): void {
-    const state = this.state;
-    state.pickerText = "";
-    state.pickerRanking = null;
-    state.pickerAspect = null;
-    this.onNewGroup();
+    this.state.search.reset();
+    this.state.pickerAspect = null;
   }
 
   /** Calls `fold` with the answers accumulated so far and updates the phase from what comes back. */
   advance(): Promise<void> {
     const state = this.state;
     const { record, saved } = state;
-    if (!record || !saved) return Promise.resolve();
+    if (!record || !saved || state.exit) return Promise.resolve();
     state.phase = state.group ? state.phase : "loading";
     state.error = null;
-    return this.#guard(
-      () => campaignService().fold(record, saved, state.answers, state.gameId, this.#adjusted()),
-      (result) => {
+    return this.#run(
+      "fold",
+      async (check) => {
+        check();
+        const result = await campaignService().fold(record, saved, state.answers, state.gameId, this.#adjusted());
+        check();
+        return result;
+      },
+      async (result) => {
         state.busy = false;
         if (result.kind === "done") return this.#onFolded(result.record);
         const pending = result.choice;
@@ -192,7 +240,8 @@ export class AftermathFlow {
     );
   }
 
-  #onFolded(record: CampaignRecord): void {
+  /** The fold is done: its record is the state at once; a Finale or lost-campaign hand-over is awaited and retried alone. */
+  async #onFolded(record: CampaignRecord): Promise<void> {
     const state = this.state;
     state.record = record;
     const nodeId = state.nodeId;
@@ -200,10 +249,10 @@ export class AftermathFlow {
     const story = nodeId ? issueStoryFor(record.campaignId as string, nodeId) : null;
     const comicSteps = story?.aftermathBeats && pages ? resolveComicBeats(pages, story.aftermathBeats) : [];
     const destination = postFoldDestination(record.status, comicSteps.length > 0);
-    if (destination === "finale") return this.go(SCENES.campaignFinale, { runId: record.id });
+    if (destination === "finale") return this.#exit(SCENES.campaignFinale, { runId: record.id });
     if (destination === "campaignLost" && nodeId) {
       // A win that still loses the campaign (MC45 p. 20): the Rewind screen's campaign-lost variant, no retry offered.
-      return this.go(SCENES.campaignRewind, { runId: record.id, nodeId });
+      return this.#exit(SCENES.campaignRewind, { runId: record.id, nodeId });
     }
     // `group` is left as-is on purpose: by the time a commit loop reaches "done", every seat in it is already confirmed, which is
     // exactly what the summary shows (each hero's pick stays on screen). A win with no pending choice leaves it null.
@@ -229,18 +278,19 @@ export class AftermathFlow {
   commit(): Promise<void> {
     const state = this.state;
     const initial = state.group;
-    if (!initial || state.busy || !readyToCommit(initial)) return Promise.resolve();
+    const { record, saved } = state;
+    if (!initial || !record || !saved || state.busy || state.exit || !readyToCommit(initial)) return Promise.resolve();
     state.busy = true;
     this.draw();
-    const record = state.record;
-    const saved = state.saved;
-    if (!record || !saved) return Promise.resolve();
-    return this.#guard(
-      async () => {
+    return this.#run(
+      "fold",
+      async (check) => {
         let group: AftermathChoiceGroup = initial;
         const answers = [...state.answers];
         for (let guard = 0; guard < 8; guard++) {
+          check();
           const peek = await campaignService().fold(record, saved, answers, state.gameId, this.#adjusted());
+          check();
           if (peek.kind === "done") return { kind: "done" as const, record: peek.record, group, answers };
           const pending = peek.choice;
           if (!continuesGroup(group, pending)) return { kind: "next" as const, pending, group, answers };
@@ -279,16 +329,22 @@ export class AftermathFlow {
   confirmSeat(): Promise<void> {
     const state = this.state;
     const { group, record, saved } = state;
-    if (!group || !record || !saved || state.busy) return Promise.resolve();
+    if (!group || !record || !saved || state.busy || state.exit) return Promise.resolve();
     const seatNumber = group.currentSeatNumber;
     if (group.decisions[seatNumber]?.kind === "undecided") return Promise.resolve();
     const answer = answerFor(group, seatNumber);
     const answers = [...state.answers, answer];
     state.busy = true;
     this.draw();
-    return this.#guard(
-      () => campaignService().fold(record, saved, answers, state.gameId, this.#adjusted()),
-      (result) => {
+    return this.#run(
+      "fold",
+      async (check) => {
+        check();
+        const result = await campaignService().fold(record, saved, answers, state.gameId, this.#adjusted());
+        check();
+        return result;
+      },
+      async (result) => {
         state.busy = false;
         state.answers = answers;
         if (result.kind === "done") return this.#onFolded(result.record);

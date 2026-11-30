@@ -56,8 +56,12 @@ export const McMarketHeaderStyles = css`
     margin: 0;
     gap: 8px;
   }
+  :host([layout="phone"]) .chips {
+    flex-wrap: nowrap;
+  }
   :host([layout="phone"]) mc-market-chip {
     flex: 1 1 0;
+    min-width: 0;
   }
   :host([layout="phoneLandscape"]) {
     height: 100%;
