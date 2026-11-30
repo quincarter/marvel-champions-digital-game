@@ -17,12 +17,14 @@ import { localizedNameOf } from "../view/card-names.js";
 import { COMIC_ES_GMW } from "./comic-es/gmw.js";
 import { COMIC_ES_MTS } from "./comic-es/mts.js";
 import { COMIC_ES_SM } from "./comic-es/sm.js";
+import { COMIC_ES_MOJO } from "./comic-es/mojo.js";
 import { COMIC_ES_TRORS } from "./comic-es/trors.js";
 import type { StorySpeaker } from "./story.js";
 
 /** Every box's module by `Campaign.id`, for the coverage test and the lookup. */
 export const COMIC_TEXT_ES_BY_BOX: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   trors: COMIC_ES_TRORS,
+  mojo: COMIC_ES_MOJO,
   sm: COMIC_ES_SM,
   mts: COMIC_ES_MTS,
   gmw: COMIC_ES_GMW,
