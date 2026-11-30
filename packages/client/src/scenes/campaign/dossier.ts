@@ -24,7 +24,8 @@ import { campaignRunModel, lostAtLineOf } from "../../view/campaign-run-model.js
 import { SCENES } from "../keys.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { dossierPageModelOf } from "./dossier/page-model.js";
-import { TABS, newDossierState, type DossierState } from "./dossier/state.js";
+import { readRun } from "./dossier/read-run.js";
+import { TABS, newDossierState, type DossierState, type LoadedDossier } from "./dossier/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignDossierData, DossierTab } from "./routes.js";
 import { routeUnfoldedGame } from "./unfolded-game-route.js";
@@ -94,47 +95,61 @@ export class CampaignDossierScene extends Phaser.Scene {
     fadeScreenIn(this);
   }
 
-  /** Latest wins: a Retry while an older load is still out leaves that one's answer unread. */
-  #loadToken = 0;
-
+  /**
+   * Loads the run under the host's visit-scoped `load` (the newest request wins; a visit that ended, or a Retry that superseded it,
+   * reads nothing). The request's own signal goes to the unfolded-game resume, so a superseded request never resumes a game.
+   */
   async #load(data: CampaignDossierData): Promise<void> {
-    const token = ++this.#loadToken;
     const state = this.#state;
     state.status = "loading";
     this.#host.draw();
-    try {
-      await this.#loadRecord(data, token);
-    } catch {
-      if (token !== this.#loadToken || this.#host.signal.aborted) return;
+    const outcome = await this.#host.load("run", (signal) => this.#fetch(data, signal));
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") {
       // A failed load says so and offers Retry (and Back, in the bar): never a blank or a stuck screen.
       state.status = "error";
       this.#host.draw();
+      return;
     }
-  }
-
-  async #loadRecord(data: CampaignDossierData, token: number): Promise<void> {
-    const { signal } = this.#host;
-    const stale = (): boolean => signal.aborted || token !== this.#loadToken;
-    const state = this.#state;
-    const service = campaignService();
-    const record = await service.load(data.runId);
-    if (stale()) return;
-    if (!record) {
+    const result = outcome.value;
+    if (result.kind === "routed") return;
+    if (result.kind === "notFound") {
       state.status = "notFound";
       this.#host.draw();
       return;
     }
+    appSession().music?.playInterlude(result.loaded.campaignId);
+    state.loaded = result.loaded;
+    if (!result.loaded.seatNumbers.includes(state.seatNumber)) state.seatNumber = result.loaded.seatNumbers[0] ?? 1;
+    this.#host.draw();
+  }
+
+  /** Reads the record (and sends an unfolded finished game on to its Aftermath), then builds what the screen shows. */
+  async #fetch(
+    data: CampaignDossierData,
+    signal: AbortSignal,
+  ): Promise<
+    | { readonly kind: "notFound" }
+    | { readonly kind: "routed" }
+    | { readonly kind: "loaded"; readonly loaded: LoadedDossier }
+  > {
+    const service = campaignService();
     const host = this.#host;
-    if (
-      await routeUnfoldedGame(this, record, {
-        alive: () => !stale() && host.alive,
-        navigate: host.navigate.bind(host),
-        signal,
-      })
-    )
-      return;
-    if (stale()) return;
-    appSession().music?.playInterlude(record.campaignId as string);
+    const read = await readRun(
+      {
+        load: (runId) => service.load(runId),
+        route: (found, own) =>
+          routeUnfoldedGame(this, found, {
+            alive: () => host.alive && !own.aborted,
+            navigate: host.navigate.bind(host),
+            signal: own,
+          }),
+      },
+      data.runId,
+      signal,
+    );
+    if (read.kind !== "record") return read;
+    const { record } = read;
     const definition = service.definitionFor(record);
     const withMeta = { ...record, name: record.name, box: record.box };
     const story = storyFor(record.campaignId as string);
@@ -157,7 +172,7 @@ export class CampaignDossierScene extends Phaser.Scene {
       .map((node, index) => (record.position.resolved[node.id] === "completed" ? index + 1 : null))
       .filter((n): n is number => n !== null);
     const seatNumbers = record.seats.map((seat) => seat.seatNumber);
-    state.loaded = {
+    const loaded: LoadedDossier = {
       campaignName: record.name,
       box: record.box,
       campaignId: record.campaignId as string,
@@ -177,8 +192,7 @@ export class CampaignDossierScene extends Phaser.Scene {
       definition,
       heroes: new Map(),
     };
-    if (!seatNumbers.includes(state.seatNumber)) state.seatNumber = seatNumbers[0] ?? 1;
-    this.#host.draw();
+    return { kind: "loaded", loaded };
   }
 
   /** What the page said (a tap, or the focus route's click on a stop). */
