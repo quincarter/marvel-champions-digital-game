@@ -15,7 +15,7 @@ import { campaignCardsById, campaignPool } from "../../../content/campaign-pool.
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { requestScreen } from "../../../ui/transitions.js";
+import { requestScreenAsync } from "../../../ui/transitions.js";
 import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
 import { easierStartIsOn } from "../../../view/campaign-easier-start-model.js";
 import { awaitsIssuePick, currentNodeIdOf, issueNumberOfRecord } from "../../../view/campaign-issue-pick.js";
@@ -25,7 +25,7 @@ import { SCENES } from "../../keys.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import type { CampaignOpenerData } from "../routes.js";
 import type { LoadOutcome } from "../shared/campaign-host.js";
-import { runTransaction } from "../shared/transaction.js";
+import { runTransaction, step } from "../shared/transaction.js";
 import type { BriefingState } from "./context.js";
 
 /** What the flow needs from the screen's host (`shared/campaign-host.ts`). */
@@ -63,7 +63,7 @@ export class BriefingFlow {
 
   /** A hand-over to another screen: the host blocks the screen while it runs and gives it back when it is not accepted. */
   #go(key: string, data?: object): Promise<boolean> {
-    return this.#host.navigate(() => requestScreen(this.#scene, key, data));
+    return this.#host.navigate(() => requestScreenAsync(this.#scene, key, data));
   }
 
   /** Loads the run; a failure is shown (with Try again and Back) instead of leaving a blank page. */
@@ -281,8 +281,25 @@ export class BriefingFlow {
     // outlive a hand-over that does not happen: a refused one installs what the store now holds and composes the kept answers
     // again, so the page never draws, or launches from, the attempt that was discarded.
     const result = await runTransaction({
-      alive: () => this.#alive,
-      apply: () => (record.attempt ? campaignService().discardAttempt(record) : Promise.resolve(record)),
+      preflight: () => this.#alive,
+      steps: [
+        step<CampaignRecord>({
+          name: "discard-attempt",
+          apply: () => (record.attempt ? campaignService().discardAttempt(record) : Promise.resolve(record)),
+          // The store keeps the discarded attempt gone, so the screen takes on what it holds and composes the kept answers again.
+          compensate: (saved) => {
+            state.record = saved;
+            state.answers = kept;
+            state.pending = null;
+            state.deckProblemsFor = null;
+            state.editing = false;
+            this.#syncIssue(saved);
+            this.#redraw();
+            void this.compose();
+          },
+        }),
+      ],
+      visit: () => this.#alive,
       proceed: () =>
         this.#go(SCENES.campaignDeckEdit, {
           runId: state.data.runId,
@@ -296,27 +313,19 @@ export class BriefingFlow {
             },
           },
         }),
-      rollback: (saved) => {
-        state.record = saved;
-        state.answers = kept;
-        state.pending = null;
-        state.deckProblemsFor = null;
-        state.editing = false;
-        this.#syncIssue(saved);
-        this.#redraw();
-        void this.compose();
-      },
     });
-    if (result.status === "refused" && result.rollbackError !== undefined && this.#alive) {
-      const error = result.rollbackError;
-      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
-      this.#redraw();
-    }
-    if (result.status === "failed" && this.#alive) {
-      const error = result.error;
+    if (!this.#alive) return;
+    const reason = (error: unknown): string =>
+      t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
+    if (result.status === "failed") {
       state.editing = false;
-      state.startError = t("briefing.error.edit", { reason: error instanceof Error ? error.message : String(error) });
+      state.startError = reason(result.error);
       this.#redraw();
+    } else if (result.status === "refused" && result.compensationErrors.length > 0) {
+      state.startError = reason(result.compensationErrors[0]!.error);
+      this.#redraw();
+    } else if (result.status === "skipped") {
+      state.editing = false;
     }
   }
 

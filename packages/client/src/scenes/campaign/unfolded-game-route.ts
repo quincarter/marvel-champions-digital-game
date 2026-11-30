@@ -8,7 +8,7 @@ import type Phaser from "phaser";
 import { unfoldedGameOf } from "../../campaign/unfolded-game.js";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { appSession } from "../../session.js";
-import { requestScreen } from "../../ui/transitions.js";
+import { requestScreenAsync } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 
 /** Resumes share one store: a second resume starts only after the first has settled, so two never interleave in it. */
@@ -41,9 +41,9 @@ export async function routeUnfoldedGame(
   await turn;
   if (!alive()) return true;
   if (store.state.status === "failed" || !store.state.game?.outcome) return false;
-  const go = (): boolean => requestScreen(scene, SCENES.campaignAftermath, { runId: record.id });
+  const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
   if (guard) return (await guard.navigate(go)) || !alive();
-  go();
+  await go();
   return true;
 }
 
