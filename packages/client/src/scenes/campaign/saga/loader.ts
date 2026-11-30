@@ -29,3 +29,38 @@ export function applyFailure(state: SagaState, line: string): void {
   if (state.rows.length === 0) state.loadFailed = true;
   else state.error = line;
 }
+
+/** What a read came to (the host's `LoadOutcome`). */
+export type ReadOutcome =
+  | { readonly status: "ok"; readonly value: readonly SagaVolumeRow[] }
+  | { readonly status: "stale" }
+  | { readonly status: "error" };
+
+/**
+ * Settles one read into the state. Returns whether the screen must draw again.
+ *
+ * The read after an archive (`reconciling`) is a BARRIER: while `state.refreshing` holds, no ordinary read (a pack change, a
+ * language switch, an unlock) may touch the rows or end the barrier, whatever it came to, because it may have started before the
+ * archive and carry the archived run; nor may one that STARTED before the barrier and answers after it ended (`fresh` false). Only the reconciliation's own read ends it: a successful one replaces the rows, a failed one
+ * clears the stale rows (the page then offers Try again) rather than leave the old run's buttons.
+ */
+export function settleRead(
+  state: SagaState,
+  outcome: ReadOutcome,
+  options: {
+    readonly force: boolean;
+    readonly reconciling: boolean;
+    readonly failedLine: string;
+    /** The read started after the last barrier began or ended; one that started before may carry an archived run (default true). */
+    readonly fresh?: boolean;
+  },
+): boolean {
+  if (outcome.status === "stale") return false;
+  if (!options.reconciling && (state.refreshing || options.fresh === false)) return false;
+  if (outcome.status === "error") {
+    if (options.reconciling) state.rows = [];
+    applyFailure(state, options.failedLine);
+    return true;
+  }
+  return applyRows(state, outcome.value, options.force) || options.reconciling;
+}
