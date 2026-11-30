@@ -194,7 +194,7 @@ export class AftermathFlow {
   /** Retry after a failure: only the hand-over if the fold is already committed, else where the fold stopped. */
   retry(): Promise<void> {
     const exit = this.state.exit;
-    if (exit) return this.#exit(exit.key, exit.data);
+    if (exit) return this.#exit(exit.key as ScreenKey, exit.data);
     return this.state.record && this.state.saved ? this.advance() : this.load();
   }
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mount, wordsOf } from "../../test-support.js";
 import { option } from "../../test-support.js";
 import "../mc-aftermath-option.js";
+import { McAftermathOptionStyles } from "../mc-aftermath-option.styles.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -20,5 +21,9 @@ describe("mc-aftermath-option", () => {
       { type: "pick", seat: 1, cardId: "27040" },
       { type: "inspect", cardId: "27040" },
     ]);
+  });
+
+  it("keeps its words out of the pointer's way: a real pointer on them did not press (found in a browser, not by a synthetic one)", () => {
+    expect(McAftermathOptionStyles.cssText).toMatch(/\.text[^{]*\{\s*pointer-events:\s*none/);
   });
 });

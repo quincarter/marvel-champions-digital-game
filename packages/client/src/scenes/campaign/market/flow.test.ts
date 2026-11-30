@@ -23,11 +23,11 @@ vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => n
 import { MarketFlow } from "./flow.js";
 import { newMarketState, type MarketState } from "./state.js";
 
-const ask = (tier: number): CampaignPendingChoice =>
+const ask = (tier: number, seatNumber = 1): CampaignPendingChoice =>
   ({
     instructionId: "i",
     slot: `market-${tier}-1`,
-    seatNumber: 1,
+    seatNumber,
     chooser: "eachSeat",
     random: false,
     options: [`${tier}0001`],
@@ -92,6 +92,38 @@ describe("Market checkout", () => {
     expect(state.answers.map((a: CampaignChoiceAnswer) => a.slot)).toEqual(["market-1-1", "market-2-1"]);
     expect(state.answers.flatMap((a: CampaignChoiceAnswer) => a.picked)).toEqual(["10001", "20001"]);
     expect(state.notice).toBeNull();
+  });
+});
+
+describe("Market carts", () => {
+  it("never carries one seat's unconsumed cart into the next seat's turn", async () => {
+    const { state, flow } = setup();
+    // Seat 1 buys its 1U card; the next ask is seat 2's, and the 2U card still in seat 1's cart must not follow.
+    compose.mockResolvedValueOnce({ kind: "choice", choice: ask(1, 2) });
+    await flow.checkout();
+    expect(state.pending?.seatNumber).toBe(2);
+    expect(state.cartSeatNumber).toBe(2);
+    expect(state.cart).toEqual([]);
+  });
+
+  it("puts an ask back as it was found when the hand-over to Briefing is refused", async () => {
+    const { state } = setup();
+    const left: string[] = [];
+    const refusing = new MarketFlow(state, () => undefined, {
+      load: async (_key, run) => ({ status: "ok", value: await run(new AbortController().signal) }),
+      leave: async (to) => {
+        left.push(to);
+        return false;
+      },
+      alive: () => true,
+    });
+    compose.mockResolvedValueOnce({ kind: "done" });
+    await refusing.checkout();
+    expect(left).toEqual(["briefing"]);
+    expect(state.answers).toEqual([]);
+    expect(state.pending?.slot).toBe("market-1-1");
+    expect(state.cart).toHaveLength(2);
+    expect(state.notice).toBe("market.checkoutFailed");
   });
 });
 

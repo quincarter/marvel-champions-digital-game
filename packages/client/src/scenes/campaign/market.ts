@@ -21,13 +21,13 @@ import { MARKET_EVENT, type MarketEvent } from "../../components/market/market.t
 import type { CardId } from "@mc/content";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { MarketFlow } from "./market/flow.js";
 import { afterIssueOf, marketPageModelOf } from "./market/page-model.js";
 import { newMarketState, type MarketState } from "./market/state.js";
-import { CampaignHost } from "./shared/campaign-host.js";
+import { CampaignHost, type VisitScope } from "./shared/campaign-host.js";
 import type { CampaignMarketData } from "./routes.js";
 
 export class CampaignMarketScene extends Phaser.Scene {
@@ -95,10 +95,11 @@ export class CampaignMarketScene extends Phaser.Scene {
       this.#hints = null;
     });
     host.element.addEventListener(MARKET_EVENT, (event) => this.#heard(event.detail));
-    this.#flow = new MarketFlow(this.#state, () => host.draw(), {
-      load: (key, run) => host.load(key, run),
-      leave: (to) => this.#leaveTo(to),
-      alive: () => host.alive && !host.signal.aborted,
+    const scope = host.scope();
+    this.#flow = new MarketFlow(this.#state, () => scope.draw(), {
+      load: (key, run) => scope.load(key, run),
+      leave: (to) => this.#leaveTo(to, scope),
+      alive: () => !scope.signal.aborted,
     });
     void this.#flow.load();
     fadeScreenIn(this);
@@ -132,15 +133,15 @@ export class CampaignMarketScene extends Phaser.Scene {
    * Hands the flow back to Briefing with whatever this visit has decided so far (`market/flow.ts`), or to the shelf if the run is gone.
    * Answers whether the hand-over was accepted; a refused one gives the screen back with Retry, and only for the visit that asked.
    */
-  async #leaveTo(to: "briefing" | "saga"): Promise<boolean> {
+  async #leaveTo(to: "briefing" | "saga", scope: VisitScope): Promise<boolean> {
     const state = this.#state;
-    const { signal } = this.#host;
+    const { signal } = scope;
     const record = state.record;
     const { answers, data } = state;
-    const went = await this.#host.navigate(() =>
+    const went = await scope.navigate(() =>
       to === "saga" || !record
-        ? requestScreen(this, SCENES.campaignSaga)
-        : requestScreen(this, SCENES.campaignBriefing, {
+        ? requestScreenAsync(this, SCENES.campaignSaga)
+        : requestScreenAsync(this, SCENES.campaignBriefing, {
             runId: record.id,
             answers,
             ...(data.replaySeed === undefined ? {} : { replaySeed: data.replaySeed }),
@@ -160,15 +161,15 @@ export class CampaignMarketScene extends Phaser.Scene {
     const record = this.#state.record;
     // Nothing loaded (a failed or slow first load): Back goes to the shelf, never nowhere.
     if (!record) {
-      void this.#host.navigate(() => requestScreen(this, SCENES.campaignSaga));
+      void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignSaga));
       return;
     }
     if (this.#state.busy) return;
     const { previousNodeId } = afterIssueOf(this.#state);
     void this.#host.navigate(() =>
       previousNodeId
-        ? requestScreen(this, SCENES.campaignIssue, { runId: record.id, nodeId: previousNodeId })
-        : requestScreen(this, SCENES.campaignRun, { runId: record.id }),
+        ? requestScreenAsync(this, SCENES.campaignIssue, { runId: record.id, nodeId: previousNodeId })
+        : requestScreenAsync(this, SCENES.campaignRun, { runId: record.id }),
     );
   }
 

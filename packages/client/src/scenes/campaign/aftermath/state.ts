@@ -4,6 +4,7 @@
  */
 import type { CoreAspect } from "@mc/content";
 import type { CampaignChoiceAnswer } from "@mc/engine";
+import type { PickerSearch } from "../roster/picker-search.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import type { SavedGame } from "../../../engine/host.js";
 import type { AftermathChoiceGroup, AftermathSeat } from "../../../view/campaign-aftermath-model.js";
@@ -31,13 +32,17 @@ export interface AftermathState {
   /** Set only once the fold reaches "summary" for a page-based box's issue that names `aftermathBeats`; empty keeps the plain summary. */
   comicSteps: readonly ResolvedComicBeat[];
   comicCurrent: number;
-  /** MC27 p. 22's node 9 collection picker: its search text, the worker's latest ranking and the aspect chip. Reset with each new group. */
-  pickerText: string;
-  pickerRanking: ReadonlyMap<string, number> | null;
+  /** MC27 p. 22's node 9 collection picker: its search (the epoch-safe state machine Roster's picker uses) and the aspect chip. Reset with each new group. */
+  readonly search: PickerSearch;
   pickerAspect: PickerAspect;
+  /**
+   * Where the visit goes once the fold is committed (Rewind, the Finale), set when the hand-over is first asked. A refused hand-over
+   * leaves this set, so Retry only asks the hand-over again and never folds the committed result a second time.
+   */
+  exit: { readonly key: string; readonly data?: object } | null;
 }
 
-export function newAftermathState(data: CampaignAftermathData): AftermathState {
+export function newAftermathState(data: CampaignAftermathData, search: PickerSearch): AftermathState {
   return {
     data,
     record: null,
@@ -52,8 +57,8 @@ export function newAftermathState(data: CampaignAftermathData): AftermathState {
     error: null,
     comicSteps: [],
     comicCurrent: 0,
-    pickerText: "",
-    pickerRanking: null,
+    search,
     pickerAspect: null,
+    exit: null,
   };
 }
