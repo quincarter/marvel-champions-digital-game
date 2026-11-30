@@ -3,6 +3,7 @@ import {
   KEYBOARD_HAND_VALUES,
   SHORTCUTS,
   chordMatches,
+  seatShortcutId,
   shortcutCaps,
   shortcutKeys,
   shortcutOf,
@@ -78,6 +79,19 @@ describe("keyboard map", () => {
         }
       }
     }
+  });
+
+  it("puts the team rail's View on F1-F4 and Act on Shift+F1-F4 under both hands (#1079)", () => {
+    for (const hand of KEYBOARD_HAND_VALUES) {
+      expect(shortcutCaps("viewSeat1", hand)).toEqual(["F1"]);
+      expect(shortcutCaps("viewSeat4", hand)).toEqual(["F4"]);
+      expect(shortcutCaps("actSeat2", hand)).toEqual(["Shift", "F2"]);
+    }
+    expect(seatShortcutId("actSeat", 0)).toBe("actSeat1");
+    expect(seatShortcutId("viewSeat", 4)).toBeNull();
+    expect(shortcutsFor(keydown("F3"), "left")).toEqual(["viewSeat3"]);
+    expect(shortcutsFor(keydown("F3", { shift: true }), "right")).toEqual(["actSeat3"]);
+    expect(shortcutsFor(keydown("Digit3", { shift: true }), "left")).toEqual([]);
   });
 
   it("matches on the physical key and exact modifiers", () => {
