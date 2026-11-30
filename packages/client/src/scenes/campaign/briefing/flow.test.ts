@@ -143,6 +143,34 @@ describe("loading the run", () => {
   });
 });
 
+describe("redirecting away from a run that is gone or finished", () => {
+  it("a refused hand-over from a missing run shows a recoverable error with Try again, not a blank loading page", async () => {
+    const { state, flow, redraw } = setup({ record: null });
+    service.load.mockResolvedValue(null);
+    service.discardStaleAttempt.mockResolvedValue(null);
+    goToScreen.mockReturnValueOnce(false);
+    await flow.load();
+    expect(state.record).toBeNull();
+    expect(state.loadError).not.toBeNull();
+    expect(redraw).toHaveBeenCalled();
+    // Try again loads again, and the redirect now goes through.
+    flow.retry();
+    await vi.waitFor(() => expect(goToScreen).toHaveBeenCalledTimes(2));
+    expect(state.loadError).toBeNull();
+  });
+
+  it("a refused hand-over from a finished run shows the same recoverable error", async () => {
+    const { state, flow } = setup({ record: null });
+    service.load.mockResolvedValue({ id: "run", campaignId: "mut_gen", position: { nextNodeId: null }, seats: [] });
+    service.discardStaleAttempt.mockImplementation(async (r: unknown) => r);
+    service.definitionFor.mockReturnValue({ graph: { nodes: [], kind: "linear" }, logFields: [] });
+    goToScreen.mockReturnValueOnce(false);
+    await flow.load();
+    expect(state.loadError).not.toBeNull();
+    expect(state.record).toBeNull();
+  });
+});
+
 describe("a visit that ends", () => {
   it("does nothing when a delayed compose comes back after the visit ended", async () => {
     const { state, flow, redraw, visit } = setup();
@@ -157,70 +185,47 @@ describe("a visit that ends", () => {
     expect(redraw).not.toHaveBeenCalled();
     expect(goToScreen).not.toHaveBeenCalled();
   });
-
-  it("does not navigate to the deck editor when the visit ended while the attempt was being discarded", async () => {
-    const { flow, navigate, visit } = setup({ record: record(true) });
-    const slow = deferred<void>();
-    service.discardAttempt.mockReturnValueOnce(slow.promise);
-    const editing = flow.editDecks(1);
-    visit.abort();
-    slow.resolve();
-    await editing;
-    expect(goToScreen).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-  });
 });
 
 describe("editing a deck", () => {
-  it("serializes: two presses discard the attempt once, and Open waits", async () => {
+  it("only navigates: the Briefing discards nothing, and the answers ride in the route payload", async () => {
     const { state, flow } = setup({ record: record(true) });
-    const slow = deferred<void>();
-    service.discardAttempt.mockReturnValueOnce(slow.promise);
+    await flow.editDecks(1);
+    expect(service.discardAttempt).not.toHaveBeenCalled();
+    expect(goToScreen).toHaveBeenCalledTimes(1);
+    const payload = goToScreen.mock.calls[0]!.slice(1) as [
+      string,
+      { runId: string; seatNumber: number; returnTo: { data: { answers?: unknown[]; openerReadNodeId?: string } } },
+    ];
+    expect(payload[1].runId).toBe("run");
+    expect(payload[1].seatNumber).toBe(1);
+    expect(payload[1].returnTo.data.answers?.length).toBeGreaterThan(0);
+    expect(payload[1].returnTo.data.openerReadNodeId).toBe("n1");
+    // The record on the page is untouched: it still holds the composed attempt.
+    expect(state.record?.attempt).toBeTruthy();
+  });
+
+  it("serializes: two presses navigate once, and Open waits", async () => {
+    const { state, flow } = setup({ record: record(true) });
     const first = flow.editDecks(1);
     const second = flow.editDecks(1);
     expect(state.editing).toBe(true);
     await second;
     await flow.openIssue();
-    slow.resolve();
     await first;
-    expect(service.discardAttempt).toHaveBeenCalledTimes(1);
     expect(goToScreen).toHaveBeenCalledTimes(1);
     expect(state.starting).toBe(false);
   });
 
-  it("a rejected discard reports the error and unlocks the page", async () => {
+  it("a refused hand-over gives the page back with its composed attempt, ready to Open or Edit again", async () => {
     const { state, flow } = setup({ record: record(true) });
-    service.discardAttempt.mockRejectedValueOnce(new Error("disk full"));
-    await flow.editDecks(1);
-    expect(state.editing).toBe(false);
-    expect(state.startError).toContain("disk full");
-    expect(goToScreen).not.toHaveBeenCalled();
-  });
-
-  it("a refused hand-over after the attempt was discarded installs the stored record and composes the kept answers again", async () => {
-    const { state, flow } = setup({ record: record(true) });
-    const stored = {
-      id: "run",
-      campaignId: "mut_gen",
-      seats: [{ seatNumber: 1 }],
-      position: { nextNodeId: null },
-      attempt: undefined,
-    } as never;
-    service.discardAttempt.mockResolvedValueOnce(stored);
-    service.compose.mockResolvedValue({ kind: "done", record: record(true) });
     goToScreen.mockReturnValueOnce(false);
     await flow.editDecks(1);
-    // The screen no longer holds the discarded attempt: the stored record is installed, and the issue composes again with the
-    // calls it had already answered, so Open never launches from the stale snapshot.
     expect(state.editing).toBe(false);
-    await vi.waitFor(() => expect(service.compose).toHaveBeenCalled());
-    expect(service.compose.mock.calls[0]![0]).toBe(stored);
-    expect((service.compose.mock.calls[0]![1] as unknown[]).length).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(state.record?.attempt).toBeTruthy());
-    // Editing again works, and discards the new attempt once.
-    service.discardAttempt.mockResolvedValueOnce(stored);
+    expect(state.record?.attempt).toBeTruthy();
+    expect(service.discardAttempt).not.toHaveBeenCalled();
     await flow.editDecks(1);
-    expect(service.discardAttempt).toHaveBeenCalledTimes(2);
+    expect(goToScreen).toHaveBeenCalledTimes(2);
   });
 });
 

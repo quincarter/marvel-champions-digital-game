@@ -118,4 +118,39 @@ describe("runTransaction", () => {
     expect(result.status).toBe("refused");
     expect(log).toContain("undo a (a)");
   });
+
+  it("a preflight that rejects is a failed outcome (step preflight) with nothing applied and no unhandled rejection", async () => {
+    const log: string[] = [];
+    const error = new Error("storage unavailable");
+    const proceed = vi.fn(async () => true);
+    const result = await runTransaction(plan(log, { preflight: () => Promise.reject(error), proceed }));
+    expect(result).toEqual({ status: "failed", error, failedStep: "preflight", compensationErrors: [] });
+    expect(log).toEqual([]);
+    expect(proceed).not.toHaveBeenCalled();
+  });
+
+  it("a preflight that throws synchronously is the same failed outcome", async () => {
+    const log: string[] = [];
+    const result = await runTransaction(
+      plan(log, {
+        preflight: () => {
+          throw new Error("boom");
+        },
+      }),
+    );
+    expect(result).toMatchObject({ status: "failed", failedStep: "preflight" });
+  });
+
+  it("a preflight that went stale before the first write is caught by the step's own check at the storage boundary", async () => {
+    const log: string[] = [];
+    const stale = new Error("record changed since the preflight");
+    const result = await runTransaction(
+      plan(log, {
+        preflight: () => true,
+        steps: [make("a", log, { apply: () => Promise.reject(stale) })],
+      }),
+    );
+    expect(result).toEqual({ status: "failed", error: stale, failedStep: "a", compensationErrors: [] });
+    expect(log).toEqual([]);
+  });
 });
