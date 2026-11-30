@@ -284,7 +284,8 @@ function resolveChoice(ctx: Ctx, command: Command & { type: "resolveChoice" }): 
 
   switch (choice.prompt.kind) {
     case "discardDownToHandSize": {
-      for (const optionId of selected) discardFromHand(ctx, choice.playerId, instanceId(optionId));
+      for (const optionId of selected)
+        discardFromHand(ctx, choice.playerId, instanceId(optionId), undefined, { kind: "handSize" });
       // A card that does not count toward hand size (docs/phase7-wave5.md §3.18) may be discarded too, but does not
       // bring the hand down: the choice's minimum counts every card, so this can still be short.
       if (
@@ -296,7 +297,8 @@ function resolveChoice(ctx: Ctx, command: Command & { type: "resolveChoice" }): 
       return null;
     }
     case "mulligan": {
-      for (const optionId of selected) discardFromHand(ctx, choice.playerId, instanceId(optionId));
+      for (const optionId of selected)
+        discardFromHand(ctx, choice.playerId, instanceId(optionId), undefined, { kind: "mulligan" });
       afterMulliganChoice(ctx, choice.playerId, selected.length);
       return null;
     }

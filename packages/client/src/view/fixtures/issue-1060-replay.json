@@ -1,0 +1,369 @@
+{
+  "config": {
+    "scenarioId": "tower-defense",
+    "difficulty": "standard",
+    "modes": {
+      "campaign": {
+        "campaignId": "mts"
+      }
+    },
+    "players": [
+      {
+        "identityCardId": "44001a",
+        "deck": [
+          "20021",
+          "27191",
+          "32019",
+          "36026",
+          "40030",
+          "44002",
+          "44003",
+          "44004",
+          "44004",
+          "44005",
+          "44006",
+          "44006",
+          "44007",
+          "44008",
+          "44009",
+          "44010",
+          "44010",
+          "44011",
+          "44012",
+          "44012",
+          "44013",
+          "44015",
+          "44017",
+          "44018",
+          "44019",
+          "44021",
+          "44022",
+          "44023",
+          "44024",
+          "44025",
+          "44026",
+          "44027",
+          "44029",
+          "44030",
+          "44043",
+          "44044",
+          "44047",
+          "44048",
+          "44050",
+          "44052",
+          "44055",
+          "01088",
+          "01089",
+          "01090"
+        ],
+        "aspects": ["pool"]
+      }
+    ],
+    "seed": 2623627037,
+    "campaign": {
+      "campaignId": "mts",
+      "nodeId": "tower-defense",
+      "definitionVersion": "1",
+      "modes": {
+        "campaign": {
+          "campaignId": "mts"
+        }
+      },
+      "log": {
+        "shared": {
+          "secureLandingPadInPlay": {
+            "kind": "flag",
+            "value": false
+          },
+          "cosmoInPool": {
+            "kind": "flag",
+            "value": true
+          },
+          "securityBreachInPool": {
+            "kind": "flag",
+            "value": false
+          }
+        },
+        "perSeat": [
+          {
+            "seatNumber": 1,
+            "fields": {}
+          }
+        ]
+      },
+      "instructions": [
+        {
+          "instructionId": "mc21.s2.setup.shawarma-place",
+          "text": "Put the \"Save the Shawarma Place\" side scheme into play.",
+          "citation": "MC21 p. 13",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "selectCards",
+              "slot": "scheme",
+              "cards": {
+                "kind": "encounterSetAside",
+                "filter": {
+                  "name": "Save the Shawarma Place"
+                }
+              }
+            },
+            {
+              "kind": "putIntoPlay",
+              "card": {
+                "kind": "slot",
+                "slot": "scheme"
+              },
+              "controller": {
+                "kind": "firstPlayer"
+              }
+            }
+          ]
+        },
+        {
+          "instructionId": "mc21.s2.setup.security-breach",
+          "text": "If Security Breach is in the campaign pool, shuffle it into the encounter deck.",
+          "citation": "MC21 p. 13",
+          "window": "afterScenarioSetup",
+          "effects": [
+            {
+              "kind": "if",
+              "condition": {
+                "kind": "campaignLog",
+                "field": "securityBreachInPool",
+                "isSet": true
+              },
+              "then": [
+                {
+                  "kind": "moveCards",
+                  "cards": {
+                    "kind": "encounterSetAside",
+                    "filter": {
+                      "name": "Security Breach"
+                    }
+                  },
+                  "to": "encounterDeckShuffle"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "removedFromCampaign": [],
+      "seats": [
+        {
+          "seatNumber": 1,
+          "identityCardId": "44001a",
+          "deck": [
+            "20021",
+            "27191",
+            "32019",
+            "36026",
+            "40030",
+            "44002",
+            "44003",
+            "44004",
+            "44004",
+            "44005",
+            "44006",
+            "44006",
+            "44007",
+            "44008",
+            "44009",
+            "44010",
+            "44010",
+            "44011",
+            "44012",
+            "44012",
+            "44013",
+            "44015",
+            "44017",
+            "44018",
+            "44019",
+            "44021",
+            "44022",
+            "44023",
+            "44024",
+            "44025",
+            "44026",
+            "44027",
+            "44029",
+            "44030",
+            "44043",
+            "44044",
+            "44047",
+            "44048",
+            "44050",
+            "44052",
+            "44055",
+            "01088",
+            "01089",
+            "01090"
+          ],
+          "aspects": ["pool"],
+          "grantedCardIds": []
+        }
+      ],
+      "seed": 2623627037
+    },
+    "campaignEncounterSets": {
+      "deck": [],
+      "setAside": ["mts_campaign"]
+    },
+    "tableRules": {
+      "sameNameHeroAllyConflict": true
+    },
+    "outsideFacts": [
+      {
+        "wonPreviousGame": true
+      }
+    ]
+  },
+  "commands": [
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c1",
+        "selectedOptionIds": ["i58"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c2",
+        "selectedOptionIds": ["0"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c3",
+        "selectedOptionIds": ["i30", "i38", "i42"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i18",
+        "payment": [
+          {
+            "fromHand": "i23"
+          },
+          {
+            "fromHand": "i19"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i12",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c4",
+        "selectedOptionIds": ["8"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c5",
+        "selectedOptionIds": ["i2"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i4",
+        "targetInstanceId": "i58"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c6",
+        "selectedOptionIds": []
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c7",
+        "selectedOptionIds": ["1"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c8",
+        "selectedOptionIds": ["decline"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "basicRecover",
+        "playerId": "p1"
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c9",
+        "selectedOptionIds": ["i18:44008.chimichanga-truck-response"]
+      }
+    },
+    {
+      "playerId": "p1",
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    }
+  ]
+}
