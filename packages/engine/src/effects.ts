@@ -56,7 +56,7 @@ import {
   mainSchemeFor,
 } from "./query.js";
 import { hasPerPlayerMainSchemes } from "./per-player-main-schemes.js";
-import type { GameEvent, StatusDiscardCause } from "./events.js";
+import type { GameEvent, HandDiscardWhy, StatusDiscardCause } from "./events.js";
 import {
   type EncounterDealSource,
   hearsEncounterDeckDiscard,
@@ -1646,6 +1646,8 @@ export function discardFromHand(
    * (issue #922). Absent for the game's own discards and for spent resources, which are not heard.
    */
   by?: HandDiscarder,
+  /** What the game itself discards it for (a payment, a mulligan, hand size, a Manual adjust), for the log. */
+  why?: HandDiscardWhy,
 ): void {
   const ownerId = getInstance(ctx.state, id)?.ownerId ?? null;
   if (ownerId === null) {
@@ -1655,7 +1657,9 @@ export function discardFromHand(
     moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
     updateInstance(ctx, id, (i) => ({ ...i, controllerId: ownerId }));
   } else moveCard(ctx, id, { kind: "discard", playerId }, "top");
-  emit(ctx, { type: "cardDiscardedFromHand", playerId, instanceId: id });
+  const reason: HandDiscardWhy | undefined =
+    why ?? (by ? { kind: by.how, sourceInstanceId: by.sourceInstanceId } : undefined);
+  emit(ctx, { type: "cardDiscardedFromHand", playerId, instanceId: id, ...(reason ? { why: reason } : {}) });
   if (by) recordHandDiscard(ctx, playerId, id, by);
 }
 
