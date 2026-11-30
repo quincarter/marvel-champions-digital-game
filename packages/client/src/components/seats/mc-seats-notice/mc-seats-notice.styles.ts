@@ -22,7 +22,7 @@ export const McSeatsNoticeStyles = css`
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  button:focus-visible {
+  button:focus-visible:not([data-route-ring]) {
     outline: 3px solid var(--mc-line-red);
     outline-offset: 2px;
   }
