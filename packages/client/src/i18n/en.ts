@@ -1,3 +1,5 @@
+import { ENDINGS_EN } from "./campaign-endings-en.js";
+
 /**
  * The English app text, every key the app translates (issue #390, `translate.ts`). Keys are grouped by screen:
  * `<screen>.<what>`.
@@ -3480,6 +3482,7 @@ export const en = {
   "inspect.hint.stepper": "◂ previous card · next ▸ · ",
   "inspect.hint.dismiss": "click anywhere to dismiss",
   "inspect.hint.toClose": "to close",
+  ...ENDINGS_EN,
   "dossier.back": "◂ Cover",
   "dossier.title": "Dossier",
   "dossier.after": "After issue #{number}",

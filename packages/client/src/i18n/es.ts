@@ -13,6 +13,7 @@
  * `terminology-es.test.ts` pins these and fails on the words the guide never uses (frustrar, complot, secuaz, comodín).
  */
 import type { en } from "./en.js";
+import { ENDINGS_ES } from "./campaign-endings-es.js";
 
 export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.eyebrow": "EDICIÓN DIGITAL",
@@ -3542,6 +3543,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.hint.stepper": "◂ carta anterior · siguiente ▸ · ",
   "inspect.hint.dismiss": "pulsa en cualquier sitio para cerrar",
   "inspect.hint.toClose": "para cerrar",
+  ...ENDINGS_ES,
   "dossier.back": "◂ Portada",
   "dossier.title": "Expediente",
   "dossier.after": "Tras el número {number}",

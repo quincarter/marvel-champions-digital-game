@@ -303,7 +303,7 @@ describe("CampaignService", () => {
     await expect(campaigns.setSeatDeck(edited, 1, ROSTER[1]!.deck)).rejects.toThrow(/locked/);
   });
 
-  test("previewing the next choice writes nothing: a composed attempt, its RNG and the stored record stay as they are", async () => {
+  test("a conditional restore puts the earlier record back only while the stored run is still what the step wrote", async () => {
     const campaigns = service();
     const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
     const composed = await campaigns.compose(signed);
@@ -320,13 +320,6 @@ describe("CampaignService", () => {
     const fresh = JSON.stringify(await campaigns.load(signed.id));
     expect(await campaigns.previewNextChoice(signed)).toBeNull();
     expect(JSON.stringify(await campaigns.load(signed.id))).toBe(fresh);
-  });
-
-  test("a conditional restore puts the earlier record back only while the stored run is still what the step wrote", async () => {
-    const campaigns = service();
-    const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
-    const composed = await campaigns.compose(signed);
-    if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
     // The step: discard the attempt. Its compensation: restore the composed record, if nothing wrote the run since.
     const discarded = await campaigns.discardAttempt(composed.record);
     expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(true);
