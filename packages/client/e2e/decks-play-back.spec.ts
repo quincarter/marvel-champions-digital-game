@@ -16,7 +16,11 @@ const waitForScene = (page: Page, scene: string): Promise<true> =>
   waitFor(async () => ((await activeScenes(page)).includes(scene) ? true : null), `scene ${scene}`, 30000);
 
 async function openDecks(page: Page): Promise<void> {
-  await clickText(page, "Decks", { sceneKey: "Title" });
+  // The Title page is held inert for a moment while a one-time notice loads, and a press then is lost: press again.
+  for (let attempt = 0; attempt < 3 && !(await activeScenes(page)).includes("Decks"); attempt += 1) {
+    await clickText(page, "Decks", { sceneKey: "Title" });
+    await page.waitForTimeout(1500);
+  }
   await waitForScene(page, "Decks");
   await waitFor(
     async () => ((await hook<Stop[]>(page, "__mcDecksDebug", "stops")) ?? []).find((s) => s.key === "new-deck") ?? null,
