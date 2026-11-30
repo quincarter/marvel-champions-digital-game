@@ -18,7 +18,7 @@ import { t } from "../../i18n/translate.js";
 import { campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignIssueModel, type CampaignIssueModel } from "../../view/campaign-issue-model.js";
 import "../../views/issue/mc-issue-page/mc-issue-page.js";
 import { SCENES } from "../keys.js";
@@ -100,7 +100,7 @@ export class CampaignIssueScene extends Phaser.Scene {
       case "reread":
         if (!model) return;
         return void this.#host.navigate(() =>
-          requestScreen(this, SCENES.campaignOpener, {
+          requestScreenAsync(this, SCENES.campaignOpener, {
             runId: data.runId,
             nodeId: model.nodeId,
             returnTo: { key: SCENES.campaignIssue, data: { runId: data.runId, nodeId: model.nodeId } },
@@ -143,13 +143,13 @@ export class CampaignIssueScene extends Phaser.Scene {
   #back(): void {
     const data = this.#data;
     if (!data) return;
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId: data.runId }));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignRun, { runId: data.runId }));
   }
 
   #openNode(nodeId: string): void {
     const data = this.#data;
     if (!data) return;
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignIssue, { runId: data.runId, nodeId }));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignIssue, { runId: data.runId, nodeId }));
   }
 
   #scrollBy(top: number): void {

@@ -50,7 +50,7 @@ import type { PackRuntime } from "../packs/pack-runtime.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { BALANCED_CAMPAIGN_ID } from "../view/campaign-balanced-model.js";
-import { clearLegacyDeckFreezeOptIn, legacyDeckFreezeOptIn } from "./deck-freeze-choice.js";
+import { clearLegacyDeckFreezeOptIn, legacyDeckFreezeOptIn, writeLegacyDeckFreezeOptIn } from "./deck-freeze-choice.js";
 
 /**
  * Setup's own events are not stored with a save, so a card that entered play during setup (an Experimental attachment
@@ -596,6 +596,16 @@ export class CampaignService {
     const next: CampaignRecord = { ...withOptIns, updatedAt: this.#now() };
     await this.storage.put(next);
     return next;
+  }
+
+  /**
+   * Puts back the legacy key of every seat that `after` records as opted in but `before` did not (a `beginDeckEdit` undone): the compensation
+   * of the migration, so a preference that lived only in the legacy key is never lost to a rollback. Idempotent.
+   */
+  restoreLegacyDeckFreezeOptIns(before: CampaignRecord, after: CampaignRecord): void {
+    for (const seatNumber of after.deckFreezeOptIns ?? []) {
+      if (!(before.deckFreezeOptIns ?? []).includes(seatNumber)) writeLegacyDeckFreezeOptIn(before.id, seatNumber);
+    }
   }
 
   /** Clears the legacy keys of every seat the run itself now records as opted in (idempotent): the second half of a `keepLegacy` migration. */

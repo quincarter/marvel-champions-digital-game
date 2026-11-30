@@ -25,7 +25,7 @@ import { t } from "../../i18n/translate.js";
 import { campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignDeckContextOf, campaignDeckEditModel } from "../../view/campaign-deck-edit-model.js";
 import { frozenDeckModelOf, type FrozenDeckModel } from "../../view/campaign-frozen-deck-model.js";
 import "../../views/frozen-deck/mc-frozen-deck-page/mc-frozen-deck-page.js";
@@ -98,7 +98,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
       case "market": {
         const data = this.#data;
         if (!data) return;
-        return void this.#host.navigate(() => requestScreen(this, SCENES.campaignBriefing, { runId: data.runId }));
+        return void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignBriefing, { runId: data.runId }));
       }
       case "retry": {
         const data = this.#data;
@@ -113,7 +113,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
   #goBack(): void {
     const data = this.#data;
     if (!data) return;
-    void this.#host.navigate(() => requestScreen(this, data.returnTo.key, data.returnTo.data));
+    void this.#host.navigate(() => requestScreenAsync(this, data.returnTo.key, data.returnTo.data));
   }
 
   #scrollBy(top: number): void {
@@ -137,7 +137,7 @@ export class CampaignFrozenDeckScene extends Phaser.Scene {
       // The deck isn't (or is no longer) frozen — a stale link, or the freeze rule changed under this record. `deck-edit.ts` owns the real
       // branch; hand it straight back so it can route to the ordinary builder. A refused hand-over shows an error with Try again.
       const accepted = await this.#host.navigate(() =>
-        requestScreen(this, SCENES.campaignDeckEdit, {
+        requestScreenAsync(this, SCENES.campaignDeckEdit, {
           runId: data.runId,
           seatNumber: data.seatNumber,
           returnTo: data.returnTo,

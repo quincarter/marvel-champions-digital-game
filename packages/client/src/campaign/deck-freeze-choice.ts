@@ -48,10 +48,13 @@ export function clearLegacyDeckFreezeOptIn(runId: string, seatNumber: number): v
   else fallback.delete(key);
 }
 
-/** Test-only: writes the legacy key directly, to exercise the migration path without depending on a build that predates the move. */
-export function writeLegacyDeckFreezeOptInForTest(runId: string, seatNumber: number): void {
+/** Writes the legacy key: puts back a preference a rolled-back deck edit had folded into the run (and exercises the migration in tests). */
+export function writeLegacyDeckFreezeOptIn(runId: string, seatNumber: number): void {
   const key = keyFor(runId, seatNumber);
   const store = storage();
   if (store) store.setItem(key, "1");
   else fallback.set(key, "1");
 }
+
+/** Test name for `writeLegacyDeckFreezeOptIn`. */
+export const writeLegacyDeckFreezeOptInForTest = writeLegacyDeckFreezeOptIn;

@@ -13,7 +13,7 @@ import { inputDevice } from "../../platform/input-device.js";
 import { openExternal } from "../../platform/platform.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import {
   balancedStartOf,
   balancedStopOrder,
@@ -108,13 +108,15 @@ export class CampaignBalancedScene extends Phaser.Scene {
   }
 
   #back(): void {
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignCover, { campaignId: this.#data.campaignId }));
+    void this.#host.navigate(() =>
+      requestScreenAsync(this, SCENES.campaignCover, { campaignId: this.#data.campaignId }),
+    );
   }
 
   #continue(): void {
     const balanced = balancedStartOf(this.#choice);
     void this.#host.navigate(() =>
-      requestScreen(this, SCENES.campaignRoster, {
+      requestScreenAsync(this, SCENES.campaignRoster, {
         campaignId: this.#data.campaignId,
         ...(this.#data.expertCampaign ? { expertCampaign: true } : {}),
         ...(balanced ? { balanced } : {}),

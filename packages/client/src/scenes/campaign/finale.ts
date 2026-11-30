@@ -20,7 +20,7 @@ import { storyFor } from "../../campaign/story.js";
 import { appSession, campaignService } from "../../session.js";
 import { signal as palette } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { finaleSpreadCropFor, finaleViewOf, type FinaleView } from "../../view/campaign-finale-model.js";
 import "../../views/finale/mc-finale-page/mc-finale-page.js";
 import { SCENES } from "../keys.js";
@@ -134,7 +134,7 @@ export class CampaignFinaleScene extends Phaser.Scene {
   }
 
   #saga(): void {
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignSaga));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignSaga));
   }
 
   #onPrimary(): void {
@@ -143,7 +143,7 @@ export class CampaignFinaleScene extends Phaser.Scene {
     if (!record || !view) return;
     if (view.alreadyExpert) return this.#saga();
     const target = campaignStartTarget(record.campaignId as string, true);
-    void this.#host.navigate(() => requestScreen(this, target.key, target.data));
+    void this.#host.navigate(() => requestScreenAsync(this, target.key, target.data));
   }
 
   /** The plain grid's own "restart the run at The Run screen"; a page-based box rereads through the comic reader from issue #1. */
@@ -152,13 +152,13 @@ export class CampaignFinaleScene extends Phaser.Scene {
     if (!record) return;
     const paged = finaleSpreadCropFor(storyFor(record.campaignId as string)) !== null;
     if (!paged) {
-      void this.#host.navigate(() => requestScreen(this, SCENES.campaignRun, { runId: record.id }));
+      void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignRun, { runId: record.id }));
       return;
     }
     const firstNodeId = campaignService().definitionFor(record).graph.nodes[0]?.id;
     if (!firstNodeId) return;
     void this.#host.navigate(() =>
-      requestScreen(this, SCENES.campaignOpener, {
+      requestScreenAsync(this, SCENES.campaignOpener, {
         runId: record.id,
         nodeId: firstNodeId,
         returnTo: { key: SCENES.campaignFinale, data: { runId: record.id } },
@@ -171,7 +171,7 @@ export class CampaignFinaleScene extends Phaser.Scene {
     const record = this.#record;
     if (!record) return;
     void this.#host.navigate(() =>
-      requestScreen(this, SCENES.campaignOpener, {
+      requestScreenAsync(this, SCENES.campaignOpener, {
         runId: record.id,
         finale: true,
         returnTo: { key: SCENES.campaignFinale, data: { runId: record.id } },

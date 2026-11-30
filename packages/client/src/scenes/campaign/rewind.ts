@@ -21,7 +21,7 @@ import { t } from "../../i18n/translate.js";
 import { appSession, campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { rewindViewOf, type RewindView } from "../../view/campaign-rewind-model.js";
 import "../../views/rewind/mc-rewind-page/mc-rewind-page.js";
 import { SCENES } from "../keys.js";
@@ -143,7 +143,7 @@ export class CampaignRewindScene extends Phaser.Scene {
   }
 
   #saga(): void {
-    void this.#host.navigate(() => requestScreen(this, SCENES.campaignSaga));
+    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignSaga));
   }
 
   /** A plain rewind deals a fresh shuffle; `replaySeed` replays the lost attempt's own deal instead. */
@@ -151,7 +151,7 @@ export class CampaignRewindScene extends Phaser.Scene {
     const record = this.#record;
     if (!record) return;
     void this.#host.navigate(() =>
-      requestScreen(this, SCENES.campaignBriefing, {
+      requestScreenAsync(this, SCENES.campaignBriefing, {
         runId: record.id,
         ...(replaySeed === undefined ? {} : { replaySeed }),
       }),
@@ -163,7 +163,7 @@ export class CampaignRewindScene extends Phaser.Scene {
     const seatNumber = record?.seats[0]?.seatNumber;
     if (!record || seatNumber === undefined) return;
     void this.#host.navigate(() =>
-      requestScreen(this, SCENES.campaignDeckEdit, {
+      requestScreenAsync(this, SCENES.campaignDeckEdit, {
         runId: record.id,
         seatNumber,
         returnTo: { key: SCENES.campaignRewind, data: this.#data },

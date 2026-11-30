@@ -27,11 +27,12 @@ import { t } from "../../i18n/translate.js";
 import { appSession, campaignService } from "../../session.js";
 import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreen } from "../../ui/transitions.js";
+import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignRunModel, type CampaignRunModel } from "../../view/campaign-run-model.js";
 import "../../views/run/mc-run-page/mc-run-page.js";
 import { SCENES } from "../keys.js";
 import { BriefingHints } from "./briefing/hints.js";
+import { loadRun } from "./run/load.js";
 import { runPageModelOf, SEALED_PIXEL_CELLS } from "./run/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import type { CampaignRunData } from "./routes.js";
@@ -137,7 +138,7 @@ export class CampaignRunScene extends Phaser.Scene {
   }
 
   #go(key: string, data: object): void {
-    void this.#host.navigate(() => requestScreen(this, key, data));
+    void this.#host.navigate(() => requestScreenAsync(this, key, data));
   }
 
   async #load(data: CampaignRunData): Promise<void> {
@@ -146,22 +147,19 @@ export class CampaignRunScene extends Phaser.Scene {
       this.#status = { kind: "error", message, retry };
       this.#host.draw();
     };
-    // Visit-scoped and latest-wins (`CampaignHost.load`).
-    const outcome = await this.#host.load("run", async (signal) => {
-      const service = campaignService();
-      const record = await service.load(data.runId);
-      if (!record) return null;
-      const folded = await routeUnfoldedGame(this, record, {
-        // This request's own signal: an older run read (a retry, Back and a reopened visit) can never resume a game or navigate the new visit.
-        alive: () => !signal.aborted && this.#host.alive,
-        navigate: (go) => this.#host.navigate(go),
-      });
-      if (folded) return "routed" as const;
-      const campaignId = record.campaignId as string;
-      return {
-        campaignId,
-        model: campaignRunModel(record, service.definitionFor(record), storyFor(campaignId), cardName),
-      };
+    // Visit-scoped and latest-wins, through the visit's scope (`CampaignHost.scope`): once the visit is replaced the load is stale, the
+    // unfolded game is never resumed and nothing navigates.
+    const scope = this.#host.scope();
+    const service = campaignService();
+    const outcome = await loadRun(scope, {
+      runId: data.runId,
+      load: (runId) => service.load(runId),
+      resume: (record, guard) => routeUnfoldedGame(this, record, guard),
+      build: (record) => {
+        const campaignId = record.campaignId as string;
+        return campaignRunModel(record, service.definitionFor(record), storyFor(campaignId), cardName);
+      },
+      open: () => this.#host.alive,
     });
     if (outcome.status === "stale") return;
     // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
