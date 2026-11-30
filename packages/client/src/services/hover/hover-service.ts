@@ -1,0 +1,161 @@
+/**
+ * The card hover popover for the pages the router renders, in the DOM, with no scene behind it (the Phaser `HoverPreview`,
+ * `ui/card-hover-preview.ts`, stays for the table and the screens still on scene hosts).
+ *
+ * A card picture says "a card is here" with the composed events `@mc/ui` raises (`mc-card-hover`, `mc-card-hover-end`,
+ * `watchCard`: mouse only, a finger never raises one, so the popover is desktop and mouse as the standing rule says). This
+ * service listens for them on the shell, waits the same `HOVER_DELAY_MS` so sweeping across a row flashes nothing, and shows
+ * the card's scan as an image beside the pointer, sized and placed by the same pure rules (`view/card-hover.ts`:
+ * `hoverCardSize`, `hoverPlacement`, `hoverArea`'s desktop and setting gate, `hoverWorthShowing`). It never takes input.
+ *
+ * A card with no scan (a missing file, a custom card) shows no popover here: the generated frame is drawn by the Phaser card-face
+ * baker, which a scene-free service does not have; the picture's own Inspect still opens the full card.
+ */
+import type { AnyCard } from "@mc/content";
+import type { CardHoverDetail } from "@mc/ui";
+import { artFor, defaultFaceFor, type CardFace } from "../../art/art-source.js";
+import type { CardHoverScale } from "../../settings.js";
+import { HOVER_DELAY_MS, hoverCardSize, hoverPlacement, hoverWorthShowing, type Size } from "../../view/card-hover.js";
+import { formFactorFor, type Rect } from "../../view/layout.js";
+
+export interface HoverDeps {
+  /** The card record for an id, or undefined for one no pool knows. */
+  readonly cardOf: (cardId: string) => AnyCard | undefined;
+  /** The player's card hover size setting (`off` shows nothing). */
+  readonly scale: () => CardHoverScale;
+  readonly viewport: () => Size;
+  /** Whether a popover is allowed over what is up now (an overlay or a dialog above the page closes it). */
+  readonly allowed?: () => boolean;
+  readonly delayMs?: number;
+}
+
+export class HoverService {
+  readonly #deps: HoverDeps;
+  readonly #popover: HTMLDivElement;
+  readonly #image: HTMLImageElement;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #pending: { readonly detail: CardHoverDetail } | null = null;
+  #shownFor: string | null = null;
+  #cursor = { x: 0, y: 0 };
+  #off: (() => void) | null = null;
+
+  constructor(deps: HoverDeps, root: HTMLElement = document.body) {
+    this.#deps = deps;
+    this.#popover = document.createElement("div");
+    this.#popover.className = "mc-hover-popover";
+    Object.assign(this.#popover.style, {
+      position: "fixed",
+      pointerEvents: "none",
+      display: "none",
+      zIndex: "30",
+      borderRadius: "6px",
+      overflow: "hidden",
+      boxShadow: "0 6px 24px rgba(0, 0, 0, 0.45)",
+    });
+    this.#image = document.createElement("img");
+    this.#image.alt = "";
+    Object.assign(this.#image.style, { display: "block", width: "100%", height: "100%", objectFit: "contain" });
+    this.#popover.append(this.#image);
+    root.append(this.#popover);
+  }
+
+  /** Listens on `shell` (where the card events bubble to) and on the window for the pointer. Returns the way to stop. */
+  attach(shell: HTMLElement, win: Window = window): () => void {
+    this.#off?.();
+    const enter = (event: Event): void => this.#enter((event as CustomEvent<CardHoverDetail>).detail);
+    const leave = (): void => this.#clear();
+    const move = (event: PointerEvent): void => {
+      if (event.pointerType !== "mouse") return;
+      this.#cursor = { x: event.clientX, y: event.clientY };
+      if (this.#shownFor !== null) this.#place();
+    };
+    // Anything pressed, scrolled or typed closes it, as it does on the table: a card pressed stays quiet until the mouse moves on.
+    const quiet = (): void => this.#clear();
+    shell.addEventListener("mc-card-hover", enter);
+    shell.addEventListener("mc-card-hover-end", leave);
+    win.addEventListener("pointermove", move, { passive: true });
+    win.addEventListener("pointerdown", quiet, { passive: true, capture: true });
+    win.addEventListener("wheel", quiet, { passive: true, capture: true });
+    win.addEventListener("keydown", quiet, { passive: true, capture: true });
+    const off = (): void => {
+      shell.removeEventListener("mc-card-hover", enter);
+      shell.removeEventListener("mc-card-hover-end", leave);
+      win.removeEventListener("pointermove", move);
+      win.removeEventListener("pointerdown", quiet, { capture: true });
+      win.removeEventListener("wheel", quiet, { capture: true });
+      win.removeEventListener("keydown", quiet, { capture: true });
+      this.#clear();
+      this.#off = null;
+    };
+    this.#off = off;
+    return off;
+  }
+
+  /** Whether the popover is showing, and for which card. */
+  get shownFor(): string | null {
+    return this.#shownFor;
+  }
+
+  destroy(): void {
+    this.#off?.();
+    this.#popover.remove();
+  }
+
+  #enter(detail: CardHoverDetail): void {
+    this.#clear();
+    // Desktop only: a phone or tablet layout has long-press Inspect instead.
+    const view = this.#deps.viewport();
+    if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
+    const rect = detail.rect;
+    if (!hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    this.#pending = { detail };
+    this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);
+  }
+
+  #show(): void {
+    this.#timer = null;
+    const pending = this.#pending;
+    this.#pending = null;
+    if (!pending || this.#deps.allowed?.() === false) return;
+    const { cardId, face, rect } = pending.detail;
+    const card = this.#deps.cardOf(cardId);
+    const art = artFor(card, (face as CardFace | undefined) ?? defaultFaceFor(card));
+    if (!art) return;
+    const view = this.#deps.viewport();
+    const area: Rect = { x: 0, y: 0, width: view.width, height: view.height };
+    const onTable: Rect = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
+    this.#image.onload = (): void => {
+      // The scan's own shape sizes the popover, so a sideways scheme comes up sideways.
+      const aspect = this.#image.naturalWidth / Math.max(1, this.#image.naturalHeight);
+      this.#size = hoverCardSize(onTable, aspect, this.#deps.scale(), area);
+      this.#place();
+    };
+    this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
+    this.#image.src = art.url;
+    this.#shownFor = cardId;
+    this.#place();
+  }
+
+  #size: Size = { width: 0, height: 0 };
+
+  #place(): void {
+    const view = this.#deps.viewport();
+    const at = hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
+    Object.assign(this.#popover.style, {
+      display: "block",
+      left: `${at.x}px`,
+      top: `${at.y}px`,
+      width: `${this.#size.width}px`,
+      height: `${this.#size.height}px`,
+    });
+  }
+
+  #clear(): void {
+    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer = null;
+    this.#pending = null;
+    this.#shownFor = null;
+    this.#popover.style.display = "none";
+  }
+}
