@@ -43,6 +43,10 @@
       mc-app {
         display: contents;
       }
+      /* A routed Lit page is on screen with no Phaser scene under it: the canvas is hidden and its loop can sleep. */
+      mc-app[data-canvas="hidden"] #game canvas {
+        visibility: hidden;
+      }
       #game {
         position: fixed;
         top: env(safe-area-inset-top, 0px);

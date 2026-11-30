@@ -45,10 +45,18 @@ export class McApp extends LitElement {
     return this;
   }
 
+  /** Whether `route` is drawn by a Lit page of this shell (and so needs no Phaser scene under it). */
+  hasPage(route: RouteDef): boolean {
+    return this.pages.has(route.id);
+  }
+
   /** Makes `route` the current one. The router's committed change is the only caller. */
   show(route: RouteDef): void {
     this.dataset.route = route.id;
     this.dataset.kind = route.kind;
+    // A panel route with a Lit page hides the canvas: nothing Phaser draws is on screen, so its loop can sleep.
+    if (route.kind === "panel" && this.hasPage(route)) this.dataset.canvas = "hidden";
+    else delete this.dataset.canvas;
     this.routeId = route.id;
   }
 

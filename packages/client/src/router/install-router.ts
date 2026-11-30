@@ -12,7 +12,8 @@ import { appSession } from "../session.js";
 import { setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
-import { mayRest } from "./loop-rest.js";
+import { installPageServices } from "../services/install-services.js";
+import { mayRest, setPageRouteUp } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
 import type { McApp } from "./mc-app.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
@@ -37,7 +38,16 @@ export function installRouting(
   // Every address write is recorded, so Back and the router read the live address, not an older entry's (`address-tracker.ts`).
   const tracker = trackAddress(window);
   router.follow(tracker.parts);
-  const undo: (() => void)[] = [tracker.dispose, router.onChange((change) => app?.show(change.route))];
+  const undo: (() => void)[] = [
+    tracker.dispose,
+    router.onChange((change) => {
+      app?.show(change.route);
+      setPageRouteUp(app?.hasPage(change.route) === true && change.route.kind === "panel");
+    }),
+    () => setPageRouteUp(false),
+  ];
+  // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
+  if (app) undo.push(installPageServices(app).dispose);
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.
   let poke = (): void => {};

@@ -65,6 +65,22 @@ describe("mc-app", () => {
     expect(first?.isConnected).toBe(false);
   });
 
+  it("hides the canvas on a panel route that has a Lit page, and shows it for a route with only a Phaser host", async () => {
+    const app = await mount({ decks: "Decks page" });
+    app.show(route("/decks"));
+    expect(app.dataset.canvas).toBe("hidden");
+    app.show(route("/extras"));
+    expect(app.dataset.canvas).toBeUndefined();
+    expect(app.hasPage(route("/decks"))).toBe(true);
+    expect(app.hasPage(route("/extras"))).toBe(false);
+  });
+
+  it("never hides the canvas on the table, even with a page registered", async () => {
+    const app = await mount({ table: "x" });
+    app.show(route("/table"));
+    expect(app.dataset.canvas).toBeUndefined();
+  });
+
   it("marks the table route as the one that keeps the canvas", async () => {
     const app = await mount();
     app.show(route("/table"));

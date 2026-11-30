@@ -1,0 +1,48 @@
+/**
+ * Starts the Lit-side services for the shell (`router/mc-app.ts`): the focus service (stops, ring, keyboard, pad, Back) and
+ * the hover service (the card popover in the DOM). Pages find the focus service through an event the shell answers
+ * (`FocusStopsController`), so they name no global. One teardown stops both.
+ */
+import { CARDS_BY_ID } from "../content/pool.js";
+import { appSession } from "../session.js";
+import { FocusService } from "./focus/focus-service.js";
+import { FOCUS_SERVICE_EVENT, type FocusServiceRequest } from "./focus/focus-stops.js";
+import { HoverService } from "./hover/hover-service.js";
+
+export interface PageServices {
+  readonly focus: FocusService;
+  readonly hover: HoverService;
+  readonly dispose: () => void;
+}
+
+export function installPageServices(shell: HTMLElement, win: Window = window): PageServices {
+  // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the shell
+  // and have their own hover popover and focus route, so a second popover must not open for them.
+  const outlet = shell.querySelector<HTMLElement>("#mc-outlet") ?? shell;
+  const focus = new FocusService();
+  const hover = new HoverService({
+    cardOf: (cardId) => CARDS_BY_ID.get(cardId),
+    scale: () => appSession().settings.cardHoverScale,
+    viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
+    // A dialog or an overlay above the page owns the pointer: no card popover over it.
+    allowed: () => document.querySelector("dialog[open], [aria-modal='true']") === null,
+  });
+  const answer = (event: Event): void => {
+    (event as FocusServiceRequest).service = focus;
+    event.stopPropagation();
+  };
+  outlet.addEventListener(FOCUS_SERVICE_EVENT, answer);
+  const stopFocus = focus.attach(win);
+  const stopHover = hover.attach(outlet, win);
+  return {
+    focus,
+    hover,
+    dispose: () => {
+      outlet.removeEventListener(FOCUS_SERVICE_EVENT, answer);
+      stopFocus();
+      stopHover();
+      focus.destroy();
+      hover.destroy();
+    },
+  };
+}

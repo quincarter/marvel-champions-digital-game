@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { SCENES } from "../scenes/keys.js";
-import { mayRest, sceneBusy } from "./loop-rest.js";
+import { mayRest, sceneBusy, setPageRouteUp } from "./loop-rest.js";
 import { loopSleepWanted } from "./loop-sleep-wiring.js";
 
 const waiting = vi.hoisted(() => ({ labels: 0 }));
@@ -48,6 +48,7 @@ const gameWith = (...scenes: FakeScene[]): Phaser.Game =>
   ({ scene: { getScenes: () => scenes } }) as unknown as Phaser.Game;
 
 afterEach(() => {
+  setPageRouteUp(false);
   waiting.labels = 0;
   vi.unstubAllGlobals();
 });
@@ -73,6 +74,13 @@ describe("mayRest", () => {
 
   it("rests on a routed panel screen with only quiet chrome up", () => {
     expect(mayRest(gameWith(panel(), ...chrome()))).toBe(true);
+  });
+
+  it("rests on a Lit page route with only quiet chrome up, and still not under an overlay or with a busy chrome scene", () => {
+    setPageRouteUp(true);
+    expect(mayRest(gameWith(scene(SCENES.boot), ...chrome()))).toBe(true);
+    expect(mayRest(gameWith(scene(SCENES.settings), ...chrome()))).toBe(false);
+    expect(mayRest(gameWith(scene(SCENES.padToast), ...chrome()))).toBe(false);
   });
 
   it("never rests with no screen up (Boot's first frames) or on a table route", () => {
