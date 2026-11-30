@@ -1918,23 +1918,28 @@ function describe(
         text: `${who(event.playerId)} ${verb(event.playerId, "spend", "spends")} ${card(event.instanceId)} from under ${card(event.hostInstanceId)}.`,
         voice: "player",
       };
-    // A card spent from a hand that is not the acting player's, while a card is played or an ability used: another
-    // player is helping pay (an Alliance card, Coordinated Effort's "any player may help pay"). Read from this
-    // command's own events (issue #1006 1.1): a payment's discards sit right before the `cardPlayed` / `abilityResolved`
-    // of the paying player, so a discard by another seat there is help. Every other hand discard (a cost the player
-    // pays, an effect such as Hunted by Hydra) stays silent here, as it always did; a mulligan's discards read as one.
+    // A hand discard, read from what the engine says it was for (`cardDiscardedFromHand.why`), never from the events
+    // around it, so a log folded from a whole game's history (a resume, an export) reads each discard as the live log
+    // did (issue #1060). A card spent in the player's own payment says nothing of its own (the play is the line); one
+    // spent from another player's hand is help paying (issue #1006 1.1). A Manual adjust's discard is told by its own
+    // "Manual adjust:" line. Every other hand discard names its card: a mulligan's, the end-of-turn discard down to
+    // hand size, and an effect's or a cost's (an Outrider boost's random discard, Hunted by Hydra), so a card that
+    // leaves a hand never goes without a word.
     case "cardDiscardedFromHand": {
-      if (inMulligan(burst)) {
-        return {
-          text: `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")} ${card(event.instanceId)} in the mulligan.`,
-          voice: "player",
-        };
+      const discards = `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")} ${card(event.instanceId)}`;
+      switch (event.why?.kind) {
+        case "spent":
+          return event.why.paidFor === event.playerId ? null : { text: `${discards} to help pay.`, voice: "player" };
+        case "adjust":
+          return null;
+        case "mulligan":
+          return { text: `${discards} in the mulligan.`, voice: "player" };
+        case "handSize":
+        case "effect":
+        case "cost":
+        case undefined:
+          return { text: `${discards}.`, voice: "player" };
       }
-      if (!helpedPay(burst, event.instanceId)) return null;
-      return {
-        text: `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")} ${card(event.instanceId)} to help pay.`,
-        voice: "player",
-      };
     }
     // Hero packs H3.19: another player pays a part of a cost in the user's place (Coordinated Effort).
     case "costPartPaidBy": {
@@ -2151,32 +2156,6 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
     }
   }
   return null;
-}
-
-/** Whether the event at `burst.at` belongs to a mulligan: the setup mulligan step is left later in the same command. */
-function inMulligan(burst: Burst | undefined): boolean {
-  if (!burst) return false;
-  return burst.events
-    .slice(burst.at + 1)
-    .some((e) => e.type === "stepChanged" && e.from.phase === "setup" && e.from.kind === "mulligan");
-}
-
-/**
- * Whether a hand discard helps another player pay: the engine commits a payment with a `paymentCommitted` after the
- * discards it lists (`fromHand`, each with its `spenderId`) and before the play, so a listed card whose spender is not
- * the player paying is help. A discard no payment lists (a cost the player pays alone elsewhere, an effect) is not.
- */
-function helpedPay(burst: Burst | undefined, instanceId: InstanceId): boolean {
-  if (!burst) return false;
-  for (let i = burst.at + 1; i < burst.events.length; i++) {
-    const next = burst.events[i]!;
-    if (next.type === "paymentCommitted") {
-      const entry = next.fromHand.find((held) => held.instanceId === instanceId);
-      if (entry) return entry.spenderId !== next.playerId;
-    }
-    if (next.type === "stepChanged") return false;
-  }
-  return false;
 }
 
 /**

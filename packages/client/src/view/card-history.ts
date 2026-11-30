@@ -195,6 +195,18 @@ export interface CardHistoryLine {
 function siblingWording(event: GameEvent, batch: readonly GameEvent[], state: GameState): string | null {
   if (event.type === "cardDrawn") return "Drawn.";
   if (event.type === "cardDiscardedFromHand") {
+    // What the engine says it was discarded for (issue #1060), not a guess from the batch: an Outrider boost's random
+    // discard has an `abilityResolved` beside it too, and is no payment.
+    const why = event.why;
+    if (why?.kind === "mulligan") return "Discarded in the mulligan.";
+    if (why?.kind === "handSize") return "Discarded at the end of the phase.";
+    if (why?.kind === "adjust") return "Discarded by Manual adjust.";
+    if (why?.kind === "effect") {
+      return why.sourceInstanceId ? `Discarded by ${cardName(state, why.sourceInstanceId)}.` : "Discarded from hand.";
+    }
+    if (why?.kind === "cost" && why.sourceInstanceId) {
+      return `Discarded to pay for ${cardName(state, why.sourceInstanceId)}'s cost.`;
+    }
     const playedFor = batch.find(
       (sibling): sibling is Extract<GameEvent, { type: "cardPlayed" }> =>
         sibling.type === "cardPlayed" && sibling.instanceId !== event.instanceId,
@@ -205,7 +217,7 @@ function siblingWording(event: GameEvent, batch: readonly GameEvent[], state: Ga
         sibling.type === "abilityResolved" && sibling.instanceId !== event.instanceId,
     );
     if (abilityFor) return `Discarded to pay for ${cardName(state, abilityFor.instanceId)}'s ability.`;
-    return "Discarded to pay a cost.";
+    return why ? "Discarded to pay a cost." : "Discarded from hand.";
   }
   return null;
 }

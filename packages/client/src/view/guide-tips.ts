@@ -127,7 +127,8 @@ function mulliganTip({ lastEvents, perspectiveId }: LessonObservation): Tip | nu
   );
   if (!leftMulligan) return null;
   const discardedMine = lastEvents.some(
-    (event) => event.type === "cardDiscardedFromHand" && event.playerId === perspectiveId,
+    (event) =>
+      event.type === "cardDiscardedFromHand" && event.playerId === perspectiveId && event.why?.kind === "mulligan",
   );
   if (!discardedMine) return null;
   return {
