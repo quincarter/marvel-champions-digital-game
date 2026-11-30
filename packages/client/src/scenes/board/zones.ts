@@ -82,6 +82,7 @@ import { seatActSlot, seatPeekSlot } from "../../view/seat-peek.js";
 import { seatRailGlyphSpecs } from "../../view/input-glyph-model.js";
 import { glyphsFitLayout, scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { McInputGlyph } from "../../ui/input-glyph.js";
+import { inputDevice } from "../../platform/input-device.js";
 import { padGlyphTextureKey } from "../../ui/pad-glyph-textures.js";
 import type { InputHintsSnapshot } from "../../ui/input-hints.js";
 import {
@@ -2051,8 +2052,6 @@ interface RailLook {
   readonly snapshot: InputHintsSnapshot;
   /** Measured glyph sizes, kept across redraws until the look changes, a texture lands or a glyph outgrew its room. */
   readonly sizes: Map<string, GlyphSize | null>;
-  /** Lays the rail out again (the latest draw's). */
-  redraw: () => void;
   /** Whether a glyph outgrowing its room already asked for a measure again: once per look, so it never loops. */
   remeasured: boolean;
 }
@@ -2061,51 +2060,60 @@ const railTextureWatch = new WeakSet<Phaser.Scene>();
 /** Every pad glyph picture's texture key starts with this (`ui/pad-glyph-textures.ts`). */
 const PAD_GLYPH_TEXTURE_PREFIX = padGlyphTextureKey("" as never, "ink").split(":")[0]! + ":";
 
-/** The look's identity: the glyphs the rail would show (labels, pictures, swap), and the hint size they draw at. */
-function railLookKey(snapshot: InputHintsSnapshot): string | null {
+/**
+ * The look the rail is laid out for: the hints' own input, or with no glyphs showing (a mouse, a touch, hints off) the
+ * keyboard's, so the chips keep the same places whichever of those is in use and never move under a press.
+ */
+function railLookOf(snapshot: InputHintsSnapshot): { readonly key: string; readonly snapshot: InputHintsSnapshot } {
   const set = glyphSetOf(snapshot.state, snapshot.settings.inputGlyphs, snapshot.settings.glyphSource);
-  if (set === null) return null;
+  const used: InputHintsSnapshot =
+    set === null
+      ? { ...snapshot, settings: { ...snapshot.settings, inputGlyphs: true, glyphSource: "keyboard" } }
+      : snapshot;
   const specs = (["view", "act"] as const).map((button) =>
-    (seatRailGlyphSpecs(button, 0, snapshot.state, snapshot.settings, null) ?? [])
+    (seatRailGlyphSpecs(button, 0, used.state, used.settings, null) ?? [])
       .map((spec) => `${spec.label}:${spec.kind === "pad" ? (spec.art ?? spec.shape) : "key"}`)
       .join("+"),
   );
-  return [set, snapshot.settings.glyphSize, ...specs].join("|");
+  return { key: [used.settings.glyphSize, ...specs].join("|"), snapshot: used };
 }
 
 /**
  * The drawn size of a seat chip's glyph (`seatRailGlyphSpecs`) at a base height, measured from an `McInputGlyph` built
  * the way the hints build it, for the input the hints last drew; null until the hints have drawn with a keyboard or a
- * pad. The rail is laid out again when the glyphs it would show change (input, labels, swap, hint size) or a pad
- * picture finishes loading. A touch or a mouse (no glyphs) keeps the last layout, so a press is never redrawn away.
+ * pad. The rail takes up a change (input, labels, swap, hint size, a pad picture that finished loading) at its next
+ * draw, and never draws itself for it: a draw between a press and its release would rebuild the chip and lose the
+ * press. Until then a glyph that no longer fits its room is simply not drawn.
  */
 function seatGlyphMeasure(
   ctx: BoardDrawContext,
 ): ((button: SeatChipButton, seatIndex: number, base: number) => GlyphSize | null) | null {
   const { scene } = ctx;
   ctx.hints.onSnapshot((snapshot) => {
-    const key = railLookKey(snapshot);
-    // No glyphs now (a touch, a mouse, hints off): the rail keeps the room laid out for the last keyboard or pad, a
-    // little narrower chips with nothing beside them, rather than redraw under a press.
-    if (key === null) return;
+    const { key, snapshot: used } = railLookOf(snapshot);
     const was = railLooks.get(scene);
     if (was?.key === key) return;
-    railLooks.set(scene, { key, snapshot, sizes: new Map(), redraw: ctx.requestDraw, remeasured: false });
-    ctx.requestDraw();
+    // Taken up at the rail's next draw, never by a draw of its own: a redraw now could land between a press and its
+    // release (a mouse press is what switches the hints' input) and rebuild the chip under it, losing the press.
+    railLooks.set(scene, { key, snapshot: used, sizes: new Map(), remeasured: false });
   });
+  // Before the hints have delivered anything, the input as it stands now: the first layout is then already the one
+  // the glyphs need, so it does not change under the first press.
+  if (!railLooks.has(scene)) {
+    const look = railLookOf({ state: inputDevice(), settings: appSession().settings, openness: 1 });
+    railLooks.set(scene, { ...look, sizes: new Map(), remeasured: false });
+  }
   const look = railLooks.get(scene);
   if (!look) return null;
-  look.redraw = ctx.requestDraw;
   if (!railTextureWatch.has(scene)) {
     railTextureWatch.add(scene);
-    // A pad picture decoding changes a glyph's width: measure again and lay the rail out again. Only the pad glyph
-    // pictures count; card faces and badges baking must never redraw the rail under a press.
+    // A pad picture decoding changes a glyph's width: forget the sizes measured before it. Only the pad glyph
+    // pictures count, and the sizes are measured again at the next draw.
     const onTexture = (key: string): void => {
       if (!key.startsWith(PAD_GLYPH_TEXTURE_PREFIX)) return;
       const now = railLooks.get(scene);
       if (!now || now.sizes.size === 0) return;
       now.sizes.clear();
-      now.redraw();
     };
     scene.textures.on("addtexture", onTexture);
     scene.events.once("shutdown", () => {
@@ -2130,13 +2138,16 @@ function seatGlyphMeasure(
   };
 }
 
-/** A glyph drew wider than the room measured for it (a font or picture still loading then): measure again, once. */
+/**
+ * A glyph drew wider than the room measured for it (a font still loading when it was measured): it stays off the
+ * table, and the sizes are measured again at the rail's next draw. Never a redraw of its own: this runs as the hints
+ * re-place on a mouse move, a frame before a press may land, and a redraw then would rebuild the chip under the press.
+ */
 function remeasureRail(scene: Phaser.Scene): void {
   const look = railLooks.get(scene);
   if (!look || look.remeasured) return;
   look.remeasured = true;
   look.sizes.clear();
-  look.redraw();
 }
 
 /**
