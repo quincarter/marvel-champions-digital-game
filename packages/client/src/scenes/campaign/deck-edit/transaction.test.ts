@@ -148,4 +148,27 @@ describe("Deck edit's transaction", () => {
     expect(legacyDeckFreezeOptIn(record.id, 1)).toBe(true);
     expect((await service.load(record.id))?.attempt).toBeDefined();
   });
+
+  test("a refused hand-over does not revert a newer update written after the deck edit: it is kept and the failed restore is reported", async () => {
+    const { storage, service, record } = await setup();
+    writeLegacyDeckFreezeOptIn(record.id, 1);
+    let newer: typeof record | undefined;
+    const { result } = await runDeckEditTransaction({
+      service,
+      scope: visits().scope(),
+      before: record,
+      targetOf: () => "builder",
+      open: async () => {
+        // Another operation of a later visit writes the same run while this hand-over is still pending, then the hand-over is refused.
+        const stored = (await service.load(record.id))!;
+        newer = { ...stored, name: "Updated by a later visit", updatedAt: stored.updatedAt + 5 };
+        await storage.put(newer);
+        return false;
+      },
+    });
+    expect(result.status).toBe("refused");
+    if (result.status === "refused") expect(result.compensationErrors.map((e) => e.step)).toEqual(["begin-deck-edit"]);
+    expect((await service.load(record.id))?.name, "the newer update is not silently reverted").toBe("Updated by a later visit");
+    expect(legacyDeckFreezeOptIn(record.id, 1), "the migrated preference is left in the run, not deleted").toBe(true);
+  });
 });

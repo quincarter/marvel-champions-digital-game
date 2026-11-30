@@ -42,7 +42,10 @@ export async function runDeckEditTransaction<T>(
           return current;
         },
         compensate: async () => {
-          await service.storage.put(before);
+          // A compare-and-set: if something wrote the run since this write (a later operation of another visit), that newer update is kept
+          // and the failure to put the run back is reported, never silently reverted.
+          const restored = await service.restoreIfUnchanged(before, current);
+          if (!restored) throw new Error("the run was updated after the deck edit began, so it was not put back");
           service.restoreLegacyDeckFreezeOptIns(before, current);
         },
       }),

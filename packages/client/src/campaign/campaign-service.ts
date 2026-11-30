@@ -599,6 +599,17 @@ export class CampaignService {
   }
 
   /**
+   * Puts `before` back only if the stored run is still exactly what `applied` wrote (nothing has written it since): a compare-and-set on the
+   * run's `updatedAt`, so a superseded operation's compensation can never overwrite a newer update. Answers whether it restored.
+   */
+  async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
+    const stored = await this.load(before.id);
+    if (!stored || stored.updatedAt !== applied.updatedAt) return false;
+    await this.storage.put(before);
+    return true;
+  }
+
+  /**
    * Puts back the legacy key of every seat that `after` records as opted in but `before` did not (a `beginDeckEdit` undone): the compensation
    * of the migration, so a preference that lived only in the legacy key is never lost to a rollback. Idempotent.
    */

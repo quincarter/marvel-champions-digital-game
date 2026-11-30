@@ -39,13 +39,15 @@ import type { DeckBuilderCampaignData } from "../deck-builder.js";
 import type { CampaignDeckEditData } from "./routes.js";
 import { viewWithoutAttempt, frozenCardsOf } from "./shared/read-only-record.js";
 import { runDeckEditTransaction } from "./deck-edit/transaction.js";
+import type { VisitScope } from "./shared/campaign-host.js";
+import { WriteGate } from "./deck-edit/write-gate.js";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { LOADING, statusScreenOf } from "./status/status.js";
 
 export class CampaignDeckEditScene extends Phaser.Scene {
   #data: CampaignDeckEditData | null = null;
   /** The run is being written: Back, Try again and the pad take no input until it settles (a write must not race a hand-over). */
-  #writing = false;
+  readonly #writing = new WriteGate();
   // The status screens (loading, a run that is gone, a load that failed) have one control; B and A leave through it.
   readonly #screen = statusScreenOf(this, {
     title: () => t("deckEdit.title"),
@@ -59,6 +61,8 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   create(data: CampaignDeckEditData): void {
     this.#data = data;
+    // A scene object is reused: a hold of an older visit (a committed edit never released it) must not block this one.
+    this.#writing.reset();
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     this.#screen.open();
     this.#screen.show(LOADING);
@@ -68,12 +72,12 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   #goBack(): void {
     const data = this.#data;
-    if (!data || this.#writing) return;
+    if (!data || this.#writing.busy) return;
     void this.#screen.host.navigate(() => requestScreenAsync(this, data.returnTo.key, data.returnTo.data));
   }
 
   #retry(): void {
-    if (!this.#data || this.#writing) return;
+    if (!this.#data || this.#writing.busy) return;
     this.#screen.show(LOADING);
     void this.#load(this.#data);
   }
@@ -84,27 +88,29 @@ export class CampaignDeckEditScene extends Phaser.Scene {
 
   async #load(data: CampaignDeckEditData): Promise<void> {
     // Visit-scoped and latest-wins (`CampaignHost.load`). The decision is read-only: nothing is written until it says this is the editing path.
-    const outcome = await this.#screen.host.load("deck-edit", () => this.#decide(data));
+    const scope = this.#screen.host.scope();
+    const outcome = await scope.load("deck-edit", () => this.#decide(data));
     if (outcome.status === "stale") return;
     // A storage or engine failure shows the error with Try again: the screen never sticks on Loading.
     if (outcome.status === "error") return this.#fail(t("deckEdit.failed"), true);
     const decision = outcome.value;
     if (decision.kind === "failure") return this.#fail(decision.message);
     if (decision.kind === "frozen") {
-      return this.#handOver(SCENES.campaignFrozenDeck, {
+      return this.#handOver(scope, SCENES.campaignFrozenDeck, {
         runId: data.runId,
         seatNumber: data.seatNumber,
         returnTo: data.returnTo,
         title: decision.title,
       });
     }
-    return this.#edit(data, decision.record);
+    return this.#edit(data, decision.record, scope);
   }
 
   /** Hands over to `key` through the host; a refused or failed hand-over shows an error with Try again, never a stuck Loading. */
-  async #handOver(key: string, data: object): Promise<void> {
-    const accepted = await this.#screen.host.navigate(() => requestScreenAsync(this, key, data));
-    if (!accepted && this.#screen.host.alive) this.#fail(t("deckEdit.failed"), true);
+  async #handOver(scope: VisitScope, key: string, data: object): Promise<void> {
+    const accepted = await scope.navigate(() => requestScreenAsync(this, key, data));
+    // The scope was captured before the await: a refusal that arrives after Back and a reopened screen belongs to the old visit and says nothing.
+    if (!accepted && !scope.signal.aborted) this.#fail(t("deckEdit.failed"), true);
   }
 
   /**
@@ -132,9 +138,8 @@ export class CampaignDeckEditScene extends Phaser.Scene {
    * if the hand-over is refused or the visit ended. The scene takes no input while the write is pending, and reports a compensation that
    * failed as its own error.
    */
-  async #edit(data: CampaignDeckEditData, before: CampaignRecord): Promise<void> {
-    const scope = this.#screen.host.scope();
-    this.#writing = true;
+  async #edit(data: CampaignDeckEditData, before: CampaignRecord, scope: VisitScope): Promise<void> {
+    const hold = this.#writing.hold();
     try {
       const { result } = await runDeckEditTransaction({
         service: campaignService(),
@@ -145,10 +150,10 @@ export class CampaignDeckEditScene extends Phaser.Scene {
       });
       if (result.status === "committed" || result.status === "cancelled" || scope.signal.aborted) return;
       const lost = result.status !== "skipped" && result.compensationErrors.length > 0;
-      this.#writing = false;
+      this.#writing.release(hold);
       this.#fail(lost ? t("deckEdit.rollbackFailed") : t("deckEdit.failed"), true);
     } finally {
-      if (!scope.signal.aborted) this.#writing = false;
+      this.#writing.release(hold);
     }
   }
 
