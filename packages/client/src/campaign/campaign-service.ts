@@ -33,7 +33,6 @@ import {
 } from "@mc/engine";
 import type { SessionConfig, SavedGame } from "../engine/host.js";
 import type { SaveMeta } from "../engine/game-storage.js";
-import { tokenOf } from "../engine/campaign-token.js";
 import { activeAttemptGamesOf } from "./unfolded-game.js";
 import {
   CAMPAIGN_STORAGE_SCHEMA,
@@ -43,6 +42,7 @@ import {
   type IssueModes,
   type PackCampaignRef,
 } from "../engine/campaign-storage.js";
+import { sameToken, tokenOf } from "../engine/campaign-token.js";
 import { reconcileRewards, setRewardIncluded } from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
@@ -623,7 +623,7 @@ export class CampaignService {
       // Nothing to change: nothing is written (and so nothing is compensated later). The input must still be the run as stored, or the
       // caller would build the editor from a record that has moved on: that is a conflict, reloaded by the caller.
       const stored = await this.load(record.id);
-      if (!stored || revisionOf(stored) !== revisionOf(record)) {
+      if (!stored || !sameToken(tokenOf(stored), tokenOf(record))) {
         throw new Error("the run changed before the deck edit began; nothing was written");
       }
       return { record, wrote: false };

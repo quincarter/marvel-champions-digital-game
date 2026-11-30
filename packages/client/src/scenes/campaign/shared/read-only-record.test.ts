@@ -16,7 +16,10 @@ class CountingStorage extends MemoryCampaignStorage {
     this.puts++;
     return super.put(record);
   }
-  override async putIfRevision(record: Parameters<MemoryCampaignStorage["putIfRevision"]>[0], expected: number) {
+  override async putIfRevision(
+    record: Parameters<MemoryCampaignStorage["putIfRevision"]>[0],
+    expected: Parameters<MemoryCampaignStorage["putIfRevision"]>[1],
+  ) {
     this.puts++;
     return super.putIfRevision(record, expected);
   }
