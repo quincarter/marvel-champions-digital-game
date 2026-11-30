@@ -575,7 +575,7 @@ export class CampaignService {
       deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate],
       updatedAt: this.#now(),
     };
-    const stored = await this.storage.put(next);
+    await this.storage.put(next);
     for (const seatNumber of toMigrate) clearLegacyDeckFreezeOptIn(record.id, seatNumber);
     return next;
   }

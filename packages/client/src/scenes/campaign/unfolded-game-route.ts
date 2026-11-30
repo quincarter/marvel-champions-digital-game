@@ -30,7 +30,7 @@ export async function routeUnfoldedGame(
   if (!alive()) return true;
   const game = unfoldedGameOf(record, saves);
   if (!game) return false;
-  await store.resume(game.id);
+  await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
   if (!alive()) return true;
   if (store.state.status === "failed" || !store.state.game?.outcome) return false;
   const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
@@ -42,5 +42,7 @@ export async function routeUnfoldedGame(
 /** What a screen with a visit lifetime hands the route: whether its visit is still open, and a hand-over that can be refused. */
 export interface UnfoldedRouteGuard {
   readonly alive: () => boolean;
+  /** The visit's signal (`CampaignHost.scope().signal`): a queued resume of a visit that ended does nothing. */
+  readonly signal?: AbortSignal;
   readonly navigate: (go: () => boolean | void | Promise<boolean | void>) => Promise<boolean>;
 }
