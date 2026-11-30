@@ -1918,20 +1918,28 @@ function describe(
         text: `${who(event.playerId)} ${verb(event.playerId, "spend", "spends")} ${card(event.instanceId)} from under ${card(event.hostInstanceId)}.`,
         voice: "player",
       };
-    // A hand discard. A card spent as a resource is the payment's, and says nothing of its own, unless it came from a
-    // hand that is not the acting player's: another player is helping pay (an Alliance card, Coordinated Effort's "any
-    // player may help pay"). Read from this command's own events (issue #1006 1.1): a payment's discards sit right
-    // before its `paymentCommitted`, which lists each with its spender. A mulligan's discards read as one. Every other
-    // hand discard gets its own line naming the card (issue #1060): an effect's (an Outrider boost's random discard,
-    // Hunted by Hydra), a cost's, and the end-of-turn discard down to hand size, so a card that leaves the hand never
-    // goes without a word.
+    // A hand discard, read from what the engine says it was for (`cardDiscardedFromHand.why`), never from the events
+    // around it, so a log folded from a whole game's history (a resume, an export) reads each discard as the live log
+    // did (issue #1060). A card spent in the player's own payment says nothing of its own (the play is the line); one
+    // spent from another player's hand is help paying (issue #1006 1.1). A Manual adjust's discard is told by its own
+    // "Manual adjust:" line. Every other hand discard names its card: a mulligan's, the end-of-turn discard down to
+    // hand size, and an effect's or a cost's (an Outrider boost's random discard, Hunted by Hydra), so a card that
+    // leaves a hand never goes without a word.
     case "cardDiscardedFromHand": {
       const discards = `${who(event.playerId)} ${verb(event.playerId, "discard", "discards")} ${card(event.instanceId)}`;
-      if (inMulligan(burst)) return { text: `${discards} in the mulligan.`, voice: "player" };
-      const spent = spentInPayment(burst, event.instanceId);
-      if (spent === "help") return { text: `${discards} to help pay.`, voice: "player" };
-      if (spent === "own" || !burst || adjustedAway(burst, event.instanceId)) return null;
-      return { text: `${discards}.`, voice: "player" };
+      switch (event.why?.kind) {
+        case "spent":
+          return event.why.paidFor === event.playerId ? null : { text: `${discards} to help pay.`, voice: "player" };
+        case "adjust":
+          return null;
+        case "mulligan":
+          return { text: `${discards} in the mulligan.`, voice: "player" };
+        case "handSize":
+        case "effect":
+        case "cost":
+        case undefined:
+          return { text: `${discards}.`, voice: "player" };
+      }
     }
     // Hero packs H3.19: another player pays a part of a cost in the user's place (Coordinated Effort).
     case "costPartPaidBy": {
@@ -2148,49 +2156,6 @@ function openThenName(id: InstanceId, state: GameState, burst: Burst | undefined
     }
   }
   return null;
-}
-
-/** Whether the event at `burst.at` belongs to a mulligan: the setup mulligan step is left later in the same command. */
-function inMulligan(burst: Burst | undefined): boolean {
-  if (!burst) return false;
-  return burst.events
-    .slice(burst.at + 1)
-    .some((e) => e.type === "stepChanged" && e.from.phase === "setup" && e.from.kind === "mulligan");
-}
-
-/**
- * Whether a hand discard is a Manual adjust's, which its own "Manual adjust:" line already tells. The engine logs the
- * `manualAdjustment` first, then the card's `cardMoved` and `cardDiscardedFromHand` (`adjust.ts`), so it sits just
- * before this discard. Only that adjustment counts: a burst can be a whole game's history (a resume, an export), and
- * an adjustment earlier in it must not silence the discards that follow.
- */
-function adjustedAway(burst: Burst, instanceId: InstanceId): boolean {
-  for (let i = burst.at - 1; i >= Math.max(0, burst.at - 3); i--) {
-    const earlier = burst.events[i]!;
-    if (earlier.type === "manualAdjustment") {
-      return earlier.adjustment.kind === "discardFromHand" && earlier.adjustment.instanceId === instanceId;
-    }
-  }
-  return false;
-}
-
-/**
- * Whether a hand discard was a card spent in a payment, and whose: the engine commits a payment with a
- * `paymentCommitted` after the discards it lists (`fromHand`, each with its `spenderId`) and before the play, so a
- * listed card whose spender is the player paying is `own`, and one whose spender is not is `help`. A discard no payment
- * lists (a cost paid elsewhere, an effect, the end-of-turn discard) is `no`.
- */
-function spentInPayment(burst: Burst | undefined, instanceId: InstanceId): "own" | "help" | "no" {
-  if (!burst) return "no";
-  for (let i = burst.at + 1; i < burst.events.length; i++) {
-    const next = burst.events[i]!;
-    if (next.type === "paymentCommitted") {
-      const entry = next.fromHand.find((held) => held.instanceId === instanceId);
-      if (entry) return entry.spenderId === next.playerId ? "own" : "help";
-    }
-    if (next.type === "stepChanged") return "no";
-  }
-  return "no";
 }
 
 /**

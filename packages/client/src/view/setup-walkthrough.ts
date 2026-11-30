@@ -158,7 +158,7 @@ export function advanceSetupWalkthroughLog(
   ];
   const discardedByPlayer = new Map<PlayerId, number>();
   for (const event of events) {
-    if (event.type !== "cardDiscardedFromHand") continue;
+    if (event.type !== "cardDiscardedFromHand" || event.why?.kind !== "mulligan") continue;
     discardedByPlayer.set(event.playerId, (discardedByPlayer.get(event.playerId) ?? 0) + 1);
   }
   const mulliganedCounts =
