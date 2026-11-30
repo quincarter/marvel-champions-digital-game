@@ -3,9 +3,9 @@ import { COMIC_TEXT_ES_BY_BOX, comicSpeakerIn, comicTextIn } from "./comic-text-
 import { lineForRoster, storyFor, type ComicBeat, type StoryLine, type StoryPanel } from "./story.js";
 
 /** Every base box. A box whose comic is the rulebook's own lettered pages has no text of ours and no entry. */
-const BOXES = ["trors", "mut_gen", "next_evol", "aoa", "aos", "fne", "shadowland"];
+const BOXES = ["trors", "mut_gen", "next_evol", "aoa", "aos", "shadowland"];
 
-const PENDING = new Set(["fne", "shadowland"]);
+const PENDING = new Set(["shadowland"]);
 
 /** Every caption, line, narration fallback and sound effect a box's comic reader or issue opener can show. */
 function beatTextOf(campaignId: string): Set<string> {
