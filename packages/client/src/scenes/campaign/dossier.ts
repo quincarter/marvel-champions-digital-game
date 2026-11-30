@@ -113,6 +113,11 @@ export class CampaignDossierScene extends Phaser.Scene {
     }
     const result = outcome.value;
     if (result.kind === "routed") return;
+    if (result.kind === "refused") {
+      state.status = "refused";
+      this.#host.draw();
+      return;
+    }
     if (result.kind === "notFound") {
       state.status = "notFound";
       this.#host.draw();
@@ -131,6 +136,7 @@ export class CampaignDossierScene extends Phaser.Scene {
   ): Promise<
     | { readonly kind: "notFound" }
     | { readonly kind: "routed" }
+    | { readonly kind: "refused" }
     | { readonly kind: "loaded"; readonly loaded: LoadedDossier }
   > {
     const service = campaignService();

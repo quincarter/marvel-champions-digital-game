@@ -10,18 +10,27 @@ export type RunRead =
   | { readonly kind: "notFound" }
   /** The request ended (superseded or visit over), or the player was sent to Aftermath: nothing more to draw. */
   | { readonly kind: "routed" }
+  /**
+   * A finished game was recovered but the hand-over to Aftermath was refused: the screen says so with Try again (which reads again and
+   * re-asks only the hand-over) and never offers the finished mission.
+   */
+  | { readonly kind: "refused" }
   | { readonly kind: "record"; readonly record: CampaignRecord };
 
 export interface RunReadDeps {
   readonly load: (runId: string) => Promise<CampaignRecord | null>;
-  readonly route: (record: CampaignRecord, signal: AbortSignal) => Promise<boolean>;
+  readonly route: (
+    record: CampaignRecord,
+    signal: AbortSignal,
+  ) => Promise<{ readonly kind: "none" | "routed" | "refused" }>;
 }
 
 export async function readRun(deps: RunReadDeps, runId: string, signal: AbortSignal): Promise<RunRead> {
   const record = await deps.load(runId);
   if (signal.aborted) return { kind: "routed" };
   if (!record) return { kind: "notFound" };
-  if (await deps.route(record, signal)) return { kind: "routed" };
-  if (signal.aborted) return { kind: "routed" };
+  const route = await deps.route(record, signal);
+  if (signal.aborted || route.kind === "routed") return { kind: "routed" };
+  if (route.kind === "refused") return { kind: "refused" };
   return { kind: "record", record };
 }
