@@ -6,6 +6,7 @@
  * the toast and publishes it (`ui/toast-state.ts`) for `mc-toast` in the chrome layer.
  */
 import Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import type { PadToast } from "@mc/ui";
 import { appSession } from "../session.js";
 import { setToasts } from "../ui/toast-state.js";
@@ -56,7 +57,7 @@ export class PadToastScene extends Phaser.Scene {
     this.scene.stop();
     // Through Settings, which holds the screen underneath while it and Controls are up (the Board and the routes
     // already block on Settings), and lands back on Settings when Controls closes.
-    if (!this.scene.isActive(SCENES.controls)) this.scene.launch(SCENES.settings, { openControls: true });
+    if (!this.scene.isActive(SCENES.controls)) overlays.openSettings({ openControls: true });
   }
 
   #publish(alpha: number, dy: number): void {

@@ -4,6 +4,7 @@
  * fade; the top row's chrome buttons hand over to the chrome scenes' own toggles, which keep their pop-ups' bookkeeping.
  */
 import type { ScreenHost } from "../services/screen-host.js";
+import { overlays } from "../services/overlays.js";
 import { artLanguageNow } from "../art/art-source.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { hasDesktopWindow, quitToDesktop } from "../platform/desktop-window.js";
@@ -104,7 +105,7 @@ export function titleActionsOf(
   actions.set("mod-store", goTo(SCENES.modStore));
   actions.set("chrome:mod-store", goTo(SCENES.modStore));
   // W4's Settings is an overlay: launched over this scene, it stops itself on Back (`scenes/settings.ts`).
-  actions.set("settings", () => host.scene.launch(SCENES.settings));
+  actions.set("settings", () => void overlays.openSettings());
   // The desktop app has no browser tab to close, so it offers its own way out (the owner, 2026-10-16).
   if (hasDesktopWindow()) actions.set("quit", () => void quitToDesktop());
   const openDiscord = (): void => openExternal(DISCORD_INVITE_URL);

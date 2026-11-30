@@ -24,6 +24,7 @@
  */
 
 import Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
@@ -3279,7 +3280,7 @@ export class BoardScene extends Phaser.Scene {
   #openPause(): void {
     // A replay has no game to save, concede or rewind: its menu is Settings alone.
     if (this.#replay) {
-      if (!this.scene.isActive(SCENES.settings)) this.scene.launch(SCENES.settings);
+      overlays.openSettings();
       return;
     }
     if (this.scene.isActive(SCENES.pause)) return;

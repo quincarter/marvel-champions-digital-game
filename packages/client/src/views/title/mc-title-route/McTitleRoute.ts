@@ -1,4 +1,5 @@
 import { SignalWatcher } from "@lit-labs/signals";
+import { overlays } from "../../../services/overlays.js";
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../../../components/title/mc-title-art/mc-title-art.js";
 import "../mc-title-page/mc-title-page.js";
@@ -220,9 +221,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (visit.data.replayProblem) this.#replayProblem(t(visit.data.replayProblem));
     // Opened from a Send screen's QR code or a device-sync link: straight to Settings (read and cleared once).
     const receive = takeReceiveLink();
-    if (receive) host.launch(SCENES.settings, { receive });
+    if (receive) overlays.openSettings({ receive });
     const syncLink = takeSyncLink();
-    if (syncLink) host.launch(SCENES.settings, { syncLink });
+    if (syncLink) overlays.openSettings({ syncLink });
     // The one-time questions, in their order: the renderer notice, then device sync, then the global win rates.
     else if (!receive && !maybeShowRendererNotice(host))
       void maybeShowSyncSetupPrompt(host).then((asked) => maybeAskGlobalStats(host, asked));

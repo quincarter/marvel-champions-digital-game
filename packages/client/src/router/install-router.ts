@@ -11,6 +11,7 @@ import "../views/title/mc-title-route/mc-title-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
+import { setOverlayHost } from "../services/overlays.js";
 import { setSceneLeaver } from "../services/screen-host.js";
 import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
@@ -72,6 +73,14 @@ export function installRouting(
   }, 250);
   undo.push(() => clearInterval(watching));
   setSceneLeaver(goToScreen);
+  // Settings and the top row's pop-ups open through one service, launched over whatever is up (`services/overlays.ts`).
+  setOverlayHost({
+    isActive: (key) => game.scene.isActive(key),
+    launch: (key, data) =>
+      void (game.scene.getScene(SCENES.music) ?? game.scene.getScenes(true)[0])?.scene.launch(key, data),
+    stop: (key) => void game.scene.stop(key),
+  });
+  undo.push(() => setOverlayHost(null));
   if (app) app.pages = new Map([["title", () => html`<mc-title-route></mc-title-route>`]]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   if (app) undo.push(installPageServices(app).dispose);
