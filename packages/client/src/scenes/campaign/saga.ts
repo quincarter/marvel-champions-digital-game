@@ -37,7 +37,7 @@ import { t } from "../../i18n/translate.js";
 import { BriefingHints } from "./briefing/hints.js";
 import { pressAlt, pressCta } from "./saga/actions.js";
 import { ctaOfRow } from "./saga/models.js";
-import { applyFailure, applyRows } from "./saga/loader.js";
+import { settleRead } from "./saga/loader.js";
 import { sagaPageModelOf, stackedViewOf, type SagaState } from "./saga/page-model.js";
 import { CampaignHost } from "./shared/campaign-host.js";
 import { archiveRun } from "./saga/archive.js";
@@ -65,6 +65,8 @@ export class CampaignSagaScene extends Phaser.Scene {
   };
   /** An archive is in flight: nothing on the page takes a press until it fails (it keeps its hold until the next screen commits). */
   #abandoning = false;
+  /** Bumped when a reconciliation barrier begins and when it ends. */
+  #epoch = 0;
   readonly #host: CampaignHost<"mc-saga-page"> = new CampaignHost(this, {
     tag: "mc-saga-page",
     ready: () => (this.#state.rows.length > 0 || this.#state.loadFailed) && this.#hints !== null,
@@ -205,14 +207,13 @@ export class CampaignSagaScene extends Phaser.Scene {
    * newest of an open visit answers, so an older, slower one never overwrites newer state.
    */
   async #load(force: boolean, reconciling = false): Promise<void> {
-    const outcome = await this.#host.load("rows", () => this.#fetchRows());
-    if (outcome.status === "stale") return;
-    if (outcome.status === "error") {
-      // After an archive the old rows are known to be wrong: none are kept, the page offers Try again.
-      if (reconciling) this.#state.rows = [];
-      applyFailure(this.#state, t("saga.loadFailed"));
-    } else if (!applyRows(this.#state, outcome.value, force) && !reconciling) return;
-    this.#host.draw();
+    // The reconciliation read has its own key, so no ordinary refresh can supersede it (and its stale answer release the page early).
+    const epoch = this.#epoch;
+    const outcome = await this.#host.load(reconciling ? "reconcile" : "rows", () => this.#fetchRows());
+    // A read that started before a barrier began or ended (the archive) may carry the archived run: it is not taken in.
+    const fresh = epoch === this.#epoch;
+    if (settleRead(this.#state, outcome, { force, reconciling, failedLine: t("saga.loadFailed"), fresh }))
+      this.#host.draw();
   }
 
   #feature(number: number): void {
@@ -253,10 +254,12 @@ export class CampaignSagaScene extends Phaser.Scene {
       reconcile: async () => {
         if (!alive()) return;
         // The run is archived for good: until the shelf has been read again and agrees, its buttons stay off and the page held.
+        this.#epoch++;
         this.#state.refreshing = true;
         scope.draw();
         await this.#load(true, true);
         if (!alive()) return;
+        this.#epoch++;
         this.#state.refreshing = false;
         this.#release(page);
         scope.draw();

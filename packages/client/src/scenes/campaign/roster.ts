@@ -45,7 +45,7 @@ import { rosterPageModelOf, type RosterPageBuild } from "./roster/page-model.js"
 import { searchKeyOf } from "./roster/search-key.js";
 import type { RosterState } from "./roster/state.js";
 import { CampaignHost } from "./shared/campaign-host.js";
-import { signRun, type Orphan } from "./roster/signing.js";
+import { SigningGate, signRun } from "./roster/signing.js";
 import { PickerSearch } from "./roster/picker-search.js";
 import { SavedDecks } from "./roster/saved-decks.js";
 import type { CampaignRosterData } from "./routes.js";
@@ -57,8 +57,8 @@ export class CampaignRosterScene extends Phaser.Scene {
   #hints: BriefingHints | null = null;
   #build: RosterPageBuild | null = null;
   #typing = false;
-  /** A run a failed clean-up left behind. It outlives the visit: no second run is started beside it. */
-  readonly #orphan: Orphan = { id: null };
+  /** What outlives a visit while signing: the one-at-a-time queue and every run a clean-up could not archive. */
+  readonly #signing = new SigningGate();
   /** Ranks the picker's decks for the query off the main thread. */
   readonly #worker = new DeckSearchClient();
   readonly #state: RosterState = {
@@ -424,7 +424,7 @@ export class CampaignRosterScene extends Phaser.Scene {
           failed: (error) => (error instanceof Error ? error.message : t("roster.error.fallback")),
         },
       },
-      this.#orphan,
+      this.#signing,
     );
   }
 }
