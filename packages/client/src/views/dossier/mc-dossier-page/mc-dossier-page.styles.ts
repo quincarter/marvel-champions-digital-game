@@ -1,0 +1,62 @@
+import { css } from "lit";
+
+/**
+ * The page's own parts inside the campaign frame (`components/campaign/mc-campaign-page`: the art, the ink bar and the action slot):
+ * the tab rail, then the tab's body (Overview, Log and Issues scroll as one; Heroes lays its own columns out and scrolls them) and, on
+ * the Heroes tab, the ink action bar with the one edit button.
+ */
+export const McDossierPageStyles = css`
+  :host {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  mc-campaign-page {
+    --bar-height: auto;
+  }
+  mc-tab-rail {
+    flex: none;
+    min-height: 44px;
+  }
+  .body {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: var(--gutter);
+    overflow-y: auto;
+    overflow-x: clip;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+  }
+  .body > :not(mc-campaign-status) {
+    flex: none;
+  }
+  .body[data-tab="heroes"] {
+    overflow: hidden;
+  }
+  .body[data-tab="heroes"] > mc-dossier-heroes {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    height: var(--action-height);
+    padding: 0 16px;
+    background: var(--mc-fill-ink);
+  }
+  .edit {
+    flex: 0 1 425px;
+    min-width: 240px;
+    height: 62px;
+    --mc-button-size: 16px;
+  }
+  :host([phone]) .bar {
+    padding: 0 12px;
+  }
+  :host([phone]) .edit {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+`;

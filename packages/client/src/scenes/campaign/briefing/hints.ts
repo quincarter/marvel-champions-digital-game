@@ -12,12 +12,16 @@ import { glyphSetOf, glyphsExpanded } from "../../../view/input-mode.js";
 import { uiSpecOf } from "../../../view/glyph-ui-spec.js";
 import type { ShortcutId } from "../../../view/input-shortcuts.js";
 
-export type BriefingHintKey = "back" | "open" | "confirm";
+export type BriefingHintKey = "back" | "open" | "confirm" | "activate" | "inspect" | "cancel";
 
 const SPEC: Readonly<Record<BriefingHintKey, { ids: ShortcutId; padOnly: boolean; control: number }>> = {
   back: { ids: "cancel", padOnly: false, control: 44 },
   open: { ids: "pause", padOnly: true, control: 62 },
   confirm: { ids: "pause", padOnly: true, control: 48 },
+  // The legend over a focused card (the Market): what A and Y do there.
+  activate: { ids: "activate", padOnly: false, control: 24 },
+  inspect: { ids: "inspect", padOnly: false, control: 24 },
+  cancel: { ids: "cancel", padOnly: false, control: 24 },
 };
 
 export class BriefingHints {

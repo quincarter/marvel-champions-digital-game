@@ -80,6 +80,9 @@ describe("regionTakesEvents", () => {
       "mc-saga",
       "mc-cover",
       "mc-roster",
+      "mc-dossier",
+      "mc-market",
+      "mc-aftermath",
     ]);
   });
 });

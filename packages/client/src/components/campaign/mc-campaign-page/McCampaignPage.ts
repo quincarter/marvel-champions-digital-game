@@ -24,6 +24,7 @@ export const CAMPAIGN_BACK_EVENT = "mc-campaign-back";
  * @attr compact - The phone bar.
  * @slot - The screen's content.
  * @slot actions - The screen's action bar.
+ * @slot end - What sits at the top bar's right end (a stamp, a counter); it keeps its own width.
  * @slot overlay - Something over everything (a modal chooser); not part of `background`.
  * @fires mc-campaign-back - A tap on Back.
  */
@@ -80,7 +81,9 @@ export class McCampaignPage extends LitElement {
           event.stopPropagation();
           this.dispatchEvent(new CustomEvent(CAMPAIGN_BACK_EVENT, { bubbles: true, composed: true }));
         }}
-      ></mc-top-bar>
+      >
+        <slot name="end" slot="end"></slot>
+      </mc-top-bar>
       <div class="content"><slot></slot></div>
       <div class="actions"><slot name="actions"></slot></div>
       <slot name="overlay"></slot>`;
