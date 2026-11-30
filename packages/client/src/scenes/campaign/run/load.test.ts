@@ -11,6 +11,7 @@ function host() {
   const scope = () => {
     const mine = visit;
     return {
+      signal: new AbortController().signal,
       load: async <T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>> => {
         if (!mine.open) return { status: "stale" };
         requests.get(key)?.abort();

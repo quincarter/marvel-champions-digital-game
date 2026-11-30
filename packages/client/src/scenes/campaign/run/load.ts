@@ -24,7 +24,7 @@ export interface RunLoadDeps<M> {
 }
 
 export function loadRun<M>(
-  scope: Pick<VisitScope, "load" | "navigate">,
+  scope: Pick<VisitScope, "load" | "navigate" | "signal">,
   deps: RunLoadDeps<M>,
 ): Promise<LoadOutcome<RunRead<M>>> {
   return scope.load("run", async (signal): Promise<RunRead<M>> => {
@@ -32,6 +32,8 @@ export function loadRun<M>(
     if (!record) return null;
     const folded = await deps.resume(record, {
       alive: () => !signal.aborted && deps.open(),
+      // The visit's signal: a resume still queued in the session store for a visit that ended does nothing (`SessionStore.resume`).
+      signal: scope.signal,
       navigate: (go) => scope.navigate(go),
     });
     if (folded) return "routed";

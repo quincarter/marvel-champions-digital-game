@@ -105,10 +105,10 @@ describe("Deck edit's transaction", () => {
     // The write is held until the player has gone Back and the screen has been opened again.
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
-    const put = storage.put.bind(storage);
-    storage.put = async (next) => {
+    const put = storage.putIfRevision.bind(storage);
+    storage.putIfRevision = async (next, expected) => {
       await held;
-      return put(next);
+      return put(next, expected);
     };
     let opened = 0;
     const running = runDeckEditTransaction({
@@ -123,7 +123,7 @@ describe("Deck edit's transaction", () => {
     v.reopen();
     release();
     const { result } = await running;
-    storage.put = put;
+    storage.putIfRevision = put;
     expect(opened, "the reopened visit is never navigated to the old deck").toBe(0);
     expect(result.status === "refused" || result.status === "cancelled").toBe(true);
     const stored = await service.load(record.id);
@@ -134,8 +134,8 @@ describe("Deck edit's transaction", () => {
   test("a write that fails changes nothing and reports the failed step", async () => {
     const { storage, service, record } = await setup();
     writeLegacyDeckFreezeOptIn(record.id, 1);
-    const put = storage.put.bind(storage);
-    storage.put = () => Promise.reject(new Error("quota"));
+    const put = storage.putIfRevision.bind(storage);
+    storage.putIfRevision = () => Promise.reject(new Error("quota"));
     const { result } = await runDeckEditTransaction({
       service,
       scope: visits().scope(),
@@ -143,7 +143,7 @@ describe("Deck edit's transaction", () => {
       targetOf: () => "builder",
       open: () => true,
     });
-    storage.put = put;
+    storage.putIfRevision = put;
     expect(result.status).toBe("failed");
     expect(legacyDeckFreezeOptIn(record.id, 1)).toBe(true);
     expect((await service.load(record.id))?.attempt).toBeDefined();
@@ -172,5 +172,31 @@ describe("Deck edit's transaction", () => {
       "Updated by a later visit",
     );
     expect(legacyDeckFreezeOptIn(record.id, 1), "the migrated preference is left in the run, not deleted").toBe(true);
+  });
+
+  test("a run that changed since it was read: the conditional write does not happen, nothing is compensated and the newer run stands", async () => {
+    const { storage, service, record } = await setup();
+    // Another visit updates the run after this one read it.
+    const stored = (await service.load(record.id))!;
+    await storage.put({ ...stored, name: "Updated by another visit" });
+    let opened = 0;
+    const { result } = await runDeckEditTransaction({
+      service,
+      scope: visits().scope(),
+      before: record,
+      targetOf: () => "builder",
+      open: () => {
+        opened++;
+      },
+    });
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.failedStep).toBe("begin-deck-edit");
+      expect(result.compensationErrors, "nothing was written, so nothing is compensated").toEqual([]);
+    }
+    expect(opened).toBe(0);
+    const after = await service.load(record.id);
+    expect(after?.name).toBe("Updated by another visit");
+    expect(after?.attempt, "the attempt was not discarded").toBeDefined();
   });
 });

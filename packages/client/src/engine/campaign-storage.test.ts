@@ -18,6 +18,7 @@ import {
   type CampaignStorage,
 } from "./campaign-storage.js";
 import { IdbCampaignStorage } from "./idb-campaign-storage.js";
+import { revisionOf } from "./campaign-storage.js";
 
 function seatFor(starterDeckId: string, seatNumber: number): CampaignSeatSetup {
   const starter = TRORS_STARTER_DECKS.find((deck) => (deck.id as string) === starterDeckId);
@@ -63,7 +64,8 @@ describe.each<[string, () => CampaignStorage]>([
     const storage = make();
     const stored = record({ id: "c1" });
     await storage.create(stored);
-    expect(await storage.load("c1")).toEqual(stored);
+    // Stored at revision 1: the storage owns the counter.
+    expect(await storage.load("c1")).toEqual({ ...stored, revision: 1 });
   });
 
   test("creating over an existing id is refused, not silently overwritten", async () => {
@@ -79,7 +81,7 @@ describe.each<[string, () => CampaignStorage]>([
     await storage.create(original);
     const advanced: CampaignRecord = { ...original, updatedAt: 5, status: "won" };
     await storage.put(advanced);
-    expect(await storage.load("c1")).toEqual(advanced);
+    expect(await storage.load("c1")).toEqual({ ...advanced, revision: 2 });
   });
 
   test("a pack campaign's embedded pack reference round-trips, and a base record has none", async () => {
@@ -144,5 +146,99 @@ describe.each<[string, () => CampaignStorage]>([
     const loaded = await storage.load("c1");
     (loaded!.removedFromCampaign as CampaignCardFace[]).push({ cardId: cardId("99999") });
     expect((await storage.load("c1"))?.removedFromCampaign).toEqual([]);
+  });
+
+  test("every write advances the revision: create, put, a same-timestamp put and a status change", async () => {
+    const storage = make();
+    const first = await storage.create(record({ id: "c1", updatedAt: 7 }));
+    expect(revisionOf(first)).toBe(1);
+    const second = await storage.put({ ...first, updatedAt: 7 });
+    expect(revisionOf(second)).toBe(2);
+    await storage.setStatus("c1", "abandoned");
+    expect(revisionOf(await storage.load("c1"))).toBe(3);
+  });
+
+  test("putIfRevision writes only while the stored revision is the one expected, and answers the stored record", async () => {
+    const storage = make();
+    const created = await storage.create(record({ id: "c1" }));
+    const outcome = await storage.putIfRevision({ ...created, name: "Edited" }, revisionOf(created));
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(revisionOf(outcome.record)).toBe(2);
+    expect((await storage.load("c1"))?.name).toBe("Edited");
+  });
+
+  test("a write sharing the same updatedAt is still a conflict: revisions, not clocks, are compared", async () => {
+    const storage = make();
+    const created = await storage.create(record({ id: "c1", updatedAt: 5 }));
+    await storage.put({ ...created, name: "Newer", updatedAt: 5 });
+    const outcome = await storage.putIfRevision({ ...created, name: "Stale" }, revisionOf(created));
+    expect(outcome.status).toBe("conflict");
+    expect((await storage.load("c1"))?.name).toBe("Newer");
+  });
+
+  test("a status-only update (an abandon) is a conflict too, and a rollback cannot resurrect the run", async () => {
+    const storage = make();
+    const created = await storage.create(record({ id: "c1" }));
+    const applied = await storage.put({ ...created, updatedAt: 3 });
+    await storage.setStatus("c1", "abandoned");
+    const outcome = await storage.putIfRevision(created, revisionOf(applied));
+    expect(outcome.status).toBe("conflict");
+    expect((await storage.load("c1"))?.status).toBe("abandoned");
+  });
+
+  test("a missing run is a conflict with no current record", async () => {
+    const outcome = await make().putIfRevision(record({ id: "gone" }), 1);
+    expect(outcome).toEqual({ status: "conflict", current: null });
+  });
+
+  test("two writers racing from the same revision: exactly one wins, the other conflicts and nothing is lost", async () => {
+    const storage = make();
+    const created = await storage.create(record({ id: "c1" }));
+    const [a, b] = await Promise.all([
+      storage.putIfRevision({ ...created, name: "A" }, revisionOf(created)),
+      storage.putIfRevision({ ...created, name: "B" }, revisionOf(created)),
+    ]);
+    expect([a.status, b.status].sort()).toEqual(["conflict", "ok"]);
+    const winner = a.status === "ok" ? "A" : "B";
+    expect((await storage.load("c1"))?.name).toBe(winner);
+    expect(revisionOf(await storage.load("c1"))).toBe(2);
+  });
+
+  test("a write that lands between a caller's read and its conditional write makes that write conflict", async () => {
+    const storage = make();
+    const created = await storage.create(record({ id: "c1" }));
+    const read = await storage.load("c1");
+    // Another writer commits after the read and before the conditional write.
+    await storage.put({ ...created, name: "Interleaved" });
+    const outcome = await storage.putIfRevision({ ...read!, name: "From the stale read" }, revisionOf(read));
+    expect(outcome.status).toBe("conflict");
+    expect((await storage.load("c1"))?.name).toBe("Interleaved");
+  });
+});
+
+describe("a record stored before revisions existed", () => {
+  test("reads as revision 0, and the first conditional write against 0 succeeds and advances it to 1", async () => {
+    const factory = new IDBFactory();
+    // Write the old shape straight into the store: no `revision` field.
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = factory.open("mc-campaigns", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("campaigns", { keyPath: "id" });
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("campaigns", "readwrite");
+      tx.objectStore("campaigns").put(record({ id: "legacy" }));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+    const storage = new IdbCampaignStorage(factory);
+    const loaded = await storage.load("legacy");
+    expect(revisionOf(loaded)).toBe(0);
+    const outcome = await storage.putIfRevision({ ...loaded!, name: "Migrated" }, 0);
+    expect(outcome.status).toBe("ok");
+    expect(revisionOf(await storage.load("legacy"))).toBe(1);
   });
 });

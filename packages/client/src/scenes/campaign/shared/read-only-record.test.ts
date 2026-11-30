@@ -12,9 +12,13 @@ const POOL = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, car
 /** A storage that counts every write, so a test can say a read-only derivation wrote nothing. */
 class CountingStorage extends MemoryCampaignStorage {
   puts = 0;
-  override async put(record: Parameters<MemoryCampaignStorage["put"]>[0]): Promise<void> {
+  override async put(record: Parameters<MemoryCampaignStorage["put"]>[0]) {
     this.puts++;
     return super.put(record);
+  }
+  override async putIfRevision(record: Parameters<MemoryCampaignStorage["putIfRevision"]>[0], expected: number) {
+    this.puts++;
+    return super.putIfRevision(record, expected);
   }
 }
 
@@ -130,10 +134,10 @@ describe("the read-only view Deck edit and Frozen deck share", () => {
     if (composed.kind !== "done") throw new Error("issue #1 asks nothing");
     writeLegacyDeckFreezeOptInForTest(started.id, 1);
     const before = JSON.stringify(await service.load(started.id));
-    storage.put = () => Promise.reject(new Error("quota"));
+    storage.putIfRevision = () => Promise.reject(new Error("quota"));
     await expect(service.beginDeckEdit(composed.record)).rejects.toThrow("quota");
     expect(legacyDeckFreezeOptIn(started.id, 1)).toBe(true);
-    storage.put = MemoryCampaignStorage.prototype.put.bind(storage);
+    storage.putIfRevision = MemoryCampaignStorage.prototype.putIfRevision.bind(storage);
     expect(JSON.stringify(await service.load(started.id))).toBe(before);
   });
 

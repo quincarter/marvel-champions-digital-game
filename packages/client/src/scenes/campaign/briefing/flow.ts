@@ -98,6 +98,7 @@ export class BriefingFlow {
     // The same visit guards the replay of an unfolded game: it neither resumes nor navigates once the visit has ended.
     const guard = {
       alive: () => this.#alive,
+      signal: this.#host.signal,
       navigate: (go: () => boolean | void | Promise<boolean | void>) => this.#host.navigate(go),
     };
     if (loaded && (await routeUnfoldedGame(this.#scene, loaded, guard))) return;
@@ -332,7 +333,7 @@ export class BriefingFlow {
       if (!this.#alive) return;
       const playing = state.data.replaySeed === undefined ? gameInProgressOf(record, saves) : null;
       if (playing) {
-        await store.resume(playing.id);
+        await store.resume(playing.id, { signal: this.#host.signal });
         if (!this.#alive) return;
         if (store.state.status !== "failed") {
           const board = store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board;
@@ -343,7 +344,7 @@ export class BriefingFlow {
       const composed = campaignService().launchConfig(record);
       const replaySeed = state.data.replaySeed;
       const config = replaySeed === undefined ? composed : { ...composed, seed: replaySeed };
-      await store.start(state.watchable ? { ...config, watchable: true } : config);
+      await store.start(state.watchable ? { ...config, watchable: true } : config, { signal: this.#host.signal });
       if (!this.#alive) return;
       if (store.state.status === "failed") {
         fail(

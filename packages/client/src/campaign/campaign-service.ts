@@ -36,6 +36,8 @@ import type { SaveMeta } from "../engine/game-storage.js";
 import { activeAttemptGamesOf } from "./unfolded-game.js";
 import {
   CAMPAIGN_STORAGE_SCHEMA,
+  revisionOf,
+  type PutOutcome,
   type CampaignRecord,
   type CampaignStorage,
   type IssueModes,
@@ -207,13 +209,14 @@ export class CampaignService {
   }
 
   /** Marks the record's in-progress attempt game(s) abandoned. A storage failure leaves them active (harmless). */
-  async #retireAttemptGames(record: CampaignRecord): Promise<void> {
+  async #retireAttemptGames(record: CampaignRecord): Promise<boolean> {
     const games = this.#games;
-    if (!games || !record.attempt) return;
+    if (!games || !record.attempt) return true;
     try {
       for (const save of activeAttemptGamesOf(record, await games.list())) await games.retire(save.id);
+      return true;
     } catch {
-      // see above
+      return false;
     }
   }
 
@@ -273,10 +276,10 @@ export class CampaignService {
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
     };
-    await this.storage.create(record);
+    const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);
-    setOpenRunPacks(runPacksOf(record));
-    return record;
+    setOpenRunPacks(runPacksOf(stored));
+    return stored;
   }
 
   /**
@@ -320,15 +323,25 @@ export class CampaignService {
   }
 
   /**
-   * Puts `before` back only if the stored run is still exactly what `applied` wrote (nothing has written it since): a compare-and-set on the
-   * run's `updatedAt`, so a superseded operation's compensation can never overwrite a newer update. Answers whether it restored; a
-   * `false` is a conflict (the newer record is left as it is) that the caller reports as a compensation error.
+   * The conditional forward write: stores `next` only if the run is still the revision `base` was read at, in one storage
+   * transaction (`CampaignStorage.putIfRevision`). A write derived from an earlier read (a deck edit's first write) uses this so
+   * it can never overwrite a newer one, an abandon included. `ok` carries the record as stored (its revision advanced); a
+   * `conflict` carries the run as it is now (null: gone), and nothing was written.
+   */
+  async putIfUnchanged(base: CampaignRecord, next: CampaignRecord): Promise<PutOutcome> {
+    return this.storage.putIfRevision({ ...next, updatedAt: this.#now() }, revisionOf(base));
+  }
+
+  /**
+   * Puts `before` back only if the stored run is still exactly what `applied` wrote: a compare-and-set on the REVISION (the
+   * storage advances it on every write, status changes and rollbacks included), so a superseded operation's compensation can
+   * never overwrite a newer update, a status-only update, or a write sharing its timestamp. The comparison and the write are one
+   * storage transaction. Answers whether it restored; `false` is a conflict (the newer record is left as it is) that the caller
+   * reports as a compensation error. `applied` is the record the step's write returned (its revision is what is compared).
    */
   async restoreIfUnchanged(before: CampaignRecord, applied: CampaignRecord): Promise<boolean> {
-    const stored = await this.load(before.id);
-    if (!stored || stored.updatedAt !== applied.updatedAt) return false;
-    await this.storage.put(before);
-    return true;
+    const outcome = await this.storage.putIfRevision(before, revisionOf(applied));
+    return outcome.status === "ok";
   }
 
   /**
@@ -402,8 +415,7 @@ export class CampaignService {
       ...(on ? { easierStartNodeId: attempt.nodeId } : {}),
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -417,8 +429,7 @@ export class CampaignService {
       ...(Object.keys(modes).length > 0 ? { issueModes: modes } : {}),
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -535,11 +546,21 @@ export class CampaignService {
     });
   }
 
-  /** "Start over": the run is kept on the shelf as abandoned, never deleted; its game in progress is retired too. */
-  async abandon(id: string): Promise<void> {
+  /**
+   * "Start over": the run is kept on the shelf as abandoned, never deleted; its game in progress is retired too. The status is
+   * written FIRST (one atomic storage write), and only then are the games retired, best effort: a failure of the status write
+   * retires nothing, and a failure of the retire leaves an abandoned run whose stray game can be retired by
+   * `retireAbandonedGames`, never an active run with a retired game. Answers whether every game was retired.
+   */
+  async abandon(id: string): Promise<{ readonly gamesRetired: boolean }> {
     const record = await this.storage.load(id);
-    if (record) await this.#retireAttemptGames(record);
     await this.storage.setStatus(id, "abandoned");
+    return { gamesRetired: record ? await this.retireAbandonedGames(record) : true };
+  }
+
+  /** Retires the in-progress attempt games of an abandoned run: idempotent, and the retry of an `abandon` whose retire failed. */
+  async retireAbandonedGames(record: CampaignRecord): Promise<boolean> {
+    return this.#retireAttemptGames(record);
   }
 
   /** Whether this seat has opted into MC27 p. 6's optional Expert Campaign deck freeze. */
@@ -555,8 +576,7 @@ export class CampaignService {
       deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), seatNumber],
       updatedAt: this.#now(),
     };
-    await this.storage.put(next);
-    return next;
+    return this.storage.put(next);
   }
 
   /**
@@ -604,10 +624,14 @@ export class CampaignService {
       toMigrate.length > 0
         ? { ...record, deckFreezeOptIns: [...(record.deckFreezeOptIns ?? []), ...toMigrate] }
         : record;
-    if (record.attempt) return this.#put(withOptIns, this.#rolledBack(withOptIns), { composedAgain: true });
-    const next: CampaignRecord = { ...withOptIns, updatedAt: this.#now() };
-    await this.storage.put(next);
-    return next;
+    const next: CampaignRecord = record.attempt
+      ? this.#nextRecord(withOptIns, this.#rolledBack(withOptIns), { composedAgain: true })
+      : { ...withOptIns, updatedAt: this.#now() };
+    // A conditional forward write: if the run changed since the caller read it, nothing is written (and so nothing has to be compensated).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed while the deck edit was beginning; nothing was written");
+    return outcome.record;
   }
 
   /**
@@ -709,6 +733,15 @@ export class CampaignService {
     log: CampaignLog,
     options: { readonly composedAgain?: boolean; readonly adjusted?: boolean } = {},
   ): Promise<CampaignRecord> {
+    return this.storage.put(this.#nextRecord(previous, log, options));
+  }
+
+  /** The record `#put` writes for `log` over `previous`, built and not written (a conditional write builds it the same way). */
+  #nextRecord(
+    previous: CampaignRecord,
+    log: CampaignLog,
+    options: { readonly composedAgain?: boolean; readonly adjusted?: boolean } = {},
+  ): CampaignRecord {
     const keepEasierStart =
       previous.easierStartNodeId !== undefined &&
       (options.composedAgain === true ||
@@ -737,7 +770,6 @@ export class CampaignService {
       ...(previous.adjusted === true || options.adjusted === true ? { adjusted: true as const } : {}),
       ...(keepIssueModes && previous.issueModes ? { issueModes: previous.issueModes } : {}),
     };
-    await this.storage.put(next);
     return next;
   }
 }
