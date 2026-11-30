@@ -53,8 +53,9 @@ export const CAP_NEMESIS = defineAbilities({
   // way searches the encounter deck and discard pile for a Hydra minion and puts it into play engaged with them
   // (a category search: the player chooses one of possibly several matches, unlike Core's `fetchIntoPlay`'s
   // single named card). Shuffle the encounter deck if it was searched.
-  // Reading: "engaged with a hero" is read as "engaged with a player" (any form), matching the Core convention
-  // that minions engage and attack players regardless of form (docs/phase2-core-set.md §4 "Masters of Mayhem").
+  // A minion engaged with a player in alter-ego form is not engaged with a hero and has no hero to attack (RRG 1.8
+  // "Form, Change Form", p. 21: abilities that interact with a hero do not interact with an alter-ego), so it makes
+  // no attack and that player was not attacked this way (`heroOnly`, as Masters of Mayhem; #1088).
   // "Attacked this way" is the attacked player of each of those attacks as it finished, not the player it was
   // initiated against: a player whose character defends an attack on another player is the attacked player (FFG
   // ruling July 25, 2024, docs/rulings/post-rrg-1-6/01-july-2024.md; RRG 1.8 "Defend, Defense", p. 16), so they skip
@@ -62,7 +63,10 @@ export const CAP_NEMESIS = defineAbilities({
   // `bind` reports those players as `hailHydra.attackedPlayers` (`ATTACKED_PLAYERS_SLOT`). An attack that did not
   // happen (a stunned minion) attacked nobody.
   "03030.when-revealed": whenRevealed(
-    enemyAttack(each(query("minion", { trait: TRAIT.HYDRA, engagedWith: "any" })), { bind: "hailHydra" }),
+    enemyAttack(each(query("minion", { trait: TRAIT.HYDRA, engagedWith: "any" })), {
+      bind: "hailHydra",
+      heroOnly: true,
+    }),
     forEachPlayerInChosenOrder(
       playersWhere(not(refMatches(identityOf(thatPlayer), { inSlot: "hailHydra.attackedPlayers" }))),
       chooseCards("found", encounterCards(["deck", "discard"], query("minion", { trait: TRAIT.HYDRA })), {
