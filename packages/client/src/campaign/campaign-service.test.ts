@@ -308,6 +308,18 @@ describe("CampaignService", () => {
     const signed = await campaigns.start({ campaignId: "trors", seats: ROSTER, poolVersion: POOL_VERSION, seed: 11 });
     const composed = await campaigns.compose(signed);
     if (composed.kind !== "done") throw new Error("issue #1 asks nothing on standard");
+    const stored = JSON.stringify(await campaigns.load(composed.record.id));
+    const before = JSON.stringify(composed.record);
+    // Twice, as a language switch would.
+    await campaigns.previewNextChoice(composed.record);
+    await campaigns.previewNextChoice(composed.record);
+    expect(JSON.stringify(composed.record)).toBe(before);
+    expect(JSON.stringify(await campaigns.load(composed.record.id))).toBe(stored);
+    expect((await campaigns.load(composed.record.id))?.attempt).toBeDefined();
+    // And the same for a record with no attempt yet.
+    const fresh = JSON.stringify(await campaigns.load(signed.id));
+    expect(await campaigns.previewNextChoice(signed)).toBeNull();
+    expect(JSON.stringify(await campaigns.load(signed.id))).toBe(fresh);
     // The step: discard the attempt. Its compensation: restore the composed record, if nothing wrote the run since.
     const discarded = await campaigns.discardAttempt(composed.record);
     expect(await campaigns.restoreIfUnchanged(composed.record, discarded)).toBe(true);

@@ -5,6 +5,7 @@
  */
 import { bakedSizeOf, grayscalePixels, type Size } from "../art/grayscale.js";
 import type { BakeReply, BakeRequest } from "../art/picture-bake-client.js";
+import { pixelatedSizeOf, type PixelateCrop } from "../art/pixelate.js";
 
 /** The client compiles with the DOM lib only, so this names the members of the worker global that are used. */
 interface WorkerGlobal {
@@ -13,10 +14,29 @@ interface WorkerGlobal {
 }
 const worker = self as unknown as WorkerGlobal;
 
-async function bakedBitmapOf(url: string, slot: Size, gray: boolean): Promise<ImageBitmap | null> {
+async function bakedBitmapOf(
+  url: string,
+  slot: Size,
+  gray: boolean,
+  pixelate?: PixelateCrop,
+): Promise<ImageBitmap | null> {
   const response = await fetch(url);
   if (!response.ok) return null;
   const source = await createImageBitmap(await response.blob());
+  if (pixelate) {
+    // A part of the picture drawn as a handful of cells, so no panel line or figure survives (a sealed issue's page).
+    const tiny = pixelatedSizeOf(pixelate);
+    const small = new OffscreenCanvas(tiny.width, tiny.height);
+    const draw = small.getContext("2d");
+    if (!draw) {
+      source.close();
+      throw new Error("No 2D context on an OffscreenCanvas here");
+    }
+    const { x, y, w, h } = pixelate.crop;
+    draw.drawImage(source, x, y, w, h, 0, 0, tiny.width, tiny.height);
+    source.close();
+    return small.transferToImageBitmap();
+  }
   const size = bakedSizeOf(source, slot);
   const canvas = new OffscreenCanvas(size.width, size.height);
   const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -36,8 +56,8 @@ async function bakedBitmapOf(url: string, slot: Size, gray: boolean): Promise<Im
 }
 
 worker.addEventListener("message", (event) => {
-  const { id, url, slot, gray } = event.data;
-  bakedBitmapOf(url, slot, gray).then(
+  const { id, url, slot, gray, pixelate } = event.data;
+  bakedBitmapOf(url, slot, gray, pixelate).then(
     (bitmap) => worker.postMessage({ id, bitmap }, bitmap ? [bitmap] : []),
     () => worker.postMessage({ id, bitmap: null, failed: true }),
   );

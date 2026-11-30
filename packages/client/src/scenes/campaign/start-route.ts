@@ -9,11 +9,18 @@ import { hasBalancedPrompt } from "../../view/campaign-balanced-model.js";
 import { balancedModInstalled } from "../../packs/game-packs.js";
 import { SCENES } from "../keys.js";
 
+/** The screen a new run of `campaignId` starts on, and what it is given: for a screen that hands over through its own host. */
+export function campaignStartTarget(
+  campaignId: string,
+  expertCampaign = false,
+): { readonly key: string; readonly data: object } {
+  return {
+    key: hasBalancedPrompt(campaignId, balancedModInstalled()) ? SCENES.campaignBalanced : SCENES.campaignRoster,
+    data: { campaignId, ...(expertCampaign ? { expertCampaign: true } : {}) },
+  };
+}
+
 export function goToCampaignStart(scene: Phaser.Scene, campaignId: string, expertCampaign = false): void {
-  const data = { campaignId, ...(expertCampaign ? { expertCampaign: true } : {}) };
-  goToScreen(
-    scene,
-    hasBalancedPrompt(campaignId, balancedModInstalled()) ? SCENES.campaignBalanced : SCENES.campaignRoster,
-    data,
-  );
+  const target = campaignStartTarget(campaignId, expertCampaign);
+  goToScreen(scene, target.key, target.data);
 }
