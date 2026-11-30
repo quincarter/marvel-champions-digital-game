@@ -130,7 +130,9 @@ export function decksFocusOrder(input: DecksFocusInput): readonly string[] {
           "pane:deck",
           "pane:games",
           "stats-check",
-          ...(input.editable ? ["stats-edit", "stats-delete"] : []),
+          // A precon has Edit a copy (the pane draws it) but no Delete.
+          "stats-edit",
+          ...(input.editable ? ["stats-delete"] : []),
           "games-against",
           "games-open",
           "stats-duplicate",

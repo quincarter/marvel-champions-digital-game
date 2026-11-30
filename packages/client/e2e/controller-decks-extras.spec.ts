@@ -283,3 +283,75 @@ test("Decks: Y on a pool card opens the inspect view", async ({ page }) => {
   await expect.poll(() => activeScenes(page), { timeout: 15_000 }).toContain("InspectOverlay");
   expect(errors).toEqual([]);
 });
+
+/** On a phone the Stats tab is the stats group alone: walk Down to the precon's Check, as the pad would. */
+async function walkToCheck(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "decks", "Decks");
+  const has = async (prefix: string): Promise<boolean> =>
+    (await stopKeys(page, "Decks")).some((k) => k.startsWith(prefix));
+  await press(page, RB, async () => await has("pool-card:"));
+  await press(page, RB, async () => await has("stats-"));
+  expect(await stopKeys(page, "Decks")).toContain("stats-edit");
+  await walkTo(page, "Decks", "stats-check");
+}
+
+test("Decks: from a precon's Check the pad goes Right to Edit a copy, and A opens the builder on it", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await walkToCheck(page);
+  expect(await focusOf(page, "Decks")).toBe("stats-check");
+  await page.keyboard.press("ArrowRight");
+  await waitFor(
+    async () => ((await focusOf(page, "Decks")) === "stats-edit" ? true : null),
+    "Right reaches Edit a copy",
+  );
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("DeckBuilder") ? true : null),
+    "the deck builder opens",
+    15_000,
+  );
+  // The builder opened on the precon's own identity (the first precon, Spider-Man), not on the identity picker.
+  await waitFor(async () => ((await findText(page, "Spider-Man", "DeckBuilder")).length > 0 ? true : null), "its hero");
+  expect(errors).toEqual([]);
+});
+
+test("Decks: from a precon's Check, A opens the deck check", async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors = trackPageErrors(page);
+  await walkToCheck(page);
+  expect(await focusOf(page, "Decks")).toBe("stats-check");
+  await page.keyboard.press("Enter");
+  await waitFor(
+    async () => ((await activeScenes(page)).includes("DeckCheck") ? true : null),
+    "the deck check opens",
+    15_000,
+  );
+  expect(errors).toEqual([]);
+});
+
+test("Decks: Check and Edit a copy are as tall as Duplicate, never under 44px", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "decks", "Decks");
+  const height = async (stop: string): Promise<number> => {
+    const found = page.locator(`#mc-ui [data-scene="Decks"] [data-stop="${stop}"]`);
+    await expect(found).toHaveCount(1);
+    await expect(found).toBeVisible();
+    const box = await found.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThan(0);
+    return box!.height;
+  };
+  const duplicate = await height("stats-duplicate");
+  for (const stop of ["stats-check", "stats-edit"]) {
+    const tall = await height(stop);
+    expect(tall).toBeGreaterThanOrEqual(44);
+    expect(tall).toBeGreaterThanOrEqual(duplicate - 2);
+  }
+  expect(errors).toEqual([]);
+});

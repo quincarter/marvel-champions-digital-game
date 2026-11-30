@@ -1,5 +1,6 @@
 import { css } from "lit";
 
+/** Both buttons are `mc-hint-button`s: their look is the shared kit's, this only lays them out and gives them the height. */
 export const McSeatsFooterStyles = css`
   :host {
     display: block;
@@ -14,57 +15,26 @@ export const McSeatsFooterStyles = css`
     flex-direction: column;
     gap: 8px;
   }
-  button {
-    appearance: none;
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
+  /* The call to action's height is Scenario select's, and neither button shrinks when the footer's box is short. */
+  .deck-check,
+  .play {
+    flex: none;
     height: 52px;
-    margin: 0;
-    padding: 0 12px;
-    font-family: var(--mc-font-display);
-    font-style: italic;
-    font-size: 20px;
-    text-transform: uppercase;
-    white-space: nowrap;
-    cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-  }
-  button:focus-visible {
-    outline: 3px solid var(--mc-line-paper);
-    outline-offset: 2px;
   }
   .deck-check {
-    flex: none;
     width: 140px;
-    background: none;
-    color: inherit;
-    border: 2px solid var(--mc-line-paper);
+    --mc-button-size: 16px;
   }
   :host([wide]) .deck-check {
     width: auto;
   }
-  .deck-check[disabled] {
-    opacity: var(--mc-disabled-alpha, 0.5);
-    border-style: dashed;
-    cursor: not-allowed;
-  }
+  /* Takes what the row has left after Check and shrinks below its word's width (the label ellipsizes), so a longer Spanish
+     label or a pad glyph never pushes the row past a narrow screen. */
   .play {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
-    background: var(--mc-fill-red);
-    color: var(--mc-text-on-red, var(--mc-text-paper));
-    border: 3px solid var(--mc-line-paper);
   }
-  .play[aria-disabled="true"] {
-    opacity: 0.6;
-    border-style: dashed;
-  }
-  .word {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  :host([wide]) .play {
+    flex: none;
   }
 `;
