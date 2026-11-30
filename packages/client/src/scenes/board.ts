@@ -910,6 +910,7 @@ export class BoardScene extends Phaser.Scene {
       zoomEnabled: () => cardHoverFactor(appSession().settings.cardHoverScale) !== null,
       // Under a held trigger a replay's face buttons do nothing (no layer to press, and not their own meaning either).
       onLayerPress: (layer, index) => {
+        appSession().store.cancelSeatTake();
         if (!this.#replay) this.#pressLayer(layer, index);
       },
       // While a direct pick is open LB / RB are modifiers too, and a quick tap of one keeps its zone jump on release.
@@ -927,6 +928,7 @@ export class BoardScene extends Phaser.Scene {
       onBumper: (bumper) => this.#hints.setBumper(bumper),
       onBumperPick: (bumper, index) => {
         if (this.#controller.pickIds() !== null) {
+          appSession().store.cancelSeatTake();
           const slot = padPickSlotOf(bumper, index);
           if (slot !== null) this.#pickSlot(slot, PAD_PICK_SLOTS);
           return;
@@ -2407,7 +2409,8 @@ export class BoardScene extends Phaser.Scene {
   /** What one `GamepadIntent` does, shared by the keyboard and gamepad bindings. */
   #actOnIntent(intent: GamepadIntent): void {
     // A seat take still waiting on the host (#1079 review): Back cancels it (and does nothing else), and any other press
-    // that acts on the table drops it, so the seat never switches under a menu or a pick begun meanwhile.
+    // that acts on the table drops it, so the seat never switches under a menu or a pick begun meanwhile. The table's
+    // own keys, the hold layers and a direct pick drop it where they are handled.
     const store = appSession().store;
     if (store.seatTakePending && directionOf(intent) === null) {
       store.cancelSeatTake();
@@ -2727,6 +2730,8 @@ export class BoardScene extends Phaser.Scene {
       }
       const shortcut = boardKeyActionOf(event, hand);
       if (!shortcut) return;
+      // Any table key but another seat shortcut drops a seat take still waiting on the host (#1079 review).
+      if (shortcut.kind !== "seatAct" && shortcut.kind !== "seatView") appSession().store.cancelSeatTake();
       switch (shortcut.kind) {
         case "basic":
           if (this.#actionBarLive()) this.#pressBasic(shortcut.action);

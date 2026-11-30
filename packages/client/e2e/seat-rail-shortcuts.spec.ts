@@ -178,20 +178,18 @@ test("with Act on the rail, RB keeps its other jobs on a pad: LT + RB, RT + RB, 
   await untouched("RT + RB");
   expect(await focused(), "RT + RB is no zone jump").toBe(before);
 
-  // LT + RB is still End turn: it asks first if Spider-Man has actions left (the confirm setting), or ends the turn.
+  // LT + RB is still End turn. Peter Parker is at full HP with no basic power left to use, so nothing asks first
+  // (`endTurnConfirmOf`): the turn ends, and the game moves on.
   const version = await store(page, (s) => s.version as number);
   await padHold(page, PAD.lt);
   await padTap(page, PAD.rb);
   await padRelease(page, PAD.lt);
-  const ended = await waitFor(
-    async () => {
-      if ((await activeScenes(page)).includes("EndTurnConfirmOverlay")) return "asked";
-      return (await store(page, (s) => s.version as number)) > version ? "ended" : null;
-    },
-    "End turn asks first or ends the turn",
+  await waitFor(
+    async () => ((await store(page, (s) => s.version as number)) > version ? true : null),
+    "LT + RB ends Spider-Man's turn",
     10000,
   );
-  expect(["asked", "ended"]).toContain(ended);
+  expect(await activeScenes(page)).not.toContain("EndTurnConfirmOverlay");
   await untouched("LT + RB");
   expect(errors).toEqual([]);
 });
@@ -261,6 +259,13 @@ test("on a Switch layout, RB + the button that means B acts for the second hero"
   const { p2 } = await openOffTurnGame(page);
   await settle(page, { quietMs: 600, maxMs: 4000 });
   await padWake(page);
+  // The right button (index 1) means A on this layout: seat 1, Spider-Man's own, which has no Act. Nothing happens.
+  await padHold(page, PAD.rb);
+  await padTap(page, 1);
+  await padRelease(page, PAD.rb);
+  await settle(page, { quietMs: 400, maxMs: 3000 });
+  expect(await store(page, (s) => s.offTurnSeat)).toBeNull();
+  // The bottom button (index 0) means B: seat 2, Deadpool.
   await padHold(page, PAD.rb);
   await padTap(page, 0);
   await padRelease(page, PAD.rb);

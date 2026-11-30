@@ -82,6 +82,7 @@ import { seatActSlot, seatPeekSlot } from "../../view/seat-peek.js";
 import { seatRailGlyphSpecs } from "../../view/input-glyph-model.js";
 import { glyphsFitLayout, scaledGlyphHeight } from "../../view/glyph-placement.js";
 import { McInputGlyph } from "../../ui/input-glyph.js";
+import { padGlyphTextureKey } from "../../ui/pad-glyph-textures.js";
 import type { InputHintsSnapshot } from "../../ui/input-hints.js";
 import {
   seatChipFit,
@@ -2057,6 +2058,8 @@ interface RailLook {
 }
 const railLooks = new WeakMap<Phaser.Scene, RailLook>();
 const railTextureWatch = new WeakSet<Phaser.Scene>();
+/** Every pad glyph picture's texture key starts with this (`ui/pad-glyph-textures.ts`). */
+const PAD_GLYPH_TEXTURE_PREFIX = padGlyphTextureKey("" as never, "ink").split(":")[0]! + ":";
 
 /** The look's identity: the glyphs the rail would show (labels, pictures, swap), and the hint size they draw at. */
 function railLookKey(snapshot: InputHintsSnapshot): string | null {
@@ -2082,6 +2085,8 @@ function seatGlyphMeasure(
   const { scene } = ctx;
   ctx.hints.onSnapshot((snapshot) => {
     const key = railLookKey(snapshot);
+    // No glyphs now (a touch, a mouse, hints off): the rail keeps the room laid out for the last keyboard or pad, a
+    // little narrower chips with nothing beside them, rather than redraw under a press.
     if (key === null) return;
     const was = railLooks.get(scene);
     if (was?.key === key) return;
@@ -2093,12 +2098,19 @@ function seatGlyphMeasure(
   look.redraw = ctx.requestDraw;
   if (!railTextureWatch.has(scene)) {
     railTextureWatch.add(scene);
-    // A pad picture decoding changes a glyph's width: measure again and lay the rail out again.
-    scene.textures.on("addtexture", () => {
+    // A pad picture decoding changes a glyph's width: measure again and lay the rail out again. Only the pad glyph
+    // pictures count; card faces and badges baking must never redraw the rail under a press.
+    const onTexture = (key: string): void => {
+      if (!key.startsWith(PAD_GLYPH_TEXTURE_PREFIX)) return;
       const now = railLooks.get(scene);
       if (!now || now.sizes.size === 0) return;
       now.sizes.clear();
       now.redraw();
+    };
+    scene.textures.on("addtexture", onTexture);
+    scene.events.once("shutdown", () => {
+      scene.textures.off("addtexture", onTexture);
+      railTextureWatch.delete(scene);
     });
   }
   const { state, settings } = look.snapshot;
