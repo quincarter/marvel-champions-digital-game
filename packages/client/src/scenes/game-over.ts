@@ -60,6 +60,7 @@ import { setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { t } from "../i18n/translate.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { cardNamesReady, loadCardNames } from "../view/card-names.js";
+import { cardTextReady, loadCardText } from "../view/card-text.js";
 import { openReplay, replayErrorKey } from "../replay/replay-files.js";
 import { introReplay } from "./replay-entry.js";
 import { floatingThemeSlot } from "../view/theme-button.js";
@@ -231,8 +232,8 @@ export class GameOverScene extends Phaser.Scene {
     }
     // Names in the player's language, drawn English until the table is in.
     const lang = artLanguageNow();
-    if (!cardNamesReady(lang)) {
-      void loadCardNames(lang).then(() => {
+    if (!cardNamesReady(lang) || !cardTextReady(lang)) {
+      void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(() => {
         if (this.sys.isActive()) this.#draw();
       });
     }

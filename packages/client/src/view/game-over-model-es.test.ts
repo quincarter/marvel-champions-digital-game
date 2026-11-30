@@ -10,6 +10,9 @@ import { MemoryGameStorage } from "../engine/game-storage.js";
 import type { SessionConfig } from "../engine/host.js";
 import { EngineSessionCore } from "../engine/session-core.js";
 import { loadCardNames } from "./card-names.js";
+import { loadCardText } from "./card-text.js";
+import { achievementToastsOf, extrasToastsOf } from "./achievement-toast.js";
+import { extrasNewsHeadline } from "./extras-news.js";
 import { gameOverModel, newsParts, rematchActionsOf, type GameOverModel } from "./game-over-model.js";
 import { difficultyLabelOf } from "./difficulty-label.js";
 
@@ -42,7 +45,7 @@ describe("the game-over model in Spanish", () => {
   let record: GameRecord;
 
   beforeAll(async () => {
-    await loadCardNames("es");
+    await Promise.all([loadCardNames("es"), loadCardText("es")]);
     const core = new EngineSessionCore({ storage: new MemoryGameStorage() });
     const started = await core.start(CONFIG);
     seat = started.snapshot.state.players[0]!.playerId;
@@ -111,8 +114,7 @@ describe("the game-over model in Spanish", () => {
   test.each(outcomes)("%s reads in Spanish", (_name, outcome) => {
     const state: GameState = { ...base, outcome: outcome(), round: 3 };
     const model = gameOverModel(state, record, CONFIG, POOL_DEPS, "es");
-    // The main scheme's own printed name has no Spanish entry in the name table: it is card data, not debrief text.
-    const english = stringsOf(model).filter((text) => ENGLISH.test(text.replaceAll("The Break-In!", "")));
+    const english = stringsOf(model).filter((text) => ENGLISH.test(text));
     expect(english).toEqual([]);
     expect(model.meta).toContain("Ronda 3");
     expect(model.meta).toContain("Estándar");
@@ -157,5 +159,46 @@ describe("the game-over model in Spanish", () => {
     expect(model.kicker).toBe("Game conceded");
     expect(model.summary).toMatch(/^The game was given up in round 1, with .* at stage I and \d+ hit points left\.$/);
     expect(newsParts({ points: 2, unlocked: [] }, 3, "en")).toEqual(["+2 champion points", "3 new in Extras"]);
+  });
+
+  test("the main scheme is named in Spanish from the text table", () => {
+    const state: GameState = { ...base, outcome: { result: "loss", reason: "mainSchemeCompleted" }, round: 3 };
+    const model = gameOverModel(state, record, CONFIG, POOL_DEPS, "es");
+    expect(model.summary).toContain("¡Allanamiento!");
+    expect(model.summary).not.toContain("Break-In");
+  });
+
+  test("the ribbon names what a win opened in Spanish", () => {
+    const parts = newsParts({ points: 5, unlocked: ["Wave 1", "The Rise of Red Skull", "Captain America"] }, 0, "es");
+    expect(parts[0]).toBe("+5 puntos de campeón");
+    expect(parts[1]).toMatch(/^Desbloqueado: Ciclo 1, La Tiranía de Cráneo Rojo, /);
+    expect(parts[1]).not.toMatch(/Wave|Rise of|Captain America/);
+  });
+
+  test("the achievement and Extras popup reads in Spanish", () => {
+    const stack = extrasToastsOf(
+      [
+        { title: "A", label: "x", music: true },
+        { title: "B", label: "y", music: true },
+        { title: "C", label: "z", music: true },
+      ],
+      "es",
+    );
+    expect(stack[0]).toMatchObject({ heading: "3 extras en el cofre", title: "Toca para verlos todos" });
+    const achievements = achievementToastsOf(
+      [
+        { id: "a", name: "A", points: 10 },
+        { id: "b", name: "B", points: 0 },
+      ],
+      "es",
+    );
+    expect(achievements[0]).toMatchObject({ heading: "2 logros desbloqueados", reward: "+10 puntos" });
+    expect(achievements[0]!.items.map((line) => line.detail)).toEqual(["+10 puntos", "Conseguido"]);
+    const song = { id: "m", tab: "music" as const, title: "Song" };
+    expect(extrasNewsHeadline([song], "es").label).toBe("Canción nueva conseguida");
+    expect(extrasNewsHeadline([song, { ...song, id: "n" }], "es")).toEqual({
+      label: "2 canciones nuevas conseguidas",
+      title: "Song y 1 más",
+    });
   });
 });

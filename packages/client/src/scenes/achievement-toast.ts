@@ -21,6 +21,7 @@
 import Phaser from "phaser";
 import type { AchievementToast as AchievementModel, ChromeToast } from "@mc/ui";
 import { typeRole } from "../tokens.js";
+import { t } from "../i18n/translate.js";
 import { setToasts } from "../ui/toast-state.js";
 import { appSession } from "../session.js";
 import { achievementPopupHoldMs, achievementPopupScale } from "../settings.js";
@@ -294,11 +295,11 @@ export class AchievementToastScene extends Phaser.Scene {
           more: layout.moreRow
             ? {
                 box: layout.moreRow,
-                text: `and ${layout.more} more ${kind === "extra" ? "in Extras" : "in the Trophy Room"}`,
+                text: t(kind === "extra" ? "toast.moreExtras" : "toast.moreTrophies", { count: layout.more }),
               }
             : null,
-          collapse: { box: layout.collapse, label: "Collapse" },
-          dismiss: { box: layout.dismiss, label: "Dismiss" },
+          collapse: { box: layout.collapse, label: t("toast.collapse") },
+          dismiss: { box: layout.dismiss, label: t("toast.dismiss") },
         });
       } else if (list.motion !== null) {
         const t = list.motion;

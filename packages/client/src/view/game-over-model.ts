@@ -44,6 +44,9 @@ import { artLanguageNow } from "../art/art-source.js";
 import type { CardLanguage } from "../art/card-language.js";
 import { t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
 import { localizedNameOf } from "./card-names.js";
+import { localizedFaceOf } from "./card-text.js";
+import { UNLOCK_HEROES } from "../progression/unlocks.js";
+import { en } from "../i18n/en.js";
 import { cardDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { competitiveGameOverOf, type CompetitiveGameOver } from "./competitive-game-over.js";
 
@@ -136,7 +139,9 @@ function saidIn(lang: CardLanguage): Said {
     if (lang === "en") return english;
     const card = cardOf(state, id);
     if (!card) return english;
-    const name = localizedNameOf(card.id as string, lang);
+    // The name table holds the names that differ for the deck builder; the text table holds every printed face's name
+    // (a main scheme's first stage, a side scheme), so it fills in what the name table has no entry for.
+    const name = localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n;
     if (!name) return english;
     if (card.type === "hero_identity") {
       return english === cardDisplayName(card) ? qualifiedHeroName(card, name) : english;
@@ -673,6 +678,18 @@ export function turningPoints(
   return rest.slice(0, 4);
 }
 
+/**
+ * A wave's or hero's name in `lang`: a wave by the official product name (`unlock.name.*`, matched on its English
+ * value), a hero by the Spanish card name. Anything else keeps its English name.
+ */
+export function unlockNameIn(name: string, lang: CardLanguage): string {
+  if (lang === "en") return name;
+  const key = (Object.keys(en) as MessageKey[]).find((k) => k.startsWith("unlock.name.") && en[k] === name);
+  if (key) return t(key, undefined, lang);
+  const hero = UNLOCK_HEROES.find((h) => h.name === name);
+  return (hero && localizedNameOf(hero.identityCardId, lang)) || name;
+}
+
 /** The news ribbon's phrases, in order: points earned, what a win opened, what is new in Extras. Empty when there is none. */
 export function newsParts(
   news: { readonly points: number; readonly unlocked: readonly string[] } | null,
@@ -681,7 +698,9 @@ export function newsParts(
 ): readonly string[] {
   return [
     news && news.points > 0 ? t("gameOver.news.points", { points: news.points }, lang) : null,
-    news && news.unlocked.length > 0 ? t("gameOver.news.unlocked", { names: news.unlocked.join(", ") }, lang) : null,
+    news && news.unlocked.length > 0
+      ? t("gameOver.news.unlocked", { names: news.unlocked.map((name) => unlockNameIn(name, lang)).join(", ") }, lang)
+      : null,
     extrasNews > 0 ? tPlural("gameOver.news.extras", extrasNews, undefined, lang) : null,
   ].filter((part): part is string => part !== null);
 }
