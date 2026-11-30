@@ -16,7 +16,6 @@ import {
 } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { unlocks } from "../../progression/progression.js";
-import { deckUsesCustomCards } from "../../view/custom-content.js";
 import {
   communityDeckAsDeck,
   communityOfferMatches,
@@ -39,7 +38,6 @@ import {
   pendingDeckOption,
   preconDecks,
   primeDeckOption,
-  verdictOf,
   type DeckOption,
 } from "../../view/deck-list-model.js";
 import { sortByRecency } from "../../view/deck-recency.js";
@@ -130,11 +128,8 @@ export class DecksBook {
       (deck) =>
         !st.statusAsked.has(deck) && cachedDeckOption(deck, currentPool(), POOL_VERSION, currentDeps()) === null,
     );
-    // The worker knows the base pool only: a deck with a custom pack cards is checked here, against the loaded packs.
-    const custom = unchecked.filter(deckUsesCustomCards);
-    for (const deck of custom) deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps());
-    if (custom.length > 0) st.statusEpoch += 1;
-    const decks = unchecked.filter((deck) => !deckUsesCustomCards(deck));
+    // The pool worker holds the loaded packs too, so a deck with a custom pack cards is checked there like the rest.
+    const decks = unchecked;
     if (decks.length === 0) return;
     // A deck or two (one just imported, saved or copied) is checked here at once, so it never shows "Checking...".
     if (decks.length <= STATUS_HERE_MAX) {
@@ -145,11 +140,14 @@ export class DecksBook {
     for (const deck of decks) st.statusAsked.add(deck);
     st.askingStatuses = true;
     try {
-      st.deckSearch.checkDecks(
-        decks,
-        (asked) => asked.map((deck) => verdictOf(deck, currentPool(), POOL_VERSION, currentDeps())),
+      // The pool and deps the question is of, taken now: the answer is primed against these, not whatever is current later.
+      const pool = currentPool();
+      const deps = currentDeps();
+      st.pool().ask(
+        "verdicts",
+        () => ({ decks }),
         (verdicts) => {
-          decks.forEach((deck, at) => primeDeckOption(deck, currentPool(), POOL_VERSION, currentDeps(), verdicts[at]!));
+          decks.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
           st.statusEpoch += 1;
           if (!st.askingStatuses && this.#hooks.isActive()) this.#hooks.queueRebuild();
         },

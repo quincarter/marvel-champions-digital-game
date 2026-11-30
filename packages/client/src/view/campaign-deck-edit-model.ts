@@ -211,8 +211,10 @@ export function campaignDeckEditModel(
   context: CampaignDeckContext,
   /** This seat's own `CampaignGrant`s, for `CampaignDeckEditRow.face` — `CampaignDeckContext.grantedCardIds` is ids only (design: face is a display fact, not a legality one). Omit outside campaign mode or when no grant is ever flipped. */
   grants: readonly CampaignGrant[] = [],
+  /** The verdict already worked out (the deck builder has the pool worker do it); omitted, it is worked out here. */
+  verdict?: DeckValidation,
 ): CampaignDeckEditModel {
-  const validation = validateDeck(deck, pool, { campaign: context });
+  const validation = verdict ?? validateDeck(deck, pool, { campaign: context });
   const countOf = (ids: readonly string[] | undefined, cardId: string): number =>
     (ids ?? []).filter((id) => id === cardId).length;
   /** The copies of a line that are a reward the player may leave out: never more than the line holds. */

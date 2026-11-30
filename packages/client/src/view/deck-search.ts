@@ -17,8 +17,7 @@
  * are ignored. Ties keep the order the documents arrived in.
  */
 
-import type { Deck } from "@mc/content";
-import type { DeckVerdict } from "./deck-list-model.js";
+import type { PoolMessage, PoolResponse } from "./pool-protocol.js";
 
 export interface SearchDocument {
   readonly id: string;
@@ -232,31 +231,22 @@ export class DeckSearchHost {
   }
 }
 
-/**
- * Messages between the main thread and `workers/deck-search.worker.ts`. `status` asks for the engine's verdict on each
- * deck (legality and playability, `view/deck-list-model.ts`'s `verdictOf`) so the Decks list's first pass runs off the
- * main thread; its ids count apart from the queries', and every answer is wanted whatever has been asked since.
- */
+/** Messages between the main thread and `workers/deck-search.worker.ts`: the text search, and the pool channel (`pool-protocol.ts`). */
 export type DeckSearchRequest =
   | { readonly type: "docs"; readonly documents: readonly SearchDocument[] }
   | { readonly type: "query"; readonly requestId: number; readonly query: string }
-  | { readonly type: "status"; readonly requestId: number; readonly decks: readonly Deck[] };
+  | PoolMessage;
 
 export interface DeckSearchResponse {
   readonly requestId: number;
   readonly ranked: readonly RankedDocument[];
+  /** The worker could not build the documents it was asked to search: the client searches them itself. */
+  readonly failed?: boolean;
 }
 
-/** The answer to a `status` request: one verdict per deck, in the order asked. */
-export interface DeckStatusResponse {
-  readonly requestId: number;
-  readonly statuses: readonly DeckVerdict[];
-}
+export type DeckWorkerResponse = DeckSearchResponse | PoolResponse;
 
-export type DeckWorkerResponse = DeckSearchResponse | DeckStatusResponse;
-
-export const isStatusResponse = (response: DeckWorkerResponse): response is DeckStatusResponse =>
-  "statuses" in response;
+export const isPoolResponse = (response: DeckWorkerResponse): response is PoolResponse => "pool" in response;
 
 /** `shelves` with each shelf's items best match first, and the shelves ordered by their best item (ties keep the order given). */
 export function rankShelvesByScore<T, S extends { readonly items: readonly T[] }>(
