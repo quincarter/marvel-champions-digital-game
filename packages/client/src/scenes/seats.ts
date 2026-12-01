@@ -104,10 +104,7 @@ export class SeatsScene extends Phaser.Scene {
           () => this.#renderPage(),
         ),
       focusSearchField: () => void this.#focusAfterRender(() => "hero-search"),
-      // A seat press shuts the team bubble, so focus that was on the card moves to the bubble that now holds it.
-      focusTeamToggle: () => {
-        if (this.#route?.focused != null && this.#page?.team != null) void this.#focusAfterRender(() => "team-toggle");
-      },
+      focusedKey: () => this.#route?.focused ?? null,
     });
   }
 
@@ -128,6 +125,7 @@ export class SeatsScene extends Phaser.Scene {
     this.#typing = false;
     this.#st.tipAspect = null;
     this.#st.teamOpen = false;
+    this.#st.pendingFocus = null;
     this.#st.decksKey = null;
     this.#st.hoverDeckId = null;
     this.#st.focusDeckId = null;
@@ -307,7 +305,6 @@ export class SeatsScene extends Phaser.Scene {
       focused: this.#route?.focused ?? null,
       areas: this.#fa.areas,
       rebuild: () => this.#rebuild(),
-      focusAfterRender: (key) => void this.#focusAfterRender(() => key),
       jumpToFilters: () => this.#jumpAreas(true),
       drillOut: () => this.#actions.drillOut(),
       back: () => this.#back(),
@@ -485,6 +482,10 @@ export class SeatsScene extends Phaser.Scene {
     });
     this.#fa.areas = areas;
     this.#route?.set(order, stops);
+    // A focus intent from the press that caused this build (the team bubble shut under focus): applied on the new stops.
+    const pending = this.#st.pendingFocus;
+    this.#st.pendingFocus = null;
+    if (pending !== null && order.includes(pending)) this.#route?.focusKey(pending);
     if (this.#heldFocus !== null) {
       if (order.includes(this.#heldFocus)) this.#route?.focusKey(this.#heldFocus);
       this.#heldFocus = null;

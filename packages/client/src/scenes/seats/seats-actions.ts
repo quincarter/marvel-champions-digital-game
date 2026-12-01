@@ -42,6 +42,7 @@ import { unlockOrAsk } from "../unlock-confirm.js";
 import { applyChip } from "./seats-filters-model.js";
 import { deckLockOf, REC_SHELF_ID } from "./seats-book.js";
 import { goToDeckCheckOrTableSetup, seatedDecksOf, unresolvedConflictsOf } from "./seats-flow.js";
+import { shutTeam } from "./seats-cancel.js";
 import { deckIdOfStop } from "./seats-order.js";
 import type { SeatsState } from "./seats-state.js";
 
@@ -54,7 +55,8 @@ export interface SeatsHost {
   leave(): void;
   toggleFilters(): void;
   focusSearchField(): void;
-  focusTeamToggle(): void;
+  /** The route's focused stop key, or null. */
+  focusedKey(): string | null;
 }
 
 export class SeatsActions {
@@ -68,8 +70,7 @@ export class SeatsActions {
     switch (detail.type) {
       case "seat":
         // Choosing the seat is what the open bubble was for: it shuts, and its avatar now wears the picking frame.
-        this.st.teamOpen = false;
-        this.host.focusTeamToggle();
+        shutTeam(this.st, this.host.focusedKey());
         this.set(setActiveSeat(this.st.draft, detail.index));
         return;
       case "clear":
@@ -301,13 +302,15 @@ export class SeatsActions {
 
   /** The wide team bubble opens to the seat cards or shuts back (#1096). */
   toggleTeam(): void {
-    this.st.teamOpen = !this.st.teamOpen;
+    if (this.st.teamOpen) shutTeam(this.st, this.host.focusedKey());
+    else this.st.teamOpen = true;
     this.host.rebuild();
   }
 
   set(draft: SetupDraft, rebuild = true): void {
     // The fourth hero seated leaves nothing to edit but the heroes themselves: the bubble shuts.
-    if (draft.seats.length >= MAX_SEATS && this.st.draft.seats.length < MAX_SEATS) this.st.teamOpen = false;
+    if (draft.seats.length >= MAX_SEATS && this.st.draft.seats.length < MAX_SEATS)
+      shutTeam(this.st, this.host.focusedKey());
     this.st.draft = draft;
     if (rebuild) this.host.rebuild();
   }

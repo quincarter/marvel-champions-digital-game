@@ -18,6 +18,8 @@ export class SeatsState {
    * choosing a seat, or once the fourth hero is seated.
    */
   teamOpen = false;
+  /** A stop to focus once the next rebuild has installed its route (the scene reads and clears it); null for none. */
+  pendingFocus: string | null = null;
   searchOpen = false;
   drill: ShelfDrillState = ALL_PACKS;
   /** The aspect whose tip is open, if any. */
