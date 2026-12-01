@@ -242,6 +242,7 @@ export default defineConfig({
         "room-lobby-lit-panel.spec.ts",
         "deck-builder-lit-panel.spec.ts",
         "seats-lit-panel.spec.ts",
+        "setup-compact-controller.spec.ts",
         "mod-store-lit-panel.spec.ts",
         "offline-single-player.spec.ts",
       ],

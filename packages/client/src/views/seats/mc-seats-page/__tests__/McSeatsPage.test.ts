@@ -87,6 +87,25 @@ describe("mc-seats-page", () => {
     expect(root.querySelector("mc-seats-footer")!.hasAttribute("wide")).toBe(false);
   });
 
+  it("draws the team bubble alone while it is shut, and the seat cards under it once it is open (#1096)", async () => {
+    const team = {
+      open: false,
+      avatars: [{ index: 0, frame: "activeEmpty" as const, number: "1", picture: null, cardId: null, label: "Seat 1" }],
+      summary: "No heroes yet",
+      status: null,
+      heroes: "No heroes yet",
+      action: "Edit seats ▾",
+    };
+    const page = await mount(model({ team }));
+    const root = page.shadowRoot!;
+    expect(root.querySelector("mc-seats-team")).not.toBeNull();
+    expect(root.querySelector("mc-seats-table")).toBeNull();
+    page.model = model({ team: { ...team, open: true, action: "Done ▴" } });
+    await page.updateComplete;
+    expect(root.querySelector("mc-seats-team")).not.toBeNull();
+    expect(root.querySelector("mc-seats-table")).not.toBeNull();
+  });
+
   it("shows the notice only with words, and the deck sheet only while it is open", async () => {
     const page = await mount(model({ notice: "1 card can't be played ▸" }));
     const root = page.shadowRoot!;

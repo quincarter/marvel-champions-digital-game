@@ -20,8 +20,12 @@ import { unresolvedConflictsOf } from "./seats-flow.js";
 import { padGlyphsShown } from "./seats-paging.js";
 import { rosterModelOf, type RosterKeys } from "./seats-roster-model.js";
 import type { SeatsState } from "./seats-state.js";
+import { teamModelOf } from "./seats-team-model.js";
 import { detailModelOf, footerModelOf, pairModelsOf, seatModelsOf, summaryModelOf } from "./seats-table-model.js";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
+
+/** Under this game height the page is short (a phone held sideways): see `SeatsPageModel.short`. */
+export const SHORT_HEIGHT = 480;
 
 export interface PageInput {
   readonly scene: Phaser.Scene;
@@ -109,14 +113,15 @@ export function buildSeatsPage(input: PageInput): PageBuild {
   const group = st.decksKey === null ? undefined : book.heroGroups.get(st.decksKey);
   if (st.decksKey !== null && !group) st.decksKey = null;
   const activeDeckId = draft.seats[draft.activeSeatIndex];
+  const seats = seatModelsOf(
+    draft,
+    options,
+    leases,
+    (rosterColumnWidthFor(width, height) - (MAX_SEATS - 1) * 6) / MAX_SEATS,
+  );
   const page: SeatsPageModel = {
     header: headerOf(width, draft.seats.length, backGlyph),
-    seats: seatModelsOf(
-      draft,
-      options,
-      leases,
-      (rosterColumnWidthFor(width, height) - (MAX_SEATS - 1) * 6) / MAX_SEATS,
-    ),
+    seats,
     pairs: pairModelsOf(insights),
     summary: wide
       ? null
@@ -144,6 +149,8 @@ export function buildSeatsPage(input: PageInput): PageBuild {
     decks: group ? decksSheetOf(book, group, active, leases) : null,
     wide,
     hints: wide ? input.hints() : null,
+    team: teamModelOf(seats, st.teamOpen),
+    short: height < SHORT_HEIGHT,
     notice: conflicts > 0 ? `${conflictNoticeOf(conflicts)} ▸` : null,
   };
   glyphs.settled();

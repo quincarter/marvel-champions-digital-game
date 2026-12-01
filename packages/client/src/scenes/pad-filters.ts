@@ -10,22 +10,31 @@ import { appSession } from "../session.js";
 import { filtersBehindButton } from "../view/filters-layout.js";
 import { padModeFor } from "../view/pad-filters.js";
 
+/** What a screen keeps between visits, so the chips come back open if they were left open (as Decks does). */
+export interface FiltersMemory {
+  opened: boolean;
+}
+
 export class PadFilters {
   #opened = false;
   #lastBehind: boolean | null = null;
+  readonly #memory: FiltersMemory | undefined;
 
   /** `onChange`: pad mode began or ended, so the scene redraws with or without the chips. */
   constructor(
     scene: Phaser.Scene,
     onChange: () => void,
     private readonly breakpoint?: number,
+    memory?: FiltersMemory,
   ) {
+    this.#memory = memory;
+    this.#opened = memory?.opened ?? false;
     let lastPad = this.padMode;
     const off = onInputDeviceChange(() => {
       const now = this.padMode;
       if (now === lastPad) return;
       lastPad = now;
-      this.#opened = false;
+      this.#set(false);
       if (scene.sys.isActive()) onChange();
     });
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
@@ -40,8 +49,9 @@ export class PadFilters {
   behindButton(gameWidth: number): boolean {
     const behind = filtersBehindButton(gameWidth, this.padMode, this.breakpoint);
     if (behind !== this.#lastBehind) {
+      // The first look at a visit keeps what was remembered; a later crossing of the breakpoint shuts them.
+      if (this.#lastBehind !== null) this.#set(false);
       this.#lastBehind = behind;
-      this.#opened = false;
     }
     return behind;
   }
@@ -53,16 +63,21 @@ export class PadFilters {
 
   /** Opens the chips if folded, folds them if open. */
   toggle(): void {
-    this.#opened = !this.#opened;
+    this.#set(!this.#opened);
   }
 
   open(): void {
-    this.#opened = true;
+    this.#set(true);
   }
 
   /** Back to folded (a new visit to the screen). */
   reset(): void {
-    this.#opened = false;
+    this.#set(false);
     this.#lastBehind = null;
+  }
+
+  #set(opened: boolean): void {
+    this.#opened = opened;
+    if (this.#memory) this.#memory.opened = opened;
   }
 }

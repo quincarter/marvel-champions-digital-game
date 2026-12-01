@@ -74,6 +74,7 @@ export function seatModelsOf(
             ...(held.retry !== undefined ? { retry: held.retry } : {}),
           }
         : null,
+      cardId: option ? (option.deck.identityCardId as string) : null,
       clearLabel: slot.deckId ? t("seats.clearSeat") : null,
       chip: {
         label: seatLabelOf(words, frame === "activeEmpty" ? "empty" : frame, index, chipRoomy),

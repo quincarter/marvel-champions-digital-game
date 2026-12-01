@@ -81,6 +81,17 @@ describe("onTap", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("taps on a line inside the control that clips its own text, even just past that line's edge", () => {
+    const { button, handler } = setup();
+    const line = document.createElement("span");
+    line.style.overflow = "hidden";
+    button.append(line);
+    line.getBoundingClientRect = () => rect(10, 20.6, 90, 34);
+    fire(line, "pointerdown", 50, 20);
+    fire(line, "pointerup", 50, 20);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
   it("is disarmed by lostpointercapture", () => {
     const { button, handler } = setup();
     fire(button, "pointerdown", 50, 20);

@@ -22,6 +22,9 @@ export const McSeatsTableStyles = css`
   :host([compact]) .seats {
     min-height: 64px;
   }
+  :host([short]) .pairs {
+    display: none;
+  }
   .pairs {
     display: block;
     margin: 0;
