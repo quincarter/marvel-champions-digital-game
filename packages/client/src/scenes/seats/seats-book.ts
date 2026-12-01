@@ -107,23 +107,18 @@ export class SeatsBook {
     const seats = (this.draft?.seats ?? []).join("|");
     const known = this.#optionsFor;
     if (
-      known?.saved !== this.savedDecks ||
-      known.pool !== currentPool() ||
-      known.epoch !== this.#epoch ||
-      known.seats !== seats
-    ) {
-      this.#optionsFor = {
-        saved: this.savedDecks,
-        pool: currentPool(),
-        epoch: this.#epoch,
-        seats,
-        // The seated decks are judged at once (the table and Play read them); the rest come from the worker.
-        options: this.statuses
-          ? this.statuses.optionsOf(this.savedDecks, new Set(this.draft?.seats ?? []))
-          : seatableDeckOptionsOf(this.savedDecks, currentPool(), POOL_VERSION, currentDeps()),
-      };
-    }
-    return this.#optionsFor.options;
+      known?.saved === this.savedDecks &&
+      known.pool === currentPool() &&
+      known.epoch === this.#epoch &&
+      known.seats === seats
+    )
+      return known.options;
+    const options = this.statuses
+      ? // The seated decks are judged at once (the table and Play read them); the rest come from the worker.
+        this.statuses.optionsOf(this.savedDecks, new Set(this.draft?.seats ?? []))
+      : seatableDeckOptionsOf(this.savedDecks, currentPool(), POOL_VERSION, currentDeps());
+    this.#optionsFor = { saved: this.savedDecks, pool: currentPool(), epoch: this.#epoch, seats, options };
+    return options;
   }
 
   /**
