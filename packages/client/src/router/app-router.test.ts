@@ -174,6 +174,39 @@ describe("AppRouter requests", () => {
     expect(router.current.id).toBe("credits");
   });
 
+  it("keeps the earlier pending request when the driver throws, and rethrows", () => {
+    const router = new AppRouter(envAt("/"));
+    let fail = false;
+    router.drive(() => {
+      if (fail) throw new Error("driver failed");
+      return true;
+    });
+    router.navigate(route("/decks"));
+    fail = true;
+    expect(() => router.navigate(route("/extras"))).toThrow("driver failed");
+    expect(router.pending?.route.id, "the throwing request was never accepted").toBe("decks");
+    expect(router.current.id).toBe("title");
+  });
+
+  it("ends an accepted request whose start failed, and the next navigation is its own", () => {
+    const env = envAt("/");
+    const router = new AppRouter(env);
+    router.drive(() => true);
+    router.navigate(route("/decks"));
+    // Another scene failing leaves the request alone; its own scene failing ends it.
+    router.startFailed(SCENES.extras);
+    expect(router.pending?.route.id).toBe("decks");
+    router.startFailed(SCENES.decks);
+    expect(router.pending).toBeNull();
+    expect(router.current.id).toBe("title");
+    expect(env.writes).toEqual([]);
+    expect(router.navigate(route("/extras"))).toBe(true);
+    expect(router.pending?.route.id).toBe("extras");
+    router.commit(route("/extras"));
+    expect(router.pending).toBeNull();
+    expect(env.url()).toBe("/extras");
+  });
+
   it("stops driving once the driver is removed", () => {
     const router = new AppRouter(envAt("/"));
     const off = router.drive(() => true);
