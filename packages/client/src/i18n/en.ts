@@ -2032,6 +2032,7 @@ export const en = {
   "deckBuilder.savedNote": "Saved to your decks.",
   "deckBuilder.campaignGone": "This campaign run is gone — nothing was saved.",
   "deckBuilder.saveFailed": "This deck could not be saved.",
+  "deckBuilder.deleteFailed": "This deck could not be deleted. It is still in your decks.",
   "deckBuilder.rewardFailed": "This reward could not be changed.",
   "deckBuilder.typeLineCost": "{type} · cost {cost}",
   "deckBuilder.typeLinePerPlayer": "{type} · {rate} per player",

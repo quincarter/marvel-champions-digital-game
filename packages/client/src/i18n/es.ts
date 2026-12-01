@@ -2061,6 +2061,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.savedNote": "Guardado en tus mazos.",
   "deckBuilder.campaignGone": "Esta campaña ya no existe: no se guardó nada.",
   "deckBuilder.saveFailed": "No se pudo guardar este mazo.",
+  "deckBuilder.deleteFailed": "No se pudo borrar este mazo. Sigue en tus mazos.",
   "deckBuilder.rewardFailed": "No se pudo cambiar esta recompensa.",
   "deckBuilder.typeLineCost": "{type} · coste {cost}",
   "deckBuilder.typeLinePerPlayer": "{type} · {rate} por jugador",
