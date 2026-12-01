@@ -19,15 +19,26 @@ const h = vi.hoisted(() => ({
     showPaneCard: ReturnType<typeof import("vitest").vi.fn>;
   }[],
   builds: 0,
+  handoffs: [] as Promise<unknown>[],
+  /** Set once the test removed the page: anything allocated after it is a leak. */
+  gone: false,
+  late: 0,
 }));
 
 vi.mock("../../../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
 vi.mock("../../../../scenes/decks.js", () => ({
-  whenDecksVisit: () => new Promise((resolve) => h.waiting.push(resolve)),
+  whenDecksVisit: () => {
+    const handoff = new Promise((resolve) => h.waiting.push(resolve));
+    h.handoffs.push(handoff);
+    return handoff;
+  },
 }));
 vi.mock("../../../../view/deck-search-client.js", () => ({
   POOL_WORKER_IDLE_MS: 0,
   DeckSearchClient: class {
+    constructor() {
+      if (h.gone) h.late++;
+    }
     destroy(): void {}
   },
 }));
@@ -131,6 +142,7 @@ beforeEach(() => {
     class {
       constructor(private readonly fn: () => void) {}
       observe(): void {
+        if (h.gone) h.late++;
         observers.push(this.fn);
       }
       disconnect(): void {
@@ -148,7 +160,9 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.lists.length = h.actions.length = 0;
-  h.builds = 0;
+  h.builds = h.late = 0;
+  h.handoffs.length = 0;
+  h.gone = false;
   observers.length = 0;
 });
 
@@ -247,5 +261,35 @@ describe("McDecksRoute", () => {
     h.actions[1]!.screen.leave("Title");
     expect(scene.started).toEqual(["Title"]);
     service.destroy();
+  });
+
+  it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
+    const { phaser } = fakeScene();
+    const route = new McDecksRoute();
+    document.body.append(route);
+    // The scene hands the visit over, and in the same tick the page is removed (a restart, or another route).
+    h.waiting.shift()!({ scene: phaser, data: {} });
+    route.remove();
+    await flush();
+    expect(h.actions).toEqual([]);
+    expect(h.lists).toEqual([]);
+    expect(h.builds).toBe(0);
+    expect(observers).toEqual([]);
+  });
+
+  it("allocates nothing after the page went when it goes just after the hand-off resolved", async () => {
+    const { phaser } = fakeScene();
+    const route = new McDecksRoute();
+    document.body.append(route);
+    // Removed in a reaction queued after the page's own: the continuation must check the visit in the tick it runs.
+    void h.handoffs[0]!.then(() => {
+      h.gone = true;
+      route.remove();
+    });
+    h.waiting.shift()!({ scene: phaser, data: {} });
+    await flush();
+    expect(h.gone).toBe(true);
+    expect(h.late).toBe(0);
+    expect(observers).toEqual([]);
   });
 });

@@ -16,17 +16,30 @@ const h = vi.hoisted(() => ({
   hosts: [] as BuilderHost[],
   handled: [] as unknown[],
   composes: 0,
+  /** Picture lease holders made: one per started visit. */
+  pictures: 0,
+  handoffs: [] as Promise<unknown>[],
+  /** Set once the test removed the page: anything allocated after it is a leak. */
+  gone: false,
+  late: 0,
 }));
 const saved = { id: "deck-1", name: "Mine", identityCardId: "hero", cards: [], source: { kind: "custom" } };
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: { SHUTDOWN: "shutdown" } } } }));
 vi.mock("../../../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
 vi.mock("../../../../scenes/deck-builder.js", () => ({
-  whenDeckBuilderVisit: () => new Promise((resolve) => h.waiting.push(resolve)),
+  whenDeckBuilderVisit: () => {
+    const handoff = new Promise((resolve) => h.waiting.push(resolve));
+    h.handoffs.push(handoff);
+    return handoff;
+  },
 }));
 vi.mock("../../../../view/deck-search-client.js", () => ({
   POOL_WORKER_IDLE_MS: 0,
   DeckSearchClient: class {
+    constructor() {
+      if (h.gone) h.late++;
+    }
     destroy(): void {}
   },
 }));
@@ -69,6 +82,10 @@ vi.mock("../../../../scenes/deck-builder/pool-data.js", () => ({
 }));
 vi.mock("../../../../scenes/deck-builder/builder-pictures.js", () => ({
   BuilderPictures: class {
+    constructor() {
+      h.pictures++;
+      if (h.gone) h.late++;
+    }
     scan = () => null;
     hero = () => null;
   },
@@ -150,6 +167,7 @@ beforeEach(() => {
     class {
       constructor(private readonly fn: () => void) {}
       observe(): void {
+        if (h.gone) h.late++;
         observers.push(this.fn);
       }
       disconnect(): void {
@@ -167,7 +185,9 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.removals.length = h.hosts.length = h.handled.length = 0;
-  h.composes = 0;
+  h.composes = h.pictures = h.late = 0;
+  h.handoffs.length = 0;
+  h.gone = false;
   observers.length = 0;
   width = 1200;
 });
@@ -256,5 +276,33 @@ describe("McDeckBuilderRoute", () => {
     h.hosts[1]!.screen.leave("Decks");
     expect(scene.started).toEqual(["Decks"]);
     service.destroy();
+  });
+
+  it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
+    const route = new McDeckBuilderRoute();
+    document.body.append(route);
+    // The scene hands the visit over, and in the same tick the page is removed (a restart, or another route).
+    h.waiting.shift()!({ scene: fakeScene().phaser, data: { deck: saved } });
+    route.remove();
+    await flush();
+    expect(h.hosts).toEqual([]);
+    expect(h.pictures).toBe(0);
+    expect(h.composes).toBe(0);
+    expect(observers).toEqual([]);
+  });
+
+  it("allocates nothing after the page went when it goes just after the hand-off resolved", async () => {
+    const route = new McDeckBuilderRoute();
+    document.body.append(route);
+    // Removed in a reaction queued after the page's own: the continuation must check the visit in the tick it runs.
+    void h.handoffs[0]!.then(() => {
+      h.gone = true;
+      route.remove();
+    });
+    h.waiting.shift()!({ scene: fakeScene().phaser, data: { deck: saved } });
+    await flush();
+    expect(h.gone).toBe(true);
+    expect(h.late).toBe(0);
+    expect(observers).toEqual([]);
   });
 });
