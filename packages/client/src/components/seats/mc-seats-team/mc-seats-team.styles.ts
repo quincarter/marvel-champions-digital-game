@@ -4,6 +4,10 @@ export const McSeatsTeamStyles = css`
   :host {
     display: block;
     min-width: 0;
+    --avatar: 44px;
+  }
+  :host([compact]) {
+    --avatar: 32px;
   }
   .bubble {
     appearance: none;
@@ -36,110 +40,30 @@ export const McSeatsTeamStyles = css`
     display: flex;
     gap: 8px;
   }
-  .avatar {
-    position: relative;
-    flex: none;
-    box-sizing: border-box;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    overflow: hidden;
-    background: var(--mc-fill-paper);
-    border: 2px dashed var(--mc-line-ink);
-  }
-  .avatar[data-frame="filled"],
-  .avatar[data-frame="activeFilled"] {
-    border-style: solid;
-  }
-  /* The picking seat: the heavy red frame, and a filled number tab below, so it is not told by color alone. */
-  .avatar[data-frame="activeEmpty"],
-  .avatar[data-frame="activeFilled"] {
-    border-width: 4px;
-    border-color: var(--mc-line-red);
-  }
-  .avatar[data-frame="locked"] {
-    opacity: 0.5;
-  }
-  .art {
-    position: absolute;
-    inset: 0;
-  }
-  .number {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    min-width: 16px;
-    padding: 0 3px;
-    text-align: center;
-    background: var(--mc-fill-ink);
-    color: var(--mc-text-paper);
-    font-weight: 800;
-    font-size: var(--mc-small-11);
-    line-height: 16px;
-  }
-  .avatar[data-frame="activeEmpty"] .number,
-  .avatar[data-frame="activeFilled"] .number {
-    background: var(--mc-line-red);
-  }
-  .avatar[data-frame="empty"],
-  .avatar[data-frame="activeEmpty"] {
-    display: grid;
-    place-items: center;
-  }
-  .avatar[data-frame="empty"] .number,
-  .avatar[data-frame="activeEmpty"] .number {
-    position: static;
-    background: none;
-    color: inherit;
-    font-size: 16px;
-    line-height: 1;
-  }
-  .avatar[data-frame="activeEmpty"] .number {
-    color: var(--mc-text-red);
-  }
+  /* Two lines: the status first, which wraps and never truncates, then the heroes, which truncate on their own. */
   .summary {
     flex: 1 1 0;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
     font-weight: 800;
-    font-size: 14px;
     letter-spacing: 0.8px;
     text-transform: uppercase;
+  }
+  .status {
+    font-size: 13px;
+    line-height: 1.2;
+    color: var(--mc-text-red);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .heroes {
+    font-size: 13px;
+    line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  /* The narrow layouts: smaller avatars, the summary wraps to two lines, and the action keeps its place at the end. */
-  :host([compact]) .bubble {
-    gap: 8px;
-    min-height: 52px;
-    padding: 4px 10px 4px 6px;
-    border-radius: 28px;
-  }
-  :host([compact]) .avatars {
-    gap: 4px;
-  }
-  :host([compact]) .avatar {
-    width: 32px;
-    height: 32px;
-    border-width: 1.5px;
-  }
-  :host([compact]) .avatar[data-frame="activeEmpty"],
-  :host([compact]) .avatar[data-frame="activeFilled"] {
-    border-width: 3px;
-  }
-  :host([compact]) .number {
-    min-width: 12px;
-    font-size: 9px;
-    line-height: 12px;
-  }
-  :host([compact]) .summary {
-    font-size: 12px;
-    letter-spacing: 0.4px;
-    line-height: 1.2;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
   }
   .action {
     flex: none;
@@ -148,5 +72,27 @@ export const McSeatsTeamStyles = css`
     letter-spacing: 1px;
     text-transform: uppercase;
     color: var(--mc-text-red);
+  }
+  /*
+   * The narrow layouts: smaller avatars on their own row with the summary under them and the action beside it, so a long
+   * status or four long names keep their room; where all of it fits (a phone held sideways) it stays one row.
+   */
+  :host([compact]) .bubble {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-height: 48px;
+    padding: 4px 12px 4px 6px;
+    border-radius: 24px;
+  }
+  :host([compact]) .avatars {
+    gap: 4px;
+  }
+  :host([compact]) .summary {
+    flex: 1 1 200px;
+  }
+  :host([compact]) .status,
+  :host([compact]) .heroes {
+    font-size: 12px;
+    letter-spacing: 0.4px;
   }
 `;

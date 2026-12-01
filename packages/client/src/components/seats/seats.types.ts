@@ -104,8 +104,12 @@ export interface SeatsTeamAvatarModel {
 export interface SeatsTeamModel {
   readonly open: boolean;
   readonly avatars: readonly SeatsTeamAvatarModel[];
-  /** "Spider-Man + Iron Man · Seat 3 is picking". */
+  /** The whole line, for the accessible name ("Spider-Man + Iron Man · Seat 3 is picking"). */
   readonly summary: string;
+  /** The active seat's status ("Seat 3 is picking", "Editing seat 1"): its own line that wraps and never truncates; null with no active seat. */
+  readonly status: string | null;
+  /** The seated heroes ("Spider-Man + Iron Man", or "No heroes yet"): the line that truncates on its own. */
+  readonly heroes: string;
   /** "Edit seats ▾" shut, "Done ▴" open. */
   readonly action: string;
 }
@@ -332,9 +336,11 @@ export interface SeatsPageModel {
   readonly wide?: boolean;
   /** "2 cards can't be played with these heroes ▸" while a same-name clash is unanswered (stop `conflict-notice`), or null. */
   readonly notice?: string | null;
+  /** A short screen (a phone held sideways): the expanded seat block drops its secondary rows and the main column scrolls, keeping the roster a usable height. */
+  readonly short?: boolean;
   /** The heading and key hints row, wide layouts only; null on a narrow one. */
   readonly hints?: SeatsHintsModel | null;
-  /** The wide layouts' team bubble over the seat cards (cards only while it is open); null on a narrow one, which keeps its chips. */
+  /** The team bubble over the seats (the cards, or on a narrow layout the chips and summary strip, only while it is open). */
   readonly team?: SeatsTeamModel | null;
 }
 

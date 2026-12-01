@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SeatModel } from "../../../components/seats/seats.types.js";
-import { teamModelOf, teamSummaryOf } from "../seats-team-model.js";
+import { teamHeroesOf, teamModelOf, teamStatusOf, teamSummaryOf } from "../seats-team-model.js";
 
 const seat = (index: number, over: Partial<SeatModel> = {}): SeatModel => ({
   index,
@@ -54,6 +54,17 @@ describe("team bubble model", () => {
       ["3", "empty", null, false, "Seat 3: empty"],
       ["4", "empty", null, false, "Seat 4: empty"],
     ]);
+  });
+
+  it("keeps the status and the heroes apart, so a long list never costs the status", () => {
+    const long = ["Ms. Marvel (Kamala Khan)", "Capitan Marvel (Carol Danvers)", "Spider-Man (Miles Morales)"];
+    const seats = [...long.map((name, index) => hero(index, name)), seat(3, { frame: "activeEmpty" })];
+    expect(teamStatusOf(seats)).toBe("Seat 4 is picking");
+    expect(teamHeroesOf(seats)).toBe(long.join(" + "));
+    const team = teamModelOf(seats, false);
+    expect(team.status).toBe("Seat 4 is picking");
+    expect(team.heroes).toBe(long.join(" + "));
+    expect(teamStatusOf([seat(0), seat(1)])).toBeNull();
   });
 
   it("words the action as Done while open", () => {

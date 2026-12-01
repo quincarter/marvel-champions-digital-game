@@ -92,6 +92,8 @@ describe("mc-seats-page", () => {
       open: false,
       avatars: [{ index: 0, frame: "activeEmpty" as const, number: "1", picture: null, cardId: null, label: "Seat 1" }],
       summary: "No heroes yet",
+      status: null,
+      heroes: "No heroes yet",
       action: "Edit seats ▾",
     };
     const page = await mount(model({ team }));

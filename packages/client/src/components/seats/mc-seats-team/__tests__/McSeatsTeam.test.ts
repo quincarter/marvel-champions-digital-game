@@ -22,6 +22,8 @@ const team = (over: Partial<SeatsTeamModel> = {}): SeatsTeamModel => ({
     { index: 3, frame: "empty", number: "4", picture: null, cardId: null, label: "Seat 4: empty" },
   ],
   summary: "Spider-Man · Seat 2 is picking",
+  status: "Seat 2 is picking",
+  heroes: "Spider-Man",
   action: "Edit seats ▾",
   ...over,
 });
@@ -39,7 +41,10 @@ describe("mc-seats-team", () => {
     const element = await mount(team());
     const stops = [...element.shadowRoot!.querySelectorAll<HTMLElement>("[data-stop]")];
     expect(stops.map((stop) => stop.dataset.stop)).toEqual(["team-toggle"]);
-    const avatars = [...element.shadowRoot!.querySelectorAll<HTMLElement>(".avatar")];
+    const avatars = [...element.shadowRoot!.querySelectorAll<HTMLElement>("mc-seats-avatar")];
+    await Promise.all(
+      avatars.map((avatar) => (avatar as unknown as { updateComplete: Promise<boolean> }).updateComplete),
+    );
     expect(avatars.map((avatar) => avatar.dataset.frame)).toEqual(["filled", "activeEmpty", "empty", "empty"]);
     expect(avatars.map((avatar) => avatar.getAttribute("aria-label"))).toEqual([
       "Seat 1: Spider-Man",
@@ -47,24 +52,36 @@ describe("mc-seats-team", () => {
       "Seat 3: empty",
       "Seat 4: empty",
     ]);
-    expect(element.shadowRoot!.querySelectorAll("mc-picture-tile")).toHaveLength(1);
   });
 
-  it("names the hero card on a filled avatar for the hover popover, and none on an empty slot", async () => {
-    const element = await mount(team());
-    const cards = [...element.shadowRoot!.querySelectorAll<HTMLElement>(".avatar")].map((a) => a.dataset.card ?? null);
-    expect(cards).toEqual(["01001a", null, null, null]);
-  });
-
-  it("says the summary and the action, and reports whether it is open", async () => {
+  it("puts the status first on its own line and the heroes under it, and reports whether it is open", async () => {
     const shut = await mount(team());
-    const bubble = shut.shadowRoot!.querySelector<HTMLElement>(".bubble")!;
-    expect(shut.shadowRoot!.querySelector(".summary")!.textContent).toBe("Spider-Man · Seat 2 is picking");
+    const lines = [...shut.shadowRoot!.querySelectorAll(".summary > span")].map((line) => [
+      line.className,
+      line.textContent!.trim(),
+    ]);
+    expect(lines).toEqual([
+      ["status", "Seat 2 is picking"],
+      ["heroes", "Spider-Man"],
+    ]);
     expect(shut.shadowRoot!.querySelector(".action")!.textContent).toBe("Edit seats ▾");
-    expect(bubble.getAttribute("aria-expanded")).toBe("false");
+    expect(shut.shadowRoot!.querySelector(".bubble")!.getAttribute("aria-expanded")).toBe("false");
+    expect(shut.shadowRoot!.querySelector(".bubble")!.getAttribute("aria-label")).toBe(
+      "Spider-Man · Seat 2 is picking. Edit seats ▾",
+    );
     document.body.replaceChildren();
     const open = await mount(team({ open: true, action: "Done ▴" }));
     expect(open.shadowRoot!.querySelector(".bubble")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps the whole hero list for the accessible name while the heroes line truncates in CSS only", async () => {
+    const names =
+      "Ms. Marvel (Kamala Khan) + Capitan Marvel (Carol Danvers) + Spider-Man (Miles Morales) + Spider-Woman";
+    const element = await mount(
+      team({ heroes: names, summary: names + " · Seat 4 is picking", status: "Seat 4 is picking" }),
+    );
+    expect(element.shadowRoot!.querySelector(".heroes")!.textContent).toBe(names);
+    expect(element.shadowRoot!.querySelector(".status")!.textContent!.trim()).toBe("Seat 4 is picking");
   });
 
   it("raises a team toggle when pressed", async () => {
