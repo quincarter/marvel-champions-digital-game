@@ -18,6 +18,7 @@ import { buildDecksPage, type PageBuild } from "../../../scenes/decks/decks-page
 import { poolDocumentSpec, poolDocuments } from "../../../scenes/decks/decks-pool-model.js";
 import { whenDecksVisit, type DecksVisit } from "../../../scenes/decks.js";
 import { SCENES } from "../../../scenes/keys.js";
+import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { hostOfScene, type ScreenHost } from "../../../services/screen-host.js";
@@ -196,6 +197,9 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     this.#end.push(onLoadedPacksChange(() => alive() && this.#rebuild()));
     this.#end.push(onArtChange(() => alive() && this.#rebuild()));
     this.#end.push(onLanguageChange(() => alive() && this.#rebuild()));
+    const live = (): void => this.requestUpdate();
+    window.addEventListener(PAGE_LIVE_EVENT, live);
+    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
     this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // A press-and-hold on a card picture opens Inspect.
@@ -288,7 +292,8 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     const turn = ++this.#wiring;
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
-      if (!settled) return;
+      // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
+      if (!settled || this.closest("[inert]")) return;
       const st = store.st;
       st.pictures.end();
       this.#stops = decksStopsOf({ page, build, st, actions });
