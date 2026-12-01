@@ -138,8 +138,11 @@ export class LobbyScreen {
 
   #later(ms: number, fn: () => void): void {
     if (this.#disposed) return;
+    const code = this.#d.store.st.room.code;
     const timer = setTimeout(() => {
       this.#timers.delete(timer);
+      // Neither the visit nor the room it was scheduled for may be gone: no side effect from a stale screen.
+      if (!this.alive() || this.#d.store.st.room.code !== code) return;
       fn();
     }, ms);
     this.#timers.add(timer);

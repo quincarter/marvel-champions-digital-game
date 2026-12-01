@@ -68,6 +68,22 @@ describe("LobbyScreen", () => {
   });
 });
 
+describe("a delayed call from a stale screen", () => {
+  it("does nothing after the screen was disposed and the lobby entered again", () => {
+    const first = setup();
+    // Any delayed call the screen made (the note's expiry here; an Epic retry or the guest's back-off go the same way).
+    first.screen.say("a note");
+    first.screen.dispose();
+    // Entering the lobby again builds a new screen over the same room.
+    const second = setup();
+    second.screen.say("another note");
+    vi.advanceTimersByTime(NOTE_MS + 100);
+    // The first screen's timer was cancelled: its store was not touched; the second ran its own.
+    expect(first.store.st.note).not.toBeNull();
+    expect(second.store.st.note).toBeNull();
+  });
+});
+
 describe("lobbyStateFor", () => {
   it("keeps what the screen remembers for the same room, and starts clean for another", () => {
     const first = lobbyStateFor({ code: "AAA111" } as never);

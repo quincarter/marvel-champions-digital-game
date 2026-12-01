@@ -20,7 +20,7 @@ import {
   startRoomGame,
   watchTable,
 } from "../../platform/room.js";
-import { enterSeatGame, playRoomGame } from "../../platform/seat-play.js";
+import { activeSeat, enterSeatGame, leaveSeatGame, playRoomGame } from "../../platform/seat-play.js";
 import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
@@ -178,7 +178,14 @@ export class LobbyFlows {
       let store;
       try {
         store = await enterSeatGame(result.host);
+        // The player left while the seat installed: the seat THIS attempt put on the session goes again (never a newer one:
+        // a later attempt replaced it, and `activeSeat` is then not this host), and nothing navigates.
+        if (!this.#d.alive()) {
+          if (activeSeat() === result.host) leaveSeatGame();
+          return;
+        }
       } catch {
+        if (!this.#d.alive()) return;
         // enterSeatGame closed the seat; back off the way a failed watch does and try again when the wait is over.
         st.opening = false;
         this.#retryOpenLater();
