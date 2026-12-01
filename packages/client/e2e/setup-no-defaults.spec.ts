@@ -83,7 +83,7 @@ test("Scenario select and Take your seats start empty, focused on the topmost ti
 
   // Hero screen on arrival: the topmost hero has focus, every seat is blank, Play waits.
   await waitForScene(page, "Seats");
-  await waitFor(async () => (await hasStop(page, "seat:0", "Seats")) || null, "the seats", 10000);
+  await waitFor(async () => (await hasStop(page, "hero-search", "Seats")) || null, "the seats", 10000);
   await settle(page);
   const first = await focusOf(page, "Seats");
   expect(first).toMatch(/^hero(-rec)?:/);
@@ -129,7 +129,7 @@ test("Spider-Man (Pick a deck) as the first pick: focus returns to his tile afte
   await settle(page);
   await clickStop(page, "next", "ScenarioSelect");
   await waitForScene(page, "Seats");
-  await waitFor(async () => (await hasStop(page, "seat:0", "Seats")) || null, "the seats", 15000);
+  await waitFor(async () => (await hasStop(page, "hero-search", "Seats")) || null, "the seats", 15000);
   await settle(page);
   const first = await focusOf(page, "Seats");
   expect(first).toMatch(/^hero(-rec)?:/);
@@ -177,7 +177,7 @@ test("Back from Seats returns focus to the picked villain, not the top tile", as
   await settle(page);
   await clickStop(page, "next", "ScenarioSelect");
   await waitForScene(page, "Seats");
-  await waitFor(async () => (await hasStop(page, "seat:0", "Seats")) || null, "the seats", 15000);
+  await waitFor(async () => (await hasStop(page, "hero-search", "Seats")) || null, "the seats", 15000);
   await clickStop(page, "back", "Seats");
   await waitForScene(page, "ScenarioSelect");
   await waitFor(async () => (await hasStop(page, picked!, "ScenarioSelect")) || null, "scenario list", 15000);

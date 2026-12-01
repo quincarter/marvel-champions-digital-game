@@ -18,4 +18,6 @@ export interface ScenarioFiltersModel {
   /** The chips are on screen (not folded behind the button). */
   readonly chipsShown: boolean;
   readonly chips: readonly ScenarioChip[];
+  /** Folded with a box chosen: that box as a chip beside the Filters button (a press clears it), else null. */
+  readonly activeChip: ScenarioChip | null;
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, findText, pressKey, trackPageErrors, waitFor, waitForText } from "./helpers.js";
+import { activeScenes, findText, pressKey, settle, trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { clickStop } from "./wave6-helpers-a.js";
 
@@ -221,4 +221,50 @@ test("the screen reads in Spanish", async ({ page }) => {
   await waitForText(page, "Elige un escenario", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "VER TODO", { sceneKey: "ScenarioSelect" });
   await waitForText(page, "Elegir Héroes", { sceneKey: "ScenarioSelect" });
+});
+
+// #1096: the 21 product chips are one Filters toggle at every width, not four rows over the shelves.
+const chipKeys = async (page: Page): Promise<string[]> =>
+  (await stops(page)).map((stop) => stop.key).filter((key) => key.startsWith("scenario-chip:"));
+
+test("the product chips are folded behind Filters, a chosen box rides beside it, and the fold is remembered (#1096)", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const errors = trackPageErrors(page);
+  await openScreen(page);
+  expect(await chipKeys(page), "folded on arrival").toEqual([]);
+  expect(await stopOf(page, "filters-toggle"), "the Filters toggle is a stop").toBeDefined();
+  expect((await stopOf(page, "scenario-search")) ?? (await stopOf(page, "scenario-search-toggle"))).toBeDefined();
+
+  await clickStop(page, "filters-toggle", "ScenarioSelect");
+  await waitFor(async () => ((await chipKeys(page)).length > 10 ? true : null), "the chips open", 10_000);
+  await clickStop(page, "scenario-chip:product:cw", "ScenarioSelect");
+  await settle(page);
+  // Folded again: no chip stops, but the chosen box is one chip beside the button, and pressing it clears the filter.
+  await clickStop(page, "filters-toggle", "ScenarioSelect");
+  await waitFor(async () => ((await chipKeys(page)).length === 0 ? true : null), "the chips fold", 10_000);
+  expect(await stopOf(page, "scenario-active-chip"), "the chosen box is a chip").toBeDefined();
+  expect((await findText(page, "Filters (1)", "ScenarioSelect")).length).toBeGreaterThan(0);
+  await clickStop(page, "scenario-active-chip", "ScenarioSelect");
+  await waitFor(
+    async () => ((await stopOf(page, "scenario-active-chip")) === undefined ? true : null),
+    "cleared",
+    10_000,
+  );
+  expect((await findText(page, "Filters (1)", "ScenarioSelect")).length).toBe(0);
+
+  if (info.project.name !== "phone") {
+    // Left open, the chips are open on the way back from Take your seats.
+    await clickStop(page, "filters-toggle", "ScenarioSelect");
+    await waitFor(async () => ((await chipKeys(page)).length > 10 ? true : null), "the chips open again", 10_000);
+    await clickStop(page, "scenario:rhino", "ScenarioSelect");
+    await clickStop(page, "next", "ScenarioSelect");
+    await waitFor(async () => ((await activeScenes(page)).includes("Seats") ? true : null), "Take your seats", 20_000);
+    await settle(page);
+    await clickStop(page, "back", "Seats");
+    await waitFor(async () => ((await activeScenes(page)).includes("ScenarioSelect") ? true : null), "back", 20_000);
+    await waitFor(async () => ((await chipKeys(page)).length > 10 ? true : null), "still open", 10_000);
+  }
+  expect(errors).toEqual([]);
 });

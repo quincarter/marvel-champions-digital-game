@@ -757,6 +757,12 @@ describe("screen focus routes", () => {
     ]);
   });
 
+  test("the wide team bubble is one stop between Back and the seat cards (#1096); the route drops the seats while it is shut", () => {
+    const order = seatsFocusOrder({ seatCount: 4, deckIds: ["a"], teamToggle: true });
+    expect(order.slice(0, 7)).toEqual(["back", "team-toggle", "seat:0", "seat:1", "seat:2", "seat:3", "clear-seat"]);
+    expect(seatsFocusOrder({ seatCount: 4, deckIds: ["a"] })).not.toContain("team-toggle");
+  });
+
   test("the Title's update banner buttons come last, so the menu's first stop is still the first", () => {
     expect(titleMenuFocusOrder({ continuable: true, updateActions: ["update-notes", "update-download"] })).toEqual([
       "continue",

@@ -184,9 +184,11 @@ for (const screen of SCREENS) {
       const errors = trackPageErrors(page);
       await installPad(page);
       await openApp(page, `screen=${screen.query}&unlock=all`, { landing: screen.scene });
-      // Mouse and keyboard: the chips are there as ever, and there is no Filters button.
-      expect(await hasKey(page, screen.scene, screen.chips)).toBe(true);
-      expect(await hasKey(page, screen.scene, "filters-toggle")).toBe(false);
+      // Mouse and keyboard: Take your seats shows the chips as ever, with no Filters button; Choose a scenario folds them
+      // behind its Filters button at every width (#1096).
+      const alwaysFolded = screen.scene === "ScenarioSelect";
+      expect(await hasKey(page, screen.scene, screen.chips)).toBe(!alwaysFolded);
+      expect(await hasKey(page, screen.scene, "filters-toggle")).toBe(alwaysFolded);
       const firstTile = async (): Promise<StopRect> => {
         const tile = (await stopsOf(page, screen.scene)).find((stop) => stop.key.startsWith(screen.tile));
         expect(tile, "a tile").toBeDefined();
@@ -204,8 +206,9 @@ for (const screen of SCREENS) {
       expect((await stopsOf(page, screen.scene)).map((s) => s.key)).toContain(
         screen.scene === "Seats" ? "hero-search" : "scenario-search",
       );
-      // The list took the chips' space.
-      expect((await firstTile()).y).toBeLessThan(withChips.y);
+      // The list took the chips' space (Choose a scenario had already given it up).
+      if (alwaysFolded) expect((await firstTile()).y).toBeLessThanOrEqual(withChips.y);
+      else expect((await firstTile()).y).toBeLessThan(withChips.y);
       // A trackpad or mouse move does not bring them back.
       await page.mouse.move(600, 500);
       await page.mouse.move(640, 520);
@@ -231,14 +234,24 @@ for (const screen of SCREENS) {
         10_000,
       );
 
-      // A key press hands the screen back to the keyboard: chips shown, no button.
+      // A key press hands the screen back to the keyboard: Take your seats shows the chips and no button; Choose a scenario
+      // keeps its button and shuts the chips again.
       await page.keyboard.press("Tab");
-      await waitFor(
-        async () => ((await hasKey(page, screen.scene, "filters-toggle")) ? null : true),
-        "a key press ends pad mode",
-        10_000,
-      );
-      expect(await hasKey(page, screen.scene, screen.chips)).toBe(true);
+      if (alwaysFolded) {
+        await waitFor(
+          async () => ((await hasKey(page, screen.scene, screen.chips)) ? null : true),
+          "a key press ends pad mode and shuts the chips",
+          10_000,
+        );
+        expect(await hasKey(page, screen.scene, "filters-toggle")).toBe(true);
+      } else {
+        await waitFor(
+          async () => ((await hasKey(page, screen.scene, "filters-toggle")) ? null : true),
+          "a key press ends pad mode",
+          10_000,
+        );
+        expect(await hasKey(page, screen.scene, screen.chips)).toBe(true);
+      }
       expect(errors).toEqual([]);
     });
 

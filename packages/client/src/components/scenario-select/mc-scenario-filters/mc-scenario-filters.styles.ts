@@ -27,6 +27,12 @@ export const McScenarioFiltersStyles = css`
     height: 44px;
     min-width: 0;
   }
+  /* Folded with a box chosen: the box rides the Filters row. */
+  .active {
+    order: 3;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
   .chips {
     order: 3;
     flex: 1 0 100%;
@@ -50,9 +56,12 @@ export const McScenarioFiltersStyles = css`
     order: 3;
     flex: 0 0 156px;
   }
+  :host([wide]) .active {
+    order: 4;
+  }
   :host([wide]) .chips,
   :host([wide]) .chips.inline {
-    order: 4;
+    order: 5;
     flex: 1 0 100%;
   }
 `;

@@ -22,6 +22,7 @@ export const MAX_PAIR_ROWS = 3;
  * @prop pairs - The seated Team-Up pairs (`SeatPairModel`), the first three shown.
  * @prop summary - The active seat's strip (`SeatSummaryModel`), or null where the layout has none.
  * @attr compact - Chips instead of cards (the narrow layouts).
+ * @attr short - A short screen: the Team-Up rows are left out (the detail still names the pairs where it is drawn) to give the roster the height.
  */
 export class McSeatsTable extends SeatsElement {
   static override styles = [McSeatsTableStyles];
@@ -31,12 +32,14 @@ export class McSeatsTable extends SeatsElement {
     pairs: { attribute: false },
     summary: { attribute: false },
     compact: { type: Boolean, reflect: true },
+    short: { type: Boolean, reflect: true },
   };
 
   declare seats: readonly SeatModel[];
   declare pairs: readonly SeatPairModel[];
   declare summary: SeatSummaryModel | null;
   declare compact: boolean;
+  declare short: boolean;
 
   constructor() {
     super();
@@ -44,6 +47,7 @@ export class McSeatsTable extends SeatsElement {
     this.pairs = [];
     this.summary = null;
     this.compact = false;
+    this.short = false;
   }
 
   override render() {
