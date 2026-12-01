@@ -68,7 +68,7 @@ import { applyViewportFit } from "./platform/platform.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
 import { freeGameParent } from "./platform/game-parent.js";
-import { recordFirstScreenLayout } from "./platform/layout-snapshot.js";
+import { recordFirstScreenLayout, watchLayoutChanges } from "./platform/layout-snapshot.js";
 import { installTouchEchoGuard } from "./platform/touch-echo-guard.js";
 import { dropOffCanvasPresses } from "./dom/off-canvas-presses.js";
 import { applyDesktopWindowOnLaunch, desktopLaunchSettings, setRenderSizeHandler } from "./platform/desktop-window.js";
@@ -281,6 +281,8 @@ else
   game.events.once(Phaser.Core.Events.READY, () =>
     game.events.once(Phaser.Core.Events.POST_RENDER, () => recordFirstScreenLayout(game)),
   );
+// And the last rotation or visual viewport resize, so a report after rotating shows it.
+watchLayoutChanges(game);
 
 // iOS: a page that launches zoomed in draws past the glass (#1112); fit it back once the first screen is drawn, and on
 // every later viewport resize or return to the app.

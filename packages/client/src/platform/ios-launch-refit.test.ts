@@ -4,6 +4,7 @@ import { focusedElement } from "./ios-input-zoom.js";
 import {
   REFIT_COOLDOWN_MS,
   atOwnScale,
+  domContainerScaled,
   installIosLaunchRefit,
   needsLaunchRefit,
   type RefitState,
@@ -71,5 +72,20 @@ describe("focusedElement", () => {
     const host = { shadowRoot: { activeElement: input } };
     expect(focusedElement({ activeElement: host } as unknown as Document)).toBe(input);
     expect(focusedElement({ activeElement: null } as unknown as Document)).toBeNull();
+  });
+});
+
+describe("domContainerScaled (#1112)", () => {
+  it("is false for Phaser's RESIZE transform, scale 1, or none", () => {
+    expect(domContainerScaled("scale(1,1)")).toBe(false);
+    expect(domContainerScaled("scale(1)")).toBe(false);
+    expect(domContainerScaled("scale(1.004, 0.998)")).toBe(false);
+    expect(domContainerScaled("")).toBe(false);
+  });
+
+  it("is true for a container scaled up or down on either side", () => {
+    expect(domContainerScaled("scale(1.1,1.1)")).toBe(true);
+    expect(domContainerScaled("scale(1, 0.9)")).toBe(true);
+    expect(domContainerScaled("scale(1.25)")).toBe(true);
   });
 });

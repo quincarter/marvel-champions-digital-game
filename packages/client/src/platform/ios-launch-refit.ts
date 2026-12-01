@@ -9,6 +9,7 @@
 import type Phaser from "phaser";
 import { onAppStateChange } from "./app-state.js";
 import { freeGameParent } from "./game-parent.js";
+import { noteRefit } from "./layout-snapshot.js";
 import { focusedElement, isIosDevice, isTextEntry, resetPageScale, type NavigatorLike } from "./ios-input-zoom.js";
 
 /** How far from 1 a page scale may be and still count as the page's own (WebKit reports 0.9999 and the like). */
@@ -37,6 +38,19 @@ export function needsLaunchRefit(state: RefitState): boolean {
 /** The page scale counts as the page's own again, so a pinch before it no longer holds. */
 export function atOwnScale(pageScale: number): boolean {
   return Math.abs(pageScale - 1) <= SCALE_SLOP;
+}
+
+/**
+ * True when Phaser's DOM container (the panels' parent) is scaled. In RESIZE mode, the only one the iOS app uses,
+ * Phaser's `scale(displaySize / baseSize)` is always 1, so anything else is a stale measure and the panels draw
+ * magnified, cut off right and bottom (#1112).
+ */
+export function domContainerScaled(transform: string): boolean {
+  const match = /scale\(\s*([\d.eE+-]+)\s*(?:,\s*([\d.eE+-]+)\s*)?\)/.exec(transform);
+  if (!match) return false;
+  const x = Number(match[1]);
+  const y = match[2] === undefined ? x : Number(match[2]);
+  return Math.abs(x - 1) > SCALE_SLOP || Math.abs(y - 1) > SCALE_SLOP;
 }
 
 /**
@@ -70,9 +84,14 @@ export function installIosLaunchRefit(
     game.scale.getParentBounds();
     game.scale.refresh();
   };
-  const check = (): void => {
+  const check = (cause: string): void => {
     // A size left on #game cuts the bottom off at any page scale (`game-parent.ts`, #1112).
-    freeGameParent(game);
+    if (freeGameParent(game)) noteRefit(`${cause}: cleared #game's inline size`);
+    const transform = game.domContainer?.style.transform ?? "";
+    if (domContainerScaled(transform)) {
+      noteRefit(`${cause}: dom container ${transform}`);
+      remeasure();
+    }
     const scale = pageScale();
     if (atOwnScale(scale)) scaleAtPinch = null;
     const now = view.performance?.now() ?? Date.now();
@@ -84,6 +103,7 @@ export function installIosLaunchRefit(
     };
     if (!needsLaunchRefit(state)) return;
     lastRefit = now;
+    noteRefit(`${cause}: page zoom ${Math.round(scale * 1000) / 1000}`);
     // Once the meta is back, and a frame later when WebKit has laid the page out at its own scale.
     resetPageScale(meta, view, () => {
       remeasure();
@@ -94,16 +114,17 @@ export function installIosLaunchRefit(
       deferred = true;
       view.setTimeout(() => {
         deferred = false;
-        check();
+        check("after a re-fit");
       }, REFIT_COOLDOWN_MS);
     }
   };
-  firstScreen(check);
-  view.visualViewport?.addEventListener("resize", check);
+  firstScreen(() => check("first screen"));
+  view.visualViewport?.addEventListener("resize", () => check("visual viewport resize"));
+  view.addEventListener("orientationchange", () => check("orientationchange"));
   doc.addEventListener("visibilitychange", () => {
-    if (!doc.hidden) check();
+    if (!doc.hidden) check("visible again");
   });
   onAppStateChange((active) => {
-    if (active) check();
+    if (active) check("app resumed");
   });
 }
