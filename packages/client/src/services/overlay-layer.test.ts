@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../scenes/keys.js";
-import { installOverlayLayer, overlayUp } from "./overlay-layer.js";
+import { installOverlayLayer, overlayUp, PAGE_LIVE_EVENT } from "./overlay-layer.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -35,6 +35,19 @@ describe("installOverlayLayer", () => {
     const layer = installOverlayLayer(outlet, () => running);
     return { outlet, button, layer, set: (keys: string[]) => (running = keys) };
   }
+
+  it("tells the pages it is live again when the last overlay closes, so they read their stops again", () => {
+    const { layer, set } = rig();
+    const live = vi.fn();
+    window.addEventListener(PAGE_LIVE_EVENT, live);
+    set([SCENES.music, SCENES.title, SCENES.settings]);
+    layer.sync();
+    expect(live).not.toHaveBeenCalled();
+    set([SCENES.music, SCENES.title]);
+    layer.sync();
+    expect(live).toHaveBeenCalledTimes(1);
+    window.removeEventListener(PAGE_LIVE_EVENT, live);
+  });
 
   it("makes the page inert while an overlay is up, and live again when it closes", () => {
     const { outlet, layer, set } = rig();
