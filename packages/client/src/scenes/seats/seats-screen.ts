@@ -10,6 +10,7 @@ import type { SeatsHintsModel, SeatsPageModel } from "../../components/seats/sea
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { SeatsStore } from "../../shared/stores/seats.store.js";
+import type { AfterDraw } from "../../view/draw-waiters.js";
 import type { FocusTarget } from "../../view/focus-areas.js";
 import { pruneSeats } from "../../view/setup-draft.js";
 import type { SeatsData } from "../seats.js";
@@ -28,8 +29,8 @@ export interface SeatsScreenDeps {
   readonly store: SeatsStore;
   readonly glyphs: ControlGlyphs;
   readonly target: FocusTarget;
-  /** Resolves once the next draw has settled and its stops are the page's (never, once the page has gone). */
-  readonly afterDraw: () => Promise<void>;
+  /** Resolves true once the next draw has settled and its stops are the page's, false once the page has gone before it. */
+  readonly afterDraw: AfterDraw;
   readonly size: () => { readonly width: number; readonly height: number };
   /** What is typed in the search field now (its debounce lags behind the keys), or null. */
   readonly typed: () => string | null;
@@ -68,7 +69,7 @@ export class SeatsScreen {
       },
       leave: () => void this.#leave(),
       toggleFilters: () => this.toggleFilters(),
-      focusSearchField: () => void deps.afterDraw().then(deps.focusSearch),
+      focusSearchField: () => void deps.afterDraw().then((drawn) => drawn && deps.host.alive() && deps.focusSearch()),
       focusedKey: () => deps.target.focused,
       size: deps.size,
     };

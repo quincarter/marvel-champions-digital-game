@@ -13,6 +13,7 @@ import { unlocks } from "../../progression/progression.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { ScenarioSelectStore } from "../../shared/stores/scenario-select.store.js";
 import { customizeEntryOf, isBuilderTile, isCivilWarScenario, type RosterEntry } from "../../view/civil-war-entry.js";
+import type { AfterDraw } from "../../view/draw-waiters.js";
 import type { FocusTarget } from "../../view/focus-areas.js";
 import { formFactorFor } from "../../view/layout.js";
 import { flattenShelves } from "../../view/roster-shelves.js";
@@ -44,8 +45,8 @@ export interface ScenarioFlowDeps {
   readonly focus: ScenarioFocus;
   readonly target: FocusTarget;
   readonly page: () => McScenarioSelectPage | null;
-  /** Resolves once the next draw has settled (never, once the page has gone). */
-  readonly afterDraw: () => Promise<void>;
+  /** Resolves true once the next draw has settled, false once the page has gone before it. */
+  readonly afterDraw: AfterDraw;
   readonly hasStop: (key: string) => boolean;
 }
 
@@ -220,7 +221,10 @@ export class ScenarioSelectFlow {
     const filter = st.draft.scenarioFilter;
     st.draft = setScenarioFilter(st.draft, { ...filter, product: filter.product === code ? null : code });
     this.#changed();
-    if (onActiveChip) void this.#deps.afterDraw().then(() => this.#deps.target.focusKey("filters-toggle"));
+    if (!onActiveChip) return;
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn && this.#deps.host.alive()) this.#deps.target.focusKey("filters-toggle");
+    });
   }
 
   #clearFilters(): void {
@@ -273,9 +277,13 @@ export class ScenarioSelectFlow {
     }
     this.#changed();
     if (st.searchOpen)
-      void this.#deps.afterDraw().then(() => {
-        const field = this.#deps.page()?.searchField;
-        if (field) void field.updateComplete.then(() => field.focusInput());
+      void this.#deps.afterDraw().then((drawn) => {
+        const field = drawn && this.#deps.host.alive() ? this.#deps.page()?.searchField : null;
+        // The field draws its input a frame later: the caret goes in only while this visit still shows that field.
+        if (field)
+          void field.updateComplete.then(() => {
+            if (this.#deps.host.alive() && this.#deps.page()?.searchField === field) field.focusInput();
+          });
       });
   }
 

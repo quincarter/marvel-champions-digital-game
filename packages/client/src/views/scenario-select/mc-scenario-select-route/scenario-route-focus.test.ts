@@ -32,7 +32,7 @@ function focusOf(focused: string | null = null, folded = false) {
     padFilters: () => pad,
     chipsFolded: () => folded,
     changed,
-    afterDraw: () => Promise.resolve(),
+    afterDraw: () => Promise.resolve(true),
     roster: () => null,
     rowOfKey: () => new Map([["scenario:a", { shelfId: "core" }]]),
     hasStop: () => true,

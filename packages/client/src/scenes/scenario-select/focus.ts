@@ -5,6 +5,7 @@
  * that shows it (`afterDraw`), so it lands on the stops that draw has.
  */
 import type { McShelfRoster } from "@mc/ui";
+import type { AfterDraw } from "../../view/draw-waiters.js";
 import { AreaJump, type FocusAreas, type FocusTarget } from "../../view/focus-areas.js";
 import type { PadFilters } from "../pad-filters.js";
 
@@ -19,8 +20,8 @@ export interface FocusDeps {
   readonly chipsFolded: () => boolean;
   /** Something changed: the page draws again. */
   readonly changed: () => void;
-  /** Resolves once the next draw has settled and its stops are the page's (never, once the page has gone). */
-  readonly afterDraw: () => Promise<void>;
+  /** Resolves true once the next draw has settled and its stops are the page's, false once the page has gone before it. */
+  readonly afterDraw: AfterDraw;
   readonly roster: () => McShelfRoster | null;
   /** Each tile's shelf, by focus key. */
   readonly rowOfKey: () => ReadonlyMap<string, { readonly shelfId: string }>;
@@ -69,7 +70,8 @@ export class ScenarioFocus {
     this.#deps.changed();
     // The ring follows a pad or keyboard user; a mouse press leaves focus alone (no ring appears for it).
     if (focus === null && !pad.padMode) return;
-    void this.#deps.afterDraw().then(() => {
+    void this.#deps.afterDraw().then((drawn) => {
+      if (!drawn) return;
       const next = opening ? this.#jump.toFilters(focus, this.#areas) : onChip ? this.#jump.toList(this.#areas) : null;
       if (next !== null) target.focusKey(next);
     });
@@ -99,6 +101,6 @@ export class ScenarioFocus {
     if (!this.#deps.chipsFolded()) return go();
     this.#deps.padFilters().open();
     this.#deps.changed();
-    void this.#deps.afterDraw().then(go);
+    void this.#deps.afterDraw().then((drawn) => drawn && go());
   }
 }

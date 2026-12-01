@@ -4,6 +4,7 @@
  */
 import type Phaser from "phaser";
 import type { ScreenHost } from "../../services/screen-host.js";
+import type { AfterDraw } from "../../view/draw-waiters.js";
 import { AreaJump, type FocusAreas, type FocusTarget } from "../../view/focus-areas.js";
 import { PadFilters } from "../pad-filters.js";
 
@@ -21,7 +22,7 @@ export class FilterAreas {
   }
 
   /** Opening moves focus to the first chip, remembering the tile it left; folding from a chip returns to the list. */
-  toggle(route: FocusTarget | null, rebuild: () => void, afterRender: () => Promise<void>): void {
+  toggle(route: FocusTarget | null, rebuild: () => void, afterRender: AfterDraw): void {
     const focus = route?.focused ?? null;
     const opening = this.folded;
     const onChip = focus?.startsWith("hero-chip") ?? false;
@@ -29,7 +30,9 @@ export class FilterAreas {
     rebuild();
     // The ring follows a pad or keyboard user; a mouse press leaves focus alone (no ring appears for it).
     if (focus === null && !this.pad.padMode) return;
-    void afterRender().then(() => {
+    void afterRender().then((drawn) => {
+      // The page went before that draw (left, or restarted): no focus moves for it.
+      if (!drawn) return;
       const target = opening ? this.#jump.toFilters(focus, this.areas) : onChip ? this.#jump.toList(this.areas) : null;
       if (target !== null) route?.focusKey(target);
     });
@@ -41,7 +44,7 @@ export class FilterAreas {
     fromBack: boolean,
     scroller: HTMLElement | null,
     rebuild: () => void,
-    afterRender: () => Promise<void>,
+    afterRender: AfterDraw,
   ): void {
     const go = (): void => {
       const focus = route?.focused ?? null;
@@ -54,6 +57,6 @@ export class FilterAreas {
     if (!this.folded) return go();
     this.pad.open();
     rebuild();
-    void afterRender().then(go);
+    void afterRender().then((drawn) => drawn && go());
   }
 }

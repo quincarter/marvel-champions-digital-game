@@ -15,6 +15,7 @@ import type { RouteVisit } from "../../../router/route-visit.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
+import { DrawWaiters } from "../../../view/draw-waiters.js";
 import { seatsVisits, type SeatsData } from "../../../scenes/seats.js";
 import { installSeatsDebug } from "../../../scenes/seats/seats-debug.js";
 import { tipZoneOf, watchTipLeave, wirePage, type SearchFieldLike } from "../../../scenes/seats/seats-listeners.js";
@@ -64,7 +65,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
   #fade: PageFade | null = null;
   #stops: readonly FocusStop[] | null = null;
   #handlers: FocusHandlers = {};
-  #drawWaiters: (() => void)[] = [];
+  readonly #drawWaiters = new DrawWaiters();
   /** The store revision and size the last full model was built for: a render with only the light one changed patches it. */
   #built = "";
   #model: SeatsPageModel | null = null;
@@ -102,7 +103,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     // Ends this visit: its timers, listeners, workers and awaits stop, and its screen host neither leaves nor launches.
     super.disconnectedCallback();
     this.#dropStops();
-    this.#drawWaiters = [];
+    this.#drawWaiters.gone();
     this.#store?.st.search?.destroy();
     this.#statuses?.destroy();
     this.#statuses = null;
@@ -136,10 +137,6 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     return (filters?.shadowRoot?.querySelector("mc-search-field") as SearchFieldLike | null) ?? null;
   }
 
-  #afterDraw(): Promise<void> {
-    return new Promise((resolve) => this.#drawWaiters.push(resolve));
-  }
-
   #start(screen: SceneVisit<SeatsData>, visit: RouteVisit): void {
     // Nothing is allocated for a visit that is already over (left, or restarted in the same tick).
     if (!visit.alive || !this.isConnected || this.visit !== visit) return;
@@ -163,6 +160,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
       changed();
     });
     st.book.statuses = this.#statuses;
+    visit.add(() => this.#drawWaiters.gone());
     const glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
@@ -179,7 +177,8 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
       get focused(): string | null {
         return focusCtl.focused;
       },
-      focusKey: (key: string): void => void focusCtl.focus(key),
+      // A move that lands after the visit ended (a draw wait settling as the page leaves) goes nowhere.
+      focusKey: (key: string): void => visit.run(() => void focusCtl.focus(key)),
     };
     const seats = new SeatsScreen(
       {
@@ -187,10 +186,11 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         store,
         glyphs,
         target,
-        afterDraw: () => this.#afterDraw(),
+        // Every wait settles: true once the next draw has settled, false once this visit ended before it.
+        afterDraw: () => this.#drawWaiters.next(() => visit.alive),
         size: () => this.size,
         typed: () => this.#searchField()?.text ?? null,
-        focusSearch: () => void focusCtl.focus("hero-search"),
+        focusSearch: () => visit.run(() => void focusCtl.focus("hero-search")),
         scroller: () => this.#roster()?.scroller ?? null,
         pageShelf: (shelfId, direction) => this.#roster()?.pageShelf(shelfId, direction) ?? null,
       },
@@ -309,7 +309,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         const first = seats.build?.firstTileKey ?? null;
         if (store.st.draft.seats.length === 0 && padInputTracked() && first !== null) void this.#focus.focus(first);
       }
-      for (const resolve of this.#drawWaiters.splice(0)) resolve();
+      this.#drawWaiters.drawn();
     });
   }
 

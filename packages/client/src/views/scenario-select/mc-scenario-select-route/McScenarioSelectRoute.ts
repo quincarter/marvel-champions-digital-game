@@ -20,6 +20,7 @@ import { ScenarioSelectFlow } from "../../../scenes/scenario-select/flow.js";
 import { ScenarioFocus } from "../../../scenes/scenario-select/focus.js";
 import { ScenarioHints } from "../../../scenes/scenario-select/hints.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
+import { DrawWaiters } from "../../../view/draw-waiters.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
@@ -67,7 +68,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
   #stops: ScenarioStops | null = null;
   #handlers: FocusHandlers = {};
   /** Moves asked for after a change, waiting for the draw that shows it. */
-  #drawWaiters: (() => void)[] = [];
+  readonly #drawWaiters = new DrawWaiters();
   #arrived = false;
   #restored = false;
   #wiring = 0;
@@ -101,7 +102,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
     // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
     this.#dropStops();
-    this.#drawWaiters = [];
+    this.#drawWaiters.gone();
     this.#flow?.destroy();
     this.#flow = null;
     this.#host = null;
@@ -122,11 +123,6 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
 
   #page(): McScenarioSelectPage | null {
     return this.querySelector<McScenarioSelectPage>("mc-scenario-select-page");
-  }
-
-  /** Resolves once the next draw has settled and its stops are the page's; never, once the page has gone. */
-  #afterDraw(): Promise<void> {
-    return new Promise((resolve) => this.#drawWaiters.push(resolve));
   }
 
   #start(screen: SceneVisit<ScenarioSelectData>, visit: RouteVisit): void {
@@ -160,15 +156,19 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
       get focused(): string | null {
         return focusCtl.focused;
       },
-      focusKey: (key: string): void => void focusCtl.focus(key),
+      // A move that lands after the visit ended (a draw wait settling as the page leaves) goes nowhere.
+      focusKey: (key: string): void => visit.run(() => void focusCtl.focus(key)),
     };
+    // Every wait settles: true once the next draw has settled, false once this visit ended before it.
+    const afterDraw = (): Promise<boolean> => this.#drawWaiters.next(() => visit.alive);
+    visit.add(() => this.#drawWaiters.gone());
     const hasStop = (key: string): boolean => this.#stops?.stops.some((stop) => stop.id === key) ?? false;
     const focus = new ScenarioFocus({
       target,
       padFilters: () => padFilters,
       chipsFolded: () => store.st.chipsFolded,
       changed,
-      afterDraw: () => this.#afterDraw(),
+      afterDraw,
       roster: () => this.#page()?.roster ?? null,
       rowOfKey: () => store.st.rowOfKey,
       hasStop,
@@ -182,7 +182,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
       focus,
       target,
       page: () => this.#page(),
-      afterDraw: () => this.#afterDraw(),
+      afterDraw,
       hasStop,
     });
     this.#flow = flow;
@@ -318,7 +318,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
         this.#arrived = true;
         flow.arrived();
       }
-      for (const resolve of this.#drawWaiters.splice(0)) resolve();
+      this.#drawWaiters.drawn();
       if (__MC_TEST_HOOKS__)
         installFocusHooks(SCENES.scenarioSelect, {
           focused: () => this.#focus.focused,
