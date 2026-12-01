@@ -47,7 +47,7 @@ import {
 import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
-import { peekPlacement } from "../view/long-press-peek.js";
+import { peekCardSize, peekPlacement } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
 
 /** Above every other thing the Board draws (the phase band is 1150). */
@@ -168,7 +168,10 @@ export interface PinnedHover {
   readonly plain?: { readonly face?: CardFace };
   /** Show the card at least this tall (within `area`), for a screen whose cards are already as large as the setting's popover. */
   readonly minHeight?: number;
-  /** A finger holding the card (long-press Peek, #1117): the popover goes just above it (`peekPlacement`), not beside the card. */
+  /**
+   * A finger holding the card (long-press Peek, #1117): the popover is sized around it (`peekCardSize`, whatever the
+   * hover setting) and goes above it, or wherever it stays clear of the finger (`peekPlacement`), not beside the card.
+   */
   readonly at?: { readonly x: number; readonly y: number };
 }
 
@@ -189,6 +192,8 @@ export class HoverPreview {
   #size: Size = { width: 0, height: 0 };
   /** The pinned target's `minHeight` while its popover is being built. */
   #minHeight = 0;
+  /** The finger a long-press Peek is sized around (`peekCardSize`) while its popover is being built, else null. */
+  #peekAt: { readonly x: number; readonly y: number } | null = null;
   /** A card pressed or scrolled over stays quiet until the pointer moves to another one. */
   #suppressed: string | null = null;
   #destroyed = false;
@@ -264,10 +269,12 @@ export class HoverPreview {
     }
     this.#clear();
     this.#minHeight = target.minHeight ?? 0;
+    this.#peekAt = target.at ?? null;
     const built = target.plain
       ? this.#buildPlain(target.id, target.plain.face, target.rect, target.area)
       : this.#build(target.id, target.rect, target.area, null);
     this.#minHeight = 0;
+    this.#peekAt = null;
     if (!built) return;
     this.#shownId = target.id;
     this.#waitingKey = built.waitingFor;
@@ -567,18 +574,38 @@ export class HoverPreview {
     let size = hoverCardSize(drawn, aspect, scale, area);
     if (this.#minHeight > size.height) {
       const ratio = size.width / size.height;
-      const height = Math.min(this.#minHeight, area.height - HOVER_MARGIN * 2);
+      // Both bounds: a tall card on a narrow screen is capped by the width, never drawn wider than the area.
+      const height = Math.min(this.#minHeight, area.height - HOVER_MARGIN * 2, (area.width - HOVER_MARGIN * 2) / ratio);
       if (height > size.height) size = { width: height * ratio, height };
     }
     let strip: Phaser.GameObjects.Text | null = null;
     let stripHeight = 0;
     const meterHeight = hp ? HP_PLATE_HEIGHT + 14 : scheme ? METER_HEIGHT + 14 : 0;
-    if ((scheme || hp) && lines.length === 0) {
+    // Long-press Peek (#1117) is sized around the finger, card and band together, and never by the hover setting.
+    const peekAt = this.#peekAt;
+    const peekRatio = aspect ?? drawn.width / Math.max(1, drawn.height);
+    const peekSize = (band: number): Size => peekCardSize(peekAt!, peekRatio, band > 0 ? band + STRIP_GAP : 0, area);
+    if (peekAt) size = peekSize(meterHeight);
+    if (peekAt && lines.length > 0) {
+      strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
+        ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
+        wordWrap: { width: Math.max(1, size.width - 20) },
+      });
+      // A narrower card wraps the strip taller, which leaves less room for the card: a few rounds settle it.
+      for (let round = 0; round < 3; round++) {
+        stripHeight = strip.height + 14;
+        const next = peekSize(stripHeight + meterHeight);
+        if (next.width >= size.width - 0.5) break;
+        size = next;
+        strip.setWordWrapWidth(Math.max(1, size.width - 20));
+      }
+      stripHeight = strip.height + 14;
+    } else if (!peekAt && (scheme || hp) && lines.length === 0) {
       const room: Rect = { ...area, height: Math.max(1, area.height - meterHeight - STRIP_GAP) };
       const fitted = hoverCardSize(drawn, aspect, scale, room);
       if (fitted.width < size.width) size = fitted;
     }
-    if (lines.length > 0) {
+    if (!peekAt && lines.length > 0) {
       strip = this.scene.add.text(0, 0, lines.join("  ·  "), {
         ...textStyle({ ...typeRole.body, size: 18, weight: 700 }, surface.paper.hex),
         wordWrap: { width: Math.max(1, size.width - 20) },

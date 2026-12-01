@@ -27,11 +27,15 @@ const debug = <K extends keyof BoardHoverDebug>(page: Page, name: K, arg?: strin
   );
 
 /** The board from the `?screen=board` jump with the long press set to `longPressCard`, and a hand card on it. */
-async function boardWithHandCard(page: Page, longPressCard: "inspect" | "peek"): Promise<{ id: string; rect: Rect }> {
+async function boardWithHandCard(
+  page: Page,
+  longPressCard: "inspect" | "peek",
+  extra: Record<string, unknown> = {},
+): Promise<{ id: string; rect: Rect }> {
   await installWave6Helpers(page);
   await page.addInitScript(
-    (value) => localStorage.setItem("mc-settings", JSON.stringify({ version: 1, longPressCard: value })),
-    longPressCard,
+    (settings) => localStorage.setItem("mc-settings", JSON.stringify({ version: 1, ...settings })),
+    { longPressCard, ...extra },
   );
   await page.goto("/?screen=board");
   await waitFor(async () => ((await activeScenes(page)).includes("Board") ? true : null), "the board", 90_000);
@@ -66,14 +70,58 @@ const handIds = (page: Page): Promise<string[]> =>
     return [...(appSession().store.state.game?.players[0]?.hand ?? [])];
   });
 
-/** A finger held on `at` for `ms`, then `whileHeld` runs before it lifts. */
-async function hold(page: Page, at: { x: number; y: number }, ms: number, whileHeld: () => Promise<void>) {
+/** A finger held on `at` for `ms`, then `whileHeld` runs before it lifts (or the system cancels the touch). */
+async function hold(
+  page: Page,
+  at: { x: number; y: number },
+  ms: number,
+  whileHeld: () => Promise<void>,
+  end: "touchEnd" | "touchCancel" = "touchEnd",
+) {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ ...at, id: 1 }] });
   await page.waitForTimeout(ms);
   await whileHeld();
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", { type: end, touchPoints: [] });
   await cdp.detach();
+}
+
+/** The table card drawn highest on screen (not in the hand), as `{ id, rect }`. */
+const upperTableCard = (page: Page): Promise<{ id: string; rect: Rect } | null> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: { state: { game?: { instances: Record<string, unknown>; players: { hand: string[] }[] } } };
+      };
+    };
+    const game = appSession().store.state.game;
+    const hand = new Set(game?.players[0]?.hand ?? []);
+    const dbg = (window as unknown as { __mcBoardDebug?: { hitRect(id: string): Rect | null } }).__mcBoardDebug;
+    let best: { id: string; rect: Rect } | null = null;
+    for (const id of Object.keys(game?.instances ?? {})) {
+      if (hand.has(id)) continue;
+      const rect = dbg?.hitRect(id) ?? null;
+      if (rect && rect.width > 30 && rect.y > 60 && (!best || rect.y < best.rect.y)) best = { id, rect };
+    }
+    return best;
+  });
+
+/** The popover is wholly on screen and clear of the finger's pad around `at` (`fingerZone`: 28px each side, 36 up, 32 down). */
+async function expectClearOfFinger(page: Page, at: { x: number; y: number }): Promise<Rect> {
+  const peek = (await debug(page, "hoverRect")) as Rect;
+  const view = page.viewportSize()!;
+  expect(peek.x, "on screen, left").toBeGreaterThanOrEqual(0);
+  expect(peek.y, "on screen, top").toBeGreaterThanOrEqual(0);
+  expect(peek.x + peek.width, "on screen, right").toBeLessThanOrEqual(view.width + 0.5);
+  expect(peek.y + peek.height, "on screen, bottom").toBeLessThanOrEqual(view.height + 0.5);
+  const zone = { x: at.x - 28, y: at.y - 36, width: 56, height: 68 };
+  const overlap =
+    peek.x + 0.5 < zone.x + zone.width &&
+    zone.x + 0.5 < peek.x + peek.width &&
+    peek.y + 0.5 < zone.y + zone.height &&
+    zone.y + 0.5 < peek.y + peek.height;
+  expect(overlap, "never under the finger").toBe(false);
+  return peek;
 }
 
 test.describe("long press on a card", () => {
@@ -94,7 +142,7 @@ test.describe("long press on a card", () => {
         5_000,
       );
       expect(shown).toContain(id);
-      const peek = (await debug(page, "hoverRect")) as Rect;
+      const peek = await expectClearOfFinger(page, at);
       expect(peek.y + peek.height, "the card sits above the finger").toBeLessThan(at.y);
       expect(peek.height, "large enough to read").toBeGreaterThan(rect.height);
       expect(await activeScenes(page)).not.toContain("InspectOverlay");
@@ -107,6 +155,48 @@ test.describe("long press on a card", () => {
     expect(scenes, "the lift opened nothing").not.toContain("InspectOverlay");
     expect(scenes, "the lift answered nothing").not.toContain("ChoiceOverlay");
     expect(await handIds(page), "the lift played nothing").toEqual(before);
+    expect(errors).toEqual([]);
+  });
+
+  test("a table card peeks clear of the finger with the desktop hover off, and a cancelled touch puts it away", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "phone", "a long press with a finger is a touch screen's");
+    test.setTimeout(150_000);
+    const errors = trackErrors(page);
+    await boardWithHandCard(page, "peek", { cardHoverScale: "off" });
+    const card = await upperTableCard(page);
+    expect(card, "a card on the table").not.toBeNull();
+    const at = { x: card!.rect.x + card!.rect.width / 2, y: card!.rect.y + Math.min(30, card!.rect.height / 2) };
+    await hold(
+      page,
+      at,
+      900,
+      async () => {
+        await waitFor(async () => ((await debug(page, "hoverShown")) as string | null) ?? null, "the peek", 5_000);
+        const peek = await expectClearOfFinger(page, at);
+        expect(peek.height, "readable, whatever the hover setting").toBeGreaterThan(200);
+        if (SHOT) await page.screenshot({ path: `${SHOT}/long-press-peek-table.png` });
+      },
+      "touchCancel",
+    );
+    await waitFor(async () => ((await debug(page, "hoverShown")) === null ? true : null), "the peek put away", 5_000);
+    expect(await activeScenes(page)).not.toContain("InspectOverlay");
+    // Chrome's own note that a touchcancel cannot be prevented (Phaser tries): the browser's, not the game's.
+    expect(errors.filter((e) => !e.includes("touchcancel"))).toEqual([]);
+  });
+
+  test("with Peek on, a quick tap peeks at nothing", async ({ page }, info) => {
+    test.skip(info.project.name !== "phone", "a long press with a finger is a touch screen's");
+    test.setTimeout(150_000);
+    const errors = trackErrors(page);
+    const { rect } = await boardWithHandCard(page, "peek");
+    await hold(page, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, 80, async () => {
+      expect(await debug(page, "hoverShown")).toBeNull();
+    });
+    await settle(page, { quietMs: 400, maxMs: 3000 });
+    // What the tap itself does (on the phone's tabbed table, a hand card's tap opens its card) is unchanged.
+    expect(await debug(page, "hoverShown"), "no peek after a tap").toBeNull();
     expect(errors).toEqual([]);
   });
 

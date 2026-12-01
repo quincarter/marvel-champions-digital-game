@@ -1,10 +1,40 @@
 /**
  * Long-press Peek (issue #1117, Settings ▸ Cards ▸ Long press): with it on, holding a finger on a table card shows the
  * card enlarged just above the finger, and lifting the finger puts it away, instead of opening Inspect. The same
- * popover the desktop hover and the held-Y zoom use (`ui/card-hover-preview.ts`); this file only answers how tall it
- * is and where it goes, so the finger and the hand holding the phone never sit over the card's text.
+ * popover the desktop hover and the held-Y zoom use (`ui/card-hover-preview.ts`); this file only answers how large it
+ * is and where it goes, so the finger and the hand holding the phone never sit over the card. Its size is its own:
+ * the desktop "Card size on hover" setting plays no part.
+ *
+ * The finger's pad covers a zone around the touch point (`fingerZone`). The card goes in the largest of the four
+ * regions around that zone (above, below, left, right), preferring above, as the issue asks, whenever a readable card
+ * fits there.
  */
 import type { FormFactor, Rect } from "./layout.js";
+
+/** Room left between the touch point and the card's bottom edge: a fingertip's pad reaches about this far above it. */
+export const PEEK_FINGER_GAP = 36;
+/** Room left below the touch point, when the card has to go under the finger. */
+export const PEEK_BELOW_GAP = 32;
+/** Room left between the touch point and the card's near side, when it goes beside the finger instead. */
+export const PEEK_SIDE_GAP = 28;
+/** The card is never drawn taller than this share of the screen, so a little of the table stays in view around it. */
+export const PEEK_MAX_SHARE = 0.8;
+/** Above the finger wins whenever a card at least this share of the screen's height fits there. */
+export const PEEK_ABOVE_SHARE = 0.4;
+export const PEEK_MARGIN = 8;
+
+interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+type Side = "above" | "below" | "right" | "left";
+const SIDES: readonly Side[] = ["above", "below", "right", "left"];
 
 /**
  * Whether Settings shows the "Long press on a card" row: on a phone or a tablet, and on a desktop-sized screen that
@@ -15,67 +45,95 @@ export function longPressRowShown(formFactor: FormFactor, maxTouchPoints: number
   return formFactor !== "desktop" || maxTouchPoints > 0;
 }
 
-/** Room left between the touch point and the card's bottom edge: a fingertip's pad reaches about this far above it. */
-export const PEEK_FINGER_GAP = 36;
-/** Room left between the touch point and the card's near side, when it goes beside the finger instead. */
-export const PEEK_SIDE_GAP = 28;
-/** The card is never drawn taller than this share of the screen, so a little of the table stays in view around it. */
-export const PEEK_MAX_SHARE = 0.8;
-/** Nor shorter than this share, when the finger is too near the top for a card above it: it then goes beside. */
-export const PEEK_MIN_SHARE = 0.55;
-const MARGIN = 8;
-
-interface Point {
-  readonly x: number;
-  readonly y: number;
+/** The part of the screen the finger covers, which the card must never overlap. */
+export function fingerZone(point: Point): Rect {
+  return {
+    x: point.x - PEEK_SIDE_GAP,
+    y: point.y - PEEK_FINGER_GAP,
+    width: PEEK_SIDE_GAP * 2,
+    height: PEEK_FINGER_GAP + PEEK_BELOW_GAP,
+  };
 }
 
-/** Height of the room above the finger, inside the area's margin. */
-function roomAbove(point: Point, area: Rect, margin: number): number {
-  return point.y - PEEK_FINGER_GAP - (area.y + margin);
+/** The free region on one side of the finger, inside the area's margin. */
+function region(side: Side, point: Point, area: Rect, margin: number): Rect {
+  const left = area.x + margin;
+  const right = area.x + area.width - margin;
+  const top = area.y + margin;
+  const bottom = area.y + area.height - margin;
+  const zone = fingerZone(point);
+  const clampH = (from: number, to: number) => Math.max(0, to - from);
+  switch (side) {
+    case "above":
+      return { x: left, y: top, width: right - left, height: clampH(top, zone.y) };
+    case "below":
+      return { x: left, y: zone.y + zone.height, width: right - left, height: clampH(zone.y + zone.height, bottom) };
+    case "right":
+      return { x: zone.x + zone.width, y: top, width: clampH(zone.x + zone.width, right), height: bottom - top };
+    case "left":
+      return { x: left, y: top, width: clampH(left, zone.x), height: bottom - top };
+  }
+}
+
+/** The largest card of `ratio` (width / height) whose card plus `extra` (its state strip or meter) fits in `room`. */
+function fitCard(room: Size, ratio: number, extra: number, maxHeight: number): Size {
+  const height = Math.max(0, Math.min(maxHeight, room.height - extra, room.width / ratio));
+  return { width: height * ratio, height };
 }
 
 /**
- * How tall the peeked card is drawn: as much of the room above the finger as it can take (up to `PEEK_MAX_SHARE` of
- * the area), and never less than `PEEK_MIN_SHARE` of it, when the room above is too small to read a card in. The
- * popover keeps the card's shape and fits it to the area's width itself.
+ * The card's own size (without its strip): above the finger when a card at least `PEEK_ABOVE_SHARE` of the screen fits
+ * there, else as large as any side of the finger allows. `ratio` is the scan's width over its height; `extra` is the
+ * height of the state strip or meter drawn under it, which has to fit too.
  */
-export function peekMinHeight(point: Point, area: Rect, margin: number = MARGIN): number {
-  const above = roomAbove(point, area, margin);
-  return Math.min(area.height * PEEK_MAX_SHARE, Math.max(above, area.height * PEEK_MIN_SHARE));
+export function peekCardSize(point: Point, ratio: number, extra: number, area: Rect, margin = PEEK_MARGIN): Size {
+  const r = ratio > 0 ? ratio : 0.716;
+  const maxHeight = area.height * PEEK_MAX_SHARE;
+  const fits = SIDES.map((side) => fitCard(region(side, point, area, margin), r, extra, maxHeight));
+  const above = fits[0]!;
+  if (above.height >= area.height * PEEK_ABOVE_SHARE) return above;
+  return fits.reduce((best, size) => (size.height > best.height ? size : best));
 }
 
 /**
- * Where the peeked card's top-left goes: centred over the finger with its bottom `PEEK_FINGER_GAP` above it when it
- * fits there; otherwise beside the finger, on whichever side has room (the right first), centred on it vertically.
- * Clamped inside the area last, so it never leaves the screen.
+ * Where the whole popover (card and strip, `size`) goes: centred over the finger above it, else under it, else beside
+ * it (the right first), on the first side where it fits clear of the finger, then clamped inside the area. When no side
+ * fits, the side with the most room takes it, clamped.
  */
-export function peekPlacement(
-  point: Point,
-  size: { readonly width: number; readonly height: number },
-  area: Rect,
-  margin: number = MARGIN,
-): { x: number; y: number } {
+export function peekPlacement(point: Point, size: Size, area: Rect, margin = PEEK_MARGIN): { x: number; y: number } {
   const left = area.x + margin;
   const right = area.x + area.width - margin;
   const top = area.y + margin;
   const bottom = area.y + area.height - margin;
   const clampX = (x: number): number => Math.max(left, Math.min(x, Math.max(left, right - size.width)));
   const clampY = (y: number): number => Math.max(top, Math.min(y, Math.max(top, bottom - size.height)));
-  if (size.height <= roomAbove(point, area, margin)) {
-    return { x: clampX(point.x - size.width / 2), y: point.y - PEEK_FINGER_GAP - size.height };
-  }
-  const besideRight = point.x + PEEK_SIDE_GAP;
-  const besideLeft = point.x - PEEK_SIDE_GAP - size.width;
-  const fitsRight = besideRight + size.width <= right;
-  const fitsLeft = besideLeft >= left;
-  // Neither side clears the finger: take the roomier one and let the clamp keep it on screen.
-  const x = fitsRight
-    ? besideRight
-    : fitsLeft
-      ? besideLeft
-      : right - point.x >= point.x - left
-        ? besideRight
-        : besideLeft;
-  return { x: clampX(x), y: clampY(point.y - size.height / 2) };
+  const zone = fingerZone(point);
+  const at = (side: Side): { x: number; y: number } => {
+    switch (side) {
+      case "above":
+        return { x: clampX(point.x - size.width / 2), y: clampY(zone.y - size.height) };
+      case "below":
+        return { x: clampX(point.x - size.width / 2), y: clampY(zone.y + zone.height) };
+      case "right":
+        return { x: clampX(zone.x + zone.width), y: clampY(point.y - size.height / 2) };
+      case "left":
+        return { x: clampX(zone.x - size.width), y: clampY(point.y - size.height / 2) };
+    }
+  };
+  const room = (side: Side): Rect => region(side, point, area, margin);
+  const fitsIn = (side: Side): boolean => {
+    const r = room(side);
+    return size.width <= r.width + 0.5 && size.height <= r.height + 0.5;
+  };
+  const side =
+    SIDES.find(fitsIn) ??
+    SIDES.reduce((best, s) => {
+      const a = room(s);
+      const b = room(best);
+      return Math.min(a.width / size.width, a.height / size.height) >
+        Math.min(b.width / size.width, b.height / size.height)
+        ? s
+        : best;
+    });
+  return at(side);
 }

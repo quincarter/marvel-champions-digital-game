@@ -143,7 +143,6 @@ import { tableSoundsOf, type CardSoundInfo } from "../view/sound-effects.js";
 import { HoverPreview, isMousePointer } from "../ui/card-hover-preview.js";
 import { hoverArea } from "../view/card-hover.js";
 import { zoomCardOf } from "../view/inspect-hold.js";
-import { peekMinHeight } from "../view/long-press-peek.js";
 import { sheetIsCovered } from "../view/choice-sheet-sync.js";
 import { syncSceneClock } from "../ui/scene-clock.js";
 import { replayReturnTarget } from "./replay-entry.js";
@@ -721,7 +720,7 @@ export class BoardScene extends Phaser.Scene {
     this.#focus = null;
     this.#turnFocusKey = null;
     this.#zoomOn = false;
-    this.#peek = null;
+    this.#endPeek();
     this.#controller.setUndoFocus(false);
     // Nothing done on a replay reaches a game: every input mode and dispatch is a no-op (the host refuses commands too).
     this.#controller.setReadOnly(this.#replay !== null);
@@ -966,7 +965,7 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on("mc-use-ability", this.#onInspectUseAbility, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#zoomOn = false;
-      this.#peek = null;
+      this.#endPeek();
       this.#hover?.destroy();
       this.#hover = null;
       this.scale.off("resize", onResize, this);
@@ -3421,6 +3420,8 @@ export class BoardScene extends Phaser.Scene {
   #startPeek(id: InstanceId, pointer: Phaser.Input.Pointer): boolean {
     const hover = this.#hover;
     if (!hover || appSession().settings.longPressCard !== "peek" || isMousePointer(pointer)) return false;
+    // The finger already scrolled the table: the press is the scroll's, neither a peek nor Inspect.
+    if (this.#tableDrag.scrolling) return true;
     if (!this.#hoverArea(false, true)) return false;
     const at = { x: pointer.x, y: pointer.y };
     this.#peek = { pointer, downTime: pointer.downTime };
@@ -3428,13 +3429,15 @@ export class BoardScene extends Phaser.Scene {
     hover.pin(() => {
       const rect = this.#cardRect(id);
       const area = this.#hoverArea(false, true);
-      return rect && area ? { id, rect, area, at, minHeight: peekMinHeight(at, area) } : null;
+      return rect && area ? { id, rect, area, at } : null;
     });
     // Nothing to show (a hidden card): the hold opens Inspect as it always did, rather than doing nothing.
     if (hover.shownKey === null) {
       this.#endPeek();
       return false;
     }
+    // The peek owns this press now: the table does not scroll under it as the finger drifts.
+    this.#tableDrag.up(pointer.id);
     this.events.on(Phaser.Scenes.Events.UPDATE, this.#watchPeek, this);
     return true;
   }
@@ -3465,6 +3468,8 @@ export class BoardScene extends Phaser.Scene {
       if (!this.#peek) this.#hover?.unpin();
       return;
     }
+    // A finger's peek keeps the popover; the zoom shows once it lifts (`#endPeek`).
+    if (this.#peek) return;
     // Read live on every Board draw, so the popover follows the focus as it moves and goes when it is not on a card.
     this.#hover?.pin(() => {
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
