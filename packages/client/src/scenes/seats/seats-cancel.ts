@@ -7,7 +7,7 @@ import { areaOf, type FocusAreas } from "../../view/focus-areas.js";
 import type { SeatsState } from "./seats-state.js";
 
 /** The stops inside the open team bubble: its toggle and the seat cards it shows. */
-const TEAM_STOP = /^(team-toggle|seat:\d+|seat-clear:.*)$/;
+const TEAM_STOP = /^(team-toggle|seat:\d+|seat-clear:.*|seat-details-toggle|clear-seat)$/;
 
 export interface CancelDeps {
   readonly st: SeatsState;

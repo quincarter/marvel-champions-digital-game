@@ -108,6 +108,39 @@ export const McSeatsTeamStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* The narrow layouts: smaller avatars, the summary wraps to two lines, and the action keeps its place at the end. */
+  :host([compact]) .bubble {
+    gap: 8px;
+    min-height: 52px;
+    padding: 4px 10px 4px 6px;
+    border-radius: 28px;
+  }
+  :host([compact]) .avatars {
+    gap: 4px;
+  }
+  :host([compact]) .avatar {
+    width: 32px;
+    height: 32px;
+    border-width: 1.5px;
+  }
+  :host([compact]) .avatar[data-frame="activeEmpty"],
+  :host([compact]) .avatar[data-frame="activeFilled"] {
+    border-width: 3px;
+  }
+  :host([compact]) .number {
+    min-width: 12px;
+    font-size: 9px;
+    line-height: 12px;
+  }
+  :host([compact]) .summary {
+    font-size: 12px;
+    letter-spacing: 0.4px;
+    line-height: 1.2;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
   .action {
     flex: none;
     font-weight: 800;

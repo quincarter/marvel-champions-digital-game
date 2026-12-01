@@ -8,25 +8,31 @@ import { McSeatsTeamStyles } from "./mc-seats-team.styles.js";
 
 /**
  * # Seats team bubble
- * The wide layouts' collapsed seats: one bubble row with each seat as an avatar (the hero's art crop, or a dashed empty
+ * The collapsed seats: one bubble row with each seat as an avatar (the hero's art crop, or a dashed empty
  * slot with its number; the picking seat wears the heavy red frame and a filled number tab, so it never rests on color
  * alone), a short summary and the word that opens or shuts the seat cards. The whole bubble is one stop, `team-toggle`.
  * An avatar that shows a hero is a card picture for the hover popover (`data-card`).
  *
  * @element mc-seats-team
  * @prop model - The bubble (`SeatsTeamModel`).
+ * @attr compact - The narrow layouts (phone, tablet portrait, phone landscape): smaller avatars, the summary wrapping to two lines.
  * @fires mc-seats - `{ type: "toggle", what: "team" }`.
  */
 export class McSeatsTeam extends SeatsElement {
   static override styles = [McSeatsTeamStyles];
 
-  static override properties: PropertyDeclarations = { model: { attribute: false } };
+  static override properties: PropertyDeclarations = {
+    model: { attribute: false },
+    compact: { type: Boolean, reflect: true },
+  };
 
   declare model: SeatsTeamModel | null;
+  declare compact: boolean;
 
   constructor() {
     super();
     this.model = null;
+    this.compact = false;
     new CardWatchController(this, ".avatar[data-card]");
   }
 

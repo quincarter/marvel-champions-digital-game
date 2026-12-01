@@ -74,7 +74,7 @@ export class McSeatsPage extends LitElement {
         }}
       ></mc-top-bar>
       <main class="main">
-        ${page.team ? html`<mc-seats-team class="team" .model=${page.team}></mc-seats-team>` : nothing}
+        ${page.team ? html`<mc-seats-team class="team" ?compact=${!wide} .model=${page.team}></mc-seats-team>` : nothing}
         ${
           page.team && !page.team.open
             ? nothing

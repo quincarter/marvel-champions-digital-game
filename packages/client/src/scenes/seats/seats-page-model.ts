@@ -146,7 +146,7 @@ export function buildSeatsPage(input: PageInput): PageBuild {
     decks: group ? decksSheetOf(book, group, active, leases) : null,
     wide,
     hints: wide ? input.hints() : null,
-    team: wide ? teamModelOf(seats, st.teamOpen) : null,
+    team: teamModelOf(seats, st.teamOpen),
     notice: conflicts > 0 ? `${conflictNoticeOf(conflicts)} ▸` : null,
   };
   glyphs.settled();

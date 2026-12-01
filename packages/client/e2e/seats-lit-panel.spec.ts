@@ -357,25 +357,17 @@ test.describe("Take your seats footer", () => {
   }
 });
 
-// #1096: on a wide screen the four tall seat cards are one team bubble until it is opened.
+// #1096: the seats are one team bubble (on a phone too) until it is opened.
 test.describe("Take your seats team bubble", () => {
   const stopKeys = async (page: Page): Promise<string[]> =>
     ((await hook<{ key: string }[]>(page, "__mcSeatsDebug", "stops")) ?? []).map((stop) => stop.key);
 
   test("seats are avatars in one bubble that opens to the seat cards, and choosing a seat shuts it", async ({
     page,
-  }, info) => {
+  }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
-    if (info.project.name === "phone") {
-      // A phone keeps its chips: no bubble.
-      const keys = await stopKeys(page);
-      expect(keys).toContain("seat:0");
-      expect(keys).not.toContain("team-toggle");
-      expect(errors).toEqual([]);
-      return;
-    }
     let keys = await stopKeys(page);
     expect(keys).toContain("team-toggle");
     expect(
@@ -399,3 +391,56 @@ test.describe("Take your seats team bubble", () => {
     expect(errors).toEqual([]);
   });
 });
+
+for (const view of [
+  { name: "Pixel held sideways", size: { width: 860, height: 360 } },
+  { name: "a tablet held upright", size: { width: 768, height: 1024 } },
+  { name: "an iPhone SE", size: { width: 375, height: 667 } },
+]) {
+  test.describe(`Take your seats team bubble on ${view.name}`, () => {
+    test.use({ viewport: view.size });
+
+    test("the bubble keeps its toggle reachable inside the screen and opens to the seat chips", async ({ page }) => {
+      test.setTimeout(120_000);
+      const errors = trackPageErrors(page);
+      await open(page);
+      const stops = async () =>
+        (await hook<{ key: string; x: number; y: number; width: number; height: number }[]>(
+          page,
+          "__mcSeatsDebug",
+          "stops",
+        )) ?? [];
+      const toggle = (await stops()).find((stop) => stop.key === "team-toggle");
+      expect(toggle, "the bubble is a stop").toBeDefined();
+      expect(toggle!.x).toBeGreaterThanOrEqual(0);
+      expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(view.size.width + 1);
+      expect((await stops()).filter((stop) => stop.key.startsWith("seat:"))).toEqual([]);
+      await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team .avatar")).toHaveCount(4);
+      // The word that opens it is drawn whole inside the bubble.
+      const box = await page.evaluate(() => {
+        const team = document
+          .querySelector("#mc-ui [data-scene='Seats'] mc-seats-page")!
+          .shadowRoot!.querySelector("mc-seats-team")!;
+        const bubble = team.shadowRoot!.querySelector(".bubble")!.getBoundingClientRect();
+        const action = team.shadowRoot!.querySelector(".action")!.getBoundingClientRect();
+        return { right: bubble.right, actionRight: action.right, actionWidth: action.width };
+      });
+      expect(box.actionWidth).toBeGreaterThan(20);
+      expect(box.actionRight).toBeLessThanOrEqual(box.right + 1);
+
+      await pressHookStop(page, "__mcSeatsDebug", "team-toggle");
+      await waitFor(
+        async () => ((await stops()).some((stop) => stop.key === "seat:0") ? true : null),
+        "the seats",
+        10_000,
+      );
+      await pressHookStop(page, "__mcSeatsDebug", "seat:1");
+      await waitFor(
+        async () => ((await stops()).some((stop) => stop.key === "seat:1") ? null : true),
+        "it shuts",
+        10_000,
+      );
+      expect(errors).toEqual([]);
+    });
+  });
+}
