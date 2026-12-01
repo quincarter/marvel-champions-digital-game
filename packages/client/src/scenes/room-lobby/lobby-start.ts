@@ -219,6 +219,8 @@ export class LobbyFlows {
    */
   async maybeStartTable(): Promise<void> {
     const { st } = this.#d;
+    // A retry that fires after the page is gone must never start a table from a dead screen.
+    if (!this.#d.alive()) return;
     const epic = st.room.epic;
     if (st.preview || !epic?.start || !epic.hostsTable) return;
     if (epicStarted.has(epic.start.id) || st.starting) return;

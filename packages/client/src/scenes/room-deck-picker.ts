@@ -29,8 +29,16 @@ const waiting: ((visit: RoomDeckPickerVisit) => void)[] = [];
 export const roomDeckPickerVisit = (): RoomDeckPickerVisit | null => visit;
 
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
-export function whenRoomDeckPickerVisit(): Promise<RoomDeckPickerVisit> {
-  return visit ? Promise.resolve(visit) : new Promise((resolve) => waiting.push(resolve));
+export function whenRoomDeckPickerVisit(signal?: AbortSignal): Promise<RoomDeckPickerVisit> {
+  if (visit) return Promise.resolve(visit);
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    // A page that went before the scene came up stops waiting: nothing is left holding it.
+    signal?.addEventListener("abort", () => {
+      const at = waiting.indexOf(resolve);
+      if (at >= 0) waiting.splice(at, 1);
+    });
+  });
 }
 
 export class RoomDeckPickerScene extends Phaser.Scene {

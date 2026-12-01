@@ -84,13 +84,18 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     this.dataset.scene = SCENES.roomDeckPicker;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
-    void whenRoomDeckPickerVisit().then((visit) => {
+    this.#waiting = new AbortController();
+    void whenRoomDeckPickerVisit(this.#waiting.signal).then((visit) => {
       if (this.isConnected) this.#start(visit);
     });
   }
 
+  #waiting: AbortController | null = null;
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#waiting?.abort();
+    this.#waiting = null;
     for (const fn of this.#end.splice(0).reverse()) fn();
     this.#turns.close();
     for (const item of this.#queued.splice(0)) item.done(false);
@@ -150,10 +155,11 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
       },
     });
     this.#flow = flow;
-    bindPickerFields(this, {
+    const unbindFields = bindPickerFields(this, {
       text: (field, text) => (field === SEARCH_FIELD ? flow.search(text) : flow.importText(text)),
       submit: (text) => flow.importSubmit(text),
     });
+    this.#end.push(unbindFields);
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),

@@ -9,6 +9,8 @@ import { SceneRender } from "../../../dom/scene-render.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { whenRoomLobbyVisit, type RoomLobbyVisit } from "../../../scenes/room-lobby/lobby-scene.js";
+import { roomState } from "../../../platform/room.js";
+import { lobbyStateFor } from "../../../scenes/room-lobby/lobby-state.js";
 import { LobbyScreen } from "../../../scenes/room-lobby/lobby-screen.js";
 import { ACTIVITY_DOT_MS } from "../../../view/room-host-activity.js";
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
@@ -72,13 +74,18 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     this.dataset.scene = SCENES.roomLobby;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
-    void whenRoomLobbyVisit().then((visit) => {
+    this.#waiting = new AbortController();
+    void whenRoomLobbyVisit(this.#waiting.signal).then((visit) => {
       if (this.isConnected) this.#start(visit);
     });
   }
 
+  #waiting: AbortController | null = null;
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#waiting?.abort();
+    this.#waiting = null;
     for (const fn of this.#end.splice(0).reverse()) fn();
     this.#turns.close();
     this.#stopActivity();
@@ -99,7 +106,8 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     this.#visit = visit;
     const scene = visit.scene;
     const host = hostOfScene(scene);
-    const store = new RoomLobbyStore();
+    // The screen's own memory (side pick, Epic retry, chat window) outlives a trip to another screen, per room.
+    const store = new RoomLobbyStore(lobbyStateFor(visit.data?.preview ?? roomState()));
     this.#store = store;
     const screen = new LobbyScreen({
       host,
@@ -159,11 +167,13 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     const store = this.#store;
     const screen = this.#screen;
     const glyphs = this.#glyphs;
-    if (!store || !screen || !glyphs || this.size.width === 0 || store.st.room.role === "none") return nothing;
+    if (!store || !screen || !glyphs || this.size.width === 0) return nothing;
+    // The room is left (a leave, a close) and the screen fades out: the last frame stays until it is gone.
+    if (store.st.room.role === "none") return this.#last ?? nothing;
     // Tracked: the page draws again when the store says something changed.
     void store.revision;
     const model = screen.buildModel(this.size, glyphs);
-    return html`<mc-room-lobby-page
+    this.#last = html`<mc-room-lobby-page
       style="position:absolute;inset:0"
       .model=${model}
       @mc-room-lobby=${(event: CustomEvent<LobbyEvent>) => screen.alive() && screen.actions.on(event.detail)}
@@ -172,7 +182,10 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
       }}
       @mc-input=${(event: CustomEvent<{ value: string }>) => screen.actions.typed(event.detail.value)}
     ></mc-room-lobby-page>`;
+    return this.#last;
   }
+
+  #last: TemplateResult | null = null;
 
   protected override updated(): void {
     const page = this.#page();
@@ -219,7 +232,9 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     const wanted = this.#store?.st.activity != null;
     if (wanted && this.#activity === null) {
       this.#activity = setInterval(() => {
-        if (screen.tickActivity()) this.#store?.changed();
+        const patched = screen.tickActivity();
+        const page = this.#page();
+        if (patched && page) page.model = patched;
       }, ACTIVITY_TICK_MS);
     } else if (!wanted) this.#stopActivity();
   }

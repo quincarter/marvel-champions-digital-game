@@ -84,7 +84,8 @@ export class LobbyScreen {
   readonly #listScroll = new Map<LobbyTab, LobbyTabPlace>();
   readonly #visit = new PendingTabVisit();
   #meanings = new Map<string, string>();
-  #timer: ReturnType<typeof setTimeout> | null = null;
+  /** Every delayed call this screen made: none outlives it (a retry after the page is gone must never reach the room). */
+  readonly #timers = new Set<ReturnType<typeof setTimeout>>();
   /** The room closed under the player: nothing draws any more. */
   #dead = false;
   model: LobbyPageModel | null = null;
@@ -112,7 +113,7 @@ export class LobbyScreen {
       redraw: () => this.#redraw(),
       say: (text: string) => this.say(text),
       now: () => performance.now(),
-      later: (ms: number, fn: () => void) => void setTimeout(fn, ms),
+      later: (ms: number, fn: () => void) => this.#later(ms, fn),
       api,
     };
     const control = { host: deps.host, die: () => (this.#dead = true) };
@@ -129,8 +130,19 @@ export class LobbyScreen {
     });
   }
 
+  #disposed = false;
+
   alive(): boolean {
-    return !this.#dead && this.#d.alive();
+    return !this.#dead && !this.#disposed && this.#d.alive();
+  }
+
+  #later(ms: number, fn: () => void): void {
+    if (this.#disposed) return;
+    const timer = setTimeout(() => {
+      this.#timers.delete(timer);
+      fn();
+    }, ms);
+    this.#timers.add(timer);
   }
 
   #redraw(): void {
@@ -205,7 +217,7 @@ export class LobbyScreen {
       };
     }
     if (!st.preview) {
-      undo.push(onRoomState((state) => this.#onState(state)));
+      undo.push(onRoomState((state) => this.onState(state)));
       undo.push(
         onChatPopout((open) => {
           if (open === st.popped) return;
@@ -219,8 +231,9 @@ export class LobbyScreen {
 
   /** The screen is going. */
   dispose(): void {
-    if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = null;
+    for (const timer of this.#timers) clearTimeout(timer);
+    this.#timers.clear();
+    this.#disposed = true;
     if (this.#d.host.isActive(SCENES.roomModePicker)) this.#d.host.stop(SCENES.roomModePicker);
     this.leases.dispose();
   }
@@ -235,7 +248,8 @@ export class LobbyScreen {
     );
   }
 
-  #onState(state: RoomState): void {
+  /** The room's state arrived (public for the tests; the network reaches it through `attach`). */
+  onState(state: RoomState): void {
     const { st } = this.#d.store;
     if (!this.alive()) return;
     st.room = state;
@@ -272,22 +286,24 @@ export class LobbyScreen {
   say(text: string): void {
     const { st } = this.#d.store;
     st.note = { text, until: performance.now() + NOTE_MS };
-    setTimeout(() => {
+    this.#later(NOTE_MS + 50, () => {
       if (this.alive() && st.note && performance.now() >= st.note.until) {
         st.note = null;
         this.#redraw();
       }
-    }, NOTE_MS + 50);
+    });
   }
 
-  /** The host's activity line animates its ellipsis: true when the dots moved and the page must draw again. */
-  tickActivity(): boolean {
+  /** The host's activity line animates its ellipsis: the patched model when the dots moved, else null. */
+  tickActivity(): LobbyPageModel | null {
     const activity = this.#d.store.st.activity;
-    if (!activity) return false;
+    if (!activity || !this.model) return null;
     const dots = activityDots(performance.now(), appSession().settings.reducedMotion);
-    if (dots === activity.dots) return false;
+    if (dots === activity.dots) return null;
     activity.dots = dots;
-    return true;
+    // Only the footer's words change: the page is patched, not drawn again.
+    this.model = { ...this.model, footer: { ...this.model.footer, words: activity.words + dots } };
+    return this.model;
   }
 
   // ---- Tabs -------------------------------------------------------------------------------------------------------------

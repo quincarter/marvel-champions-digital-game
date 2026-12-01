@@ -45,8 +45,16 @@ const waiting: ((visit: OnlineVisit) => void)[] = [];
 export const onlineVisit = (): OnlineVisit | null => visit;
 
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
-export function whenOnlineVisit(): Promise<OnlineVisit> {
-  return visit ? Promise.resolve(visit) : new Promise((resolve) => waiting.push(resolve));
+export function whenOnlineVisit(signal?: AbortSignal): Promise<OnlineVisit> {
+  if (visit) return Promise.resolve(visit);
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    // A page that went before the scene came up stops waiting: nothing is left holding it.
+    signal?.addEventListener("abort", () => {
+      const at = waiting.indexOf(resolve);
+      if (at >= 0) waiting.splice(at, 1);
+    });
+  });
 }
 
 export class OnlineScene extends Phaser.Scene {

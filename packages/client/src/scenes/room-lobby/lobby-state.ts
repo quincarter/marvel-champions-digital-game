@@ -91,6 +91,20 @@ export class LobbyState {
   }
 }
 
+let held: { readonly code: string | null; readonly st: LobbyState } | null = null;
+
+/**
+ * The screen's state for a visit to `room`'s lobby. What the screen itself remembers (the host's side pick, Epic's retry
+ * state, the chat's window, "link copied") survives a trip to Set deck or the Mod Store and back, as it did when the scene
+ * object lived on; a different room starts clean.
+ */
+export function lobbyStateFor(room: RoomState): LobbyState {
+  const code = room.code ?? null;
+  if (held && held.code === code) return held.st;
+  held = { code, st: new LobbyState() };
+  return held.st;
+}
+
 /** What the model builders and the flows need of the scene. */
 export interface LobbyHost {
   readonly st: LobbyState;

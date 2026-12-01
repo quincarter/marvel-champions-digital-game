@@ -69,13 +69,18 @@ export class McOnlineRoute extends SignalWatcher(LitElement) {
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.online;
     this.#fade = new PageFade(this);
-    void whenOnlineVisit().then((visit) => {
+    this.#waiting = new AbortController();
+    void whenOnlineVisit(this.#waiting.signal).then((visit) => {
       if (this.isConnected) this.#start(visit);
     });
   }
 
+  #waiting: AbortController | null = null;
+
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#waiting?.abort();
+    this.#waiting = null;
     for (const fn of this.#end.splice(0).reverse()) fn();
     this.#flow?.stop();
     this.#glyphs?.dispose();
