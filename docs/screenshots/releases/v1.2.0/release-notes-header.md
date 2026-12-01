@@ -6,14 +6,14 @@ The phone apps launch again: v1.1.0's Android and iOS apps stopped before their 
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.2.0/index.es.html)**
 
-![The numbers: 2 apps fixed, no long tasks left in the deck builder on desktop and 35% less long-task time scrolling Decks on a phone](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-01-the-numbers.jpg)
+![The numbers: 2 apps fixed, no long tasks left in the deck builder on desktop and 35% less long-task time scrolling Decks on a phone](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-01-the-numbers.jpg)
 
-![The phone apps launch again: why v1.1.0 stopped at launch on Android and iOS, and the title screen on an iPhone SE-size screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-02-the-phone-apps-launch-again.jpg)
+![The phone apps launch again: why v1.1.0 stopped at launch on Android and iOS, and the title screen on an iPhone SE-size screen](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-02-the-phone-apps-launch-again.jpg)
 
-![Decks, lighter: Decks & Collection's card pool on a desktop and an iPhone SE, and what we measured](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-03-decks-lighter.jpg)
+![Decks, lighter: Decks & Collection's card pool on a desktop and an iPhone SE, and what we measured](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-03-decks-lighter.jpg)
 
-![Also in v1.2.0: the README's download buttons and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-04-also-in-v1-2-0.jpg)
+![Also in v1.2.0: the README's download buttons and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-04-also-in-v1-2-0.jpg)
 
-![Thank you to @kirangp and to Android and iOS players](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-05-thank-you.jpg)
+![Thank you to @kirangp and to Android and iOS players](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-05-thank-you.jpg)
 
-![Code shipped since v1.1.0: 4 pull requests, 81 files, 4,697 lines added and 637 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/@SHA@/docs/screenshots/releases/v1.2.0/v1-2-0-release-06-code-shipped.jpg)
+![Code shipped since v1.1.0: 4 pull requests, 81 files, 4,697 lines added and 637 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/c4201f5b2659c427e6a72e995dc169d07bf1c3ac/docs/screenshots/releases/v1.2.0/v1-2-0-release-06-code-shipped.jpg)
