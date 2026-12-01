@@ -389,6 +389,11 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     this.#gameIds = gameIds;
     this.#civilWar = civilWarScenario !== null;
     this.#onlinePanel = facts.promo !== "none";
+    // Dev-only e2e hook: the platform whose mark the Continue row drew (never read by product code).
+    if (__MC_TEST_HOOKS__) {
+      (window as unknown as { __mcContinuePlatform?: string | null }).__mcContinuePlatform =
+        facts.continue?.mark?.platform ?? null;
+    }
     this.#actions = titleActionsOf(
       {
         scene: host,
