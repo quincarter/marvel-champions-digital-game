@@ -33,20 +33,22 @@ const deferred = () => {
 afterEach(() => setBeforeResume(null));
 
 describe("SessionStore opens", () => {
-  test("a slow older resume lands before the newer game, never after it", async () => {
+  test("a slow older resume already at the host lands before the newer game, never after it", async () => {
     const landed: string[] = [];
     const slow = deferred();
     const store = new SessionStore(stubHost(landed, new Map([["old", slow.promise]])));
     const first = store.resume("old", { sync: false });
+    // The older open is at the host (its call has begun and cannot be cancelled) before the newer one is asked.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const second = store.resume("new", { sync: false });
     await Promise.resolve();
     expect(landed).toEqual([]);
     slow.release();
-    await Promise.all([first, second]);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
     expect(landed).toEqual(["old", "new"]);
   });
 
-  test("with device sync on and slow, an older resume cannot enter after a newer start", async () => {
+  test("a resume still syncing gives up when a newer open is asked, and never installs its game (#1106 review)", async () => {
     const landed: string[] = [];
     const sync = deferred();
     setBeforeResume(async (gameId) => {
@@ -59,9 +61,25 @@ describe("SessionStore opens", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(landed).toEqual([]);
     sync.release();
-    await Promise.all([older, newer]);
-    // The older resume completes first, then the newer game replaces it: the newest asked is the last to land.
-    expect(landed).toEqual(["old", "start"]);
+    // The older resume was superseded before it reached the host: only the newer game lands.
+    expect(await Promise.all([older, newer])).toEqual([false, true]);
+    expect(landed).toEqual(["start"]);
+  });
+
+  test("a deferred resume left behind by a session swap never lands after the new session operation", async () => {
+    const landed: string[] = [];
+    const sync = deferred();
+    setBeforeResume(async () => sync.promise);
+    const store = new SessionStore(stubHost(landed));
+    const states: string[] = [];
+    store.subscribe((state) => states.push(state.status));
+    const stale = store.resume("old");
+    // A seat (or a replay) takes the session over while the resume is still syncing (`session.ts` swapSessionHost).
+    store.supersedeOpens();
+    sync.release();
+    expect(await stale).toBe(false);
+    expect(landed).toEqual([]);
+    expect(states).not.toContain("starting");
   });
 
   test("an open whose visit ended before its turn does nothing", async () => {

@@ -176,6 +176,11 @@ export class SessionStore {
   #activeLegal: LegalActionsFor | null = null;
   /** The open (start or resume) in flight or queued, so the next waits for it; null when none (see `#begin`). */
   #opening: Promise<void> | null = null;
+  /** The opens asked and not yet run to their end, oldest first: a newer one still wanted supersedes an older one. */
+  readonly #asked: { readonly id: number; readonly signal: AbortSignal | undefined }[] = [];
+  #nextOpen = 0;
+  /** Opens numbered up to this gave up when the session went to another store (`supersedeOpens`). */
+  #supersededTo = 0;
 
   constructor(host: EngineHost) {
     this.#host = host;
@@ -201,7 +206,7 @@ export class SessionStore {
     return () => this.#listeners.delete(listener);
   }
 
-  start(config: SessionConfig, options: { readonly signal?: AbortSignal } = {}): Promise<void> {
+  start(config: SessionConfig, options: { readonly signal?: AbortSignal } = {}): Promise<boolean> {
     return this.#begin(
       async () => undefined,
       () => this.#host.start(config),
@@ -213,7 +218,7 @@ export class SessionStore {
    * Picks a saved game back up. A save that no longer replays fails here with
    * the host's reason, and the host has already retired it, so it isn't offered again.
    */
-  resume(gameId: string, options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {}): Promise<void> {
+  resume(gameId: string, options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {}): Promise<boolean> {
     // The whole open is queued, device sync included: a slow sync of an older request must not let it enter after a newer open. Device
     // sync pulls in a newer copy of this game first (`store/resume-hook.ts`); a no-op when sync is off. A reload resume skips it
     // (`sync: false`): this device's save is the one that was being played, and single player never waits on the network.
@@ -230,11 +235,19 @@ export class SessionStore {
    * Shows what the host holds already, without syncing or picking anything up: a replay's first position
    * (`replay/replay-mode.ts`), where `resume`'s device sync would only cost a round trip for a game nobody is playing.
    */
-  open(): Promise<void> {
+  open(): Promise<boolean> {
     return this.#begin(
       async () => undefined,
       () => this.#host.resume(""),
     );
+  }
+
+  /**
+   * Every open asked so far and not yet at the host gives up: the session is being handed to another store (a seat, a
+   * replay, `session.ts`'s `swapSessionHost`), so a resume still syncing for a screen that is gone must not land later.
+   */
+  supersedeOpens(): void {
+    this.#supersededTo = this.#nextOpen;
   }
 
   /** The saved game to offer as "Continue", or null. A storage failure is treated as "none". */
@@ -546,22 +559,27 @@ export class SessionStore {
    * open's turn comes, again after `prepare` and before anything is reset; an aborted open returns without touching the session
    * (it is not reset, "starting" is not shown), so the game a newer open or the player already has is left exactly as it was.
    * Once the host call has begun it cannot be cancelled. The first open runs at once.
+   *
+   * A newer open supersedes an older one that has not reached the host yet (#1106 review): the older one gives up at the same
+   * two checks, exactly as an aborted one does, so a resume still syncing never installs its game once another open (a start, a
+   * seat's open, another resume) has been asked. A newer open that was itself aborted supersedes nothing. Resolves true when
+   * this open reached the host, false when it gave up.
    */
-  #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<void> {
-    const run = async (): Promise<void> => {
-      if (signal?.aborted) return;
-      await prepare();
-      if (signal?.aborted) return;
-      this.#updateEpoch++;
-      this.#pendingSeat = null;
-      this.#set({ ...INITIAL, status: "starting" });
+  #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<boolean> {
+    const me = { id: ++this.#nextOpen, signal };
+    this.#asked.push(me);
+    const current = () =>
+      !signal?.aborted &&
+      me.id > this.#supersededTo &&
+      !this.#asked.some((other) => other.id > me.id && !other.signal?.aborted);
+    const run = async (): Promise<boolean> => {
       try {
-        await open();
-        this.#set({ ...this.#state, status: "playing" });
-      } catch (cause) {
-        this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+        return await this.#open(current, prepare, open);
+      } finally {
+        this.#asked.splice(this.#asked.indexOf(me), 1);
       }
     };
+
     const started = this.#opening === null ? run() : this.#opening.then(run);
     const settled = started.then(
       () => undefined,
@@ -572,6 +590,27 @@ export class SessionStore {
       if (this.#opening === settled) this.#opening = null;
     });
     return started;
+  }
+
+  /** One open's turn (`#begin`): gives up before the host while `current` is false, else opens and records the answer. */
+  async #open(
+    current: () => boolean,
+    prepare: () => Promise<void>,
+    open: () => Promise<EngineUpdate>,
+  ): Promise<boolean> {
+    if (!current()) return false;
+    await prepare();
+    if (!current()) return false;
+    this.#updateEpoch++;
+    this.#pendingSeat = null;
+    this.#set({ ...INITIAL, status: "starting" });
+    try {
+      await open();
+      this.#set({ ...this.#state, status: "playing" });
+    } catch (cause) {
+      this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+    }
+    return true;
   }
 
   /**

@@ -31,7 +31,7 @@ export interface OnlineFlowDeps {
    * The page's visit (`router/route-visit.ts`): the flow stops when it ends, and an await that touches the screen settles
    * only while it lasts.
    */
-  readonly visit: Pick<RouteVisit, "alive" | "guard" | "add">;
+  readonly visit: Pick<RouteVisit, "alive" | "guard" | "add" | "signal">;
   /** Puts the code field back to the accepted text. */
   readonly restoreCode: (text: string) => void;
 }
@@ -123,8 +123,12 @@ export class OnlineFlow {
     session.guidedRun = false;
     session.guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
+    let opened: boolean;
     try {
-      await this.#d.visit.guard(session.store.resume(gameId));
+      // The visit's signal goes to the shared store's queue, not only to this await (#1106 review): a resume whose page
+      // went before it reached the host gives up there and never installs its game over a newer start or seat, and a newer
+      // open asked meanwhile supersedes it the same way (`SessionStore`'s `#begin`).
+      opened = await this.#d.visit.guard(session.store.resume(gameId, { signal: this.#d.visit.signal }));
     } catch (error) {
       // A resume that answers after the page went navigates nowhere (the hold is still lifted, below).
       if (isVisitEnded(error)) return;
@@ -132,7 +136,7 @@ export class OnlineFlow {
     } finally {
       this.#resuming = false;
     }
-    if (!this.#alive()) return;
+    if (!opened || !this.#alive()) return;
     if (session.store.state.status === "failed") {
       store.message = t("room.closedNotice.continueFailed");
       store.changed();
