@@ -75,6 +75,26 @@ describe("mc-app", () => {
     expect(app.hasPage(route("/extras"))).toBe(false);
   });
 
+  it("draws no page and shows the canvas while the page's scene is not up, then draws it afresh at the next start", async () => {
+    // A replay or join link opens on Boot's own screen while the current route is still the Title it starts on: the
+    // canvas is that screen, so neither a hidden canvas nor an empty Title page may cover it.
+    const app = await mount({ title: "Title page" });
+    app.show(route("/"), 0);
+    app.setCanvas("shown");
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBeUndefined();
+    expect(outlet(app).querySelector(".page")).toBeNull();
+    app.show(route("/"), 1);
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBe("hidden");
+    expect(outlet(app).querySelector(".page")?.textContent).toBe("Title page");
+    // A canvas overlay over the page hides the page, but keeps it drawn.
+    app.setCanvas("overlay");
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBe("overlay");
+    expect(outlet(app).querySelector(".page")).not.toBeNull();
+  });
+
   it("never hides the canvas on the table, even with a page registered", async () => {
     const app = await mount({ table: "x" });
     app.show(route("/table"));
