@@ -32,7 +32,7 @@ test.describe("Take your seats panels", () => {
     const errors = trackPageErrors(page);
     await open(page);
     const regions = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('#mc-ui > [data-scene="Seats"]')).map(
+      Array.from(document.querySelectorAll('#mc-outlet > [data-scene="Seats"]')).map(
         (wrap) => wrap.firstElementChild?.tagName,
       ),
     );
@@ -98,7 +98,7 @@ test.describe("Take your seats panels", () => {
     await open(page);
     const count = async (): Promise<number> => (await pictures(page)).length;
     const all = await count();
-    const field = page.locator('#mc-ui [data-scene="Seats"] mc-search-field input').first();
+    const field = page.locator('#mc-outlet [data-scene="Seats"] mc-search-field input').first();
     await field.click();
     await field.fill("spider");
     await waitFor(async () => ((await count()) < all ? true : null), "fewer tiles", 15_000);
@@ -110,7 +110,7 @@ test.describe("Take your seats panels", () => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
-    const link = page.locator('#mc-ui [data-scene="Seats"] mc-hero-shelf button.all').first();
+    const link = page.locator('#mc-outlet [data-scene="Seats"] mc-hero-shelf button.all').first();
     await link.scrollIntoViewIfNeeded();
     await link.click();
     await waitFor(
@@ -133,7 +133,7 @@ test.describe("Take your seats panels", () => {
     const errors = trackPageErrors(page);
     await openApp(page, "screen=seats&unlock=all", { landing: "Seats" });
     await waitFor(async () => ((await pictures(page)).length > 0 ? true : null), "the hero tiles", 30_000);
-    const field = page.locator('#mc-ui [data-scene="Seats"] mc-search-field input').first();
+    const field = page.locator('#mc-outlet [data-scene="Seats"] mc-search-field input').first();
     await field.click();
     await field.fill("Maria Hill");
     await settle(page);
@@ -187,7 +187,7 @@ test.describe("Take your seats panels", () => {
           if (node.shadowRoot) visit(node.shadowRoot);
         }
       };
-      visit(document.querySelector('#mc-ui > [data-scene="Seats"] mc-seats-page')!.shadowRoot!);
+      visit(document.querySelector('#mc-outlet > [data-scene="Seats"] mc-seats-page')!.shadowRoot!);
       const button = found[1]!;
       button.focus();
       return button.dataset.stop ?? "";
@@ -214,7 +214,7 @@ test.describe("Take your seats panels", () => {
 
 test.describe("Take your seats footer", () => {
   const foot = (page: Page, which: "deck-check" | "play") =>
-    page.locator(`#mc-ui [data-scene="Seats"] mc-seats-footer .${which}`);
+    page.locator(`#mc-outlet [data-scene="Seats"] mc-seats-footer .${which}`);
 
   /** Counts the footer's `mc-seats` events, by action, from here on. */
   const countPresses = (page: Page) =>
@@ -222,7 +222,7 @@ test.describe("Take your seats footer", () => {
       const w = window as unknown as { __footerPresses: string[] };
       w.__footerPresses = [];
       const footer = document
-        .querySelector('#mc-ui [data-scene="Seats"] mc-seats-page')!
+        .querySelector('#mc-outlet [data-scene="Seats"] mc-seats-page')!
         .shadowRoot!.querySelector("mc-seats-footer")!;
       footer.addEventListener("mc-seats", (event) =>
         w.__footerPresses.push(((event as CustomEvent).detail as { action?: string }).action ?? "?"),
@@ -374,7 +374,7 @@ test.describe("Take your seats team bubble", () => {
       keys.filter((key) => key.startsWith("seat:")),
       "the cards are folded away",
     ).toEqual([]);
-    await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
+    await expect(page.locator("#mc-outlet [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
     expect((await findText(page, "Editing seat 1", "Seats")).length).toBeGreaterThan(0);
 
     await pressHookStop(page, "__mcSeatsDebug", "team-toggle");
@@ -415,11 +415,11 @@ for (const view of [
       expect(toggle!.x).toBeGreaterThanOrEqual(0);
       expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(view.size.width + 1);
       expect((await stops()).filter((stop) => stop.key.startsWith("seat:"))).toEqual([]);
-      await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
+      await expect(page.locator("#mc-outlet [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
       // The word that opens it is drawn whole inside the bubble.
       const box = await page.evaluate(() => {
         const team = document
-          .querySelector("#mc-ui [data-scene='Seats'] mc-seats-page")!
+          .querySelector("#mc-outlet [data-scene='Seats'] mc-seats-page")!
           .shadowRoot!.querySelector("mc-seats-team")!;
         const bubble = team.shadowRoot!.querySelector(".bubble")!.getBoundingClientRect();
         const action = team.shadowRoot!.querySelector(".action")!.getBoundingClientRect();

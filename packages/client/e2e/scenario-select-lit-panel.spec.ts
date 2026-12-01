@@ -12,7 +12,7 @@ import { clickStop } from "./wave6-helpers-a.js";
  */
 
 const DEBUG = "__mcScenarioSelectDebug";
-const panel = `#mc-ui [data-scene="ScenarioSelect"]`;
+const panel = `#mc-outlet [data-scene="ScenarioSelect"]`;
 const URL = "screen=scenario-select&unlock=all";
 
 interface Stop extends Rect {
@@ -143,7 +143,7 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
   test.skip(info.project.name === "phone", "a pointer and a keyboard");
   test.setTimeout(120_000);
   await openScreen(page);
-  await page.locator('#mc-ui [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
+  await page.locator('#mc-outlet [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
   for (let i = 0; i < 3; i += 1) await pressKey(page, "ArrowRight");
   await waitFor(
     async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
