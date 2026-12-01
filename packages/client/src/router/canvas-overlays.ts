@@ -12,3 +12,26 @@ export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([SCENES.gamesList, S
 export function canvasStateFor(runningKeys: readonly string[]): "hidden" | "overlay" {
   return runningKeys.some((key) => CANVAS_OVERLAYS.has(key)) ? "overlay" : "hidden";
 }
+
+/**
+ * What the shell shows for the current route: its page with the canvas hidden, its page hidden under a canvas overlay, or
+ * the canvas alone (`shown`: no page drawn, exactly as before the route had one).
+ */
+export type PageCanvas = "hidden" | "overlay" | "shown";
+
+/** Phaser's scene statuses from START (2) to PAUSED (6): started (or starting) and not asleep, shut down or destroyed. */
+const HOST_UP_FROM = 2;
+const HOST_UP_TO = 6;
+
+/**
+ * The canvas state for a route with a Lit page whose host scene has status `hostStatus` (undefined when it is not in the
+ * game). The page is the screen only while that scene is really up: the router's current route is the last one committed,
+ * and a screen drawn by a scene that is no route leaves it as it was. Boot draws a link's loading screen (a replay, a
+ * room's join) before any route has committed, so the current route is still the Title it starts on; a dev jump launches
+ * an overlay from Boot; a test stops every scene and starts Game over. Hiding the canvas then left a black screen that took
+ * no press. While the host is not up, the canvas is the screen, as it was when the Title was a Phaser scene.
+ */
+export function pageCanvasFor(hostStatus: number | undefined, runningKeys: readonly string[]): PageCanvas {
+  if (hostStatus === undefined || hostStatus < HOST_UP_FROM || hostStatus > HOST_UP_TO) return "shown";
+  return canvasStateFor(runningKeys);
+}
