@@ -14,6 +14,7 @@ import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
 import "../views/seats/mc-seats-route/mc-seats-route.js";
+import "../views/table-setup/mc-table-setup-route/mc-table-setup-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
@@ -104,6 +105,7 @@ export function installRouting(
       ["room-decks", () => html`<mc-room-deck-picker-route></mc-room-deck-picker-route>`],
       ["scenario", () => html`<mc-scenario-select-route></mc-scenario-select-route>`],
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
+      ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],
     ]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   // A modal overlay or a canvas overlay owns the pointer: no card popover opens under it.
