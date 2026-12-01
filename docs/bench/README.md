@@ -1,0 +1,84 @@
+# Panel-screen benchmark
+
+`scripts/bench-panels.mjs` measures what a text-panel screen costs while nothing happens and while a fixed amount of
+scrolling, hovering and tapping is done on it, so a change to how panels are routed (a Lit router) or to when the
+Phaser loop runs can be compared with a baseline taken before it.
+
+## Run it
+
+```sh
+pnpm assets:fetch && pnpm packs:fetch      # a fresh worktree lacks art and community packs
+node scripts/bench-panels.mjs --profile desktop --out artifacts/bench/desktop.json
+node scripts/bench-panels.mjs --profile phone   --out artifacts/bench/phone.json --no-build
+node scripts/bench-panels.mjs --profile desktop --loopsleep off   # the awake-loop comparison, same build
+```
+
+Options: `--profile desktop|phone`, `--screens title,decks,deck-builder,seats,pause`, `--idle <s>` (default 60),
+`--steps <n>` (default 40), `--loopsleep on|off|none` (default on), `--repeat <n>`, `--out <json>`, `--port <n>`
+(default 5196), `--no-build`, `--no-lock`, `--headed`.
+
+What the script does for you:
+
+- **Its own build.** `vite build --mode e2e --outDir dist-bench`: the production bundle with the `?screen=` jumps and
+  `__mc*` hooks (the only build that can open a screen directly), in a folder the e2e suite never serves. It serves that
+  folder with `vite preview` on its own port and checks the server is up, still alive before each run, and serving the
+  build that is on disk. A production build has no screen jumps, so there is no production-equivalent profile of this
+  script; compare against the same e2e build with `--loopsleep` as the variable.
+- **The rig's e2e lock.** It takes `%TEMP%\mc-e2e.lock` (waiting, 30 s polls, while another run holds it) and releases it
+  on exit, error or signal. Do not run other load while it runs. `--no-lock` skips it.
+- **A fresh browser per screen** (a new profile and a new set of browser processes), so no screen inherits another's
+  caches or leftovers.
+- **Loop sleep.** `--loopsleep on|off` adds `loopsleep=on|off` to every URL: the e2e build keeps the Phaser loop awake
+  unless it is `on`. The report records what was asked (`options.loopsleepRequested`) and what was seen
+  (`loopSleepObserved`, per screen and overall: `sleeping` when idle Phaser ticks are under 10/s, else `running`). On a
+  build without loop sleep the parameter is ignored and the observed state is `running`.
+- **Provenance.** `provenance` records the checkout's commit and whether tracked files are dirty, when and at which commit
+  the build was made, whether the build was reused (`--no-build`) and whether it matches this checkout
+  (`buildMatchesCheckout`), the build mode and flags, the served build id, the browser launch flags, node, the machine,
+  and `options` (idle seconds, steps, repeat count). Only a run with a clean checkout and `buildMatchesCheckout: true`
+  is a comparable baseline.
+
+Profiles: **desktop** is Chromium 1920x1080 on the GPU through Direct3D (`--use-angle=d3d11`, the e2e config's Windows
+flags; check `renderer` names the GPU, not SwiftShader). **phone** is 412x924, scale 2.625, touch, 4x CPU throttling.
+That throttle simulates main-thread pressure; renderer CPU % under it includes the throttle's own spinning, so it is not
+device CPU or battery use. Treat the phone CPU columns as relative.
+
+## The work done
+
+Each screen: open, wait until ready, wait 3 s for its entrance, idle `--idle` seconds, then `--steps` steps. The work is
+fixed (a slower build takes longer, it does not do less). A step is: a hover over the next on-screen control (desktop;
+controls come from the screen's published stops), a scroll gesture at the middle of the page (four down, four up, 400 px
+each), a 100 ms pause, and every fourth step a press on the screen's toggle control (Decks: Filters; Deck builder: the
+Ally filter; Seats: the Aggression chip; Pause: the Exhausted keyword; always an even count, so it ends as it began).
+Title has no scroller and no toggle, so it only hovers. The report's `active.work` says what actually happened (steps,
+hovers, scrolls, how many scrolls moved a real scroller and by how many px, taps done and missed), `stepMsP50/P95` is the
+per-step latency, and `sceneUnchanged` shows the run never navigated away.
+
+## What each number means
+
+| Field                                         | Meaning                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `globalRafCallbacksPerSec`                    | Every `requestAnimationFrame` callback on the page (a wrapper injected before the app runs): Phaser's, Lit's, anything else.                                                                                                                                                                                                                                             |
+| `phaserLoopTicksPerSec`                       | Phaser's own loop ticks (`game.events` `step`). 60 while the loop runs; a sleeping loop with a heartbeat is low, not necessarily 0.                                                                                                                                                                                                                                      |
+| `phaserDrawsPerSec`                           | Frames Phaser actually drew (`postrender`). The app already skips a draw identical to the last (`ui/idle-render.ts`), so this is near 2/s idle even when the loop ticks at 60.                                                                                                                                                                                           |
+| `mainThreadBusyPct`, `scriptPct`, `layoutPct` | CDP `Performance.getMetrics` `TaskDuration` / `ScriptDuration` / `LayoutDuration` over the phase, as a percent of wall time (one thread).                                                                                                                                                                                                                                |
+| `longTasks`, `longTaskMs`                     | `PerformanceObserver` `longtask` entries (over 50 ms) in the phase, and their total duration.                                                                                                                                                                                                                                                                            |
+| `cpuPctOfOneCore`, `processChurn`, `cpuValid` | CPU time of each process type (`renderer`, `GPU`, `browser`, ...) over the phase, from `SystemInfo.getProcessInfo`, differenced per process id (100 = one core). A process that started or ended inside the window is counted in `processChurn` and not summed; churn in the renderer or GPU, or a negative delta, sets `cpuValid` false and the table prints `invalid`. |
+| `jsHeapUsedMB`, `jsHeapTotalMB`, `domNodes`   | End-of-phase JS heap and DOM node count.                                                                                                                                                                                                                                                                                                                                 |
+| `sceneActiveMs`, `readyMs`                    | Navigation to the scene being active, and to it being ready: active, with at least one enabled published control (`__mcFocusRoutes`) that has a size, and the same control list on two reads 150 ms apart.                                                                                                                                                               |
+| `switch`                                      | A real press on Title's Decks control to Decks being active (`sceneActiveMs`) and ready (`readyMs`), in one page with no reload. `ok: false` with an `error` if it could not be measured, and the script then exits non-zero.                                                                                                                                            |
+
+`renderer` is read from the game's own WebGL context; the script opens no extra context.
+
+## Not measured
+
+- **GPU memory:** CDP exposes no per-process figure. Sample the GPU process by hand (Task Manager, or
+  `Get-Counter "\GPU Process Memory(*)\Dedicated Usage"`) during an idle run if it matters.
+- **Pixel and Tauri runs:** to be added by hand. For a Pixel, use `chrome://inspect` against the phone with the same
+  screens (`?screen=` jumps need the e2e build) and record idle frame rate and battery drain; for Tauri, attach through
+  the WebView2 debug port and run the same sequences.
+- The Pause screen's game board sits behind the overlay, so its numbers include the live board's loop.
+
+## Baselines
+
+`panels-baseline-<date>.json` holds one run per profile (`desktop`, `phone`), taken on `main` before the routing rewrite.
