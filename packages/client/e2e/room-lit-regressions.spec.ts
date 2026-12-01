@@ -75,7 +75,7 @@ test("while a deck is sending, presses, keys and back do nothing until the answe
     });
   });
   await openApp(page, "screen=room-deck-picker&as=guest", { landing: "RoomDeckPicker" });
-  const scene = '#mc-ui [data-scene="RoomDeckPicker"]';
+  const scene = '[data-scene="RoomDeckPicker"]';
   await page.locator(`${scene} mc-room-deck-picker-page [data-stop^="deck:"]`).first().click();
   const use = page.locator(`${scene} mc-room-deck-picker-page [data-stop="panel:use"]`);
   await expect(use).not.toHaveAttribute("disabled", "", { timeout: 30_000 });
