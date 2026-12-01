@@ -24,6 +24,8 @@ const h = vi.hoisted(() => {
     /** What each drawn page handed `titleActionsOf`: its resume and watch, in mount order. */
     deps: [] as { resume(save: unknown): void; watch(save: unknown): void; leave(scene: string): void }[],
     resumes: [] as Deferred<void>[],
+    /** The signal each resume was given. */
+    resumeSignals: [] as (AbortSignal | undefined)[],
     replays: [] as Deferred<{ dispose(): void }>[],
     /** The replay screen's code loading (`introReplay`'s await). */
     loads: [] as Deferred<void>[],
@@ -123,7 +125,8 @@ vi.mock("../../../../session.js", () => ({
   appSession: () => ({
     store: {
       state: h.store.state,
-      resume: () => {
+      resume: (_gameId: string, options?: { signal?: AbortSignal }) => {
+        h.resumeSignals.push(options?.signal);
         const next = h.defer<void>();
         h.resumes.push(next);
         return next.promise;
@@ -219,6 +222,7 @@ afterEach(() => {
   h.waiting.length = 0;
   h.deps.length = 0;
   h.resumes.length = 0;
+  h.resumeSignals.length = 0;
   h.replays.length = 0;
   h.loads.length = 0;
   h.problems.length = 0;
@@ -248,6 +252,32 @@ describe("mc-title-route across a restart", () => {
     // The new visit's own presses still leave.
     second.deps.leave("DeckBuilder");
     expect(left).toEqual(["DeckBuilder"]);
+  });
+
+  it("leaving during a pending Continue aborts the resume rather than letting it finish in the background", async () => {
+    const { page, deps } = await visitTitle();
+    deps.resume({ id: "g1" });
+    await flush();
+    const signal = h.resumeSignals[0];
+    expect(signal?.aborted).toBe(false);
+    page.remove();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("the same element connected again after leaving mid-Continue can Continue on its new visit", async () => {
+    const { page, deps } = await visitTitle();
+    deps.resume({ id: "g1" });
+    await flush();
+    page.remove();
+    h.resumes[0]!.resolve();
+    await flush();
+    // mc-app reuses the element for the next visit.
+    document.body.append(page);
+    h.waiting.shift()?.({ scene, data: {} });
+    await flush();
+    h.deps.at(-1)!.resume({ id: "g1" });
+    await flush();
+    expect(h.resumes).toHaveLength(2);
   });
 
   it("a failed Continue that lands after the page left reports nothing", async () => {

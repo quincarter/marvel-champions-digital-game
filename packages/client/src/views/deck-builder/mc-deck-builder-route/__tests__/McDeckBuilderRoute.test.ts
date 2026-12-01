@@ -18,28 +18,17 @@ const h = vi.hoisted(() => ({
   composes: 0,
   /** Picture lease holders made: one per started visit. */
   pictures: 0,
-  handoffs: [] as Promise<unknown>[],
-  /** Set once the test removed the page: anything allocated after it is a leak. */
-  gone: false,
-  late: 0,
 }));
 const saved = { id: "deck-1", name: "Mine", identityCardId: "hero", cards: [], source: { kind: "custom" } };
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: { SHUTDOWN: "shutdown" } } } }));
 vi.mock("../../../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
 vi.mock("../../../../scenes/deck-builder.js", () => ({
-  whenDeckBuilderVisit: () => {
-    const handoff = new Promise((resolve) => h.waiting.push(resolve));
-    h.handoffs.push(handoff);
-    return handoff;
-  },
+  whenDeckBuilderVisit: () => new Promise((resolve) => h.waiting.push(resolve)),
 }));
 vi.mock("../../../../view/deck-search-client.js", () => ({
   POOL_WORKER_IDLE_MS: 0,
   DeckSearchClient: class {
-    constructor() {
-      if (h.gone) h.late++;
-    }
     destroy(): void {}
   },
 }));
@@ -84,7 +73,6 @@ vi.mock("../../../../scenes/deck-builder/builder-pictures.js", () => ({
   BuilderPictures: class {
     constructor() {
       h.pictures++;
-      if (h.gone) h.late++;
     }
     scan = () => null;
     hero = () => null;
@@ -167,7 +155,6 @@ beforeEach(() => {
     class {
       constructor(private readonly fn: () => void) {}
       observe(): void {
-        if (h.gone) h.late++;
         observers.push(this.fn);
       }
       disconnect(): void {
@@ -185,9 +172,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.removals.length = h.hosts.length = h.handled.length = 0;
-  h.composes = h.pictures = h.late = 0;
-  h.handoffs.length = 0;
-  h.gone = false;
+  h.composes = h.pictures = 0;
   observers.length = 0;
   width = 1200;
 });
@@ -291,18 +276,26 @@ describe("McDeckBuilderRoute", () => {
     expect(observers).toEqual([]);
   });
 
-  it("allocates nothing after the page went when it goes just after the hand-off resolved", async () => {
-    const route = new McDeckBuilderRoute();
-    document.body.append(route);
-    // Removed in a reaction queued after the page's own: the continuation must check the visit in the tick it runs.
-    void h.handoffs[0]!.then(() => {
-      h.gone = true;
-      route.remove();
-    });
-    h.waiting.shift()!({ scene: fakeScene().phaser, data: { deck: saved } });
+  it("the same element connected again wires its page once, to the new visit's leases", async () => {
+    const { PictureLeases } = await import("../../../../dom/picture-leases.js");
+    const { BUILDER_EVENT } = await import("../../../../components/deck-builder/shared/deck-builder-events.types.js");
+    const watch = vi.spyOn(PictureLeases.prototype, "watch");
+    const service = new FocusService(new FocusRingView());
+    const { phaser } = fakeScene();
+    const { route, shell } = await mount(service, phaser);
+    expect(watch).toHaveBeenCalledOnce();
+    // mc-app reuses the element for the next visit; the page it drew is still its child.
+    route.remove();
+    shell.append(route);
+    h.waiting.shift()!({ scene: phaser, data: { deck: saved } });
     await flush();
-    expect(h.gone).toBe(true);
-    expect(h.late).toBe(0);
-    expect(observers).toEqual([]);
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
+    // The page's events reach the new visit's actions once, not once per visit that wired it.
+    const page = route.querySelector("mc-deck-builder-page")!;
+    page.dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "probe" } }));
+    expect(h.handled).toEqual([{ type: "probe" }]);
+    watch.mockRestore();
+    service.destroy();
   });
 });

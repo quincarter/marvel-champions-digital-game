@@ -126,6 +126,12 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       background: cssOf(surface.paper.hex),
     });
     this.dataset.scene = SCENES.deckBuilder;
+    // Each connect is a new visit: the last one disposed its leases and wired the page it drew to itself, so this one makes
+    // its own leases and wires the page again (the element mc-app reuses keeps the page it drew).
+    this.#leases = new PictureLeases();
+    this.#watched = null;
+    this.#settling = false;
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
     // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.
@@ -427,12 +433,17 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     });
   }
 
-  /** What the page says and what hovers over it, once. */
+  /** What the page says and what hovers over it, once per visit: the listeners go with the visit that wired them. */
   #wire(page: McDeckBuilderPage): void {
     this.#windowKey = "";
-    page.addEventListener(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
-    page.addEventListener(BUILDER_RENDERED, () => this.#queueStops());
-    page.addEventListener("mc-window", (event) => {
+    const visit = this.visit;
+    const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (event: HTMLElementEventMap[K]) => void): void => {
+      page.addEventListener(type, fn);
+      visit.add(() => page.removeEventListener(type, fn));
+    };
+    on(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
+    visit.listen(page, BUILDER_RENDERED, () => this.#queueStops());
+    on("mc-window", (event) => {
       const key = `${event.detail.start}-${event.detail.end}`;
       if (key === this.#windowKey) return;
       this.#windowKey = key;

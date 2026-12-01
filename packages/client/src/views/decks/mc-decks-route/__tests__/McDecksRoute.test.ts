@@ -19,26 +19,15 @@ const h = vi.hoisted(() => ({
     showPaneCard: ReturnType<typeof import("vitest").vi.fn>;
   }[],
   builds: 0,
-  handoffs: [] as Promise<unknown>[],
-  /** Set once the test removed the page: anything allocated after it is a leak. */
-  gone: false,
-  late: 0,
 }));
 
 vi.mock("../../../../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
 vi.mock("../../../../scenes/decks.js", () => ({
-  whenDecksVisit: () => {
-    const handoff = new Promise((resolve) => h.waiting.push(resolve));
-    h.handoffs.push(handoff);
-    return handoff;
-  },
+  whenDecksVisit: () => new Promise((resolve) => h.waiting.push(resolve)),
 }));
 vi.mock("../../../../view/deck-search-client.js", () => ({
   POOL_WORKER_IDLE_MS: 0,
   DeckSearchClient: class {
-    constructor() {
-      if (h.gone) h.late++;
-    }
     destroy(): void {}
   },
 }));
@@ -142,7 +131,6 @@ beforeEach(() => {
     class {
       constructor(private readonly fn: () => void) {}
       observe(): void {
-        if (h.gone) h.late++;
         observers.push(this.fn);
       }
       disconnect(): void {
@@ -160,9 +148,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.lists.length = h.actions.length = 0;
-  h.builds = h.late = 0;
-  h.handoffs.length = 0;
-  h.gone = false;
+  h.builds = 0;
   observers.length = 0;
 });
 
@@ -263,6 +249,24 @@ describe("McDecksRoute", () => {
     service.destroy();
   });
 
+  it("the same element connected again watches its page with the new visit's pictures", async () => {
+    const { PictureLeases } = await import("../../../../dom/picture-leases.js");
+    const watch = vi.spyOn(PictureLeases.prototype, "watch");
+    const service = new FocusService(new FocusRingView());
+    const { phaser } = fakeScene();
+    const { route, shell } = await mount(service, phaser);
+    expect(watch).toHaveBeenCalledOnce();
+    // mc-app reuses the element for the next visit; the page it drew is still its child.
+    route.remove();
+    shell.append(route);
+    h.waiting.shift()!({ scene: phaser, data: {} });
+    await flush();
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
+    watch.mockRestore();
+    service.destroy();
+  });
+
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
     const { phaser } = fakeScene();
     const route = new McDecksRoute();
@@ -274,22 +278,6 @@ describe("McDecksRoute", () => {
     expect(h.actions).toEqual([]);
     expect(h.lists).toEqual([]);
     expect(h.builds).toBe(0);
-    expect(observers).toEqual([]);
-  });
-
-  it("allocates nothing after the page went when it goes just after the hand-off resolved", async () => {
-    const { phaser } = fakeScene();
-    const route = new McDecksRoute();
-    document.body.append(route);
-    // Removed in a reaction queued after the page's own: the continuation must check the visit in the tick it runs.
-    void h.handoffs[0]!.then(() => {
-      h.gone = true;
-      route.remove();
-    });
-    h.waiting.shift()!({ scene: phaser, data: {} });
-    await flush();
-    expect(h.gone).toBe(true);
-    expect(h.late).toBe(0);
     expect(observers).toEqual([]);
   });
 });

@@ -79,9 +79,17 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       owners.set(key, entry);
       // The overlay closing ends the claim, so a later launch by anyone else is not this host's to stop. (An overlay whose
       // code is still loading has no scene yet; its claim then lasts until another host launches it or this one stops it.)
-      (manager.getScene(key) as Phaser.Scene | null)?.events?.once?.("shutdown", () => {
+      const overlay = manager.getScene(key) as Phaser.Scene | null;
+      const events = overlay?.events;
+      const release = (): void => {
         if (owners.get(key) === entry) owners.delete(key);
-      });
+      };
+      const sys = overlay?.sys;
+      // Launching a scene that is running, paused or asleep restarts it: Phaser's queued start shuts the old run down first
+      // (`SceneManager.start`), and that shutdown is not this launch's overlay closing. Watch for the close after the restart.
+      if (sys && (sys.isActive?.() || sys.isPaused?.() || sys.isSleeping?.()))
+        events?.once?.("start", () => events.once("shutdown", release));
+      else events?.once?.("shutdown", release);
     },
     stopOwn: (key) => {
       if (owners.get(key)?.owner !== host) return;
@@ -95,11 +103,16 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
     onEnd: (fn) => void scene.events.once("shutdown", fn),
     onceGame: (event, fn) => {
       const events = scene.game.events;
+      // The event firing drops the shutdown listener too, so a scene that hears many leaves none behind.
+      const fire = (): void => {
+        scene.events.off("shutdown", off);
+        fn();
+      };
       const off = (): void => {
-        events.off(event, fn);
+        events.off(event, fire);
         scene.events.off("shutdown", off);
       };
-      events.once(event, fn);
+      events.once(event, fire);
       scene.events.once("shutdown", off);
       return off;
     },
@@ -117,7 +130,7 @@ export interface VisitScope {
 /**
  * `screen` for one visit to a routed page. The scene behind a routed page is reused by the next visit, so a host made from
  * it alone would let a press or a load finishing after the player left (a delete, a save, a freeze) leave or launch over
- * the next visit. This one is alive only while the visit is; once it ends, launching, leaving and holding input do nothing,
+ * the next visit. This one is alive only while the visit is; once it ends, launching, leaving and holding input do nothing (giving input back still works),
  * `onEnd` runs with the visit's end, a game event it waits for is no longer listened to, and it gives up its claim on the
  * overlays it launched, so it can never stop one the next visit opened. Overlays it launched are not closed at the end (a
  * screen change has never closed them); a teardown stops one with `stopOwn`.
@@ -150,7 +163,9 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
       if (alive()) screen.leave(key, data);
     },
     holdInput: (held) => {
-      if (visit.alive) screen.holdInput(held);
+      // A release always goes through: an `onEnd` teardown gives input back after the visit has ended, and dropping it would
+      // leave the shared scene's input held for the next visit.
+      if (visit.alive || !held) screen.holdInput(held);
     },
     onEnd: (fn) => void visit.add(fn),
     onceGame: (event, fn) => {
