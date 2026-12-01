@@ -5,7 +5,8 @@
  * cannot wait for (the ones seated now, at most a table's worth) are judged here at once, as Decks judges its selected deck.
  *
  * A verdict is published only for the pool it was asked about: one that comes back after a pack was installed or removed is
- * dropped, and the next read asks again. Whether a deck may be seated is always the engine's verdict (`DeckOption`).
+ * dropped, and the decks are asked about again for the pool as it is now (unless a newer request already covers them).
+ * Whether a deck may be seated is always the engine's verdict (`DeckOption`).
  */
 import type { Deck } from "@mc/content";
 import { currentDeps, currentPool, currentPoolKey, POOL_VERSION } from "../content/pool.js";
@@ -24,8 +25,11 @@ export class SeatableStatuses {
   readonly #checker: PoolClient;
   readonly #alive: () => boolean;
   readonly #changed: () => void;
-  /** The decks being judged now, so a redraw does not ask about one twice. */
-  readonly #asked = new Set<Deck>();
+  /**
+   * The decks being judged now, each with the pool revision it was asked about, so a redraw does not ask about one twice
+   * for the same pool, while a redraw after a pack came or went asks again for the new pool at once.
+   */
+  readonly #asked = new Map<Deck, string>();
   readonly #cancels = new Set<PoolCancel>();
   /** Set while asking: a fallback (no worker) answers before `ask` returns, and that answer is read by the same call. */
   #asking = false;
@@ -71,16 +75,17 @@ export class SeatableStatuses {
     const deps = currentDeps();
     const revision = currentPoolKey();
     const unchecked = decks.filter(
-      (deck) => !this.#asked.has(deck) && cachedDeckOption(deck, pool, POOL_VERSION, deps) === null,
+      (deck) => this.#asked.get(deck) !== revision && cachedDeckOption(deck, pool, POOL_VERSION, deps) === null,
     );
     if (unchecked.length === 0) return;
-    for (const deck of unchecked) this.#asked.add(deck);
+    for (const deck of unchecked) this.#asked.set(deck, revision);
     let settled = false;
     let cancel: PoolCancel = () => undefined;
     const release = (): void => {
       settled = true;
       this.#cancels.delete(cancel);
-      for (const deck of unchecked) this.#asked.delete(deck);
+      // Only this request's claims: a newer request for the same decks against a newer pool keeps its own.
+      for (const deck of unchecked) if (this.#asked.get(deck) === revision) this.#asked.delete(deck);
     };
     this.#asking = true;
     try {
@@ -89,8 +94,13 @@ export class SeatableStatuses {
         () => ({ decks: unchecked }),
         (verdicts) => {
           release();
-          // Outdated (a pack came or went while it was out): not primed; the next read asks again of the pool as it is now.
-          if (this.#destroyed || revision !== currentPoolKey()) return;
+          if (this.#destroyed) return;
+          // Outdated (a pack came or went while it was out): not primed. Ask again of the pool as it is now (decks a newer
+          // request already covers are skipped), so its answer redraws the screen without waiting for another redraw.
+          if (revision !== currentPoolKey()) {
+            if (this.#alive()) this.#ask(unchecked);
+            return;
+          }
           unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
           if (!this.#asking && this.#alive()) this.#changed();
         },

@@ -110,6 +110,43 @@ describe("the setup screens' seat options are judged in the pool worker", () => 
     expect(transport.sent.filter((sent) => sent.args.decks.includes(deck))).toHaveLength(2);
   });
 
+  test("a redraw for a new pool asks at once while the old answer is out, and that answer redraws the screen", () => {
+    const transport = new ManualTransport();
+    const changed = vi.fn();
+    const statuses = new SeatableStatuses(() => true, changed, transport);
+    const deck = savedDeck();
+    const forDeck = () => transport.sent.filter((sent) => sent.args.decks.includes(deck));
+    statuses.optionsOf([deck]);
+    const forA = forDeck()[0]!;
+    setLoadedPacks([stubPack]);
+    statuses.optionsOf([deck]);
+    expect(forDeck()).toHaveLength(2);
+    const forB = forDeck()[1]!;
+    forA.done(verdictsFor(forA.args.decks) as never);
+    expect(changed).not.toHaveBeenCalled();
+    expect(forDeck()).toHaveLength(2);
+    forB.done(verdictsFor(forB.args.decks) as never);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(optionOf(statuses.optionsOf([deck]), deck.id as string)?.checking).toBeFalsy();
+  });
+
+  test("an outdated answer with no redraw since asks again of the new pool, whose answer redraws the screen", () => {
+    const transport = new ManualTransport();
+    const changed = vi.fn();
+    const statuses = new SeatableStatuses(() => true, changed, transport);
+    const deck = savedDeck();
+    const forDeck = () => transport.sent.filter((sent) => sent.args.decks.includes(deck));
+    statuses.optionsOf([deck]);
+    const forA = forDeck()[0]!;
+    setLoadedPacks([stubPack]);
+    forA.done(verdictsFor(forA.args.decks) as never);
+    expect(forDeck()).toHaveLength(2);
+    const again = forDeck()[1]!;
+    again.done(verdictsFor(again.args.decks) as never);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(optionOf(statuses.optionsOf([deck]), deck.id as string)?.checking).toBeFalsy();
+  });
+
   test("after the screen is left nothing is redrawn, and destroy cancels what is out", () => {
     const transport = new ManualTransport();
     const changed = vi.fn();
