@@ -153,15 +153,18 @@ export function triggerHeadlineOf(
       const thwarter = cardName(state, event.thwarterInstanceId);
       return before ? `${thwarter} is about to thwart` : `${thwarter} thwarted`;
     }
-    // A card effect's count (Molecular Decay, Warp Reality): name the card, and the one counted instead once Chaos
-    // Control has replaced it (issue #1098). `cardName` keeps a card still facedown on a deck unnamed.
-    case "boostIconsCounting":
-      return event.countFrom && event.countFrom !== event.cardInstanceId
+    // A boost count (Molecular Decay's, an activation's boost card): name the card, and the one counted instead once
+    // Chaos Control has replaced it (issue #1098). The window holds a copy of the event made as it opened, so the
+    // replacement is read off the live event frame. `cardName` keeps a card still facedown on a deck unnamed.
+    case "boostIconsCounting": {
+      const countFrom = liveBoostCountOf(state, event)?.countFrom ?? event.countFrom;
+      return countFrom && countFrom !== event.cardInstanceId
         ? t("trigger.boostCount.instead", {
-            card: cardName(state, event.countFrom),
+            card: cardName(state, countFrom),
             original: cardName(state, event.cardInstanceId),
           })
         : t("trigger.boostCount.headline", { card: cardName(state, event.cardInstanceId) });
+    }
     case "formChanging":
     case "formChanged": {
       const who = playerRef(state, event.playerId, viewer);
@@ -238,34 +241,67 @@ export function triggerWhyNowOf(state: GameState, event: TriggerEvent): string |
   return null;
 }
 
+type BoostCounting = Extract<TriggerEvent, { kind: "boostIconsCounting" }>;
+
+/**
+ * A card effect's count of one card as it stands on the stack, or null once it has been counted (or for an
+ * activation's boost card): its event frame, which `replaceBoostCount` and `adjustBoostCount` write to while its
+ * interrupts resolve (`resolve/apply-effect.ts`), unlike the copy a window keeps.
+ */
+function liveCountFrameOf(state: GameState, card: InstanceId) {
+  for (let i = state.stack.length - 1; i >= 0; i--) {
+    const frame = state.stack[i]!;
+    if (frame.kind !== "event" || frame.stage === "done" || frame.event.kind !== "boostIconsCounting") continue;
+    if (frame.event.enemyInstanceId === null && frame.event.cardInstanceId === card) return frame;
+  }
+  return null;
+}
+
+function liveBoostCountOf(state: GameState, event: BoostCounting): BoostCounting | null {
+  if (event.enemyInstanceId !== null) return null;
+  const live = liveCountFrameOf(state, event.cardInstanceId)?.event;
+  return live?.kind === "boostIconsCounting" ? live : null;
+}
+
 /**
  * Every card a card effect's boost count covers, with its icons, while one of those counts waits on an interrupt
  * ("Molecular Decay counts the boost icons on Advance (0 boost icons) and Caught Off Guard (1 boost icon)"): Chaos
  * Control and Scarlet Witch's Crest are offered for one card at a time, and whether to use them depends on what the
  * other cards turned up (issue #1098). The cards are the counting effect's own slot (`countBoostIcons`'s `bind`, the
- * event frame's `reportTo.prefix`); a card still facedown on a deck (Astral Projection) is left out, and null when no
- * card is face up or the count is an activation's boost card (the villain walkthrough shows that one).
+ * event frame's `reportTo.prefix`). A card still waiting shows the count it will get (its replacement after Chaos
+ * Control, the Crest's change); one already counted is gone from the stack, so those are marked counted and their
+ * total, the effect's own `<bind>.boostIcons`, is given once. A card still facedown on a deck (Astral Projection) is
+ * left out; null when no card is face up or the count is an activation's boost card (the villain walkthrough shows
+ * that one).
  */
 export function boostCountCardsOf(state: GameState, event: TriggerEvent, deps: EngineDeps): string | null {
   if (event.kind !== "boostIconsCounting" || event.enemyInstanceId !== null) return null;
-  const counting = state.stack.find(
-    (f) =>
-      f.kind === "event" &&
-      f.event.kind === "boostIconsCounting" &&
-      f.event.cardInstanceId === event.cardInstanceId &&
-      f.event.enemyInstanceId === null,
-  );
-  const report = counting?.kind === "event" ? counting.reportTo : null;
+  const counting = liveCountFrameOf(state, event.cardInstanceId);
+  const report = counting?.reportTo ?? null;
   const effects = report ? state.stack.find((f) => f.frameId === report.frameId) : undefined;
   const bound = effects?.kind === "effects" && report?.prefix ? effects.bindings[report.prefix] : undefined;
   const ids = bound?.includes(event.cardInstanceId) ? bound : [event.cardInstanceId];
-  const shown = ids
-    .filter((id) => faceVisible(state, id))
-    .map((id) => tPlural("trigger.boostCount.card", boostIconsFor(state, deps, id), { name: cardName(state, id) }));
+  let anyCounted = false;
+  const shown: string[] = [];
+  for (const id of ids) {
+    if (!faceVisible(state, id)) continue;
+    const live = liveCountFrameOf(state, id)?.event;
+    if (live?.kind !== "boostIconsCounting") {
+      anyCounted = true;
+      shown.push(t("trigger.boostCount.counted", { name: cardName(state, id) }));
+      continue;
+    }
+    const from = live.countFrom ?? id;
+    const icons = Math.max(0, boostIconsFor(state, deps, from) + (live.countAdjust ?? 0));
+    const name = from === id ? cardName(state, id) : `${cardName(state, id)} \u2192 ${cardName(state, from)}`;
+    shown.push(tPlural("trigger.boostCount.card", icons, { name }));
+  }
   if (shown.length === 0) return null;
   const list = new Intl.ListFormat(artLanguageNow(), { type: "conjunction" }).format(shown);
   const source = effects?.kind === "effects" ? effects.selfInstanceId : null;
-  return source ? t("trigger.boostCount.cards", { source: faceUpName(state, source), cards: list }) : list;
+  const line = source ? t("trigger.boostCount.cards", { source: faceUpName(state, source), cards: list }) : list;
+  const total = report?.prefix && effects?.kind === "effects" ? effects.vars[`${report.prefix}.boostIcons`] : undefined;
+  return anyCounted && total !== undefined ? `${line}. ${tPlural("trigger.boostCount.soFar", total)}` : line;
 }
 
 /**

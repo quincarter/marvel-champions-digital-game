@@ -2,8 +2,9 @@
  * The `?screen=board&fixture=molecular-decay` dev jump (`scenes/boot-dev-jump.ts`, issue #1098): a real Scarlet Witch
  * game against Rhino, paused on Chaos Control's interrupt as Molecular Decay counts the boost icons on the two cards it
  * discarded, so the sheet's list of those cards can be seen and shot. Played forward on the engine's own commands from
- * a stacked setup: Molecular Decay in the starting hand, Advance (0 icons), Caught Off Guard (1) and Shadow of the Past
- * (2) on top of the encounter deck.
+ * a stacked setup: Scarlet Witch's Crest and Molecular Decay in the starting hand with Energy, Genius and Strength to pay
+ * for both, Advance (0 icons), Caught Off Guard (1) and Shadow of the Past (2) on top of the encounter deck. The Crest
+ * is played first, so the window offers both interrupts.
  */
 import type { GameState } from "@mc/engine";
 import { appSession } from "../session.js";
@@ -11,6 +12,7 @@ import { codeOf, ids, nextTurn } from "./dev-game-steps.js";
 import type { SessionStore } from "./session-store.js";
 
 const MOLECULAR_DECAY = "15005";
+const CREST = "15009";
 
 /** True while the open choice is an interrupt window to a card effect's boost count. */
 export function atBoostCountWindow(game: GameState | null): boolean {
@@ -26,7 +28,7 @@ export async function playToMolecularDecayWindow(store: SessionStore): Promise<v
     players: [{ starterDeckId: "scw-justice" }],
     seed: 1,
     stack: {
-      players: { 0: ids(MOLECULAR_DECAY, "15004", "15006", "15003", "15009") },
+      players: { 0: ids(CREST, MOLECULAR_DECAY, "15020", "15021", "15022", "15004") },
       encounter: ids("01186", "01188", "01190"),
     },
   });
@@ -34,6 +36,15 @@ export async function playToMolecularDecayWindow(store: SessionStore): Promise<v
   const flip = turn?.legal.find((entry) => entry.action.kind === "changeForm");
   if (flip) {
     await store.dispatch(flip.example);
+    turn = await nextTurn(store);
+  }
+  const playable = (code: string) =>
+    turn?.legal.find(
+      (entry) => entry.action.kind === "playCard" && codeOf(store.state.game!, entry.action.instanceId) === code,
+    );
+  const crest = playable(CREST);
+  if (crest) {
+    await store.dispatch(crest.example);
     turn = await nextTurn(store);
   }
   const game = store.state.game!;
