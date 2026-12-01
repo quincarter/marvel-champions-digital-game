@@ -20,7 +20,13 @@ import {
   startRoomGame,
   watchTable,
 } from "../../platform/room.js";
-import { activeSeat, enterSeatGame, leaveSeatGame, playRoomGame } from "../../platform/seat-play.js";
+import {
+  activeSeat,
+  enterSeatGame,
+  leaveSeatGame,
+  playRoomGame,
+  SeatEntryAbandoned,
+} from "../../platform/seat-play.js";
 import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
@@ -31,8 +37,32 @@ import { recordCall } from "./lobby-api.js";
 import type { LobbyTable } from "./lobby-table.js";
 import type { LobbyHost } from "./lobby-state.js";
 
-/** Epic starts this device has already acted on (a table host starts its table once per start). */
-const epicStarted = new Set<string>();
+/**
+ * Epic starts this device acts on (a table host starts its table once per start), kept across lobby visits. A start id
+ * is claimed while an attempt is in flight, by a token only that attempt holds, so a second visit never deals the same
+ * table twice and a late result can release only its own claim. The id is marked done only after a start that dealt
+ * the game; a failed attempt releases its claim whether or not its visit is still up, so a later visit can retry.
+ */
+export const epicStarts = {
+  inFlight: new Map<string, symbol>(),
+  done: new Set<string>(),
+  /** A token for `id`, or null while another attempt holds it or the start is done. */
+  claim(id: string): symbol | null {
+    if (this.done.has(id) || this.inFlight.has(id)) return null;
+    const token = Symbol(id);
+    this.inFlight.set(id, token);
+    return token;
+  },
+  /** Ends `token`'s claim on `id` (a stale token does nothing); `started` marks the start done. */
+  settle(id: string, token: symbol, started: boolean): void {
+    if (this.inFlight.get(id) === token) this.inFlight.delete(id);
+    if (started) this.done.add(id);
+  },
+  reset(): void {
+    this.inFlight.clear();
+    this.done.clear();
+  },
+};
 
 export interface LobbyFlowDeps extends LobbyHost {
   readonly host: ScreenHost;
@@ -177,16 +207,19 @@ export class LobbyFlows {
     if (result.kind === "seat") {
       let store;
       try {
-        store = await enterSeatGame(result.host);
-        // The player left while the seat installed (the lobby's visit ended, so `alive` reads false; the await is not
-        // `visit.guard`ed, as this cleanup must still run): the seat THIS attempt put on the session goes again (never a
-        // newer one: a later attempt replaced it, and `activeSeat` is then not this host), and nothing navigates.
+        // The entry is owned by this lobby: leaving it (the visit's signal, or `alive` read false once the store opens)
+        // puts away the seat THIS attempt installed, never a newer attempt's, and nothing navigates.
+        store = await enterSeatGame(result.host, undefined, undefined, {
+          ...(this.#d.signal ? { signal: this.#d.signal } : {}),
+          isCurrent: () => this.#d.alive(),
+        });
         if (!this.#d.alive()) {
           if (activeSeat() === result.host) leaveSeatGame();
           return;
         }
-      } catch {
-        if (!this.#d.alive()) return;
+      } catch (cause) {
+        // Given up (the player left, or a later attempt replaced this seat): that one says what happens next.
+        if (cause instanceof SeatEntryAbandoned || !this.#d.alive()) return;
         // enterSeatGame closed the seat; back off the way a failed watch does and try again when the wait is over.
         st.opening = false;
         this.#retryOpenLater();
@@ -231,7 +264,8 @@ export class LobbyFlows {
     if (!this.#d.alive()) return;
     const epic = st.room.epic;
     if (st.preview || !epic?.start || !epic.hostsTable) return;
-    if (epicStarted.has(epic.start.id) || st.starting) return;
+    const startId = epic.start.id;
+    if (epicStarts.done.has(startId) || epicStarts.inFlight.has(startId) || st.starting) return;
     const table = epic.tables.find((x) => x.id === epic.hostsTable);
     if (!table) return;
     // After a failed try, ask again once the lobby's revision moves (any stored change, a deck swap included), or on
@@ -247,17 +281,30 @@ export class LobbyFlows {
         ? { tableRules: tableRulesOf({ sameNameHeroAllyConflict: true }) }
         : {}),
     });
-    epicStarted.add(epic.start.id);
+    const token = epicStarts.claim(startId);
+    if (!token) return;
     st.starting = true;
     this.#d.redraw();
-    const result = await startEpicTableRoomGame(base, table.seats);
-    if (!this.#d.alive()) return;
+    let result: Awaited<ReturnType<typeof startEpicTableRoomGame>>;
+    try {
+      result = await startEpicTableRoomGame(base, table.seats);
+    } catch (cause) {
+      epicStarts.settle(startId, token, false);
+      st.starting = false;
+      throw cause;
+    }
+    // Settled before the liveness check: a failure after the player left must not leave the id claimed for good, nor
+    // the room's lobby state (`st` outlives the visit) marked as starting.
+    epicStarts.settle(startId, token, result.ok);
+    if (!this.#d.alive()) {
+      if (!result.ok) st.starting = false;
+      return;
+    }
     if (!result.ok) {
       st.starting = false;
       // Decks turned down were told to their holders by the room; the table host reads them here. A table that could not
-      // start because a deck is missing is tried again when the decks change (`epicStarted` is cleared).
-      epicStarted.delete(epic.start.id);
-      st.epicRetry = epicStartFailed(st.epicRetry, epic.start.id, rev, result.reason, this.#d.now());
+      // start because a deck is missing is tried again when the decks change (its claim was released above).
+      st.epicRetry = epicStartFailed(st.epicRetry, startId, rev, result.reason, this.#d.now());
       const wait = epicRetryDelay(st.epicRetry, this.#d.now());
       if (wait !== null) this.#d.later(wait + 50, () => void this.maybeStartTable());
       const view = startResultWords(result, st.room);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../keys.js";
-import { LobbyFlows } from "./lobby-start.js";
+import { epicStarts, LobbyFlows } from "./lobby-start.js";
 import { LobbyState } from "./lobby-state.js";
 
 const seat = vi.hoisted(() => ({
@@ -9,11 +9,13 @@ const seat = vi.hoisted(() => ({
   playRoomGame: vi.fn(),
   enterSeatGame: vi.fn(),
   leaveSeatGame: vi.fn(),
+  Abandoned: class extends Error {},
 }));
 const room = vi.hoisted(() => ({ startEpicTableRoomGame: vi.fn() }));
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } }));
 vi.mock("../../platform/seat-play.js", () => ({
+  SeatEntryAbandoned: seat.Abandoned,
   activeSeat: () => seat.active,
   playRoomGame: seat.playRoomGame,
   enterSeatGame: seat.enterSeatGame,
@@ -32,21 +34,26 @@ vi.mock("../replay-entry.js", () => ({ introReplay: vi.fn() }));
 vi.mock("../../session.js", () => ({ appSession: () => ({ store: { state: { status: "ready", game: null } } }) }));
 
 function setup(alive = { up: true }) {
-  const st = new LobbyState();
+  return setupWith(new LobbyState(), alive);
+}
+
+function setupWith(st: LobbyState, alive = { up: true }) {
   const host = { leave: vi.fn() };
+  const said: string[] = [];
+  const later = vi.fn();
   const flows = new LobbyFlows({
     st,
     api: {} as never,
     leases: {} as never,
     alive: () => alive.up,
     redraw: () => undefined,
-    say: () => undefined,
+    say: (text) => said.push(text),
     now: () => 0,
-    later: () => undefined,
+    later,
     host: host as never,
     table: {} as never,
   });
-  return { flows, st, host, alive };
+  return { flows, st, host, alive, said, later };
 }
 
 beforeEach(() => {
@@ -96,6 +103,28 @@ describe("LobbyFlows opening a seat", () => {
     expect(seat.leaveSeatGame).not.toHaveBeenCalled();
   });
 
+  it("hands the seat entry the lobby's liveness, so the entry cleans up its own seat when the player leaves", async () => {
+    deferredSeat({ dispose: vi.fn() });
+    const { flows, alive } = setup();
+    void flows.openGame();
+    await tick();
+    const owner = seat.enterSeatGame.mock.calls[0]![3] as { isCurrent: () => boolean };
+    expect(owner.isCurrent()).toBe(true);
+    alive.up = false;
+    expect(owner.isCurrent()).toBe(false);
+  });
+
+  it("an abandoned entry shows nothing and schedules no retry, even with the lobby still up", async () => {
+    seat.playRoomGame.mockResolvedValue({ ok: true, kind: "seat", host: { dispose: vi.fn() } });
+    seat.enterSeatGame.mockRejectedValue(new seat.Abandoned());
+    const { flows, host, said, later } = setup();
+    await flows.openGame();
+    expect(host.leave).not.toHaveBeenCalled();
+    expect(later).not.toHaveBeenCalled();
+    // Only the "opening" line from before the entry.
+    expect(said).toHaveLength(1);
+  });
+
   it("a player still here goes on to the board", async () => {
     const finish = deferredSeat({ dispose: vi.fn() });
     const { flows, host } = setup();
@@ -108,14 +137,84 @@ describe("LobbyFlows opening a seat", () => {
 });
 
 describe("LobbyFlows starting an Epic table", () => {
-  it("sends nothing from a dead screen", async () => {
-    const { flows, st, alive } = setup();
+  const epicRoom = (st: LobbyState, startId = "s1") => {
     st.room = {
       ...st.room,
-      epic: { start: { id: "s1" }, hostsTable: "t1", tables: [{ id: "t1", seats: ["s1"], difficulty: "standard" }] },
+      epic: {
+        start: { id: startId },
+        hostsTable: "t1",
+        tables: [{ id: "t1", seats: ["s1"], difficulty: "standard" }],
+      },
     } as never;
+  };
+  function deferredStart() {
+    let settle: (result: unknown) => void = () => undefined;
+    room.startEpicTableRoomGame.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          settle = resolve;
+        }),
+    );
+    return (result: unknown) => settle(result);
+  }
+  const failed = { ok: false, reason: "decks", refused: [] };
+
+  beforeEach(() => epicStarts.reset());
+
+  it("sends nothing from a dead screen", async () => {
+    const { flows, st, alive } = setup();
+    epicRoom(st);
     alive.up = false;
     await flows.maybeStartTable();
     expect(room.startEpicTableRoomGame).not.toHaveBeenCalled();
+  });
+
+  it("a start that fails after the player left can be tried again when they come back to the same start", async () => {
+    const finish = deferredStart();
+    const first = setup();
+    epicRoom(first.st);
+    const attempt = first.flows.maybeStartTable();
+    first.alive.up = false;
+    finish(failed);
+    await attempt;
+    expect(first.host.leave).not.toHaveBeenCalled();
+    // The lobby's state outlives the visit (`lobbyStateFor`): the next visit reads the same `st`.
+    const again = deferredStart();
+    const second = setupWith(first.st);
+    const retry = second.flows.maybeStartTable();
+    expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(2);
+    again({ ok: true });
+    await retry;
+    expect(second.host.leave).toHaveBeenCalledWith(SCENES.setupDeal);
+  });
+
+  it("a second visit never deals a table whose start is still in flight, and a dealt start is never dealt again", async () => {
+    const finish = deferredStart();
+    const first = setup();
+    epicRoom(first.st);
+    const attempt = first.flows.maybeStartTable();
+    first.alive.up = false;
+    const second = setupWith(first.st);
+    second.st.starting = false;
+    await second.flows.maybeStartTable();
+    expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(1);
+    finish({ ok: true });
+    await attempt;
+    second.st.starting = false;
+    await second.flows.maybeStartTable();
+    expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(1);
+  });
+
+  it("a stale attempt's release never clears a newer attempt's claim", () => {
+    const stale = epicStarts.claim("s1")!;
+    epicStarts.settle("s1", stale, false);
+    const newer = epicStarts.claim("s1")!;
+    expect(newer).not.toBe(stale);
+    epicStarts.settle("s1", stale, false);
+    expect(epicStarts.inFlight.get("s1")).toBe(newer);
+    expect(epicStarts.claim("s1")).toBeNull();
+    epicStarts.settle("s1", newer, true);
+    expect(epicStarts.inFlight.has("s1")).toBe(false);
+    expect(epicStarts.claim("s1")).toBeNull();
   });
 });

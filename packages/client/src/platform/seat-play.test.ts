@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import type { RoomSeat, RoomState } from "../live/room-state.js";
 import { NO_ROOM } from "../live/room-state.js";
 import type { SeatBackend } from "../live/seat-protocol.js";
@@ -14,17 +14,23 @@ const { refreshUnlocks, notifySaveDataChanged } = vi.hoisted(() => ({
 }));
 vi.mock("../progression/progression.js", () => ({ refreshUnlocks }));
 vi.mock("../sync/save-data-changed.js", () => ({ notifySaveDataChanged }));
+// A test that wants to hold a seat's store open sets `opening.next`; every other test opens at once.
+const opening = vi.hoisted(() => ({
+  next: null as null | ((store: { state: { status: string; error?: string } }) => Promise<void>),
+}));
 vi.mock("../store/session-store.js", () => ({
   SessionStore: class {
-    state = { status: "ready" };
-    async open() {}
+    state: { status: string; error?: string } = { status: "ready" };
+    async open() {
+      if (opening.next) await opening.next(this);
+    }
     dispose() {}
   },
 }));
 vi.mock("./live-watch.js", () => ({ postRoomCommand: () => true, setSeatLeaver: () => undefined }));
 vi.mock("../view/seat-context.js", () => ({ setSeatGameUp: () => undefined }));
 vi.mock("./room.js", () => ({ roomState: () => NO_ROOM, onRoomState: () => () => undefined, watchRoomGame: vi.fn() }));
-const { playRoomGame, enterSeatGame, leaveSeatGame } = await import("./seat-play.js");
+const { playRoomGame, enterSeatGame, leaveSeatGame, activeSeat, SeatEntryAbandoned } = await import("./seat-play.js");
 
 const seat = (id: string, extra: Partial<RoomSeat>): RoomSeat =>
   ({ id, mine: false, mismatch: false, takenOver: false, player: null, ...extra }) as RoomSeat;
@@ -171,5 +177,118 @@ describe("playRoomGame", () => {
     expect(refreshUnlocks).not.toHaveBeenCalled();
     leaveSeatGame();
     expect(refreshUnlocks).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a seat entry cleans up only the seat it installed", () => {
+  interface Held {
+    readonly store: { state: { status: string; error?: string } };
+    readonly resolve: () => void;
+    readonly reject: (cause: unknown) => void;
+  }
+  function holdOpens(): Held[] {
+    const held: Held[] = [];
+    opening.next = (store) => new Promise<void>((resolve, reject) => held.push({ store, resolve, reject }));
+    return held;
+  }
+  const seatHost = () => ({ finishRoomPlay: vi.fn(), setPlayers: async () => ({}), dispose: vi.fn() });
+  const none = () => () => undefined;
+  const enter = (host: object, owner?: Parameters<typeof enterSeatGame>[3]) =>
+    enterSeatGame(host as never, none, none, owner);
+
+  afterEach(() => {
+    leaveSeatGame();
+    opening.next = null;
+  });
+
+  test("an earlier entry whose game reports failed after a later one replaced it leaves the later seat up", async () => {
+    const held = holdOpens();
+    const a = seatHost();
+    const b = seatHost();
+    const first = enter(a);
+    const second = enter(b);
+    expect(a.dispose).toHaveBeenCalledOnce();
+    expect(activeSeat()).toBe(b);
+    held[0]!.store.state = { status: "failed", error: "no game" };
+    held[0]!.resolve();
+    await expect(first).rejects.toThrow();
+    expect(activeSeat()).toBe(b);
+    expect(b.dispose).not.toHaveBeenCalled();
+    held[1]!.resolve();
+    await expect(second).resolves.toBeDefined();
+    expect(activeSeat()).toBe(b);
+  });
+
+  test("an earlier entry whose open rejects after a later one replaced it leaves the later seat up", async () => {
+    const held = holdOpens();
+    const a = seatHost();
+    const b = seatHost();
+    const first = enter(a);
+    const second = enter(b);
+    held[0]!.reject(new Error("boom"));
+    await expect(first).rejects.toThrow("boom");
+    expect(activeSeat()).toBe(b);
+    expect(b.dispose).not.toHaveBeenCalled();
+    held[1]!.resolve();
+    await expect(second).resolves.toBeDefined();
+  });
+
+  test("a failure of the only entry still puts its own seat away", async () => {
+    const held = holdOpens();
+    const a = seatHost();
+    const first = enter(a);
+    held[0]!.reject(new Error("boom"));
+    await expect(first).rejects.toThrow("boom");
+    expect(activeSeat()).toBeNull();
+    expect(a.dispose).toHaveBeenCalledOnce();
+  });
+
+  test("an owner that goes away while the store opens puts its seat away at once, and the entry settles", async () => {
+    holdOpens();
+    const a = seatHost();
+    const visit = new AbortController();
+    const first = enter(a, { signal: visit.signal });
+    expect(activeSeat()).toBe(a);
+    visit.abort();
+    expect(activeSeat()).toBeNull();
+    expect(a.dispose).toHaveBeenCalledOnce();
+    // The held open never settles: the entry does not wait on it.
+    await expect(first).rejects.toBeInstanceOf(SeatEntryAbandoned);
+  });
+
+  test("an aborted owner never takes down a newer entry's seat", async () => {
+    const held = holdOpens();
+    const a = seatHost();
+    const b = seatHost();
+    const visit = new AbortController();
+    const first = enter(a, { signal: visit.signal });
+    const second = enter(b);
+    visit.abort();
+    await expect(first).rejects.toBeInstanceOf(SeatEntryAbandoned);
+    expect(activeSeat()).toBe(b);
+    expect(b.dispose).not.toHaveBeenCalled();
+    held[1]!.resolve();
+    await expect(second).resolves.toBeDefined();
+  });
+
+  test("an owner no longer current once the store opens gets no seat", async () => {
+    const held = holdOpens();
+    const a = seatHost();
+    let current = true;
+    const first = enter(a, { isCurrent: () => current });
+    current = false;
+    held[0]!.resolve();
+    await expect(first).rejects.toBeInstanceOf(SeatEntryAbandoned);
+    expect(activeSeat()).toBeNull();
+    expect(a.dispose).toHaveBeenCalledOnce();
+  });
+
+  test("an owner already gone installs nothing and closes the host it was handed", async () => {
+    const a = seatHost();
+    const visit = new AbortController();
+    visit.abort();
+    await expect(enter(a, { signal: visit.signal })).rejects.toBeInstanceOf(SeatEntryAbandoned);
+    expect(activeSeat()).toBeNull();
+    expect(a.dispose).toHaveBeenCalledOnce();
   });
 });

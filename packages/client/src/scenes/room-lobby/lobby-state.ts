@@ -114,6 +114,8 @@ export interface LobbyHost {
   readonly leases: PackLeases;
   /** The screen is up (a flow that awaited something checks it before it goes on). */
   alive(): boolean;
+  /** Aborts when the lobby's visit ends: a flow hands it to work that must give up with the screen. */
+  readonly signal?: AbortSignal;
   redraw(): void;
   /** A line in the footer for a few seconds. */
   say(text: string): void;
