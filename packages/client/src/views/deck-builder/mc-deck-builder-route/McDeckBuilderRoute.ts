@@ -51,6 +51,7 @@ import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search
 import { formFactorFor } from "../../../view/layout.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
 import { t } from "../../../i18n/translate.js";
+import { BuilderScrolls } from "./builder-scrolls.js";
 import { builderFocusHandlers, builderOverlayUp } from "./deck-builder-route-focus.js";
 
 /** Below this, the three-column desktop split doesn't have room to breathe and the page stacks into one column instead. */
@@ -102,10 +103,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   #settling = false;
   #windowKey = "";
   #syncQueued = false;
-  /** The pool and hero list go back to their top after the next draw (a new search, filter or sort). */
-  #toTop = false;
-  /** The scrolled offset of each list, kept across redraws and tabs (a tab's body is a new element each time). */
-  readonly #scrollMem = new Map<string, number>();
+  readonly #scrolls = new BuilderScrolls();
 
   constructor() {
     super();
@@ -371,24 +369,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
 
   /** The pool and hero lists go back to their top (a new search, filter or sort). */
   #resetPool(): void {
-    this.#toTop = true;
-    this.#scrollMem.delete("pool");
-    this.#scrollMem.delete("identity");
-  }
-
-  #rememberScrolls(page: McDeckBuilderPage | null): void {
-    const scrollers = page?.scrollers();
-    if (!scrollers) return;
-    for (const [key, element] of scrollers)
-      if (!this.#toTop || (key !== "pool" && key !== "identity")) this.#scrollMem.set(key, element.scrollTop);
-  }
-
-  #restoreScrolls(scrollers: ReadonlyMap<string, HTMLElement>): void {
-    for (const [key, element] of scrollers) {
-      if ((key === "pool" || key === "identity") && this.#toTop) element.scrollTop = 0;
-      else if (element.scrollTop === 0) element.scrollTop = this.#scrollMem.get(key) ?? 0;
-    }
-    this.#toTop = false;
+    this.#scrolls.resetPool();
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -397,7 +378,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     if (!store || !glyphs || !this.#pictures || this.size.width === 0) return nothing;
     // Tracked: the page draws again when the store says something changed.
     void store.revision;
-    this.#rememberScrolls(this.querySelector<McDeckBuilderPage>("mc-deck-builder-page"));
+    this.#scrolls.remember(this.querySelector<McDeckBuilderPage>("mc-deck-builder-page"));
     this.#leases.begin();
     glyphs.reset();
     const env = this.#env();
@@ -430,7 +411,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       this.#settling = false;
       if (!settled) return;
       this.#leases.end();
-      this.#restoreScrolls(page.scrollers());
+      this.#scrolls.restore(page.scrollers());
       this.#queueStops();
     });
   }
