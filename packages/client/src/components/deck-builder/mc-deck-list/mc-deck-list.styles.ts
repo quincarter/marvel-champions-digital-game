@@ -1,12 +1,14 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
 import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
+import { OnDarkTextStyles } from "../shared/on-dark.styles.js";
 
 export const McDeckListStyles = [
   BaseStyles,
   BlockStyles,
   PressSurfaceStyles,
   BuilderTypeStyles,
+  OnDarkTextStyles,
   css`
     :host {
       display: flex;
