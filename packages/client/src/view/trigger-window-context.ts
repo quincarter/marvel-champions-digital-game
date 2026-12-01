@@ -249,8 +249,8 @@ type BoostCounting = Extract<TriggerEvent, { kind: "boostIconsCounting" }>;
  * interrupts resolve (`resolve/apply-effect.ts`), unlike the copy a window keeps.
  */
 function liveCountFrameOf(state: GameState, card: InstanceId) {
-  for (let i = state.stack.length - 1; i >= 0; i--) {
-    const frame = state.stack[i]!;
+  // `stack[0]` resolves first, so the first match is the innermost count, as the engine's own lookup finds it.
+  for (const frame of state.stack) {
     if (frame.kind !== "event" || frame.stage === "done" || frame.event.kind !== "boostIconsCounting") continue;
     if (frame.event.enemyInstanceId === null && frame.event.cardInstanceId === card) return frame;
   }
@@ -301,7 +301,11 @@ export function boostCountCardsOf(state: GameState, event: TriggerEvent, deps: E
   const source = effects?.kind === "effects" ? effects.selfInstanceId : null;
   const line = source ? t("trigger.boostCount.cards", { source: faceUpName(state, source), cards: list }) : list;
   const total = report?.prefix && effects?.kind === "effects" ? effects.vars[`${report.prefix}.boostIcons`] : undefined;
-  return anyCounted && total !== undefined ? `${line}. ${tPlural("trigger.boostCount.soFar", total)}` : line;
+  // The total would give away the icons of a facedown card the list leaves out, so it is only shown when none is.
+  const allShown = ids.every((id) => faceVisible(state, id));
+  return anyCounted && allShown && total !== undefined
+    ? `${line}. ${tPlural("trigger.boostCount.soFar", total)}`
+    : line;
 }
 
 /**
