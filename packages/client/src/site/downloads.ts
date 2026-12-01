@@ -17,18 +17,38 @@ export interface DeviceHints {
   readonly uaPlatform?: string | undefined;
   /** `navigator.maxTouchPoints`: an iPad in desktop mode says "Macintosh" but has touch points. */
   readonly maxTouchPoints?: number | undefined;
+  /**
+   * `navigator.platform` ("Win32", "MacIntel", "Linux x86_64", "Linux aarch64"). An Android browser's desktop mode,
+   * which large tablets such as a Galaxy Tab turn on by default, swaps the user agent and the client hint's platform
+   * for a Linux desktop's but leaves this naming the tablet's ARM processor.
+   */
+  readonly navPlatform?: string | undefined;
 }
 
-export function detectDevice({ userAgent, uaPlatform = "", maxTouchPoints = 0 }: DeviceHints): DeviceKind {
+/** Browser tokens only Android builds carry, which some keep in their desktop-mode user agent. */
+const ANDROID_BROWSER_TOKENS = ["samsungbrowser/", "edga/", "; wv)"];
+
+export function detectDevice({
+  userAgent,
+  uaPlatform = "",
+  maxTouchPoints = 0,
+  navPlatform = "",
+}: DeviceHints): DeviceKind {
   const platform = uaPlatform.toLowerCase();
   const ua = userAgent.toLowerCase();
   if (platform === "android" || ua.includes("android")) return "android";
+  if (ANDROID_BROWSER_TOKENS.some((token) => ua.includes(token))) return "android";
   if (/iphone|ipad|ipod/.test(ua)) return "ios";
   if (platform === "macos" || ua.includes("macintosh") || ua.includes("mac os x")) {
     return maxTouchPoints > 1 ? "ios" : "mac";
   }
   if (platform === "windows" || ua.includes("windows")) return "windows";
-  if (platform === "linux" || platform === "chrome os" || ua.includes("linux") || ua.includes("cros")) return "linux";
+  if (platform === "chrome os" || ua.includes("cros")) return "linux";
+  if (platform === "linux" || ua.includes("linux")) {
+    // A "Linux" browser on an ARM processor is an Android tablet in desktop mode: the Linux builds are x64 only, and
+    // the Steam Deck is x64 too, so no Linux download suits it either way.
+    return /\b(arm|aarch64)/i.test(navPlatform) ? "android" : "linux";
+  }
   return "other";
 }
 
@@ -38,6 +58,7 @@ export function browserDevice(): DeviceKind {
     userAgent: nav.userAgent,
     uaPlatform: nav.userAgentData?.platform,
     maxTouchPoints: nav.maxTouchPoints,
+    navPlatform: nav.platform,
   });
 }
 

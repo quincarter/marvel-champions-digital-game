@@ -85,6 +85,7 @@ export function pageModelOf(input: PageInput): ScenarioSelectPageModel {
       inspectHint: peek ? { text: t("seats.hintInspect"), glyph: peek } : null,
       chipsShown: !input.folded,
       chips: input.chips,
+      activeChip: filtersButton && input.folded ? (input.chips.find((chip) => chip.selected) ?? null) : null,
     },
     shelves: input.shelves,
     stats: input.detail ? statCellsOf(input.detail) : [],

@@ -30,7 +30,7 @@ export const SEATS_FEATURE = defineFeature<SeatsEvent>(SEATS_EVENT, {
     text: ["string"],
   },
   toggle: {
-    what: oneOfAt<SeatsEvent, "toggle", "what">()(["search", "filters", "details"]),
+    what: oneOfAt<SeatsEvent, "toggle", "what">()(["search", "filters", "details", "team"]),
   },
   chip: {
     id: ["string"],

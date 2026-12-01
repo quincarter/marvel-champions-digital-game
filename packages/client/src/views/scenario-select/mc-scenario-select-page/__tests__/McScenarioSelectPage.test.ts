@@ -25,6 +25,7 @@ const model = (over: Partial<ScenarioSelectPageModel> = {}): ScenarioSelectPageM
     filtersButton: null,
     inspectHint: null,
     chipsShown: true,
+    activeChip: null,
     chips: [],
   },
   shelves: {
