@@ -438,12 +438,12 @@ test("PageDown on Take your seats never moves the seat", async ({ page }) => {
     timeout: 30_000,
   });
   await page.waitForTimeout(2500);
-  const picking = async () => (await findText(page, "PICKING", "Seats")).map((m) => m.text).join("|");
+  const picking = async () => (await findText(page, "is picking", "Seats")).map((m) => m.text).join("|");
   await tap(page, DPAD_DOWN); // the first press wakes the pad
   // RB (the pad tab button) steps to the other seat.
   await tap(page, RB, async () => (await picking()) !== "");
   const start = await picking();
-  expect(start).toContain("SEAT");
+  expect(start).toContain("Seat");
   await page.keyboard.press("PageDown");
   await page.waitForTimeout(300);
   await page.keyboard.press("PageDown");

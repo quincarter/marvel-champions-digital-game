@@ -441,6 +441,20 @@ export async function pressHookStop(page: Page, hookName: string, key: string, t
       await pressAt(page, toggle.x + toggle.width / 2, toggle.y + toggle.height / 2);
     }
   }
+  // A seat card on a wide Take your seats sits behind the team bubble (#1096): open it first.
+  if (/^seat:\d$/.test(key) && (await read()) === null) {
+    const bubble = await page.evaluate(
+      ([n]) =>
+        (window as unknown as Record<string, { stops?: () => Stop[] } | undefined>)[n!]
+          ?.stops?.()
+          .find((s) => s.key === "team-toggle") ?? null,
+      [hookName] as const,
+    );
+    if (bubble) {
+      await pressAt(page, bubble.x + bubble.width / 2, bubble.y + bubble.height / 2);
+      await settle(page, { quietMs: 150, maxMs: 500 });
+    }
+  }
   await waitFor(read, `control "${key}" on ${hookName}`, timeoutMs);
   // A screen whose controls scroll (a phone's page) can bring one into view through its hook's `reveal(key)`.
   await page.evaluate(

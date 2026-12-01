@@ -533,6 +533,8 @@ export interface SeatsFocusInput {
   readonly hasConflictNotice?: boolean;
   /** The pad-mode Filters button beside the search field is drawn (`view/pad-filters.ts`). */
   readonly filtersToggle?: boolean;
+  /** The wide layout team bubble is drawn (#1096): its one "team-toggle" stop follows Back, ahead of the seat cards it opens. */
+  readonly teamToggle?: boolean;
 }
 
 /**
@@ -543,6 +545,7 @@ export interface SeatsFocusInput {
 export function seatsFocusOrder(input: SeatsFocusInput): readonly string[] {
   return [
     "back",
+    ...(input.teamToggle ? ["team-toggle"] : []),
     ...Array.from({ length: input.seatCount }, (_, i) => `seat:${i}`),
     // The same-name conflict notice under the seat cards, only while a card is unanswered.
     ...(input.hasConflictNotice ? ["conflict-notice"] : []),

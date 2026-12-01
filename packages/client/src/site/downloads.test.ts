@@ -55,6 +55,42 @@ describe("detectDevice", () => {
   it("trusts the client hint's platform over the user agent", () => {
     expect(detectDevice({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)", uaPlatform: "Android" })).toBe("android");
   });
+
+  describe("an Android tablet in desktop mode, which says Linux", () => {
+    const desktopUa =
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
+    it.each(["Linux aarch64", "Linux armv8l", "Linux armv81"])(
+      "takes navigator.platform %s for Android",
+      (navPlatform) => {
+        expect(detectDevice({ userAgent: desktopUa, uaPlatform: "Linux", maxTouchPoints: 10, navPlatform })).toBe(
+          "android",
+        );
+      },
+    );
+
+    it.each([`${desktopUa} SamsungBrowser/29.0`, `${desktopUa} EdgA/142.0.0.0`])(
+      "takes an Android-only browser token for Android: %s",
+      (userAgent) => {
+        expect(detectDevice({ userAgent, navPlatform: "Linux x86_64" })).toBe("android");
+      },
+    );
+
+    it("keeps a touchscreen x64 Linux machine such as the Steam Deck on Linux", () => {
+      expect(
+        detectDevice({ userAgent: desktopUa, uaPlatform: "Linux", maxTouchPoints: 10, navPlatform: "Linux x86_64" }),
+      ).toBe("linux");
+    });
+
+    it("keeps an ARM Chromebook on Linux", () => {
+      expect(
+        detectDevice({
+          userAgent: "Mozilla/5.0 (X11; CrOS aarch64 16000.0.0) Chrome/140",
+          navPlatform: "Linux aarch64",
+        }),
+      ).toBe("linux");
+    });
+  });
 });
 
 describe("downloadsOf", () => {

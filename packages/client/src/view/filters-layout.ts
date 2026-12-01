@@ -14,10 +14,10 @@ import { t } from "../i18n/translate.js";
 export const FILTERS_BREAKPOINT = 1000;
 
 /**
- * Choose a scenario's own breakpoint: its 21+ pack chips wrap to about six rows at a 1024 tablet and leave the shelves a
- * cropped strip, so a tablet folds them behind the Filters button too (the owner's tablet check, 2026-11-27).
+ * Choose a scenario folds its 21+ pack chips behind the Filters button at every width (the owner, 2026-11-30, #1096):
+ * they took four rows even on a wide tablet. Every width is under this, so the chips are always behind the button.
  */
-export const SCENARIO_FILTERS_BREAKPOINT = 1100;
+export const SCENARIO_FILTERS_BREAKPOINT = Number.POSITIVE_INFINITY;
 
 /** The Filters button's width, wide enough for "Filters (3) ▾". */
 export const FILTERS_BUTTON_WIDTH = 156;

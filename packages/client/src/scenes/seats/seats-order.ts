@@ -30,6 +30,8 @@ export interface OrderInput {
   readonly infoChipIds: ReadonlySet<string>;
   readonly narrow: boolean;
   readonly filtersToggle: boolean;
+  /** The wide team bubble is drawn: its toggle is a stop (the seat stops are there only while it is open). */
+  readonly teamToggle: boolean;
   readonly hasNotice: boolean;
   /** The aspect whose tip is open: its link follows its "i". */
   readonly tipAspect: string | null;
@@ -43,6 +45,7 @@ export function focusOrderOf(input: OrderInput): { readonly order: readonly stri
     ...(keys.shelfStopKeys ? { shelfStopKeys: keys.shelfStopKeys } : {}),
     heroChipIds: input.chipIds,
     filtersToggle: input.filtersToggle,
+    teamToggle: input.teamToggle,
     narrow: input.narrow,
     hasRecommended: keys.hasRecommended,
     recommendedIds: keys.recIds,

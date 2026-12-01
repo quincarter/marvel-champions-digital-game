@@ -10,7 +10,7 @@ import type { PadFilters } from "../pad-filters.js";
 import { routeStopsOf } from "./route-stops.js";
 
 /** The stops that are the filters (search and the product chips), and the ones that are the list. */
-const FILTER_STOP = /^(scenario-search-toggle|scenario-search|filters-toggle|scenario-chip:.*)$/;
+const FILTER_STOP = /^(scenario-search-toggle|scenario-search|filters-toggle|scenario-active-chip|scenario-chip:.*)$/;
 const LIST_STOP = /^(drill-back|random-.*|scenario-clear|scenario:.*|scenario-shelf:.*)$/;
 
 export interface FocusDeps {
