@@ -1,5 +1,5 @@
 import { SignalWatcher } from "@lit-labs/signals";
-import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "@mc/ui";
 import "../mc-deck-builder-page/mc-deck-builder-page.js";
 import type { McDeckBuilderPage } from "../mc-deck-builder-page/mc-deck-builder-page.js";
@@ -14,6 +14,8 @@ import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../../../platform/deck-builder-view.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
 import { BuilderActions } from "../../../scenes/deck-builder/builder-actions.js";
 import type { BuilderHost } from "../../../scenes/deck-builder/builder-host.js";
 import { pageModel } from "../../../scenes/deck-builder/builder-model.js";
@@ -34,7 +36,7 @@ import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
-import { hostOfScene, type ScreenHost } from "../../../services/screen-host.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { DeckBuilderStore } from "../../../shared/stores/deck-builder.store.js";
 import { surface } from "../../../tokens.js";
 import { cssOf } from "../../../ui/theme.js";
@@ -70,17 +72,16 @@ const FOLD_FILTERS_BELOW_HEIGHT = 700;
  *
  * @element mc-deck-builder-route
  */
-export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
+export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   static override properties: PropertyDeclarations = { size: { state: true }, ready: { state: true } };
 
   declare size: { width: number; height: number };
   declare ready: boolean;
 
-  readonly #focus = new FocusStopsController(this, () => ({
-    stops: this.#stops?.stops ?? [],
-    handlers: this.#handlers,
-  }));
-  #visit: DeckBuilderVisit | null = null;
+  // No page drawn (a zero-size pass, or not started): no stops and no handlers are published.
+  readonly #focus = new FocusStopsController(this, () =>
+    this.#stops ? { stops: this.#stops.stops, handlers: this.#handlers } : null,
+  );
   #host: ScreenHost | null = null;
   #store: DeckBuilderStore | null = null;
   #actions: BuilderActions | null = null;
@@ -94,8 +95,6 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
   #stops: StopsResult | null = null;
   #handlers: FocusHandlers = {};
   #pendingFocus: string | null = null;
-  #end: (() => void)[] = [];
-  #resize: ResizeObserver | null = null;
   #wiring = 0;
   /** The page element whose events are wired now. */
   #watched: McDeckBuilderPage | null = null;
@@ -128,14 +127,14 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
     });
     this.dataset.scene = SCENES.deckBuilder;
     this.#fade = new PageFade(this);
-    void whenDeckBuilderVisit().then((visit) => {
-      if (this.isConnected) this.#start(visit);
-    });
+    const visit = this.visit;
+    void visit.guard(whenDeckBuilderVisit()).then((screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
+    // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
-    for (const fn of this.#end.splice(0).reverse()) fn();
+    this.#dropStops();
     this.#actions?.dispose();
     const st = this.#store?.st;
     if (st) {
@@ -148,25 +147,35 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
     }
     this.#glyphs?.dispose();
     this.#leases.dispose();
-    this.#visit = null;
+    this.#host = null;
     this.#store = null;
     this.#actions = null;
     this.#fade?.destroy();
     this.#fade = null;
   }
 
-  #start(visit: DeckBuilderVisit): void {
-    this.#visit = visit;
-    const { scene, data } = visit;
-    const screen = hostOfScene(scene);
+  /** The stops go and a settle in flight is dropped: nothing of a page no longer drawn can be pressed. */
+  #dropStops(): void {
+    this.#wiring++;
+    this.#stops = null;
+    this.#handlers = {};
+    this.#focus.clear();
+  }
+
+  #start({ scene, data }: DeckBuilderVisit, visit: RouteVisit): void {
+    // Everything this visit starts answers to it: a save, delete or freeze finishing after the player left touches nothing.
+    const screen = visitScreenHost(hostOfScene(scene), visit);
     this.#host = screen;
-    const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
+    const alive = (): boolean => screen.alive();
+    const compose = (): void => {
+      if (visit.alive) this.#compose();
+    };
     const store = new DeckBuilderStore();
     this.#store = store;
     const state = store.st;
     this.#pictures = new BuilderPictures(this.#leases);
     this.#rows = deckBuilderRowSizes(cardSizeFactor(appSession().settings.cardSize));
-    const host = this.#makeHost(store, screen);
+    const host = this.#makeHost(store, screen, visit);
     this.#actions = new BuilderActions(host);
     state.campaign = data.campaign ?? null;
     state.returnTo = data.returnTo ?? null;
@@ -185,6 +194,7 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
         documents: poolDocuments,
         documentSpec: poolDocumentSpec,
         onChange: () => {
+          if (!visit.alive) return;
           this.#resetPool();
           this.#compose();
         },
@@ -192,7 +202,7 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
       searchClient,
     );
     state.onAnswer = () => {
-      if (alive()) this.#compose();
+      if (alive()) compose();
     };
     state.poolClient = state.makeClient(searchClient);
     state.poolClient.start();
@@ -211,13 +221,11 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
     // Whether this deck is already stored decides "unsaved changes" and Delete; a deck handed over unsaved (a copy) is not.
     if (given && deck === given && !state.campaign) {
       const id = given.id;
-      void deckStorage()
-        .get(id)
-        .then((stored) => {
-          if (!alive() || state.deck?.id !== id) return;
-          state.savedDeck = stored;
-          this.#compose();
-        });
+      void visit.guard(deckStorage().get(id)).then((stored) => {
+        if (!alive() || state.deck?.id !== id) return;
+        state.savedDeck = stored;
+        compose();
+      });
     }
     state.railTab = data.railTab === "games" ? "games" : "deck";
     state.tab = data.tab ?? startTab(data.railTab);
@@ -226,64 +234,69 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
         now: () => performance.now(),
         nextFrame: (fn) => void requestAnimationFrame(() => fn()),
         cancelFrame: () => undefined,
-        onEnd: (fn) => void this.#end.push(fn),
+        onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,
       },
-      () => this.#compose(),
+      compose,
     );
-    void appSession()
-      .store.listSaves()
-      .then((saves) => loadDeckInsights(saves))
+    void visit
+      .guard(
+        appSession()
+          .store.listSaves()
+          .then((saves) => loadDeckInsights(saves)),
+      )
       .then((insights) => {
         if (!alive()) return;
         state.insights = insights;
-        if (host.showsGames()) this.#compose();
+        if (host.showsGames()) compose();
       })
       .catch(() => undefined);
 
     this.#measure();
-    this.#resize = new ResizeObserver(() => this.#measure());
-    this.#resize.observe(this);
-    this.#end.push(() => this.#resize?.disconnect());
+    const resize = new ResizeObserver(() => this.#measure());
+    resize.observe(this);
+    visit.add(() => resize.disconnect());
     // The screen's own fade: a camera fade-out (goToScreen) is mirrored over the page for the same length and colour.
     const camera = scene.cameras.main;
     const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
-    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
+    visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // Installed packs load after boot; a picture whose source changed (the card language, a pack's art arriving) is a new URL.
-    this.#end.push(onLoadedPacksChange(() => alive() && this.#compose()));
-    this.#end.push(onArtChange(() => alive() && this.#compose()));
-    this.#end.push(onLanguageChange(() => alive() && this.#compose()));
+    visit.add(onLoadedPacksChange(() => alive() && compose()));
+    visit.add(onArtChange(() => alive() && compose()));
+    visit.add(onLanguageChange(() => alive() && compose()));
     // After an overlay closes the page is live again and reads its stops again.
-    const live = (): void => this.#queueStops();
-    window.addEventListener(PAGE_LIVE_EVENT, live);
-    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.#queueStops());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
-    this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
+    visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // A press-and-hold on a card picture opens Inspect.
-    const inspect = (event: Event): void => {
+    visit.listen(this, "mc-card-inspect", (event) => {
       const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: { kind: string } }>).detail;
       host.inspect(cardId, face ?? null);
-    };
-    this.addEventListener("mc-card-inspect", inspect);
-    this.#end.push(() => this.removeEventListener("mc-card-inspect", inspect));
-    this.#compose();
+    });
+    compose();
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();
   }
 
-  #makeHost(store: DeckBuilderStore, screen: ScreenHost): BuilderHost {
+  /** What the builder's actions ask of this visit's page: once the visit ends, a redraw or a focus move does nothing. */
+  #makeHost(store: DeckBuilderStore, screen: ScreenHost, visit: RouteVisit): BuilderHost {
     const state = store.st;
+    const compose = (): void => {
+      if (visit.alive) this.#compose();
+    };
     return {
       state,
       screen,
-      compose: () => this.#compose(),
-      resetPool: () => this.#resetPool(),
+      compose,
+      resetPool: () => {
+        if (visit.alive) this.#resetPool();
+      },
       focusKey: (key) => {
         // A key or pad press keeps the ring where it was; a mouse press leaves it off.
-        this.#pendingFocus = key;
+        if (visit.alive) this.#pendingFocus = key;
       },
       isWide: () => this.#layout() === "wide",
       overlayUp: () => builderOverlayUp(screen),
@@ -299,7 +312,7 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
           state.deleteArmed = false;
           state.status = null;
         }
-        this.#compose();
+        compose();
       },
       showsGames: () => (this.#layout() === "wide" ? state.railTab === "games" : state.tab === "games"),
       rememberView: () =>
@@ -391,15 +404,18 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
 
   protected override updated(): void {
     const page = this.querySelector<McDeckBuilderPage>("mc-deck-builder-page");
-    if (!page || !this.#store) return;
+    // Nothing drawn (a zero-width pass): the last page's stops, which press its actions, go with it.
+    if (!page) return this.#dropStops();
+    if (!this.#store) return;
     // A page drawn nothing (a zero-width pass) and then again is a new element: it is wired as the first was.
     if (this.#watched !== page) {
       this.#watched = page;
       this.#wire(page);
     }
     const turn = ++this.#wiring;
+    const visit = this.visit;
     // After the page's own parts have rendered: the lists go back where they were left and the stops are read.
-    void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
+    void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       if (turn !== this.#wiring) return;
       this.#settling = false;
       if (!settled) return;
@@ -441,8 +457,9 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
     const page = this.querySelector<McDeckBuilderPage>("mc-deck-builder-page");
     const store = this.#store;
     const host = this.#host;
+    if (!page) return this.#dropStops();
     // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-    if (!page || !store || !host || this.closest("[inert]")) return;
+    if (!store || !host || this.closest("[inert]")) return;
     const built = buildStops(page, store.st, this.#pool, this.#layout() === "wide", {
       add: (cardId) => this.#actions?.handle({ type: "add", cardId }),
       open: (cardId) => this.#actions?.handle({ type: "open", cardId }),

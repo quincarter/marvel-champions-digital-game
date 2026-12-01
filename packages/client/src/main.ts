@@ -59,6 +59,8 @@ import { startNativeAudio } from "./audio/native-audio.js";
 import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
 import "./router/mc-app.js";
+import { onFirstScreen } from "./first-screen.js";
+import { appRouter } from "./router/app-router.js";
 import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
@@ -233,40 +235,47 @@ const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
 setStartupPacksLoad(import("./packs/active-packs.js").then((m) => m.refreshActivePacks()));
 /** After Title's first frame, how long the stats backfill waits, so the first screens load first. */
 const BACKFILL_DELAY_MS = 8000;
-const preloadAfterTitle = (): void => {
-  game.scene.getScene(SCENES.title)?.events.once(Phaser.Scenes.Events.CREATE, () => {
-    game.events.once(Phaser.Core.Events.POST_RENDER, () => {
-      startIdlePreload(sceneLoader);
-      // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
-      // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).
-      // Only with the engine worker: the in-thread fallback would replay on the main thread.
-      if (typeof Worker !== "undefined") {
-        startBackfillToastWatch(game);
-        setTimeout(
-          () =>
-            void runStatsBackfill(appSession().store)
-              .then(() => {
-                // What the filled-in games earned is read now, so it comes up as one grouped popup.
-                if (backfillProgress().written > 0) return refreshUnlocks();
-                return undefined;
-              })
-              .catch(() => undefined)
-              // Opt-in global win rates (`global-stats/`): sends only while the player has turned it on, and again
-              // after each save signal. The Worker being down changes nothing for the game.
-              .finally(
-                () =>
-                  void import("./global-stats/global-upload.js")
-                    .then((m) => m.startGlobalUploads(appSession().store))
-                    .catch(() => undefined),
-              ),
-          BACKFILL_DELAY_MS,
-        );
-      }
-    });
-  });
+const startAppWork = (): void => {
+  startIdlePreload(sceneLoader);
+  // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
+  // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).
+  // Only with the engine worker: the in-thread fallback would replay on the main thread.
+  if (typeof Worker !== "undefined") {
+    startBackfillToastWatch(game);
+    setTimeout(
+      () =>
+        void runStatsBackfill(appSession().store)
+          .then(() => {
+            // What the filled-in games earned is read now, so it comes up as one grouped popup.
+            if (backfillProgress().written > 0) return refreshUnlocks();
+            return undefined;
+          })
+          .catch(() => undefined)
+          // Opt-in global win rates (`global-stats/`): sends only while the player has turned it on, and again
+          // after each save signal. The Worker being down changes nothing for the game.
+          .finally(
+            () =>
+              void import("./global-stats/global-upload.js")
+                .then((m) => m.startGlobalUploads(appSession().store))
+                .catch(() => undefined),
+          ),
+      BACKFILL_DELAY_MS,
+    );
+  }
 };
-if (game.scene.isBooted) preloadAfterTitle();
-else game.events.once(Phaser.Core.Events.READY, preloadAfterTitle);
+// Once, on the first usable screen: Title, or the screen a cold load of an address opens in its place (`first-screen.ts`).
+onFirstScreen(
+  {
+    titleCreated: (cb) => {
+      const watch = (): void => void game.scene.getScene(SCENES.title)?.events.once(Phaser.Scenes.Events.CREATE, cb);
+      if (game.scene.isBooted) watch();
+      else game.events.once(Phaser.Core.Events.READY, watch);
+    },
+    routeChanged: (cb) => appRouter().onChange(cb),
+    afterFrame: (cb) => game.events.once(Phaser.Core.Events.POST_RENDER, cb),
+  },
+  startAppWork,
+);
 
 // The desktop app's saved window mode and resolution (Settings > Display > Window); nothing off desktop. A Steam
 // Deck or Bazzite starts in Fullscreen until the player picks a window mode of their own.

@@ -7,6 +7,7 @@
 import type { McDecksCards } from "../../../components/decks/mc-decks-cards/McDecksCards.js";
 import type { McDecksList } from "../../../components/decks/mc-decks-list/McDecksList.js";
 import { deepActiveElement, focusStopsOf } from "../../../dom/element-stops.js";
+import { appRouter } from "../../../router/app-router.js";
 import { isTextEntry } from "../../../view/keyboard-intent.js";
 import type { DecksActions } from "../../../scenes/decks/decks-actions.js";
 import type { PageBuild } from "../../../scenes/decks/decks-page-model.js";
@@ -158,6 +159,7 @@ export function decksFocusHandlers(order: readonly string[], hooks: DecksFocusHo
     blocked: () =>
       pageInputOwnedElsewhere({
         runningKeys: hooks.host.runningKeys(),
+        screenKey: appRouter().current.scene,
         listHeld: (hooks.host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
     onPage: (direction) => {

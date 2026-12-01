@@ -18,7 +18,8 @@ import { navIntentOf, peekExpandOf } from "../../view/keyboard-intent.js";
 import { spatialStep } from "../../view/spatial-nav.js";
 import { shortcutsFor } from "../../view/input-shortcuts.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";
-import { deepActiveElement, focusStopElement } from "../../dom/element-stops.js";
+import { composedContains, deepActiveElement, focusStopElement } from "../../dom/element-stops.js";
+import { blurFieldLater } from "./focus-caret.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
 
@@ -100,7 +101,7 @@ const boxOf = (stop: FocusStop): Box => stop.box?.() ?? elementBox(stop.element)
 const PAD_HELD_GRACE_MS = 80;
 
 export class FocusService {
-  readonly #owners = new Map<object, { stops: readonly FocusStop[]; handlers: FocusHandlers }>();
+  readonly #owners = new Map<object, { stops: readonly FocusStop[]; handlers: FocusHandlers; root: Node | null }>();
   readonly #ring: FocusRingView;
   #focus: string | null = null;
   #ringHidden = false;
@@ -120,9 +121,12 @@ export class FocusService {
     return this.#ring.visible;
   }
 
-  /** Replaces `owner`'s stops and handlers (a page registers all of its own on each render). */
-  register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}): void {
-    this.#owners.set(owner, { stops, handlers });
+  /**
+   * Replaces `owner`'s stops and handlers (a page registers all of its own on each render). `root` is the page element: a
+   * text field inside it is the page's (its caret rules apply); without one, a field inside one of its stops is.
+   */
+  register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}, root: Node | null = null): void {
+    this.#owners.set(owner, { stops, handlers, root });
     // Focus survives a redraw while its stop is still there; otherwise it is dropped.
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
     else this.#draw(false);
@@ -169,6 +173,21 @@ export class FocusService {
   #handlers(): FocusHandlers {
     const last = [...this.#owners.values()].at(-1);
     return last?.handlers ?? {};
+  }
+
+  /** Whether `field` is on one of the registered pages (never, with none registered: a Phaser-hosted screen's field). */
+  #owns(field: Element): boolean {
+    for (const { stops, root } of this.#owners.values()) {
+      if (root ? composedContains(root, field) : stops.some((stop) => composedContains(stop.element, field)))
+        return true;
+    }
+    return false;
+  }
+
+  /** The text field with the caret, or null. */
+  #typing(): Element | null {
+    const active = deepActiveElement();
+    return active !== null && isTextEntry(active) ? active : null;
   }
 
   /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
@@ -221,15 +240,12 @@ export class FocusService {
     const handlers = this.#handlers();
     if (handlers.blocked?.()) return false;
     // A field with the caret keeps the keys; B, A and Start (and Escape) take the caret out, and that press is no one else's.
-    const typing = deepActiveElement();
-    if (typing !== null && isTextEntry(typing)) {
+    // Only a field on one of this service's pages: any other (a Phaser-hosted screen's, its dialog's) is left its keys.
+    const typing = this.#typing();
+    if (typing !== null) {
+      if (!this.#owns(typing)) return false;
       if (intent === "cancel" || intent === "activate" || intent === "pause") {
-        setTimeout(() => {
-          const field = deepActiveElement() as HTMLElement | null;
-          const host = (field?.getRootNode() as ShadowRoot | undefined)?.host as { blurInput?: () => void } | undefined;
-          if (host?.blurInput) host.blurInput();
-          else field?.blur();
-        }, 0);
+        blurFieldLater(typing, deepActiveElement);
         return true;
       }
       return false;
@@ -370,6 +386,18 @@ export class FocusService {
     return best?.id ?? null;
   }
 
+  /**
+   * LT or RT, from the pad poll: the page's `onTrigger`, under the same owners as every other press (read now, so a press
+   * earlier in the same poll that opened an overlay counts). Nothing while a text field has the caret, the page is blocked
+   * or something above it holds the pad. Returns whether the page took it.
+   */
+  trigger(trigger: "lt" | "rt"): boolean {
+    const handlers = this.#handlers();
+    if (!handlers.onTrigger || handlers.blocked?.() || handlers.padHeld?.() || this.#typing() !== null) return false;
+    handlers.onTrigger(trigger);
+    return true;
+  }
+
   /** The right stick, from the pad poll: handed to the page's `onScroll`. */
   stick(dx: number, dy: number, dtMs: number): void {
     const handlers = this.#handlers();
@@ -433,7 +461,7 @@ export class FocusService {
         return now - heldAt < PAD_HELD_GRACE_MS;
       },
       onIntent: (intent) => void this.intent(intent),
-      onTrigger: (trigger) => this.#handlers().onTrigger?.(trigger),
+      onTrigger: (trigger) => void this.trigger(trigger),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });
     const detach = (): void => {

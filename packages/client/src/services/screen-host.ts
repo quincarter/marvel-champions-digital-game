@@ -58,6 +58,44 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
   };
 }
 
+/** What `visitScreenHost` needs of a page's visit (`router/route-visit.ts`). */
+export interface VisitScope {
+  readonly alive: boolean;
+  add(dispose: () => void): void;
+}
+
+/**
+ * `screen` for one visit to a routed page. The scene behind a routed page is reused by the next visit, so a host made from
+ * it alone would let a press or a load finishing after the player left (a delete, a save, a freeze) leave or launch over
+ * the next visit. This one is alive only while the visit is; once it ends, launching, leaving and holding input do nothing,
+ * and `onEnd` runs with the visit's end.
+ */
+export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHost {
+  const alive = (): boolean => visit.alive && screen.alive();
+  return {
+    key: screen.key,
+    alive,
+    isActive: (key) => screen.isActive(key),
+    getScene: (key) => screen.getScene(key),
+    runningKeys: () => screen.runningKeys(),
+    launch: (key, data) => {
+      if (alive()) screen.launch(key, data);
+    },
+    stop: (key) => screen.stop(key),
+    leave: (key, data) => {
+      if (alive()) screen.leave(key, data);
+    },
+    holdInput: (held) => {
+      if (visit.alive) screen.holdInput(held);
+    },
+    onEnd: (fn) => visit.add(fn),
+    onceGame: (event, fn) =>
+      screen.onceGame(event, () => {
+        if (visit.alive) fn();
+      }),
+  };
+}
+
 /** A scene or a host, as a host. */
 export function asHost(screen: Phaser.Scene | ScreenHost): ScreenHost {
   return "alive" in screen ? screen : hostOfScene(screen);

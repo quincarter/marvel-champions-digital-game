@@ -72,6 +72,90 @@ describe("persistentSignal", () => {
     expect(n.get()).toBe(2);
   });
 
+  describe("write ordering", () => {
+    /** A storage whose writes finish only when the test says, in any order. */
+    function deferred() {
+      const done: { value: unknown; finish: () => void; fail: () => void }[] = [];
+      const persisted: unknown[] = [];
+      const storage: KeyValueStorage = {
+        get: async () => undefined,
+        set: (_key, value) =>
+          new Promise<void>((resolve, reject) => {
+            done.push({
+              value,
+              finish: () => {
+                persisted.push(value);
+                resolve();
+              },
+              fail: () => reject(new Error("write failed")),
+            });
+          }),
+      };
+      return { storage, done, persisted };
+    }
+    const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it("persists the later value even when the storage would finish the writes in reverse", async () => {
+      const { storage, done, persisted } = deferred();
+      const n = persistentSignal(storage, "n", "start");
+      await n.ready;
+      n.set("A");
+      n.set("B");
+      await flush();
+      // Only the first write is in flight; the second waits for it.
+      expect(done.map((write) => write.value)).toEqual(["A"]);
+      done[0]!.finish();
+      await flush();
+      expect(done.map((write) => write.value)).toEqual(["A", "B"]);
+      done[1]!.finish();
+      await flush();
+      expect(persisted).toEqual(["A", "B"]);
+    });
+
+    it("coalesces writes queued behind one in flight to the latest value", async () => {
+      const { storage, done, persisted } = deferred();
+      const n = persistentSignal(storage, "n", "start");
+      await n.ready;
+      n.set("A");
+      n.set("B");
+      n.set("C");
+      await flush();
+      done[0]!.finish();
+      await flush();
+      expect(done.map((write) => write.value)).toEqual(["A", "C"]);
+      done[1]!.finish();
+      await flush();
+      expect(persisted).toEqual(["A", "C"]);
+    });
+
+    it("sends the next write after one failed", async () => {
+      const { storage, done, persisted } = deferred();
+      const n = persistentSignal(storage, "n", "start");
+      await n.ready;
+      n.set("A");
+      await flush();
+      n.set("B");
+      done[0]!.fail();
+      await flush();
+      expect(done.map((write) => write.value)).toEqual(["A", "B"]);
+      done[1]!.finish();
+      await flush();
+      expect(persisted).toEqual(["B"]);
+    });
+
+    it("leaves the signal's value alone whatever the write timing", async () => {
+      const { storage, done } = deferred();
+      const n = persistentSignal(storage, "n", "start");
+      await n.ready;
+      n.set("A");
+      n.set("B");
+      expect(n.get()).toBe("B");
+      done[0]!.fail();
+      await flush();
+      expect(n.get()).toBe("B");
+    });
+  });
+
   it("round-trips through IndexedDB", async () => {
     const storage = new IdbKeyValue();
     const first = persistentSignal(storage, "round", { a: 1 });

@@ -4,7 +4,7 @@ import { pageInputOwnedElsewhere } from "./input-owner.js";
 
 const base = [SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton];
 const owned = (extra: string[] = [], rest: { listHeld?: boolean } = {}): boolean =>
-  pageInputOwnedElsewhere({ runningKeys: [...base, ...extra], listHeld: false, ...rest });
+  pageInputOwnedElsewhere({ runningKeys: [...base, ...extra], screenKey: SCENES.title, listHeld: false, ...rest });
 
 describe("pageInputOwnedElsewhere", () => {
   it("is false with only the page and chrome up", () => {
@@ -29,6 +29,18 @@ describe("pageInputOwnedElsewhere", () => {
   it("is true under a canvas overlay (the page is hidden) and a modal DOM overlay", () => {
     for (const key of [SCENES.syncData, SCENES.gamesList, SCENES.steamUpdate, SCENES.settings, SCENES.inspect])
       expect(owned([key]), key).toBe(true);
+  });
+
+  it("is true under a route-bearing scene launched over the page (Your stats, the aspect lesson)", () => {
+    for (const key of [SCENES.playerStats, SCENES.aspectLesson]) expect(owned([key]), key).toBe(true);
+    // The same scene as the committed screen is not an overlay.
+    expect(
+      pageInputOwnedElsewhere({
+        runningKeys: [SCENES.music, SCENES.playerStats],
+        screenKey: SCENES.playerStats,
+        listHeld: false,
+      }),
+    ).toBe(false);
   });
 
   it("is true under the music player (it owns the pad)", () => {

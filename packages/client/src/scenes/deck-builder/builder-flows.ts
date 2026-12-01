@@ -82,6 +82,8 @@ export async function deleteDeck(host: BuilderHost): Promise<void> {
   state.busy = true;
   host.compose();
   await deckStorage().remove(saved.id);
+  // The player left while it was removed: the deck is gone, and nothing of the next visit is touched.
+  if (!screen.alive()) return;
   if (state.returnTo) leaveToReturn(host, false);
   else screen.leave(SCENES.decks);
 }
@@ -108,7 +110,8 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     return;
   }
   state.busy = false;
-  screen.leave(campaign.returnTo.key, campaign.returnTo.data);
+  // The seat's deck is written either way; only a builder still up goes back (a host bound to its visit: never the next one).
+  if (screen.alive()) screen.leave(campaign.returnTo.key, campaign.returnTo.data);
 }
 
 export async function saveDeck(host: BuilderHost): Promise<void> {
@@ -184,6 +187,7 @@ export async function freezeDeck(host: BuilderHost): Promise<void> {
   if (!campaign) return;
   const record = await campaignService().load(campaign.runId);
   if (record) await campaignService().optIntoDeckFreeze(record, campaign.seatNumber);
+  if (!screen.alive()) return;
   screen.leave(SCENES.campaignFrozenDeck, {
     runId: campaign.runId,
     seatNumber: campaign.seatNumber,

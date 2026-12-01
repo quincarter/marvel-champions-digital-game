@@ -94,6 +94,28 @@ export function persistentSignal<T>(
     },
     () => undefined,
   );
+  // Writes to one key run one at a time, in order: storage promises settle in no promised order, so a second write waits for
+  // the first. Writes that pile up while one is in flight coalesce to the latest value, and a failed write is dropped (the
+  // signal keeps working in memory) so the next one still goes out.
+  let writing = false;
+  let pending: { readonly value: T } | null = null;
+  const queue = (value: T): void => {
+    pending = { value };
+    if (writing) return;
+    writing = true;
+    void (async () => {
+      while (pending) {
+        const next = pending.value;
+        pending = null;
+        try {
+          await storage.set(key, next);
+        } catch {
+          // Not an error to the page.
+        }
+      }
+      writing = false;
+    })();
+  };
   return {
     signal: computed(() => signal.get()),
     ready,
@@ -101,7 +123,7 @@ export function persistentSignal<T>(
     set: (value) => {
       written = true;
       signal.set(value);
-      void storage.set(key, value).catch(() => undefined);
+      queue(value);
     },
   };
 }

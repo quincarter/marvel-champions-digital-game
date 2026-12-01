@@ -29,10 +29,11 @@ export interface StopsOf {
 
 export class FocusStopsController implements ReactiveController {
   readonly #host: ReactiveControllerHost & HTMLElement;
-  readonly #read: () => StopsOf;
+  readonly #read: () => StopsOf | null;
   #service: FocusService | null = null;
 
-  constructor(host: ReactiveControllerHost & HTMLElement, read: () => StopsOf) {
+  /** `read` gives null while the page has nothing to show (no stops, no handlers: it is not registered). */
+  constructor(host: ReactiveControllerHost & HTMLElement, read: () => StopsOf | null) {
     this.#host = host;
     this.#read = read;
     host.addController(this);
@@ -55,7 +56,12 @@ export class FocusStopsController implements ReactiveController {
 
   /** Registers stops the page read off its own render (after its children settled), in place of the `read` callback's. */
   set(stops: readonly FocusStop[], handlers?: FocusHandlers): void {
-    this.#service?.register(this, stops, handlers);
+    if (this.#host.isConnected) this.#service?.register(this, stops, handlers, this.#host);
+  }
+
+  /** The page has nothing to show now (a zero-size pass): its stops and handlers go until it registers again. */
+  clear(): void {
+    this.#service?.unregister(this);
   }
 
   hostConnected(): void {
@@ -65,8 +71,11 @@ export class FocusStopsController implements ReactiveController {
   }
 
   hostUpdated(): void {
-    const { stops, handlers } = this.#read();
-    this.#service?.register(this, stops, handlers);
+    // Only the connected page publishes stops; a page with nothing drawn publishes none.
+    if (!this.#host.isConnected) return;
+    const read = this.#read();
+    if (read) this.#service?.register(this, read.stops, read.handlers, this.#host);
+    else this.#service?.unregister(this);
   }
 
   hostDisconnected(): void {

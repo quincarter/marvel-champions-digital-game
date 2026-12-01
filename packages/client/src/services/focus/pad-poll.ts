@@ -139,7 +139,8 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
         notePadInput(identity);
         // The D-pad is the repeater's, so a press is not delivered twice.
         if (DPAD_INDICES.has(index)) continue;
-        if (held || !guard.allows(frame, index)) continue;
+        // Read again for each press: an earlier press in this read may have opened something that owns the pad now.
+        if (held || !guard.allows(frame, index) || options.held()) continue;
         if (index === GAMEPAD_BUTTON.l2 || index === GAMEPAD_BUTTON.r2) {
           options.onTrigger?.(index === GAMEPAD_BUTTON.l2 ? "lt" : "rt");
           continue;
@@ -157,7 +158,7 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     }
     if (held) guard.noteHeld(frame, liveDown);
     const fire = repeater.update(direction ?? lean, at, !held);
-    if (fire) options.onIntent(fire);
+    if (fire && !options.held()) options.onIntent(fire);
     if (scroll && !held) options.onStick?.(scroll.dx, scroll.dy, delta);
   };
 
@@ -173,12 +174,26 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     downBefore.clear();
     leftSticks.clear();
   };
+  // One pad leaving must not end the others' reads: forget only the departed pad's history (so a replacement at the same
+  // index is seeded fresh, as a pad first seen), and stop the timer only when no pad is left.
+  const departed = (event?: Event): void => {
+    const gone = (event as GamepadEvent | undefined)?.gamepad?.index;
+    if (gone !== undefined) {
+      downBefore.delete(gone);
+      leftSticks.delete(gone);
+    }
+    const remaining = pads().filter((pad) => pad.index !== gone);
+    const present = new Set(remaining.map((pad) => pad.index));
+    for (const index of [...downBefore.keys()]) if (!present.has(index)) downBefore.delete(index);
+    for (const index of [...leftSticks.keys()]) if (!present.has(index)) leftSticks.delete(index);
+    if (remaining.length === 0) stop();
+  };
   win.addEventListener("gamepadconnected", start);
-  win.addEventListener("gamepaddisconnected", stop);
+  win.addEventListener("gamepaddisconnected", departed);
   if (pads().length > 0) start();
   return () => {
     win.removeEventListener("gamepadconnected", start);
-    win.removeEventListener("gamepaddisconnected", stop);
+    win.removeEventListener("gamepaddisconnected", departed);
     stop();
   };
 }
