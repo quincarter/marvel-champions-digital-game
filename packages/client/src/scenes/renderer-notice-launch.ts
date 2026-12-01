@@ -66,7 +66,7 @@ export function maybeShowRendererNotice(screen: Phaser.Scene | ScreenHost): bool
     if (!pending && scene.isActive(SCENES.rendererNotice)) return;
     pending = false;
     wanted = false;
-    scene.stop(SCENES.rendererNotice);
+    scene.stopOwn(SCENES.rendererNotice);
   });
   // The overlay's code is loaded here, outside the scene loader's queue of deferred calls: a load that hangs on a bad
   // network must never hold up the screens the player opens once Title is given back. It is launched only once it is
