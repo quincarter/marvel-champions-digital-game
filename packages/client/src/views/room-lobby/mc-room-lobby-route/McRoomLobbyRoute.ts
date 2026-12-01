@@ -1,5 +1,5 @@
 import { SignalWatcher } from "@lit-labs/signals";
-import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../mc-room-lobby-page/mc-room-lobby-page.js";
 import type { McRoomLobbyPage } from "../mc-room-lobby-page/McRoomLobbyPage.js";
 import type { LobbyEvent } from "../../../components/room-lobby/room-lobby.types.js";
@@ -7,6 +7,8 @@ import { acceptSend } from "../../../components/room-chat/room-chat.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { SceneRender } from "../../../dom/scene-render.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { whenRoomLobbyVisit, type RoomLobbyVisit } from "../../../scenes/room-lobby/lobby-scene.js";
 import { roomState } from "../../../platform/room.js";
@@ -17,7 +19,7 @@ import { installFocusHooks, viewportBox } from "../../../services/focus/focus-ho
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
-import { hostOfScene } from "../../../services/screen-host.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { RoomLobbyStore } from "../../../shared/stores/room-lobby.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
 import { lobbyFocusHandlers } from "./lobby-route-focus.js";
@@ -36,7 +38,7 @@ const ACTIVITY_TICK_MS = ACTIVITY_DOT_MS / 2;
  *
  * @element mc-room-lobby-route
  */
-export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
+export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
   static override properties: PropertyDeclarations = { size: { state: true }, ready: { state: true } };
 
   declare size: { width: number; height: number };
@@ -46,16 +48,14 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     stops: this.#stops,
     handlers: this.#handlers,
   }));
-  readonly #turns = new SceneRender(() => this.isConnected && this.#visit !== null);
-  #visit: RoomLobbyVisit | null = null;
+  readonly #turns = new SceneRender(() => this.isConnected && this.#host !== null);
+  #host: ScreenHost | null = null;
   #store: RoomLobbyStore | null = null;
   #screen: LobbyScreen | null = null;
   #glyphs: ControlGlyphs | null = null;
   #fade: PageFade | null = null;
   #stops: readonly FocusStop[] = [];
   #handlers: FocusHandlers = {};
-  #end: (() => void)[] = [];
-  #resize: ResizeObserver | null = null;
   #activity: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -74,24 +74,19 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     this.dataset.scene = SCENES.roomLobby;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
-    this.#waiting = new AbortController();
-    void whenRoomLobbyVisit(this.#waiting.signal).then((visit) => {
-      if (this.isConnected) this.#start(visit);
-    });
+    const visit = this.visit;
+    // A page that went before the scene came up stops waiting (the signal), and never starts (the guard).
+    void visit.guard(whenRoomLobbyVisit(visit.signal)).then((screen) => this.#start(screen, visit));
   }
 
-  #waiting: AbortController | null = null;
-
   override disconnectedCallback(): void {
+    // Ends this visit: the screen is disposed, and its timers (the Epic retry, the back-off, the notes), listeners and
+    // the activity tick go with it.
     super.disconnectedCallback();
-    this.#waiting?.abort();
-    this.#waiting = null;
-    for (const fn of this.#end.splice(0).reverse()) fn();
     this.#turns.close();
-    this.#stopActivity();
-    this.#screen?.dispose();
+    this.#activity = null;
     this.#glyphs?.dispose();
-    this.#visit = null;
+    this.#host = null;
     this.#store = null;
     this.#screen = null;
     this.#fade?.destroy();
@@ -102,57 +97,54 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     return this.querySelector<McRoomLobbyPage>("mc-room-lobby-page");
   }
 
-  #start(visit: RoomLobbyVisit): void {
-    this.#visit = visit;
-    const scene = visit.scene;
-    const host = hostOfScene(scene);
+  #start(lobby: RoomLobbyVisit, visit: RouteVisit): void {
+    const scene = lobby.scene;
+    // Everything this visit starts answers to it: a room answer or a press after the player left touches nothing.
+    const host = visitScreenHost(hostOfScene(scene), visit);
+    this.#host = host;
     // The screen's own memory (side pick, Epic retry, chat window) outlives a trip to another screen, per room.
-    const store = new RoomLobbyStore(lobbyStateFor(visit.data?.preview ?? roomState()));
+    const store = new RoomLobbyStore(lobbyStateFor(lobby.data?.preview ?? roomState()));
     this.#store = store;
     const screen = new LobbyScreen({
       host,
       store,
-      alive: () => this.isConnected && this.#visit === visit && scene.sys.isActive(),
+      visit,
       page: () => this.#page(),
       focusKey: (key) => void this.#focus.focus(key),
       focused: () => this.#focus.focused,
     });
     this.#screen = screen;
     // No room (a cold load of the lobby, say): the screen is on its way to Title.
-    if (!screen.begin(visit.data)) return;
+    if (!screen.begin(lobby.data)) return;
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
         nextFrame: (fn) => void requestAnimationFrame(() => fn()),
         cancelFrame: () => undefined,
-        onEnd: (fn) => void this.#end.push(fn),
+        onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,
       },
       () => store.changed(),
     );
     this.#measure();
-    this.#resize = new ResizeObserver(() => this.#measure());
-    this.#resize.observe(this);
-    this.#end.push(() => this.#resize?.disconnect());
+    const resize = new ResizeObserver(() => this.#measure());
+    resize.observe(this);
+    visit.add(() => resize.disconnect());
     // The screen's own fade: a camera fade-out (goToScreen) is mirrored over the page for the same length and colour.
     const camera = scene.cameras.main;
     const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
-    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
-    const live = (): void => this.requestUpdate();
-    window.addEventListener(PAGE_LIVE_EVENT, live);
-    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    visit.add(() => camera.off("camerafadeoutstart", fadeOut));
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
-    this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
+    visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // A press-and-hold on a card picture opens Inspect.
-    const inspect = (event: Event): void => {
+    visit.listen(this, "mc-card-inspect", (event) => {
       const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: unknown }>).detail;
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
-    };
-    this.addEventListener("mc-card-inspect", inspect);
-    this.#end.push(() => this.removeEventListener("mc-card-inspect", inspect));
-    this.#end.push(...screen.attach());
+    });
+    for (const undo of screen.attach()) visit.add(undo);
     this.ready = true;
     this.#fade?.in();
     screen.openPreviewModes();
@@ -191,7 +183,7 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
     const page = this.#page();
     const screen = this.#screen;
     const model = screen?.model;
-    if (!page || !screen || !model) return;
+    if (!page || !screen || !model || !this.#host) return;
     this.#watchImages(page, screen);
     this.#turns.render(page, () => {
       const { order, stops } = screen.read(page, model);
@@ -199,7 +191,7 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
       if (!this.closest("[inert]")) {
         this.#stops = stops;
         this.#handlers = lobbyFocusHandlers(order, {
-          host: hostOfScene(this.#visit!.scene),
+          host: this.#host!,
           leave: () => screen.nav.leave(),
           hasStart: () => stops.some((stop) => stop.id === "start"),
           stepTab: (direction) => screen.stepTab(direction),
@@ -231,7 +223,8 @@ export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
   #syncActivity(screen: LobbyScreen): void {
     const wanted = this.#store?.st.activity != null;
     if (wanted && this.#activity === null) {
-      this.#activity = setInterval(() => {
+      // The visit's interval: it stops with the visit.
+      this.#activity = this.visit.setInterval(() => {
         const patched = screen.tickActivity();
         const page = this.#page();
         if (patched && page) page.model = patched;

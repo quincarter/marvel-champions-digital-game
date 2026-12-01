@@ -12,6 +12,7 @@ import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } fr
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
+import type { RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
 import type { OnlineStore } from "../../shared/stores/online.store.js";
@@ -26,8 +27,11 @@ import { HostGameResume } from "./online-host-game.js";
 export interface OnlineFlowDeps {
   readonly host: ScreenHost;
   readonly store: OnlineStore;
-  /** The screen is still up. */
-  readonly alive: () => boolean;
+  /**
+   * The page's visit (`router/route-visit.ts`): the flow stops when it ends, and an await that touches the screen settles
+   * only while it lasts.
+   */
+  readonly visit: Pick<RouteVisit, "alive" | "guard" | "add">;
   /** Puts the code field back to the accepted text. */
   readonly restoreCode: (text: string) => void;
 }
@@ -38,22 +42,25 @@ export class OnlineFlow {
   #off: (() => void) | null = null;
   /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
   #resuming = false;
-  /** Bumped when the flow stops, so a resume that answers after the page went navigates nowhere. */
-  #generation = 0;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
     this.#hostGame = new HostGameResume({
-      alive: () => deps.alive(),
+      alive: () => this.#alive(),
       busy: () => deps.store.busy !== null,
       stopWaiting: () => this.#stopWaiting(),
       goTo: (screen) => this.#goTo(screen),
     });
+    deps.visit.add(() => this.stop());
   }
 
-  /** The screen is going: nothing listens any more. */
+  /** The visit is alive and its screen is still up. */
+  #alive(): boolean {
+    return this.#d.visit.alive && this.#d.host.alive();
+  }
+
+  /** The screen is going (its visit ended): nothing listens any more. */
   stop(): void {
-    this.#generation += 1;
     this.#off?.();
     this.#off = null;
     this.#hostGame.stop();
@@ -101,7 +108,7 @@ export class OnlineFlow {
   #changeName(): void {
     if (this.#d.store.busy || this.#resuming) return;
     this.#d.host.launch(SCENES.onlineName, {
-      onDone: () => this.#d.alive() && this.#d.store.changed(),
+      onDone: () => this.#alive() && this.#d.store.changed(),
     } satisfies OnlineNameData);
   }
 
@@ -110,7 +117,6 @@ export class OnlineFlow {
     const { store } = this.#d;
     if (store.busy || this.#resuming) return;
     this.#resuming = true;
-    const generation = this.#generation;
     const session = appSession();
     // A seat's host may still be on the session (the room ended under the board): the device's own goes back first.
     leaveSeatGame();
@@ -118,11 +124,12 @@ export class OnlineFlow {
     session.guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
     try {
-      await session.store.resume(gameId);
+      // A resume that answers after the page went never settles here, so it navigates nowhere.
+      await this.#d.visit.guard(session.store.resume(gameId));
     } finally {
       this.#resuming = false;
     }
-    if (generation !== this.#generation || !this.#d.alive()) return;
+    if (!this.#alive()) return;
     if (session.store.state.status === "failed") {
       store.message = t("room.closedNotice.continueFailed");
       store.changed();
@@ -157,7 +164,7 @@ export class OnlineFlow {
     if (onlineName() !== "") return then();
     this.#d.host.launch(SCENES.onlineName, {
       onDone: () => {
-        if (this.#d.alive()) {
+        if (this.#alive()) {
           this.#d.store.changed();
           then();
         }
@@ -251,7 +258,7 @@ export class OnlineFlow {
     const { store } = this.#d;
     this.#stopWaiting();
     this.#off = onRoomState((state) => {
-      if (!this.#d.alive() || !store.busy) return;
+      if (!this.#alive() || !store.busy) return;
       if (this.#hostGame.pending && state.connection !== "connected") this.#hostGame.settle();
       if (state.connection === "connected") {
         // A host's game is being resumed: whether it is the board, the lobby or nothing waits on the room's confirmation.

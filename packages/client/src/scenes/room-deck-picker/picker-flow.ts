@@ -8,6 +8,7 @@
 import { cancelPressesWithin } from "@mc/ui";
 import { type PickerViewMode, type RoomPickerEvent } from "../../components/room-deck-picker/room-deck-picker.types.js";
 import { onRoomState } from "../../platform/room.js";
+import type { RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { RoomDeckPickerStore } from "../../shared/stores/room-deck-picker.store.js";
 import { writePickerView } from "../../view/room-deck-picker-layout.js";
@@ -24,8 +25,11 @@ export const NOTE_MS = 6000;
 export interface PickerFlowDeps {
   readonly host: ScreenHost;
   readonly store: RoomDeckPickerStore;
-  /** The screen is still up. */
-  readonly alive: () => boolean;
+  /**
+   * The page's visit (`router/route-visit.ts`): the flow stops when it ends, its timers are the visit's, and an await that
+   * touches the screen settles only while it lasts.
+   */
+  readonly visit: Pick<RouteVisit, "alive" | "guard" | "setTimeout" | "add">;
   /** Runs `fn` once the page has drawn what the store holds now (a focus after a render). */
   readonly afterRender: (fn: () => void) => Promise<boolean>;
   /** The focus service's focused key, if any. */
@@ -46,6 +50,12 @@ export class PickerFlow {
 
   constructor(deps: PickerFlowDeps) {
     this.#d = deps;
+    deps.visit.add(() => this.stop());
+  }
+
+  /** The visit is alive and its screen is still up. */
+  #alive(): boolean {
+    return this.#d.visit.alive && this.#d.host.alive();
   }
 
   /** The room's state follows the network: a seat that is no longer this player's sends them back. */
@@ -53,7 +63,7 @@ export class PickerFlow {
     const { store } = this.#d;
     if (store.preview) return;
     this.#off = onRoomState((state) => {
-      if (!this.#d.alive()) return;
+      if (!this.#alive()) return;
       store.room = state;
       // The seat is no longer mine (taken back, released), or the room ended: nothing to choose for.
       if (seatGone(state, store.seat, store.preset)) this.back();
@@ -61,10 +71,10 @@ export class PickerFlow {
     });
   }
 
+  /** The screen is going (its visit ended; the visit clears the note's timer itself). */
   stop(): void {
     this.#off?.();
     this.#off = null;
-    if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     const { store } = this.#d;
     store.imp.reset();
@@ -77,8 +87,8 @@ export class PickerFlow {
     const { store } = this.#d;
     const decks = store.decks;
     if (!decks) return;
-    await decks.reload();
-    if (!this.#d.alive()) return;
+    await this.#d.visit.guard(decks.reload());
+    if (!this.#alive()) return;
     if (focus !== null && decks.has(focus)) {
       store.selected = focus;
       store.details = null;
@@ -194,9 +204,9 @@ export class PickerFlow {
     store.note = { text, until: performance.now() + NOTE_MS };
     store.changed();
     if (this.#timer !== null) clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => {
+    this.#timer = this.#d.visit.setTimeout(() => {
       this.#timer = null;
-      if (this.#d.alive() && store.note && performance.now() >= store.note.until) {
+      if (this.#alive() && store.note && performance.now() >= store.note.until) {
         store.note = null;
         store.changed();
       }
@@ -218,7 +228,7 @@ export class PickerFlow {
       option: row.option,
       state: store.room,
       busy: (on) => this.#busy(on),
-      current: () => this.#d.alive() && gen === store.pickGen,
+      current: () => this.#alive() && gen === store.pickGen,
     });
     if (result.kind === "stale") return;
     if (result.kind === "ok") return this.back();
@@ -262,7 +272,7 @@ export class PickerFlow {
     const decks = store.decks;
     if (store.leaving || store.picking || !decks) return;
     await store.imp.run(decks, {
-      alive: () => this.#d.alive(),
+      alive: () => this.#alive(),
       say: (text) => this.#say(text),
       reload: (id) => this.reload(id),
       redraw: () => store.changed(),

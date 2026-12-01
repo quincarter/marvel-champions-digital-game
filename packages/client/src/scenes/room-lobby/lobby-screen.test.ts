@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RouteVisit } from "../../router/route-visit.js";
 import { RoomLobbyStore } from "../../shared/stores/room-lobby.store.js";
 import { LobbyScreen } from "./lobby-screen.js";
 import { lobbyStateFor } from "./lobby-state.js";
@@ -15,16 +16,25 @@ vi.mock("../../ui/report-export.js", () => ({ copyText: vi.fn() }));
 
 function setup(alive = { up: true }) {
   const store = new RoomLobbyStore();
-  const host = { isActive: () => false, stop: vi.fn(), leave: vi.fn(), launch: vi.fn(), key: "RoomLobby" };
+  // `alive` is the scene behind the page; the visit is the page's own.
+  const host = {
+    isActive: () => false,
+    stop: vi.fn(),
+    leave: vi.fn(),
+    launch: vi.fn(),
+    key: "RoomLobby",
+    alive: () => alive.up,
+  };
+  const visit = new RouteVisit();
   const screen = new LobbyScreen({
     host: host as never,
     store,
-    alive: () => alive.up,
+    visit,
     page: () => null,
     focusKey: () => undefined,
     focused: () => null,
   });
-  return { screen, store, host, alive };
+  return { screen, store, host, alive, visit };
 }
 
 beforeEach(() => vi.useFakeTimers());
@@ -41,25 +51,25 @@ describe("LobbyScreen", () => {
     expect(store.revision).toBeGreaterThan(before);
   });
 
-  it("dispose() cancels every delayed call", () => {
-    const { screen, store } = setup();
+  it("the visit's end cancels every delayed call", () => {
+    const { screen, store, visit } = setup();
     screen.say("Nope");
-    screen.dispose();
+    visit.end();
     const before = store.revision;
     vi.advanceTimersByTime(NOTE_MS + 100);
     expect(store.st.note).not.toBeNull();
     expect(store.revision).toBe(before);
   });
 
-  it("a room update after dispose() is ignored", () => {
-    const { screen, store } = setup();
-    screen.dispose();
+  it("a room update after the visit ended is ignored", () => {
+    const { screen, store, visit } = setup();
+    visit.end();
     const room = store.st.room;
     screen.onState({ ...room, role: "guest", connection: "connected" } as never);
     expect(store.st.room).toBe(room);
   });
 
-  it("a room update while the page is gone is ignored", () => {
+  it("a room update while the scene is down is ignored", () => {
     const { screen, store, alive } = setup();
     alive.up = false;
     const room = store.st.room;
@@ -69,11 +79,11 @@ describe("LobbyScreen", () => {
 });
 
 describe("a delayed call from a stale screen", () => {
-  it("does nothing after the screen was disposed and the lobby entered again", () => {
+  it("does nothing after the visit ended and the lobby was entered again", () => {
     const first = setup();
     // Any delayed call the screen made (the note's expiry here; an Epic retry or the guest's back-off go the same way).
     first.screen.say("a note");
-    first.screen.dispose();
+    first.visit.end();
     // Entering the lobby again builds a new screen over the same room.
     const second = setup();
     second.screen.say("another note");
@@ -81,6 +91,17 @@ describe("a delayed call from a stale screen", () => {
     // The first screen's timer was cancelled: its store was not touched; the second ran its own.
     expect(first.store.st.note).not.toBeNull();
     expect(second.store.st.note).toBeNull();
+  });
+});
+
+describe("a delayed call for another room", () => {
+  it("does nothing once the room it was set for has changed", () => {
+    const { screen, store } = setup();
+    store.st.room = { ...store.st.room, code: "AAA111" } as never;
+    screen.say("a note");
+    store.st.room = { ...store.st.room, code: "BBB222" } as never;
+    vi.advanceTimersByTime(NOTE_MS + 100);
+    expect(store.st.note).not.toBeNull();
   });
 });
 

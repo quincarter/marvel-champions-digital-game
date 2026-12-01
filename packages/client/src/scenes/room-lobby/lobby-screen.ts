@@ -21,6 +21,7 @@ import {
   setLobby,
   type RoomState,
 } from "../../platform/room.js";
+import type { RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { viewportBox } from "../../services/focus/focus-hooks.js";
 import type { FocusStop } from "../../services/focus/focus-service.js";
@@ -66,8 +67,11 @@ export interface RoomLobbyData {
 export interface LobbyScreenDeps {
   readonly host: ScreenHost;
   readonly store: RoomLobbyStore;
-  /** The route is up for this visit. */
-  readonly alive: () => boolean;
+  /**
+   * The page's visit (`router/route-visit.ts`): every delayed call is the visit's, and the screen is disposed when it ends,
+   * so a retry or a note's expiry never reaches the room from a page that is gone.
+   */
+  readonly visit: Pick<RouteVisit, "alive" | "setTimeout" | "add">;
   readonly page: () => McRoomLobbyPage | null;
   readonly focusKey: (key: string) => void;
   readonly focused: () => string | null;
@@ -84,8 +88,6 @@ export class LobbyScreen {
   readonly #listScroll = new Map<LobbyTab, LobbyTabPlace>();
   readonly #visit = new PendingTabVisit();
   #meanings = new Map<string, string>();
-  /** Every delayed call this screen made: none outlives it (a retry after the page is gone must never reach the room). */
-  readonly #timers = new Set<ReturnType<typeof setTimeout>>();
   /** The room closed under the player: nothing draws any more. */
   #dead = false;
   model: LobbyPageModel | null = null;
@@ -128,24 +130,21 @@ export class LobbyScreen {
       touch: false,
       onTab: (tab) => this.chooseTab(tab),
     });
+    deps.visit.add(() => this.#dispose());
   }
 
-  #disposed = false;
-
+  /** The visit is alive, its screen is still up and the room did not close under the player. */
   alive(): boolean {
-    return !this.#dead && !this.#disposed && this.#d.alive();
+    return !this.#dead && this.#d.visit.alive && this.#d.host.alive();
   }
 
+  /** The visit's timer, which the visit's end clears; it also does nothing if the room it was set for has changed. */
   #later(ms: number, fn: () => void): void {
-    if (this.#disposed) return;
     const code = this.#d.store.st.room.code;
-    const timer = setTimeout(() => {
-      this.#timers.delete(timer);
-      // Neither the visit nor the room it was scheduled for may be gone: no side effect from a stale screen.
+    this.#d.visit.setTimeout(() => {
       if (!this.alive() || this.#d.store.st.room.code !== code) return;
       fn();
     }, ms);
-    this.#timers.add(timer);
   }
 
   #redraw(): void {
@@ -232,11 +231,8 @@ export class LobbyScreen {
     return undo;
   }
 
-  /** The screen is going. */
-  dispose(): void {
-    for (const timer of this.#timers) clearTimeout(timer);
-    this.#timers.clear();
-    this.#disposed = true;
+  /** The screen is going (its visit ended). */
+  #dispose(): void {
     if (this.#d.host.isActive(SCENES.roomModePicker)) this.#d.host.stop(SCENES.roomModePicker);
     this.leases.dispose();
   }

@@ -178,8 +178,9 @@ export class LobbyFlows {
       let store;
       try {
         store = await enterSeatGame(result.host);
-        // The player left while the seat installed: the seat THIS attempt put on the session goes again (never a newer one:
-        // a later attempt replaced it, and `activeSeat` is then not this host), and nothing navigates.
+        // The player left while the seat installed (the lobby's visit ended, so `alive` reads false; the await is not
+        // `visit.guard`ed, as this cleanup must still run): the seat THIS attempt put on the session goes again (never a
+        // newer one: a later attempt replaced it, and `activeSeat` is then not this host), and nothing navigates.
         if (!this.#d.alive()) {
           if (activeSeat() === result.host) leaveSeatGame();
           return;

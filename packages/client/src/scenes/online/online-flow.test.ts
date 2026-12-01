@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RouteVisit } from "../../router/route-visit.js";
 import { OnlineStore } from "../../shared/stores/online.store.js";
 import { SCENES } from "../keys.js";
 import { OnlineFlow } from "./online-flow.js";
@@ -46,14 +47,16 @@ vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }
 
 function setup(alive = { up: true }) {
   const store = new OnlineStore();
-  const host = { launch: vi.fn(), leave: vi.fn(), stop: vi.fn(), isActive: () => false };
+  // `alive` is the scene behind the page; the visit is the page's own.
+  const host = { launch: vi.fn(), leave: vi.fn(), stop: vi.fn(), isActive: () => false, alive: () => alive.up };
+  const visit = new RouteVisit();
   const flow = new OnlineFlow({
     host: host as never,
     store,
-    alive: () => alive.up,
+    visit,
     restoreCode: () => undefined,
   });
-  return { flow, store, host, alive };
+  return { flow, store, host, alive, visit };
 }
 
 beforeEach(() => {
@@ -108,15 +111,28 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
     expect(store.busy).toBe("host");
   });
 
-  it("a resume that answers after the page is gone navigates nowhere", async () => {
+  it("a resume that answers after the page's visit ended navigates nowhere", async () => {
     session.store.state = { status: "ready", game: null };
-    const { flow, host } = setup();
+    const { flow, host, visit } = setup();
     const resume = deferredResume();
-    const done = flow.continueSingle("g1");
-    flow.stop();
+    void flow.continueSingle("g1");
+    visit.end();
     resume.finish();
-    await done;
+    // The guarded await never settles after the end: give the resume every chance to answer.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.leave).not.toHaveBeenCalled();
+  });
+
+  it("a visit after the one that started a resume is not held by it", async () => {
+    session.store.state = { status: "ready", game: null };
+    const first = setup();
+    deferredResume();
+    void first.flow.continueSingle("g1");
+    first.visit.end();
+    // Play online entered again: the new visit's flow answers Back at once.
+    const second = setup();
+    second.flow.heard({ type: "back" } as never);
+    expect(second.host.leave).toHaveBeenCalledWith(SCENES.title);
   });
 });
 
@@ -150,10 +166,10 @@ describe("OnlineFlow waiting for the room", () => {
     expect(store.busy).toBe("host");
   });
 
-  it("stop() drops the listener", () => {
-    const { flow } = setup();
+  it("the visit's end drops the listener", () => {
+    const { flow, visit } = setup();
     flow.host();
-    flow.stop();
+    visit.end();
     expect(room.listener).toBeNull();
   });
 });

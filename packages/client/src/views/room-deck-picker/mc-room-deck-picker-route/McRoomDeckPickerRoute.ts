@@ -1,5 +1,5 @@
 import { SignalWatcher } from "@lit-labs/signals";
-import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../mc-room-deck-picker-page/mc-room-deck-picker-page.js";
 import type { McRoomDeckPickerPage } from "../mc-room-deck-picker-page/McRoomDeckPickerPage.js";
 import type { RoomPickerEvent } from "../../../components/room-deck-picker/room-deck-picker.types.js";
@@ -10,6 +10,8 @@ import { SceneRender } from "../../../dom/scene-render.js";
 import { collectStops, bindStopFocus, deepActiveElement } from "../../../dom/element-stops.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { warmDeckWorker } from "../../../platform/room.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { whenRoomDeckPickerVisit, type RoomDeckPickerVisit } from "../../../scenes/room-deck-picker.js";
 import { installPickerDebug } from "../../../scenes/room-deck-picker/picker-data.js";
@@ -21,7 +23,7 @@ import { installFocusHooks, viewportBox } from "../../../services/focus/focus-ho
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
-import { hostOfScene, type ScreenHost } from "../../../services/screen-host.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { RoomDeckPickerStore } from "../../../shared/stores/room-deck-picker.store.js";
 import { campaignFrameOf } from "../../../ui/campaign-chrome.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -39,7 +41,7 @@ import { pickerFocusHandlers, pickerStopsOf, type PickerStops } from "./picker-r
  *
  * @element mc-room-deck-picker-route
  */
-export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
+export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
   static override properties: PropertyDeclarations = { size: { state: true }, ready: { state: true } };
 
   declare size: { width: number; height: number };
@@ -49,20 +51,19 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     stops: this.#stops?.stops ?? [],
     handlers: this.#handlers,
   }));
-  #visit: RoomDeckPickerVisit | null = null;
+  /** This visit's screen has started (the scene came up). */
+  #started = false;
   #host: ScreenHost | null = null;
   #store: RoomDeckPickerStore | null = null;
   #flow: PickerFlow | null = null;
   #glyphs: ControlGlyphs | null = null;
   #fade: PageFade | null = null;
   readonly #leases = new PictureLeases();
-  readonly #turns = new SceneRender(() => this.isConnected && this.#visit !== null);
+  readonly #turns = new SceneRender(() => this.isConnected && this.#started);
   #stops: PickerStops | null = null;
   #handlers: FocusHandlers = {};
   /** What the last draw showed: whether the open deck's details are the whole screen. */
   #sheet = false;
-  #end: (() => void)[] = [];
-  #resize: ResizeObserver | null = null;
   #watched: McRoomDeckPickerPage | null = null;
   /** Draws begun so far, and what is owed to the first draw after the one it was asked in (a focus after a render). */
   #drawn = 0;
@@ -84,26 +85,21 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     this.dataset.scene = SCENES.roomDeckPicker;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
-    this.#waiting = new AbortController();
-    void whenRoomDeckPickerVisit(this.#waiting.signal).then((visit) => {
-      if (this.isConnected) this.#start(visit);
-    });
+    const visit = this.visit;
+    // A page that went before the scene came up stops waiting (the signal), and never starts (the guard).
+    void visit.guard(whenRoomDeckPickerVisit(visit.signal)).then((screen) => this.#start(screen, visit));
   }
 
-  #waiting: AbortController | null = null;
-
   override disconnectedCallback(): void {
+    // Ends this visit: the flow stops, and its timers, listeners and awaits with it.
     super.disconnectedCallback();
-    this.#waiting?.abort();
-    this.#waiting = null;
-    for (const fn of this.#end.splice(0).reverse()) fn();
     this.#turns.close();
     for (const item of this.#queued.splice(0)) item.done(false);
-    this.#flow?.stop();
     this.#store?.decks?.destroy();
     this.#leases.dispose();
     this.#glyphs?.dispose();
-    this.#visit = null;
+    this.#started = false;
+    this.#host = null;
     this.#store = null;
     this.#flow = null;
     this.#fade?.destroy();
@@ -114,13 +110,14 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     return this.querySelector<McRoomDeckPickerPage>("mc-room-deck-picker-page");
   }
 
-  #start(visit: RoomDeckPickerVisit): void {
-    this.#visit = visit;
-    const scene = visit.scene;
-    const host = hostOfScene(scene);
+  #start(screen: RoomDeckPickerVisit, visit: RouteVisit): void {
+    this.#started = true;
+    const scene = screen.scene;
+    // Everything this visit starts answers to it: a room answer or a press after the player left touches nothing.
+    const host = visitScreenHost(hostOfScene(scene), visit);
     this.#host = host;
-    const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
-    const store = new RoomDeckPickerStore(visit.data);
+    const alive = (): boolean => host.alive();
+    const store = new RoomDeckPickerStore(screen.data);
     this.#store = store;
     // The deck worker boots and takes the packs while the player is still choosing, so Pick does not wait on it.
     if (!store.preview) warmDeckWorker();
@@ -131,7 +128,7 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     const flow = new PickerFlow({
       host,
       store,
-      alive,
+      visit,
       // Asked just after the store changed: it runs once the draw that shows that change has settled, never an older one.
       afterRender: (fn) =>
         new Promise<boolean>((resolve) => {
@@ -159,47 +156,43 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
       text: (field, text) => (field === SEARCH_FIELD ? flow.search(text) : flow.importText(text)),
       submit: (text) => flow.importSubmit(text),
     });
-    this.#end.push(unbindFields);
+    visit.add(unbindFields);
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
         nextFrame: (fn) => void requestAnimationFrame(() => fn()),
         cancelFrame: () => undefined,
-        onEnd: (fn) => void this.#end.push(fn),
+        onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,
       },
       () => store.changed(),
     );
     this.#measure();
-    this.#resize = new ResizeObserver(() => this.#measure());
-    this.#resize.observe(this);
-    this.#end.push(() => this.#resize?.disconnect());
+    const resize = new ResizeObserver(() => this.#measure());
+    resize.observe(this);
+    visit.add(() => resize.disconnect());
     // The screen's own fade: a camera fade-out (goToScreen) is mirrored over the page for the same length and colour.
     const camera = scene.cameras.main;
     const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
-    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
+    visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     // A pack's picture that resolves later (a hero's scan, once its pack has loaded) draws in place of the blank.
-    this.#end.push(onArtChange(() => alive() && store.changed()));
-    this.#end.push(
+    visit.add(onArtChange(() => alive() && store.changed()));
+    visit.add(
       onLanguageChange(() => {
         store.details = null;
         if (alive()) store.changed();
       }),
     );
-    const live = (): void => this.requestUpdate();
-    window.addEventListener(PAGE_LIVE_EVENT, live);
-    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
-    this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
+    visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // A press-and-hold on a card picture opens Inspect.
-    const inspect = (event: Event): void => {
+    visit.listen(this, "mc-card-inspect", (event) => {
       const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: unknown }>).detail;
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
-    };
-    this.addEventListener("mc-card-inspect", inspect);
-    this.#end.push(() => this.removeEventListener("mc-card-inspect", inspect));
+    });
     flow.listen();
     this.ready = true;
     this.#fade?.in();
