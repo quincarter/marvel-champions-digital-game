@@ -66,6 +66,7 @@ import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
 import { applyViewportFit } from "./platform/platform.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
+import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
 import { installTouchEchoGuard } from "./platform/touch-echo-guard.js";
 import { dropOffCanvasPresses } from "./dom/off-canvas-presses.js";
 import { applyDesktopWindowOnLaunch, desktopLaunchSettings, setRenderSizeHandler } from "./platform/desktop-window.js";
@@ -264,6 +265,13 @@ const preloadAfterTitle = (): void => {
 };
 if (game.scene.isBooted) preloadAfterTitle();
 else game.events.once(Phaser.Core.Events.READY, preloadAfterTitle);
+
+// iOS: a page that launches zoomed in draws past the glass (#1112); fit it back once the first screen is drawn, and on
+// every later viewport resize or return to the app.
+installIosLaunchRefit(game, (check) => {
+  if (game.scene.isBooted) game.events.once(Phaser.Core.Events.POST_RENDER, check);
+  else game.events.once(Phaser.Core.Events.READY, () => game.events.once(Phaser.Core.Events.POST_RENDER, check));
+});
 
 // The desktop app's saved window mode and resolution (Settings > Display > Window); nothing off desktop. A Steam
 // Deck or Bazzite starts in Fullscreen until the player picks a window mode of their own.

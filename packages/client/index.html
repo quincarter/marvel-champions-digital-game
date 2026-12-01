@@ -22,6 +22,9 @@
       glass (#1085). Capacitor and Tauri set their globals before any page script, so this sniff sees them.
       `applyViewportFit` still runs, and does nothing once the meta says cover. The two are kept in step by
       src/platform/viewport-fit-bootstrap.test.ts, which runs this very script.
+      On an iPhone or iPad it also adds maximum-scale=1 here (`platform/ios-input-zoom.ts`, #939): set after the first
+      layout, it left the iOS app's page zoomed in on launch, cut off right and bottom (#1112).
+      `applyIosInputZoomGuard` is the fallback, and leaves a meta that already has a maximum-scale alone.
     -->
     <script id="mc-viewport-fit">
       (function () {
@@ -35,6 +38,10 @@
         var meta = document.querySelector('meta[name="viewport"]');
         if ((native || installed) && meta && meta.content.indexOf("viewport-fit") < 0)
           meta.content += ", viewport-fit=cover";
+        var nav = window.navigator || {};
+        var ua = nav.userAgent || "";
+        var ios = /\b(iPhone|iPad|iPod)\b/.test(ua) || (/\bMacintosh\b/.test(ua) && (nav.maxTouchPoints || 0) > 1);
+        if (ios && meta && !/maximum-scale\s*=/.test(meta.content)) meta.content += ", maximum-scale=1";
       })();
     </script>
     <title>Marvel Champions</title>
