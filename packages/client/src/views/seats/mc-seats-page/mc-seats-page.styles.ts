@@ -64,6 +64,25 @@ export const McSeatsPageStyles = [
       inset: 0;
       z-index: 5;
     }
+    /*
+     * A short screen (a phone held sideways): the opened seats, the filters and the roster cannot all fit, so the main column
+     * scrolls (the bubble stays pinned at its top, "Edit seats" always reachable) and the roster keeps a usable height of
+     * its own, which it scrolls inside as ever.
+     */
+    :host([short]) .main {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-bottom: 8px;
+    }
+    :host([short]) .team {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    :host([short]) .roster {
+      flex: 1 0 168px;
+      min-height: 168px;
+    }
     :host([wide]) {
       grid-template-columns: minmax(0, 1fr) 300px;
       grid-template-rows: auto minmax(0, 1fr) auto;

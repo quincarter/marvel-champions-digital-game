@@ -24,6 +24,9 @@ import { teamModelOf } from "./seats-team-model.js";
 import { detailModelOf, footerModelOf, pairModelsOf, seatModelsOf, summaryModelOf } from "./seats-table-model.js";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
 
+/** Under this game height the page is short (a phone held sideways): see `SeatsPageModel.short`. */
+export const SHORT_HEIGHT = 480;
+
 export interface PageInput {
   readonly scene: Phaser.Scene;
   readonly st: SeatsState;
@@ -147,6 +150,7 @@ export function buildSeatsPage(input: PageInput): PageBuild {
     wide,
     hints: wide ? input.hints() : null,
     team: teamModelOf(seats, st.teamOpen),
+    short: height < SHORT_HEIGHT,
     notice: conflicts > 0 ? `${conflictNoticeOf(conflicts)} ▸` : null,
   };
   glyphs.settled();

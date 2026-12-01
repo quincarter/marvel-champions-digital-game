@@ -388,7 +388,7 @@ test("Take your seats: the pad's B and Y make the same jump", async ({ page }) =
   expect(await activeScenes(page)).toContain("Seats");
 });
 
-// #1096: the team bubble and the Filters toggle are stops of their own, and the stops they hide are not walked.
+// #1096: the Filters toggle is a stop of its own, and the chip stops it hides are not walked (the team bubble: setup-compact-controller.spec.ts).
 const routeKeys = (page: Page, scene: string): Promise<string[]> =>
   page.evaluate(
     (key) =>
@@ -402,39 +402,6 @@ async function tabTo(page: Page, scene: string, key: string): Promise<void> {
   for (let i = 0; i < 20 && (await focusOf(page, scene)) !== key; i += 1) await page.keyboard.press("Tab");
   expect(await focusOf(page, scene), `Tab reaches ${key}`).toBe(key);
 }
-
-test("Take your seats: the team bubble is one stop, Enter opens it, and B shuts it without leaving the screen", async ({
-  page,
-}, info) => {
-  test.skip(info.project.name === "phone", "the bubble is the wide layout");
-  test.setTimeout(120_000);
-  await openApp(page, "screen=seats&players=1&unlock=all", { landing: "Seats" });
-  const shut = await routeKeys(page, "Seats");
-  expect(shut).toContain("team-toggle");
-  expect(
-    shut.filter((key) => key.startsWith("seat:")),
-    "no seat stops while it is shut",
-  ).toEqual([]);
-  await tabTo(page, "Seats", "team-toggle");
-  await page.keyboard.press("Enter");
-  await waitFor(async () => ((await routeKeys(page, "Seats")).includes("seat:0") ? true : null), "the seats", 10_000);
-  const open = await routeKeys(page, "Seats");
-  // The seat stops come back in the order they always had, right after the toggle (a seat still to fill first has no stop).
-  expect(open.slice(open.indexOf("team-toggle"), open.indexOf("team-toggle") + 3)).toEqual([
-    "team-toggle",
-    "seat:0",
-    "seat:1",
-  ]);
-  await page.keyboard.press("Tab");
-  expect(await focusOf(page, "Seats")).toBe("seat:0");
-  await page.keyboard.press("Escape");
-  await waitFor(async () => ((await routeKeys(page, "Seats")).includes("seat:0") ? null : true), "B shuts it", 10_000);
-  expect(await focusOf(page, "Seats"), "focus rests on the bubble").toBe("team-toggle");
-  expect(await activeScenes(page)).toContain("Seats");
-  // With it shut, B from the bubble backs out as ever.
-  await page.keyboard.press("Escape");
-  await waitFor(sceneIs(page, "ScenarioSelect"), "B from the shut bubble backs out", 15_000);
-});
 
 test("Scenario select: the Filters toggle is a stop and the chip stops exist only while it is open", async ({
   page,

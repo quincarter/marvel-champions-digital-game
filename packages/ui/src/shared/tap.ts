@@ -19,10 +19,15 @@ function contains(rect: DOMRect, x: number, y: number): boolean {
   return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 }
 
-/** The clipping ancestors (scroll viewports) among a press's path: a point outside one is not on the control. */
+/**
+ * The clipping ancestors (scroll viewports) among a press's path: a point outside one is not on the control. Only the
+ * nodes above the control count: a part inside it that clips its own text (a line truncated with `overflow: hidden`) is
+ * not a viewport, and a press on the control just past that line's edge is still on the control.
+ */
 function clippingAncestors(path: readonly Element[], element: Element): readonly Element[] {
-  return path.filter((node) => {
-    if (node === element) return false;
+  const at = path.indexOf(element);
+  return path.filter((node, index) => {
+    if (index <= at) return false;
     const { overflowX, overflowY } = getComputedStyle(node);
     return [overflowX, overflowY].some((value) => value !== "visible" && value !== "");
   });

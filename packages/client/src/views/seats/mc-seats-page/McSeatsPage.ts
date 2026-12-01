@@ -31,19 +31,23 @@ export class McSeatsPage extends LitElement {
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     wide: { type: Boolean, reflect: true },
+    short: { type: Boolean, reflect: true },
   };
 
   declare model: SeatsPageModel | null;
   declare wide: boolean;
+  declare short: boolean;
 
   constructor() {
     super();
     this.model = null;
     this.wide = false;
+    this.short = false;
   }
 
   override willUpdate(): void {
     this.wide = this.model?.wide ?? false;
+    this.short = this.model?.short ?? false;
   }
 
   /** The section the scene reads back from (the roster's scroller, the filters' search field), by its tag. */
@@ -84,6 +88,7 @@ export class McSeatsPage extends LitElement {
                 .pairs=${page.pairs}
                 .summary=${page.summary}
                 ?compact=${!wide}
+                ?short=${page.short ?? false}
               ></mc-seats-table>`
         }
         <mc-seats-notice class="notice" .text=${page.notice ?? ""}></mc-seats-notice>
