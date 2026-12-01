@@ -66,6 +66,8 @@ import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
 import { applyViewportFit } from "./platform/platform.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
+import { installTouchEchoGuard } from "./platform/touch-echo-guard.js";
+import { dropOffCanvasPresses } from "./dom/off-canvas-presses.js";
 import { applyDesktopWindowOnLaunch, desktopLaunchSettings, setRenderSizeHandler } from "./platform/desktop-window.js";
 import { storedSettingsOverrides } from "./settings-store.js";
 import { applyRenderSize } from "./ui/render-resolution.js";
@@ -109,6 +111,8 @@ setTextResolution(textResolutionFor(settings, renderScale, drawsAtScreenDensity(
 applyViewportFit();
 // iOS zooms the page in on a focused text field and never back out (#939).
 applyIosInputZoomGuard();
+// Before Phaser listens: the mouse events a touch on a panel echoes must never press the board under it.
+installTouchEchoGuard();
 installLazyText();
 installDesktopType();
 setDesktopType(formFactorFor(window.innerWidth, window.innerHeight) === "desktop");
@@ -199,6 +203,10 @@ const noteRenderer = (): void =>
   setCanvasFallback(fellBackToCanvas(rendererOptions, game.config.renderType === Phaser.CANVAS));
 if (game.isBooted) noteRenderer();
 else game.events.once(Phaser.Core.Events.BOOT, noteRenderer);
+// A press that begins on a panel over the canvas is the panel's: Phaser stops hearing presses off the canvas once its
+// input listens (`dom/off-canvas-presses.ts`).
+if (game.isBooted) dropOffCanvasPresses(game.input);
+else game.events.once(Phaser.Core.Events.BOOT, () => dropOffCanvasPresses(game.input));
 // Dark mode (#459): before Boot draws anything, so the first frame is already in the player's scheme.
 installColorScheme(game);
 

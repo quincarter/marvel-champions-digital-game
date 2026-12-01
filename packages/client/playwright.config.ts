@@ -169,6 +169,7 @@ export default defineConfig({
         "off-turn-action.spec.ts",
         "which-ability.spec.ts",
         "slingshot-hand-action.spec.ts",
+        "card-view-touch-echo.spec.ts",
         "threat-popup.spec.ts",
         "routed-tucked.spec.ts",
         "assault-thwart-preview.spec.ts",
