@@ -29,6 +29,8 @@ const QUESTIONS: ReadonlySet<string> = new Set([
 
 export interface InputOwners {
   readonly runningKeys: readonly string[];
+  /** The committed screen's scene key (`router.current.scene`), so a routed scene over a page counts as an overlay. */
+  readonly screenKey: string | undefined;
   /** The achievement popup's opened list is held. */
   readonly listHeld: boolean;
 }
@@ -36,6 +38,7 @@ export interface InputOwners {
 export function pageInputOwnedElsewhere(owners: InputOwners): boolean {
   if (owners.listHeld) return true;
   return (
-    owners.runningKeys.some((key) => QUESTIONS.has(key) || CANVAS_OVERLAYS.has(key)) || overlayUp(owners.runningKeys)
+    owners.runningKeys.some((key) => QUESTIONS.has(key) || CANVAS_OVERLAYS.has(key)) ||
+    overlayUp(owners.runningKeys, owners.screenKey)
   );
 }

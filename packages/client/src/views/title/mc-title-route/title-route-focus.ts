@@ -7,6 +7,7 @@ import { focusStopsOf } from "../../../dom/element-stops.js";
 import { hasDesktopWindow } from "../../../platform/desktop-window.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { appRouter } from "../../../router/app-router.js";
 import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { titleMenuFocusOrder } from "../../../view/screen-focus.js";
@@ -122,6 +123,7 @@ export function titleFocusHandlers(order: readonly string[], hooks: TitleFocusHo
     blocked: () =>
       pageInputOwnedElsewhere({
         runningKeys: host.runningKeys(),
+        screenKey: appRouter().current.scene,
         listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
     // The pop-ups of the top row leave the page its keys but answer the pad themselves.

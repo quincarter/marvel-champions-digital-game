@@ -7,21 +7,33 @@ afterEach(() => document.body.replaceChildren());
 
 describe("overlayUp", () => {
   it("is false with only screens, chrome and the always-on scenes running", () => {
-    expect(overlayUp([SCENES.boot, SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton])).toBe(false);
+    expect(
+      overlayUp([SCENES.boot, SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton], SCENES.title),
+    ).toBe(false);
   });
 
   it("is true for a modal DOM overlay", () => {
     for (const key of [SCENES.settings, SCENES.syncSetupPrompt, SCENES.tutorialResumeConfirm])
-      expect(overlayUp([SCENES.music, SCENES.title, key]), key).toBe(true);
+      expect(overlayUp([SCENES.music, SCENES.title, key], SCENES.title), key).toBe(true);
   });
 
   it("is false for the top row's own pop-ups, which leave the screen pressable", () => {
     for (const key of [SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
-      expect(overlayUp([SCENES.music, SCENES.title, key]), key).toBe(false);
+      expect(overlayUp([SCENES.music, SCENES.title, key], SCENES.title), key).toBe(false);
   });
 
   it("is false for a canvas overlay, which hides the page instead", () => {
-    expect(overlayUp([SCENES.music, SCENES.title, SCENES.gamesList])).toBe(false);
+    expect(overlayUp([SCENES.music, SCENES.title, SCENES.gamesList], SCENES.title)).toBe(false);
+  });
+
+  it("counts a route-bearing scene as an overlay unless it is the committed screen", () => {
+    // Your stats launched over Settings over a Title page: the Title page has no scene running.
+    expect(overlayUp([SCENES.music, SCENES.settings, SCENES.playerStats], SCENES.title)).toBe(true);
+    expect(overlayUp([SCENES.music, SCENES.aspectLesson], SCENES.title)).toBe(true);
+    // The same scene as the screen itself is no overlay.
+    expect(overlayUp([SCENES.music, SCENES.playerStats], SCENES.playerStats)).toBe(false);
+    // An overlay over a scene screen.
+    expect(overlayUp([SCENES.music, SCENES.decks, SCENES.playerStats], SCENES.decks)).toBe(true);
   });
 });
 
@@ -32,7 +44,11 @@ describe("installOverlayLayer", () => {
     outlet.append(button);
     document.body.append(outlet);
     let running: string[] = [SCENES.music, SCENES.title];
-    const layer = installOverlayLayer(outlet, () => running);
+    const layer = installOverlayLayer(
+      outlet,
+      () => running,
+      () => SCENES.title,
+    );
     return { outlet, button, layer, set: (keys: string[]) => (running = keys) };
   }
 
@@ -88,6 +104,29 @@ describe("installOverlayLayer", () => {
     // Nothing to give focus back to: it is not moved onto something else.
     expect(document.activeElement).not.toBe(button);
     expect(document.activeElement === document.body || document.activeElement === null).toBe(true);
+  });
+
+  it("keeps the page inert under a route-bearing overlay until the last overlay closes, whichever closes first", () => {
+    const { outlet, layer, set } = rig();
+    set([SCENES.music, SCENES.settings, SCENES.playerStats]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(true);
+    // Settings closes first: Your stats is still up over the page.
+    set([SCENES.music, SCENES.playerStats]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(true);
+    set([SCENES.music]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(false);
+    // And the other way round.
+    set([SCENES.music, SCENES.playerStats, SCENES.aspectLesson]);
+    layer.sync();
+    set([SCENES.music, SCENES.aspectLesson]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(true);
+    set([SCENES.music]);
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(false);
   });
 
   it("leaves the page live when disposed", () => {
