@@ -374,7 +374,7 @@ test.describe("Take your seats team bubble", () => {
       keys.filter((key) => key.startsWith("seat:")),
       "the cards are folded away",
     ).toEqual([]);
-    await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team .avatar")).toHaveCount(4);
+    await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
     expect((await findText(page, "Editing seat 1", "Seats")).length).toBeGreaterThan(0);
 
     await pressHookStop(page, "__mcSeatsDebug", "team-toggle");
@@ -415,7 +415,7 @@ for (const view of [
       expect(toggle!.x).toBeGreaterThanOrEqual(0);
       expect(toggle!.x + toggle!.width).toBeLessThanOrEqual(view.size.width + 1);
       expect((await stops()).filter((stop) => stop.key.startsWith("seat:"))).toEqual([]);
-      await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team .avatar")).toHaveCount(4);
+      await expect(page.locator("#mc-ui [data-scene='Seats'] mc-seats-team mc-seats-avatar")).toHaveCount(4);
       // The word that opens it is drawn whole inside the bubble.
       const box = await page.evaluate(() => {
         const team = document

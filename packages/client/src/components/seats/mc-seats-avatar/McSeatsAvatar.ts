@@ -32,12 +32,21 @@ export class McSeatsAvatar extends LitElement {
     );
   }
 
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.setAttribute("role", "img");
+  }
+
+  /** The host carries the seat's label and frame (the styles key off `data-frame`). */
+  override willUpdate(): void {
+    if (!this.avatar) return;
+    this.setAttribute("aria-label", this.avatar.label);
+    this.dataset.frame = this.avatar.frame;
+  }
+
   override render() {
     const avatar = this.avatar;
     if (!avatar) return nothing;
-    this.setAttribute("role", "img");
-    this.setAttribute("aria-label", avatar.label);
-    this.dataset.frame = avatar.frame;
     return html`${
         avatar.picture
           ? html`<mc-picture-tile class="art" .picture=${avatar.picture} .frame=${1}></mc-picture-tile>`

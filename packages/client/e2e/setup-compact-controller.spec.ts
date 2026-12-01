@@ -19,6 +19,9 @@ const B = 1;
 const LT = 6;
 const DPAD_UP = 12;
 const DPAD_DOWN = 13;
+const DPAD_RIGHT = 15;
+/** A seat card's stop inside the open bubble. */
+const SEAT_CARD = /^seat:\d+$/;
 
 /**
  * The shared fake pad. `plugged: false` keeps it out of `getGamepads()` until `plugPad`, so mouse setup on a phone is not
@@ -113,18 +116,47 @@ const routeKeys = (page: Page, scene: string): Promise<string[]> =>
     scene,
   );
 
-/** The D-pad, one direction at a time, until focus is on `key` (arrival focus is the topmost hero, so the controls above it are reached going up). */
-async function padTo(page: Page, scene: string, key: string, direction: "up" | "down", limit = 40): Promise<void> {
+/**
+ * The D-pad, one press at a time, until focus is on `key`. It walks `direction` first; at the edge of the route (no move,
+ * or the screen chrome above Back, where a screen with no focus yet lands on the first press up) it turns round once.
+ */
+async function padTo(
+  page: Page,
+  scene: string,
+  key: string | RegExp,
+  direction: "up" | "down",
+  limit = 40,
+): Promise<string> {
+  const hit = (at: string | null | undefined): boolean =>
+    at != null && (typeof key === "string" ? at === key : key.test(at));
   const walked: (string | null)[] = [await focusOf(page, scene)];
-  for (let i = 0; i < limit && walked.at(-1) !== key; i += 1) {
+  let way = direction;
+  let turned = false;
+  for (let i = 0; i < limit && !hit(walked.at(-1)); i += 1) {
     // One move per press: released as soon as focus moves, so a held D-pad never repeats past the stop.
     const from = walked.at(-1);
-    await press(page, direction === "up" ? DPAD_UP : DPAD_DOWN, async () => (await focusOf(page, scene)) !== from);
+    await press(page, way === "up" ? DPAD_UP : DPAD_DOWN, async () => (await focusOf(page, scene)) !== from);
     const at = await focusOf(page, scene);
-    if (at === from) break;
-    walked.push(at);
+    if (at !== from) walked.push(at);
+    const edge = at === from || (way === "up" && at?.startsWith("chrome:") === true);
+    if (edge) {
+      if (turned) break;
+      turned = true;
+      way = way === "up" ? "down" : "up";
+    }
   }
-  expect(walked.at(-1), `the pad reaches ${key} (walked ${walked.join(" > ")})`).toBe(key);
+  expect(hit(walked.at(-1)), `the pad reaches ${key} (walked ${walked.join(" > ")})`).toBe(true);
+  return walked.at(-1)!;
+}
+
+/** D-pad right along a row until focus is on `key`. */
+async function padRightTo(page: Page, scene: string, key: string, limit = 6): Promise<void> {
+  for (let i = 0; i < limit && (await focusOf(page, scene)) !== key; i += 1) {
+    const from = await focusOf(page, scene);
+    await press(page, DPAD_RIGHT, async () => (await focusOf(page, scene)) !== from);
+    if ((await focusOf(page, scene)) === from) break;
+  }
+  expect(await focusOf(page, scene), `the pad reaches ${key} along the row`).toBe(key);
 }
 
 async function tabTo(page: Page, scene: string, key: string, limit = 40): Promise<void> {
@@ -179,8 +211,9 @@ test.describe("Take your seats with a gamepad", () => {
     await openSeats(page, "players=1", { pad: true });
     await padTo(page, "Seats", "team-toggle", "up");
     await press(page, A, () => hasKey(page, "Seats", "seat:0"));
-    await padTo(page, "Seats", "seat:0", "down");
-    await press(page, B, async () => !(await hasKey(page, "Seats", "seat:0")));
+    // The first seat card the D-pad meets under the bubble (the cards sit side by side).
+    const seat = await padTo(page, "Seats", SEAT_CARD, "down");
+    await press(page, B, async () => !(await hasKey(page, "Seats", seat)));
     const state = await focusState(page, "Seats");
     expect(state.focus).toBe("team-toggle");
     expect(state.ringShown).toBe(true);
@@ -199,28 +232,31 @@ test.describe("Take your seats with a gamepad", () => {
     test.setTimeout(240_000);
     const errors = trackPageErrors(page);
     await openSeats(page, "players=3", { pad: true });
+    // Seat 4 (empty) becomes the picking seat: open the bubble, A on its card (which shuts it), and open it again.
     await padTo(page, "Seats", "team-toggle", "up");
     await press(page, A, () => hasKey(page, "Seats", "seat:0"));
-    // A hero tile (by D-pad) is the fourth pick: a hero with several decks asks which first.
-    await padTo(page, "Seats", "team-toggle", "up");
-    const tile = (await routeKeys(page, "Seats")).find((key) => key.startsWith("hero:"));
-    expect(tile, "a hero tile is on the route").toBeDefined();
-    await padTo(page, "Seats", tile!, "down", 80);
+    await padTo(page, "Seats", SEAT_CARD, "down");
+    await padRightTo(page, "Seats", "seat:3");
+    await press(page, A, async () => !(await hasKey(page, "Seats", "seat:3")));
+    expect((await findText(page, "Seat 4 is picking", "Seats")).length).toBeGreaterThan(0);
+    expect(await focusOf(page, "Seats")).toBe("team-toggle");
+    await press(page, A, () => hasKey(page, "Seats", "seat:0"));
+    // The fourth pick, by D-pad: a hero nobody has seated (the seeded team is Spider-Man and Captain Marvel twice); a
+    // hero with several decks asks which first.
+    await padTo(page, "Seats", /^hero:precon:(?!core-spider-man|core-captain-marvel)/, "down", 80);
     await press(
       page,
       A,
       async () =>
-        (await findText(page, "4 SEATS FILLED", "Seats")).length > 0 ||
+        (await findText(page, "Play 4 heroes", "Seats")).length > 0 ||
         (await hook<boolean>(page, "__mcSeatsDebug", "decksOpen")) === true,
     );
     if ((await hook<boolean>(page, "__mcSeatsDebug", "decksOpen")) === true) {
-      const deck = (await routeKeys(page, "Seats")).find((key) => key.startsWith("deck:"));
-      expect(deck).toBeDefined();
-      await padTo(page, "Seats", deck!, "down", 12);
-      await press(page, A, async () => (await findText(page, "4 SEATS FILLED", "Seats")).length > 0);
+      await padTo(page, "Seats", /^deck:/, "down", 12);
+      await press(page, A, async () => (await findText(page, "Play 4 heroes", "Seats")).length > 0);
     }
     await waitFor(
-      async () => ((await findText(page, "4 SEATS FILLED", "Seats")).length > 0 ? true : null),
+      async () => ((await findText(page, "Play 4 heroes", "Seats")).length > 0 ? true : null),
       "four seats",
       15_000,
     );
@@ -315,7 +351,9 @@ test.describe("Choose a scenario: clearing the folded box chip", () => {
     await chooseAndFold(page);
     await plugPad(page);
     await wakePad(page);
-    await padTo(page, "ScenarioSelect", "scenario-active-chip", "up");
+    // The chip sits on the search row, right of Filters: down the route to that row, then right along it.
+    await padTo(page, "ScenarioSelect", /^scenario-search/, "up");
+    await padRightTo(page, "ScenarioSelect", "scenario-active-chip");
     await press(page, A, () => cleared(page));
     expect(await cleared(page)).toBe(true);
     const state = await focusState(page, "ScenarioSelect");
