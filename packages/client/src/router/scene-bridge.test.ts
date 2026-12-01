@@ -281,9 +281,25 @@ describe("entry points", () => {
     });
     expect(router.navigate(routeForPath("/decks")!)).toBe(true);
     manager.flush();
+    expect(seen).toEqual(["decks"]);
+    // The screen restarting itself is a real start: a new visit of the same route, which the shell remounts for.
     new Plugin(SCENES.decks).start(SCENES.decks);
     manager.flush();
-    expect(seen).toEqual(["decks"]);
+    expect(seen).toEqual(["decks", "decks"]);
+  });
+
+  it("commits a wake as no change when the woken screen is already the current route", () => {
+    const { manager, classes, game } = rig();
+    manager.add(SCENES.decks);
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    const seen: number[] = [];
+    router.onChange((change) => seen.push(change.visit));
+    game.scene.start(SCENES.decks);
+    manager.get(SCENES.decks).status = "sleeping";
+    manager.get(SCENES.decks).wake();
+    expect(seen).toEqual([1]);
+    expect(router.current.id).toBe("decks");
   });
 });
 
