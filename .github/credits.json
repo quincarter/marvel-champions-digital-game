@@ -37,7 +37,8 @@
       "Stay Humble Eh reported the memory growth on a Mac on Discord.",
       "kitkat reported the Retroid Pocket controls on Discord and tested the fix.",
       "Borja (@javgoro) reported progress syncing slowly between devices on Discord."
-    ]
+    ],
+    "v1.2.0": ["@kirangp reported the iOS app stopping at launch, on #1085."]
   },
   "exclude": []
 }
