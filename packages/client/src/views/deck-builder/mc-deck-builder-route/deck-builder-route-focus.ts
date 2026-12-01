@@ -4,6 +4,7 @@
  * parts by `scenes/deck-builder/builder-stops.ts`.
  */
 import { deepActiveElement } from "../../../dom/element-stops.js";
+import { appRouter } from "../../../router/app-router.js";
 import type { BuilderActions } from "../../../scenes/deck-builder/builder-actions.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
@@ -36,11 +37,12 @@ export function builderFocusHandlers(order: readonly string[], hooks: BuilderFoc
     order,
     // B is the Back button (which asks to confirm when there are unsaved changes).
     onCancel: () => hooks.stops().get("back")?.activate?.(),
-    // The aspect lesson is a screen scene launched over the builder: no overlay layer covers it, so it is named here.
+    // The builder's own pop-ups (and the aspect lesson, which `overlayUp` also counts as a routed scene over the screen).
     blocked: () =>
       builderOverlayUp(hooks.host) ||
       pageInputOwnedElsewhere({
         runningKeys: hooks.host.runningKeys(),
+        screenKey: appRouter().current.scene,
         listHeld: (hooks.host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
     onPage: (direction) => scrollMain(direction * (scroller()?.clientHeight ?? 400) * PAGE),

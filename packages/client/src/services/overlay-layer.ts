@@ -24,14 +24,13 @@ const NON_MODAL: ReadonlySet<string> = new Set([SCENES.languagePopup, SCENES.mus
  * draws it, so every running route-bearing scene is an overlay.
  */
 export function overlayUp(runningKeys: readonly string[], screenKey: string | undefined): boolean {
-  return runningKeys.some(
-    (key) =>
-      !ALWAYS.has(key) &&
-      !NON_MODAL.has(key) &&
-      !CHROME_SCENES.has(key) &&
-      !CANVAS_OVERLAYS.has(key) &&
-      (routeForScene(key) === undefined || key !== screenKey),
-  );
+  return runningKeys.some((key) => {
+    if (ALWAYS.has(key) || NON_MODAL.has(key) || CHROME_SCENES.has(key)) return false;
+    // A routed scene launched over the screen is an overlay even when it draws on the canvas (the aspect lesson over the
+    // deck builder): the hidden page stays inert under it, and focus goes back to its opener when it closes.
+    if (routeForScene(key) !== undefined) return key !== screenKey;
+    return !CANVAS_OVERLAYS.has(key);
+  });
 }
 
 export interface OverlayLayer {
