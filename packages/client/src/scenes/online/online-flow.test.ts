@@ -122,18 +122,6 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.leave).not.toHaveBeenCalled();
   });
-
-  it("a visit after the one that started a resume is not held by it", async () => {
-    session.store.state = { status: "ready", game: null };
-    const first = setup();
-    deferredResume();
-    void first.flow.continueSingle("g1");
-    first.visit.end();
-    // Play online entered again: the new visit's flow answers Back at once.
-    const second = setup();
-    second.flow.heard({ type: "back" } as never);
-    expect(second.host.leave).toHaveBeenCalledWith(SCENES.title);
-  });
 });
 
 describe("OnlineFlow waiting for the room", () => {

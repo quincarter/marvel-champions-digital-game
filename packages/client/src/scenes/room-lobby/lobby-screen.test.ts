@@ -14,8 +14,7 @@ vi.mock("../replay-entry.js", () => ({ introReplay: vi.fn() }));
 vi.mock("../../ui/campaign-chrome.js", () => ({ campaignFrameOf: vi.fn() }));
 vi.mock("../../ui/report-export.js", () => ({ copyText: vi.fn() }));
 
-function setup(alive = { up: true }) {
-  const store = new RoomLobbyStore();
+function setup(alive = { up: true }, store = new RoomLobbyStore()) {
   // `alive` is the scene behind the page; the visit is the page's own.
   const host = {
     isActive: () => false,
@@ -84,12 +83,14 @@ describe("a delayed call from a stale screen", () => {
     // Any delayed call the screen made (the note's expiry here; an Epic retry or the guest's back-off go the same way).
     first.screen.say("a note");
     first.visit.end();
-    // Entering the lobby again builds a new screen over the same room.
-    const second = setup();
+    // The first visit's timer is gone, not merely skipped.
+    expect(vi.getTimerCount()).toBe(0);
+    // Entering the lobby again builds a new screen over the same room's state (lobbyStateFor keeps it per room).
+    const second = setup({ up: true }, first.store);
     second.screen.say("another note");
+    expect(vi.getTimerCount()).toBe(1);
     vi.advanceTimersByTime(NOTE_MS + 100);
-    // The first screen's timer was cancelled: its store was not touched; the second ran its own.
-    expect(first.store.st.note).not.toBeNull();
+    // The second visit's own expiry ran on the shared state.
     expect(second.store.st.note).toBeNull();
   });
 });

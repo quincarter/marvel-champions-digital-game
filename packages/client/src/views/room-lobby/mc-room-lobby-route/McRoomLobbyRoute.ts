@@ -91,6 +91,8 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
     this.#screen = null;
     this.#fade?.destroy();
     this.#fade = null;
+    // A reconnect may reuse the drawn page: its pictures are watched again by the next visit.
+    this.#watched = null;
   }
 
   #page(): McRoomLobbyPage | null {

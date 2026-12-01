@@ -71,6 +71,8 @@ export class LobbyState {
     this.popBlocked = false;
     this.confirmLeave = false;
     this.note = null;
+    // Its reset timer belonged to the last visit, which cleared it on the way out.
+    this.linkCopied = false;
     this.starting = false;
     this.startResult = null;
     this.refused = [];

@@ -104,6 +104,8 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
     this.#flow = null;
     this.#fade?.destroy();
     this.#fade = null;
+    // A reconnect may reuse the drawn page: its pictures are watched again by the next visit.
+    this.#watched = null;
   }
 
   #page(): McRoomDeckPickerPage | null {
