@@ -34,6 +34,7 @@
  *   --frames <n>           Capture n frames instead of one (default 1)
  *   --interval <ms>        Milliseconds between frames (default 50)
  *   --reduced              Emulate prefers-reduced-motion: reduce
+ *   --locale <tag>         The browser's language (es-ES shoots the game in Spanish)
  *   --out <path>           Output PNG (default artifacts/qa/shot.png). With --frames, -NN is appended.
  */
 
@@ -92,6 +93,9 @@ function parse(argv) {
       case "out":
         options.out = value;
         break;
+      case "locale":
+        options.locale = value;
+        break;
       case "click":
       case "rightclick":
       case "hover":
@@ -135,6 +139,7 @@ async function main() {
     deviceScaleFactor: 1,
     reducedMotion: options.reduced ? "reduce" : "no-preference",
     hasTouch: viewport.width < 768,
+    ...(options.locale ? { locale: options.locale } : {}),
   });
   const page = await context.newPage();
   const errors = [];
