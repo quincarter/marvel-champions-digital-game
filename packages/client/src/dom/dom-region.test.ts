@@ -11,6 +11,7 @@ import {
   inputCoveredAbove,
   regionTakesEvents,
   ringZIndex,
+  stackedScenes,
 } from "./dom-region.js";
 
 describe("regionTakesEvents", () => {
@@ -267,6 +268,24 @@ describe("panelZIndex", () => {
 
   it("gives a scene that is not listed no stacking", () => {
     expect(panelZIndex(scenes, "Nope")).toBe(0);
+  });
+
+  it("counts only scenes that are up, so a screen registered under the one showing leaves its panel's z-index alone", () => {
+    const scene = (key: string, status: number) => ({ sys: { settings: { key, status } } });
+    // RUNNING 5, PENDING 0, PAUSED 6, SLEEPING 7, SHUTDOWN 8.
+    const before = stackedScenes([scene("Boot", 8), scene("TrophyRoom", 5), scene("Toast", 5)]);
+    const after = stackedScenes([
+      scene("Boot", 8),
+      scene("Decks", 0),
+      scene("Board", 0),
+      scene("TrophyRoom", 5),
+      scene("Toast", 5),
+    ]);
+    expect(panelZIndex(after, "TrophyRoom")).toBe(panelZIndex(before, "TrophyRoom"));
+    expect(panelZIndex(after, "Toast")).toBeGreaterThan(panelZIndex(after, "TrophyRoom"));
+    // A paused or sleeping screen keeps its place under what was launched over it.
+    const paused = stackedScenes([scene("Board", 6), scene("Pause", 5), scene("Title", 7)]);
+    expect(paused.map((s) => s.key)).toEqual(["Board", "Pause", "Title"]);
   });
 });
 

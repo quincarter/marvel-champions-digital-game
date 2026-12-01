@@ -271,7 +271,14 @@ onFirstScreen(
       if (game.scene.isBooted) watch();
       else game.events.once(Phaser.Core.Events.READY, watch);
     },
-    routeChanged: (cb) => appRouter().onChange(cb),
+    routeChanged: (cb) => appRouter().onChange((change) => cb(change.route.scene)),
+    sceneCreated: (key, cb) => {
+      const scene = game.scene.getScene(key);
+      if (!scene) return;
+      // Already made (a scene past CREATING): at once; otherwise on its create.
+      if (scene.sys.settings.status > Phaser.Scenes.CREATING) cb();
+      else scene.events.once(Phaser.Scenes.Events.CREATE, cb);
+    },
     afterFrame: (cb) => game.events.once(Phaser.Core.Events.POST_RENDER, cb),
   },
   startAppWork,

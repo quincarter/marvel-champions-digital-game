@@ -14,6 +14,7 @@ import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { mayRest } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
+import { setLoopWake } from "./loop-wake.js";
 import type { McApp } from "./mc-app.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
@@ -56,12 +57,15 @@ export function installRouting(
       const offRoom = onRoomState(wake);
       // A screen change with no input behind it (a timer, a finished fetch) still needs the loop for its fade.
       const offScreen = setScreenChangeHook(wake);
+      // A popup that queues itself after an async read (the achievement popup) wakes it too.
+      const offWake = setLoopWake(wake);
       return () => {
         poke = () => {};
         offStore();
         offRouter();
         offRoom();
         offScreen();
+        offWake();
       };
     },
   );
