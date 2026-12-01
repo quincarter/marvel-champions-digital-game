@@ -18,7 +18,7 @@ import { navIntentOf, peekExpandOf } from "../../view/keyboard-intent.js";
 import { spatialStep } from "../../view/spatial-nav.js";
 import { shortcutsFor } from "../../view/input-shortcuts.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";
-import { deepActiveElement } from "../../dom/element-stops.js";
+import { deepActiveElement, focusStopElement } from "../../dom/element-stops.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
 
@@ -201,7 +201,7 @@ export class FocusService {
     if (moved) {
       stop.ensureVisible?.();
       // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
-      if (!isTextEntry(stop.element)) stop.element.focus({ preventScroll: true });
+      focusStopElement(stop.element);
       if (!stop.box) stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
     const box = insetBox(boxOf(stop), stop.inset ?? 0);
@@ -216,6 +216,20 @@ export class FocusService {
   intent(intent: GamepadIntent, source?: "key"): boolean {
     const handlers = this.#handlers();
     if (handlers.blocked?.()) return false;
+    // A field with the caret keeps the keys; B, A and Start (and Escape) take the caret out, and that press is no one else's.
+    const typing = deepActiveElement();
+    if (typing !== null && isTextEntry(typing)) {
+      if (intent === "cancel" || intent === "activate" || intent === "pause") {
+        setTimeout(() => {
+          const field = deepActiveElement() as HTMLElement | null;
+          const host = (field?.getRootNode() as ShadowRoot | undefined)?.host as { blurInput?: () => void } | undefined;
+          if (host?.blurInput) host.blurInput();
+          else field?.blur();
+        }, 0);
+        return true;
+      }
+      return false;
+    }
     const stops = this.#order();
     if (intent === "cancel") {
       // Without a page handler Escape just drops focus (and the key goes on).

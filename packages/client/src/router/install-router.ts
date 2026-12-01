@@ -7,6 +7,7 @@
  */
 import { html } from "lit";
 import type Phaser from "phaser";
+import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
@@ -84,7 +85,11 @@ export function installRouting(
     stop: (key) => void game.scene.stop(key),
   });
   undo.push(() => setOverlayHost(null));
-  if (app) app.pages = new Map([["title", () => html`<mc-title-route></mc-title-route>`]]);
+  if (app)
+    app.pages = new Map([
+      ["title", () => html`<mc-title-route></mc-title-route>`],
+      ["decks", () => html`<mc-decks-route></mc-decks-route>`],
+    ]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   // A modal overlay or a canvas overlay owns the pointer: no card popover opens under it.
   if (app)

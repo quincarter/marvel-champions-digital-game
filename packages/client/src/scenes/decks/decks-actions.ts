@@ -4,14 +4,13 @@
  * is decided here that the engine view did not answer: Play and Add do nothing for a deck the status says cannot be seated or
  * added. The scene keeps the parts that need the route and hands them over as `DecksHost`.
  */
-import type Phaser from "phaser";
 import type { AnyCard, Deck, DeckId } from "@mc/content";
 import { POOL_VERSION, currentCardsById, currentPool } from "../../content/pool.js";
 import type { DecksEvent } from "../../components/decks/decks.types.js";
 import { t } from "../../i18n/translate.js";
 import { openExternal } from "../../platform/platform.js";
 import { deckStorage } from "../../session.js";
-import { goToScreen } from "../../ui/transitions.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import type { DeckActionId } from "../../view/deck-actions.js";
 import { duplicateDeck } from "../../view/deck-builder-model.js";
 import { exportDecklistText } from "../../view/deck-import-model.js";
@@ -55,7 +54,7 @@ export class DecksActions {
   readonly imports: DecksImport;
 
   constructor(
-    private readonly scene: Phaser.Scene,
+    private readonly screen: ScreenHost,
     private readonly st: DecksState,
     private readonly book: DecksBook,
     private readonly host: DecksHost,
@@ -115,11 +114,11 @@ export class DecksActions {
     const now = this.selected();
     switch (action) {
       case "back":
-        return void goToScreen(this.scene, SCENES.title);
+        return void this.screen.leave(SCENES.title);
       case "player-stats":
-        return void goToScreen(this.scene, SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
+        return void this.screen.leave(SCENES.playerStats, { from: SCENES.decks } satisfies PlayerStatsData);
       case "new-deck":
-        return void goToScreen(this.scene, SCENES.deckBuilder, {} satisfies DeckBuilderSceneData);
+        return void this.screen.leave(SCENES.deckBuilder, {} satisfies DeckBuilderSceneData);
       case "filters-toggle":
         st.filtersExpanded = !st.filtersExpanded;
         return this.host.rebuild();
@@ -146,7 +145,7 @@ export class DecksActions {
         return this.#stepVillain();
       case "games-open":
         if (now)
-          goToScreen(this.scene, SCENES.deckBuilder, {
+          this.screen.leave(SCENES.deckBuilder, {
             deck: now.option.deck,
             railTab: "games",
           } satisfies DeckBuilderSceneData);
@@ -160,7 +159,7 @@ export class DecksActions {
         if (now) this.openDeckCheck(now.option.deck);
         return;
       case "stats-edit":
-        if (now) goToScreen(this.scene, SCENES.deckBuilder, { deck: now.option.deck } satisfies DeckBuilderSceneData);
+        if (now) this.screen.leave(SCENES.deckBuilder, { deck: now.option.deck } satisfies DeckBuilderSceneData);
         return;
       case "stats-delete":
         return this.#confirmDelete(now?.option.deck ?? null);
@@ -264,7 +263,7 @@ export class DecksActions {
   }
 
   #inspectCard(card: AnyCard): void {
-    this.scene.scene.launch(SCENES.inspect, { card: { cardId: card.id, face: { kind: "front" } } });
+    this.screen.launch(SCENES.inspect, { card: { cardId: card.id, face: { kind: "front" } } });
   }
 
   #inspectCardId(cardId: string): void {
@@ -285,7 +284,7 @@ export class DecksActions {
         : ({ kind: "hero" } as const);
     const note =
       (option.checking ? t("room.picker.checking") : deckReasonText(option.blockedReason)) ?? option.warning ?? null;
-    this.scene.scene.launch(SCENES.inspect, {
+    this.screen.launch(SCENES.inspect, {
       card: { cardId: option.deck.identityCardId, face },
       ...(note ? { note } : {}),
     });
@@ -295,12 +294,12 @@ export class DecksActions {
   openDeckCheck(deck: Deck): void {
     // Back lands on this deck again, selected, wherever it sits in the list.
     const returnTo = { scene: SCENES.decks, data: { focusDeckId: deck.id as string } satisfies DecksSceneData };
-    goToScreen(this.scene, SCENES.deckCheck, { deck, returnTo } satisfies DeckCheckSceneData);
+    this.screen.leave(SCENES.deckCheck, { deck, returnTo } satisfies DeckCheckSceneData);
   }
 
   /** "Play this deck" (W9): hands the deck to the existing setup flow with it preselected for seat 1. */
   #playDeck(deck: Deck): void {
-    goToScreen(this.scene, SCENES.title, {
+    this.screen.leave(SCENES.title, {
       initialSeatDeckId: deck.id as string,
       initialSeatDeck: deck,
     } satisfies TitleSceneData);
@@ -413,14 +412,14 @@ export class DecksActions {
 
   /** A deck options sheet (#958), for the layouts that show one pane at a time: each press runs the code the rails buttons run. */
   #openDeckActions(deckId: string): void {
-    const scene = this.scene;
-    if (scene.scene.isActive(SCENES.deckActions)) return;
+    const screen = this.screen;
+    if (screen.isActive(SCENES.deckActions)) return;
     // Read after the select rebuild, which checked this deck at once: the row own option may still be "Checking...".
     const now = this.deckFor(deckId);
     if (!now) return;
     const deck = now.option.deck;
     const onAction = (id: DeckActionId): void => {
-      if (!scene.sys.isActive()) return;
+      if (!screen.alive()) return;
       switch (id) {
         case "play": {
           const latest = this.deckFor(deckId)?.option;
@@ -433,7 +432,7 @@ export class DecksActions {
           return;
         }
         case "edit":
-          return void goToScreen(scene, SCENES.deckBuilder, { deck } satisfies DeckBuilderSceneData);
+          return void screen.leave(SCENES.deckBuilder, { deck } satisfies DeckBuilderSceneData);
         case "cards":
           return this.setTab("cards");
         case "stats":
@@ -447,8 +446,8 @@ export class DecksActions {
           return;
       }
     };
-    scene.scene.launch(SCENES.deckActions, {
-      from: scene.scene.key,
+    screen.launch(SCENES.deckActions, {
+      from: screen.key,
       identityCardId: deck.identityCardId as string,
       picture: deckPicture(this.st, deck.identityCardId as string),
       // Read on every draw of the sheet: a status the worker sends, or an unlock, while it is up shows at once.
@@ -479,9 +478,7 @@ export class DecksActions {
 
   /** The options sheet redraws with this draw statuses (#958 review). */
   refreshSheet(): void {
-    if (this.scene.scene.isActive(SCENES.deckActions))
-      this.scene.time.delayedCall(0, () =>
-        (this.scene.scene.get(SCENES.deckActions) as DeckActionsSheet | null)?.refresh(),
-      );
+    if (this.screen.isActive(SCENES.deckActions))
+      setTimeout(() => (this.screen.getScene(SCENES.deckActions) as DeckActionsSheet | null)?.refresh(), 0);
   }
 }

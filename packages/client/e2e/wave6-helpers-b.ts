@@ -181,7 +181,11 @@ export async function findVisibleText(page: Page, substr: string, sceneKey?: str
       // The Lit panels over the canvas (`src/dom/dom-region.ts`), by the scene each names in `data-scene`: an element's
       // own text, when the panel is showing and the element is inside it and every scrolling box it sits in.
       const running = new Set(scenes.filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key));
-      for (const wrap of Array.from(document.getElementById("mc-ui")?.children ?? []) as HTMLElement[]) {
+      const wraps = [
+        ...Array.from(document.getElementById("mc-ui")?.children ?? []),
+        ...Array.from(document.getElementById("mc-outlet")?.children ?? []),
+      ] as HTMLElement[];
+      for (const wrap of wraps) {
         const key = wrap.dataset.scene;
         if (!key || !running.has(key) || (sceneKey && key !== sceneKey)) continue;
         if (wrap.style.visibility === "hidden" || wrap.style.opacity === "0") continue;
