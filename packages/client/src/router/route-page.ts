@@ -7,8 +7,9 @@ import { RouteVisit } from "./route-visit.js";
  * ends its visit before the next one connects.
  *
  * Read `this.visit` in `connectedCallback` or later; a page that never connected has an unstarted visit that ends with it.
+ * Not abstract (nothing in it is), so a mixin such as `SignalWatcher(McRoutePage)` can take it.
  */
-export abstract class McRoutePage extends LitElement {
+export class McRoutePage extends LitElement {
   #visit: RouteVisit | null = null;
 
   /** The current visit; a new one after each reconnect. */

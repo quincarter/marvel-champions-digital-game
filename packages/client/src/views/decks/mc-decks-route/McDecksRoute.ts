@@ -1,5 +1,5 @@
 import { SignalWatcher } from "@lit-labs/signals";
-import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../mc-decks-page/mc-decks-page.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
 import type { DecksEvent } from "../../../components/decks/decks.types.js";
@@ -11,6 +11,8 @@ import { settleElements } from "../../../dom/element-settle.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
 import { DecksActions } from "../../../scenes/decks/decks-actions.js";
 import { DecksBook } from "../../../scenes/decks/decks-book.js";
 import { installDecksDebug } from "../../../scenes/decks/decks-debug.js";
@@ -21,7 +23,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
-import { hostOfScene, type ScreenHost } from "../../../services/screen-host.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { DecksStore } from "../../../shared/stores/decks.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -48,17 +50,16 @@ const REBUILD_COALESCE_MS = 40;
  *
  * @element mc-decks-route
  */
-export class McDecksRoute extends SignalWatcher(LitElement) {
+export class McDecksRoute extends SignalWatcher(McRoutePage) {
   static override properties: PropertyDeclarations = { size: { state: true }, ready: { state: true } };
 
   declare size: { width: number; height: number };
   declare ready: boolean;
 
-  readonly #focus = new FocusStopsController(this, () => ({
-    stops: this.#stops?.stops ?? [],
-    handlers: this.#handlers,
-  }));
-  #visit: DecksVisit | null = null;
+  // No page drawn (a zero-size pass, or not started): no stops and no handlers are published.
+  readonly #focus = new FocusStopsController(this, () =>
+    this.#stops ? { stops: this.#stops.stops, handlers: this.#handlers } : null,
+  );
   #host: ScreenHost | null = null;
   #store: DecksStore | null = null;
   #book: DecksBook | null = null;
@@ -69,9 +70,8 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
   #stops: DecksStops | null = null;
   #handlers: FocusHandlers = {};
   #pendingFocus: string | null = null;
-  #rebuildTimer: ReturnType<typeof setTimeout> | null = null;
-  #end: (() => void)[] = [];
-  #resize: ResizeObserver | null = null;
+  /** Coalesces the loads that finish together into one redraw (`#start`'s `queueRebuild`). */
+  #rebuildQueued = false;
   #wiring = 0;
   #watched: McDecksPage | null = null;
 
@@ -90,16 +90,15 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.decks;
     this.#fade = new PageFade(this);
-    void whenDecksVisit().then((visit) => {
-      if (this.isConnected) this.#start(visit);
-    });
+    const visit = this.visit;
+    void visit.guard(whenDecksVisit()).then((screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
+    // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
-    for (const fn of this.#end.splice(0).reverse()) fn();
-    if (this.#rebuildTimer !== null) clearTimeout(this.#rebuildTimer);
-    this.#rebuildTimer = null;
+    this.#dropStops();
+    this.#rebuildQueued = false;
     const st = this.#store?.st;
     if (st) {
       st.deckSearch.destroy();
@@ -108,25 +107,45 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
       st.pictures.dispose();
     }
     this.#glyphs?.dispose();
-    this.#visit = null;
+    this.#host = null;
     this.#store = null;
     this.#fade?.destroy();
     this.#fade = null;
   }
 
-  #start(visit: DecksVisit): void {
-    this.#visit = visit;
-    const scene = visit.scene;
-    const host = hostOfScene(scene);
+  /** The stops go and a settle in flight is dropped: nothing of a page no longer drawn can be pressed. */
+  #dropStops(): void {
+    this.#wiring++;
+    this.#stops = null;
+    this.#handlers = {};
+    this.#focus.clear();
+  }
+
+  #start(screen: DecksVisit, visit: RouteVisit): void {
+    const { scene, data } = screen;
+    // Everything this visit starts answers to it: a load or a press finishing after the player left touches nothing.
+    const host = visitScreenHost(hostOfScene(scene), visit);
     this.#host = host;
-    const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
+    const alive = (): boolean => host.alive();
+    const rebuild = (): void => {
+      if (visit.alive) this.#rebuild();
+    };
+    // One redraw for the loads that finish together (saved decks, unlocks, saves, a worker statuses): each used to redraw the whole screen on its own (#226).
+    const queueRebuild = (): void => {
+      if (this.#rebuildQueued || !visit.alive) return;
+      this.#rebuildQueued = true;
+      visit.setTimeout(() => {
+        this.#rebuildQueued = false;
+        this.#rebuild();
+      }, REBUILD_COALESCE_MS);
+    };
     const store = new DecksStore();
     this.#store = store;
     const st = store.st;
-    st.data = visit.data;
+    st.data = data;
     // Title only sends a message here when a deck could not be seated.
-    st.status = visit.data.message ? { text: visit.data.message, tone: "error" } : null;
-    st.selectedDeckId = visit.data.focusDeckId ?? null;
+    st.status = data.message ? { text: data.message, tone: "error" } : null;
+    st.selectedDeckId = data.focusDeckId ?? null;
     // One worker holds the pool and the search documents: the card search ranks in it, and the pool, verdicts and
     // suggestions come from it.
     const poolWorker = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
@@ -138,7 +157,7 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
         documentSpec: poolDocumentSpec,
         onChange: () => {
           st.poolTop += 1;
-          this.#rebuild();
+          rebuild();
         },
       },
       poolWorker,
@@ -147,14 +166,14 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
       poolWorker,
       { spec: () => poolSpecOf(false), source: () => poolSourceOf(() => false) },
       () => {
-        if (alive()) this.#queueRebuild();
+        if (alive()) queueRebuild();
       },
     );
     st.poolClient.start();
     // A deck asked for by id (just saved, or sent here) is looked for in every list, so it is never filtered away.
     const settings = appSession().settings;
     const open = freshDeckVisit(
-      visit.data.focusDeckId,
+      data.focusDeckId,
       settings.deckListOnOpen,
       readLastDeckList(),
       settings.showPreconDecks,
@@ -162,15 +181,11 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     st.deckList = open.deckList;
     st.focusPinned = open.focusPinned;
     st.fallbackSelection = open.fallbackSelection;
-    this.#book = new DecksBook(st, {
-      queueRebuild: () => this.#queueRebuild(),
-      rebuild: () => this.#rebuild(),
-      isActive: alive,
-    });
+    this.#book = new DecksBook(st, { queueRebuild, rebuild, isActive: alive });
     this.#actions = new DecksActions(host, st, this.#book, {
-      rebuild: () => this.#rebuild(),
+      rebuild,
       focusKey: (key) => {
-        this.#pendingFocus = key;
+        if (visit.alive) this.#pendingFocus = key;
       },
       tabsShown: () => this.#build !== null && !this.#build.wide,
       isActive: alive,
@@ -180,58 +195,52 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
         now: () => performance.now(),
         nextFrame: (fn) => void requestAnimationFrame(() => fn()),
         cancelFrame: () => undefined,
-        onEnd: (fn) => void this.#end.push(fn),
+        onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,
       },
-      () => this.#rebuild(),
+      rebuild,
     );
     this.#measure();
-    this.#resize = new ResizeObserver(() => this.#measure());
-    this.#resize.observe(this);
-    this.#end.push(() => this.#resize?.disconnect());
+    const resize = new ResizeObserver(() => this.#measure());
+    resize.observe(this);
+    visit.add(() => resize.disconnect());
     // The screen's own fade: a camera fade-out (goToScreen) is mirrored over the page for the same length and colour.
     const camera = scene.cameras.main;
     const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
-    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
-    this.#end.push(onLoadedPacksChange(() => alive() && this.#rebuild()));
-    this.#end.push(onArtChange(() => alive() && this.#rebuild()));
-    this.#end.push(onLanguageChange(() => alive() && this.#rebuild()));
-    const live = (): void => this.requestUpdate();
-    window.addEventListener(PAGE_LIVE_EVENT, live);
-    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    visit.add(() => camera.off("camerafadeoutstart", fadeOut));
+    visit.add(onLoadedPacksChange(() => alive() && rebuild()));
+    visit.add(onArtChange(() => alive() && rebuild()));
+    visit.add(onLanguageChange(() => alive() && rebuild()));
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
-    this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
+    visit.add(bindStopFocus(this, (key) => void this.#focus.focus(key)));
     // A press-and-hold on a card picture opens Inspect.
-    const inspect = (event: Event): void => {
+    visit.listen(this, "mc-card-inspect", (event) => {
       const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: unknown }>).detail;
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
-    };
-    this.addEventListener("mc-card-inspect", inspect);
-    this.#end.push(() => this.removeEventListener("mc-card-inspect", inspect));
-    this.#rebuild();
-    void deckStorage()
-      .list()
-      .then((decks) => {
-        if (!alive()) return;
-        st.savedDecks = decks;
-        this.#queueRebuild();
-      });
-    // A community deck is offered only when its hero and cards are open; the wins that decide that load here.
-    void refreshUnlocks().then((changed) => {
-      if (changed && alive()) this.#queueRebuild();
     });
-    void appSession()
-      .store.listSaves()
+    rebuild();
+    void visit.guard(deckStorage().list()).then((decks) => {
+      if (!alive()) return;
+      st.savedDecks = decks;
+      queueRebuild();
+    });
+    // A community deck is offered only when its hero and cards are open; the wins that decide that load here.
+    void visit.guard(refreshUnlocks()).then((changed) => {
+      if (changed && alive()) queueRebuild();
+    });
+    void visit
+      .guard(appSession().store.listSaves())
       .then((saves) => {
         if (!alive()) return;
         st.history = resultsHistoryOf(saves);
-        this.#queueRebuild();
-        return loadDeckInsights(saves).then((insights) => {
+        queueRebuild();
+        return visit.guard(loadDeckInsights(saves)).then((insights) => {
           if (!alive()) return;
           st.insights = insights;
-          this.#queueRebuild();
+          queueRebuild();
         });
       })
       .catch(() => undefined);
@@ -248,15 +257,6 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
   /** Draws again, now. */
   #rebuild(): void {
     this.#store?.changed();
-  }
-
-  /** One redraw for the loads that finish together (saved decks, unlocks, saves, a worker statuses): each used to redraw the whole screen on its own (#226). */
-  #queueRebuild(): void {
-    if (this.#rebuildTimer !== null) return;
-    this.#rebuildTimer = setTimeout(() => {
-      this.#rebuildTimer = null;
-      if (this.isConnected) this.#rebuild();
-    }, REBUILD_COALESCE_MS);
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -285,17 +285,20 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     const build = this.#build;
     const actions = this.#actions;
     const host = this.#host;
-    if (!page || !store || !build || !actions || !host) return;
+    // Nothing drawn (a zero-width pass): the last page's stops, which press its actions, go with it.
+    if (!page) return this.#dropStops();
+    if (!store || !build || !actions || !host) return;
     // A page drawn nothing (a zero-width pass) and then again is a new element: its image retry is wired as the first was.
     if (this.#watched !== page) {
       this.#watched = page;
       store.st.pictures.watch(page);
     }
     const turn = ++this.#wiring;
+    const visit = this.visit;
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
-    void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
+    void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || this.closest("[inert]")) return;
       const st = store.st;
       st.pictures.end();
       this.#stops = decksStopsOf({ page, build, st, actions });
