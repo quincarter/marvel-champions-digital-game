@@ -148,7 +148,9 @@ export async function glyphCount(page: Page, sceneKey: string, text: string, rec
         }
         return into;
       };
-      const scenePanel = document.querySelector(`#mc-ui [data-scene="${key as string}"], #mc-outlet [data-scene="${key as string}"]`);
+      const scenePanel = document.querySelector(
+        `#mc-ui [data-scene="${key as string}"], #mc-outlet [data-scene="${key as string}"]`,
+      );
       for (const glyph of scenePanel ? glyphsUnder(scenePanel, []) : []) {
         const labels = (glyph.getAttribute("aria-label") ?? "").split(" + ");
         if (!labels.includes(wanted as string)) continue;
