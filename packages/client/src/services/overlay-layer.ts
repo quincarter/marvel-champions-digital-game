@@ -5,7 +5,7 @@
  * takes nothing under it), and when the last one closes the page is live again and focus returns to the control that had it
  * when the first opened (as `dom/modal-controller.ts` does for one dialog), if that control is still in the page.
  *
- * Which scenes are overlays is a pure rule (`overlayUp`): a running scene that is no screen, no chrome and no always-on music or
+ * Which scenes are overlays is a pure rule (`overlayUp`): a running scene that is not the committed screen, no chrome and no always-on music or
  * loader. A canvas overlay (`router/canvas-overlays.ts`) is not counted here: it hides the page instead.
  */
 import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
@@ -17,15 +17,20 @@ const ALWAYS: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 /** Pop-ups that leave the screen under them pressable (the top row's own pop-ups: a second tap on a button closes it). */
 const NON_MODAL: ReadonlySet<string> = new Set([SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue]);
 
-/** Whether a modal DOM overlay is up among the running scenes' keys. */
-export function overlayUp(runningKeys: readonly string[]): boolean {
+/**
+ * Whether a modal DOM overlay is up among the running scenes' keys. `screenKey` is the scene key of the committed screen
+ * (`router.current.scene`): a route-bearing scene is the screen only when it is that one, so a routed scene launched over a
+ * page (Your stats over Settings over Title, the aspect lesson) counts as an overlay. With a Lit page as the screen no scene
+ * draws it, so every running route-bearing scene is an overlay.
+ */
+export function overlayUp(runningKeys: readonly string[], screenKey: string | undefined): boolean {
   return runningKeys.some(
     (key) =>
       !ALWAYS.has(key) &&
       !NON_MODAL.has(key) &&
       !CHROME_SCENES.has(key) &&
       !CANVAS_OVERLAYS.has(key) &&
-      routeForScene(key) === undefined,
+      (routeForScene(key) === undefined || key !== screenKey),
   );
 }
 
@@ -41,7 +46,12 @@ export interface OverlayLayer {
 export const PAGE_LIVE_EVENT = "mc-page-live";
 
 /** `outlet` is the page's container; `running` lists the running scenes' keys. */
-export function installOverlayLayer(outlet: HTMLElement, running: () => readonly string[]): OverlayLayer {
+export function installOverlayLayer(
+  outlet: HTMLElement,
+  running: () => readonly string[],
+  /** The committed screen's scene key (`router.current.scene`). */
+  screen: () => string | undefined = () => undefined,
+): OverlayLayer {
   let opener: HTMLElement | null = null;
   let up = false;
   /** The control that has focus while no overlay is up: it is the opener of whichever overlay comes next. */
@@ -51,7 +61,7 @@ export function installOverlayLayer(outlet: HTMLElement, running: () => readonly
     if (active instanceof HTMLElement && outlet.contains(active)) opener = active;
   };
   const sync = (): void => {
-    const now = overlayUp(running());
+    const now = overlayUp(running(), screen());
     if (now === up) return;
     up = now;
     if (now) {

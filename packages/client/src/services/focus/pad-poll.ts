@@ -173,12 +173,26 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     downBefore.clear();
     leftSticks.clear();
   };
+  // One pad leaving must not end the others' reads: forget only the departed pad's history (so a replacement at the same
+  // index is seeded fresh, as a pad first seen), and stop the timer only when no pad is left.
+  const departed = (event?: Event): void => {
+    const gone = (event as GamepadEvent | undefined)?.gamepad?.index;
+    if (gone !== undefined) {
+      downBefore.delete(gone);
+      leftSticks.delete(gone);
+    }
+    const remaining = pads().filter((pad) => pad.index !== gone);
+    const present = new Set(remaining.map((pad) => pad.index));
+    for (const index of [...downBefore.keys()]) if (!present.has(index)) downBefore.delete(index);
+    for (const index of [...leftSticks.keys()]) if (!present.has(index)) leftSticks.delete(index);
+    if (remaining.length === 0) stop();
+  };
   win.addEventListener("gamepadconnected", start);
-  win.addEventListener("gamepaddisconnected", stop);
+  win.addEventListener("gamepaddisconnected", departed);
   if (pads().length > 0) start();
   return () => {
     win.removeEventListener("gamepadconnected", start);
-    win.removeEventListener("gamepaddisconnected", stop);
+    win.removeEventListener("gamepaddisconnected", departed);
     stop();
   };
 }

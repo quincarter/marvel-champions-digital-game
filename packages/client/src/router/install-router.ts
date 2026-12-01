@@ -65,8 +65,10 @@ export function installRouting(
   };
   // Every DOM overlay over a page shares the page's side of it: the page is inert under them, and focus returns after.
   const overlays = document.getElementById("mc-outlet")
-    ? installOverlayLayer(document.getElementById("mc-outlet")!, () =>
-        game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+    ? installOverlayLayer(
+        document.getElementById("mc-outlet")!,
+        () => game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+        () => router.current.scene,
       )
     : null;
   undo.push(() => overlays?.dispose());
@@ -98,7 +100,7 @@ export function installRouting(
     undo.push(
       installPageServices(app, window, () => {
         const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-        return !overlayUp(keys) && canvasStateFor(keys) === "hidden";
+        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys) === "hidden";
       }).dispose,
     );
 
