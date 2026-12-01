@@ -7,6 +7,7 @@ import {
   newAchievementsOf,
   sampleAchievementToast,
   toastFrameAt,
+  toastKeepsLoopAwake,
   toastShapeAt,
 } from "./achievement-toast.js";
 
@@ -199,5 +200,20 @@ describe("toastShapeAt", () => {
     const { bar, badge } = toastShapeAt(rect, 1);
     expect(bar).toEqual(rect);
     expect(badge.cx).toBe(rect.x + 36);
+  });
+});
+
+describe("toastKeepsLoopAwake", () => {
+  const idle = { showing: false, queued: 0, gathering: false, loading: 0 };
+
+  test("an idle popup lets the loop sleep", () => {
+    expect(toastKeepsLoopAwake(idle)).toBe(false);
+  });
+
+  test("news gathered or waiting on its card names keeps the loop, so the popup is not held to the next heartbeat", () => {
+    expect(toastKeepsLoopAwake({ ...idle, gathering: true })).toBe(true);
+    expect(toastKeepsLoopAwake({ ...idle, loading: 1 })).toBe(true);
+    expect(toastKeepsLoopAwake({ ...idle, queued: 2 })).toBe(true);
+    expect(toastKeepsLoopAwake({ ...idle, showing: true })).toBe(true);
   });
 });

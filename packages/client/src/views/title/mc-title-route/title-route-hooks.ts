@@ -23,6 +23,22 @@ export function publishChromeSlots(stops: TitleStops | null): void {
   setMusicSlot(SCENES.title, music ?? (report ? musicSlotBeside(report) : null));
 }
 
+/**
+ * Each stop's box as the ring draws it: the notice bar's inset by its ring inset, so its box stays on screen (what the old
+ * route reported for it).
+ */
+export function titleRouteRects(stops: TitleStops | null): { key: string; rect: Box }[] {
+  if (!stops) return [];
+  return stops.stops.flatMap((stop) => {
+    const box = stops.box(stop.id);
+    if (!box) return [];
+    const by = stop.inset ?? 0;
+    const rect =
+      by === 0 ? box : { x: box.x + by, y: box.y + by, width: box.width - by * 2, height: box.height - by * 2 };
+    return [{ key: stop.id, rect }];
+  });
+}
+
 export interface TitleRouteProbe {
   focused(): string | null;
   stops(): TitleStops | null;
@@ -39,6 +55,7 @@ export function installTitleRouteHooks(probe: TitleRouteProbe, feeds: TitleStore
   const hooks = window as unknown as {
     __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean }>;
     __mcFocusRoutes?: Record<string, () => { key: string; rect: Box }[]>;
+    __mcFocusReveal?: Record<string, (key: string) => void>;
   };
   hooks.__mcFocusState = {
     ...hooks.__mcFocusState,
@@ -49,10 +66,16 @@ export function installTitleRouteHooks(probe: TitleRouteProbe, feeds: TitleStore
   };
   hooks.__mcFocusRoutes = {
     ...hooks.__mcFocusRoutes,
-    [SCENES.title]: () => {
-      const stops = probe.stops();
-      return (stops?.stops ?? []).map((stop) => ({ key: stop.id, rect: stops!.box(stop.id)! }));
-    },
+    [SCENES.title]: () => titleRouteRects(probe.stops()),
+  };
+  // A stop scrolled into view in the page's scroller, as a player's wheel or swipe would (the old route's `ensureVisible`).
+  hooks.__mcFocusReveal = {
+    ...hooks.__mcFocusReveal,
+    [SCENES.title]: (key) =>
+      probe
+        .stops()
+        ?.stops.find((stop) => stop.id === key)
+        ?.element.scrollIntoView?.({ block: "nearest", inline: "nearest" }),
   };
   void import("../../../scenes/title-demo.js").then(({ installTitleDemo }) =>
     installTitleDemo(feeds, demo.status, demo.problem, demo.redraw),
