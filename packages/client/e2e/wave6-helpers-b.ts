@@ -207,7 +207,7 @@ export async function findVisibleText(page: Page, substr: string, sceneKey?: str
                   shown = inside(box, at.getBoundingClientRect());
                 at = at instanceof ShadowRoot ? at.host : at.parentNode;
               }
-              if (shown)
+              if (shown && getComputedStyle(child).visibility !== "hidden")
                 out.push({
                   scene: key,
                   text: own,

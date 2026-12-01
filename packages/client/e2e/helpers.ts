@@ -139,7 +139,8 @@ export async function installPageHelpers(page: Page): Promise<void> {
                 }
                 at = at instanceof ShadowRoot ? at.host : at.parentNode;
               }
-              if (box.width > 0 && box.height > 0 && onScreen)
+              // A page held on the void (`visibility: hidden` until its reads land) shows nothing a player can press.
+              if (box.width > 0 && box.height > 0 && onScreen && getComputedStyle(child).visibility !== "hidden")
                 results.push({
                   scene: key,
                   text: own,
