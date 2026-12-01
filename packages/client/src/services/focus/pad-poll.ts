@@ -139,7 +139,8 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
         notePadInput(identity);
         // The D-pad is the repeater's, so a press is not delivered twice.
         if (DPAD_INDICES.has(index)) continue;
-        if (held || !guard.allows(frame, index)) continue;
+        // Read again for each press: an earlier press in this read may have opened something that owns the pad now.
+        if (held || !guard.allows(frame, index) || options.held()) continue;
         if (index === GAMEPAD_BUTTON.l2 || index === GAMEPAD_BUTTON.r2) {
           options.onTrigger?.(index === GAMEPAD_BUTTON.l2 ? "lt" : "rt");
           continue;
@@ -157,7 +158,7 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     }
     if (held) guard.noteHeld(frame, liveDown);
     const fire = repeater.update(direction ?? lean, at, !held);
-    if (fire) options.onIntent(fire);
+    if (fire && !options.held()) options.onIntent(fire);
     if (scroll && !held) options.onStick?.(scroll.dx, scroll.dy, delta);
   };
 
