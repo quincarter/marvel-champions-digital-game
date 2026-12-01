@@ -72,6 +72,9 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.roomLobby;
+    // Each connect is a new visit: nothing shows until its own screen starts, and the reused page is watched again by it.
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
     const visit = this.visit;

@@ -67,6 +67,8 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.online;
+    // Each connect is a new visit: nothing shows until its own screen starts.
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
     // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that

@@ -58,7 +58,8 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
   #flow: PickerFlow | null = null;
   #glyphs: ControlGlyphs | null = null;
   #fade: PageFade | null = null;
-  readonly #leases = new PictureLeases();
+  /** The pictures of one visit: disposed when it ends, made afresh on the next connect. */
+  #leases = new PictureLeases();
   readonly #turns = new SceneRender(() => this.isConnected && this.#started);
   #stops: PickerStops | null = null;
   #handlers: FocusHandlers = {};
@@ -83,6 +84,11 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.roomDeckPicker;
+    // Each connect is a new visit: the last one's leases were disposed, and the page mc-app's reused element still holds is
+    // watched again by this visit's pictures.
+    this.#leases = new PictureLeases();
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
     const visit = this.visit;
