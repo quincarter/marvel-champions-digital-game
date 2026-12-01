@@ -8,6 +8,7 @@
  */
 import type Phaser from "phaser";
 import { onAppStateChange } from "./app-state.js";
+import { freeGameParent } from "./game-parent.js";
 import { focusedElement, isIosDevice, isTextEntry, resetPageScale, type NavigatorLike } from "./ios-input-zoom.js";
 
 /** How far from 1 a page scale may be and still count as the page's own (WebKit reports 0.9999 and the like). */
@@ -70,6 +71,8 @@ export function installIosLaunchRefit(
     game.scale.refresh();
   };
   const check = (): void => {
+    // A size left on #game cuts the bottom off at any page scale (`game-parent.ts`, #1112).
+    freeGameParent(game);
     const scale = pageScale();
     if (atOwnScale(scale)) scaleAtPinch = null;
     const now = view.performance?.now() ?? Date.now();
