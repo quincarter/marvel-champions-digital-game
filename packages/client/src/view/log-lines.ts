@@ -429,10 +429,12 @@ function describe(
           voice: "villain",
         };
       }
-      // A player's own deck milled onto its discard (Black Cat's Forced Response): a cost's discard has its own line.
+      // A player's own deck milled onto its discard (Black Cat's Forced Response): a cost's discard has its own line,
+      // and so does an elimination's cleanup (issue #1118), which the "out of the game" line says.
       if (
         event.from.kind === "deck" &&
         event.to.kind === "discard" &&
+        event.why?.kind !== "playerEliminated" &&
         !burst?.events.some(
           (other) => other.type === "deckDiscardCostSettled" && other.discarded.includes(event.instanceId),
         )
@@ -1275,7 +1277,12 @@ function describe(
       if (burst?.events.slice(burst.at + 1).some((e) => e.type === "playerSatOut" && e.playerId === event.playerId)) {
         return null;
       }
-      return { text: `${who(event.playerId)} ${verb(event.playerId, "are", "is")} out of the game.`, voice: "loss" };
+      // RRG 1.8 "Player Elimination" (p. 34) steps 4 and 5: every card the player owns goes to their discard pile, and
+      // that pile leaves the game with the rest. Said here once, not as a mill line per card of the deck (#1118).
+      return {
+        text: `${who(event.playerId)} ${verb(event.playerId, "are", "is")} out of the game, with ${event.playerId === viewer ? "your" : "their"} hand, deck and discard pile.`,
+        voice: "loss",
+      };
     case "playerSatOut":
       return {
         text: `${who(event.playerId)} ${verb(event.playerId, "sit", "sits")} this scenario out. Set for ${event.startingPlayerCount} ${event.startingPlayerCount === 1 ? "player" : "players"}.`,
