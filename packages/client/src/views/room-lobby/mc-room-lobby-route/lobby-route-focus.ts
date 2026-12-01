@@ -7,6 +7,7 @@
 import { deepActiveElement } from "../../../dom/element-stops.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
+import { appRouter } from "../../../router/app-router.js";
 import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { isTextEntry } from "../../../view/keyboard-intent.js";
@@ -43,6 +44,7 @@ export function lobbyFocusHandlers(order: readonly string[], hooks: LobbyFocusHo
     blocked: () =>
       pageInputOwnedElsewhere({
         runningKeys: host.runningKeys(),
+        screenKey: appRouter().current.scene,
         listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
   };

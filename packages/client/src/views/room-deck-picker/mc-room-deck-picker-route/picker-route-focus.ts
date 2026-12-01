@@ -7,6 +7,7 @@ import { deepActiveElement, focusStopsOf } from "../../../dom/element-stops.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
+import { appRouter } from "../../../router/app-router.js";
 import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { isTextEntry } from "../../../view/keyboard-intent.js";
@@ -63,6 +64,7 @@ export function pickerFocusHandlers(order: readonly string[], hooks: PickerFocus
       hooks.picking() ||
       pageInputOwnedElsewhere({
         runningKeys: host.runningKeys(),
+        screenKey: appRouter().current.scene,
         listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
     // The right stick, PageUp / PageDown and Home / End scroll what the focus is on: the details body from its own
