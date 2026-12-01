@@ -39,7 +39,8 @@ export function installSeatsDebug(source: SeatsDebugSource): void {
     unseatable: () =>
       source.book
         .deckOptions()
-        .filter((o) => !o.seatable)
+        // Judged not seatable; a deck the pool worker is still judging is not counted (it is judged on a press).
+        .filter((o) => !o.seatable && !o.checking)
         .map((o) => o.deck.id as string),
     activeSeat: () => source.draft().activeSeatIndex,
     decksOpen: () => source.decksOpen(),
