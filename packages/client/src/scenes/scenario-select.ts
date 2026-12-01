@@ -378,9 +378,12 @@ export class ScenarioSelectScene extends Phaser.Scene {
   }
 
   #toggleChip(code: string): void {
+    // The folded chosen-box chip leaves with its filter: a keyboard or pad user on it lands on the Filters toggle.
+    const onActiveChip = this.#route?.focused === "scenario-active-chip";
     const filter = this.#draft.scenarioFilter;
     this.#draft = setScenarioFilter(this.#draft, { ...filter, product: filter.product === code ? null : code });
     this.#compose();
+    if (onActiveChip) this.#route?.focusKey("filters-toggle");
   }
 
   #clearFilters(): void {
