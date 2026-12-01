@@ -64,6 +64,9 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
   #end: (() => void)[] = [];
   #resize: ResizeObserver | null = null;
   #watched: McRoomDeckPickerPage | null = null;
+  /** Draws begun so far, and what is owed to the first draw after the one it was asked in (a focus after a render). */
+  #drawn = 0;
+  #queued: { readonly fn: () => void; readonly after: number; readonly done: (ran: boolean) => void }[] = [];
 
   constructor() {
     super();
@@ -90,6 +93,7 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
     super.disconnectedCallback();
     for (const fn of this.#end.splice(0).reverse()) fn();
     this.#turns.close();
+    for (const item of this.#queued.splice(0)) item.done(false);
     this.#flow?.stop();
     this.#store?.decks?.destroy();
     this.#leases.dispose();
@@ -123,10 +127,12 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
       host,
       store,
       alive,
-      afterRender: async (fn) => {
-        const page = this.#page();
-        return page ? this.#turns.after(page, fn) : false;
-      },
+      // Asked just after the store changed: it runs once the draw that shows that change has settled, never an older one.
+      afterRender: (fn) =>
+        new Promise<boolean>((resolve) => {
+          this.#queued.push({ fn, after: this.#drawn, done: resolve });
+          this.requestUpdate();
+        }),
       focused: () => this.#focus.focused,
       focusKey: (key) => void this.#focus.focus(key),
       field: (key) => {
@@ -259,6 +265,7 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
       this.#watched = page;
       this.#leases.watch(page);
     }
+    const draw = ++this.#drawn;
     this.#turns.render(page, () => {
       this.#leases.end();
       this.#glyphs?.settled();
@@ -292,6 +299,13 @@ export class McRoomDeckPickerRoute extends SignalWatcher(LitElement) {
           hoverCards: () => 0,
           actions: () => (this.#stops?.stops ?? []).map((stop) => stop.id),
         });
+      }
+      // What was asked of the draw after the one it was asked in (a focus on the panel that just opened) runs now.
+      const due = this.#queued.filter((item) => item.after < draw);
+      this.#queued = this.#queued.filter((item) => item.after >= draw);
+      for (const item of due) {
+        item.fn();
+        item.done(true);
       }
     });
   }
