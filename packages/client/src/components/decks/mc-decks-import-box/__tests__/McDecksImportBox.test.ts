@@ -64,3 +64,11 @@ describe("mc-decks-import-box", () => {
     expect(go.label).toBe("Importing…");
   });
 });
+
+describe("mc-decks-import-box rows (#1120)", () => {
+  it("lets its 28px desktop buttons opt out of mc-button's 44px floor, so they never cover the field below", async () => {
+    const { McDecksImportBoxStyles } = await import("../mc-decks-import-box.styles.js");
+    const desktop = McDecksImportBoxStyles.cssText.split("@media")[0]!;
+    expect(desktop).toMatch(/\.go \.ctl \{\s*height: 28px;\s*--mc-button-min-height: 28px;/);
+  });
+});

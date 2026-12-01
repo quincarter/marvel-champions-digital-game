@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The deck builder''s "Your deck" list shows its card names, copies and group headings again on the wide layout, where they were dark text on the dark panel (#1114).'
+time: 2026-12-01T14:00:00.000000+00:00

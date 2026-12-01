@@ -1,4 +1,4 @@
-import type { GameEvent } from "./events.js";
+import type { CardMoveWhy, GameEvent } from "./events.js";
 import { EngineInvariantError } from "./errors.js";
 import {
   choiceId,
@@ -190,6 +190,7 @@ export function moveCard(
   to: ZoneId,
   position: ZonePosition = "bottom",
   logged?: GameEvent,
+  why?: CardMoveWhy,
 ): void {
   // A card of a separate deck with no discard pile never reaches a discard pile, a hand or another deck: it goes back
   // into its own deck facedown instead, logged first (docs/phase7-wave6.md §3.46, §4.1 Q26). Every move but a draw
@@ -209,7 +210,7 @@ export function moveCard(
   // where they go, and one discarded with no replacement applying goes to the encounter discard pile like any other
   // encounter card (`discardZoneFor`; the owner's decision, 2026-10-03, §4.1 Q54).
   const target = home ?? to;
-  const from = relocateCard(ctx, id, target, home ? "bottom" : position);
+  const from = relocateCard(ctx, id, target, home ? "bottom" : position, why);
   if (logged && !home) emit(ctx, logged);
   settlePlayerDecks(ctx, from, target, id);
 }
@@ -369,7 +370,13 @@ function forgetReturnedCopy(ctx: Ctx, id: InstanceId): void {
  * `moveCard` without `settlePlayerDecks`, for a caller that logs its own step between the move and the reset (a draw's
  * `cardDrawn` comes before the reshuffle it caused). The caller must call `settlePlayerDecks` itself.
  */
-export function relocateCard(ctx: Ctx, id: InstanceId, to: ZoneId, position: ZonePosition = "bottom"): ZoneId | null {
+export function relocateCard(
+  ctx: Ctx,
+  id: InstanceId,
+  to: ZoneId,
+  position: ZonePosition = "bottom",
+  why?: CardMoveWhy,
+): ZoneId | null {
   const from = locateCard(ctx.state, id);
   recordUnattached(ctx, id, from, to);
   if (from) {
@@ -447,6 +454,7 @@ export function relocateCard(ctx: Ctx, id: InstanceId, to: ZoneId, position: Zon
     cardId: shownCardId(ctx.state, id),
     from: from ?? { kind: "removedFromGame" },
     to,
+    ...(why ? { why } : {}),
   });
   for (const zone of [from, to]) {
     if (zone?.kind === "separateDeck") syncSeparateDeckTop(ctx, zone.playerId, zone.name);

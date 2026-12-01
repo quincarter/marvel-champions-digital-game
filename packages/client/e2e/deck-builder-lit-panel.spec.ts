@@ -229,3 +229,38 @@ test("a swipe of the pool that lifts over a plus adds nothing (the tap rule)", a
   await page.waitForTimeout(500);
   await expect(builderSheet(page).locator(`[data-key="qty:${id}"]`)).toHaveText("");
 });
+
+test("the deck list on the ink rail reads in paper: card names, copies and group heads (issue #1114)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the phone shows the list in its own Deck tab, on paper");
+  test.setTimeout(120_000);
+  await openBuilder(page);
+  const colors = await waitFor(
+    () =>
+      page.evaluate(() => {
+        const host = document.querySelector("#mc-ui mc-deck-builder-page");
+        const rail = host?.shadowRoot?.querySelector<HTMLElement>(".rail-right");
+        const list = rail?.querySelector("mc-deck-list");
+        const head = list?.shadowRoot?.querySelector(".head");
+        const line = list?.shadowRoot?.querySelector("mc-deck-line");
+        const name = line?.shadowRoot?.querySelector(".name");
+        const qty = line?.shadowRoot?.querySelector(".qty");
+        if (!rail || !head || !name || !qty || !name.textContent?.trim()) return null;
+        const color = (el: Element) => getComputedStyle(el).color;
+        return {
+          ground: getComputedStyle(rail).backgroundColor,
+          paper: color(rail),
+          head: color(head),
+          name: color(name),
+          qty: color(qty),
+        };
+      }),
+    "the deck list's first line",
+    20_000,
+  );
+  expect(colors.name).toBe(colors.paper);
+  expect(colors.qty).toBe(colors.paper);
+  expect(colors.head).toBe(colors.paper);
+  expect(colors.name).not.toBe(colors.ground);
+});

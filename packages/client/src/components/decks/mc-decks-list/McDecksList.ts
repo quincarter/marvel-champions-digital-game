@@ -4,6 +4,7 @@ import { KeyedScroll } from "../../../dom/keyed-scroll.js";
 import { DecksElement } from "../shared/DecksElement.js";
 import { DecksSharedStyles } from "../shared/decks-shared.styles.js";
 import type { DecksListModel } from "../decks.types.js";
+import type { McDecksImportBox } from "../mc-decks-import-box/McDecksImportBox.js";
 import "../mc-decks-import-box/mc-decks-import-box.js";
 import "../mc-decks-list-filters/mc-decks-list-filters.js";
 import { McDecksListStyles } from "./mc-decks-list.styles.js";
@@ -32,6 +33,8 @@ export class McDecksList extends DecksElement {
 
   declare model: DecksListModel | null;
   readonly #scroll = new KeyedScroll(this);
+  /** Which Import / Export field was open at the last draw, so one that just opened is brought into view once. */
+  #ioOpen: string | null = null;
 
   constructor() {
     super();
@@ -52,6 +55,7 @@ export class McDecksList extends DecksElement {
       return;
     }
     if (!changed.has("model")) return;
+    this.#revealOpenedField(model.io.open);
     const reveal = model.reveal;
     this.#scroll.apply({
       scroller,
@@ -66,6 +70,23 @@ export class McDecksList extends DecksElement {
               ) ?? null,
           }
         : null,
+    });
+  }
+
+  /**
+   * On a short screen (a phone on its side) the list cannot fit its rows' floor and an open Import / Export field, so the
+   * section itself scrolls (#1120). A field that just opened is scrolled into view within the section, never past it.
+   */
+  #revealOpenedField(open: string | null): void {
+    const opened = open !== null && open !== this.#ioOpen;
+    this.#ioOpen = open;
+    if (!opened) return;
+    const box = this.renderRoot.querySelector<McDecksImportBox>(".io");
+    if (!box) return;
+    // The box draws its new field after this section's own update: measure once it has.
+    void box.updateComplete.then(() => {
+      const below = box.getBoundingClientRect().bottom - this.getBoundingClientRect().bottom;
+      if (below > 0) this.scrollTop += below;
     });
   }
 
