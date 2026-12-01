@@ -16,6 +16,8 @@ export interface TapGesture {
   /** A release that was not a hold, a right-click or a drag. */
   onTap(): void;
   onInspect(): void;
+  /** A held press, asked before `onInspect`: true when it was taken as a peek instead (`ui/hold-target.ts`). */
+  onHoldPeek?: ((pointer: Phaser.Input.Pointer) => boolean) | undefined;
   /**
    * When given, a horizontal drag starting on this card scrolls instead of
    * tapping — the tabbed hand's cards are the only tap targets that ever sit

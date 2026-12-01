@@ -26,7 +26,9 @@ import {
   showPreconDecksRowInfoOf,
   nextSettingsAfterPlayAreaOrder,
   inspectCardRowInfoOf,
+  longPressCardRowInfoOf,
   nextSettingsAfterInspectCard,
+  nextSettingsAfterLongPressCard,
   effectsVolumeRowInfoOf,
   gameVolumeRowInfoOf,
   musicVolumeRowInfoOf,
@@ -93,6 +95,7 @@ const BASE: Settings = {
   villainDockTable: true,
   cardHoverScale: "2.5x",
   inspectCard: "large",
+  longPressCard: "inspect",
   cardSize: "standard",
   largeSchemes: false,
   schemeStack: false,
@@ -163,6 +166,7 @@ describe("settingsRowInfoOf", () => {
       villainDockTable: true,
       cardHoverScale: "2.5x",
       inspectCard: "large",
+      longPressCard: "peek",
       cardSize: "standard",
       largeSchemes: false,
       schemeStack: false,
@@ -477,6 +481,21 @@ describe("villain phase rows", () => {
     expect(nextSettingsAfterVillainRow(BASE, "villain-speed", "slow").villainBeatSpeed).toBe("slow");
     expect(nextSettingsAfterVillainRow(BASE, "villain-speed", "on")).toBe(BASE);
     expect(nextSettingsAfterVillainRow(BASE, "villain-auto")).toBe(BASE);
+  });
+});
+
+describe("long press row (#1117)", () => {
+  test("offers Inspect and Peek while held, Inspect by default", () => {
+    const info = longPressCardRowInfoOf(BASE);
+    expect(info.title).toBe("Long press on a card");
+    expect(info.options.map((o) => o.label)).toEqual(["Inspect", "Peek while held"]);
+    expect(info.selected).toBe("inspect");
+    expect(longPressCardRowInfoOf({ ...BASE, longPressCard: "peek" }).selected).toBe("peek");
+  });
+
+  test("a choice sets it, and a bad value changes nothing", () => {
+    expect(nextSettingsAfterLongPressCard(BASE, "peek").longPressCard).toBe("peek");
+    expect(nextSettingsAfterLongPressCard(BASE, "zoom" as never)).toBe(BASE);
   });
 });
 

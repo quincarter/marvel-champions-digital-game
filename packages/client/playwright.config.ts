@@ -154,6 +154,7 @@ export default defineConfig({
         "overlay-input-block.spec.ts",
         "settings-blocks-presses.spec.ts",
         "settings-search.spec.ts",
+        "long-press-peek.spec.ts",
         "overlay-controls.spec.ts",
         "energy-transfer-host.spec.ts",
         "uncanny-controller.spec.ts",

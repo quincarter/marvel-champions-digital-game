@@ -42,6 +42,7 @@ import {
   guideRowInfoOf,
   heroArtRowInfoOf,
   inspectCardRowInfoOf,
+  longPressCardRowInfoOf,
   musicVolumeRowInfoOf,
   nextGuidePrefsAfterRow,
   nextSettingsAfterAchievementPopupPlace,
@@ -57,6 +58,7 @@ import {
   nextSettingsAfterFadeColor,
   nextSettingsAfterHeroArt,
   nextSettingsAfterInspectCard,
+  nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
   nextSettingsAfterPlayAreaOrder,
   nextSettingsAfterToggle,
@@ -176,6 +178,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), nextSettingsAfterDeckListOnOpen);
   choice("card-hover", cardHoverRowInfoOf(settings), nextSettingsAfterCardHover);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
+  choice("long-press-card", longPressCardRowInfoOf(settings), nextSettingsAfterLongPressCard);
   // Shown only where the bundle carries more than one language: Settings' tabs leave it out elsewhere.
   choice("card-language", cardLanguageRowInfoOf(settings), nextSettingsAfterCardLanguage);
   choice("fade-color", fadeColorRowInfoOf(settings), nextSettingsAfterFadeColor);

@@ -47,6 +47,7 @@ import {
 import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
+import { peekPlacement } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
 
 /** Above every other thing the Board draws (the phase band is 1150). */
@@ -167,6 +168,8 @@ export interface PinnedHover {
   readonly plain?: { readonly face?: CardFace };
   /** Show the card at least this tall (within `area`), for a screen whose cards are already as large as the setting's popover. */
   readonly minHeight?: number;
+  /** A finger holding the card (long-press Peek, #1117): the popover goes just above it (`peekPlacement`), not beside the card. */
+  readonly at?: { readonly x: number; readonly y: number };
 }
 
 export class HoverPreview {
@@ -278,7 +281,9 @@ export class HoverPreview {
   }
 
   #pinnedAt(target: PinnedHover): [number, number] {
-    const at = zoomPlacement(target.rect, this.#size, target.area);
+    const at = target.at
+      ? peekPlacement(target.at, this.#size, target.area)
+      : zoomPlacement(target.rect, this.#size, target.area);
     return [at.x, at.y];
   }
 
