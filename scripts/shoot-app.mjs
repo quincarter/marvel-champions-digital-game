@@ -144,7 +144,8 @@ async function main() {
   });
 
   await page.goto(options.url, { waitUntil: "load" });
-  await page.waitForSelector("canvas");
+  // The game is up: its canvas exists (on a routed page the canvas is hidden, so it is waited for as attached, not visible).
+  await page.waitForSelector("canvas", { state: "attached" });
   await page.waitForTimeout(options.wait);
 
   for (const [index, action] of options.actions.entries()) {
