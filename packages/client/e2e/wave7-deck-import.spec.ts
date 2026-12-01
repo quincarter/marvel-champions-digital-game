@@ -132,6 +132,10 @@ test("Psylocke's MarvelCDB deck 32089: imported on Decks, seated for Morlock Sie
   // tile (she has the precon, tested community decks and this import, so the tile opens "Pick a deck").
   await seatDeckThroughTile(page, deck.id, { search: "Ten Percent Luck" });
   await settle(page);
+  // The seat cards are folded into the team bubble (#1096): open it to read them.
+  await clickStop(page, "team-toggle", "Seats");
+  await waitFor(async () => (await hasStop(page, "seat:0", "Seats")) || null, "the seat cards", 10000);
+  await settle(page);
   const seatTexts = (await visibleTexts(page)).filter((t) => t.scene === "Seats").map((t) => t.text);
   // The seat card names the hero and aspect (the deck's own name is on its tile, which is the one pressed above).
   expect(seatTexts, "seat 1 is Psylocke").toContain("Psylocke");

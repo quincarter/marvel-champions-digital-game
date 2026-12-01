@@ -14,6 +14,7 @@ const model = (over: Record<string, unknown> = {}) => ({
   filtersButton: null,
   inspectHint: null,
   chipsShown: true,
+  activeChip: null,
   chips: [{ id: "product:core", label: "Core Set", selected: false }],
   ...over,
 });
@@ -64,6 +65,20 @@ describe("mc-scenario-filters", () => {
     expect(inner(el, "mc-scenario-chips")).toBeNull();
     await bar(el).updateComplete;
     expect(bar(el).field).toBeNull();
+  });
+
+  it("shows the chosen box as one chip stop beside the Filters button while folded, and a press clears it", async () => {
+    const el = await mount("mc-scenario-filters", {
+      model: model({
+        chipsShown: false,
+        filtersButton: { label: "Filters (1)", glyph: null },
+        activeChip: { id: "product:core", label: "Core Set", selected: true },
+      }),
+    });
+    expect((await stops(el)).sort()).toEqual(["filters-toggle", "scenario-active-chip", "scenario-search"]);
+    const seen = selectEvents(el);
+    el.shadowRoot!.querySelector("mc-filter-chip")!.dispatchEvent(new CustomEvent("mc-activate", { bubbles: true }));
+    expect(seen).toEqual([{ type: "press", key: "scenario-chip:product:core" }]);
   });
 
   it("raises a press from the toggle and the Filters button, and a search with the typed text", async () => {

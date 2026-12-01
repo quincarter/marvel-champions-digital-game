@@ -31,7 +31,7 @@ import { isBuilderTile, isCivilWarScenario, customizeEntryOf, type RosterEntry }
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { appSession } from "../session.js";
 import { FocusRoute } from "./focus-route.js";
-import { PadFilters } from "./pad-filters.js";
+import { PadFilters, type FiltersMemory } from "./pad-filters.js";
 import { SCENARIO_FILTERS_BREAKPOINT } from "../view/filters-layout.js";
 import { loadShelfFolds, saveShelfFolds, toggleShelfFold, unfoldShelf } from "../view/shelf-folds.js";
 import { SCENES } from "./keys.js";
@@ -65,6 +65,9 @@ export interface ScenarioSelectData {
 }
 
 /** Where the shelves were scrolled to, kept outside the scene: a trip to Take your seats and back stops and starts it. */
+/** Whether the product chips were left open, kept outside the scene like the scroll (the Filters toggle, #1096). */
+const filtersMemory: FiltersMemory = { opened: false };
+
 let scrollMemory: { readonly top: number; readonly rows: Readonly<Record<string, number>> } = { top: 0, rows: {} };
 
 export class ScenarioSelectScene extends Phaser.Scene {
@@ -129,8 +132,7 @@ export class ScenarioSelectScene extends Phaser.Scene {
     this.#drill = ALL_PACKS;
     this.#stagesOpen = false;
     this.#hints = new ScenarioHints(this, () => this.#compose());
-    this.#padFilters = new PadFilters(this, () => this.#compose(), SCENARIO_FILTERS_BREAKPOINT);
-    this.#padFilters.reset();
+    this.#padFilters = new PadFilters(this, () => this.#compose(), SCENARIO_FILTERS_BREAKPOINT, filtersMemory);
     this.cameras.main.setBackgroundColor(cssOf(surface.paper.hex));
     appSession().music?.playTitle();
     this.scale.on("resize", this.#compose, this);
@@ -376,9 +378,12 @@ export class ScenarioSelectScene extends Phaser.Scene {
   }
 
   #toggleChip(code: string): void {
+    // The folded chosen-box chip leaves with its filter: a keyboard or pad user on it lands on the Filters toggle.
+    const onActiveChip = this.#route?.focused === "scenario-active-chip";
     const filter = this.#draft.scenarioFilter;
     this.#draft = setScenarioFilter(this.#draft, { ...filter, product: filter.product === code ? null : code });
     this.#compose();
+    if (onActiveChip) this.#route?.focusKey("filters-toggle");
   }
 
   #clearFilters(): void {
