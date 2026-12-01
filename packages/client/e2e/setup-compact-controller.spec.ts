@@ -388,7 +388,9 @@ test.describe("a phone held sideways", () => {
     expect(box, "the roster is drawn").not.toBeNull();
     expect(box!.height, "a usable roster height").toBeGreaterThanOrEqual(160);
     // The main column scrolls to what is below; each control can be reached and receives the click (trial: no press).
-    const clear = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seat-summary [data-stop='clear-seat']");
+    const clear = page.locator(
+      "#mc-outlet [data-scene='Seats'] mc-seats-page mc-seat-summary [data-stop='clear-seat']",
+    );
     await clear.scrollIntoViewIfNeeded();
     await clear.click({ trial: true });
     const tile = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-hero-tile [data-stop^='hero']").first();
@@ -396,7 +398,9 @@ test.describe("a phone held sideways", () => {
     await tile.click({ trial: true });
     const play = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-footer .play");
     await play.click({ trial: true });
-    const toggle = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']");
+    const toggle = page.locator(
+      "#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']",
+    );
     await toggle.click({ trial: true });
     // The page itself never scrolls past the screen.
     const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
