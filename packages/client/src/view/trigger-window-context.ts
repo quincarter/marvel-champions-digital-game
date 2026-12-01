@@ -9,7 +9,9 @@
  */
 
 import {
+  boostIconsFor,
   cardOf,
+  faceVisible,
   getPlayer,
   type ChoiceOption,
   type ChoicePrompt,
@@ -21,6 +23,8 @@ import {
   type PlayerId,
   type TriggerEvent,
 } from "@mc/engine";
+import { artLanguageNow } from "../art/art-source.js";
+import { t, tPlural } from "../i18n/translate.js";
 import { abilityFirst, sourceCardPanelFor } from "./choice-source-panel.js";
 import { heroFaceNameAt } from "./hero-names.js";
 import { triggerLabel } from "./inspect-model.js";
@@ -149,6 +153,15 @@ export function triggerHeadlineOf(
       const thwarter = cardName(state, event.thwarterInstanceId);
       return before ? `${thwarter} is about to thwart` : `${thwarter} thwarted`;
     }
+    // A card effect's count (Molecular Decay, Warp Reality): name the card, and the one counted instead once Chaos
+    // Control has replaced it (issue #1098). `cardName` keeps a card still facedown on a deck unnamed.
+    case "boostIconsCounting":
+      return event.countFrom && event.countFrom !== event.cardInstanceId
+        ? t("trigger.boostCount.instead", {
+            card: cardName(state, event.countFrom),
+            original: cardName(state, event.cardInstanceId),
+          })
+        : t("trigger.boostCount.headline", { card: cardName(state, event.cardInstanceId) });
     case "formChanging":
     case "formChanged": {
       const who = playerRef(state, event.playerId, viewer);
@@ -223,6 +236,36 @@ export function triggerWhyNowOf(state: GameState, event: TriggerEvent): string |
     return words ? `Villain phase: ${words}` : "Villain phase";
   }
   return null;
+}
+
+/**
+ * Every card a card effect's boost count covers, with its icons, while one of those counts waits on an interrupt
+ * ("Molecular Decay counts the boost icons on Advance (0 boost icons) and Caught Off Guard (1 boost icon)"): Chaos
+ * Control and Scarlet Witch's Crest are offered for one card at a time, and whether to use them depends on what the
+ * other cards turned up (issue #1098). The cards are the counting effect's own slot (`countBoostIcons`'s `bind`, the
+ * event frame's `reportTo.prefix`); a card still facedown on a deck (Astral Projection) is left out, and null when no
+ * card is face up or the count is an activation's boost card (the villain walkthrough shows that one).
+ */
+export function boostCountCardsOf(state: GameState, event: TriggerEvent, deps: EngineDeps): string | null {
+  if (event.kind !== "boostIconsCounting" || event.enemyInstanceId !== null) return null;
+  const counting = state.stack.find(
+    (f) =>
+      f.kind === "event" &&
+      f.event.kind === "boostIconsCounting" &&
+      f.event.cardInstanceId === event.cardInstanceId &&
+      f.event.enemyInstanceId === null,
+  );
+  const report = counting?.kind === "event" ? counting.reportTo : null;
+  const effects = report ? state.stack.find((f) => f.frameId === report.frameId) : undefined;
+  const bound = effects?.kind === "effects" && report?.prefix ? effects.bindings[report.prefix] : undefined;
+  const ids = bound?.includes(event.cardInstanceId) ? bound : [event.cardInstanceId];
+  const shown = ids
+    .filter((id) => faceVisible(state, id))
+    .map((id) => tPlural("trigger.boostCount.card", boostIconsFor(state, deps, id), { name: cardName(state, id) }));
+  if (shown.length === 0) return null;
+  const list = new Intl.ListFormat(artLanguageNow(), { type: "conjunction" }).format(shown);
+  const source = effects?.kind === "effects" ? effects.selfInstanceId : null;
+  return source ? t("trigger.boostCount.cards", { source: faceUpName(state, source), cards: list }) : list;
 }
 
 /**
@@ -364,7 +407,9 @@ export function triggerWindowContextOf(
   const answered = answeredEventsOf(state, choice);
   return {
     headline: triggerChoiceHeadlineOf(state, choice, prompt.timing, viewer),
-    whyNow: triggerWhyNowOf(state, answered[0] ?? prompt.event),
+    whyNow:
+      boostCountCardsOf(state, answered[0] ?? prompt.event, deps) ??
+      triggerWhyNowOf(state, answered[0] ?? prompt.event),
     effects,
     warning:
       prompt.timing === "response"

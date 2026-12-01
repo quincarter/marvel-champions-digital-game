@@ -3644,4 +3644,9 @@ export const en = {
   "market.legend.inspect": "Inspect",
   "market.legend.clear": "Clear the cart",
   "market.legend.back": "Back",
+  "trigger.boostCount.headline": "Counting the boost icons on {card}",
+  "trigger.boostCount.instead": "Counting the boost icons on {card} instead of {original}",
+  "trigger.boostCount.cards": "{source} counts the boost icons on {cards}",
+  "trigger.boostCount.card_one": "{name} ({count} boost icon)",
+  "trigger.boostCount.card_other": "{name} ({count} boost icons)",
 } as const;
