@@ -104,6 +104,54 @@ describe("overlay ownership", () => {
     expect(running.has("Kept")).toBe(true);
   });
 
+  it("launching an overlay that is already up keeps the new claim through Phaser's restart", () => {
+    const { scene, running } = fakeScene();
+    // An overlay scene with its own events: a launch of a running scene shuts the old run down, then starts it again.
+    const handlers = new Map<string, (() => void)[]>();
+    const emit = (event: string): void => {
+      const list = handlers.get(event) ?? [];
+      handlers.delete(event);
+      for (const fn of list) fn();
+    };
+    const overlay = {
+      sys: { isActive: () => running.has("Inspect"), isPaused: () => false, isSleeping: () => false },
+      events: {
+        once: (event: string, fn: () => void) => void handlers.set(event, [...(handlers.get(event) ?? []), fn]),
+      },
+    };
+    const raw = scene as unknown as {
+      scene: { launch: (key: string) => void; manager: { getScene: (key: string) => unknown } };
+    };
+    raw.scene.manager.getScene = (key) => (key === "Inspect" ? overlay : null);
+    // Phaser queues a launch for the next step.
+    const queue: (() => void)[] = [];
+    const step = (): void => {
+      for (const op of queue.splice(0)) op();
+    };
+    raw.scene.launch = (key) =>
+      void queue.push(() => {
+        if (running.has(key)) emit("shutdown");
+        running.add(key);
+        emit("start");
+      });
+    const host = visitScreenHost(hostOfScene(scene), new RouteVisit());
+    host.launch("Inspect");
+    step();
+    // Launched again while it is up (an inspect pressed twice).
+    host.launch("Inspect");
+    step();
+    host.stopOwn("Inspect");
+    expect(running.has("Inspect")).toBe(false);
+    // The restarted overlay closing still ends the claim: a later open by someone else is not this host's to stop.
+    host.launch("Inspect");
+    step();
+    host.launch("Inspect");
+    step();
+    emit("shutdown");
+    host.stopOwn("Inspect");
+    expect(running.has("Inspect")).toBe(true);
+  });
+
   it("an ended visit launches nothing", () => {
     const { scene, running } = fakeScene();
     const visit = new RouteVisit();
@@ -111,6 +159,21 @@ describe("overlay ownership", () => {
     visit.end();
     host.launch("Picker");
     expect(running.has("Picker")).toBe(false);
+  });
+});
+
+describe("holdInput", () => {
+  it("an ended visit takes no input, but a teardown still gives it back", () => {
+    const { scene } = fakeScene();
+    const input = (scene as unknown as { input: { enabled: boolean } }).input;
+    const visit = new RouteVisit();
+    const host = visitScreenHost(hostOfScene(scene), visit);
+    host.holdInput(true);
+    host.onEnd(() => host.holdInput(false));
+    visit.end();
+    expect(input.enabled).toBe(true);
+    host.holdInput(true);
+    expect(input.enabled).toBe(true);
   });
 });
 
@@ -146,6 +209,16 @@ describe("onceGame", () => {
     expect(bus.count("closed")).toBe(1);
     off();
     expect(bus.count("closed")).toBe(0);
+    expect(shutdown.size).toBe(0);
+  });
+
+  it("a scene host's event firing drops its shutdown listener too", () => {
+    const { scene, bus, shutdown } = fakeScene();
+    const fn = vi.fn();
+    hostOfScene(scene).onceGame("closed", fn);
+    expect(shutdown.size).toBe(1);
+    bus.emit("closed");
+    expect(fn).toHaveBeenCalledOnce();
     expect(shutdown.size).toBe(0);
   });
 
