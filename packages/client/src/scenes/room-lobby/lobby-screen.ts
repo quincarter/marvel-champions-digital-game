@@ -71,7 +71,7 @@ export interface LobbyScreenDeps {
    * The page's visit (`router/route-visit.ts`): every delayed call is the visit's, and the screen is disposed when it ends,
    * so a retry or a note's expiry never reaches the room from a page that is gone.
    */
-  readonly visit: Pick<RouteVisit, "alive" | "setTimeout" | "add">;
+  readonly visit: Pick<RouteVisit, "alive" | "setTimeout" | "add"> & { readonly signal?: AbortSignal };
   readonly page: () => McRoomLobbyPage | null;
   readonly focusKey: (key: string) => void;
   readonly focused: () => string | null;
@@ -112,6 +112,7 @@ export class LobbyScreen {
       st,
       leases: this.leases,
       alive: () => this.alive(),
+      ...(deps.visit.signal ? { signal: deps.visit.signal } : {}),
       redraw: () => this.#redraw(),
       say: (text: string) => this.say(text),
       now: () => performance.now(),
