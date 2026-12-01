@@ -1789,6 +1789,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "seats.conflictNotice_one": "{count} carta no se puede jugar con estos Héroes",
   "seats.conflictNotice_other": "{count} cartas no se pueden jugar con estos Héroes",
   "seats.notReadyTag": "NO DISPONIBLE",
+  "seats.checkingTag": "COMPROBANDO…",
   "seats.atTableTag": "EN LA MESA",
   "seats.cannotPlay": "No se puede jugar este mazo.",
   "seats.alreadyAtTable": "{name} ya está en la mesa",

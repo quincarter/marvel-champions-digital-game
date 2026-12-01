@@ -1764,6 +1764,7 @@ export const en = {
   "seats.conflictNotice_one": "{count} card can't be played with these heroes",
   "seats.conflictNotice_other": "{count} cards can't be played with these heroes",
   "seats.notReadyTag": "NOT READY",
+  "seats.checkingTag": "CHECKING…",
   "seats.atTableTag": "AT THE TABLE",
   "seats.cannotPlay": "This deck cannot be played.",
   "seats.alreadyAtTable": "{name} is already at the table",
