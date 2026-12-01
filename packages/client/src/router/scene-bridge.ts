@@ -21,7 +21,7 @@
  */
 import type Phaser from "phaser";
 import { requestScreen } from "../ui/transitions.js";
-import type { AppRouter } from "./app-router.js";
+import type { AppRouter, CommitKind } from "./app-router.js";
 import { routeForScene } from "./routes.js";
 
 type Key = string | Phaser.Scene | undefined;
@@ -112,8 +112,11 @@ export function installSceneBridge(
       },
   );
 
-  /** The scene is up: commit its route when it is a screen rather than an overlay. */
-  const started = (sys: SceneLike["sys"]): void => {
+  /**
+   * The scene is up: commit its route when it is a screen rather than an overlay. A `start` (a restart of the same
+   * screen included) is a new visit; a `wake` brings back a screen that was put to sleep and is not.
+   */
+  const started = (sys: SceneLike["sys"], kind: CommitKind): void => {
     const key = sys.settings.key;
     const route = routeForScene(key);
     if (!route) return;
@@ -127,16 +130,16 @@ export function installSceneBridge(
           routeForScene(other.sys.settings.key) !== undefined &&
           (other.sys.isActive() || other.sys.isPaused()),
       );
-    if (!overlay) router.commit(route);
+    if (!overlay) router.commit(route, kind);
   };
-  for (const name of ["start", "wake"]) {
+  for (const name of ["start", "wake"] as const) {
     wrap(
       classes.Systems.prototype,
       name,
       (original) =>
         function (this: unknown, ...args) {
           const result = original.apply(this, args);
-          started(this as SceneLike["sys"]);
+          started(this as SceneLike["sys"], name);
           return result;
         },
     );

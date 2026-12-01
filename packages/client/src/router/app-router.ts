@@ -21,7 +21,15 @@ export interface RouteChange {
   /** The route whose scene is now up. */
   readonly route: RouteDef;
   readonly previous: RouteDef;
+  /**
+   * Counts every screen start (`AppRouter#visit`): a restart of the same route with new hand-off data is a new visit
+   * with `route === previous`, so the shell remounts its page; a wake of the screen that is already up is not.
+   */
+  readonly visit: number;
 }
+
+/** How a routed screen came up: its scene started (or restarted), or a sleeping one woke. */
+export type CommitKind = "start" | "wake";
 
 /** A route asked for and not yet up. */
 export interface PendingNavigation {
@@ -49,6 +57,7 @@ export class AppRouter {
   #pending: PendingNavigation | null = null;
   /** The route the address named at load, until Boot takes it. */
   #cold: RouteDef | null;
+  #visit = 0;
 
   constructor(env: AddressEnv | undefined = globalThis.location ? { location, history } : undefined) {
     this.#env = env;
@@ -75,6 +84,11 @@ export class AppRouter {
   /** The committed route: the screen that is up. */
   get current(): RouteDef {
     return this.#current;
+  }
+
+  /** Bumped by each screen start, restarts of the current route included; a wake keeps it. The shell keys its page on it. */
+  get visit(): number {
+    return this.#visit;
   }
 
   /** The route asked for and not up yet, or null. A later request replaces it; a commit or a refusal clears it. */
@@ -119,14 +133,19 @@ export class AppRouter {
   /**
    * A routed screen's scene started: it is now the current route, and the address follows. Called by the scene bridge for
    * every committed screen start, whoever asked for it (a screen's own `scene.start`, `navigate`, a queued start).
+   *
+   * A `start` is always a new visit, even of the route already current (a screen restarting itself with new hand-off
+   * data), and listeners hear it, so a page keyed on the visit is made afresh and the old one's visit ends. A `wake` of
+   * the current route (a `switch` back to a screen that is up) is no change and notifies no one.
    */
-  commit(route: RouteDef): void {
+  commit(route: RouteDef, kind: CommitKind = "start"): void {
     const previous = this.#current;
     this.#pending = null;
     this.#current = route;
     this.#writeAddress();
-    if (previous === route) return;
-    const change: RouteChange = { route, previous };
+    if (kind === "wake" && previous === route) return;
+    this.#visit++;
+    const change: RouteChange = { route, previous, visit: this.#visit };
     for (const listener of [...this.#listeners]) listener(change);
   }
 

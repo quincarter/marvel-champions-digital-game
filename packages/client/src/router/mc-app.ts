@@ -1,5 +1,6 @@
 import { LitElement, html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
+import type { AppRouter } from "./app-router.js";
 import { TITLE_ROUTE, type RouteDef } from "./routes.js";
 
 /** What a route draws in the outlet: a Lit template. Later layers register one per screen they move out of Phaser. */
@@ -10,7 +11,9 @@ export type RoutePage = () => TemplateResult;
  * The one element the page holds (`index.html`: `<mc-app>`). It draws two things in its own light DOM (no shadow root,
  * so Phaser finds `#game` by id and the panel layer lands where it always did):
  *  - `#game`, the box Phaser's canvas is created in;
- *  - `#mc-outlet`, where the current route's Lit page renders, keyed by route so a change replaces the page whole.
+ *  - `#mc-outlet`, where the current route's Lit page renders, keyed by route and visit so a change replaces the page
+ *    whole. A screen start of the route already up (a restart with new hand-off data) is a new visit too, so the old
+ *    page disconnects, its `RouteVisit` ends and its pending work stops; a wake of the screen that is up keeps the page.
  *
  * It is a view of the router, never a second router: `AppRouter` (`app-router.ts`) owns the route, the pending request
  * and the address, and calls `show` once a route is committed. `show` sets one property, so the outlet changes in one
@@ -28,9 +31,12 @@ export type RoutePage = () => TemplateResult;
 export class McApp extends LitElement {
   static override properties: PropertyDeclarations = {
     routeId: { state: true },
+    visit: { state: true },
   };
 
   declare routeId: string;
+  /** The router's visit count for the route shown (`AppRouter#visit`); a new one makes the page afresh. */
+  declare visit: number;
 
   /** The Lit page for each route that has one, by route id. */
   pages: ReadonlyMap<string, RoutePage> = new Map();
@@ -38,6 +44,7 @@ export class McApp extends LitElement {
   constructor() {
     super();
     this.routeId = TITLE_ROUTE.id;
+    this.visit = 0;
   }
 
   /** The shell draws in the light DOM: Phaser looks `#game` up by id, and the panel layer is a sibling of the canvas. */
@@ -45,17 +52,26 @@ export class McApp extends LitElement {
     return this;
   }
 
-  /** Makes `route` the current one. The router's committed change is the only caller. */
-  show(route: RouteDef): void {
+  /** Makes `route` the current one, as visit `visit`. The router's committed change is the only caller. */
+  show(route: RouteDef, visit = this.visit): void {
     this.dataset.route = route.id;
     this.dataset.kind = route.kind;
     this.routeId = route.id;
+    this.visit = visit;
+  }
+
+  /** Shows the router's current route now and each committed change after; returns the way to stop. */
+  follow(router: AppRouter): () => void {
+    this.show(router.current, router.visit);
+    return router.onChange((change) => this.show(change.route, change.visit));
   }
 
   protected override render(): TemplateResult {
     const page = this.pages.get(this.routeId);
     return html`<div id="game"></div>
-      <div id="mc-outlet" data-route=${this.routeId}>${keyed(this.routeId, page ? page() : nothing)}</div>`;
+      <div id="mc-outlet" data-route=${this.routeId}>
+        ${keyed(`${this.routeId}#${this.visit}`, page ? page() : nothing)}
+      </div>`;
   }
 }
 
