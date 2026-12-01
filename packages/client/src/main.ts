@@ -105,7 +105,8 @@ const renderScale = renderScaleFor(settings, screen);
 // text stays sharp. Phaser 4 has no game-level equivalent.
 setTextResolution(textResolutionFor(settings, renderScale, drawsAtScreenDensity(screen.search)));
 
-// Before the canvas first takes its parent's size, which depends on whether #game is inset by the safe area.
+// Before the canvas first takes its parent's size, which depends on whether #game is inset by the safe area. index.html
+// already sets it before the first layout (#1085); this is the fallback, and does nothing when the meta says cover.
 applyViewportFit();
 // iOS zooms the page in on a focused text field and never back out (#939).
 applyIosInputZoomGuard();
