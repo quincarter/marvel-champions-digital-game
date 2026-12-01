@@ -27,7 +27,7 @@ import { appRouter } from "./app-router.js";
 import { installOverlayLayer, overlayUp } from "../services/overlay-layer.js";
 import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { installPageServices } from "../services/install-services.js";
-import { canvasStateFor } from "./canvas-overlays.js";
+import { canvasStateFor, pageCanvasFor } from "./canvas-overlays.js";
 import { mayRest, setPageRouteUp } from "./loop-rest.js";
 import { installLoopSleep } from "./loop-sleep-wiring.js";
 import { setLoopWake } from "./loop-wake.js";
@@ -60,12 +60,18 @@ export function installRouting(
     router.onChange(() => syncCanvas()),
     () => setPageRouteUp(false),
   ];
-  // On a routed page the canvas is hidden, unless an overlay that draws on it is up (then it shows, and the page hides).
+  // On a routed page the canvas is hidden, unless an overlay that draws on it is up (then it shows, and the page hides), or
+  // the page's own scene is not up: a screen that is no route (Boot's link screens, Game over started alone) is on the
+  // canvas then, and the page is not drawn (`pageCanvasFor`).
   const syncCanvas = (): void => {
     const route = router.current;
     if (!app || route.kind !== "panel" || !app.hasPage(route)) return setPageRouteUp(false);
-    const state = canvasStateFor(game.scene.getScenes(true).map((scene) => scene.sys.settings.key));
-    app.dataset.canvas = state;
+    const host = (game.scene.getScene(route.scene) as Phaser.Scene | null)?.sys.settings.status;
+    const state = pageCanvasFor(
+      host,
+      game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+    );
+    app.setCanvas(state);
     setPageRouteUp(state === "hidden");
   };
   // Every DOM overlay over a page shares the page's side of it: the page is inert under them, and focus returns after.
@@ -105,6 +111,8 @@ export function installRouting(
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
       ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],
     ]);
+  // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
+  syncCanvas();
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.
   // A modal overlay or a canvas overlay owns the pointer: no card popover opens under it.
   if (app)
