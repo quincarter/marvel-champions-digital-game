@@ -24,7 +24,12 @@ const focusOf = (page: Page, scene: string) =>
 async function openBuilder(page: Page): Promise<void> {
   await installWave6Helpers(page);
   await openApp(page, "screen=deck-builder", { landing: "DeckBuilder" });
-  await page.waitForTimeout(800);
+  // The pool worker answers the first list after loading the pool (issue #1091): wait for it, not a fixed time.
+  await waitFor(
+    async () => ((await routeStops(page, "DeckBuilder"))?.stops.some((s) => s.key.startsWith("card:")) ? true : null),
+    "the pool list",
+    20_000,
+  );
 }
 
 async function pressBuilderStop(page: Page, key: string): Promise<void> {

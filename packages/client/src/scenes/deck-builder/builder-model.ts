@@ -77,9 +77,9 @@ function buildModel(state: BuilderState, env: ModelEnv, pool: readonly AnyCard[]
     identity: identityRowModel(identity, env),
     aspects: aspectsModel(state, deck),
     name: state.campaign ? null : nameModel(deck),
-    legality: legalityModel(state, deck),
+    legality: legalityModel(state),
     rewards: rewardsModel(state),
-    tabs: tabsModel(state, deck, env),
+    tabs: tabsModel(state, env),
     rail: railModel(state, env),
     tab: state.tab,
     railTab: state.railTab,
@@ -118,6 +118,7 @@ export function pageModel(
       pool: [],
     };
   state.refreshCampaign();
+  state.readDeckState(state.deck);
   const pool = state.browsable(state.deck, state.identity);
   return {
     model: {

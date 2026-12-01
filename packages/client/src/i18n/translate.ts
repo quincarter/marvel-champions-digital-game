@@ -75,6 +75,20 @@ export function tPlural(
   return pluralFrom(CATALOGS[lang], lang, base, count, params);
 }
 
+// The Intl objects cost far more to make than to use, and a draw words many counts: one of each per language.
+const PLURAL_RULES = new Map<string, Intl.PluralRules>();
+const pluralRulesOf = (lang: string): Intl.PluralRules => {
+  let rules = PLURAL_RULES.get(lang);
+  if (!rules) PLURAL_RULES.set(lang, (rules = new Intl.PluralRules(lang)));
+  return rules;
+};
+const NUMBER_FORMATS = new Map<string, Intl.NumberFormat>();
+const numberFormatOf = (lang: string): Intl.NumberFormat => {
+  let format = NUMBER_FORMATS.get(lang);
+  if (!format) NUMBER_FORMATS.set(lang, (format = new Intl.NumberFormat(lang === "en" ? "en-US" : lang)));
+  return format;
+};
+
 /** `tPlural` over one catalog: the form `lang`'s rule picks, else the catalog's `_other`, else English in English's own form. */
 export function pluralFrom(
   catalog: PartialCatalog,
@@ -83,11 +97,11 @@ export function pluralFrom(
   count: number,
   params?: Params,
 ): string {
-  const form = new Intl.PluralRules(lang).select(count) === "one" ? "one" : "other";
-  const englishForm = new Intl.PluralRules("en").select(count) === "one" ? "one" : "other";
+  const form = pluralRulesOf(lang).select(count) === "one" ? "one" : "other";
+  const englishForm = pluralRulesOf("en").select(count) === "one" ? "one" : "other";
   const text = catalog[`${base}_${form}`] ?? catalog[`${base}_other`] ?? en[`${base}_${englishForm}`];
   // The count in the language's own grouping ("1,065"), as `formatCount` has it.
-  return fill(text, { ...params, count: new Intl.NumberFormat(lang === "en" ? "en-US" : lang).format(count) });
+  return fill(text, { ...params, count: numberFormatOf(lang).format(count) });
 }
 
 /** The `{name}` placeholders a message uses, sorted (the catalog test checks a translation keeps English's). */

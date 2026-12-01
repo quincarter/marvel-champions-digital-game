@@ -4,22 +4,24 @@
  * delivered, so a slow reply never overwrites a newer one. Where there is no `Worker` (Vitest, a browser that refuses
  * one) the same `DeckSearchHost` runs synchronously and the answer arrives before `search` returns.
  */
-import type { Deck } from "@mc/content";
-import type { DeckVerdict } from "./deck-list-model.js";
 import {
   DeckSearchHost,
-  isStatusResponse,
+  isPoolResponse,
   type DeckSearchRequest,
   type DeckWorkerResponse,
   type RankedDocument,
   type SearchDocument,
 } from "./deck-search.js";
+import { PoolChannel, type PoolCancel } from "./pool-channel.js";
+import type { BlobName, DocumentSpec, PoolAnswer, PoolArgs, PoolOpName, PoolSpec } from "./pool-protocol.js";
 
 /** The part of `Worker` used, so a test can stand in for it. */
 export interface SearchWorkerLike {
   postMessage(message: DeckSearchRequest): void;
   onmessage: ((event: { readonly data: DeckWorkerResponse }) => void) | null;
   onerror: ((event: unknown) => void) | null;
+  /** A message that could not be cloned or read: treated like an error. */
+  onmessageerror?: ((event: unknown) => void) | null | undefined;
   terminate(): void;
 }
 
@@ -41,8 +43,8 @@ export const spawnDeckSearchWorker: SearchWorkerFactory = () => {
 /** How long the worker lives after its last answer with nothing pending. */
 export const SEARCH_WORKER_IDLE_MS = 5000;
 
-/** The synchronous way to get `checkDecks`' answer. */
-export type StatusCompute = (decks: readonly Deck[]) => readonly DeckVerdict[];
+/** The same for a screen that also keeps its card pool in the worker: starting it again costs the pool, so it stays longer. */
+export const POOL_WORKER_IDLE_MS = 60_000;
 
 export class DeckSearchClient {
   readonly #factory: SearchWorkerFactory;
@@ -61,16 +63,8 @@ export class DeckSearchClient {
   #latest = 0;
   #pending: { readonly query: string; readonly done: (ranked: readonly RankedDocument[]) => void } | null = null;
   #idle: ReturnType<typeof setTimeout> | null = null;
-  /** Status requests on their way (see `checkDecks`); each is answered whatever has been asked since. */
-  readonly #statusPending = new Map<
-    number,
-    {
-      readonly decks: readonly Deck[];
-      readonly compute: StatusCompute;
-      readonly done: (v: readonly DeckVerdict[]) => void;
-    }
-  >();
-  #nextStatusId = 0;
+  /** The pool requests and what the worker must hold to answer them (`pool-channel.ts`). */
+  readonly #pool = new PoolChannel();
 
   constructor(factory: SearchWorkerFactory = spawnDeckSearchWorker, idleMs = SEARCH_WORKER_IDLE_MS) {
     this.#factory = factory;
@@ -107,12 +101,8 @@ export class DeckSearchClient {
     }
     worker.onmessage = (event) => {
       const data = event.data;
-      if (isStatusResponse(data)) {
-        const asked = this.#statusPending.get(data.requestId);
-        if (!asked) return;
-        this.#statusPending.delete(data.requestId);
-        // A reply of the wrong length means the worker could not load the pool: work the decks out here.
-        asked.done(data.statuses.length === asked.decks.length ? data.statuses : asked.compute(asked.decks));
+      if (isPoolResponse(data)) {
+        this.#pool.answer(data);
         this.#armIdle();
         return;
       }
@@ -120,23 +110,104 @@ export class DeckSearchClient {
       if (requestId !== this.#latest) return;
       const pending = this.#pending;
       this.#pending = null;
-      pending?.done(ranked);
+      if (data.failed && pending) {
+        // The worker could not build its documents: this query is ranked here, from the documents the screen can give.
+        this.#seedFallback();
+        pending.done(this.#local.search(pending.query));
+      } else pending?.done(ranked);
       this.#armIdle();
     };
-    worker.onerror = () => {
-      // The worker failed: this query, the status requests and the later ones are answered here.
-      const pending = this.#pending;
-      this.#pending = null;
-      const asked = [...this.#statusPending.values()];
-      this.#statusPending.clear();
-      this.#end();
-      this.#noWorker = true;
-      pending?.done(this.#local.search(pending.query));
-      for (const request of asked) request.done(request.compute(request.decks));
-    };
+    worker.onerror = () => this.#workerFailed();
+    worker.onmessageerror = () => this.#workerFailed();
     this.#worker = worker;
-    this.#sendDocuments(worker);
+    try {
+      this.#sendDocuments(worker);
+      this.#pool.flush((message) => worker.postMessage(message));
+    } catch {
+      this.#workerFailed();
+      return null;
+    }
     return worker;
+  }
+
+  /** The worker failed (an error, or a message it could not take): this query and every pool request are answered here, each on its own. */
+  #workerFailed(): void {
+    const pending = this.#pending;
+    this.#pending = null;
+    this.#end();
+    this.#noWorker = true;
+    try {
+      this.#seedFallback();
+      pending?.done(this.#local.search(pending.query));
+    } finally {
+      this.#pool.failAll();
+    }
+  }
+
+  /** True while a worker (started now if need be) builds the search documents itself from a `DocumentSpec`. */
+  buildsDocuments(): boolean {
+    return this.#start() !== null;
+  }
+
+  /** The documents the synchronous fallback searches when a spec worker fails (names not included): made only then. */
+  #docsFallback: (() => readonly SearchDocument[]) | null = null;
+
+  #seedFallback(): void {
+    if (!this.#docsFallback) return;
+    this.#local.setDocuments(this.#docsFallback());
+    this.#docsFallback = null;
+  }
+
+  /**
+   * What the worker makes the search documents from (its own pool and names); sent again to a later worker. `fallback`
+   * gives the documents to search here if the worker fails, so an error never answers a search with nothing.
+   */
+  setDocumentSpec(spec: DocumentSpec, fallback?: () => readonly SearchDocument[]): void {
+    if (fallback) this.#docsFallback = fallback;
+    const worker = this.#start();
+    if (!this.#pool.setDocs(spec) || !worker) return;
+    try {
+      this.#pool.flush((message) => worker.postMessage(message));
+    } catch {
+      this.#workerFailed();
+    }
+  }
+
+  /** The loaded packs (and the open run's) the worker builds its pool from; nothing is sent until a request needs it. */
+  setPoolSpec(spec: PoolSpec): void {
+    this.#pool.setSpec(spec);
+  }
+
+  /** Keeps `value` in the worker under `name`; returns the id a request names it by. */
+  setBlob(name: BlobName, value: unknown): number {
+    return this.#pool.setBlob(name, value);
+  }
+
+  /**
+   * Asks the pool worker `op`. The answer goes to `done` whenever it arrives, whatever has been asked since (the pool
+   * client decides what is still wanted). With no worker, or one that fails, `local` works it out here.
+   */
+  askPool<K extends PoolOpName>(
+    op: K,
+    args: PoolArgs<K>,
+    local: () => PoolAnswer<K>,
+    done: (answer: PoolAnswer<K>) => void,
+    fail: (error: unknown) => void,
+  ): PoolCancel {
+    this.#clearIdle();
+    const worker = this.#start();
+    if (!worker) {
+      let answer: PoolAnswer<K>;
+      try {
+        answer = local();
+      } catch (error) {
+        fail(error);
+        return () => undefined;
+      }
+      done(answer);
+      return () => undefined;
+    }
+    return this.#pool.ask((message) => worker.postMessage(message), op, args, local, done, fail);
   }
 
   /** Ranks the documents against `query` and calls `onResult` with the matches, best first, unless a newer `search` has been made since. */
@@ -155,40 +226,18 @@ export class DeckSearchClient {
     worker.postMessage({ type: "query", requestId, query });
   }
 
-  /**
-   * The engine's verdict on each deck, worked out in the worker (which evaluates the card pool itself), delivered to
-   * `onResult` in the order asked. `compute` is the same work done here, used where there is no worker; then the answer
-   * arrives before this returns. Unlike a query, an answer is delivered even if another request has been made since.
-   */
-  checkDecks(
-    decks: readonly Deck[],
-    compute: StatusCompute,
-    onResult: (verdicts: readonly DeckVerdict[]) => void,
-  ): void {
-    this.#clearIdle();
-    const worker = this.#start();
-    if (!worker) {
-      onResult(compute(decks));
-      return;
-    }
-    if (this.#sentVersion !== this.#version) this.#sendDocuments(worker);
-    const requestId = ++this.#nextStatusId;
-    this.#statusPending.set(requestId, { decks, compute, done: onResult });
-    worker.postMessage({ type: "status", requestId, decks });
-  }
-
   /** Drops any answer still on its way (the query was cleared). */
   cancel(): void {
     this.#latest = ++this.#nextId;
     this.#pending = null;
-    if (this.#worker && this.#statusPending.size === 0) this.#armIdle();
+    if (this.#worker && this.#pool.pending === 0) this.#armIdle();
   }
 
   #armIdle(): void {
     this.#clearIdle();
     this.#idle = setTimeout(() => {
       this.#idle = null;
-      if (!this.#pending && this.#statusPending.size === 0) this.#end();
+      if (!this.#pending && this.#pool.pending === 0) this.#end();
     }, this.#idleMs);
   }
 
@@ -203,11 +252,12 @@ export class DeckSearchClient {
     this.#worker?.terminate();
     this.#worker = null;
     this.#sentVersion = null;
+    this.#pool.forget();
   }
 
   /** The scene is going away. */
   destroy(): void {
-    this.#statusPending.clear();
+    this.#pool.drop();
     this.cancel();
     this.#end();
   }

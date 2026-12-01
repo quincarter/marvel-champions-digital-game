@@ -6,6 +6,8 @@ import { PictureLeases } from "../../dom/picture-leases.js";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import type { CommunityOffer } from "../../view/community-decks-model.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
+import { PoolClient } from "../../view/pool-client.js";
+import { poolSourceOf, poolSpecOf } from "../../content/pool-spec.js";
 import type { DeckInsights } from "../../view/deck-insights.js";
 import type { DeckListId } from "../../view/deck-list-open.js";
 import type { ResultsHistory } from "../../view/results-history.js";
@@ -37,17 +39,27 @@ export class DecksState {
   readonly deckSearch = new DeckSearchClient();
   deckRanking: ReadonlyMap<string, number> | null = null;
   deckDocsVersion: string | null = null;
-  /** The deck list first status pass also runs in the `deckSearch` worker; a deck is asked about once. */
+  /** The deck list first status pass runs in the pool worker; a deck is asked about once. */
   statusAsked = new WeakSet<Deck>();
   /** The pool the asked decks were sent against; a change (a pack loaded) forgets them so each is checked again. */
   statusAskedPool = "";
   /** Bumped whenever a worker answer is remembered, so the offers cache is rebuilt from the new statuses. */
   statusEpoch = 0;
-  /** True while `askStatuses` is calling `checkDecks`: an answer that comes back inside the call (no worker) is used by the draw already under way. */
+  /** True while `askStatuses` is asking the pool worker: an answer that comes back inside the call (no worker) is used by the draw already under way. */
   askingStatuses = false;
   /** The pool search: `field:value` terms filter here, the free words are ranked by the worker (`view/card-pool-search.ts`). */
   poolSearch!: CardPoolSearch;
   poolDocsVersion: string | null = null;
+  /** The pool worker's client (the scene makes it over the pool search's worker); made on first use otherwise. */
+  poolClient: PoolClient | null = null;
+  /** The pool worker: the selected deck's pool, deck verdicts and suggestions are worked out there (issue #1091). */
+  pool(): PoolClient {
+    return (this.poolClient ??= new PoolClient(
+      new DeckSearchClient(),
+      { spec: () => poolSpecOf(false), source: () => poolSourceOf(() => false) },
+      () => undefined,
+    ));
+  }
   /** The deck and identity the pool pane draws now: what the search worker ranks. */
   poolContext: { readonly deck: Deck; readonly identity: HeroIdentityCard } | null = null;
   /** The deck whose Delete was pressed once and awaits its confirming second press. */

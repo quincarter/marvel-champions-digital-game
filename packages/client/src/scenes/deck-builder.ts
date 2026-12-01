@@ -31,7 +31,7 @@ import { deckBuilderRowSizes } from "../view/deck-builder-rows.js";
 import { formFactorFor } from "../view/layout.js";
 import { loadDeckInsights } from "../view/player-stats-client.js";
 import { CardPoolSearch } from "../view/card-pool-search.js";
-import { DeckSearchClient } from "../view/deck-search-client.js";
+import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../view/deck-search-client.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../platform/deck-builder-view.js";
 import { appSession, deckStorage } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
@@ -62,7 +62,7 @@ import { pageModel } from "./deck-builder/builder-model.js";
 import { BuilderState } from "./deck-builder/builder-state.js";
 import { buildStops } from "./deck-builder/builder-stops.js";
 import type { ModelEnv } from "./deck-builder/model-env.js";
-import { identities, poolDocuments, setCampaignMode } from "./deck-builder/pool-data.js";
+import { identities, poolDocumentSpec, poolDocuments, setCampaignMode } from "./deck-builder/pool-data.js";
 
 /**
  * Between-issue deck editing (`scenes/campaign/deck-edit.ts`), a campaign mode over this same screen rather than a second
@@ -161,15 +161,26 @@ export class DeckBuilderScene extends Phaser.Scene {
     state.deck =
       given && !state.campaign ? editableDeckOf(given, `deck-${crypto.randomUUID()}`, new Date().toISOString()) : given;
     state.savedDeck = state.campaign ? (data.savedDeck ?? given) : null;
-    state.poolSearch = new CardPoolSearch({
-      alive: () => this.sys.isActive(),
-      language: () => artLanguageNow(),
-      documents: poolDocuments,
-      onChange: () => {
-        this.#resetPool();
-        this.#compose();
+    // One worker holds the pool and the search documents: the search ranks in it and the page's lists come from it.
+    const searchClient = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
+    state.poolSearch = new CardPoolSearch(
+      {
+        alive: () => this.sys.isActive(),
+        language: () => artLanguageNow(),
+        documents: poolDocuments,
+        documentSpec: poolDocumentSpec,
+        onChange: () => {
+          this.#resetPool();
+          this.#compose();
+        },
       },
-    });
+      searchClient,
+    );
+    state.onAnswer = () => {
+      if (this.#alive && this.scene.isActive()) this.#compose();
+    };
+    state.poolClient = state.makeClient(searchClient);
+    state.poolClient.start();
     state.heroSearch = new DeckSearchClient();
     // A campaign seat's hero may come from a pack the run carries but that is no longer installed (#978).
     const heroes = state.campaign ? identityOptions(campaignPool()) : identities();
@@ -233,6 +244,8 @@ export class DeckBuilderScene extends Phaser.Scene {
       this.#unbind = null;
       this.#glyphs.dispose();
       this.#leases.dispose();
+      state.poolClient?.destroy();
+      state.poolClient = null;
       state.poolSearch?.destroy();
       state.poolSearch = null;
       state.heroSearch?.destroy();
