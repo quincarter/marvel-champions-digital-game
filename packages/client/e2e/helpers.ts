@@ -308,7 +308,10 @@ async function screenFingerprint(page: Page): Promise<string> {
     }
     // The Lit panels (`src/dom/dom-region.ts`): what each shows, where it is, and how far its lists are scrolled.
     const layer = document.getElementById("mc-ui");
-    for (const wrap of Array.from(layer?.children ?? []) as HTMLElement[]) {
+    for (const wrap of [
+      ...Array.from(layer?.children ?? []),
+      ...Array.from(document.getElementById("mc-outlet")?.children ?? []),
+    ] as HTMLElement[]) {
       out += `#dom:${wrap.dataset.scene ?? ""}:${wrap.style.cssText}`;
       const visit = (node: Element | ShadowRoot): void => {
         for (const child of Array.from(node.children)) {

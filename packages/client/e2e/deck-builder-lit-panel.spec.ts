@@ -103,7 +103,7 @@ test("the pack picker is a panel: rows toggle, All clears, Done closes", async (
 
 // ---- The builder screen itself ----------------------------------------------------------------------------------
 
-const builderSheet = (page: Page) => page.locator('#mc-ui [data-scene="DeckBuilder"]');
+const builderSheet = (page: Page) => page.locator('[data-scene="DeckBuilder"]');
 interface Box {
   x: number;
   y: number;

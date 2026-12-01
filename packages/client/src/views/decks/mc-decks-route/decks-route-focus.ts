@@ -12,19 +12,13 @@ import type { PageBuild } from "../../../scenes/decks/decks-page-model.js";
 import type { DecksState } from "../../../scenes/decks/decks-state.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { viewportBox, type Box } from "../../../services/focus/focus-hooks.js";
 import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { clipToView } from "../../../view/focus-list.js";
 import type { DecksTab } from "../../../view/decks-layout.js";
 import { decksFocusOrder } from "../../../view/screen-focus.js";
 import type { McDecksPage } from "../mc-decks-page/McDecksPage.js";
-
-type Box = { x: number; y: number; width: number; height: number };
-
-const viewportBox = (el: Element): Box => {
-  const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, width: r.width, height: r.height };
-};
 
 export interface DecksStopsInput {
   readonly page: McDecksPage;
@@ -106,25 +100,6 @@ export function decksStopsOf(input: DecksStopsInput): DecksStops {
     order,
     boxes: () => new Map([...box].map(([id, read]) => [id, read()] as const)),
   };
-}
-
-/** Dev-only hooks (never referenced by product code): the focus state and the stops' boxes the e2e specs read for a screen. */
-export function installFocusHooks(
-  sceneKey: string,
-  probe: { focused(): string | null; routes(): { key: string; rect: Box }[] },
-): void {
-  const hooks = window as unknown as {
-    __mcFocusState?: Record<string, () => { focus: string | null; ringShown: boolean }>;
-    __mcFocusRoutes?: Record<string, () => { key: string; rect: Box }[]>;
-  };
-  hooks.__mcFocusState = {
-    ...hooks.__mcFocusState,
-    [sceneKey]: () => {
-      const ring = document.querySelector<HTMLElement>(".mc-focus-ring");
-      return { focus: probe.focused(), ringShown: ring !== null && ring.style.display !== "none" };
-    },
-  };
-  hooks.__mcFocusRoutes = { ...hooks.__mcFocusRoutes, [sceneKey]: probe.routes };
 }
 
 export interface DecksFocusHooks {

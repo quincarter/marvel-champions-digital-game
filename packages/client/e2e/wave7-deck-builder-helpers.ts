@@ -312,7 +312,7 @@ export async function deckPanel(page: Page): Promise<string[]> {
   // The list scrolls inside the panel, so what is drawn is only its first screenful: the cards are read from their lines
   // (every line is in the list), after the panel's own heading words that come before the first one.
   const lines = await page
-    .locator('#mc-ui [data-scene="DeckBuilder"] mc-deck-line')
+    .locator('[data-scene="DeckBuilder"] mc-deck-line')
     .evaluateAll((els) => els.map((el) => (el as { model?: { name: string; quantity: number } }).model!));
   if (lines.length === 0) return shown;
   const first = shown.indexOf(lines[0]!.name);
@@ -326,7 +326,7 @@ export async function deckPanel(page: Page): Promise<string[]> {
  */
 export async function dimmedIds(page: Page): Promise<string[]> {
   return page
-    .locator('#mc-ui [data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]')
+    .locator('[data-scene="DeckBuilder"] [data-stop^="card:"][dimmed]')
     .evaluateAll((els) =>
       els
         .filter((el) => ((el as { model?: { quantity?: number } }).model?.quantity ?? 0) === 0)
