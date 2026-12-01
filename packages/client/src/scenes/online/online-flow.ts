@@ -1,0 +1,270 @@
+/**
+ * What Play online does when the player presses something: host, join (a typed code, a "Live now" row or a `#join=` link),
+ * rejoin after a reload, change the name, continue a closed room's game in single player and back out. It holds nothing but
+ * the screen's decisions (`shared/stores/online.store.ts`) and talks to the room (`platform/room.ts`); the routed page
+ * (`views/online/mc-online-route`) draws the store and hands every press here. Nothing online starts, no worker and no
+ * connection, until Host or Join is pressed.
+ */
+import { t } from "../../i18n/translate.js";
+import { forgetRoom, rememberRoom, roomIsOver } from "../../platform/recent-rooms.js";
+import { clearRoomAddress } from "../../platform/room-address.js";
+import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } from "../../platform/room.js";
+import { leaveSeatGame } from "../../platform/seat-play.js";
+import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
+import { syncServiceUrl } from "../../save-data/transfer-config.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import { appSession } from "../../session.js";
+import type { OnlineStore } from "../../shared/stores/online.store.js";
+import { joinTargetFromInput, tidyJoinInput } from "../../view/room-join-input.js";
+import { problemWords, wordsText } from "../../view/room-lobby-model.js";
+import type { OnlineEventDetail } from "../../components/online/shared/online-events.types.js";
+import { SCENES } from "../keys.js";
+import type { OnlineNameData } from "../online-name.js";
+import type { RejoinData } from "../rejoin.js";
+import { HostGameResume } from "./online-host-game.js";
+
+export interface OnlineFlowDeps {
+  readonly host: ScreenHost;
+  readonly store: OnlineStore;
+  /** The screen is still up. */
+  readonly alive: () => boolean;
+  /** Puts the code field back to the accepted text. */
+  readonly restoreCode: (text: string) => void;
+}
+
+export class OnlineFlow {
+  readonly #d: OnlineFlowDeps;
+  readonly #hostGame: HostGameResume;
+  #off: (() => void) | null = null;
+
+  constructor(deps: OnlineFlowDeps) {
+    this.#d = deps;
+    this.#hostGame = new HostGameResume({
+      alive: () => deps.alive(),
+      busy: () => deps.store.busy !== null,
+      stopWaiting: () => this.#stopWaiting(),
+      goTo: (screen) => this.#goTo(screen),
+    });
+  }
+
+  /** The screen is going: nothing listens any more. */
+  stop(): void {
+    this.#off?.();
+    this.#off = null;
+    this.#hostGame.stop();
+  }
+
+  /** What the visit was opened for: a rejoin after a reload, a `#join=` link, or the Title panel's Host. */
+  begin(data: { readonly rejoin?: string; readonly join?: string; readonly intent?: "host" | "join" }): void {
+    if (data.rejoin) this.#startRejoin(data.rejoin);
+    else if (data.join) this.startJoin(data.join);
+    else if (data.intent === "host") this.host();
+  }
+
+  /** The page said something (a tap, or the focus service's activation of a stop). */
+  heard(detail: OnlineEventDetail): void {
+    switch (detail.type) {
+      case "back":
+        return this.back();
+      case "name":
+        return this.#changeName();
+      case "host":
+        return this.host();
+      case "join":
+        return this.#join();
+      case "code":
+        return this.#typed(detail.text);
+      case "live":
+        return this.startJoin(detail.target);
+    }
+  }
+
+  /** The field's text, tidied: what it holds is put back to the tidy text, so it never shows what the screen did not take. */
+  #typed(text: string): void {
+    const { store } = this.#d;
+    // A room is opening: the code on screen is the one being joined, so an edit is put back, not taken.
+    if (store.busy) {
+      this.#d.restoreCode(store.code);
+      return;
+    }
+    const tidy = tidyJoinInput(text);
+    store.code = tidy;
+    if (tidy !== text) this.#d.restoreCode(tidy);
+  }
+
+  #changeName(): void {
+    if (this.#d.store.busy) return;
+    this.#d.host.launch(SCENES.onlineName, {
+      onDone: () => this.#d.alive() && this.#d.store.changed(),
+    } satisfies OnlineNameData);
+  }
+
+  /** "Continue in single player": opens the game this device kept of the closed room, as the Title's Continue does. */
+  async continueSingle(gameId: string): Promise<void> {
+    const { store } = this.#d;
+    if (store.busy) return;
+    const session = appSession();
+    // A seat's host may still be on the session (the room ended under the board): the device's own goes back first.
+    leaveSeatGame();
+    session.guidedRun = false;
+    session.guidedRunKind = undefined;
+    setGuideRunLevelOverride(null);
+    await session.store.resume(gameId);
+    if (!this.#d.alive()) return;
+    if (session.store.state.status === "failed") {
+      store.message = t("room.closedNotice.continueFailed");
+      store.changed();
+      return;
+    }
+    this.#goTo(session.store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board);
+  }
+
+  /** Leaves Play online for `screen`. */
+  #goTo(screen: string): void {
+    this.#d.host.leave(screen);
+  }
+
+  back(): void {
+    const { store } = this.#d;
+    if (store.busy) {
+      this.#hostGame.abandon();
+      this.#stopWaiting();
+      leaveRoom();
+      store.busy = null;
+      store.changed();
+      return;
+    }
+    // Leaving Play online for Title drops a room address that was still waiting for a rejoin (offline, say).
+    clearRoomAddress();
+    this.#goTo(SCENES.title);
+  }
+
+  /** Needs a name first: asks for one, then runs `then`. */
+  #withName(then: () => void): void {
+    if (onlineName() !== "") return then();
+    this.#d.host.launch(SCENES.onlineName, {
+      onDone: () => {
+        if (this.#d.alive()) {
+          this.#d.store.changed();
+          then();
+        }
+      },
+    } satisfies OnlineNameData);
+  }
+
+  #offline(): boolean {
+    const noNetwork = typeof navigator !== "undefined" && navigator.onLine === false;
+    if (noNetwork || !syncServiceUrl()) {
+      this.#d.store.message = t(noNetwork ? "online.offline" : "room.problem.noService");
+      this.#d.store.changed();
+      return true;
+    }
+    return false;
+  }
+
+  host(): void {
+    const { store } = this.#d;
+    if (store.busy || this.#offline()) return;
+    this.#withName(() => {
+      store.busy = "host";
+      store.message = null;
+      // Posted first: the call publishes "connecting" at once, so an old room's state can't answer for this one.
+      store.joining = null;
+      void hostRoom();
+      this.#watchFor();
+      store.changed();
+    });
+  }
+
+  #join(): void {
+    const { store } = this.#d;
+    if (store.busy) return;
+    const target = joinTargetFromInput(store.code);
+    if (!target) {
+      store.message = t("online.codeInvalid");
+      store.changed();
+      return;
+    }
+    this.startJoin(target);
+  }
+
+  /** A reload inside a room: back into it without asking, after a name when none is set. */
+  #startRejoin(code: string): void {
+    const { store, host } = this.#d;
+    if (this.#offline()) return;
+    this.#withName(() => {
+      store.joining = code;
+      store.busy = "join";
+      store.message = null;
+      // A host who reloaded mid-game: the worker names the save in progress for this room, and the screen goes straight
+      // back to the board with it (which reattaches to the same room) instead of to the lobby.
+      this.#hostGame.listen();
+      void rejoinRoom(code);
+      this.#watchFor();
+      store.changed();
+      // "Rejoining room ABC123…", with Cancel, until the room answers (`#stopWaiting` takes it down).
+      host.launch(SCENES.rejoin, {
+        kind: "room",
+        code,
+        onCancel: () => {
+          this.#hostGame.abandon();
+          this.#stopWaiting();
+          store.busy = null;
+          store.joining = null;
+          store.changed();
+        },
+      } satisfies RejoinData);
+    });
+  }
+
+  startJoin(target: string): void {
+    const { store } = this.#d;
+    // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
+    if (store.busy) return;
+    // No connection (or no service): said here before a name is asked for.
+    if (this.#offline()) return;
+    this.#withName(() => {
+      store.joining = target;
+      store.busy = "join";
+      store.message = null;
+      void joinRoom(target);
+      this.#watchFor();
+      store.changed();
+    });
+  }
+
+  /** Waits for the room to answer: on to the lobby once it is up, else the reason, here. */
+  #watchFor(): void {
+    const { store } = this.#d;
+    this.#stopWaiting();
+    this.#off = onRoomState((state) => {
+      if (!this.#d.alive() || !store.busy) return;
+      if (this.#hostGame.pending && state.connection !== "connected") this.#hostGame.settle();
+      if (state.connection === "connected") {
+        // A host's game is being resumed: whether it is the board, the lobby or nothing waits on the room's confirmation.
+        if (this.#hostGame.pending) {
+          this.#hostGame.settle();
+          return;
+        }
+        if (state.code && (state.role === "host" || state.role === "guest")) rememberRoom(state.code, state.role);
+        this.#stopWaiting();
+        this.#goTo(SCENES.roomLobby);
+      } else if (state.connection === "ended") {
+        this.#hostGame.abandon();
+        this.#stopWaiting();
+        if (store.joining && roomIsOver(state.problem)) forgetRoom(store.joining);
+        store.message = wordsText(problemWords(state.problem ?? "unavailable"));
+        store.busy = null;
+        leaveRoom();
+        store.changed();
+      }
+    });
+  }
+
+  #stopWaiting(): void {
+    this.#off?.();
+    this.#off = null;
+    // Harmless when the sheet is not up.
+    if (this.#d.host.isActive(SCENES.rejoin)) this.#d.host.stop(SCENES.rejoin);
+  }
+}
