@@ -89,9 +89,14 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.decks;
+    // Each connect is a new visit with a store of its own: the page mc-app's reused element still holds is watched again by
+    // this visit's pictures.
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    void visit.guard(whenDecksVisit()).then((screen) => this.#start(screen, visit));
+    // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.
+    visit.then(whenDecksVisit(), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -122,6 +127,8 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: DecksVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, picture leases, search workers, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     const { scene, data } = screen;
     // Everything this visit starts answers to it: a load or a press finishing after the player left touches nothing.
     const host = visitScreenHost(hostOfScene(scene), visit);
@@ -222,28 +229,33 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
     });
     rebuild();
-    void visit.guard(deckStorage().list()).then((decks) => {
+    visit.then(deckStorage().list(), (decks) => {
       if (!alive()) return;
       st.savedDecks = decks;
       queueRebuild();
     });
     // A community deck is offered only when its hero and cards are open; the wins that decide that load here.
-    void visit.guard(refreshUnlocks()).then((changed) => {
+    visit.then(refreshUnlocks(), (changed) => {
       if (changed && alive()) queueRebuild();
     });
-    void visit
-      .guard(appSession().store.listSaves())
-      .then((saves) => {
+    visit.then(
+      appSession().store.listSaves(),
+      (saves) => {
         if (!alive()) return;
         st.history = resultsHistoryOf(saves);
         queueRebuild();
-        return visit.guard(loadDeckInsights(saves)).then((insights) => {
-          if (!alive()) return;
-          st.insights = insights;
-          queueRebuild();
-        });
-      })
-      .catch(() => undefined);
+        visit.then(
+          loadDeckInsights(saves),
+          (insights) => {
+            if (!alive()) return;
+            st.insights = insights;
+            queueRebuild();
+          },
+          () => undefined,
+        );
+      },
+      () => undefined,
+    );
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();

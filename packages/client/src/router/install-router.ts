@@ -50,16 +50,14 @@ export function installRouting(
 ): { readonly dispose: () => void; readonly address: () => string } {
   const router = appRouter();
   const app = document.querySelector<McApp>("mc-app");
-  app?.show(router.current, router.pageData);
   // Every address write is recorded, so Back and the router read the live address, not an older entry's (`address-tracker.ts`).
   const tracker = trackAddress(window);
   router.follow(tracker.parts);
   const undo: (() => void)[] = [
     tracker.dispose,
-    router.onChange((change) => {
-      app?.show(change.route, router.pageData);
-      syncCanvas();
-    }),
+    // The shell shows each committed route as its visit, with the hand-off data of a page opened (`mc-app.ts`).
+    app?.follow(router) ?? (() => {}),
+    router.onChange(() => syncCanvas()),
     () => setPageRouteUp(false),
   ];
   // On a routed page the canvas is hidden, unless an overlay that draws on it is up (then it shows, and the page hides).

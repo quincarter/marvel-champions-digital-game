@@ -234,7 +234,8 @@ export class LobbyScreen {
 
   /** The screen is going (its visit ended). */
   #dispose(): void {
-    if (this.#d.host.isActive(SCENES.roomModePicker)) this.#d.host.stop(SCENES.roomModePicker);
+    // Only the picker this visit opened (`LobbyNav.openModePicker`, through the same host): never the next visit's.
+    this.#d.host.stopOwn(SCENES.roomModePicker);
     this.leases.dispose();
   }
 

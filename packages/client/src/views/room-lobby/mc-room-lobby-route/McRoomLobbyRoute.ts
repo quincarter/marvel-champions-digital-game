@@ -8,7 +8,7 @@ import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { SceneRender } from "../../../dom/scene-render.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { McRoutePage } from "../../../router/route-page.js";
-import type { RouteVisit } from "../../../router/route-visit.js";
+import type { RouteVisit, VisitTimer } from "../../../router/route-visit.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { whenRoomLobbyVisit, type RoomLobbyVisit } from "../../../scenes/room-lobby/lobby-scene.js";
 import { roomState } from "../../../platform/room.js";
@@ -56,7 +56,7 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
   #fade: PageFade | null = null;
   #stops: readonly FocusStop[] = [];
   #handlers: FocusHandlers = {};
-  #activity: ReturnType<typeof setInterval> | null = null;
+  #activity: VisitTimer | null = null;
 
   constructor() {
     super();
@@ -72,11 +72,15 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.roomLobby;
+    // Each connect is a new visit: nothing shows until its own screen starts, and the reused page is watched again by it.
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the guard).
-    void visit.guard(whenRoomLobbyVisit(visit.signal)).then((screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(whenRoomLobbyVisit(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -100,6 +104,8 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(lobby: RoomLobbyVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, a screen and its room listeners, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     const scene = lobby.scene;
     // Everything this visit starts answers to it: a room answer or a press after the player left touches nothing.
     const host = visitScreenHost(hostOfScene(scene), visit);
@@ -235,7 +241,7 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
   }
 
   #stopActivity(): void {
-    if (this.#activity !== null) clearInterval(this.#activity);
+    this.#activity?.cancel();
     this.#activity = null;
   }
 }

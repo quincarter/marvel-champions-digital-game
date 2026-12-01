@@ -12,7 +12,7 @@ import { hostRoom, joinRoom, leaveRoom, onlineName, onRoomState, rejoinRoom } fr
 import { leaveSeatGame } from "../../platform/seat-play.js";
 import { setGuideRunLevelOverride } from "../../guide/guide-store.js";
 import { syncServiceUrl } from "../../save-data/transfer-config.js";
-import type { RouteVisit } from "../../router/route-visit.js";
+import { isVisitEnded, type RouteVisit } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
 import type { OnlineStore } from "../../shared/stores/online.store.js";
@@ -124,8 +124,11 @@ export class OnlineFlow {
     session.guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
     try {
-      // A resume that answers after the page went never settles here, so it navigates nowhere.
       await this.#d.visit.guard(session.store.resume(gameId));
+    } catch (error) {
+      // A resume that answers after the page went navigates nowhere (the hold is still lifted, below).
+      if (isVisitEnded(error)) return;
+      throw error;
     } finally {
       this.#resuming = false;
     }
@@ -284,7 +287,7 @@ export class OnlineFlow {
   #stopWaiting(): void {
     this.#off?.();
     this.#off = null;
-    // Harmless when the sheet is not up.
-    if (this.#d.host.isActive(SCENES.rejoin)) this.#d.host.stop(SCENES.rejoin);
+    // Only the sheet this flow's host put up (`#startRejoin`): harmless when it is not up, and never another visit's.
+    this.#d.host.stopOwn(SCENES.rejoin);
   }
 }

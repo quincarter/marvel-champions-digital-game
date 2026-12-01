@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { SCENES } from "../scenes/keys.js";
+import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { AppRouter } from "./app-router.js";
 import { routeForPath } from "./routes.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
@@ -196,6 +197,39 @@ describe("the scene bridge commits a route when its scene starts", () => {
   });
 });
 
+describe("the scene lifecycle signal", () => {
+  it("hooks create only for a start: sleep and wake cycles leave no create listeners behind", () => {
+    const { manager, classes, game } = rig();
+    // A Systems class of this test's own, with its own start and wake, so no other test's install has wrapped them.
+    class Systems extends FakeSystems {
+      events = { once: (event: string, fn: () => void) => void (event === "create" && creates.push(fn)) };
+      override start(): void {
+        this.status = "running";
+      }
+      override wake(): void {
+        this.status = "running";
+      }
+    }
+    const creates: (() => void)[] = [];
+    const sys = new Systems({ key: SCENES.decks });
+    manager.scenes.push({ sys });
+    const undo = installSceneBridge(game, fresh(), { ...classes, Systems } as unknown as SceneClasses);
+    for (let i = 0; i < 5; i++) {
+      sys.status = "sleeping";
+      sys.wake();
+    }
+    expect(creates).toHaveLength(0);
+    sys.status = "off";
+    sys.start();
+    const heard = vi.fn();
+    const off = onSceneLifecycle(heard);
+    for (const fn of creates.splice(0)) fn();
+    off();
+    undo();
+    expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
 describe("a route drawn by a page", () => {
   it("opens the page when its scene key is started, stopping the caller, with the data", () => {
     const { manager, Plugin, classes, game } = rig();
@@ -281,9 +315,25 @@ describe("entry points", () => {
     });
     expect(router.navigate(routeForPath("/decks")!)).toBe(true);
     manager.flush();
+    expect(seen).toEqual(["decks"]);
+    // The screen restarting itself is a real start: a new visit of the same route, which the shell remounts for.
     new Plugin(SCENES.decks).start(SCENES.decks);
     manager.flush();
-    expect(seen).toEqual(["decks"]);
+    expect(seen).toEqual(["decks", "decks"]);
+  });
+
+  it("commits a wake as no change when the woken screen is already the current route", () => {
+    const { manager, classes, game } = rig();
+    manager.add(SCENES.decks);
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    const seen: number[] = [];
+    router.onChange((change) => seen.push(change.visit));
+    game.scene.start(SCENES.decks);
+    manager.get(SCENES.decks).status = "sleeping";
+    manager.get(SCENES.decks).wake();
+    expect(seen).toEqual([1]);
+    expect(router.current.id).toBe("decks");
   });
 });
 

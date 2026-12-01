@@ -58,7 +58,8 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
   #flow: PickerFlow | null = null;
   #glyphs: ControlGlyphs | null = null;
   #fade: PageFade | null = null;
-  readonly #leases = new PictureLeases();
+  /** The pictures of one visit: disposed when it ends, made afresh on the next connect. */
+  #leases = new PictureLeases();
   readonly #turns = new SceneRender(() => this.isConnected && this.#started);
   #stops: PickerStops | null = null;
   #handlers: FocusHandlers = {};
@@ -83,11 +84,17 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.roomDeckPicker;
+    // Each connect is a new visit: the last one's leases were disposed, and the page mc-app's reused element still holds is
+    // watched again by this visit's pictures.
+    this.#leases = new PictureLeases();
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     this.#turns.reopen();
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the guard).
-    void visit.guard(whenRoomDeckPickerVisit(visit.signal)).then((screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(whenRoomDeckPickerVisit(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -113,6 +120,8 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: RoomDeckPickerVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, the deck worker's decks, a flow, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     this.#started = true;
     const scene = screen.scene;
     // Everything this visit starts answers to it: a room answer or a press after the player left touches nothing.

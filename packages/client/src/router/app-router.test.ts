@@ -45,15 +45,32 @@ describe("AppRouter commits", () => {
     expect(env.writes).toEqual(["/decks", "/extras"]);
   });
 
-  it("tells listeners of each committed change once", () => {
+  it("tells listeners of each committed change once, and not of a wake of the screen already up", () => {
     const router = new AppRouter(envAt("/"));
     const seen: RouteChange[] = [];
     const off = router.onChange((change) => seen.push(change));
     router.commit(route("/credits"));
-    router.commit(route("/credits"));
+    router.commit(route("/credits"), "wake");
     off();
     router.commit(route("/decks"));
     expect(seen.map((change) => [change.previous.id, change.route.id])).toEqual([["title", "credits"]]);
+    expect(seen[0]?.visit).toBe(1);
+  });
+
+  it("makes a restart of the current screen a new visit that listeners hear, and a wake of it none", () => {
+    const router = new AppRouter(envAt("/"));
+    const seen: RouteChange[] = [];
+    router.onChange((change) => seen.push(change));
+    router.commit(route("/decks"));
+    router.commit(route("/decks"));
+    router.commit(route("/decks"), "wake");
+    router.commit(route("/extras"), "wake");
+    expect(seen.map((change) => [change.previous.id, change.route.id, change.visit])).toEqual([
+      ["title", "decks", 1],
+      ["decks", "decks", 2],
+      ["decks", "extras", 3],
+    ]);
+    expect(router.visit).toBe(3);
   });
 
   it("reads the query to keep from the live record, not from location", () => {
@@ -178,6 +195,20 @@ describe("AppRouter page routes", () => {
     router.openPage(title, { n: 2 });
     expect(seen).toEqual(["title", "title"]);
     expect(router.pageData).toEqual({ n: 2 });
+  });
+
+  it("drops a page's data at a scene start, and keeps it over a wake", () => {
+    const router = new AppRouter(envAt("/"));
+    const title = route("/");
+    router.registerPage(title);
+    router.openPage(title, { replayProblem: "x" });
+    router.commit(title, "wake");
+    expect(router.pageData).toEqual({ replayProblem: "x" });
+    const heard: (object | undefined)[] = [];
+    router.onChange(() => heard.push(router.pageData));
+    router.commit(route("/decks"));
+    expect(router.pageData).toBeUndefined();
+    expect(heard).toEqual([undefined]);
   });
 
   it("knows which routes are pages, and forgets one when unregistered", () => {

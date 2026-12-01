@@ -126,9 +126,16 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       background: cssOf(surface.paper.hex),
     });
     this.dataset.scene = SCENES.deckBuilder;
+    // Each connect is a new visit: the last one disposed its leases and wired the page it drew to itself, so this one makes
+    // its own leases and wires the page again (the element mc-app reuses keeps the page it drew).
+    this.#leases = new PictureLeases();
+    this.#watched = null;
+    this.#settling = false;
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    void visit.guard(whenDeckBuilderVisit()).then((screen) => this.#start(screen, visit));
+    // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.
+    visit.then(whenDeckBuilderVisit(), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -163,6 +170,8 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start({ scene, data }: DeckBuilderVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, picture leases, search workers, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     // Everything this visit starts answers to it: a save, delete or freeze finishing after the player left touches nothing.
     const screen = visitScreenHost(hostOfScene(scene), visit);
     this.#host = screen;
@@ -221,7 +230,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     // Whether this deck is already stored decides "unsaved changes" and Delete; a deck handed over unsaved (a copy) is not.
     if (given && deck === given && !state.campaign) {
       const id = given.id;
-      void visit.guard(deckStorage().get(id)).then((stored) => {
+      visit.then(deckStorage().get(id), (stored) => {
         if (!alive() || state.deck?.id !== id) return;
         state.savedDeck = stored;
         compose();
@@ -239,18 +248,17 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       },
       compose,
     );
-    void visit
-      .guard(
-        appSession()
-          .store.listSaves()
-          .then((saves) => loadDeckInsights(saves)),
-      )
-      .then((insights) => {
+    visit.then(
+      appSession()
+        .store.listSaves()
+        .then((saves) => loadDeckInsights(saves)),
+      (insights) => {
         if (!alive()) return;
         state.insights = insights;
         if (host.showsGames()) compose();
-      })
-      .catch(() => undefined);
+      },
+      () => undefined,
+    );
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());
@@ -425,12 +433,17 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     });
   }
 
-  /** What the page says and what hovers over it, once. */
+  /** What the page says and what hovers over it, once per visit: the listeners go with the visit that wired them. */
   #wire(page: McDeckBuilderPage): void {
     this.#windowKey = "";
-    page.addEventListener(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
-    page.addEventListener(BUILDER_RENDERED, () => this.#queueStops());
-    page.addEventListener("mc-window", (event) => {
+    const visit = this.visit;
+    const on = <K extends keyof HTMLElementEventMap>(type: K, fn: (event: HTMLElementEventMap[K]) => void): void => {
+      page.addEventListener(type, fn);
+      visit.add(() => page.removeEventListener(type, fn));
+    };
+    on(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
+    visit.listen(page, BUILDER_RENDERED, () => this.#queueStops());
+    on("mc-window", (event) => {
       const key = `${event.detail.start}-${event.detail.end}`;
       if (key === this.#windowKey) return;
       this.#windowKey = key;

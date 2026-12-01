@@ -48,7 +48,14 @@ vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }
 function setup(alive = { up: true }) {
   const store = new OnlineStore();
   // `alive` is the scene behind the page; the visit is the page's own.
-  const host = { launch: vi.fn(), leave: vi.fn(), stop: vi.fn(), isActive: () => false, alive: () => alive.up };
+  const host = {
+    launch: vi.fn(),
+    leave: vi.fn(),
+    stopOwn: vi.fn(),
+    onceGame: vi.fn(() => () => undefined),
+    isActive: () => false,
+    alive: () => alive.up,
+  };
   const visit = new RouteVisit();
   const flow = new OnlineFlow({
     host: host as never,
@@ -115,10 +122,11 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
     session.store.state = { status: "ready", game: null };
     const { flow, host, visit } = setup();
     const resume = deferredResume();
-    void flow.continueSingle("g1");
+    const done = flow.continueSingle("g1");
     visit.end();
     resume.finish();
-    // The guarded await never settles after the end: give the resume every chance to answer.
+    // The guarded await rejects with the visit's end, which the flow swallows: the call settles, quietly.
+    await expect(done).resolves.toBeUndefined();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.leave).not.toHaveBeenCalled();
   });

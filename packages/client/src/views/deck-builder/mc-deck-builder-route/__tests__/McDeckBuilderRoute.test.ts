@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   hosts: [] as BuilderHost[],
   handled: [] as unknown[],
   composes: 0,
+  /** Picture lease holders made: one per started visit. */
+  pictures: 0,
 }));
 const saved = { id: "deck-1", name: "Mine", identityCardId: "hero", cards: [], source: { kind: "custom" } };
 
@@ -69,6 +71,9 @@ vi.mock("../../../../scenes/deck-builder/pool-data.js", () => ({
 }));
 vi.mock("../../../../scenes/deck-builder/builder-pictures.js", () => ({
   BuilderPictures: class {
+    constructor() {
+      h.pictures++;
+    }
     scan = () => null;
     hero = () => null;
   },
@@ -167,7 +172,7 @@ afterEach(() => {
   delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
   document.body.replaceChildren();
   h.waiting.length = h.removals.length = h.hosts.length = h.handled.length = 0;
-  h.composes = 0;
+  h.composes = h.pictures = 0;
   observers.length = 0;
   width = 1200;
 });
@@ -255,6 +260,42 @@ describe("McDeckBuilderRoute", () => {
     // The new visit's own host still leaves.
     h.hosts[1]!.screen.leave("Decks");
     expect(scene.started).toEqual(["Decks"]);
+    service.destroy();
+  });
+
+  it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
+    const route = new McDeckBuilderRoute();
+    document.body.append(route);
+    // The scene hands the visit over, and in the same tick the page is removed (a restart, or another route).
+    h.waiting.shift()!({ scene: fakeScene().phaser, data: { deck: saved } });
+    route.remove();
+    await flush();
+    expect(h.hosts).toEqual([]);
+    expect(h.pictures).toBe(0);
+    expect(h.composes).toBe(0);
+    expect(observers).toEqual([]);
+  });
+
+  it("the same element connected again wires its page once, to the new visit's leases", async () => {
+    const { PictureLeases } = await import("../../../../dom/picture-leases.js");
+    const { BUILDER_EVENT } = await import("../../../../components/deck-builder/shared/deck-builder-events.types.js");
+    const watch = vi.spyOn(PictureLeases.prototype, "watch");
+    const service = new FocusService(new FocusRingView());
+    const { phaser } = fakeScene();
+    const { route, shell } = await mount(service, phaser);
+    expect(watch).toHaveBeenCalledOnce();
+    // mc-app reuses the element for the next visit; the page it drew is still its child.
+    route.remove();
+    shell.append(route);
+    h.waiting.shift()!({ scene: phaser, data: { deck: saved } });
+    await flush();
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
+    // The page's events reach the new visit's actions once, not once per visit that wired it.
+    const page = route.querySelector("mc-deck-builder-page")!;
+    page.dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "probe" } }));
+    expect(h.handled).toEqual([{ type: "probe" }]);
+    watch.mockRestore();
     service.destroy();
   });
 });
