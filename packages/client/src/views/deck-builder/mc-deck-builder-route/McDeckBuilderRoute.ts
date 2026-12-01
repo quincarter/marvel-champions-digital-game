@@ -32,7 +32,7 @@ import { whenDeckBuilderVisit, type DeckBuilderVisit } from "../../../scenes/dec
 import { SCENES } from "../../../scenes/keys.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { cardSizeFactor } from "../../../settings.js";
-import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
+import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
@@ -482,6 +482,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       installFocusHooks(SCENES.deckBuilder, {
         focused: () => this.#focus.focused,
         routes: () => [...(this.#stops?.boxes() ?? new Map())].map(([id, rect]) => ({ key: id, rect })),
+        reveal: (key) => revealStopIn(this.#stops?.stops ?? [], key),
       });
   }
 }

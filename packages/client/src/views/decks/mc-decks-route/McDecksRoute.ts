@@ -33,7 +33,7 @@ import { DeckSearchClient, POOL_WORKER_IDLE_MS } from "../../../view/deck-search
 import { PoolClient } from "../../../view/pool-client.js";
 import { loadDeckInsights } from "../../../view/player-stats-client.js";
 import { resultsHistoryOf } from "../../../view/results-history.js";
-import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
+import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { decksFocusHandlers, decksStopsOf, type DecksStops } from "./decks-route-focus.js";
 
 /** How long a finished load waits for the others before the screen draws again. */
@@ -324,6 +324,7 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
         installFocusHooks(SCENES.decks, {
           focused: () => this.#focus.focused,
           routes: () => [...(this.#stops?.boxes() ?? new Map())].map(([key, rect]) => ({ key, rect })),
+          reveal: (key) => revealStopIn(this.#stops?.stops ?? [], key),
         });
       installDecksDebug({
         boxes: () => this.#stops?.boxes() ?? new Map(),
