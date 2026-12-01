@@ -12,7 +12,6 @@ import { padInputTracked } from "../../../platform/input-device.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
-import { visitThen } from "../../../router/visit-then.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
@@ -90,10 +89,13 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     this.dataset.scene = SCENES.seats;
     // Its pictures are art (or set tiles), not the card: a hover shows the card however large the picture is drawn.
     this.setAttribute(HOVER_LARGE_ATTRIBUTE, "");
+    // Each connect is a new visit: nothing shows until its own screen starts.
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the alive check).
-    visitThen(visit, seatsVisits.when(visit.signal), (screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(seatsVisits.when(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -139,7 +141,8 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: SceneVisit<SeatsData>, visit: RouteVisit): void {
-    if (!visit.alive || !this.isConnected) return;
+    // Nothing is allocated for a visit that is already over (left, or restarted in the same tick).
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     const { scene, data } = screen;
     this.#arrived = false;
     this.#built = "";
@@ -255,10 +258,10 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
       });
     this.ready = true;
     this.#fade?.in();
-    visitThen(visit, refreshUnlocks(), (didChange) => {
+    visit.then(refreshUnlocks(), (didChange) => {
       if (didChange) changed();
     });
-    visitThen(visit, deckStorage().list(), (decks) => seats.decksLoaded(decks, data.promptConflicts ?? false));
+    visit.then(deckStorage().list(), (decks) => seats.decksLoaded(decks, data.promptConflicts ?? false));
   }
 
   #measure(): void {

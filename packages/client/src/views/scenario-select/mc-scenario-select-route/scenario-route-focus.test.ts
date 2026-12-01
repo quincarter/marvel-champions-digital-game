@@ -15,11 +15,11 @@ function host(running: readonly string[] = []): ScreenHost {
     getScene: () => null,
     runningKeys: () => running,
     launch: vi.fn(),
-    stop: vi.fn(),
+    stopOwn: vi.fn(),
     leave: vi.fn(),
     holdInput: vi.fn(),
     onEnd: vi.fn(),
-    onceGame: vi.fn(),
+    onceGame: vi.fn(() => () => undefined),
   };
 }
 

@@ -138,4 +138,29 @@ describe("the Take your seats route's visit", () => {
     await settle();
     expect(h.screens[1]!.loaded).toEqual([{ id: "mine" }]);
   });
+
+  it("starts nothing when the page goes in the same tick as its hand-off", async () => {
+    const route = new McSeatsRoute();
+    document.body.append(route);
+    h.waiting[0]!.resolve({ scene: fakeScene(), data: { draft: { seats: [] } } });
+    route.remove();
+    await settle();
+    expect(h.screens).toHaveLength(0);
+    expect(route.ready).toBe(false);
+  });
+
+  it("drops the old visit's hand-off when the page is put back in the same tick, and waits for its own", async () => {
+    const route = new McSeatsRoute();
+    document.body.append(route);
+    h.waiting[0]!.resolve({ scene: fakeScene(), data: { draft: { seats: [] } } });
+    route.remove();
+    document.body.append(route);
+    await settle();
+    expect(h.screens).toHaveLength(0);
+    expect(h.waiting).toHaveLength(2);
+    h.waiting[1]!.resolve({ scene: fakeScene(), data: { draft: { seats: [] } } });
+    await settle();
+    expect(h.screens).toHaveLength(1);
+    expect(route.ready).toBe(true);
+  });
 });

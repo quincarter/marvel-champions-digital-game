@@ -12,7 +12,6 @@ import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
-import { visitThen } from "../../../router/visit-then.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { SET_CARDS_ACTION_EVENT } from "../../../scenes/set-cards-events.js";
@@ -82,10 +81,13 @@ export class McTableSetupRoute extends SignalWatcher(McRoutePage) {
     this.dataset.scene = SCENES.setup;
     // Its pictures are art (or set tiles), not the card: a hover shows the card however large the picture is drawn.
     this.setAttribute(HOVER_LARGE_ATTRIBUTE, "");
+    // Each connect is a new visit: nothing shows until its own screen starts.
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the alive check).
-    visitThen(visit, tableSetupVisits.when(visit.signal), (screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(tableSetupVisits.when(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -131,7 +133,8 @@ export class McTableSetupRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: SceneVisit<TableSetupData>, visit: RouteVisit): void {
-    if (!visit.alive || !this.isConnected) return;
+    // Nothing is allocated for a visit that is already over (left, or restarted in the same tick).
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     const { scene, data } = screen;
     this.#zooming = false;
     const host = visitScreenHost(hostOfScene(scene), visit);
@@ -202,10 +205,10 @@ export class McTableSetupRoute extends SignalWatcher(McRoutePage) {
     this.ready = true;
     this.#fade?.in();
     // The Spanish set and product names are a data module: the screen draws again once they are in.
-    visitThen(visit, loadSetupNames(), (ok) => {
+    visit.then(loadSetupNames(), (ok) => {
       if (ok) changed();
     });
-    visitThen(visit, deckStorage().list(), (decks) => {
+    visit.then(deckStorage().list(), (decks) => {
       st.saved = decks;
       changed();
     });

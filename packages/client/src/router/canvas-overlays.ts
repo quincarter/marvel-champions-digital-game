@@ -12,6 +12,8 @@ export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
   SCENES.syncData,
   // A screen scene launched over a routed page (the deck builder's "Aspects" tip link): it draws on the canvas.
   SCENES.aspectLesson,
+  // Set up the table's "cards in this set" sheet (`scenes/set-cards.ts`), a Phaser scene.
+  SCENES.setCards,
 ]);
 
 /** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */

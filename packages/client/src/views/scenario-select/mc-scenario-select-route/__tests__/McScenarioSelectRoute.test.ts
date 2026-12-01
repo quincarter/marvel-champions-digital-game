@@ -122,4 +122,29 @@ describe("the Choose a scenario route's visit", () => {
     expect(h.flows[1]!.deps.store).not.toBe(store);
     expect(h.flows[1]!.deps.host.alive()).toBe(true);
   });
+
+  it("starts nothing when the page goes in the same tick as its hand-off", async () => {
+    const route = new McScenarioSelectRoute();
+    document.body.append(route);
+    h.waiting[0]!.resolve({ scene: fakeScene(), data: { draft } });
+    route.remove();
+    await settle();
+    expect(h.flows).toHaveLength(0);
+    expect(route.ready).toBe(false);
+  });
+
+  it("drops the old visit's hand-off when the page is put back in the same tick, and waits for its own", async () => {
+    const route = new McScenarioSelectRoute();
+    document.body.append(route);
+    h.waiting[0]!.resolve({ scene: fakeScene(), data: { draft } });
+    route.remove();
+    document.body.append(route);
+    await settle();
+    expect(h.flows).toHaveLength(0);
+    expect(h.waiting).toHaveLength(2);
+    h.waiting[1]!.resolve({ scene: fakeScene(), data: { draft } });
+    await settle();
+    expect(h.flows).toHaveLength(1);
+    expect(route.ready).toBe(true);
+  });
 });

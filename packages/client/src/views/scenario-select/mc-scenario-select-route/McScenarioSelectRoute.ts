@@ -11,7 +11,6 @@ import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
-import { visitThen } from "../../../router/visit-then.js";
 import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { PadFilters, type FiltersMemory } from "../../../scenes/pad-filters.js";
@@ -89,10 +88,13 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
     this.dataset.scene = SCENES.scenarioSelect;
     // Its pictures are art (or set tiles), not the card: a hover shows the card however large the picture is drawn.
     this.setAttribute(HOVER_LARGE_ATTRIBUTE, "");
+    // Each connect is a new visit: nothing shows until its own screen starts.
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the alive check).
-    visitThen(visit, scenarioSelectVisits.when(visit.signal), (screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(scenarioSelectVisits.when(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -128,7 +130,8 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: SceneVisit<ScenarioSelectData>, visit: RouteVisit): void {
-    if (!visit.alive || !this.isConnected) return;
+    // Nothing is allocated for a visit that is already over (left, or restarted in the same tick).
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     const { scene, data } = screen;
     this.#arrived = false;
     this.#restored = false;
@@ -241,10 +244,10 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
     if (store.st.draft.scenarioFilter.text.trim() !== "") flow.requestSearch(store.st.draft.scenarioFilter.text);
     this.ready = true;
     this.#fade?.in();
-    visitThen(visit, refreshUnlocks(), (didChange) => {
+    visit.then(refreshUnlocks(), (didChange) => {
       if (didChange) changed();
     });
-    visitThen(visit, appSession().store.listSaves(), (saves) => {
+    visit.then(appSession().store.listSaves(), (saves) => {
       store.st.history = new Map(resultsHistoryOf(saves).scenarios.map((r) => [r.scenarioId, r]));
       changed();
     });

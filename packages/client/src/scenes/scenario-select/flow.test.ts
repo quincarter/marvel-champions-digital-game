@@ -32,11 +32,11 @@ function flowOf() {
     getScene: () => null,
     runningKeys: () => [],
     launch: vi.fn(),
-    stop: vi.fn(),
+    stopOwn: vi.fn(),
     leave: vi.fn(),
     holdInput: vi.fn(),
     onEnd: vi.fn(),
-    onceGame: vi.fn(),
+    onceGame: vi.fn(() => () => undefined),
   };
   const store = new ScenarioSelectStore(new ScenarioSelectState(draft));
   const changed = vi.spyOn(store, "changed");

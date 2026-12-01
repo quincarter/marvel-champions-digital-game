@@ -94,7 +94,7 @@ const hasKey = async (page: Page, scene: string, prefix: string): Promise<boolea
   (await stopsOf(page, scene)).some((stop) => stop.key.startsWith(prefix));
 
 /**
- * Words of the Lit pages drawn for `scene` (the shell's outlet, shadow roots included) that contain `substr`: Scenario select
+ * Words of the Lit panels or pages drawn for `scene` (`#mc-ui` or the shell's outlet, shadow roots included) that contain `substr`: Scenario select
  * draws as panels, Take your seats still in the canvas.
  */
 const panelTexts = (page: Page, scene: string, substr: string): Promise<string[]> =>
@@ -111,7 +111,7 @@ const panelTexts = (page: Page, scene: string, substr: string): Promise<string[]
         if (shadow) visit(shadow);
         for (const child of node.childNodes) visit(child);
       };
-      const root = document.querySelector(`#mc-outlet [data-scene="${sceneKey}"]`);
+      const root = document.querySelector(`#mc-ui [data-scene="${sceneKey}"], #mc-outlet [data-scene="${sceneKey}"]`);
       if (root) visit(root);
       return found;
     },
