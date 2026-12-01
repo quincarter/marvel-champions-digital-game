@@ -6,7 +6,13 @@
  */
 import { SCENES } from "../scenes/keys.js";
 
-export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([SCENES.gamesList, SCENES.steamUpdate, SCENES.syncData]);
+export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
+  SCENES.gamesList,
+  SCENES.steamUpdate,
+  SCENES.syncData,
+  // Device sync's "Which copy do you want to keep?" (`scenes/sync-conflict.ts`), raised over the Title once a game is left.
+  SCENES.syncConflict,
+]);
 
 /** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */
 export function canvasStateFor(runningKeys: readonly string[]): "hidden" | "overlay" {

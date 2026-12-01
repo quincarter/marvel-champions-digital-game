@@ -16,6 +16,10 @@ describe("canvasStateFor", () => {
   it("shows the canvas under an overlay that draws on it", () => {
     for (const key of CANVAS_OVERLAYS) expect(canvasStateFor([SCENES.music, key]), key).toBe("overlay");
   });
+
+  it("shows the canvas for the sync conflict question over the Title: it is drawn by Phaser, not in the DOM", () => {
+    expect(canvasStateFor([SCENES.title, SCENES.music, SCENES.syncPrompt, SCENES.syncConflict])).toBe("overlay");
+  });
 });
 
 describe("pageCanvasFor", () => {
