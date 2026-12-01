@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The iOS app starts again: since the stats sync learned to follow the app coming to the front, it stopped before its first screen with "App.then() is not implemented on ios" (found testing issue #1085, thanks @kirangp).'
-time: 2026-11-30T13:08:00.000000+00:00
