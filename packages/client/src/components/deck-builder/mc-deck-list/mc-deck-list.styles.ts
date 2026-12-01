@@ -13,6 +13,11 @@ export const McDeckListStyles = [
       flex-direction: column;
       min-height: 0;
     }
+    /* On the ink panel the list reads in paper: the ink words every host takes would vanish into the ground. */
+    :host([on-dark]),
+    :host([on-dark]) mc-deck-line {
+      color: var(--mc-text-paper);
+    }
     .controls {
       display: flex;
       gap: 8px;
