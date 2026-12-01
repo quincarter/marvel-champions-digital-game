@@ -11,6 +11,7 @@
 import { CHROME_SCENES, SCENES } from "../scenes/keys.js";
 import { CANVAS_OVERLAYS } from "../router/canvas-overlays.js";
 import { routeForScene } from "../router/routes.js";
+import { composedContains, deepActiveElement } from "../dom/element-stops.js";
 
 const ALWAYS: ReadonlySet<string> = new Set([SCENES.boot, SCENES.music]);
 
@@ -54,11 +55,15 @@ export function installOverlayLayer(
 ): OverlayLayer {
   let opener: HTMLElement | null = null;
   let up = false;
-  /** The control that has focus while no overlay is up: it is the opener of whichever overlay comes next. */
+  /**
+   * The control that has focus while no overlay is up: it is the opener of whichever overlay comes next. Read through
+   * every shadow root, so a button inside a Lit page is the opener, not the custom element that hosts it (focusing that
+   * host would not put focus back on the button).
+   */
   const capture = (): void => {
     if (up) return;
-    const active = document.activeElement;
-    if (active instanceof HTMLElement && outlet.contains(active)) opener = active;
+    const active = deepActiveElement();
+    if (active instanceof HTMLElement && composedContains(outlet, active)) opener = active;
   };
   const sync = (): void => {
     const now = overlayUp(running(), screen());
@@ -72,7 +77,7 @@ export function installOverlayLayer(
       window.dispatchEvent(new Event(PAGE_LIVE_EVENT));
       const back = opener;
       opener = null;
-      if (back?.isConnected && outlet.contains(back)) back.focus({ preventScroll: true });
+      if (back?.isConnected && composedContains(outlet, back)) back.focus({ preventScroll: true });
     }
   };
   return {
