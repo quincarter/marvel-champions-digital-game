@@ -8,7 +8,7 @@
 import { cancelPressesWithin } from "@mc/ui";
 import { type PickerViewMode, type RoomPickerEvent } from "../../components/room-deck-picker/room-deck-picker.types.js";
 import { onRoomState } from "../../platform/room.js";
-import type { RouteVisit } from "../../router/route-visit.js";
+import { isVisitEnded, type RouteVisit, type VisitTimer } from "../../router/route-visit.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { RoomDeckPickerStore } from "../../shared/stores/room-deck-picker.store.js";
 import { writePickerView } from "../../view/room-deck-picker-layout.js";
@@ -46,7 +46,7 @@ export interface PickerFlowDeps {
 export class PickerFlow {
   readonly #d: PickerFlowDeps;
   #off: (() => void) | null = null;
-  #timer: ReturnType<typeof setTimeout> | null = null;
+  #timer: VisitTimer | null = null;
 
   constructor(deps: PickerFlowDeps) {
     this.#d = deps;
@@ -87,7 +87,13 @@ export class PickerFlow {
     const { store } = this.#d;
     const decks = store.decks;
     if (!decks) return;
-    await this.#d.visit.guard(decks.reload());
+    try {
+      await this.#d.visit.guard(decks.reload());
+    } catch (error) {
+      // The page went while the decks were read: nothing to show them on.
+      if (isVisitEnded(error)) return;
+      throw error;
+    }
     if (!this.#alive()) return;
     if (focus !== null && decks.has(focus)) {
       store.selected = focus;
@@ -203,7 +209,7 @@ export class PickerFlow {
     const { store } = this.#d;
     store.note = { text, until: performance.now() + NOTE_MS };
     store.changed();
-    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer?.cancel();
     this.#timer = this.#d.visit.setTimeout(() => {
       this.#timer = null;
       if (this.#alive() && store.note && performance.now() >= store.note.until) {

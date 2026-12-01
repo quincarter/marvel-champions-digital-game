@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RouteVisit } from "../../router/route-visit.js";
 import { RoomLobbyStore } from "../../shared/stores/room-lobby.store.js";
+import { SCENES } from "../keys.js";
 import { LobbyScreen } from "./lobby-screen.js";
 import { lobbyStateFor } from "./lobby-state.js";
 import { NOTE_MS } from "./lobby-state.js";
@@ -18,7 +19,8 @@ function setup(alive = { up: true }, store = new RoomLobbyStore()) {
   // `alive` is the scene behind the page; the visit is the page's own.
   const host = {
     isActive: () => false,
-    stop: vi.fn(),
+    stopOwn: vi.fn(),
+    onceGame: vi.fn(() => () => undefined),
     leave: vi.fn(),
     launch: vi.fn(),
     key: "RoomLobby",
@@ -58,6 +60,12 @@ describe("LobbyScreen", () => {
     vi.advanceTimersByTime(NOTE_MS + 100);
     expect(store.st.note).not.toBeNull();
     expect(store.revision).toBe(before);
+  });
+
+  it("the visit's end stops only the mode picker this screen's host owns", () => {
+    const { host, visit } = setup();
+    visit.end();
+    expect(host.stopOwn).toHaveBeenCalledWith(SCENES.roomModePicker);
   });
 
   it("a room update after the visit ended is ignored", () => {

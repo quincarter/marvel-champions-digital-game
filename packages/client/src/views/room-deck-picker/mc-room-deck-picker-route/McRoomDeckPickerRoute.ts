@@ -86,8 +86,9 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
     this.#fade = new PageFade(this);
     this.#turns.reopen();
     const visit = this.visit;
-    // A page that went before the scene came up stops waiting (the signal), and never starts (the guard).
-    void visit.guard(whenRoomDeckPickerVisit(visit.signal)).then((screen) => this.#start(screen, visit));
+    // A page that went before the scene came up stops waiting (the signal); the owned continuation drops a hand-off that
+    // lands after the page left (or restarted) in the same tick.
+    visit.then(whenRoomDeckPickerVisit(visit.signal), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -113,6 +114,8 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start(screen: RoomDeckPickerVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, the deck worker's decks, a flow, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     this.#started = true;
     const scene = screen.scene;
     // Everything this visit starts answers to it: a room answer or a press after the player left touches nothing.
