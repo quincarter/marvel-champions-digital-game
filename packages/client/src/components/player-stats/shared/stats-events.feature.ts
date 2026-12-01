@@ -6,12 +6,10 @@ import { STATS_EVENT, type StatsEventDetail } from "./stats-events.types.js";
 export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   back: {},
   source: {
-    source: oneOfAt<StatsEventDetail, "source", "source">()(["everyone", "you"]),
+    source: oneOfAt<StatsEventDetail, "source", "source">()(["you", "everyone"]),
   },
   tab: {
     tab: oneOfAt<StatsEventDetail, "tab", "tab">()([
-      "cards",
-      "decks",
       "overview",
       "heroes",
       "villains",
@@ -20,10 +18,12 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
       "encounter",
       "records",
       "all-cards",
+      "decks",
+      "cards",
     ]),
   },
   filter: {
-    filter: oneOfAt<StatsEventDetail, "filter", "filter">()(["toggle", "clear", "hero", "difficulty", "villain"]),
+    filter: oneOfAt<StatsEventDetail, "filter", "filter">()(["toggle", "hero", "villain", "difficulty", "clear"]),
   },
   share: {},
   sync: {},

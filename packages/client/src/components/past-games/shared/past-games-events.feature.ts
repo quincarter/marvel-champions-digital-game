@@ -16,6 +16,6 @@ export const PAST_GAMES_FEATURE = defineFeature<PastGamesEventDetail>(PAST_GAMES
   close: {},
   action: {
     id: ["string"],
-    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["watch", "share", "export", "log"]),
+    action: oneOfAt<PastGamesEventDetail, "action", "action">()(["share", "watch", "export", "log"]),
   },
 });
