@@ -249,6 +249,24 @@ describe("McDecksRoute", () => {
     service.destroy();
   });
 
+  it("the same element connected again watches its page with the new visit's pictures", async () => {
+    const { PictureLeases } = await import("../../../../dom/picture-leases.js");
+    const watch = vi.spyOn(PictureLeases.prototype, "watch");
+    const service = new FocusService(new FocusRingView());
+    const { phaser } = fakeScene();
+    const { route, shell } = await mount(service, phaser);
+    expect(watch).toHaveBeenCalledOnce();
+    // mc-app reuses the element for the next visit; the page it drew is still its child.
+    route.remove();
+    shell.append(route);
+    h.waiting.shift()!({ scene: phaser, data: {} });
+    await flush();
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
+    watch.mockRestore();
+    service.destroy();
+  });
+
   it("allocates nothing when the hand-off resolves and the page goes before its continuation runs", async () => {
     const { phaser } = fakeScene();
     const route = new McDecksRoute();

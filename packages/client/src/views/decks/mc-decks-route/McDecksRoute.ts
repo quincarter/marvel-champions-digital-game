@@ -89,6 +89,10 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.decks;
+    // Each connect is a new visit with a store of its own: the page mc-app's reused element still holds is watched again by
+    // this visit's pictures.
+    this.#watched = null;
+    this.ready = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
     // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.

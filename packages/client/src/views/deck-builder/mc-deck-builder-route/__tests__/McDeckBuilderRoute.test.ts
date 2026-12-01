@@ -275,4 +275,27 @@ describe("McDeckBuilderRoute", () => {
     expect(h.composes).toBe(0);
     expect(observers).toEqual([]);
   });
+
+  it("the same element connected again wires its page once, to the new visit's leases", async () => {
+    const { PictureLeases } = await import("../../../../dom/picture-leases.js");
+    const { BUILDER_EVENT } = await import("../../../../components/deck-builder/shared/deck-builder-events.types.js");
+    const watch = vi.spyOn(PictureLeases.prototype, "watch");
+    const service = new FocusService(new FocusRingView());
+    const { phaser } = fakeScene();
+    const { route, shell } = await mount(service, phaser);
+    expect(watch).toHaveBeenCalledOnce();
+    // mc-app reuses the element for the next visit; the page it drew is still its child.
+    route.remove();
+    shell.append(route);
+    h.waiting.shift()!({ scene: phaser, data: { deck: saved } });
+    await flush();
+    expect(watch).toHaveBeenCalledTimes(2);
+    expect(watch.mock.contexts[1]).not.toBe(watch.mock.contexts[0]);
+    // The page's events reach the new visit's actions once, not once per visit that wired it.
+    const page = route.querySelector("mc-deck-builder-page")!;
+    page.dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "probe" } }));
+    expect(h.handled).toEqual([{ type: "probe" }]);
+    watch.mockRestore();
+    service.destroy();
+  });
 });
