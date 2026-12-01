@@ -41,11 +41,14 @@ import type { LobbyHost } from "./lobby-state.js";
  * Epic starts this device acts on (a table host starts its table once per start), kept across lobby visits. A start id
  * is claimed while an attempt is in flight, by a token only that attempt holds, so a second visit never deals the same
  * table twice and a late result can release only its own claim. The id is marked done only after a start that dealt
- * the game; a failed attempt releases its claim whether or not its visit is still up, so a later visit can retry.
+ * the game; a failed attempt releases its claim whether or not its visit is still up, so a later visit can retry. The
+ * lobby up now follows each release (`onSettle`): a visit that skipped a start another (gone) visit held tries it itself
+ * once that attempt fails, with no other room change needed (#1106 review).
  */
 export const epicStarts = {
   inFlight: new Map<string, symbol>(),
   done: new Set<string>(),
+  listeners: new Set<(id: string, started: boolean) => void>(),
   /** A token for `id`, or null while another attempt holds it or the start is done. */
   claim(id: string): symbol | null {
     if (this.done.has(id) || this.inFlight.has(id)) return null;
@@ -55,8 +58,18 @@ export const epicStarts = {
   },
   /** Ends `token`'s claim on `id` (a stale token does nothing); `started` marks the start done. */
   settle(id: string, token: symbol, started: boolean): void {
-    if (this.inFlight.get(id) === token) this.inFlight.delete(id);
+    const held = this.inFlight.get(id) === token;
+    if (held) this.inFlight.delete(id);
     if (started) this.done.add(id);
+    if (!held) return;
+    // Told after the settling attempt's own bookkeeping (a microtask later), so its visit's `starting` and retry wait are
+    // already in place when a listener asks whether to try.
+    for (const listener of [...this.listeners]) queueMicrotask(() => listener(id, started));
+  },
+  /** Calls `listener` after each claim is released; returns the unsubscribe. */
+  onSettle(listener: (id: string, started: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   },
   reset(): void {
     this.inFlight.clear();
@@ -313,6 +326,18 @@ export class LobbyFlows {
       return;
     }
     this.#d.host.leave(SCENES.setupDeal);
+  }
+
+  /**
+   * Follows the device's Epic start claims for this lobby's visit: when an attempt this lobby skipped (another visit held
+   * it) fails, this lobby asks again itself. A dealt start, or a lobby that is gone, does nothing. Returns the unsubscribe,
+   * which the visit's teardown runs.
+   */
+  followEpicStarts(): () => void {
+    return epicStarts.onSettle((id, started) => {
+      if (started || !this.#d.alive() || this.#d.st.room.epic?.start?.id !== id) return;
+      void this.maybeStartTable();
+    });
   }
 
   /** The table host's Retry: asks again now. */
