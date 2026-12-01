@@ -434,7 +434,7 @@ function describe(
       if (
         event.from.kind === "deck" &&
         event.to.kind === "discard" &&
-        !(burst && eliminationCleanup(burst, event.from.playerId)) &&
+        event.why?.kind !== "playerEliminated" &&
         !burst?.events.some(
           (other) => other.type === "deckDiscardCostSettled" && other.discarded.includes(event.instanceId),
         )
@@ -2204,20 +2204,6 @@ function toughAlreadyTold(burst: Burst | undefined, target: InstanceId): boolean
     if (earlier.type === "damagePrevented" && earlier.reason === "tough" && earlier.targetInstanceId === target) {
       return true;
     }
-  }
-  return false;
-}
-
-/**
- * This card move is part of `playerId`'s elimination (RRG 1.8 "Player Elimination", p. 34, step 4): the engine empties
- * their hand, deck and dealt cards into discard piles right before it emits `playerEliminated`, with nothing but other
- * moves (and the dial's `damageBeyondZeroLost`) between. Read forward, so a folded log reads it as the live one does.
- */
-function eliminationCleanup(burst: Burst, playerId: PlayerId): boolean {
-  for (let i = burst.at + 1; i < burst.events.length; i++) {
-    const next = burst.events[i]!;
-    if (next.type === "playerEliminated") return next.playerId === playerId;
-    if (next.type !== "cardMoved" && next.type !== "damageBeyondZeroLost") return false;
   }
   return false;
 }
