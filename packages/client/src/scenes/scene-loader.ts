@@ -54,7 +54,12 @@ export function sceneLoader(): SceneLoader | null {
   return installed;
 }
 
-export function installSceneLoader(game: Phaser.Game, ScenePlugin: typeof Phaser.Scenes.ScenePlugin): SceneLoader {
+export function installSceneLoader(
+  game: Phaser.Game,
+  ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
+  /** Told the scene a deferred call was for when its chunk failed to load: the router ends a navigation to it. */
+  onFailed: (key: string) => void = () => {},
+): SceneLoader {
   const manager = game.scene;
   const loading = new Map<string, Promise<void>>();
 
@@ -103,7 +108,10 @@ export function installSceneLoader(game: Phaser.Game, ScenePlugin: typeof Phaser
       .then(() => Promise.all(keys.map(load)))
       .then(
         () => undefined,
-        (error: unknown) => console.error("[mc] loading a screen failed:", error),
+        (error: unknown) => {
+          console.error("[mc] loading a screen failed:", error);
+          for (const key of missing(keys)) onFailed(key);
+        },
       )
       .then(() => {
         try {
@@ -147,7 +155,13 @@ export function installSceneLoader(game: Phaser.Game, ScenePlugin: typeof Phaser
     (manager as unknown as Record<string, unknown>)[name] = (key: Key, data?: object): unknown => {
       const keys = typeof key === "string" ? missing(needed(key)) : [];
       if (keys.length > 0) {
-        void Promise.all(keys.map(load)).then(() => original(key, data));
+        void Promise.all(keys.map(load)).then(
+          () => original(key, data),
+          (error: unknown) => {
+            console.error("[mc] loading a screen failed:", error);
+            for (const one of missing(keys)) onFailed(one);
+          },
+        );
         return manager;
       }
       return original(key, data);

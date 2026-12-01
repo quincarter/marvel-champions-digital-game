@@ -81,9 +81,21 @@ export async function deleteDeck(host: BuilderHost): Promise<void> {
   }
   state.busy = true;
   host.compose();
-  await deckStorage().remove(saved.id);
-  // The player left while it was removed: the deck is gone, and nothing of the next visit is touched.
+  let removed = false;
+  try {
+    await deckStorage().remove(saved.id);
+    removed = true;
+  } catch (error) {
+    // Storage refused (an IndexedDB error): the deck is still saved. Say so, and Delete asks again before a retry.
+    console.error(error);
+    state.deleteArmed = false;
+    state.status = t("deckBuilder.deleteFailed");
+  } finally {
+    state.busy = false;
+  }
+  // The player left while it was removed: the deck is gone (or not), and nothing of the next visit is touched.
   if (!screen.alive()) return;
+  if (!removed) return host.compose();
   if (state.returnTo) leaveToReturn(host, false);
   else screen.leave(SCENES.decks);
 }

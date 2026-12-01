@@ -1,0 +1,117 @@
+/**
+ * Decks' storage writes when storage refuses: busy is cleared, the screen says so (translated), the list is left as it
+ * was, nothing rejects, and a retry goes through. A refusal after the player left touches nothing of the page.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Deck, DeckId } from "@mc/content";
+import { t } from "../../i18n/translate.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import type { CommunityOffer } from "../../view/community-decks-model.js";
+import type { DecksBook } from "./decks-book.js";
+import type { DecksState } from "./decks-state.js";
+
+type Call = { resolve: (value?: unknown) => void; reject: (error: unknown) => void };
+const h = vi.hoisted(() => ({ writes: [] as Call[], stored: [] as unknown[] }));
+const pending = (): Promise<void> => new Promise<void>((resolve, reject) => h.writes.push({ resolve, reject } as Call));
+vi.mock("../../session.js", () => ({
+  deckStorage: () => ({ remove: pending, put: pending, list: () => Promise.resolve([...h.stored]) }),
+}));
+vi.mock("../../view/deck-builder-model.js", () => ({
+  duplicateDeck: (deck: Deck, id: string) => ({ ...deck, id, name: `${deck.name} (copy)` }),
+}));
+vi.mock("../../view/community-decks-model.js", () => ({
+  addCommunityDeck: () => ({ id: "community-copy", name: "Community" }),
+  communityCredit: () => "by someone",
+}));
+
+const { addCommunityCopy, deleteSavedDeck, duplicateSavedDeck } = await import("./decks-writes.js");
+
+const deck = { id: "d1", name: "Mine" } as unknown as Deck;
+const offer = { entry: { name: "Community", url: "u" } } as unknown as CommunityOffer;
+
+function writer() {
+  let alive = true;
+  let draws = 0;
+  const st = { savedDecks: [deck], status: null, busy: false, selectedDeckId: null } as unknown as DecksState;
+  const book = { setList: vi.fn() } as unknown as DecksBook;
+  const screen = { alive: () => alive } as unknown as ScreenHost;
+  return { w: { st, book, screen, rebuild: () => void draws++ }, draws: () => draws, end: () => void (alive = false) };
+}
+
+describe("Decks writes when storage refuses", () => {
+  let errors: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    h.writes.length = 0;
+    h.stored = [deck];
+    errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => errors.mockRestore());
+
+  test("a refused delete says so and keeps the list; a retry deletes", async () => {
+    const { w, draws } = writer();
+    const failed = deleteSavedDeck(w, "d1" as DeckId);
+    h.writes[0]!.reject(new Error("IndexedDB said no"));
+    await expect(failed).resolves.toBeUndefined();
+    expect(w.st.status).toEqual({ text: t("decks.deleteFailed"), tone: "error" });
+    expect(w.st.savedDecks).toEqual([deck]);
+    expect(draws()).toBe(1);
+
+    h.stored = [];
+    const retry = deleteSavedDeck(w, "d1" as DeckId);
+    expect(w.st.status).toBeNull();
+    h.writes[1]!.resolve();
+    await retry;
+    expect(w.st.savedDecks).toEqual([]);
+    expect(draws()).toBe(2);
+  });
+
+  test("a refused duplicate clears busy and says so; a retry saves and selects the copy", async () => {
+    const { w } = writer();
+    const failed = duplicateSavedDeck(w, deck);
+    expect(w.st.busy).toBe(true);
+    // A second press while the first is out does nothing.
+    await duplicateSavedDeck(w, deck);
+    expect(h.writes).toHaveLength(1);
+    h.writes[0]!.reject(new Error("IndexedDB said no"));
+    await failed;
+    expect(w.st.busy).toBe(false);
+    expect(w.st.status).toEqual({ text: t("decks.duplicateFailed"), tone: "error" });
+    expect(w.st.selectedDeckId).toBeNull();
+
+    h.stored = [deck, { id: "copy" }];
+    const retry = duplicateSavedDeck(w, deck);
+    h.writes[1]!.resolve();
+    await retry;
+    expect(w.st.busy).toBe(false);
+    expect(w.st.selectedDeckId).not.toBeNull();
+    expect(w.st.status?.tone).toBe("success");
+    expect(w.st.savedDecks).toHaveLength(2);
+  });
+
+  test("a refused community add clears busy and says so; a retry adds it", async () => {
+    const { w } = writer();
+    const failed = addCommunityCopy(w, offer);
+    h.writes[0]!.reject(new Error("IndexedDB said no"));
+    await failed;
+    expect(w.st.busy).toBe(false);
+    expect(w.st.status).toEqual({ text: t("decks.addFailed"), tone: "error" });
+
+    const retry = addCommunityCopy(w, offer);
+    h.writes[1]!.resolve();
+    await retry;
+    expect(w.st.selectedDeckId).toBe("community-copy");
+    expect(w.st.status?.tone).toBe("success");
+    expect(w.book.setList).toHaveBeenCalledWith(null);
+  });
+
+  test("a refusal after the player left clears busy but neither says nor redraws anything", async () => {
+    const { w, draws, end } = writer();
+    const failed = duplicateSavedDeck(w, deck);
+    end();
+    h.writes[0]!.reject(new Error("IndexedDB said no"));
+    await failed;
+    expect(w.st.busy).toBe(false);
+    expect(w.st.status).toBeNull();
+    expect(draws()).toBe(0);
+  });
+});

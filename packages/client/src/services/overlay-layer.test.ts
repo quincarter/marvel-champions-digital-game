@@ -1,7 +1,23 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../scenes/keys.js";
+import { html, LitElement } from "lit";
+import { deepActiveElement } from "../dom/element-stops.js";
 import { installOverlayLayer, overlayUp, PAGE_LIVE_EVENT } from "./overlay-layer.js";
+
+/** A Lit toolbar with its own shadow root holding the button, inside a Lit page's shadow root. */
+class TestOverlayToolbar extends LitElement {
+  override render() {
+    return html`<button>Settings</button>`;
+  }
+}
+class TestOverlayPage extends LitElement {
+  override render() {
+    return html`<test-overlay-toolbar></test-overlay-toolbar>`;
+  }
+}
+customElements.define("test-overlay-toolbar", TestOverlayToolbar);
+customElements.define("test-overlay-page", TestOverlayPage);
 
 afterEach(() => document.body.replaceChildren());
 
@@ -90,6 +106,38 @@ describe("installOverlayLayer", () => {
     set([SCENES.music, SCENES.title]);
     layer.sync();
     expect(document.activeElement).toBe(button);
+  });
+
+  it("returns keyboard focus to a button nested in Lit shadow roots, not to the page element hosting it", async () => {
+    const { outlet, layer, set } = rig();
+    // A page whose toolbar (its own Lit element) draws the button that opens a modal.
+    const page = document.createElement("test-overlay-page") as TestOverlayPage;
+    outlet.replaceChildren(page);
+    await page.updateComplete;
+    const toolbar = page.shadowRoot!.querySelector("test-overlay-toolbar") as TestOverlayToolbar;
+    await toolbar.updateComplete;
+    const opener = toolbar.shadowRoot!.querySelector("button")!;
+    // The keyboard press: Enter on the focused button asks for the overlay (the launch is captured before it is up).
+    opener.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      layer.capture();
+      set([SCENES.music, SCENES.title, SCENES.settings]);
+    });
+    opener.focus();
+    expect(deepActiveElement()).toBe(opener);
+    opener.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    layer.sync();
+    expect(outlet.hasAttribute("inert")).toBe(true);
+    // The modal takes focus while it is up.
+    const dialog = document.createElement("button");
+    document.body.append(dialog);
+    dialog.focus();
+    expect(deepActiveElement()).toBe(dialog);
+    dialog.remove();
+    set([SCENES.music, SCENES.title]);
+    layer.sync();
+    expect(deepActiveElement(), "the button itself has focus again").toBe(opener);
+    expect(toolbar.shadowRoot!.activeElement).toBe(opener);
   });
 
   it("does not move focus when the control is gone", () => {

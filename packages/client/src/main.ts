@@ -236,7 +236,8 @@ const routing = installRouting(game, {
   ScenePlugin: Phaser.Scenes.ScenePlugin,
   Systems: Phaser.Scenes.Systems,
 });
-const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
+// A chunk that never loads ends the navigation waiting on it, so the router holds no request nothing will finish.
+const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin, (key) => appRouter().startFailed(key));
 // Installed custom packs join the card pool and a new game's engine deps (`packs/active-packs.ts`). Not awaited: the
 // base game is playable at once, and a pack is validated in a worker. A dynamic import keeps the validator out of the first load.
 // A shared replay's link waits on this first load before opening its file (`packs/startup-packs.ts`).

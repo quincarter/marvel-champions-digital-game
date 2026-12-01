@@ -1225,19 +1225,22 @@ export function eliminatePlayer(ctx: Ctx, playerId: PlayerId): void {
   // With no other player left the game ends here and nothing more resolves, so nothing is held.
   const othersRemain = ctx.state.players.some((p) => p.playerId !== playerId && !p.eliminated);
   const held = othersRemain ? handCardsHeldByAbilities(ctx.state, playerId) : new Set<InstanceId>();
+  // Each move says it is the elimination's (`cardMoved.why`), so the log tells this cleanup from a mill whatever else a
+  // move logs beside it (a deck top hidden once the player's constant abilities stop; issue #1118).
+  const why = { kind: "playerEliminated" } as const;
   for (const id of [...mustPlayer(ctx.state, playerId).hand]) {
     if (held.has(id)) continue;
-    moveCard(ctx, id, { kind: "discard", playerId }, "top");
+    moveCard(ctx, id, { kind: "discard", playerId }, "top", undefined, why);
   }
   for (const id of [...mustPlayer(ctx.state, playerId).deck]) {
-    moveCard(ctx, id, { kind: "discard", playerId }, "top");
+    moveCard(ctx, id, { kind: "discard", playerId }, "top", undefined, why);
   }
   for (const id of [...mustPlayer(ctx.state, playerId).dealtEncounter]) {
-    moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
+    moveCard(ctx, id, discardZoneFor(ctx.state, id), "top", undefined, why);
   }
   // An event, or an Invocation card mid-Special (`executeResolveSpecials`), which goes to its own deck's discard pile.
   for (const id of [...mustPlayer(ctx.state, playerId).resolving]) {
-    moveCard(ctx, id, discardZoneFor(ctx.state, id), "top");
+    moveCard(ctx, id, discardZoneFor(ctx.state, id), "top", undefined, why);
   }
 
   // RRG 1.8 "Hit Points" (p. 22): the dial "represents their remaining hit points" and has no reading below zero, so

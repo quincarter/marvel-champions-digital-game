@@ -8,8 +8,10 @@ export const McDeckLineStyles = [
   PressSurfaceStyles,
   BuilderTypeStyles,
   css`
+    /* A line has no ground of its own: it reads in its list's colour (paper on the ink rail, issue #1114). */
     :host {
       padding: 2px 0;
+      color: inherit;
     }
     .row {
       display: flex;
