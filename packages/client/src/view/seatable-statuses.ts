@@ -1,0 +1,114 @@
+/**
+ * The seat options of Take your seats and Set up the table, judged in the pool worker (owner rule: non-rendering work goes
+ * in workers). A deck whose status is known (cached, or primed by an earlier answer, Decks' among them) carries it; any other
+ * is the "Checking…" stand-in until the worker's verdicts arrive, and `changed` then redraws once. Only the decks a screen
+ * cannot wait for (the ones seated now, at most a table's worth) are judged here at once, as Decks judges its selected deck.
+ *
+ * A verdict is published only for the pool it was asked about: one that comes back after a pack was installed or removed is
+ * dropped, and the next read asks again. Whether a deck may be seated is always the engine's verdict (`DeckOption`).
+ */
+import type { Deck } from "@mc/content";
+import { currentDeps, currentPool, currentPoolKey, POOL_VERSION } from "../content/pool.js";
+import { poolSourceOf, poolSpecOf } from "../content/pool-spec.js";
+import { cachedDeckOption, deckOptionOf, primeDeckOption, type DeckOption } from "./deck-list-model.js";
+import { DeckSearchClient } from "./deck-search-client.js";
+import { PoolClient, type PoolTransport } from "./pool-client.js";
+import type { PoolCancel } from "./pool-channel.js";
+import { seatableDecksOf, seatableOptionsNow } from "./seatable-decks.js";
+
+/** At most this many decks a screen needs now are judged on the main thread rather than waiting for the worker. */
+export const JUDGED_HERE_MAX = 4;
+
+export class SeatableStatuses {
+  readonly #transport: PoolTransport & { destroy(): void };
+  readonly #checker: PoolClient;
+  readonly #alive: () => boolean;
+  readonly #changed: () => void;
+  /** The decks being judged now, so a redraw does not ask about one twice. */
+  readonly #asked = new Set<Deck>();
+  readonly #cancels = new Set<PoolCancel>();
+  /** Set while asking: a fallback (no worker) answers before `ask` returns, and that answer is read by the same call. */
+  #asking = false;
+  #destroyed = false;
+
+  constructor(
+    alive: () => boolean,
+    changed: () => void,
+    transport: PoolTransport & { destroy(): void } = new DeckSearchClient(),
+  ) {
+    this.#transport = transport;
+    this.#checker = new PoolClient(
+      transport,
+      { spec: () => poolSpecOf(false), source: () => poolSourceOf(() => false) },
+      () => undefined,
+    );
+    this.#alive = alive;
+    this.#changed = changed;
+  }
+
+  /**
+   * Every deck a seat can take (precons, `saved`, the tested community decks), each with its status if known. The decks
+   * named in `now` are judged here when unknown; the rest are asked of the worker, once each.
+   */
+  optionsOf(saved: readonly Deck[], now: ReadonlySet<string> = new Set()): readonly DeckOption[] {
+    const pool = currentPool();
+    const deps = currentDeps();
+    const decks = seatableDecksOf(saved, POOL_VERSION);
+    let here = 0;
+    for (const deck of decks) {
+      if (here >= JUDGED_HERE_MAX || !now.has(deck.id as string)) continue;
+      if (cachedDeckOption(deck, pool, POOL_VERSION, deps) !== null) continue;
+      deckOptionOf(deck, pool, POOL_VERSION, deps);
+      here += 1;
+    }
+    this.#ask(decks);
+    return seatableOptionsNow(decks, pool, POOL_VERSION, deps);
+  }
+
+  #ask(decks: readonly Deck[]): void {
+    if (this.#destroyed) return;
+    const pool = currentPool();
+    const deps = currentDeps();
+    const revision = currentPoolKey();
+    const unchecked = decks.filter(
+      (deck) => !this.#asked.has(deck) && cachedDeckOption(deck, pool, POOL_VERSION, deps) === null,
+    );
+    if (unchecked.length === 0) return;
+    for (const deck of unchecked) this.#asked.add(deck);
+    let settled = false;
+    let cancel: PoolCancel = () => undefined;
+    const release = (): void => {
+      settled = true;
+      this.#cancels.delete(cancel);
+      for (const deck of unchecked) this.#asked.delete(deck);
+    };
+    this.#asking = true;
+    try {
+      cancel = this.#checker.ask(
+        "verdicts",
+        () => ({ decks: unchecked }),
+        (verdicts) => {
+          release();
+          // Outdated (a pack came or went while it was out): not primed; the next read asks again of the pool as it is now.
+          if (this.#destroyed || revision !== currentPoolKey()) return;
+          unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
+          if (!this.#asking && this.#alive()) this.#changed();
+        },
+        // It could not be judged: those decks stay "Checking…" (not seatable) rather than being guessed.
+        release,
+      );
+    } finally {
+      this.#asking = false;
+    }
+    if (!settled) this.#cancels.add(cancel);
+  }
+
+  destroy(): void {
+    this.#destroyed = true;
+    for (const cancel of this.#cancels) cancel();
+    this.#cancels.clear();
+    this.#asked.clear();
+    this.#checker.destroy();
+    this.#transport.destroy();
+  }
+}
