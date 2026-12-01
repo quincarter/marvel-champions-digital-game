@@ -1,0 +1,802 @@
+{
+  "config": {
+    "scenarioId": "ebony-maw",
+    "difficulty": "standard",
+    "players": [
+      {
+        "identityCardId": "59001a",
+        "deck": [
+          "10015",
+          "10015",
+          "10015",
+          "25019",
+          "25019",
+          "31023",
+          "31023",
+          "31023",
+          "32019",
+          "35013",
+          "48021",
+          "49022",
+          "50022",
+          "54016",
+          "56013",
+          "56017",
+          "56017",
+          "59008",
+          "59009",
+          "59009",
+          "59009",
+          "59010",
+          "59010",
+          "59011",
+          "59011",
+          "59012",
+          "59013",
+          "59014",
+          "59015",
+          "59016",
+          "59016",
+          "59017",
+          "01057",
+          "01084",
+          "01088",
+          "01089",
+          "01090",
+          "01091",
+          "01092",
+          "08023"
+        ],
+        "aspects": [
+          "aggression"
+        ],
+        "deckId": "3442e903-a873-47c8-9a14-8a883acc97ff"
+      }
+    ],
+    "seed": 50645,
+    "tableRules": {
+      "sameNameHeroAllyConflict": true
+    },
+    "outsideFacts": [
+      {
+        "wonPreviousGame": true
+      }
+    ]
+  },
+  "commands": [
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c1",
+        "selectedOptionIds": [
+          "i12",
+          "i16"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i3",
+        "abilityId": "59001b.new-labors-of-hercules",
+        "payment": []
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i36",
+        "payment": [
+          {
+            "fromHand": "i38"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i31",
+        "payment": [
+          {
+            "fromHand": "i26"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i21",
+        "abilityId": "59008.amadeus-cho-action",
+        "payment": []
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c2",
+        "selectedOptionIds": [
+          "i31:59014.golden-mace-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i9",
+        "payment": [
+          {
+            "fromHand": "i19"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i1"
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c3",
+        "selectedOptionIds": [
+          "i22"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c4",
+        "selectedOptionIds": [
+          "i1:21071.ebony-maw-forced-interrupt",
+          "i46:59004.protect-humanity-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c5",
+        "selectedOptionIds": [
+          "i21"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c6",
+        "selectedOptionIds": [
+          "i3"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i35",
+        "payment": [
+          {
+            "fromHand": "i18"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i21",
+        "abilityId": "59008.amadeus-cho-action",
+        "payment": []
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i32",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i5",
+        "payment": [
+          {
+            "fromHand": "i11"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c7",
+        "selectedOptionIds": [
+          "i74"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c8",
+        "selectedOptionIds": [
+          "i35:59017.prince-of-power-response"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c9",
+        "selectedOptionIds": [
+          "i46:59004.protect-humanity-forced-interrupt",
+          "i1:21071.ebony-maw-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c10",
+        "selectedOptionIds": [
+          "i32:59015.hercs-helm-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c11",
+        "selectedOptionIds": [
+          "decline"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c12",
+        "selectedOptionIds": [
+          "i46:59004.protect-humanity-forced-interrupt",
+          "i1:21071.ebony-maw-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c13",
+        "selectedOptionIds": [
+          "decline"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i1"
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i25",
+        "payment": [
+          {
+            "fromHand": "i23"
+          },
+          {
+            "fromHand": "i17"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i1"
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c14",
+        "selectedOptionIds": []
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c15",
+        "selectedOptionIds": [
+          "i46:59004.protect-humanity-forced-interrupt",
+          "i1:21071.ebony-maw-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c16",
+        "selectedOptionIds": [
+          "i32:59015.hercs-helm-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c17",
+        "selectedOptionIds": [
+          "decline"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i7",
+        "payment": [
+          {
+            "fromHand": "i15"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c18",
+        "selectedOptionIds": [
+          "i2"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i6",
+        "payment": [
+          {
+            "fromHand": "i20"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c19",
+        "selectedOptionIds": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c20",
+        "selectedOptionIds": [
+          "i46:59004.protect-humanity-forced-interrupt",
+          "i1:21071.ebony-maw-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i37",
+        "payment": [
+          {
+            "fromHand": "i39"
+          },
+          {
+            "fromHand": "i27"
+          },
+          {
+            "fromHand": "i34"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c21",
+        "selectedOptionIds": [
+          "2"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c22",
+        "selectedOptionIds": [
+          "i79"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i3",
+        "targetInstanceId": "i79"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c23",
+        "selectedOptionIds": [
+          "i31:59014.golden-mace-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c24",
+        "selectedOptionIds": [
+          "i35:59017.prince-of-power-response@2",
+          "i35:59017.prince-of-power-response"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "basicAttack",
+        "playerId": "p1",
+        "attackerInstanceId": "i37",
+        "targetInstanceId": "i74"
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c25",
+        "selectedOptionIds": [
+          "i41"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c26",
+        "selectedOptionIds": [
+          "i1:21072.ebony-maw-forced-interrupt",
+          "i46:59004.protect-humanity-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c27",
+        "selectedOptionIds": [
+          "i37"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c28",
+        "selectedOptionIds": [
+          "i32:59015.hercs-helm-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c29",
+        "selectedOptionIds": [
+          "i3"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c30",
+        "selectedOptionIds": [
+          "i37"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "useAbility",
+        "playerId": "p1",
+        "cardInstanceId": "i70",
+        "abilityId": "21083.restrained-action",
+        "payment": [
+          {
+            "fromHand": "i10"
+          },
+          {
+            "fromHand": "i14"
+          }
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i33",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c31",
+        "selectedOptionIds": [
+          "i42"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i30",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "basicRecover",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "changeForm",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i24",
+        "payment": [
+          {
+            "fromHand": "i40"
+          },
+          {
+            "fromHand": "i28"
+          }
+        ],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c32",
+        "selectedOptionIds": [
+          "i80"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c33",
+        "selectedOptionIds": [
+          "i35:59017.prince-of-power-response"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "playCard",
+        "playerId": "p1",
+        "cardInstanceId": "i29",
+        "payment": [],
+        "attachToInstanceId": null
+      }
+    },
+    {
+      "command": {
+        "type": "endTurn",
+        "playerId": "p1"
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c34",
+        "selectedOptionIds": [
+          "i1:21072.ebony-maw-forced-interrupt",
+          "i46:59004.protect-humanity-forced-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c35",
+        "selectedOptionIds": [
+          "i32:59015.hercs-helm-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c36",
+        "selectedOptionIds": [
+          "i30:59013.gauntlets-of-hercules-interrupt"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c37",
+        "selectedOptionIds": [
+          "decline"
+        ]
+      }
+    },
+    {
+      "command": {
+        "type": "resolveChoice",
+        "playerId": "p1",
+        "choiceId": "c38",
+        "selectedOptionIds": [
+          "i3"
+        ]
+      }
+    }
+  ]
+}
