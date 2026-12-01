@@ -5,7 +5,6 @@ import "../mc-scenario-select-page/mc-scenario-select-page.js";
 import type { McScenarioSelectPage } from "../mc-scenario-select-page/mc-scenario-select-page.js";
 import type { ScenarioSelectDetail } from "../../../components/scenario-select/scenario-select.types.js";
 import { refreshPackArt } from "../../../art/pack-art.js";
-import { bindStopFocus } from "../../../dom/element-stops.js";
 import { settleElements } from "../../../dom/element-settle.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
@@ -13,6 +12,7 @@ import { refreshUnlocks } from "../../../progression/progression.js";
 import { McRoutePage } from "../../../router/route-page.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { visitThen } from "../../../router/visit-then.js";
+import { followStopFocus } from "../../../router/visit-stop-focus.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { PadFilters, type FiltersMemory } from "../../../scenes/pad-filters.js";
 import { scenarioSelectVisits, type ScenarioSelectData } from "../../../scenes/scenario-select.js";
@@ -215,21 +215,8 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
       if (key) refreshPackArt(key, src ?? undefined);
     });
     // A native button took focus (a screen reader, Tab): the route follows. A pointer press is the screen's own tap.
-    let pressing = false;
-    visit.listen(
-      this,
-      "pointerdown",
-      () => {
-        pressing = true;
-        visit.setTimeout(() => (pressing = false), 0);
-      },
-      { capture: true },
-    );
-    visit.add(
-      bindStopFocus(this, (key) => {
-        if (!pressing) void focusCtl.focus(key);
-      }),
-    );
+    followStopFocus(visit, this, (key) => void focusCtl.focus(key));
+
     // Inspect's "Play this villain".
     const choose = (rowId: string): void => flow.chooseFromInspect(rowId);
     scene.game.events.on("mc-choice-toggle", choose);

@@ -9,7 +9,7 @@ import { isTextEntry } from "../view/keyboard-intent.js";
 import { appSession } from "../session.js";
 import { FocusService } from "./focus/focus-service.js";
 import { FOCUS_SERVICE_EVENT, type FocusServiceRequest } from "./focus/focus-stops.js";
-import { HoverService } from "./hover/hover-service.js";
+import { HOVER_SERVICE_EVENT, HoverService, type HoverServiceRequest } from "./hover/hover-service.js";
 
 export interface PageServices {
   readonly focus: FocusService;
@@ -40,7 +40,12 @@ export function installPageServices(
     (event as FocusServiceRequest).service = focus;
     event.stopPropagation();
   };
+  const answerHover = (event: Event): void => {
+    (event as HoverServiceRequest).service = hover;
+    event.stopPropagation();
+  };
   outlet.addEventListener(FOCUS_SERVICE_EVENT, answer);
+  outlet.addEventListener(HOVER_SERVICE_EVENT, answerHover);
   const stopFocus = focus.attach(win);
   const stopHover = hover.attach(outlet, win);
   return {
@@ -48,6 +53,7 @@ export function installPageServices(
     hover,
     dispose: () => {
       outlet.removeEventListener(FOCUS_SERVICE_EVENT, answer);
+      outlet.removeEventListener(HOVER_SERVICE_EVENT, answerHover);
       stopFocus();
       stopHover();
       focus.destroy();

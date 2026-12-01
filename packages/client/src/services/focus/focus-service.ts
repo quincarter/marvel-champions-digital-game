@@ -22,6 +22,8 @@ import { composedContains, deepActiveElement, focusStopElement } from "../../dom
 import { blurFieldLater } from "./focus-caret.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
+import { chromeAboveOf, elementBox, insetBox, overlaps } from "./focus-geometry.js";
+import { InspectZoom } from "./inspect-zoom.js";
 
 export interface FocusStop {
   readonly id: string;
@@ -82,18 +84,11 @@ export interface FocusHandlers {
   readonly onTab?: (direction: 1 | -1) => void;
   /** LT / RT pressed on a pad. */
   readonly onTrigger?: (trigger: "lt" | "rt") => void;
+  /** Hold Inspect (Y, or E / O): true when the hold starts, false when it ends; a tap still inspects (`inspect-zoom.ts`). */
+  readonly onInspectZoom?: (zooming: boolean) => void;
+  /** False while the zoom is switched off (Card hover size "off"): a hold is then a tap. */
+  readonly zoomEnabled?: () => boolean;
 }
-
-const insetBox = (box: Box, by: number): Box =>
-  by === 0 ? box : { x: box.x + by, y: box.y + by, width: box.width - by * 2, height: box.height - by * 2 };
-
-const overlaps = (a: Box, b: Box): boolean =>
-  a.y < b.y + b.height && a.y + a.height > b.y && a.x < b.x + b.width && a.x + a.width > b.x;
-
-const elementBox = (element: HTMLElement): Box => {
-  const r = element.getBoundingClientRect();
-  return { x: r.left, y: r.top, width: r.width, height: r.height };
-};
 
 const boxOf = (stop: FocusStop): Box => stop.box?.() ?? elementBox(stop.element);
 
@@ -106,6 +101,12 @@ export class FocusService {
   #focus: string | null = null;
   #ringHidden = false;
   #detach: (() => void) | null = null;
+  readonly #zoom = new InspectZoom({
+    onZoom: () => this.#handlers().onInspectZoom,
+    enabled: () => this.#handlers().zoomEnabled?.() !== false,
+    blocked: () => this.#handlers().blocked?.() === true,
+    inspect: () => (this.#focus === null ? undefined : this.#stop(this.#focus))?.inspect?.(),
+  });
 
   constructor(ring: FocusRingView = new FocusRingView()) {
     this.#ring = ring;
@@ -307,7 +308,7 @@ export class FocusService {
         );
         // Up that would land on the notice bar above the top row goes to the row's button nearest instead.
         if (direction === "up" && handlers.barAboveChrome !== undefined && next === handlers.barAboveChrome) {
-          const above = this.#chromeAbove(ids, rects);
+          const above = chromeAboveOf(this.#focus, ids, rects);
           if (above !== null) {
             this.#set(above);
             return true;
@@ -347,7 +348,10 @@ export class FocusService {
         return true;
       }
       case "inspect":
+        // A page with a card to enlarge splits Inspect: the release decides between a tap and a hold.
+        if (current?.inspect && this.#zoom.press(source ?? "pad")) return true;
         if (!current?.inspect) return false;
+
         current.inspect();
         return true;
       case "pagePrevious":
@@ -368,22 +372,6 @@ export class FocusService {
       default:
         return false;
     }
-  }
-
-  /** The top row's button nearest (across) the focused stop and wholly above it, or null. */
-  #chromeAbove(ids: readonly string[], rects: ReadonlyMap<string, Box>): string | null {
-    const from = this.#focus === null ? undefined : rects.get(this.#focus);
-    if (!from || this.#focus === null || this.#focus.startsWith("chrome:")) return null;
-    const centre = from.x + from.width / 2;
-    let best: { id: string; distance: number } | null = null;
-    for (const id of ids) {
-      if (!id.startsWith("chrome:")) continue;
-      const box = rects.get(id);
-      if (!box || box.y + box.height > from.y) continue;
-      const distance = Math.abs(box.x + box.width / 2 - centre);
-      if (!best || distance < best.distance) best = { id, distance };
-    }
-    return best?.id ?? null;
   }
 
   /**
@@ -450,7 +438,14 @@ export class FocusService {
         this.#draw(false);
       }
     });
+    // The release of a held Inspect key ends its zoom (or, for a tap, inspects); the window losing focus drops the hold.
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (navIntentOf(event, currentKeyboardHand()) === "inspect") this.#zoom.release("key");
+    };
+    const onBlur = (): void => this.#zoom.cancel();
     win.addEventListener("keydown", onKey);
+    win.addEventListener("keyup", onKeyUp);
+    win.addEventListener("blur", onBlur);
     let heldAt = -Infinity;
     const stopPad = pollPad(win, {
       held: () => {
@@ -461,11 +456,17 @@ export class FocusService {
         return now - heldAt < PAD_HELD_GRACE_MS;
       },
       onIntent: (intent) => void this.intent(intent),
+      onRelease: (intent) => {
+        if (intent === "inspect") this.#zoom.release("pad");
+      },
       onTrigger: (trigger) => void this.trigger(trigger),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });
     const detach = (): void => {
       win.removeEventListener("keydown", onKey);
+      win.removeEventListener("keyup", onKeyUp);
+      win.removeEventListener("blur", onBlur);
+      this.#zoom.cancel();
       off();
       stopPad();
       this.#ring.hide();

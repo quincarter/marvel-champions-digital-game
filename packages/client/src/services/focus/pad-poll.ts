@@ -42,6 +42,8 @@ export interface PadPollOptions {
   /** True while something else owns the pad (a prompt over the page, the page blocked): nothing is fired, nothing repeats. */
   readonly held: () => boolean;
   readonly onIntent: (intent: GamepadIntent) => void;
+  /** A button let go, as the intent its press was (a held Inspect ends on it). Told even while the pad is held. */
+  readonly onRelease?: (intent: GamepadIntent) => void;
   /** LT or RT pressed (they are layers on the board and have no navigation intent). */
   readonly onTrigger?: (trigger: "lt" | "rt") => void;
   /** The right stick, as pixels to scroll (positive down) for the time since the last read. */
@@ -56,6 +58,12 @@ interface PadLike {
   readonly mapping?: string;
   readonly buttons: readonly { readonly pressed: boolean }[];
   readonly axes: readonly number[];
+}
+
+/** Whether this pad's face buttons are read with the Switch layout's swap. */
+function swapOf(identity: ReturnType<typeof padIdentityOf>): boolean {
+  const settings = appSession().settings;
+  return usesNintendoSwap(resolvePadFamily(settings.padGlyphFamily, identity), settings.nintendoLayout, identity);
 }
 
 /** Starts reading pads on `win`; returns the way to stop. Nothing runs while no pad is connected. */
@@ -145,14 +153,13 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
           options.onTrigger?.(index === GAMEPAD_BUTTON.l2 ? "lt" : "rt");
           continue;
         }
-        const settings = appSession().settings;
-        const swap = usesNintendoSwap(
-          resolvePadFamily(settings.padGlyphFamily, identity),
-          settings.nintendoLayout,
-          identity,
-        );
-        const intent = gamepadIntentFor(physicalIndexOf(index, swap));
+        const intent = gamepadIntentFor(physicalIndexOf(index, swapOf(identity)));
         if (intent) options.onIntent(intent);
+      }
+      for (const index of before) {
+        if (down.has(index) || DPAD_INDICES.has(index) || !options.onRelease) continue;
+        const intent = gamepadIntentFor(physicalIndexOf(index, swapOf(identity)));
+        if (intent) options.onRelease(intent);
       }
       if (touched) notePadInput(identity);
     }

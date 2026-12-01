@@ -1,8 +1,7 @@
 /**
  * Take your seats' whole page model, from the draft and the engine's seat options: the one place the sections' models are put
- * together. It reads state and returns data; the scene sets it on the page and sorts out the focus route.
+ * together. It reads state and returns data; the routed page sets it on the page and sorts out the focus.
  */
-import type Phaser from "phaser";
 import type { SeatsHintsModel, SeatsPageModel } from "../../components/seats/seats.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { t, tPlural } from "../../i18n/translate.js";
@@ -28,7 +27,6 @@ import type { SeatInsights } from "../../view/seat-recommendations.js";
 export const SHORT_HEIGHT = 480;
 
 export interface PageInput {
-  readonly scene: Phaser.Scene;
   readonly st: SeatsState;
   readonly leases: PackLeases;
   readonly glyphs: ControlGlyphs;
