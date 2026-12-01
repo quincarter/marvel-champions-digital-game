@@ -56,6 +56,8 @@ async function installPad(page: Page, plugged = true): Promise<void> {
 async function plugPad(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as { __padPlugged: boolean }).__padPlugged = true;
+    // As a browser does when a pad is plugged in (or first pressed): the pages' pad poll starts on it.
+    window.dispatchEvent(new Event("gamepadconnected"));
   });
 }
 

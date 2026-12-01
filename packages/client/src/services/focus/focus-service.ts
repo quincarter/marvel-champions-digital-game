@@ -84,6 +84,8 @@ export interface FocusHandlers {
   readonly onTab?: (direction: 1 | -1) => void;
   /** LT / RT pressed on a pad. */
   readonly onTrigger?: (trigger: "lt" | "rt") => void;
+  /** Inspect (Y, E / O) with no stop that inspects focused: true when the page took it. */
+  readonly onInspect?: () => boolean;
   /** Hold Inspect (Y, or E / O): true when the hold starts, false when it ends; a tap still inspects (`inspect-zoom.ts`). */
   readonly onInspectZoom?: (zooming: boolean) => void;
   /** False while the zoom is switched off (Card hover size "off"): a hold is then a tap. */
@@ -350,7 +352,8 @@ export class FocusService {
       case "inspect":
         // A page with a card to enlarge splits Inspect: the release decides between a tap and a hold.
         if (current?.inspect && this.#zoom.press(source ?? "pad")) return true;
-        if (!current?.inspect) return false;
+        // Nothing focused (or a stop with no card): the page's own Inspect, if it has one (Y as the filters' fold).
+        if (!current?.inspect) return handlers.onInspect?.() ?? false;
 
         current.inspect();
         return true;

@@ -20,7 +20,7 @@ import {
 } from "../../content/pool.js";
 import { isCommunityDeckId, testedDeckLockOf } from "../../view/community-decks-model.js";
 import { isCustomCard } from "../../view/custom-content.js";
-import type { DeckOption } from "../../view/deck-list-model.js";
+import { cachedDeckOption, deckOptionOf, type DeckOption } from "../../view/deck-list-model.js";
 import { rankShelvesByScore } from "../../view/deck-search.js";
 import { groupShelvesByHero, heroGroupKeyOf, heroPacksOf, type HeroDeckGroup } from "../../view/hero-deck-groups.js";
 import { heroTilePicture } from "../../view/hero-art-choice.js";
@@ -100,6 +100,13 @@ export class SeatsBook {
   /** The worker answered: the next read takes its verdicts. */
   statusesChanged(): void {
     this.#epoch += 1;
+  }
+
+  /** A deck the player pressed while the worker is still judging it: judged here, now (one deck), and the options read again. */
+  judgeNow(deck: Deck): void {
+    if (cachedDeckOption(deck, currentPool(), POOL_VERSION, currentDeps()) !== null) return;
+    deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps());
+    this.statusesChanged();
   }
 
   /** Every deck's status, read once per saved-deck list, pool, seating and worker answer rather than once per redraw. */

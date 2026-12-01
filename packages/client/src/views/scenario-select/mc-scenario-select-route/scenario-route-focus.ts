@@ -104,6 +104,12 @@ export function scenarioFocusHandlers(order: readonly string[], hooks: ScenarioF
     onView: () => {
       if (hooks.padMode() && hooks.focused()?.startsWith("scenario:")) hooks.inspectFocused();
     },
+    // Y with nothing focused is still the filters' fold while a controller is in use.
+    onInspect: () => {
+      if (!hooks.padMode()) return false;
+      focus.toggleFilters();
+      return true;
+    },
     // LT / RT page the focused row, like its chevrons.
     onTrigger: (trigger) => focus.pageRow(trigger === "lt" ? -1 : 1),
     // A field with the caret keeps the stick's scroll to itself, as it keeps the keys.

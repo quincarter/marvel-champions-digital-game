@@ -56,6 +56,15 @@ export function hoverServiceOf(from: EventTarget): HoverService | null {
   return request.service;
 }
 
+/**
+ * A page whose pictures are art rather than the card (a scenario's villain art, a hero's tile) marks itself
+ * `data-hover-large`: its pictures show the card however large they are drawn, as their scene's popover always did.
+ */
+export const HOVER_LARGE_ATTRIBUTE = "data-hover-large";
+
+const showsLargeCards = (event: Event): boolean =>
+  event.composedPath().some((node) => node instanceof HTMLElement && node.hasAttribute(HOVER_LARGE_ATTRIBUTE));
+
 export class HoverService {
   readonly #deps: HoverDeps;
   readonly #popover: HTMLDivElement;
@@ -91,7 +100,8 @@ export class HoverService {
   /** Listens on `shell` (where the card events bubble to) and on the window for the pointer. Returns the way to stop. */
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
-    const enter = (event: Event): void => this.#enter((event as CustomEvent<CardHoverDetail>).detail);
+    const enter = (event: Event): void =>
+      this.#enter((event as CustomEvent<CardHoverDetail>).detail, showsLargeCards(event));
     const leave = (): void => {
       if (this.#pinned === null) this.#clear();
     };
@@ -158,7 +168,7 @@ export class HoverService {
     this.#popover.remove();
   }
 
-  #enter(detail: CardHoverDetail): void {
+  #enter(detail: CardHoverDetail, large = false): void {
     // A held Inspect's zoom stays until its release.
     if (this.#pinned !== null) return;
     this.#clear();
@@ -166,7 +176,7 @@ export class HoverService {
     const view = this.#deps.viewport();
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
-    if (!hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.#pending = { detail };
     this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);

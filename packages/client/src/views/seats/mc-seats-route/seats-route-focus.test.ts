@@ -32,6 +32,7 @@ function handlersOf(focused: string | null, padMode = true, running: readonly st
     stepSeat: vi.fn(),
     clearSeat: vi.fn(),
     inspectHero: vi.fn(),
+    toggleFilters: vi.fn(),
     focusChanged: vi.fn(),
     scroller: () => null,
   };

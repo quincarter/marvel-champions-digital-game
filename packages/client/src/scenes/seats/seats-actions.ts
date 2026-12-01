@@ -14,7 +14,7 @@ import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
 import { testedEntryOf } from "../../view/community-decks-model.js";
-import type { DeckOption } from "../../view/deck-list-model.js";
+import { CHECKING_REASON, type DeckOption } from "../../view/deck-list-model.js";
 import { reasonLabelOf } from "../../view/deck-status.js";
 import { heroPromoShown, nextHeroArt } from "../../view/hero-art-choice.js";
 import type { HeroDeckGroup } from "../../view/hero-deck-groups.js";
@@ -218,6 +218,14 @@ export class SeatsActions {
   }
 
   #pickHero(option: DeckOption, active: ReadonlyMap<string, ActiveSeatRosterEntry>): void {
+    // A deck the pool worker has not judged yet is judged now, so a quick tap seats it as it always did.
+    if (option.checking) {
+      this.st.book.judgeNow(option.deck);
+      const options = this.st.book.deckOptions();
+      const judged = options.find((o) => o.deck.id === option.deck.id);
+      if (!judged || judged.checking) return this.host.rebuild();
+      return this.#pickHero(judged, this.st.book.activeRoster(options));
+    }
     if (this.#offerUnlock(option)) return;
     if (active.get(option.deck.id as string)?.blockedBy) {
       this.host.rebuild();
@@ -270,10 +278,30 @@ export class SeatsActions {
 
   /** Random (#911): seats a random hero in the active seat, from the heroes the roster lets the player take right now. */
   #randomHero(): void {
-    const options = this.st.book.deckOptions();
-    const pool = this.st.book.randomCandidates(options, this.st.book.seating(options), this.st.search.rankedFor);
-    const deckId = pool.length === 0 ? null : pool[Math.floor(Math.random() * pool.length)]!.deckId;
-    if (deckId !== null) this.set(assignToActiveSeat(this.st.draft, deckId));
+    const book = this.st.book;
+    let options = book.deckOptions();
+    // A deck the pool worker is still judging counts as takeable for the draw; the one drawn is judged now, and drawn
+    // again if it turns out not to be.
+    const skipped = new Set<string>();
+    for (let tries = 0; tries < 8; tries += 1) {
+      const seating = book.seating(options);
+      const open = new Map(
+        [...seating].map(([id, seat]) => [
+          id,
+          seat.blockedBy === CHECKING_REASON && !skipped.has(id) ? { ...seat, blockedBy: null } : seat,
+        ]),
+      );
+      const pool = book.randomCandidates(options, open, this.st.search.rankedFor);
+      const deckId = pool.length === 0 ? null : pool[Math.floor(Math.random() * pool.length)]!.deckId;
+      if (deckId === null) return;
+      const picked = options.find((o) => (o.deck.id as string) === deckId);
+      if (!picked?.checking) return this.set(assignToActiveSeat(this.st.draft, deckId));
+      book.judgeNow(picked.deck);
+      options = book.deckOptions();
+      if (!book.seating(options).get(deckId)?.blockedBy) return this.set(assignToActiveSeat(this.st.draft, deckId));
+      skipped.add(deckId);
+    }
+    this.host.rebuild();
   }
 
   #toggleRecommended(): void {

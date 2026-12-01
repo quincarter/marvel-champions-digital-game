@@ -63,4 +63,41 @@ describe("a held Inspect's zoom on a routed page", () => {
     off();
     service.destroy();
   });
+
+  it("a large picture shows its card only on a page marked data-hover-large", () => {
+    vi.useFakeTimers();
+    const service = new HoverService({
+      cardOf: () => ({ name: "Rhino" }) as never,
+      scale: () => "2x" as never,
+      viewport: () => ({ width: 1280, height: 800 }),
+      delayMs: 10,
+    });
+    const shell = document.createElement("div");
+    document.body.append(shell);
+    const off = service.attach(shell, window);
+    const hoverFrom = (page: HTMLElement): void => {
+      const picture = document.createElement("div");
+      page.append(picture);
+      picture.dispatchEvent(
+        new CustomEvent("mc-card-hover", {
+          bubbles: true,
+          composed: true,
+          detail: { cardId: "01094", rect: { left: 20, top: 20, width: 300, height: 440, x: 20, y: 20 } },
+        }),
+      );
+      vi.advanceTimersByTime(50);
+    };
+    const plain = document.createElement("div");
+    shell.append(plain);
+    hoverFrom(plain);
+    expect(service.shownFor).toBeNull();
+    const art = document.createElement("div");
+    art.setAttribute("data-hover-large", "");
+    shell.append(art);
+    hoverFrom(art);
+    expect(service.shownFor).toBe("01094");
+    off();
+    service.destroy();
+    vi.useRealTimers();
+  });
 });

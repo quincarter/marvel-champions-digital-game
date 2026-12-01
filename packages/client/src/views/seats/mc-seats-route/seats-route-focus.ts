@@ -79,6 +79,7 @@ export interface SeatsFocusHooks {
   readonly stepSeat: (direction: 1 | -1) => void;
   readonly clearSeat: (focused: string | null) => void;
   readonly inspectHero: (key: string) => void;
+  readonly toggleFilters: () => void;
   readonly focusChanged: (key: string | null) => void;
   readonly scroller: () => HTMLElement | null;
 }
@@ -94,6 +95,12 @@ export function seatsFocusHandlers(order: readonly string[], hooks: SeatsFocusHo
     onView: () => {
       const key = hooks.focused();
       if (hooks.padMode() && key !== null && HERO_TILE.test(key)) hooks.inspectHero(key);
+    },
+    // Y with nothing focused is still the filters' fold while a controller is in use.
+    onInspect: () => {
+      if (!hooks.padMode()) return false;
+      hooks.toggleFilters();
+      return true;
     },
     onTrigger: (trigger) => hooks.pageRow(trigger === "lt" ? -1 : 1),
     onTab: (direction) => hooks.stepSeat(direction),

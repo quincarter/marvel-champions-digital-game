@@ -24,6 +24,7 @@ import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
+import { HOVER_LARGE_ATTRIBUTE } from "../../../services/hover/hover-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
@@ -86,6 +87,8 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.scenarioSelect;
+    // Its pictures are art (or set tiles), not the card: a hover shows the card however large the picture is drawn.
+    this.setAttribute(HOVER_LARGE_ATTRIBUTE, "");
     this.#fade = new PageFade(this);
     const visit = this.visit;
     // A page that went before the scene came up stops waiting (the signal), and never starts (the alive check).

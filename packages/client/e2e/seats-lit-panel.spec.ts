@@ -33,7 +33,7 @@ test.describe("Take your seats panels", () => {
     await open(page);
     const regions = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#mc-outlet > [data-scene="Seats"]')).map(
-        (wrap) => wrap.firstElementChild?.tagName,
+        (wrap) => wrap.querySelector(":scope > mc-seats-page")?.tagName,
       ),
     );
     expect(regions).toEqual(["MC-SEATS-PAGE"]);
