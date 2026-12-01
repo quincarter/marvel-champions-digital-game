@@ -128,7 +128,8 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.dataset.scene = SCENES.deckBuilder;
     this.#fade = new PageFade(this);
     const visit = this.visit;
-    void visit.guard(whenDeckBuilderVisit()).then((screen) => this.#start(screen, visit));
+    // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.
+    visit.then(whenDeckBuilderVisit(), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
@@ -163,6 +164,8 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   }
 
   #start({ scene, data }: DeckBuilderVisit, visit: RouteVisit): void {
+    // Nothing is allocated (a store, picture leases, search workers, a ResizeObserver) for a visit that is already over.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
     // Everything this visit starts answers to it: a save, delete or freeze finishing after the player left touches nothing.
     const screen = visitScreenHost(hostOfScene(scene), visit);
     this.#host = screen;
@@ -221,7 +224,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     // Whether this deck is already stored decides "unsaved changes" and Delete; a deck handed over unsaved (a copy) is not.
     if (given && deck === given && !state.campaign) {
       const id = given.id;
-      void visit.guard(deckStorage().get(id)).then((stored) => {
+      visit.then(deckStorage().get(id), (stored) => {
         if (!alive() || state.deck?.id !== id) return;
         state.savedDeck = stored;
         compose();
@@ -239,18 +242,17 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       },
       compose,
     );
-    void visit
-      .guard(
-        appSession()
-          .store.listSaves()
-          .then((saves) => loadDeckInsights(saves)),
-      )
-      .then((insights) => {
+    visit.then(
+      appSession()
+        .store.listSaves()
+        .then((saves) => loadDeckInsights(saves)),
+      (insights) => {
         if (!alive()) return;
         state.insights = insights;
         if (host.showsGames()) compose();
-      })
-      .catch(() => undefined);
+      },
+      () => undefined,
+    );
 
     this.#measure();
     const resize = new ResizeObserver(() => this.#measure());

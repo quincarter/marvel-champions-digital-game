@@ -87,10 +87,10 @@ describe("mc-app", () => {
     document.body.append(app);
     mounted.push(app);
     await app.updateComplete;
-    app.show(route("/"), { n: 1 });
+    app.show(route("/"), 1, { n: 1 });
     await app.updateComplete;
     const first = outlet(app).querySelector(".page");
-    app.show(route("/"), { n: 2 });
+    app.show(route("/"), 2, { n: 2 });
     await app.updateComplete;
     const second = outlet(app).querySelector<HTMLElement>(".page");
     expect(second).not.toBe(first);

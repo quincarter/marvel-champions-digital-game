@@ -2,7 +2,7 @@ import { SignalWatcher } from "@lit-labs/signals";
 import { overlays } from "../../../services/overlays.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { onSceneLifecycle } from "../../../services/scene-lifecycle.js";
-import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../../../components/title/mc-title-art/mc-title-art.js";
 import "../mc-title-page/mc-title-page.js";
 import type { McTitlePage } from "../mc-title-page/mc-title-page.js";
@@ -37,7 +37,9 @@ import { resumeSave } from "../../../scenes/title-resume.js";
 import { watchTitleWorld } from "../../../scenes/title-world.js";
 import { whenTitleVisit, type TitleVisit } from "../../../scenes/title.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { hostOfScene, type ScreenHost } from "../../../services/screen-host.js";
+import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
+import { McRoutePage } from "../../../router/route-page.js";
+import type { RouteVisit } from "../../../router/route-visit.js";
 import { appSession } from "../../../session.js";
 import { TitleStore } from "../../../shared/stores/title.store.js";
 import { watchSyncChip, type SyncChipWatch } from "../../../sync/sync-chip-watch.js";
@@ -67,7 +69,7 @@ const NEXT_ART_PRELOAD_MS = 1500;
  *
  * @element mc-title-route
  */
-export class McTitleRoute extends SignalWatcher(LitElement) {
+export class McTitleRoute extends SignalWatcher(McRoutePage) {
   static override properties: PropertyDeclarations = {
     size: { state: true },
     ready: { state: true },
@@ -95,7 +97,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     stops: this.#stops?.stops ?? [],
     handlers: this.#handlers,
   }));
-  #visit: TitleVisit | null = null;
+  /** The Title scene this visit draws over, once it has created it. */
+  #screen: TitleVisit | null = null;
+  /** The scene as a host for this visit only (`visitScreenHost`): nothing it launches or leaves for outlives the visit. */
   #host: ScreenHost | null = null;
   #feeds: TitleStore | null = null;
   #glyphs: ControlGlyphs | null = null;
@@ -110,8 +114,6 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
   #civilWar = false;
   #onlinePanel = false;
   #wide = true;
-  #end: (() => void)[] = [];
-  #resize: ResizeObserver | null = null;
   #wiring = 0;
   /** Resolves when the art column has painted (or failed, or there is none). */
   #artPromise: Promise<void> = Promise.resolve();
@@ -142,48 +144,52 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.title;
     this.#fade = new PageFade(this);
-    void whenTitleVisit().then((visit) => {
-      if (this.isConnected) this.#start(visit);
-    });
+    const visit = this.visit;
+    visit.then(whenTitleVisit(), (screen) => this.#start(screen, visit));
   }
 
   override disconnectedCallback(): void {
+    // Ends the visit: its timers, listeners and teardowns stop, and its host launches and leaves for nothing more.
     super.disconnectedCallback();
-    for (const fn of this.#end.splice(0).reverse()) fn();
-    this.#visit = null;
+    this.#screen = null;
+    this.#host = null;
     this.#fade?.destroy();
     this.#fade = null;
     setChromeDrawnByDom(SCENES.title, false);
     publishChromeSlots(null);
   }
 
-  #start(visit: TitleVisit): void {
-    this.#visit = visit;
-    const scene = visit.scene;
-    const host = hostOfScene(scene);
+  #start(screen: TitleVisit, visit: RouteVisit): void {
+    // The hand-off can land after the page left, or after a restart gave it a new visit: start nothing for an old one.
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
+    this.#screen = screen;
+    const scene = screen.scene;
+    const host = visitScreenHost(hostOfScene(scene), visit);
     this.#host = host;
-    const alive = (): boolean => this.isConnected && this.#visit === visit && scene.sys.isActive();
+    const alive = (): boolean => visit.alive && this.isConnected && this.#screen === screen && scene.sys.isActive();
     const feeds = new TitleStore(alive);
     this.#feeds = feeds;
     feeds.reset();
     this.#measure();
-    this.#resize = new ResizeObserver(() => this.#measure());
-    this.#resize.observe(this);
-    this.#end.push(() => this.#resize?.disconnect());
+    const resize = new ResizeObserver(() => this.#measure());
+    resize.observe(this);
+    visit.add(() => resize.disconnect());
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
         nextFrame: (fn) => void requestAnimationFrame(() => fn()),
         cancelFrame: () => undefined,
-        onEnd: (fn) => void this.#end.push(fn),
+        onEnd: (fn) => void visit.add(fn),
         offEnd: () => undefined,
       },
       () => this.requestUpdate(),
     );
-    this.#end.push(() => this.#glyphs?.dispose());
-    this.#sync = watchSyncChip(() => this.requestUpdate());
-    this.#end.push(() => this.#sync?.stop());
-    this.#end.push(
+    const glyphs = this.#glyphs;
+    visit.add(() => glyphs.dispose());
+    const sync = watchSyncChip(() => this.requestUpdate());
+    this.#sync = sync;
+    visit.add(() => sync.stop());
+    visit.add(
       watchTitleWorld(
         scene,
         () => this.requestUpdate(),
@@ -195,28 +201,24 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
       this.#fade?.out(duration, { r, g, b });
     camera.on("camerafadeoutstart", fadeOut);
-    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
+    visit.add(() => camera.off("camerafadeoutstart", fadeOut));
     setChromeDrawnByDom(SCENES.title, true);
     this.#artPromise = new Promise((resolve) => (this.#resolveArt = resolve));
     this.#choose();
     if (this.#art === null) this.#resolveArt();
     this.#checkRankUp();
     // Pop-ups' open state and the chrome slots, read now and then: no frame loop drives this page.
-    const live = (): void => this.requestUpdate();
-    window.addEventListener(PAGE_LIVE_EVENT, live);
-    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    visit.listen(window, PAGE_LIVE_EVENT, () => this.requestUpdate());
     // The pop-ups' state follows the scenes' lifecycle; the row moves when a web font arrives or the box resizes.
-    this.#end.push(onSceneLifecycle(() => this.#watch()));
+    visit.add(onSceneLifecycle(() => this.#watch()));
     const fonts = document.fonts;
-    const onFonts = (): void => this.#watch();
-    fonts?.addEventListener?.("loadingdone", onFonts);
-    this.#end.push(() => fonts?.removeEventListener?.("loadingdone", onFonts));
-    const preload = setTimeout(
+    // Not every engine has a font set to listen to.
+    if (typeof fonts?.addEventListener === "function") visit.listen(fonts, "loadingdone", () => this.#watch());
+    visit.setTimeout(
       () => artVisits.preloadNext(artPanelOf(this.size.width, this.size.height), drawnDensity()),
       NEXT_ART_PRELOAD_MS,
     );
-    this.#end.push(() => clearTimeout(preload));
-    if (visit.data.replayProblem) this.#replayProblem(t(visit.data.replayProblem));
+    if (screen.data.replayProblem) this.#replayProblem(t(screen.data.replayProblem));
     // Opened from a Send screen's QR code or a device-sync link: straight to Settings (read and cleared once).
     const receive = takeReceiveLink();
     if (receive) overlays.openSettings({ receive });
@@ -224,24 +226,27 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (syncLink) overlays.openSettings({ syncLink });
     // The one-time questions, in their order: the renderer notice, then device sync, then the global win rates.
     else if (!receive && !maybeShowRendererNotice(host))
-      void maybeShowSyncSetupPrompt(host).then((asked) => maybeAskGlobalStats(host, asked));
+      visit.then(maybeShowSyncSetupPrompt(host), (asked) => void maybeAskGlobalStats(host, asked));
     const unsubscribeProgress = onProgressRead(() => {
       if (!alive()) return;
       this.#checkRankUp();
       this.requestUpdate();
     });
-    this.#end.push(unsubscribeProgress);
+    visit.add(unsubscribeProgress);
     void steamAdd();
-    feeds.start((teardown) => void this.#end.push(teardown));
+    feeds.start((teardown) => void visit.add(teardown));
     // The screen stays on the void until the picture is in and the reads have landed, at most as long as a Phaser screen holds.
-    void Promise.race([
-      // The picture too, but never past the same cap: a slow decode must not leave the screen on the void.
-      Promise.all([refreshUnlocks().catch(() => false), feeds.refreshSaves(), this.#artPromise]),
-      new Promise((resolve) => setTimeout(resolve, motion.screenHoldMaxMs)),
-    ]).then(() => {
-      this.#reads = true;
-      this.#reveal();
-    });
+    visit.then(
+      Promise.race([
+        // The picture too, but never past the same cap: a slow decode must not leave the screen on the void.
+        Promise.all([refreshUnlocks().catch(() => false), feeds.refreshSaves(), this.#artPromise]),
+        new Promise<void>((resolve) => visit.setTimeout(resolve, motion.screenHoldMaxMs)),
+      ]),
+      () => {
+        this.#reads = true;
+        this.#reveal();
+      },
+    );
     if (__MC_TEST_HOOKS__)
       installTitleRouteHooks(
         {
@@ -302,26 +307,34 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (!result.announce) return;
     this.rankUp = result.text;
     appSession().music?.playEffect("extras-unlocked");
-    const timer = setTimeout(() => (this.rankUp = null), RANK_UP_MS);
-    this.#end.push(() => clearTimeout(timer));
+    this.visit.setTimeout(() => (this.rankUp = null), RANK_UP_MS);
   }
 
   /** Says why a replay didn't open, at the top of the screen, for a few seconds. */
   #replayProblem(text: string): void {
     this.problem = text;
-    const timer = setTimeout(() => (this.problem = null), REPLAY_PROBLEM_MS);
-    this.#end.push(() => clearTimeout(timer));
+    this.visit.setTimeout(() => (this.problem = null), REPLAY_PROBLEM_MS);
   }
 
-  async #watchSaved(save: SaveMeta): Promise<void> {
-    if (this.starting || !this.#host) return;
-    try {
-      const host = await openReplay({ kind: "stored", gameId: save.id });
-      if (!this.isConnected) return host.dispose();
-      await introReplay(this.#host, host, SCENES.title);
-    } catch (cause) {
-      if (this.isConnected) this.#replayProblem(t(replayErrorKey(cause)));
-    }
+  /**
+   * Watches a stored game. Everything after an await is this visit's only while it lasts: a replay that opens after the
+   * page left (or restarted) is disposed, never left holding the replay slot, and nothing navigates or reports a problem.
+   */
+  #watchSaved(save: SaveMeta): Promise<void> {
+    const visit = this.visit;
+    const host = this.#host;
+    if (this.starting || !host || !visit.alive) return Promise.resolve();
+    return visit.spawn(async () => {
+      try {
+        // Not guarded: an opened replay must reach the dispose below even when the visit ended while it opened.
+        const replay = await openReplay({ kind: "stored", gameId: save.id });
+        if (!visit.alive) return replay.dispose();
+        // `host` is this visit's: once the visit ends `introReplay` sees it gone and disposes the replay instead of leaving.
+        await introReplay(host, replay, SCENES.title);
+      } catch (cause) {
+        visit.run(() => this.#replayProblem(t(replayErrorKey(cause))));
+      }
+    });
   }
 
   #openGamesList(): void {
@@ -338,29 +351,43 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
   }
 
   /** Continue on a saved game: a guided run asks first how to open it; an ordinary one opens at once. */
-  async #resume(save: SaveMeta): Promise<void> {
-    if (this.starting || !this.#host) return;
-    await resumeSave(this.#host, save, () => this.#resumePlain(save.id));
+  #resume(save: SaveMeta): Promise<void> {
+    const visit = this.visit;
+    const host = this.#host;
+    if (this.starting || !host || !visit.alive) return Promise.resolve();
+    return visit.spawn(() => resumeSave(host, save, () => this.#resumePlain(save.id)));
   }
 
-  async #resumePlain(gameId: string): Promise<void> {
-    if (this.starting || !this.#host) return;
+  /**
+   * Resumes a saved game in the shared session, then leaves for its screen. The visit is captured first and checked
+   * after each await, right at the side effect: a resume that lands after the page left or restarted navigates nowhere
+   * and touches no page state (the new visit has its own).
+   */
+  #resumePlain(gameId: string): Promise<void> {
+    const visit = this.visit;
+    const host = this.#host;
+    const feeds = this.#feeds;
+    if (this.starting || !host || !visit.alive) return Promise.resolve();
     this.starting = true;
     const { store } = appSession();
     // "Continue" resumes a saved game, never a guided run: the same reset as a new game's.
     appSession().guidedRun = false;
     appSession().guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
-    await store.resume(gameId);
-    if (store.state.status === "failed") {
-      this.starting = false;
-      // Read the saves again rather than dropping Continue: the failed game was retired by the host, the others stand.
-      await this.#feeds?.refreshSaves();
-      this.statusText = store.state.error ?? "that game could not be resumed";
-      return;
-    }
-    // A game saved before its mulligans were done resumes on the setup deal screen, the only place a mulligan can be taken.
-    this.#host.leave(store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board);
+    return visit.spawn(async () => {
+      await visit.guard(store.resume(gameId));
+      if (store.state.status === "failed") {
+        if (!visit.alive) return;
+        this.starting = false;
+        // Read the saves again rather than dropping Continue: the failed game was retired by the host, the others stand.
+        await visit.guard(feeds?.refreshSaves() ?? Promise.resolve());
+        visit.run(() => (this.statusText = store.state.error ?? "that game could not be resumed"));
+        return;
+      }
+      // A game saved before its mulligans were done resumes on the setup deal screen, the only place a mulligan can be taken.
+      const next = store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board;
+      visit.run(() => host.leave(next));
+    });
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -442,10 +469,12 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (!page || !feeds || !host) return;
     this.#glyphs?.settled();
     const turn = ++this.#wiring;
+    const visit = this.visit;
+    const current = (): boolean => turn === this.#wiring && visit.alive && this.isConnected;
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
-    void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
+    visit.then(settleElements(page, current), (settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || this.closest("[inert]")) return;
+      if (!settled || !current() || this.closest("[inert]")) return;
       this.#stops = titleStopsOf({
         page,
         wide: this.#wide,
