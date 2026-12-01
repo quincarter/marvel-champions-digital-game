@@ -14,6 +14,29 @@
       re-lay out and redraw the screen (#537).
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=overlays-content" />
+    <!--
+      viewport-fit=cover, set here before the page's first layout where it applies (`platform.ts#drawsEdgeToEdge`: a
+      native shell, or an app installed to the home screen). main.ts's `applyViewportFit` runs only after the first
+      layout, and on an iPhone 17 Pro the iOS app's web view had by then laid the page out without it: the game was
+      sized to the whole screen (402x874) yet drawn below the status bar, so the bottom of every screen hung off the
+      glass (#1085). Capacitor and Tauri set their globals before any page script, so this sniff sees them.
+      `applyViewportFit` still runs, and does nothing once the meta says cover. The two are kept in step by
+      src/platform/viewport-fit-bootstrap.test.ts, which runs this very script.
+    -->
+    <script id="mc-viewport-fit">
+      (function () {
+        var shell = window.Capacitor;
+        var native =
+          window.__TAURI_INTERNALS__ !== undefined ||
+          (shell !== undefined && typeof shell.isNativePlatform === "function" && shell.isNativePlatform() === true);
+        var installed =
+          (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
+          window.navigator.standalone === true;
+        var meta = document.querySelector('meta[name="viewport"]');
+        if ((native || installed) && meta && meta.content.indexOf("viewport-fit") < 0)
+          meta.content += ", viewport-fit=cover";
+      })();
+    </script>
     <title>Marvel Champions</title>
     <!--
       The only DOM in the app. Phaser draws every screen (PLAN.md Phase 4), so
@@ -34,8 +57,8 @@
       /*
         The game sits inside the safe area, so a notch, a Dynamic Island or the
         home indicator never covers a control; VOID fills the insets. The insets
-        are only non-zero with viewport-fit=cover, which main.ts adds in a
-        native shell or an installed app (platform.ts#applyViewportFit). With
+        are only non-zero with viewport-fit=cover, which the script under the
+        viewport meta adds in a native shell or an installed app. With
         Phaser's RESIZE scale mode the canvas takes this box's size, so scenes
         lay out against the safe rect with no inset logic of their own. Every
         inset is 0 on desktop, so this is the whole-window box there.
