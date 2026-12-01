@@ -175,6 +175,54 @@ describe("holdInput", () => {
     host.holdInput(true);
     expect(input.enabled).toBe(true);
   });
+
+  it("a dead visit's late release does not give back the input a newer visit of the same scene holds", () => {
+    const { scene } = fakeScene();
+    const input = (scene as unknown as { input: { enabled: boolean } }).input;
+    const first = new RouteVisit();
+    const a = visitScreenHost(hostOfScene(scene), first);
+    a.holdInput(true);
+    // The scene restarts for a new visit, which holds input for its own modal.
+    first.end();
+    const b = visitScreenHost(hostOfScene(scene), new RouteVisit());
+    b.holdInput(true);
+    // A's async `finally` runs now.
+    a.holdInput(false);
+    expect(input.enabled).toBe(false);
+    b.holdInput(false);
+    expect(input.enabled).toBe(true);
+  });
+
+  it("overlapping holds on one scene: A's teardown release leaves B's hold, and B's end gives the input back", () => {
+    const { scene } = fakeScene();
+    const input = (scene as unknown as { input: { enabled: boolean } }).input;
+    const first = new RouteVisit();
+    const second = new RouteVisit();
+    const a = visitScreenHost(hostOfScene(scene), first);
+    const b = visitScreenHost(hostOfScene(scene), second);
+    a.holdInput(true);
+    a.onEnd(() => a.holdInput(false));
+    b.holdInput(true);
+    first.end();
+    expect(input.enabled, "B still holds").toBe(false);
+    // B ends without giving its hold back: the visit's end does it.
+    second.end();
+    expect(input.enabled).toBe(true);
+  });
+
+  it("a release by a host that holds nothing changes nothing", () => {
+    const { scene } = fakeScene();
+    const input = (scene as unknown as { input: { enabled: boolean } }).input;
+    const holder = hostOfScene(scene);
+    holder.holdInput(true);
+    const visit = new RouteVisit();
+    const other = visitScreenHost(hostOfScene(scene), visit);
+    other.holdInput(false);
+    visit.end();
+    expect(input.enabled).toBe(false);
+    holder.holdInput(false);
+    expect(input.enabled).toBe(true);
+  });
 });
 
 describe("onceGame", () => {

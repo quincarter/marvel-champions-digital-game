@@ -3,6 +3,7 @@ import type Phaser from "phaser";
 import { createRequire } from "node:module";
 import { SCENES } from "../scenes/keys.js";
 import { AppRouter } from "./app-router.js";
+import { routeForPath } from "./routes.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
 vi.mock("../ui/transitions.js", () => ({ requestScreen: vi.fn(() => true) }));
@@ -30,6 +31,7 @@ class FakeSystems {
   }
   isActive = (): boolean => this.settings.status === RUNNING;
   isPaused = (): boolean => false;
+  isSleeping = (): boolean => false;
   isTransitioning = (): boolean => false;
   shutdown(): void {
     this.settings.status = OFF;
@@ -72,6 +74,7 @@ const setup = () => {
   const off = installSceneBridge(game as unknown as Phaser.Game, router, classes);
   return {
     manager,
+    add,
     title,
     router,
     plugin: new ScenePlugin(title) as { launch(k: string): void; start(k: string): void },
@@ -99,6 +102,71 @@ describe("the bridge against Phaser's real scene queue", () => {
     off();
   });
 
+  it("a scene.run of an inactive routed scene processed by the manager is an overlay too", () => {
+    const { manager, plugin, router, off } = setup();
+    // Phaser's `run` queues a `run` op, which reaches `manager.start` for a scene that is not running.
+    (plugin as unknown as { run(k: string): void }).run(SCENES.playerStats);
+    manager.processQueue();
+    expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
+    expect(router.current.id).toBe("title");
+    off();
+  });
+
+  it("a launch or run the scene loader deferred behind a chunk keeps its overlay origin when it really runs", async () => {
+    const { manager, plugin, router, off } = setup();
+    // The loader wraps above the bridge (`main.ts`): it holds the plugin call until the import lands, then makes it.
+    const proto = ScenePlugin.prototype as Record<string, (...args: unknown[]) => unknown>;
+    let land = (): void => {};
+    const chunk = { promise: new Promise<void>((resolve) => (land = resolve)) };
+    const originals = { launch: proto.launch!, run: proto.run! };
+    for (const name of ["launch", "run"] as const) {
+      proto[name] = function (this: unknown, ...args: unknown[]) {
+        void chunk.promise.then(() => originals[name].apply(this, args));
+        return this;
+      };
+    }
+    try {
+      (plugin as unknown as { run(k: string): void }).run(SCENES.playerStats);
+      plugin.launch(SCENES.decks);
+      manager.processQueue();
+      land();
+      await chunk.promise;
+      await Promise.resolve();
+      manager.processQueue();
+      expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
+      expect(manager.keys[SCENES.decks].sys.isActive()).toBe(true);
+      expect(router.current.id).toBe("title");
+    } finally {
+      Object.assign(proto, originals);
+      off();
+    }
+  });
+
+  it("a start made from an overlay op for another key is still a screen start", () => {
+    const { manager, plugin, router, off } = setup();
+    // A scene that, while launched, starts a screen straight on the manager (a dev jump inside `create`).
+    const stats = manager.keys[SCENES.playerStats].sys as FakeSystems;
+    const start = stats.start.bind(stats);
+    stats.start = () => {
+      start();
+      manager.start(SCENES.decks);
+    };
+    plugin.launch(SCENES.playerStats);
+    manager.processQueue();
+    expect(router.current.id).toBe("decks");
+    off();
+  });
+
+  it("puts a queued overlay op back to Phaser's own name on teardown", () => {
+    const { manager, plugin, router, off } = setup();
+    plugin.launch(SCENES.playerStats);
+    off();
+    expect(manager._queue.map((entry: { op: string }) => entry.op)).toEqual(["start"]);
+    manager.processQueue();
+    expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
+    expect(router.current.id).toBe("title");
+  });
+
   it("a scene.start of the same key afterwards still commits as a screen", () => {
     const { manager, plugin, router, off } = setup();
     plugin.launch(SCENES.playerStats);
@@ -107,6 +175,45 @@ describe("the bridge against Phaser's real scene queue", () => {
     plugin.start(SCENES.playerStats);
     manager.processQueue();
     expect(router.current.id).toBe("stats");
+    off();
+  });
+});
+
+describe("a navigation whose start fails, against the real queue", () => {
+  it("ends the pending request when the scene's start throws, and the next navigation goes through", () => {
+    const { manager, add, plugin, router, off } = setup();
+    add(SCENES.extras);
+    router.drive((route) => (plugin.start(route.scene), true));
+    const decks = manager.keys[SCENES.decks].sys as FakeSystems;
+    decks.start = () => {
+      throw new Error("create failed");
+    };
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    expect(router.pending?.route.id).toBe("decks");
+    expect(() => manager.processQueue()).toThrow("create failed");
+    manager._queue.length = 0;
+    expect(router.pending).toBeNull();
+    expect(router.current.id).toBe("title");
+    // The next navigation is its own request and commits.
+    manager.keys[SCENES.title].sys.settings.status = RUNNING;
+    expect(router.navigate(routeForPath("/extras")!)).toBe(true);
+    expect(router.pending?.route.id).toBe("extras");
+    manager.processQueue();
+    expect(router.current.id).toBe("extras");
+    expect(router.pending).toBeNull();
+    off();
+  });
+
+  it("ends the pending request when its scene never registered (a chunk that failed to load)", () => {
+    const { manager, plugin, router, off } = setup();
+    delete manager.keys[SCENES.decks];
+    manager.scenes = manager.scenes.filter((scene: { sys: FakeSystems }) => scene.sys.settings.key !== SCENES.decks);
+    router.drive((route) => (plugin.start(route.scene), true));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    manager.processQueue();
+    warn.mockRestore();
+    expect(router.pending).toBeNull();
     off();
   });
 });

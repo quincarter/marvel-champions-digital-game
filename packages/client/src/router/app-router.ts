@@ -124,7 +124,10 @@ export class AppRouter {
     return this.#visit;
   }
 
-  /** The route asked for and not up yet, or null. A later request replaces it; a commit or a refusal clears it. */
+  /**
+   * The route asked for and not up yet, or null. A later accepted request replaces it; a commit or a failed start of its
+   * scene (`startFailed`) clears it; a refusal or a throwing driver leaves the earlier one in place.
+   */
   get pending(): PendingNavigation | null {
     return this.#pending;
   }
@@ -158,9 +161,24 @@ export class AppRouter {
     const request: PendingNavigation = { route, ...(data ? { data } : {}) };
     const previous = this.#pending;
     this.#pending = request;
-    const accepted = this.#driver?.(route, data) ?? false;
-    if (!accepted && this.#pending === request) this.#pending = previous;
+    let accepted = false;
+    try {
+      accepted = this.#driver?.(route, data) ?? false;
+    } finally {
+      // A refusal, or a driver that threw (rethrown): no transition was accepted, so the earlier request stands.
+      if (!accepted && this.#pending === request) this.#pending = previous;
+    }
     return accepted;
+  }
+
+  /**
+   * The terminal end of an accepted request that will never start: `sceneKey`'s start failed for good (its chunk did not
+   * load, the scene is not registered, its `Systems.start` threw). A pending request for that scene is over and cleared,
+   * so the router never reports a navigation in flight that nothing will finish; anything else pending is kept. Called by
+   * the scene bridge and the scene loader.
+   */
+  startFailed(sceneKey: string): void {
+    if (this.#pending?.route.scene === sceneKey) this.#pending = null;
   }
 
   /**
