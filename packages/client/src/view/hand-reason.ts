@@ -33,3 +33,24 @@ export function noTargetTag(message: string): string {
   if (/ cannot enter play( during this game)?$/i.test(message)) return ENTER_PLAY_BARRED_TAG;
   return NEUTRAL_PLAY_TAG;
 }
+
+export const CANT_AFFORD_TAG = "can't afford";
+
+/**
+ * The short tag for an `insufficient_resources` play refusal on a hand card. The engine uses that code for every cost
+ * that cannot be paid in full (RRG 1.8 "Cost", p. 13), not only resources: What Doesn't Kill Me's "Heal 2 damage from
+ * your hero →" with less than 2 damage on the hero read "can't afford" with two [physical] cards in hand (#1123). The
+ * costs that are not resources get their own tag, read from the message as `noTargetTag` does; every other message is a
+ * resource shortfall. `hand-reason.test.ts` lists each engine message mapped here.
+ */
+export function unpayableTag(message: string): string {
+  if (message === "not enough damage to heal as a cost") return "nothing to heal";
+  if (message.endsWith(" cannot be healed")) return "can't heal";
+  if (/ damage this cost needs/.test(message)) return "can't take damage";
+  if (/^(no|not enough) .+ counters( to remove)?$/.test(message)) return "needs counters";
+  // "Remove N threat →" (`remove-threat-cost.ts`).
+  if (/threat (this cost removes|there to remove)|this cost's threat from|threat cannot be removed/.test(message)) {
+    return "no threat";
+  }
+  return CANT_AFFORD_TAG;
+}

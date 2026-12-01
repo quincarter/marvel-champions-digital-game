@@ -1,5 +1,5 @@
 import { cardId } from "@mc/content";
-import { activeEncounterDeck, cardsInPlay } from "@mc/engine";
+import { activeEncounterDeck, applyCommand, cardsInPlay, legalActions } from "@mc/engine";
 import { describe, expect, it } from "vitest";
 import {
   answer,
@@ -202,6 +202,42 @@ describe("Ghost-Spider's events, part B (27013–27019)", () => {
     const exhausted = patchInstance(damaged, identity, { exhausted: true });
     const after = settle(runWith(WAVE5_DEPS, exhausted, play(P1, card, [strength])), firstLegal, undefined, WAVE5_DEPS);
     expect(inst(after, identity).damage).toBe(2);
+    expect(inst(after, identity).exhausted).toBe(false);
+  });
+
+  // #1123: "heal 2 damage from your hero" is before the cost arrow, so it is part of the cost (RRG 1.8 "Cost", p. 13),
+  // and a cost is never partly paid (RRG 1.8 FAQ "Focused Rage (#27)"; FFG ruling on What Doesn't Kill Me and
+  // Unnatural Storm, docs/rulings/rrg-1-0-to-1-4/43-sinister-motives-miles-and-gwen.md). With under 2 damage on the
+  // hero the card cannot be played however it is paid for, and `legalActions` says why (the hand's tag reads that
+  // message); with 2 it can, a second copy paying the [physical] Requirement.
+  it.each([
+    [1, false],
+    [2, true],
+  ])("27016.what-doesnt-kill-me-action: with %i damage on the hero, playable = %s", (damage, playable) => {
+    const state = ghostSpiderVsRhino();
+    // A second What Doesn't Kill Me ([physical]) and Bait and Switch (27013, [energy]): 2 resources, 1 [physical].
+    const given = moveToHand(run(state, toHero(P1)), P1, "27016", "27016", "27013");
+    const [card, other, energy] = given.ids;
+    if (!card || !other || !energy) throw new Error("expected three cards in hand");
+    const identity = identityOf(given.state);
+    const staged = patchInstance(withDamage(given.state, identity, damage), identity, { exhausted: true });
+    const actions = legalActions(staged, P1, WAVE5_DEPS);
+    if (actions.kind !== "turn") throw new Error(`expected P1's turn, got ${actions.kind}`);
+    const isPlay = (a: { readonly action: { readonly kind: string; readonly instanceId?: unknown } }) =>
+      a.action.kind === "playCard" && a.action.instanceId === card;
+    const result = applyCommand(staged, play(P1, card, [other, energy]), WAVE5_DEPS);
+    if (!playable) {
+      expect(actions.legal.some(isPlay)).toBe(false);
+      const illegal = actions.illegal.find(isPlay);
+      expect(illegal?.reason).toBe("insufficient_resources");
+      expect(illegal?.message).toBe("not enough damage to heal as a cost");
+      expect(result.ok ? null : result.error.message).toBe("not enough damage to heal as a cost");
+      return;
+    }
+    expect(actions.legal.some(isPlay)).toBe(true);
+    expect(result.ok).toBe(true);
+    const after = settle(result.ok ? result.state : staged, firstLegal, undefined, WAVE5_DEPS);
+    expect(inst(after, identity).damage).toBe(0);
     expect(inst(after, identity).exhausted).toBe(false);
   });
 
