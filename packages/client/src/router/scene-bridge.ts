@@ -167,11 +167,13 @@ export function installSceneBridge(
           const result = original.apply(this, args);
           started(this as SceneLike["sys"], name);
           emitSceneLifecycle();
-          // The scene is not running until its create has finished: tell the listeners again then.
-          (this as { events?: { once?(event: string, fn: () => void): void } }).events?.once?.(
-            "create",
-            emitSceneLifecycle,
-          );
+          // A started scene is not running until its create has finished: tell the listeners again then. A wake runs no
+          // create, so it adds no hook (one per wake would pile up and all fire at the next real start).
+          if (name === "start")
+            (this as { events?: { once?(event: string, fn: () => void): void } }).events?.once?.(
+              "create",
+              emitSceneLifecycle,
+            );
           return result;
         },
     );

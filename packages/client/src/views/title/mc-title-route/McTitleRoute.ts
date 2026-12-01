@@ -143,6 +143,11 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     super.connectedCallback();
     Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
     this.dataset.scene = SCENES.title;
+    // Each connect is a new visit: what the last one left (a Continue it was starting when it ended, its reveal) is not this
+    // one's.
+    this.starting = false;
+    this.ready = false;
+    this.#reads = false;
     this.#fade = new PageFade(this);
     const visit = this.visit;
     visit.then(whenTitleVisit(), (screen) => this.#start(screen, visit));
@@ -375,7 +380,8 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     appSession().guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
     return visit.spawn(async () => {
-      await visit.guard(store.resume(gameId));
+      // Cancelled with the visit: a resume still queued when the page leaves never opens (the shared session is untouched).
+      await visit.guard(store.resume(gameId, { signal: visit.signal }));
       if (store.state.status === "failed") {
         if (!visit.alive) return;
         this.starting = false;

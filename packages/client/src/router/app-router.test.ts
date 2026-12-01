@@ -197,6 +197,20 @@ describe("AppRouter page routes", () => {
     expect(router.pageData).toEqual({ n: 2 });
   });
 
+  it("drops a page's data at a scene start, and keeps it over a wake", () => {
+    const router = new AppRouter(envAt("/"));
+    const title = route("/");
+    router.registerPage(title);
+    router.openPage(title, { replayProblem: "x" });
+    router.commit(title, "wake");
+    expect(router.pageData).toEqual({ replayProblem: "x" });
+    const heard: (object | undefined)[] = [];
+    router.onChange(() => heard.push(router.pageData));
+    router.commit(route("/decks"));
+    expect(router.pageData).toBeUndefined();
+    expect(heard).toEqual([undefined]);
+  });
+
   it("knows which routes are pages, and forgets one when unregistered", () => {
     const router = new AppRouter(envAt("/"));
     const off = router.registerPage(route("/"));
