@@ -73,7 +73,7 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
   #end: (() => void)[] = [];
   #resize: ResizeObserver | null = null;
   #wiring = 0;
-  #watched = false;
+  #watched: McDecksPage | null = null;
 
   constructor() {
     super();
@@ -286,8 +286,9 @@ export class McDecksRoute extends SignalWatcher(LitElement) {
     const actions = this.#actions;
     const host = this.#host;
     if (!page || !store || !build || !actions || !host) return;
-    if (!this.#watched) {
-      this.#watched = true;
+    // A page drawn nothing (a zero-width pass) and then again is a new element: its image retry is wired as the first was.
+    if (this.#watched !== page) {
+      this.#watched = page;
       store.st.pictures.watch(page);
     }
     const turn = ++this.#wiring;

@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Decks & Collection is a routed Lit page over a signal store, with the page focus service carrying its controller behaviour; the Phaser scene is only its identity.'
-time: 2026-12-01T09:00:00.0000000-05:00

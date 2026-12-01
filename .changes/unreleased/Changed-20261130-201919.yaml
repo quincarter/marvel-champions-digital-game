@@ -1,0 +1,3 @@
+kind: Changed
+body: Decks and Collection is a routed page of the app shell over a signal store, with the same look and controller behaviour
+time: 2026-11-30T20:19:19.3646967-05:00

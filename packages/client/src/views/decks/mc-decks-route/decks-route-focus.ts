@@ -6,7 +6,8 @@
  */
 import type { McDecksCards } from "../../../components/decks/mc-decks-cards/McDecksCards.js";
 import type { McDecksList } from "../../../components/decks/mc-decks-list/McDecksList.js";
-import { focusStopsOf } from "../../../dom/element-stops.js";
+import { deepActiveElement, focusStopsOf } from "../../../dom/element-stops.js";
+import { isTextEntry } from "../../../view/keyboard-intent.js";
 import type { DecksActions } from "../../../scenes/decks/decks-actions.js";
 import type { PageBuild } from "../../../scenes/decks/decks-page-model.js";
 import type { DecksState } from "../../../scenes/decks/decks-state.js";
@@ -163,7 +164,10 @@ export function decksFocusHandlers(order: readonly string[], hooks: DecksFocusHo
       const scroller = pageScroller(hooks);
       scroller?.scrollBy({ top: direction * scroller.clientHeight * 0.85 });
     },
-    onScroll: (_dx, dy) => pageScroller(hooks)?.scrollBy({ top: dy }),
+    // A field with the caret keeps the stick's scroll to itself, as it keeps the keys.
+    onScroll: (_dx, dy) => {
+      if (!isTextEntry(deepActiveElement())) pageScroller(hooks)?.scrollBy({ top: dy });
+    },
     onHomeEnd: (edge) => pageScroller(hooks)?.scrollTo({ top: edge === "home" ? 0 : Number.MAX_SAFE_INTEGER }),
   };
 }

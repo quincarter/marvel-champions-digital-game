@@ -200,9 +200,13 @@ export class FocusService {
     }
     if (moved) {
       stop.ensureVisible?.();
-      // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
-      focusStopElement(stop.element);
-      if (!stop.box) stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret). A stop with a box of its
+      // own is a placeholder in a virtual list (its element is the list): the list's first control would take focus and
+      // its focusin would send the ring to that card, so the ring is the only focus there.
+      if (!stop.box) {
+        focusStopElement(stop.element);
+        stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
     }
     const box = insetBox(boxOf(stop), stop.inset ?? 0);
     if (stop.view && !overlaps(box, stop.view())) this.#ring.hide();
@@ -383,8 +387,11 @@ export class FocusService {
       let intent = navIntentOf(event, currentKeyboardHand());
       if (intent === null && !event.repeat) {
         // View (the Peek key) and Expand have their own keys: the same two intents a pad's View and R3 send.
+        // A page with neither leaves R / P and F / ; to the zone keys below, which step its tabs.
         const extra = peekExpandOf(event, currentKeyboardHand());
-        intent = extra === "peek" ? "view" : extra;
+        const handlers = this.#handlers();
+        if (extra === "peek" && handlers.onView) intent = "view";
+        else if (extra === "expand" && handlers.onExpand) intent = "expand";
       }
       if (intent === null) {
         // The zone keys step tabs, the keyboard's match for LB / RB.

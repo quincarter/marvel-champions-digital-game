@@ -6,7 +6,13 @@
  */
 import { SCENES } from "../scenes/keys.js";
 
-export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([SCENES.gamesList, SCENES.steamUpdate, SCENES.syncData]);
+export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
+  SCENES.gamesList,
+  SCENES.steamUpdate,
+  SCENES.syncData,
+  // A screen scene launched over a routed page (the deck builder's "Aspects" tip link): it draws on the canvas.
+  SCENES.aspectLesson,
+]);
 
 /** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */
 export function canvasStateFor(runningKeys: readonly string[]): "hidden" | "overlay" {

@@ -97,7 +97,8 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
   #end: (() => void)[] = [];
   #resize: ResizeObserver | null = null;
   #wiring = 0;
-  #watched = false;
+  /** The page element whose events are wired now. */
+  #watched: McDeckBuilderPage | null = null;
   #settling = false;
   #windowKey = "";
   #syncQueued = false;
@@ -391,8 +392,9 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
   protected override updated(): void {
     const page = this.querySelector<McDeckBuilderPage>("mc-deck-builder-page");
     if (!page || !this.#store) return;
-    if (!this.#watched) {
-      this.#watched = true;
+    // A page drawn nothing (a zero-width pass) and then again is a new element: it is wired as the first was.
+    if (this.#watched !== page) {
+      this.#watched = page;
       this.#wire(page);
     }
     const turn = ++this.#wiring;
@@ -409,6 +411,7 @@ export class McDeckBuilderRoute extends SignalWatcher(LitElement) {
 
   /** What the page says and what hovers over it, once. */
   #wire(page: McDeckBuilderPage): void {
+    this.#windowKey = "";
     page.addEventListener(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
     page.addEventListener(BUILDER_RENDERED, () => this.#queueStops());
     page.addEventListener("mc-window", (event) => {

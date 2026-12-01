@@ -106,6 +106,8 @@ export function installSceneBridge(
 
   // Keys started straight on the manager: a screen start whatever else is running.
   const explicit = new Set<string>();
+  /** Keys a scene plugin launched and the manager has not started yet. */
+  const launched = new Set<string>();
   wrap(
     game.scene,
     "start",
@@ -121,7 +123,17 @@ export function installSceneBridge(
           router.openPage(route, args[1] as object | undefined);
           return this;
         }
-        if (typeof key === "string") explicit.add(key);
+        // A `scene.launch` reaches the manager as a start too (Phaser queues it so): that is an overlay's start, not a screen's.
+        if (typeof key === "string" && !launched.delete(key)) explicit.add(key);
+        return original.apply(this, args);
+      },
+  );
+  wrap(
+    classes.ScenePlugin.prototype,
+    "launch",
+    (original) =>
+      function (this: unknown, ...args) {
+        if (typeof args[0] === "string") launched.add(args[0]);
         return original.apply(this, args);
       },
   );
@@ -131,6 +143,7 @@ export function installSceneBridge(
     const key = sys.settings.key;
     const route = routeForScene(key);
     if (!route) return;
+    launched.delete(key);
     const direct = explicit.delete(key);
     const overlay =
       !direct &&
