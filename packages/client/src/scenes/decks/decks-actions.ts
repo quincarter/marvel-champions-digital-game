@@ -48,10 +48,14 @@ export interface DecksHost {
   tabsShown(): boolean;
   /** The pad paging scrolls this list. */
   isActive(): boolean;
+  /** Runs `fn` on a later tick, only while this visit is up: the visit owns the timer (`RouteVisit.setTimeout`). */
+  later(fn: () => void): void;
 }
 
 export class DecksActions {
   readonly imports: DecksImport;
+  /** The options sheet this visit opened last: a redraw refreshes that sheet only, never one another visit opened. */
+  #sheet: DeckActionsSheetData | null = null;
 
   constructor(
     private readonly screen: ScreenHost,
@@ -446,7 +450,7 @@ export class DecksActions {
           return;
       }
     };
-    screen.launch(SCENES.deckActions, {
+    const sheet: DeckActionsSheetData = {
       from: screen.key,
       identityCardId: deck.identityCardId as string,
       picture: deckPicture(this.st, deck.identityCardId as string),
@@ -473,12 +477,15 @@ export class DecksActions {
         };
       },
       onAction,
-    } satisfies DeckActionsSheetData);
+    };
+    screen.launch(SCENES.deckActions, sheet);
+    if (screen.alive()) this.#sheet = sheet;
   }
 
-  /** The options sheet redraws with this draw statuses (#958 review). */
+  /** The options sheet redraws with this draw statuses (#958 review), a tick later, on a timer this visit owns. */
   refreshSheet(): void {
-    if (this.screen.isActive(SCENES.deckActions))
-      setTimeout(() => (this.screen.getScene(SCENES.deckActions) as DeckActionsSheet | null)?.refresh(), 0);
+    const sheet = this.#sheet;
+    if (!sheet || !this.screen.isActive(SCENES.deckActions)) return;
+    this.host.later(() => (this.screen.getScene(SCENES.deckActions) as DeckActionsSheet | null)?.refreshFor(sheet));
   }
 }

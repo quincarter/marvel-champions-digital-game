@@ -10,6 +10,7 @@ import { BUILDER_EVENT, BUILDER_RENDERED } from "../../../components/deck-builde
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { settleElements } from "../../../dom/element-settle.js";
+import { visitFrame } from "../../../dom/visit-frame.js";
 import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
@@ -142,6 +143,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
     this.#dropStops();
+    this.#syncQueued = false;
     this.#actions?.dispose();
     const st = this.#store?.st;
     if (st) {
@@ -241,7 +243,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
-        nextFrame: (fn) => void requestAnimationFrame(() => fn()),
+        nextFrame: (fn) => void visitFrame(visit, fn),
         cancelFrame: () => undefined,
         onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,
@@ -460,7 +462,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   #queueStops(): void {
     if (this.#syncQueued) return;
     this.#syncQueued = true;
-    requestAnimationFrame(() => {
+    visitFrame(this.visit, () => {
       this.#syncQueued = false;
       if (this.isConnected) this.#syncStops();
     });
