@@ -37,6 +37,9 @@ export interface OverlayLayer {
   dispose(): void;
 }
 
+/** Fired on the window when the page is live again after an overlay closed: a routed page reads its focus stops again. */
+export const PAGE_LIVE_EVENT = "mc-page-live";
+
 /** `outlet` is the page's container; `running` lists the running scenes' keys. */
 export function installOverlayLayer(outlet: HTMLElement, running: () => readonly string[]): OverlayLayer {
   let opener: HTMLElement | null = null;
@@ -55,6 +58,8 @@ export function installOverlayLayer(outlet: HTMLElement, running: () => readonly
       outlet.toggleAttribute("inert", true);
     } else {
       outlet.toggleAttribute("inert", false);
+      // A page that drew while it was inert read no stops (an inert control is not focusable): it reads them again now.
+      window.dispatchEvent(new Event(PAGE_LIVE_EVENT));
       const back = opener;
       opener = null;
       if (back?.isConnected && outlet.contains(back)) back.focus({ preventScroll: true });

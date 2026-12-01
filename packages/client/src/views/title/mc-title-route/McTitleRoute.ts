@@ -1,5 +1,6 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { overlays } from "../../../services/overlays.js";
+import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { onSceneLifecycle } from "../../../services/scene-lifecycle.js";
 import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../../../components/title/mc-title-art/mc-title-art.js";
@@ -201,6 +202,9 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     if (this.#art === null) this.#resolveArt();
     this.#checkRankUp();
     // Pop-ups' open state and the chrome slots, read now and then: no frame loop drives this page.
+    const live = (): void => this.requestUpdate();
+    window.addEventListener(PAGE_LIVE_EVENT, live);
+    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
     // The pop-ups' state follows the scenes' lifecycle; the row moves when a web font arrives or the box resizes.
     this.#end.push(onSceneLifecycle(() => this.#watch()));
     const fonts = document.fonts;
@@ -435,7 +439,8 @@ export class McTitleRoute extends SignalWatcher(LitElement) {
     const turn = ++this.#wiring;
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
-      if (!settled) return;
+      // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
+      if (!settled || this.closest("[inert]")) return;
       this.#stops = titleStopsOf({
         page,
         wide: this.#wide,
