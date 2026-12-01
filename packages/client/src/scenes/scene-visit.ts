@@ -13,6 +13,14 @@ export interface SceneVisit<D> {
   readonly data: D;
 }
 
+/** The signal's reason when it is an error, or an `AbortError` (a signal aborted with no reason, or a plain value). */
+function abortReason(signal: AbortSignal): unknown {
+  const reason: unknown = signal.reason;
+  if (typeof reason === "object" && reason !== null && (reason as { name?: unknown }).name === "AbortError")
+    return reason;
+  return new DOMException("The page stopped waiting for its scene.", "AbortError");
+}
+
 export class SceneVisitSlot<D> {
   #visit: SceneVisit<D> | null = null;
   readonly #waiting: ((visit: SceneVisit<D>) => void)[] = [];
@@ -22,16 +30,26 @@ export class SceneVisitSlot<D> {
     return this.#visit;
   }
 
-  /** Resolves with the visit once the scene has created it; `signal` (the page's visit) stops the wait when the page goes. */
+  /**
+   * Resolves with the visit once the scene has created it. `signal` (the page's visit) stops the wait when the page goes:
+   * the promise then rejects with the signal's reason (the route visit's `AbortError`, see `isVisitEnded`), so an awaiting
+   * caller's `finally` runs, as `RouteVisit.guard` does. A signal already aborted rejects at once.
+   */
   when(signal?: AbortSignal): Promise<SceneVisit<D>> {
+    if (signal?.aborted) return Promise.reject(abortReason(signal));
     if (this.#visit) return Promise.resolve(this.#visit);
-    return new Promise((resolve) => {
-      if (signal?.aborted) return;
-      this.#waiting.push(resolve);
-      signal?.addEventListener("abort", () => {
-        const at = this.#waiting.indexOf(resolve);
+    return new Promise((resolve, reject) => {
+      const waiter = (visit: SceneVisit<D>): void => {
+        signal?.removeEventListener("abort", aborted);
+        resolve(visit);
+      };
+      const aborted = (): void => {
+        const at = this.#waiting.indexOf(waiter);
         if (at >= 0) this.#waiting.splice(at, 1);
-      });
+        reject(abortReason(signal!));
+      };
+      this.#waiting.push(waiter);
+      signal?.addEventListener("abort", aborted, { once: true });
     });
   }
 
