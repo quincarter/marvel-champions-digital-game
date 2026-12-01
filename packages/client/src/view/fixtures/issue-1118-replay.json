@@ -47,9 +47,7 @@
           "01092",
           "08023"
         ],
-        "aspects": [
-          "aggression"
-        ],
+        "aspects": ["aggression"],
         "deckId": "3442e903-a873-47c8-9a14-8a883acc97ff"
       }
     ],
@@ -69,10 +67,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c1",
-        "selectedOptionIds": [
-          "i12",
-          "i16"
-        ]
+        "selectedOptionIds": ["i12", "i16"]
       }
     },
     {
@@ -138,9 +133,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c2",
-        "selectedOptionIds": [
-          "i31:59014.golden-mace-interrupt"
-        ]
+        "selectedOptionIds": ["i31:59014.golden-mace-interrupt"]
       }
     },
     {
@@ -175,9 +168,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c3",
-        "selectedOptionIds": [
-          "i22"
-        ]
+        "selectedOptionIds": ["i22"]
       }
     },
     {
@@ -185,10 +176,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c4",
-        "selectedOptionIds": [
-          "i1:21071.ebony-maw-forced-interrupt",
-          "i46:59004.protect-humanity-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i1:21071.ebony-maw-forced-interrupt", "i46:59004.protect-humanity-forced-interrupt"]
       }
     },
     {
@@ -196,9 +184,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c5",
-        "selectedOptionIds": [
-          "i21"
-        ]
+        "selectedOptionIds": ["i21"]
       }
     },
     {
@@ -206,9 +192,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c6",
-        "selectedOptionIds": [
-          "i3"
-        ]
+        "selectedOptionIds": ["i3"]
       }
     },
     {
@@ -260,9 +244,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c7",
-        "selectedOptionIds": [
-          "i74"
-        ]
+        "selectedOptionIds": ["i74"]
       }
     },
     {
@@ -270,9 +252,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c8",
-        "selectedOptionIds": [
-          "i35:59017.prince-of-power-response"
-        ]
+        "selectedOptionIds": ["i35:59017.prince-of-power-response"]
       }
     },
     {
@@ -286,10 +266,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c9",
-        "selectedOptionIds": [
-          "i46:59004.protect-humanity-forced-interrupt",
-          "i1:21071.ebony-maw-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i46:59004.protect-humanity-forced-interrupt", "i1:21071.ebony-maw-forced-interrupt"]
       }
     },
     {
@@ -297,9 +274,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c10",
-        "selectedOptionIds": [
-          "i32:59015.hercs-helm-interrupt"
-        ]
+        "selectedOptionIds": ["i32:59015.hercs-helm-interrupt"]
       }
     },
     {
@@ -307,9 +282,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c11",
-        "selectedOptionIds": [
-          "decline"
-        ]
+        "selectedOptionIds": ["decline"]
       }
     },
     {
@@ -317,10 +290,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c12",
-        "selectedOptionIds": [
-          "i46:59004.protect-humanity-forced-interrupt",
-          "i1:21071.ebony-maw-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i46:59004.protect-humanity-forced-interrupt", "i1:21071.ebony-maw-forced-interrupt"]
       }
     },
     {
@@ -328,9 +298,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c13",
-        "selectedOptionIds": [
-          "decline"
-        ]
+        "selectedOptionIds": ["decline"]
       }
     },
     {
@@ -384,10 +352,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c15",
-        "selectedOptionIds": [
-          "i46:59004.protect-humanity-forced-interrupt",
-          "i1:21071.ebony-maw-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i46:59004.protect-humanity-forced-interrupt", "i1:21071.ebony-maw-forced-interrupt"]
       }
     },
     {
@@ -395,9 +360,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c16",
-        "selectedOptionIds": [
-          "i32:59015.hercs-helm-interrupt"
-        ]
+        "selectedOptionIds": ["i32:59015.hercs-helm-interrupt"]
       }
     },
     {
@@ -405,9 +368,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c17",
-        "selectedOptionIds": [
-          "decline"
-        ]
+        "selectedOptionIds": ["decline"]
       }
     },
     {
@@ -428,9 +389,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c18",
-        "selectedOptionIds": [
-          "i2"
-        ]
+        "selectedOptionIds": ["i2"]
       }
     },
     {
@@ -451,9 +410,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c19",
-        "selectedOptionIds": [
-          "i1"
-        ]
+        "selectedOptionIds": ["i1"]
       }
     },
     {
@@ -461,10 +418,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c20",
-        "selectedOptionIds": [
-          "i46:59004.protect-humanity-forced-interrupt",
-          "i1:21071.ebony-maw-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i46:59004.protect-humanity-forced-interrupt", "i1:21071.ebony-maw-forced-interrupt"]
       }
     },
     {
@@ -503,9 +457,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c21",
-        "selectedOptionIds": [
-          "2"
-        ]
+        "selectedOptionIds": ["2"]
       }
     },
     {
@@ -513,9 +465,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c22",
-        "selectedOptionIds": [
-          "i79"
-        ]
+        "selectedOptionIds": ["i79"]
       }
     },
     {
@@ -537,9 +487,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c23",
-        "selectedOptionIds": [
-          "i31:59014.golden-mace-interrupt"
-        ]
+        "selectedOptionIds": ["i31:59014.golden-mace-interrupt"]
       }
     },
     {
@@ -547,10 +495,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c24",
-        "selectedOptionIds": [
-          "i35:59017.prince-of-power-response@2",
-          "i35:59017.prince-of-power-response"
-        ]
+        "selectedOptionIds": ["i35:59017.prince-of-power-response@2", "i35:59017.prince-of-power-response"]
       }
     },
     {
@@ -572,9 +517,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c25",
-        "selectedOptionIds": [
-          "i41"
-        ]
+        "selectedOptionIds": ["i41"]
       }
     },
     {
@@ -582,10 +525,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c26",
-        "selectedOptionIds": [
-          "i1:21072.ebony-maw-forced-interrupt",
-          "i46:59004.protect-humanity-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i1:21072.ebony-maw-forced-interrupt", "i46:59004.protect-humanity-forced-interrupt"]
       }
     },
     {
@@ -593,9 +533,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c27",
-        "selectedOptionIds": [
-          "i37"
-        ]
+        "selectedOptionIds": ["i37"]
       }
     },
     {
@@ -603,9 +541,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c28",
-        "selectedOptionIds": [
-          "i32:59015.hercs-helm-interrupt"
-        ]
+        "selectedOptionIds": ["i32:59015.hercs-helm-interrupt"]
       }
     },
     {
@@ -613,9 +549,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c29",
-        "selectedOptionIds": [
-          "i3"
-        ]
+        "selectedOptionIds": ["i3"]
       }
     },
     {
@@ -623,9 +557,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c30",
-        "selectedOptionIds": [
-          "i37"
-        ]
+        "selectedOptionIds": ["i37"]
       }
     },
     {
@@ -670,9 +602,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c31",
-        "selectedOptionIds": [
-          "i42"
-        ]
+        "selectedOptionIds": ["i42"]
       }
     },
     {
@@ -717,9 +647,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c32",
-        "selectedOptionIds": [
-          "i80"
-        ]
+        "selectedOptionIds": ["i80"]
       }
     },
     {
@@ -727,9 +655,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c33",
-        "selectedOptionIds": [
-          "i35:59017.prince-of-power-response"
-        ]
+        "selectedOptionIds": ["i35:59017.prince-of-power-response"]
       }
     },
     {
@@ -752,10 +678,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c34",
-        "selectedOptionIds": [
-          "i1:21072.ebony-maw-forced-interrupt",
-          "i46:59004.protect-humanity-forced-interrupt"
-        ]
+        "selectedOptionIds": ["i1:21072.ebony-maw-forced-interrupt", "i46:59004.protect-humanity-forced-interrupt"]
       }
     },
     {
@@ -763,9 +686,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c35",
-        "selectedOptionIds": [
-          "i32:59015.hercs-helm-interrupt"
-        ]
+        "selectedOptionIds": ["i32:59015.hercs-helm-interrupt"]
       }
     },
     {
@@ -773,9 +694,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c36",
-        "selectedOptionIds": [
-          "i30:59013.gauntlets-of-hercules-interrupt"
-        ]
+        "selectedOptionIds": ["i30:59013.gauntlets-of-hercules-interrupt"]
       }
     },
     {
@@ -783,9 +702,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c37",
-        "selectedOptionIds": [
-          "decline"
-        ]
+        "selectedOptionIds": ["decline"]
       }
     },
     {
@@ -793,9 +710,7 @@
         "type": "resolveChoice",
         "playerId": "p1",
         "choiceId": "c38",
-        "selectedOptionIds": [
-          "i3"
-        ]
+        "selectedOptionIds": ["i3"]
       }
     }
   ]
