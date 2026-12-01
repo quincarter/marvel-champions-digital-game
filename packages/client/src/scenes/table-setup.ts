@@ -54,6 +54,7 @@ import { pageInputOf } from "./table-setup/page-input.js";
 import { openSetCards, openSetsSheet } from "./table-setup/set-sheets.js";
 import { stopOrderOf } from "./table-setup/stop-order.js";
 import { zoomTargetOf } from "./table-setup/zoom.js";
+import { hostOfScene } from "../services/screen-host.js";
 
 export interface TableSetupData {
   readonly draft: SetupDraft;
@@ -217,8 +218,8 @@ export class TableSetupScene extends Phaser.Scene {
       this.#watchable = !this.#watchable;
       this.#compose();
     },
-    openSetCards: (setId) => openSetCards(this, this.#model, setId),
-    openSetsSheet: () => openSetsSheet(this, this.#model),
+    openSetCards: (setId) => openSetCards(this.#open, this.#model, setId),
+    openSetsSheet: () => openSetsSheet(this.#open, this.#model),
     editScenario: () => {
       this.scale.off("resize", this.#compose, this);
       goToScreen(this, SCENES.civilWarBuilder, { draft: this.#draft, step: 5 } satisfies CivilWarBuilderData);
@@ -227,6 +228,11 @@ export class TableSetupScene extends Phaser.Scene {
     back: () => this.#back(),
     seedInput: (value) => this.#seedInput(value),
     seedFocus: (focused) => (this.#seedFocused = focused),
+  };
+
+  readonly #open = (key: string, data: object): void => {
+    this.scene.launch(key, data);
+    this.scene.bringToTop(key);
   };
 
   #back(): void {
@@ -351,7 +357,7 @@ export class TableSetupScene extends Phaser.Scene {
     const m = this.#model;
     if (!m || this.#starting || this.#leaving) return;
     await dealIt({
-      scene: this,
+      screen: hostOfScene(this),
       draft: this.#draft,
       seedText: this.#seedText,
       players: m.players,

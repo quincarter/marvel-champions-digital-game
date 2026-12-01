@@ -1,4 +1,3 @@
-import type { FocusStop } from "../focus-route.js";
 import type { Rect } from "../../view/layout.js";
 import type { ScenarioTiles } from "./tiles.js";
 
@@ -10,11 +9,13 @@ export interface DebugSources {
   readonly listRect: () => Rect;
   readonly recordText: () => string;
   readonly hoverKey: () => string | null;
-  readonly stops: () => ReadonlyMap<string, FocusStop>;
+  /** Every stop's box in viewport pixels, by key. */
+  readonly boxes: () => ReadonlyMap<string, Rect>;
 }
 
 /** Dev e2e hook (never referenced by product code): the tiles drawn, the pick, the folds, the open box, the stops and their rects. */
 export function installDebugHook(sources: DebugSources): void {
+  if (!__MC_TEST_HOOKS__) return;
   sources.tiles.debug.clear();
   (window as unknown as { __mcScenarioSelectDebug?: unknown }).__mcScenarioSelectDebug = {
     tiles: () => [...sources.tiles.debug.values()],
@@ -24,10 +25,6 @@ export function installDebugHook(sources: DebugSources): void {
     listRect: sources.listRect,
     recordText: sources.recordText,
     hoverKey: sources.hoverKey,
-    stops: () =>
-      [...sources.stops()].map(([key, stop]) => ({
-        key,
-        ...(typeof stop.rect === "function" ? stop.rect() : stop.rect),
-      })),
+    stops: () => [...sources.boxes()].map(([key, box]) => ({ key, ...box })),
   };
 }

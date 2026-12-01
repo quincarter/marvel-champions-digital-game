@@ -51,6 +51,7 @@ import { buildSeatsPage } from "./seats/seats-page-model.js";
 import { SeatsState } from "./seats/seats-state.js";
 import { detailModelOf } from "./seats/seats-table-model.js";
 import { bindTextFieldEscape } from "./text-field-escape.js";
+import { hostOfScene } from "../services/screen-host.js";
 
 export interface SeatsData {
   readonly draft: SetupDraft;
@@ -92,7 +93,7 @@ export class SeatsScene extends Phaser.Scene {
 
   constructor() {
     super(SCENES.seats);
-    this.#actions = new SeatsActions(this, this.#st, {
+    this.#actions = new SeatsActions(hostOfScene(this), this.#st, {
       rebuild: () => this.#rebuild(),
       back: () => this.#back(),
       goToTableSetup: () => this.#goToTableSetup(),
@@ -105,6 +106,7 @@ export class SeatsScene extends Phaser.Scene {
         ),
       focusSearchField: () => void this.#focusAfterRender(() => "hero-search"),
       focusedKey: () => this.#route?.focused ?? null,
+      size: () => this.scale.gameSize,
     });
   }
 
@@ -272,11 +274,11 @@ export class SeatsScene extends Phaser.Scene {
   }
 
   #goToTableSetup(): void {
-    if (this.#leave()) goToTableSetup(this, this.#st.draft);
+    if (this.#leave()) goToTableSetup(hostOfScene(this), this.#st.draft);
   }
 
   #back(): void {
-    if (this.#leave()) goBack(this, this.#st.draft, this.#st.book.savedDecks, this.#backTo);
+    if (this.#leave()) goBack(hostOfScene(this), this.#st.draft, this.#st.book.savedDecks, this.#backTo);
   }
 
   /** The screen is leaving: later presses do nothing, and a resize no longer redraws it. False when it already was. */

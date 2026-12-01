@@ -3,8 +3,8 @@
  * button) while a controller is in use shows the chips or folds them away; Y and B move focus between the two areas.
  */
 import type Phaser from "phaser";
-import { AreaJump, type FocusAreas } from "../../view/focus-areas.js";
-import type { FocusRoute } from "../focus-route.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import { AreaJump, type FocusAreas, type FocusTarget } from "../../view/focus-areas.js";
 import { PadFilters } from "../pad-filters.js";
 
 export class FilterAreas {
@@ -15,13 +15,13 @@ export class FilterAreas {
   /** Whether the last build folded the chips, so Y knows whether it opens or folds them. */
   folded = false;
 
-  constructor(scene: Phaser.Scene, onChange: () => void) {
-    this.pad = new PadFilters(scene, onChange);
+  constructor(screen: Phaser.Scene | ScreenHost, onChange: () => void) {
+    this.pad = new PadFilters(screen, onChange);
     this.pad.reset();
   }
 
   /** Opening moves focus to the first chip, remembering the tile it left; folding from a chip returns to the list. */
-  toggle(route: FocusRoute | null, rebuild: () => void, afterRender: () => Promise<void>): void {
+  toggle(route: FocusTarget | null, rebuild: () => void, afterRender: () => Promise<void>): void {
     const focus = route?.focused ?? null;
     const opening = this.folded;
     const onChip = focus?.startsWith("hero-chip") ?? false;
@@ -37,7 +37,7 @@ export class FilterAreas {
 
   /** Y toggles focus between the filters and the list; B from the list goes to the filters and scrolls the list to its start. */
   jump(
-    route: FocusRoute | null,
+    route: FocusTarget | null,
     fromBack: boolean,
     scroller: HTMLElement | null,
     rebuild: () => void,
