@@ -8,6 +8,16 @@ export const McDecksListStyles = css`
     height: 100%;
     min-height: 0;
   }
+  /* A short screen (a phone on its side) cannot fit the rows' 100px floor and an open Import / Export field: the section
+     itself scrolls (#1120). Only there, so a taller screen never clips the buttons' outlines at its edge. */
+  @media (max-height: 560px) {
+    :host {
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+    }
+  }
   .head,
   .status,
   .filters,

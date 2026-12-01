@@ -118,6 +118,9 @@ export type HandDiscardWhy =
   | { readonly kind: "handSize" }
   | { readonly kind: "adjust" };
 
+/** Why the game moved a card, where the log reads it off the move (`cardMoved.why`). */
+export type CardMoveWhy = { readonly kind: "playerEliminated" };
+
 export type GameEvent =
   | {
       readonly type: "gameCreated";
@@ -160,12 +163,19 @@ export type GameEvent =
    * deck had one.
    */
   | { readonly type: "playerDeckReset"; readonly playerId: PlayerId }
+  /**
+   * A card changed zones. `why` names a move made for a reason the log reads off the move itself rather than the events
+   * around it: `{ kind: "playerEliminated" }` for each card an eliminated player's hand, deck, dealt encounter cards and resolving
+   * cards put in a discard pile (RRG 1.8 "Player Elimination", p. 34, step 4; issue #1118), which the `playerEliminated`
+   * after them says once. Absent for every other move.
+   */
   | {
       readonly type: "cardMoved";
       readonly instanceId: InstanceId;
       readonly cardId: CardId;
       readonly from: ZoneId;
       readonly to: ZoneId;
+      readonly why?: CardMoveWhy;
     }
   /**
    * `playerId` was dealt the facedown encounter card `instanceId` (RRG 1.8 "Deal, Deal an Encounter Card", p. 15),
