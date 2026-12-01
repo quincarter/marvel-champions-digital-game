@@ -1,12 +1,14 @@
 import { css } from "lit";
 import { BaseStyles, BlockStyles, PressSurfaceStyles } from "@mc/ui";
 import { BuilderTypeStyles } from "../shared/builder-type.styles.js";
+import { OnDarkTextStyles } from "../shared/on-dark.styles.js";
 
 export const McLegalityLinesStyles = [
   BaseStyles,
   BlockStyles,
   PressSurfaceStyles,
   BuilderTypeStyles,
+  OnDarkTextStyles,
   css`
     p {
       margin: 0 0 12px;
