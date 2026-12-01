@@ -45,20 +45,52 @@ for (const [key, data] of QUESTIONS) {
     );
     await waitFor(async () => ((await activeScenes(page)).includes(key) ? true : null), `${key} is up`, 15_000);
     const before = await titleState(page);
+    // Read after each input, while the question is still up.
+    const heldByQuestion = async (input: string): Promise<void> => {
+      const now = await titleState(page);
+      // A question may clear the walk, but never moves it to another stop.
+      expect(
+        now.focus === null || now.focus === before.focus,
+        `${input}: the Title focus did not move: ${before.focus} -> ${now.focus}`,
+      ).toBe(true);
+      expect(now.ringShown, `${input}: no ring on the Title under a question`).toBe(false);
+      expect(await activeScenes(page), `${input}: nothing the Title offers was opened`).not.toContain("ScenarioSelect");
+      expect(await activeScenes(page), `${input}: the question is still up`).toContain(key);
+    };
 
     await page.keyboard.press("ArrowDown");
+    await heldByQuestion("ArrowDown");
     await page.keyboard.press("ArrowRight");
+    await heldByQuestion("ArrowRight");
     await padTap(page, PAD.down);
-    await padTap(page, PAD.a);
+    await heldByQuestion("D-pad down");
     await padTap(page, PAD.right);
-
-    const after = await titleState(page);
-    // A question may clear the walk, but never moves it to another stop.
+    await heldByQuestion("D-pad right");
+    // A last: it presses the question's own button, which may answer and close it. It never presses the Title's stop.
+    await padTap(page, PAD.a);
+    const afterA = await titleState(page);
     expect(
-      after.focus === null || after.focus === before.focus,
-      `the Title focus did not move: ${before.focus} -> ${after.focus}`,
+      afterA.focus === null || afterA.focus === before.focus,
+      `A: the Title focus did not move: ${before.focus} -> ${afterA.focus}`,
     ).toBe(true);
-    expect(after.ringShown, "no ring on the Title under a question").toBe(false);
-    expect(await activeScenes(page), "nothing the Title offers was opened").not.toContain("ScenarioSelect");
+    expect(await activeScenes(page), "A: nothing the Title offers was opened").not.toContain("ScenarioSelect");
+
+    // Once the question is gone (answered by A, or closed here), the Title takes its input back.
+    await page.evaluate((k) => {
+      const game = (
+        window as unknown as { __mcGame: { scene: { stop(key: string): void; isActive(key: string): boolean } } }
+      ).__mcGame;
+      if (game.scene.isActive(k)) game.scene.stop(k);
+    }, key);
+    await waitFor(async () => ((await activeScenes(page)).includes(key) ? null : true), `${key} is gone`, 15_000);
+    await waitFor(
+      async () => {
+        await page.keyboard.press("ArrowDown");
+        const now = await titleState(page);
+        return now.focus && now.ringShown ? true : null;
+      },
+      "the Title answers again",
+      8_000,
+    );
   });
 }
