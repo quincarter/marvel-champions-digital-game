@@ -4,7 +4,7 @@
  */
 
 import { countChipText } from "../../view/gift-count.js";
-import { noTargetTag } from "../../view/hand-reason.js";
+import { noTargetTag, unpayableTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -886,7 +886,7 @@ function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | n
     case "wrong_form":
       return "wrong form";
     case "insufficient_resources":
-      return "can't afford";
+      return unpayableTag(reason.message);
     case "already_exhausted":
       return "exhausted";
     case "limit_reached":
