@@ -8,6 +8,13 @@ const room = vi.hoisted(() => ({
   listener: null as null | ((state: Record<string, unknown>) => void),
   left: vi.fn(),
 }));
+const session = vi.hoisted(() => ({
+  guidedRun: false,
+  store: {
+    resume: null as unknown as (id: string) => Promise<void>,
+    state: { status: "ready", game: null } as { status: string; game: unknown; error?: string },
+  },
+}));
 
 vi.mock("../../platform/room.js", () => ({
   hostRoom: vi.fn(async () => undefined),
@@ -34,7 +41,7 @@ vi.mock("../../platform/room-address.js", () => ({ clearRoomAddress: vi.fn() }))
 vi.mock("../../platform/seat-play.js", () => ({ leaveSeatGame: vi.fn() }));
 vi.mock("../../guide/guide-store.js", () => ({ setGuideRunLevelOverride: vi.fn() }));
 vi.mock("../../save-data/transfer-config.js", () => ({ syncServiceUrl: () => "https://sync.example" }));
-vi.mock("../../session.js", () => ({ appSession: () => ({}) }));
+vi.mock("../../session.js", () => ({ appSession: () => session }));
 vi.mock("../resume-save.js", () => ({ resumeLocalSave: vi.fn(async () => null) }));
 
 function setup(alive = { up: true }) {
@@ -52,6 +59,65 @@ function setup(alive = { up: true }) {
 beforeEach(() => {
   room.listener = null;
   room.left.mockClear();
+});
+
+describe("OnlineFlow continuing a closed room's game in single player", () => {
+  function deferredResume() {
+    let finish: () => void = () => undefined;
+    const resume = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    session.store.resume = resume;
+    return { resume, finish: () => finish() };
+  }
+
+  it("holds Host, Join, Back and a second Continue while the resume runs, then opens the board", async () => {
+    session.store.state = { status: "ready", game: null };
+    const { flow, host, store } = setup();
+    const resume = deferredResume();
+    const done = flow.continueSingle("g1");
+    flow.heard({ type: "host" } as never);
+    flow.heard({ type: "join" } as never);
+    flow.heard({ type: "back" } as never);
+    flow.heard({ type: "live", target: "ABC123" } as never);
+    void flow.continueSingle("g2");
+    expect(store.busy).toBeNull();
+    expect(resume.resume).toHaveBeenCalledTimes(1);
+    expect(host.leave).not.toHaveBeenCalled();
+    resume.finish();
+    await done;
+    expect(host.leave).toHaveBeenCalledWith(SCENES.board);
+    // The block is over: Back works again.
+    flow.heard({ type: "back" } as never);
+    expect(host.leave).toHaveBeenLastCalledWith(SCENES.title);
+  });
+
+  it("a failed resume says so, leaves nothing blocked and navigates nowhere", async () => {
+    session.store.state = { status: "failed", game: null };
+    const { flow, host, store } = setup();
+    const resume = deferredResume();
+    const done = flow.continueSingle("g1");
+    resume.finish();
+    await done;
+    expect(store.message).not.toBeNull();
+    expect(host.leave).not.toHaveBeenCalled();
+    flow.heard({ type: "host" } as never);
+    expect(store.busy).toBe("host");
+  });
+
+  it("a resume that answers after the page is gone navigates nowhere", async () => {
+    session.store.state = { status: "ready", game: null };
+    const { flow, host } = setup();
+    const resume = deferredResume();
+    const done = flow.continueSingle("g1");
+    flow.stop();
+    resume.finish();
+    await done;
+    expect(host.leave).not.toHaveBeenCalled();
+  });
 });
 
 describe("OnlineFlow waiting for the room", () => {

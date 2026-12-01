@@ -36,6 +36,10 @@ export class OnlineFlow {
   readonly #d: OnlineFlowDeps;
   readonly #hostGame: HostGameResume;
   #off: (() => void) | null = null;
+  /** A closed room's game is being resumed in single player: nothing else on the screen acts until it answers. */
+  #resuming = false;
+  /** Bumped when the flow stops, so a resume that answers after the page went navigates nowhere. */
+  #generation = 0;
 
   constructor(deps: OnlineFlowDeps) {
     this.#d = deps;
@@ -49,6 +53,7 @@ export class OnlineFlow {
 
   /** The screen is going: nothing listens any more. */
   stop(): void {
+    this.#generation += 1;
     this.#off?.();
     this.#off = null;
     this.#hostGame.stop();
@@ -63,6 +68,7 @@ export class OnlineFlow {
 
   /** The page said something (a tap, or the focus service's activation of a stop). */
   heard(detail: OnlineEventDetail): void {
+    if (this.#resuming && detail.type !== "code") return;
     switch (detail.type) {
       case "back":
         return this.back();
@@ -93,7 +99,7 @@ export class OnlineFlow {
   }
 
   #changeName(): void {
-    if (this.#d.store.busy) return;
+    if (this.#d.store.busy || this.#resuming) return;
     this.#d.host.launch(SCENES.onlineName, {
       onDone: () => this.#d.alive() && this.#d.store.changed(),
     } satisfies OnlineNameData);
@@ -102,15 +108,21 @@ export class OnlineFlow {
   /** "Continue in single player": opens the game this device kept of the closed room, as the Title's Continue does. */
   async continueSingle(gameId: string): Promise<void> {
     const { store } = this.#d;
-    if (store.busy) return;
+    if (store.busy || this.#resuming) return;
+    this.#resuming = true;
+    const generation = this.#generation;
     const session = appSession();
     // A seat's host may still be on the session (the room ended under the board): the device's own goes back first.
     leaveSeatGame();
     session.guidedRun = false;
     session.guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
-    await session.store.resume(gameId);
-    if (!this.#d.alive()) return;
+    try {
+      await session.store.resume(gameId);
+    } finally {
+      this.#resuming = false;
+    }
+    if (generation !== this.#generation || !this.#d.alive()) return;
     if (session.store.state.status === "failed") {
       store.message = t("room.closedNotice.continueFailed");
       store.changed();
@@ -126,6 +138,7 @@ export class OnlineFlow {
 
   back(): void {
     const { store } = this.#d;
+    if (this.#resuming) return;
     if (store.busy) {
       this.#hostGame.abandon();
       this.#stopWaiting();
@@ -164,7 +177,7 @@ export class OnlineFlow {
 
   host(): void {
     const { store } = this.#d;
-    if (store.busy || this.#offline()) return;
+    if (store.busy || this.#resuming || this.#offline()) return;
     this.#withName(() => {
       store.busy = "host";
       store.message = null;
@@ -178,7 +191,7 @@ export class OnlineFlow {
 
   #join(): void {
     const { store } = this.#d;
-    if (store.busy) return;
+    if (store.busy || this.#resuming) return;
     const target = joinTargetFromInput(store.code);
     if (!target) {
       store.message = t("online.codeInvalid");
@@ -220,7 +233,7 @@ export class OnlineFlow {
   startJoin(target: string): void {
     const { store } = this.#d;
     // A press or a pad A on a row while a room is opening does nothing, as its disabled button does.
-    if (store.busy) return;
+    if (store.busy || this.#resuming) return;
     // No connection (or no service): said here before a name is asked for.
     if (this.#offline()) return;
     this.#withName(() => {
