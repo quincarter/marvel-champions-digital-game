@@ -9,6 +9,8 @@ export const McDecksListFiltersStyles = css`
     flex: none;
     width: 78px;
     height: 28px;
+    /* 28px beside the 28px search field on the wide rail, not mc-button's 44px floor (#1120). */
+    --mc-button-min-height: 28px;
   }
   @media (pointer: coarse), (max-width: 1279px) {
     mc-search-bar {
