@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { FocusStop } from "../focus-route.js";
 import { LOBBY_STOP } from "../../components/room-lobby/room-lobby.stops.js";
 import { isSeatStop } from "../../components/room-lobby/room-lobby.stops.js";
-import { seatControlBelow } from "./lobby-stops.js";
+import { seatControlBelow, type RectStop } from "./lobby-stops.js";
+
+type FocusStop = RectStop;
 
 const stop = (x: number, y: number, width = 60, height = 30): FocusStop => ({
   rect: { x, y, width, height },
-  activate: () => {},
 });
 
 /** The host's lobby as the screenshot drew it: the count's buttons, then seat 1 (Take, Give to, Set deck), then seat 2. */

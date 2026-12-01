@@ -1,0 +1,239 @@
+import { SignalWatcher } from "@lit-labs/signals";
+import { html, LitElement, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
+import "../mc-room-lobby-page/mc-room-lobby-page.js";
+import type { McRoomLobbyPage } from "../mc-room-lobby-page/McRoomLobbyPage.js";
+import type { LobbyEvent } from "../../../components/room-lobby/room-lobby.types.js";
+import { acceptSend } from "../../../components/room-chat/room-chat.types.js";
+import { ControlGlyphs } from "../../../dom/control-glyphs.js";
+import { SceneRender } from "../../../dom/scene-render.js";
+import { bindStopFocus } from "../../../dom/element-stops.js";
+import { SCENES } from "../../../scenes/keys.js";
+import { whenRoomLobbyVisit, type RoomLobbyVisit } from "../../../scenes/room-lobby/lobby-scene.js";
+import { LobbyScreen } from "../../../scenes/room-lobby/lobby-screen.js";
+import { ACTIVITY_DOT_MS } from "../../../view/room-host-activity.js";
+import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
+import { FocusStopsController } from "../../../services/focus/focus-stops.js";
+import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { hostOfScene } from "../../../services/screen-host.js";
+import { RoomLobbyStore } from "../../../shared/stores/room-lobby.store.js";
+import { PageFade } from "../../../ui/page-fade.js";
+import { lobbyFocusHandlers } from "./lobby-route-focus.js";
+
+/** The host's activity line moves its dots this often (twice a step, so a step is never late by a whole one). */
+const ACTIVITY_TICK_MS = ACTIVITY_DOT_MS / 2;
+
+/**
+ * # Room lobby route
+ * A room's lobby as a routed page: a signal watcher over `RoomLobbyStore` (the room's state as heard from the network, and the
+ * screen's own decisions) that draws `mc-room-lobby-page` from the model `LobbyScreen` builds, and wires the page focus
+ * service, the card hover (the shell's `HoverService` hears the page's `mc-card-hover` events) and Inspect. The room's
+ * updates reach the store through `onRoomState` (the shell's loop wakes on them too, `router/install-router.ts`).
+ * `scenes/room-lobby/lobby-scene.ts` is now only the scene identity; presses leave and launch overlays through the scene
+ * (`ScreenHost`), so the fades, the platform Back and the scene-keyed machinery keep working unchanged.
+ *
+ * @element mc-room-lobby-route
+ */
+export class McRoomLobbyRoute extends SignalWatcher(LitElement) {
+  static override properties: PropertyDeclarations = { size: { state: true }, ready: { state: true } };
+
+  declare size: { width: number; height: number };
+  declare ready: boolean;
+
+  readonly #focus = new FocusStopsController(this, () => ({
+    stops: this.#stops,
+    handlers: this.#handlers,
+  }));
+  readonly #turns = new SceneRender(() => this.isConnected && this.#visit !== null);
+  #visit: RoomLobbyVisit | null = null;
+  #store: RoomLobbyStore | null = null;
+  #screen: LobbyScreen | null = null;
+  #glyphs: ControlGlyphs | null = null;
+  #fade: PageFade | null = null;
+  #stops: readonly FocusStop[] = [];
+  #handlers: FocusHandlers = {};
+  #end: (() => void)[] = [];
+  #resize: ResizeObserver | null = null;
+  #activity: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    super();
+    this.size = { width: 0, height: 0 };
+    this.ready = false;
+  }
+
+  protected override createRenderRoot(): HTMLElement {
+    return this;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    Object.assign(this.style, { position: "absolute", inset: "0", display: "block", overflow: "hidden" });
+    this.dataset.scene = SCENES.roomLobby;
+    this.#fade = new PageFade(this);
+    this.#turns.reopen();
+    void whenRoomLobbyVisit().then((visit) => {
+      if (this.isConnected) this.#start(visit);
+    });
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    for (const fn of this.#end.splice(0).reverse()) fn();
+    this.#turns.close();
+    this.#stopActivity();
+    this.#screen?.dispose();
+    this.#glyphs?.dispose();
+    this.#visit = null;
+    this.#store = null;
+    this.#screen = null;
+    this.#fade?.destroy();
+    this.#fade = null;
+  }
+
+  #page(): McRoomLobbyPage | null {
+    return this.querySelector<McRoomLobbyPage>("mc-room-lobby-page");
+  }
+
+  #start(visit: RoomLobbyVisit): void {
+    this.#visit = visit;
+    const scene = visit.scene;
+    const host = hostOfScene(scene);
+    const store = new RoomLobbyStore();
+    this.#store = store;
+    const screen = new LobbyScreen({
+      host,
+      store,
+      alive: () => this.isConnected && this.#visit === visit && scene.sys.isActive(),
+      page: () => this.#page(),
+      focusKey: (key) => void this.#focus.focus(key),
+      focused: () => this.#focus.focused,
+    });
+    this.#screen = screen;
+    // No room (a cold load of the lobby, say): the screen is on its way to Title.
+    if (!screen.begin(visit.data)) return;
+    this.#glyphs = new ControlGlyphs(
+      {
+        now: () => performance.now(),
+        nextFrame: (fn) => void requestAnimationFrame(() => fn()),
+        cancelFrame: () => undefined,
+        onEnd: (fn) => void this.#end.push(fn),
+        offEnd: () => undefined,
+      },
+      () => store.changed(),
+    );
+    this.#measure();
+    this.#resize = new ResizeObserver(() => this.#measure());
+    this.#resize.observe(this);
+    this.#end.push(() => this.#resize?.disconnect());
+    // The screen's own fade: a camera fade-out (goToScreen) is mirrored over the page for the same length and colour.
+    const camera = scene.cameras.main;
+    const fadeOut = (_c: unknown, _e: unknown, duration: number, r: number, g: number, b: number): void =>
+      this.#fade?.out(duration, { r, g, b });
+    camera.on("camerafadeoutstart", fadeOut);
+    this.#end.push(() => camera.off("camerafadeoutstart", fadeOut));
+    const live = (): void => this.requestUpdate();
+    window.addEventListener(PAGE_LIVE_EVENT, live);
+    this.#end.push(() => window.removeEventListener(PAGE_LIVE_EVENT, live));
+    // Real DOM focus on a stop (a screen reader, a key) moves the route there too.
+    this.#end.push(bindStopFocus(this, (key) => void this.#focus.focus(key)));
+    // A press-and-hold on a card picture opens Inspect.
+    const inspect = (event: Event): void => {
+      const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: unknown }>).detail;
+      host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "hero" } } });
+    };
+    this.addEventListener("mc-card-inspect", inspect);
+    this.#end.push(() => this.removeEventListener("mc-card-inspect", inspect));
+    this.#end.push(...screen.attach());
+    this.ready = true;
+    this.#fade?.in();
+    screen.openPreviewModes();
+  }
+
+  #measure(): void {
+    const { clientWidth: width, clientHeight: height } = this;
+    if (width !== this.size.width || height !== this.size.height) this.size = { width, height };
+  }
+
+  protected override render(): TemplateResult | typeof nothing {
+    const store = this.#store;
+    const screen = this.#screen;
+    const glyphs = this.#glyphs;
+    if (!store || !screen || !glyphs || this.size.width === 0 || store.st.room.role === "none") return nothing;
+    // Tracked: the page draws again when the store says something changed.
+    void store.revision;
+    const model = screen.buildModel(this.size, glyphs);
+    return html`<mc-room-lobby-page
+      style="position:absolute;inset:0"
+      .model=${model}
+      @mc-room-lobby=${(event: CustomEvent<LobbyEvent>) => screen.alive() && screen.actions.on(event.detail)}
+      @mc-room-chat=${(event: CustomEvent<{ text: string; via: string }>) => {
+        if (screen.actions.send(event.detail.text, event.detail.via === "enter")) acceptSend(event);
+      }}
+      @mc-input=${(event: CustomEvent<{ value: string }>) => screen.actions.typed(event.detail.value)}
+    ></mc-room-lobby-page>`;
+  }
+
+  protected override updated(): void {
+    const page = this.#page();
+    const screen = this.#screen;
+    const model = screen?.model;
+    if (!page || !screen || !model) return;
+    this.#watchImages(page, screen);
+    this.#turns.render(page, () => {
+      const { order, stops } = screen.read(page, model);
+      // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
+      if (!this.closest("[inert]")) {
+        this.#stops = stops;
+        this.#handlers = lobbyFocusHandlers(order, {
+          host: hostOfScene(this.#visit!.scene),
+          leave: () => screen.nav.leave(),
+          hasStart: () => stops.some((stop) => stop.id === "start"),
+          stepTab: (direction) => screen.stepTab(direction),
+          scrollList: (pixels) => screen.scrollList(pixels),
+          height: () => this.size.height,
+        });
+        this.#focus.set(stops, this.#handlers);
+        if (__MC_TEST_HOOKS__)
+          installFocusHooks(SCENES.roomLobby, {
+            focused: () => this.#focus.focused,
+            routes: () => this.#stops.map((stop) => ({ key: stop.id, rect: viewportBox(stop.element) })),
+          });
+      }
+      screen.finish(page);
+      this.#syncActivity(screen);
+    });
+  }
+
+  #watched: McRoomLobbyPage | null = null;
+
+  /** A pack picture's blob URL went stale before its lazy image loaded: read again, once (the leases' own retry). */
+  #watchImages(page: McRoomLobbyPage, screen: LobbyScreen): void {
+    if (this.#watched === page) return;
+    this.#watched = page;
+    screen.leases.watch(page);
+  }
+
+  /** While the host's activity line shows, its dots move; with none, nothing ticks. */
+  #syncActivity(screen: LobbyScreen): void {
+    const wanted = this.#store?.st.activity != null;
+    if (wanted && this.#activity === null) {
+      this.#activity = setInterval(() => {
+        if (screen.tickActivity()) this.#store?.changed();
+      }, ACTIVITY_TICK_MS);
+    } else if (!wanted) this.#stopActivity();
+  }
+
+  #stopActivity(): void {
+    if (this.#activity !== null) clearInterval(this.#activity);
+    this.#activity = null;
+  }
+}
+
+if (!customElements.get("mc-room-lobby-route")) customElements.define("mc-room-lobby-route", McRoomLobbyRoute);
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "mc-room-lobby-route": McRoomLobbyRoute;
+  }
+}

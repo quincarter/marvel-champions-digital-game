@@ -2,7 +2,6 @@
  * The host's Start, the Competitive start, an Epic table's start and the guest's open-game flows. Each decides, calls the
  * room, and either says what stopped it (the footer, the start result in the seats panel) or leaves for the next screen.
  */
-import type Phaser from "phaser";
 import { introArtFor, ART_CATALOG } from "../../art/scenario-art.js";
 import { scenarioIntroFor } from "../../campaign/scenario-intros.js";
 import { currentScenarios } from "../../content/pool.js";
@@ -24,7 +23,7 @@ import {
 import { enterSeatGame, playRoomGame } from "../../platform/seat-play.js";
 import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
-import { goToScreen } from "../../ui/transitions.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import { introReplay } from "../replay-entry.js";
 import { SCENES } from "../keys.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
@@ -36,11 +35,8 @@ import type { LobbyHost } from "./lobby-state.js";
 const epicStarted = new Set<string>();
 
 export interface LobbyFlowDeps extends LobbyHost {
-  readonly scene: Phaser.Scene;
+  readonly host: ScreenHost;
   readonly table: LobbyTable;
-  /** The screen is leaving: a resize no longer redraws it. */
-  stopRedraw(): void;
-  resumeRedraw(): void;
 }
 
 export class LobbyFlows {
@@ -90,14 +86,13 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
     // As Table setup does: a scenario with a one-off intro and its artboard reads that first.
     const scenarioId = roomDraft()?.scenarioId;
     if (scenarioId && scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
-      goToScreen(this.#d.scene, SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
+      this.#d.host.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
       return;
     }
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
   }
 
   /**
@@ -144,8 +139,7 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
   }
 
   /** A guest's wait before the next try at opening the room's game. */
@@ -181,7 +175,6 @@ export class LobbyFlows {
       return;
     }
     if (result.kind === "seat") {
-      this.#d.stopRedraw();
       let store;
       try {
         store = await enterSeatGame(result.host);
@@ -189,14 +182,13 @@ export class LobbyFlows {
         // enterSeatGame closed the seat; back off the way a failed watch does and try again when the wait is over.
         st.opening = false;
         this.#retryOpenLater();
-        this.#d.resumeRedraw();
         this.#d.say(t("watch.link.gone"));
         this.#d.redraw();
         return;
       }
       // The same rule as the host's Start, Title's Resume and the Briefing: a game still in setup opens on the Setup
       // deal scene (so a guest who joins or reconnects mid-mulligan sees "Setting up the table"), else the board.
-      goToScreen(this.#d.scene, store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board, {});
+      this.#d.host.leave(store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board, {});
       return;
     }
     const labels = st.room.mySeats.map((id) => {
@@ -212,9 +204,8 @@ export class LobbyFlows {
         : t(labels.length === 1 ? "room.watch.yourHero" : "room.watch.yourHeroes", { names: labels.join(", ") }),
       result.host,
     );
-    this.#d.stopRedraw();
     try {
-      await introReplay(this.#d.scene, result.host, SCENES.title);
+      await introReplay(this.#d.host, result.host, SCENES.title);
     } catch {
       st.opening = false;
       this.#d.say(t("watch.link.gone"));
@@ -264,8 +255,7 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
   }
 
   /** The table host's Retry: asks again now. */
@@ -286,11 +276,9 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
     try {
-      await introReplay(this.#d.scene, result.host, SCENES.roomLobby);
+      await introReplay(this.#d.host, result.host, SCENES.roomLobby);
     } catch {
-      this.#d.resumeRedraw();
       this.#d.say(t("watch.link.gone"));
       this.#d.redraw();
     }

@@ -11,6 +11,7 @@ import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/online/mc-online-route/mc-online-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
+import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
@@ -94,6 +95,7 @@ export function installRouting(
       ["decks", () => html`<mc-decks-route></mc-decks-route>`],
       ["deck-builder", () => html`<mc-deck-builder-route></mc-deck-builder-route>`],
       ["online", () => html`<mc-online-route></mc-online-route>`],
+      ["room-lobby", () => html`<mc-room-lobby-route></mc-room-lobby-route>`],
       ["room-decks", () => html`<mc-room-deck-picker-route></mc-room-deck-picker-route>`],
     ]);
   // The Lit-side services the routed pages use: focus (stops, ring, keyboard, pad, Back) and the card hover popover.

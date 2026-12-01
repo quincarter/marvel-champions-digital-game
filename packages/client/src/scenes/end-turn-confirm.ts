@@ -8,6 +8,7 @@ import Phaser from "phaser";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { t } from "../i18n/translate.js";
 import { ConfirmScene, type ConfirmContent } from "./overlay/confirm-scene.js";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
 
 /**
@@ -113,20 +114,29 @@ ${t("confirm.wontCountWarning")}`,
  * `cheatUnlockWarningOf`), calling `onConfirm` only if the player says yes. Cancel and Escape change nothing.
  */
 export function askToConfirm(
-  scene: Phaser.Scene,
+  screen: Phaser.Scene | ScreenHost,
   title: string,
   sentence: string,
   confirmLabel: string,
   onConfirm: () => void,
 ): void {
-  if (afterExit(scene, () => askToConfirm(scene, title, sentence, confirmLabel, onConfirm))) return;
-  if (scene.scene.isActive(SCENES.endTurnConfirm)) return;
-  scene.scene.launch(SCENES.endTurnConfirm, {
+  // A routed page has no scene of its own: its host launches the box and names itself as the one that asked.
+  const host = asHost(screen);
+  if (host.isActive(SCENES.endTurnConfirm) && OverlayScene.isLeaving(SCENES.endTurnConfirm)) {
+    host
+      .getScene(SCENES.endTurnConfirm)
+      ?.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+        setTimeout(() => askToConfirm(host, title, sentence, confirmLabel, onConfirm), 0),
+      );
+    return;
+  }
+  if (host.isActive(SCENES.endTurnConfirm)) return;
+  host.launch(SCENES.endTurnConfirm, {
     sentence,
     title,
     cancelLabel: t("confirm.cancel"),
     confirmLabel,
-    from: scene.scene.key,
+    from: host.key,
     onConfirm,
   } satisfies EndTurnConfirmData);
 }

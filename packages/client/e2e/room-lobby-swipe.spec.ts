@@ -89,7 +89,7 @@ test("a swipe of the seat list that lifts on Set deck opens nothing; a tap opens
   await waitForScene(page, "RoomLobby");
   await settle(page);
   // The seat list scrolls (a card keeps its height), so bring the button into view before aiming at it.
-  const deck = page.locator('#mc-ui [data-scene="RoomLobby"] [data-stop="deck:s1"]').first();
+  const deck = page.locator('[data-scene="RoomLobby"] [data-stop="deck:s1"]').first();
   await deck.scrollIntoViewIfNeeded();
   await settle(page);
   const box = (await deck.boundingBox())!;
