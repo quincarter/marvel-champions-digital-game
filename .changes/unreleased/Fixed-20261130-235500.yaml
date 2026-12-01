@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The Android and iOS apps start again: since v1.1.0''s stats sync learned to follow the app coming to the front, they stopped before the first screen with "App.then() is not implemented" (thanks @kirangp for the iOS report).'
-time: 2026-11-30T23:55:00.000000+00:00
