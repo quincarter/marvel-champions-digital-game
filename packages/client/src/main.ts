@@ -68,6 +68,7 @@ import { applyViewportFit } from "./platform/platform.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
 import { freeGameParent } from "./platform/game-parent.js";
+import { installStaleGameSizeGuard } from "./platform/stale-game-size.js";
 import { recordFirstScreenLayout, watchLayoutChanges } from "./platform/layout-snapshot.js";
 import { installTouchEchoGuard } from "./platform/touch-echo-guard.js";
 import { dropOffCanvasPresses } from "./dom/off-canvas-presses.js";
@@ -270,6 +271,9 @@ const preloadAfterTitle = (): void => {
 };
 if (game.scene.isBooted) preloadAfterTitle();
 else game.events.once(Phaser.Core.Events.READY, preloadAfterTitle);
+
+// Phaser can keep a game size older than the parent size it measured, and never notice (#1112): refresh when it does.
+installStaleGameSizeGuard(game, Phaser.Core.Events.PRE_STEP, Phaser.Scale.RESIZE);
 
 // Backstop for `expandParent: false`: nothing may leave a size of its own on #game (`platform/game-parent.ts`).
 if (game.isBooted) freeGameParent(game);

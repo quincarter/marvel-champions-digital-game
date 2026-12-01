@@ -65,8 +65,11 @@ describe("formatLayoutSnapshot (#1112)", () => {
 describe("layoutLinesOf", () => {
   it("lists the re-fits that fired, and says none before any", () => {
     const game = {} as Phaser.Game;
-    expect(layoutLinesOf(game)).toEqual(["re-fits: none"]);
+    expect(layoutLinesOf(game)).toEqual(["re-fits: none", "stale game size refreshes: none"]);
     noteRefit("first screen: page zoom 1.1", new Date("2026-12-01T22:30:05Z"));
-    expect(layoutLinesOf(game)).toEqual(["re-fits: 22:30:05 first screen: page zoom 1.1"]);
+    expect(layoutLinesOf(game)).toEqual([
+      "re-fits: 22:30:05 first screen: page zoom 1.1",
+      "stale game size refreshes: none",
+    ]);
   });
 });

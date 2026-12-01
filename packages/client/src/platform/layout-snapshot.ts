@@ -7,6 +7,7 @@
  */
 import type Phaser from "phaser";
 import { realDrawingBufferSize } from "../ui/render-scale.js";
+import { staleGameSizeFixes } from "./stale-game-size.js";
 
 type Size = { readonly width: number; readonly height: number };
 type Box = { readonly top: number; readonly bottom: number; readonly width: number; readonly height: number };
@@ -196,5 +197,6 @@ export function layoutLinesOf(game: Phaser.Game): readonly string[] {
     ...(lastChange ? [`after ${lastChange.cause}: ${formatLayoutSnapshot(lastChange.snapshot)}`] : []),
     ...(now ? [`now: ${formatLayoutSnapshot(now)}`] : []),
     `re-fits: ${refits.length > 0 ? refits.join(", ") : "none"}`,
+    `stale game size refreshes: ${staleGameSizeFixes().length > 0 ? staleGameSizeFixes().join(", ") : "none"}`,
   ];
 }
