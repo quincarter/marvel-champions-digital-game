@@ -15,7 +15,8 @@ import type { ScenarioFiltersModel } from "./mc-scenario-filters.types.js";
  * with the chips wrapped under it; a narrow one draws the toggle and the chips as one sideways rail, the field only
  * while the toggle is on.
  *
- * Focus stops, in order: `scenario-search-toggle`, `scenario-search`, `filters-toggle`, `scenario-chip:<id>`.
+ * Focus stops, in order: `scenario-search-toggle`, `scenario-search`, `filters-toggle`, `scenario-active-chip` (folded, the
+ * chosen box: a press clears it), `scenario-chip:<id>` (only while the chips are open).
  *
  * @element mc-scenario-filters
  * @prop model - `ScenarioFiltersModel`.
@@ -95,6 +96,19 @@ export class McScenarioFilters extends LitElement {
               .glyph=${m.filtersButton.glyph}
               @mc-press=${pressOf(this, "filters-toggle")}
             ></mc-hint-button>`
+          : nothing
+      }
+      ${
+        m.activeChip
+          ? html`<mc-filter-chip
+              class="active"
+              data-stop="scenario-active-chip"
+              .label=${m.activeChip.label}
+              .value=${m.activeChip.id}
+              hug
+              selected
+              @mc-activate=${pressOf(this, `scenario-chip:${m.activeChip.id}`)}
+            ></mc-filter-chip>`
           : nothing
       }
       ${

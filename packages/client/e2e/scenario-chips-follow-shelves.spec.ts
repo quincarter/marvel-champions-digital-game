@@ -64,6 +64,9 @@ async function installAndOpen(page: Page, baseURL: string, placement: "mixed" | 
   await waitForScene(page, "ScenarioSelect");
   await waitFor(async () => (await hasStop(page, "next", "ScenarioSelect")) || null, "scenario list", 30_000);
   await settle(page);
+  // The chips are behind the Filters toggle at every width: open it to read them.
+  await clickStop(page, "filters-toggle", "ScenarioSelect");
+  await settle(page);
 }
 
 test.beforeEach(({ page }) => {
