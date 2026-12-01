@@ -45,6 +45,11 @@ export interface ReportEnvironment {
    */
   readonly display?: string;
   /**
+   * Where the page, #game, the canvas and the game's own sizes measure (`platform/layout-snapshot.ts`, #1112): one line
+   * from the first screen and one from when the report was made.
+   */
+  readonly layout?: readonly string[];
+  /**
    * How this device is playing (`playLineOf`): "Single player, not in an online room" or the online room's mode and
    * this device's part in it, so a report says what the Bug report form's "How were you playing?" asks.
    */
@@ -90,6 +95,7 @@ function environmentLines(environment: ReportEnvironment): string[] {
     `Card language: ${cardLanguageLine(environment.cardLanguage)}`,
     ...(environment.play ? [`Play: ${environment.play}`] : []),
     ...(environment.display ? [`Display: ${environment.display}`] : []),
+    ...(environment.layout ?? []).map((line) => `Layout ${line}`),
     `Screen: ${environment.screens.length > 0 ? environment.screens.join(" > ") : "unknown"}`,
     `Browser: ${environment.userAgent}`,
     `Reported: ${environment.at}`,

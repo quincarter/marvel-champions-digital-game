@@ -68,6 +68,7 @@ import { applyViewportFit } from "./platform/platform.js";
 import { applyIosInputZoomGuard } from "./platform/ios-input-zoom.js";
 import { installIosLaunchRefit } from "./platform/ios-launch-refit.js";
 import { freeGameParent } from "./platform/game-parent.js";
+import { recordFirstScreenLayout } from "./platform/layout-snapshot.js";
 import { installTouchEchoGuard } from "./platform/touch-echo-guard.js";
 import { dropOffCanvasPresses } from "./dom/off-canvas-presses.js";
 import { applyDesktopWindowOnLaunch, desktopLaunchSettings, setRenderSizeHandler } from "./platform/desktop-window.js";
@@ -273,6 +274,13 @@ else game.events.once(Phaser.Core.Events.READY, preloadAfterTitle);
 // Backstop for `expandParent: false`: nothing may leave a size of its own on #game (`platform/game-parent.ts`).
 if (game.isBooted) freeGameParent(game);
 else game.events.once(Phaser.Core.Events.BOOT, () => freeGameParent(game));
+
+// The issue report's first-screen Layout line (#1112): how the page and the game measured as the first screen drew.
+if (game.scene.isBooted) game.events.once(Phaser.Core.Events.POST_RENDER, () => recordFirstScreenLayout(game));
+else
+  game.events.once(Phaser.Core.Events.READY, () =>
+    game.events.once(Phaser.Core.Events.POST_RENDER, () => recordFirstScreenLayout(game)),
+  );
 
 // iOS: a page that launches zoomed in draws past the glass (#1112); fit it back once the first screen is drawn, and on
 // every later viewport resize or return to the app.
