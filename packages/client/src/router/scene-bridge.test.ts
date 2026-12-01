@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { SCENES } from "../scenes/keys.js";
+import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { AppRouter } from "./app-router.js";
 import { routeForPath } from "./routes.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
@@ -193,6 +194,39 @@ describe("the scene bridge commits a route when its scene starts", () => {
     plugin.start(SCENES.title);
     plugin.launch(SCENES.settings);
     expect(wake).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the scene lifecycle signal", () => {
+  it("hooks create only for a start: sleep and wake cycles leave no create listeners behind", () => {
+    const { manager, classes, game } = rig();
+    // A Systems class of this test's own, with its own start and wake, so no other test's install has wrapped them.
+    class Systems extends FakeSystems {
+      events = { once: (event: string, fn: () => void) => void (event === "create" && creates.push(fn)) };
+      override start(): void {
+        this.status = "running";
+      }
+      override wake(): void {
+        this.status = "running";
+      }
+    }
+    const creates: (() => void)[] = [];
+    const sys = new Systems({ key: SCENES.decks });
+    manager.scenes.push({ sys });
+    const undo = installSceneBridge(game, fresh(), { ...classes, Systems } as unknown as SceneClasses);
+    for (let i = 0; i < 5; i++) {
+      sys.status = "sleeping";
+      sys.wake();
+    }
+    expect(creates).toHaveLength(0);
+    sys.status = "off";
+    sys.start();
+    const heard = vi.fn();
+    const off = onSceneLifecycle(heard);
+    for (const fn of creates.splice(0)) fn();
+    off();
+    undo();
+    expect(heard).toHaveBeenCalledOnce();
   });
 });
 
