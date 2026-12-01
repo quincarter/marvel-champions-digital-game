@@ -310,3 +310,18 @@ export function toastShapeAt(
   const x = rect.x + (rect.width - w) / 2;
   return { bar: { x, y: rect.y, width: w, height: h }, badge: { cx: x + h / 2, cy: rect.y + h / 2, r: h / 2 } };
 }
+
+/** What the popup has on its hands: one showing, popups queued, news gathering, news waiting on its card names. */
+export interface ToastWork {
+  readonly showing: boolean;
+  readonly queued: number;
+  readonly gathering: boolean;
+  readonly loading: number;
+}
+
+/**
+ * Whether the popup needs the loop (`router/loop-rest.ts`): it times, gathers and shows in `update()`, so a loop that slept
+ * with news gathered or loading would hold the popup until the loop's next heartbeat, and show it late, under a press.
+ */
+export const toastKeepsLoopAwake = (work: ToastWork): boolean =>
+  work.showing || work.queued > 0 || work.gathering || work.loading > 0;

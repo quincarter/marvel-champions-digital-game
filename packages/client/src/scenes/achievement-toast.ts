@@ -29,7 +29,8 @@ import { cardTextReady, loadCardText } from "../view/card-text.js";
 import { setToasts } from "../ui/toast-state.js";
 import { appSession } from "../session.js";
 import { achievementPopupHoldMs, achievementPopupScale } from "../settings.js";
-import { achievementDefNow, earnedAchievementIds, refreshUnlocks } from "../progression/progression.js";
+import { achievementDefNow, earnedAchievementIds, onProgressRead, refreshUnlocks } from "../progression/progression.js";
+import { wakeLoop } from "../router/loop-wake.js";
 import { backfillProgress } from "../progression/stats-backfill.js";
 import { onGuidePrefsChange } from "../guide/guide-store.js";
 import { achievementsSeen, rememberAchievementsSeen } from "../platform/achievements-seen.js";
@@ -38,6 +39,7 @@ import {
   achievementToastsOf,
   extrasToastsOf,
   newAchievementsOf,
+  toastKeepsLoopAwake,
   toastListLayout,
   TOAST_OPEN_MS,
   TOAST_POP_MS,
@@ -100,6 +102,8 @@ export class AchievementToastScene extends Phaser.Scene {
   /** News gathered for the next popups, and when the last of it came. */
   #gathered: { achievements: string[]; extras: ExtrasToastSource[]; at: number } | null = null;
   #lastCheck = Number.NEGATIVE_INFINITY;
+  /** Gathered news waiting on its language's card names before it is queued. */
+  #loading = 0;
   /** Every toast shown this session, newest last: read by the e2e specs. */
   #shownCount = 0;
 
@@ -112,6 +116,10 @@ export class AchievementToastScene extends Phaser.Scene {
     // A How to Play lesson finished changes no save, so its achievement is read again here.
     const unsubscribe = onGuidePrefsChange(() => void refreshUnlocks().catch(() => false));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribe);
+    // The look for news runs in `update()`: a fresh read of the saves wakes a sleeping loop (`router/loop-sleep.ts`) so
+    // it is seen within a second, as it is with the loop running, rather than at the loop's next heartbeat.
+    const offRead = onProgressRead(() => wakeLoop());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, offRead);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.#onResize, this);
       setToasts(SOURCE, []);
@@ -138,7 +146,12 @@ export class AchievementToastScene extends Phaser.Scene {
   /** An opened list is up, opening or closing: every other screen's keys and buttons are held meanwhile (`conflictPromptOwnsInput`). */
   /** Moves in `update()` while it shows or queues a popup: the loop must run (`router/loop-rest.ts`). */
   get keepsLoopAwake(): boolean {
-    return this.#showing !== null || this.#queue.length > 0;
+    return toastKeepsLoopAwake({
+      showing: this.#showing !== null,
+      queued: this.#queue.length,
+      gathering: this.#gathered !== null,
+      loading: this.#loading,
+    });
   }
 
   get listHeld(): boolean {
@@ -207,7 +220,16 @@ export class AchievementToastScene extends Phaser.Scene {
     };
     // Proper names inside an achievement come from the language's card tables: wait for them rather than show English.
     if (cardNamesReady(lang) && cardTextReady(lang)) push();
-    else void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(push, push);
+    else {
+      // The loop stays up while the names load, and is woken when the popup is queued (`router/loop-sleep.ts`).
+      this.#loading++;
+      const done = (): void => {
+        this.#loading--;
+        push();
+        wakeLoop();
+      };
+      void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(done, done);
+    }
   }
 
   override update(time: number): void {
