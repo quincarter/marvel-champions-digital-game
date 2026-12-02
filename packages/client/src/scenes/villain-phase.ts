@@ -3162,12 +3162,14 @@ export class VillainPhaseOverlay extends Phaser.Scene {
           this.scene.launch(SCENES.inspect, { instanceId: activation.enemyInstanceId }),
         );
       }
-      if (counted && strips.boost) {
+      // The card whose icons are counted: Chaos Control's when it replaced the count, none while that one is facedown.
+      const shownBoost = counted ? (counted.source === undefined ? counted.instanceId : counted.source) : null;
+      if (counted && shownBoost && strips.boost) {
         const icons = counted.icons === null ? "" : ` · ${counted.icons} boost icon${counted.icons === 1 ? "" : "s"}`;
         const heading = `${counted.reason === "turnedUp" ? "Turned up" : "Being counted"}${icons}`;
-        const boostPanel = sourceCardPanelFor(state, counted.instanceId, viewerId, gameDeps(), heading);
+        const boostPanel = sourceCardPanelFor(state, shownBoost, viewerId, gameDeps(), heading);
         drawSourceCardPanel(this, sourceStripPlacement(strips.boost), boostPanel, () =>
-          this.scene.launch(SCENES.inspect, { instanceId: counted.instanceId }),
+          this.scene.launch(SCENES.inspect, { instanceId: shownBoost }),
         );
       }
       bodyTop = strips.bottom + 8;
