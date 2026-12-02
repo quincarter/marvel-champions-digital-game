@@ -14,6 +14,7 @@ import {
 } from "./helpers.js";
 import {
   communityHeroPackIds,
+  communityPreconHero,
   communityPreconId,
   serveCatalog,
   stageCatalog,
@@ -71,7 +72,8 @@ for (const packId of communityHeroPackIds()) {
     await quietGuide(page);
 
     // The store: the pack's page, Install, and wait for the install to finish (Remove appears).
-    await page.goto(`/?screen=mod-store&pack=${packId}`);
+    // `unlock=all`: a house rule pack's precon is for an official hero (Hulk), which a fresh profile has still locked.
+    await page.goto(`/?screen=mod-store&pack=${packId}&unlock=all`);
     await waitForScene(page, "ModStore");
     // The first visit shows Deadpool and Spider-Man's heads-up over the store, and it holds the store's input until
     // it is answered: a press on Install would never reach the store.
@@ -110,7 +112,7 @@ for (const packId of communityHeroPackIds()) {
     );
     // On a phone the hero search sits behind the magnifier.
     if (!(await hasStop(page, "hero-search", "Seats"))) await clickStop(page, "hero-search-toggle", "Seats");
-    await seatDeckThroughTile(page, `precon:${communityPreconId(packId)}`, { search: staged.heroName[packId]! });
+    await seatDeckThroughTile(page, `precon:${communityPreconId(packId)}`, { search: communityPreconHero(packId) });
     await settle(page);
     await clickStop(page, "play", "Seats");
 

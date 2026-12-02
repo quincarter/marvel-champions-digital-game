@@ -480,12 +480,22 @@ export async function answerChoice(page: Page, index = 0): Promise<void> {
     /^selected \d/i.test(t.text),
   );
   if (!preselected) {
+    // A decision that needs more than one card ("select 4": Sentinel's Setup puts all four Components into play) takes
+    // that many, from option `index` on; Confirm stays off until it has them.
+    const rule = (await findVisibleText(page, "select ", "ChoiceOverlay"))
+      .map((t) => /^select (\d+)/i.exec(t.text))
+      .find((match) => match !== null);
+    const need = Math.max(1, Number(rule?.[1] ?? 1));
     const rects = (await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects")) ?? [];
     const options = rects.filter(([key]) => key.startsWith("option:"));
-    const target = options[index]?.[1];
-    if (!target) throw new Error("the decision sheet offers no option to pick");
-    await pressAt(page, target.x + target.width / 2, target.y + target.height / 2);
-    await settle(page);
+    if (!options[index]) throw new Error("the decision sheet offers no option to pick");
+    for (const [key] of options.slice(index, index + need)) {
+      // Re-read the rect: picking a card can lift it into the picked row and move the rest.
+      const rect = (await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects"))?.find(([k]) => k === key)?.[1];
+      if (!rect) continue;
+      await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+      await settle(page);
+    }
   }
   try {
     await clickText(page, "Confirm", { sceneKey: "ChoiceOverlay" });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
+import { PLAYABLE_CARDS } from "@mc/content";
 import { clickText, hasText, settle, waitFor } from "./helpers.js";
 // @ts-expect-error: a plain .mjs script with no declarations
 import { stagePackSource } from "../../../scripts/lib/stage-pack.mjs";
@@ -112,9 +113,27 @@ export async function serveCatalog(page: Page, staged: StagedCatalog): Promise<v
 }
 
 /** The id of a community pack's first suggested deck (its precon), read from `decks/`: the file name is the deck id. */
-export const communityPreconId = (packId: string): string => {
+const communityPrecon = (packId: string): { id: string; identityCardId: string } => {
   const [file] = readdirSync(join(COMMUNITY, packId, "decks")).filter((name) => name.endsWith(".json"));
-  return JSON.parse(readFileSync(join(COMMUNITY, packId, "decks", file!), "utf8")).id as string;
+  return JSON.parse(readFileSync(join(COMMUNITY, packId, "decks", file!), "utf8")) as {
+    id: string;
+    identityCardId: string;
+  };
+};
+
+export const communityPreconId = (packId: string): string => communityPrecon(packId).id;
+
+/**
+ * The name of the hero a pack's precon is for, which is what the hero search finds it by. Not the pack's name: a house
+ * rule pack ships a precon for an official hero ("Don't Make Me Angry!" has a Hulk deck, identity `10001a`).
+ */
+export const communityPreconHero = (packId: string): string => {
+  const { identityCardId } = communityPrecon(packId);
+  const own = join(COMMUNITY, packId, "cards", `${identityCardId}.json`);
+  if (existsSync(own)) return (JSON.parse(readFileSync(own, "utf8")) as { name: string }).name;
+  const official = PLAYABLE_CARDS.find((card) => card.id === identityCardId);
+  if (!official) throw new Error(`${packId}'s precon names identity ${identityCardId}, which no card has`);
+  return official.name;
 };
 
 /**
