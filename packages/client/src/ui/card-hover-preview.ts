@@ -256,6 +256,8 @@ export class HoverPreview {
       const held = this.#visual === null && wait !== null && wait.id === this.#pendingId ? wait.id : null;
       if (held !== null) {
         if (why !== "all" && cardArt(scene).onTheWay(scene.textures, wait!.key)) return;
+        // Every source changed: the old key is no longer the one to wait for; the build decides again from the new one.
+        if (why === "all") this.#artWait = { ...wait!, key: "" };
         this.#timer?.remove(false);
         this.#timer = null;
         this.#show(held);
@@ -369,7 +371,8 @@ export class HoverPreview {
       targets: container,
       alpha: 1,
       duration: FADE_MS,
-      // Stopped too (a scene's `tweens.killAll()`), or the popover would never be cut out of the page.
+      // Stopped too (`tween.stop()`), or the popover would never be cut out of the page. A tween destroyed outright
+      // (`tweens.killAll()`) fires neither, but the screens that do that rebuild, and `#clear` resets the fade.
       onComplete: () => this.#whole(container),
       onStop: () => this.#whole(container),
     });
