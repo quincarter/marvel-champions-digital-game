@@ -1036,6 +1036,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "confirm.keepPlaying": "Seguir jugando",
   "confirm.endTurn": "Terminar turno",
   "confirm.cancel": "Cancelar",
+  "confirm.exhaustHeroTitle": "¿Agotar a {hero}?",
+  "confirm.exhaustAnyway": "Agotar de todos modos",
+  "confirm.exhaustBeforeDefense":
+    "El villano va a atacarte, y tienes {card}. Un héroe agotado no puede defender, así que no se quitaría ningún contador de trabajo.",
   "confirm.wontCountTitle": "Esta partida no contará",
   "confirm.wontCountWarning":
     "Si sigues adelante, esta partida dejará de contar para tus estadísticas y logros, aunque ganes.",

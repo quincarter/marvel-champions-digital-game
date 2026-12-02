@@ -55,6 +55,7 @@ import {
 } from "../../view/discard-choice-model.js";
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
+import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
 import { smallHandSizeConfirmOf } from "../../view/hand-size-note.js";
 import {
   advanceInPlayCostChoice,
@@ -183,6 +184,17 @@ export interface BoardControllerHost {
    * random pick) and calls `onConfirm` only if the player acknowledges it.
    */
   confirmAdjustGame?(sentence: string, confirmLabel: string, onConfirm: () => void, onCancel: () => void): void;
+  /**
+   * Asks "Exhaust <hero>?" before a hero-phase action that would exhaust a hero who still has to defend
+   * (`view/exhaust-before-defense.ts`); `onCancel` runs when the player backs out. Absent: the action goes out.
+   */
+  confirmExhaust?(
+    title: string,
+    sentence: string,
+    confirmLabel: string,
+    onConfirm: () => void,
+    onCancel: () => void,
+  ): void;
   /**
    * Guided mode's "Hold on!" safety net (`docs/guided-mode.md` §4 G9b, `scenes/hold-on.ts`): shown instead of
    * sending the command `hint` was raised against. Calls exactly one of `onSafe`/`onAnyway` if the player picks
@@ -2487,11 +2499,39 @@ export class BoardController {
    */
   async #dispatch(command: Command): Promise<void> {
     if (this.#readOnly) return;
+    const asked = this.#exhaustAllowed(command);
+    if (asked && !(await asked)) {
+      // Callers have already cleared their selection, so redraw to drop the payment bar and target highlights.
+      this.#host.redraw();
+      return;
+    }
     const { store } = appSession();
     const before = store.state.version;
     await store.dispatch(command);
     // A rejection doesn't change the version, so redraw to show the message.
     if (store.state.version === before) this.#host.redraw();
+  }
+
+  /**
+   * "Exhaust <hero>?" (`view/exhaust-before-defense.ts`): a promise that is false when the player backs out of a
+   * command that would exhaust the hero the villain's coming attack needs ready; null when nothing warns.
+   */
+  #exhaustAllowed(command: Command): Promise<boolean> | null {
+    const { game } = appSession().store.state;
+    const host = this.#host;
+    if (!game || !host.confirmExhaust) return null;
+    const warning = exhaustBeforeDefenseOf(game, gameDeps(), command);
+    if (!warning) return null;
+    const ask = host.confirmExhaust.bind(host);
+    return new Promise((resolve) => {
+      ask(
+        t("confirm.exhaustHeroTitle", { hero: warning.heroName }),
+        warning.sentence,
+        t("confirm.exhaustAnyway"),
+        () => resolve(true),
+        () => resolve(false),
+      );
+    });
   }
 
   #legalEntries(): readonly LegalAction[] {

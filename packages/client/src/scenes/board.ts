@@ -476,6 +476,11 @@ export class BoardScene extends Phaser.Scene {
       if (pair) this.#openTeamUpInfo(pair);
     },
     confirmEndTurn: (sentence, onConfirm, title) => askToEndTurn(this, sentence, onConfirm, title),
+    // Like "Hold on!", an active guide step wins: its instruction goes out without the exhaust warning.
+    confirmExhaust: (title, sentence, confirmLabel, onConfirm, onCancel) =>
+      this.#guide?.hasCurrentStep()
+        ? onConfirm()
+        : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
     // A "Hold on!" warning never second-guesses an active guide step: while a lesson is telling the player what to

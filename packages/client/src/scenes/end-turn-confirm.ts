@@ -118,9 +118,13 @@ export function askToConfirm(
   sentence: string,
   confirmLabel: string,
   onConfirm: () => void,
+  onCancel?: () => void,
 ): void {
-  if (afterExit(scene, () => askToConfirm(scene, title, sentence, confirmLabel, onConfirm))) return;
-  if (scene.scene.isActive(SCENES.endTurnConfirm)) return;
+  if (afterExit(scene, () => askToConfirm(scene, title, sentence, confirmLabel, onConfirm, onCancel))) return;
+  if (scene.scene.isActive(SCENES.endTurnConfirm)) {
+    onCancel?.();
+    return;
+  }
   scene.scene.launch(SCENES.endTurnConfirm, {
     sentence,
     title,
@@ -128,6 +132,7 @@ export function askToConfirm(
     confirmLabel,
     from: scene.scene.key,
     onConfirm,
+    ...(onCancel ? { onCancel } : {}),
   } satisfies EndTurnConfirmData);
 }
 

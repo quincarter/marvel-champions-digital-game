@@ -1021,6 +1021,10 @@ export const en = {
   "confirm.keepPlaying": "Keep playing",
   "confirm.endTurn": "End turn",
   "confirm.cancel": "Cancel",
+  "confirm.exhaustHeroTitle": "Exhaust {hero}?",
+  "confirm.exhaustAnyway": "Exhaust anyway",
+  "confirm.exhaustBeforeDefense":
+    "The villain is set to attack you, and you have {card}. An exhausted hero can't defend, so no labor counter would come off.",
   "confirm.wontCountTitle": "This game won't count",
   "confirm.wontCountWarning":
     "If you go ahead, this game will no longer count toward your stats or achievements, even if you win.",
