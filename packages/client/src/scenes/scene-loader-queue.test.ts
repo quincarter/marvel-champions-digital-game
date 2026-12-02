@@ -282,6 +282,39 @@ describe("a launch's ticket, carried through the loader and Phaser's queue", () 
     expect(newer.cancelled).toBe(false);
   });
 
+  it("a launch taken back while its import never answers does not hold up the navigation queued behind it", async () => {
+    // Player Stats' import never settles.
+    chunks.hold.set(SCENES.playerStats, new Promise<void>(() => undefined));
+    const { manager, plugin, router, sys } = setup();
+    const ticket = new LaunchTicket();
+    launch(plugin, ticket);
+    // Extras is registered, but a call made while another waits queues behind it.
+    expect(router.navigate(routeForPath("/extras")!)).toBe(true);
+    await settle();
+    expect(manager._queue).toEqual([]);
+    // The visit that launched it ends and takes the launch back: the start behind it now runs.
+    ticket.cancel();
+    await settle();
+    manager.processQueue();
+    expect(router.current.id).toBe("extras");
+    expect(router.pending).toBeNull();
+    expect(sys(SCENES.playerStats)).toBeUndefined();
+  });
+
+  it("a start whose source shuts down while its import never answers does not hold up the next one", async () => {
+    chunks.hold.set(SCENES.decks, new Promise<void>(() => undefined));
+    const { manager, title, router, plugin } = setup();
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    title.sys.shutdown();
+    title.sys.settings.status = RUNNING;
+    await settle();
+    expect(router.pending).toBeNull();
+    plugin.start(SCENES.extras);
+    await settle();
+    manager.processQueue();
+    expect(router.current.id).toBe("extras");
+  });
+
   it("a launch with no ticket goes through as before", () => {
     const { manager, plugin, sys } = setup();
     manager.add(SCENES.playerStats);
