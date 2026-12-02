@@ -4,7 +4,7 @@
  */
 
 import { countChipText } from "../../view/gift-count.js";
-import { noTargetTag } from "../../view/hand-reason.js";
+import { noTargetTag, unpayableTag } from "../../view/hand-reason.js";
 import { teamUpTagFor, type TeamUpRole } from "../../view/team-up-model.js";
 import type Phaser from "phaser";
 import type { ResourceIconType } from "@mc/content";
@@ -41,6 +41,7 @@ import {
 } from "./controller-bar.js";
 import { COST_HELP_NOTE_ROW, costChoiceBarHeight, drawCostChoiceBar, drawCostHelpBar } from "./cost-choice-bar.js";
 import { drawDiscardBar } from "./discard-bar.js";
+import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { drawPaymentBar } from "./payment-bar.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
@@ -230,16 +231,22 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
       drawHandCard(ctx, { ...slot, x: slot.x - drawnAt }, card, payment, discard, strip);
   });
   if (tabbed) {
-    // Everything the cards just added (frames, scans, tags, rings, tap zones), reparented into one clipped strip —
+    // Everything the cards just added (frames, scans, rings, tap zones), reparented into one clipped strip —
     // `SetupDealScene#drawOpeningHand`'s trick. The rects above follow it, so beats, travels and the focus ring
-    // still find a card where it is.
+    // still find a card where it is. The tags go into a layer of their own over it (`handTagLayer`).
     const container = scene.add.container(0, 0);
-    const drawn = scene.children.list.slice(before, -1);
+    const tags = new Set<Phaser.GameObjects.GameObject>(ctx.frame.handTags);
+    const drawn = scene.children.list.slice(before, -1).filter((child) => !tags.has(child));
     if (drawn.length > 0) container.add(drawn);
-    const mask = scene.make.graphics({}, false);
-    mask.fillStyle(0xffffff).fillRect(row.cardArea.x, rect.y, row.cardArea.width, rect.height);
-    ctx.frame.masks.push(mask);
-    setMask(container, mask, "world");
+    const clipTo = (layer: Phaser.GameObjects.Container): void => {
+      const mask = scene.make.graphics({}, false);
+      mask.fillStyle(0xffffff).fillRect(row.cardArea.x, rect.y, row.cardArea.width, rect.height);
+      ctx.frame.masks.push(mask);
+      setMask(layer, mask, "world");
+    };
+    clipTo(container);
+    const tagLayer = drawHandTagLayer(ctx);
+    clipTo(tagLayer);
     // A fade and a chevron on whichever edge has more cards past it, so a crowded hand (or a payment strip with the
     // card you need off screen) is seen to scroll (QA A-10).
     // The fade starts under the mode bar, so it never dims the bar's own buttons.
@@ -252,10 +259,11 @@ export function drawHand(ctx: BoardDrawContext, rect: Rect, model: BoardModel): 
     );
     hand.attach((scrollX) => {
       container.setX(drawnAt - scrollX);
+      tagLayer.setX(drawnAt - scrollX);
       drawCards(scrollX);
       hint(scrollX);
     });
-  }
+  } else drawHandTagLayer(ctx);
 
   drawMyPiles(ctx, row, model);
 }
@@ -633,7 +641,8 @@ function drawHandCard(
       .setAlign("right")
       .setPadding(4, 2, 4, 2)
       .setBackgroundColor(cssOf(tag.ground));
-    fitWrapped(tagText, slot.width - 6 - 8, 2, typeRole.label.size);
+    fitHandTag(tagText, slot.width - 6 - 8);
+    ctx.frame.handTags.push(tagText);
   }
   drawPriceChip(scene, inner, card, alpha);
   drawCountChip(scene, inner, card, alpha);
@@ -886,7 +895,7 @@ function shortReason(reason: IllegalReason, role: TeamUpRole | null): string | n
     case "wrong_form":
       return "wrong form";
     case "insufficient_resources":
-      return "can't afford";
+      return unpayableTag(reason.message);
     case "already_exhausted":
       return "exhausted";
     case "limit_reached":

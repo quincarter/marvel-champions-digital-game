@@ -73,6 +73,12 @@ export interface BoardFrame {
   readonly innerScroll: Rect[];
   /** The tabbed hand's clipped strip this draw (empty elsewhere): where a hand card shows and takes presses. */
   readonly handStrip: Rect[];
+  /**
+   * The hand cards' tags this draw, then the layer they were moved into (one at most) once the hand is drawn: the
+   * focus ring on a hand card goes just under it, so a tag on the card's top edge reads over the ring (#1126).
+   */
+  readonly handTags: Phaser.GameObjects.Text[];
+  readonly handTagLayer: Phaser.GameObjects.Container[];
   /** The buttons of the mode bar over the hand this draw, in draw order: pad and keyboard focus stops (`bar-stops.ts`). */
   readonly barStops: BarStop[];
   /** Each pile of facedown encounter cards dealt to a player, drawn this draw: where the hover popover opens on the card back. */
@@ -123,6 +129,8 @@ export const emptyFrame = (): BoardFrame => ({
   focusRects: new Map(),
   pileRects: new Map(),
   handStrip: [],
+  handTags: [],
+  handTagLayer: [],
   facedownHovers: [],
   seatViews: new Map(),
   seatActs: new Map(),

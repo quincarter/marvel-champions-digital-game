@@ -29,9 +29,12 @@ export const McDecksImportBoxStyles = css`
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
   }
+  /* The wide rail's rows are 28px by design: the buttons opt out of mc-button's 44px floor, or they grow past their row
+     and cover the field below it (#1120). The coarse-pointer rule below makes them 44px again. */
   .buttons .ctl,
   .go .ctl {
     height: 28px;
+    --mc-button-min-height: 28px;
   }
   .paste {
     height: 64px;
