@@ -24,6 +24,7 @@ import "../views/player-stats/mc-player-stats-route/mc-player-stats-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/roster/mc-roster-route/mc-roster-route.js";
+import "../views/run/mc-run-route/mc-run-route.js";
 import "../views/saga/mc-saga-route/mc-saga-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
 import "../views/seats/mc-seats-route/mc-seats-route.js";
@@ -138,6 +139,7 @@ export function installRouting(
       ["campaign-cover", () => html`<mc-cover-route></mc-cover-route>`],
       ["campaign-balanced", () => html`<mc-balanced-route></mc-balanced-route>`],
       ["campaign-market", () => html`<mc-market-route></mc-market-route>`],
+      ["campaign-run", () => html`<mc-run-route></mc-run-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
