@@ -6,7 +6,16 @@
  */
 import type { AbilityId } from "@mc/content";
 import { activeAbilityRefs, applyCommand, remainingHitPoints, resolveValue } from "@mc/engine";
-import type { EngineDeps, EffectContext, GameState, InstanceId, StackFrame, ValueSpec } from "@mc/engine";
+import type {
+  EngineDeps,
+  EffectContext,
+  FrameId,
+  GameEvent,
+  GameState,
+  InstanceId,
+  StackFrame,
+  ValueSpec,
+} from "@mc/engine";
 import { cardName, shortSeatName } from "./names.js";
 
 /** A value read from what playing the ability binds (`var`: an X paid, an amount removed as its cost) is not known yet. */
@@ -91,9 +100,75 @@ function takenIf(state: GameState, deps: EngineDeps, window: DamageWindow, amoun
     deps,
   );
   if (!result.ok) return null;
-  for (const e of result.events) {
-    if (e.type === "damageDealt" && e.targetInstanceId === damage.targetInstanceId) return e.amount;
-    if (e.type === "framePopped" && e.frameId === eventFrameId) return 0;
+  const group = frame.group;
+  if (!group) {
+    for (const e of result.events) {
+      if (e.type === "damageDealt" && e.targetInstanceId === damage.targetInstanceId) return e.amount;
+      if (e.type === "framePopped" && e.frameId === eventFrameId) return 0;
+    }
+    return null;
+  }
+  return groupMemberTaken(result.state, result.events, deps, group, damage.targetInstanceId);
+}
+
+/** The damage group's frame on the stack, if it is still there. */
+const groupFrameOf = (state: GameState, groupId: FrameId) => {
+  const frame = state.stack.find((f) => f.frameId === groupId);
+  return frame?.kind === "damageGroup" ? frame : undefined;
+};
+
+/** Whether the open choice is an interrupt window on one of this damage group's own members. */
+function isGroupWindow(state: GameState, groupId: FrameId): boolean {
+  const choice = state.pendingChoice;
+  if (choice?.prompt.kind !== "chooseTriggers") return false;
+  const window = state.stack.find((f) => f.frameId === choice.frameId);
+  const eventFrame = window?.kind === "window" ? state.stack.find((f) => f.frameId === window.eventFrameId) : undefined;
+  return eventFrame?.kind === "event" && eventFrame.group?.frameId === groupId;
+}
+
+/**
+ * A damage group's member pops its interrupt frame before any damage is applied: the group deals every member's damage
+ * once the last window has closed (`resolve/damage-group.ts`). So the copy goes on declining the group's other members'
+ * windows (each lands on its own target, and the real game's later windows are declined the same way on both copies;
+ * every group builder makes one member per distinct target) until the group applies, then reads the member's own result
+ * (cancelled, or the damage it took: the engine emits no `damageDealt` for a member that lands 0, so a later unrelated
+ * hit on the same target must not be mistaken for it). Another choice, or a group that never applies, is unknown, not 0.
+ */
+function groupMemberTaken(
+  from: GameState,
+  firstEvents: readonly GameEvent[],
+  deps: EngineDeps,
+  group: { readonly frameId: FrameId; readonly index: number },
+  targetId: InstanceId,
+): number | null {
+  let state = from;
+  const events = [...firstEvents];
+  const size = groupFrameOf(state, group.frameId)?.members.length ?? 0;
+  for (let step = 0; step < size && groupFrameOf(state, group.frameId)?.stage === "interrupts"; step++) {
+    const choice = state.pendingChoice;
+    if (!choice || !isGroupWindow(state, group.frameId)) return null;
+    const next = applyCommand(
+      state,
+      { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds: [] },
+      deps,
+    );
+    if (!next.ok) return null;
+    state = next.state;
+    events.push(...next.events);
+  }
+  const frame = groupFrameOf(state, group.frameId);
+  if (frame) {
+    if (frame.stage === "interrupts") return null;
+    const member = frame.members[group.index];
+    if (!member) return null;
+    return member.cancelled ? 0 : (member.vars.amount ?? 0);
+  }
+  // The group is already done and gone (no response window held it open): its own damage came before its frame
+  // popped. A narrow gap remains: a response that damages this same target after a member that landed 0 is not told
+  // from that member's own damage, but only this scan stops before the pop and the group is rarely gone by then.
+  for (const e of events) {
+    if (e.type === "framePopped" && e.frameId === group.frameId) return 0;
+    if (e.type === "damageDealt" && e.targetInstanceId === targetId) return e.amount;
   }
   return null;
 }
@@ -176,7 +251,7 @@ function computePreview(
  * would be taken. Unpreventable damage (the engine's `dealDamage.unpreventable`, the MC62 insert's "cannot be reduced
  * or prevented") takes no prevention, so an option that would prevent it prevents 0.
  */
-export function preventionAmountOf(
+function computeAmount(
   state: GameState,
   deps: EngineDeps,
   option: { readonly instanceId: InstanceId; readonly abilityId: AbilityId | null },
@@ -195,13 +270,32 @@ export function preventionAmountOf(
   };
   const amount = preventAmountOf(state, deps, option.instanceId, option.abilityId, context);
   if (amount === null) return null;
-  // What the target takes if the window resolves untouched; the raw amount where the engine can't say.
-  const total = takenIf(state, deps, window, raw) ?? raw;
-  if (total <= 0) return null;
+  // What the target takes if the window resolves untouched; nothing is claimed where the engine can't say (a later
+  // member of a damage group behind another choice), so the raw amount is never shown as if exact.
+  const total = takenIf(state, deps, window, raw);
+  if (total === null || total <= 0) return null;
   if (event.unpreventable === true) return { incoming: total, prevented: 0 };
   const left = amount === "all" ? 0 : Math.max(0, raw - Math.max(0, amount));
-  const taken = takenIf(state, deps, window, left) ?? left;
+  const taken = takenIf(state, deps, window, left);
+  if (taken === null) return null;
   return { incoming: total, prevented: Math.max(0, total - Math.min(total, taken)) };
+}
+
+/** Per game state and option, as `preventionPreviewOf`: a group member runs up to twice its member count of commands. */
+const amounts = new WeakMap<GameState, Map<string, ReturnType<typeof computeAmount>>>();
+
+export function preventionAmountOf(
+  state: GameState,
+  deps: EngineDeps,
+  option: { readonly instanceId: InstanceId; readonly abilityId: AbilityId | null },
+): { readonly incoming: number; readonly prevented: number } | null {
+  const key = `${option.instanceId}/${option.abilityId ?? ""}`;
+  let cached = amounts.get(state);
+  if (cached?.has(key)) return cached.get(key)!;
+  const amount = computeAmount(state, deps, option);
+  if (!cached) amounts.set(state, (cached = new Map()));
+  cached.set(key, amount);
+  return amount;
 }
 
 function hpPreviewOf(state: GameState, deps: EngineDeps, window: DamageWindow, left: number): HpPreview | null {
