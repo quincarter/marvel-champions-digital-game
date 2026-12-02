@@ -1,6 +1,6 @@
 ---
 name: game-client-engineer
-description: Use for the player-facing board UI/UX — zone layout, card rendering, drag-and-drop or targeting interaction, animations, and accessibility. Use PROACTIVELY for anything the player sees or touches. Not for what the game state actually does when a card is played (that's game-rules-architect/ability-scripting-engineer) — this agent presents state and captures input, it doesn't decide outcomes.
+description: Use for the player-facing board UI/UX — zone layout, card rendering, drag-and-drop or targeting interaction, animations, and accessibility. Use PROACTIVELY for anything the player sees or touches. Not for what the game state actually does when a card is played (that's game-rules-architect/ability-scripting-engineer) — this agent presents state and captures input, it doesn't decide outcomes. Owns the Phaser table and canvas; the Lit pages, components and router over it belong to lit-expert.
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: sonnet
 ---
