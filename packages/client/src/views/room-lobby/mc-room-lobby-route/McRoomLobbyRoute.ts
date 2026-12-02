@@ -18,7 +18,7 @@ import { ACTIVITY_DOT_MS } from "../../../view/room-host-activity.js";
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { RoomLobbyStore } from "../../../shared/stores/room-lobby.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -196,7 +196,7 @@ export class McRoomLobbyRoute extends SignalWatcher(McRoutePage) {
     this.#turns.render(page, () => {
       const { order, stops } = screen.read(page, model);
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!this.closest("[inert]")) {
+      if (!pageHeld(this)) {
         this.#stops = stops;
         this.#handlers = lobbyFocusHandlers(order, {
           host: this.#host!,

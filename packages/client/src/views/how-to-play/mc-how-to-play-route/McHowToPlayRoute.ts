@@ -18,7 +18,7 @@ import type { SceneVisit } from "../../../scenes/scene-visit.js";
 import { installFocusHooks, viewportBox, type Box } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { HowToPlayStore } from "../../../shared/stores/how-to-play.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -184,7 +184,7 @@ export class McHowToPlayRoute extends SignalWatcher(McRoutePage) {
       if (!settled || turn !== this.#wiring || !visit.alive) return;
       this.#followScroll(page, visit);
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (this.closest("[inert]")) return;
+      if (pageHeld(this)) return;
       const modules = store.st.modules;
       if (!modules) return;
       const stops = howToPlayStopsOf(page, modules);

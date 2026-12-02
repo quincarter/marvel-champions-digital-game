@@ -28,7 +28,7 @@ import { StorePictures } from "../../../scenes/mod-store/pictures.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { setHoverSource } from "../../../services/hover/hover-service.js";
 import { hoverKeyOf } from "../../../scenes/mod-store/detail.js";
@@ -288,7 +288,7 @@ export class McModStoreRoute extends SignalWatcher(McRoutePage) {
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || turn !== this.#wiring || !visit.alive || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       const st = store.st;
       const stops = modStoreStopsOf(page, modStoreViewOf(st.notice !== null, st.detail !== null));
       this.#stops = stops;

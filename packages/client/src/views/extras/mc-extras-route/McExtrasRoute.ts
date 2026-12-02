@@ -20,7 +20,7 @@ import { installFocusHooks, viewportBox } from "../../../services/focus/focus-ho
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { HOVER_LARGE_ATTRIBUTE, setHoverSource } from "../../../services/hover/hover-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
 import { ExtrasState, ExtrasStore } from "../../../shared/stores/extras.store.js";
@@ -266,7 +266,7 @@ export class McExtrasRoute extends SignalWatcher(McRoutePage) {
         visit.listen(scroller, "scroll", () => flow.scrolled(scroller.scrollTop), { passive: true });
       }
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (this.closest("[inert]")) return;
+      if (pageHeld(this)) return;
       const stops = extrasStopsOf(page);
       this.#stops = stops;
       this.#handlers = extrasFocusHandlers(stops.order, { host, flow, scroller: () => page.scroller });

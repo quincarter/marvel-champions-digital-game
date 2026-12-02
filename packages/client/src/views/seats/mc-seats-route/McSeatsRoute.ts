@@ -25,7 +25,7 @@ import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { HOVER_LARGE_ATTRIBUTE } from "../../../services/hover/hover-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { deckStorage } from "../../../session.js";
 import { SeatsStore } from "../../../shared/stores/seats.store.js";
@@ -294,7 +294,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
     const turn = ++this.#wiring;
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
-      if (!settled || turn !== this.#wiring || !visit.alive || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       seats.leases.end();
       // Back from Deck check (or Table setup): the roster is where it was left.
       if (rememberedScroll) {

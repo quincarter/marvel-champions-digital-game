@@ -20,7 +20,7 @@ import { TrophyRoomFlow } from "../../../scenes/trophy-room/flow.js";
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { TrophyRoomStore } from "../../../shared/stores/trophy-room.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -212,7 +212,7 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || turn !== this.#wiring || !visit.alive || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       const st = store.st;
       const sheetOpen = st.open !== null;
       const stops = trophyRoomStopsOf(page, st.rows, st.filtersOpen, sheetOpen);

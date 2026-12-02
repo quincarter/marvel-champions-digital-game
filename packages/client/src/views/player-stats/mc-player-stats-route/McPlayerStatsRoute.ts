@@ -25,7 +25,7 @@ import { installFocusHooks, viewportBox } from "../../../services/focus/focus-ho
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { HOVER_LARGE_ATTRIBUTE } from "../../../services/hover/hover-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { PlayerStatsState, PlayerStatsStore } from "../../../shared/stores/player-stats.store.js";
 import { onSyncApplied } from "../../../sync/sync-events.js";
@@ -284,7 +284,7 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
       // The new pictures are mounted: the ones the last pass held are given back now.
       this.#leases?.end();
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (this.closest("[inert]")) return;
+      if (pageHeld(this)) return;
       const stops = playerStatsStopsOf(page);
       this.#stops = stops;
       this.#handlers = playerStatsFocusHandlers(stops.order, { host, flow, page: () => this.#page() });
