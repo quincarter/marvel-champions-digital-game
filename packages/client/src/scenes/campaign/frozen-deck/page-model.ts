@@ -3,21 +3,21 @@
  * model (`view/campaign-frozen-deck-model.ts`, which owns every verdict: what is locked, what is open, whether the Market is). The
  * page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type { FrozenDeckPageModel } from "../../../components/frozen-deck/frozen-deck.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { frozenDeckMarketCta, type FrozenDeckModel } from "../../../view/campaign-frozen-deck-model.js";
 import { pageArtOf } from "../shared/page-art.js";
-import type { StatusState } from "../status/status.js";
+import type { StatusState } from "../status/status-state.js";
 
 /** Below this the two columns do not have room and the page stacks: `scenes/deck-builder.ts`'s own wide minimum. */
 const WIDE_MIN_WIDTH = 1000;
 
 export interface FrozenDeckPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly campaignId: string;
   /** The hero's name, from the route; null before the route is read. */
@@ -29,8 +29,7 @@ export interface FrozenDeckPageInput {
 }
 
 export function frozenDeckPageModelOf(input: FrozenDeckPageInput): FrozenDeckPageModel {
-  const { scene, status, model } = input;
-  const frame = campaignFrame(scene);
+  const { frame, status, model } = input;
   const back = t("campaignStatus.back");
   const bar: FrozenDeckPageModel["bar"] = {
     backLabel: frame.phone ? "◂" : back,

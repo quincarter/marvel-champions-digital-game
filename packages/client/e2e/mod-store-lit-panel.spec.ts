@@ -12,7 +12,7 @@ import { waitForScene } from "./wave6-helpers-a.js";
  */
 
 const SCENE = "ModStore";
-const sheet = (page: Page) => page.locator(`#mc-ui [data-scene="${SCENE}"] mc-mod-store-page`);
+const sheet = (page: Page) => page.locator(`#mc-outlet [data-scene="${SCENE}"] mc-mod-store-page`);
 const key = (page: Page, name: string) => sheet(page).locator(`[data-key="${name}"]`).first();
 const tiles = (page: Page) => sheet(page).locator('mc-pack-tile[data-key^="tile:"]');
 

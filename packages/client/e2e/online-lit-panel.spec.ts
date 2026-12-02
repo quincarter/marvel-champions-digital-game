@@ -3,12 +3,14 @@ import { activeScenes, pressKey, trackPageErrors, waitFor } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
- * Play online is one custom element, `mc-online-page`, over the canvas (`scenes/online.ts`), and its name prompt is a
+ * Play online is one custom element, `mc-online-page`, a routed page (`views/online/mc-online-route`), and its name prompt is a
  * dialog element above it (`scenes/online-name.ts`): the keyboard walks the same stops with the DOM focus ring, Enter
  * presses the focused one, Escape backs out of the prompt and then the screen.
  */
 
-const page_ = (page: Page, scene: string, tag: string) => page.locator(`#mc-ui [data-scene="${scene}"] ${tag}`);
+/** Play online is a routed page in the shell's outlet; its name prompt is an overlay in `#mc-ui`. */
+const page_ = (page: Page, scene: string, tag: string) =>
+  page.locator(`${scene === "Online" ? "" : "#mc-ui "}[data-scene="${scene}"] ${tag}`);
 
 const focusOf = (page: Page, scene: string) =>
   page.evaluate(
@@ -61,7 +63,7 @@ test("Play online is a page the keyboard walks, the name prompt stacks above it,
   await expect(online).toBeVisible();
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on the Title", 10000);
-  await expect(page.locator('#mc-ui [data-scene="Online"]')).toHaveCount(0);
+  await expect(page.locator('[data-scene="Online"]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

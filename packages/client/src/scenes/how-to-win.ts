@@ -360,8 +360,14 @@ export class HowToWinScene extends Phaser.Scene {
     this.#starting = true;
     setGuidePrefs(markLessonDone(guidePrefs(), "how-to-win"));
     this.#compose();
-    await startTutorialGame();
+    const opened = await startTutorialGame();
     if (!this.sys.isActive()) return;
+    // Superseded by a newer open: nothing of this page's opened, so Start works again and nothing navigates.
+    if (!opened) {
+      this.#starting = false;
+      this.#compose();
+      return;
+    }
     this.scale.off("resize", this.#compose, this);
     goToScreen(this, SCENES.board);
   }

@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TitleStore } from "./title.store.js";
+import { watch } from "./signals.js";
+
+const platform = vi.hoisted(() => ({ kind: "web" }));
+const store = vi.hoisted(() => ({
+  titleSaves: vi.fn(),
+  retireSave: vi.fn(async (_id: string) => {}),
+}));
+
+vi.mock("../../session.js", () => ({ appSession: () => ({ store }) }));
+vi.mock("../../platform/platform.js", () => ({ detectPlatform: () => platform.kind }));
+vi.mock("../../platform/live-rooms.js", () => ({ fetchLiveRooms: async () => [{}, {}] }));
+vi.mock("../../platform/old-save-notice.js", () => ({ oldSaveNoticeWanted: () => true }));
+vi.mock("../../platform/self-update.js", () => ({
+  lastUpdateFailed: async () => false,
+  readyUpdateVersion: async () => "9.9.9",
+  selfUpdateInfo: async () => null,
+}));
+vi.mock("../../platform/steam-install.js", () => ({
+  onSteamInstallChange: () => () => {},
+  steamInstall: async () => null,
+}));
+vi.mock("../../platform/update-check.js", () => ({
+  checkForUpdate: async () => null,
+  latestReleaseVersion: async () => null,
+}));
+vi.mock("../../platform/update-dismissal.js", () => ({
+  dismissedUpdateVersion: () => null,
+  isUpdateDismissed: () => false,
+}));
+
+const save = (id: string) => ({ id }) as never;
+const tick = async (): Promise<void> => {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  platform.kind = "web";
+  store.titleSaves.mockReset();
+});
+afterEach(() => vi.useRealTimers());
+
+describe("TitleStore", () => {
+  it("redraws a watcher when an answer lands, once for several facts", async () => {
+    const feeds = new TitleStore(() => true);
+    const redraw = vi.fn();
+    const stop = watch(() => feeds.read(), redraw);
+    store.titleSaves.mockResolvedValue({ latest: save("a"), games: [save("a"), save("b")], failed: false });
+    await feeds.refreshSaves();
+    await tick();
+    expect(feeds.continuable?.id).toBe("a");
+    expect(feeds.games).toHaveLength(2);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("uses only the newest saves read", async () => {
+    const feeds = new TitleStore(() => true);
+    let first: (value: unknown) => void = () => {};
+    store.titleSaves
+      .mockImplementationOnce(() => new Promise((resolve) => (first = resolve)))
+      .mockResolvedValueOnce({ latest: save("new"), games: [save("new")], failed: false });
+    const older = feeds.refreshSaves();
+    await feeds.refreshSaves();
+    first({ latest: save("old"), games: [save("old")], failed: false });
+    await older;
+    expect(feeds.continuable?.id).toBe("new");
+  });
+
+  it("drops an answer that lands after the screen has gone", async () => {
+    let live = true;
+    const feeds = new TitleStore(() => live);
+    store.titleSaves.mockResolvedValue({ latest: save("a"), games: [save("a")], failed: false });
+    const read = feeds.refreshSaves();
+    live = false;
+    await read;
+    expect(feeds.continuable).toBeNull();
+  });
+
+  it("says the saves are stuck after the wait, and takes it back when they arrive", async () => {
+    vi.useFakeTimers();
+    const feeds = new TitleStore(() => true);
+    let arrive: (value: unknown) => void = () => {};
+    store.titleSaves.mockImplementationOnce(() => new Promise((resolve) => (arrive = resolve)));
+    const read = feeds.refreshSaves();
+    await vi.advanceTimersByTimeAsync(8001);
+    expect(feeds.savesStuck).toBe(true);
+    arrive({ latest: null, games: [], failed: false });
+    await read;
+    expect(feeds.savesStuck).toBe(false);
+  });
+
+  it("asks twice about a remove never: busy blocks a second tap, and the question closes on success", async () => {
+    const feeds = new TitleStore(() => true);
+    store.titleSaves.mockResolvedValue({ latest: null, games: [], failed: false });
+    feeds.removing = "a";
+    const first = feeds.removeGame("a");
+    expect(feeds.removeBusy).toBe(true);
+    await feeds.removeGame("a");
+    await first;
+    expect(store.retireSave).toHaveBeenCalledTimes(1);
+    expect(feeds.removing).toBeNull();
+    expect(feeds.removeBusy).toBe(false);
+  });
+
+  it("keeps a closed ready-update banner closed", async () => {
+    const feeds = new TitleStore(() => true);
+    feeds.readyDismissed = "9.9.9";
+    feeds.checkReady();
+    await tick();
+    expect(feeds.readyVersion).toBeNull();
+  });
+
+  it("polls for a finished update download on a browser timer, only in the desktop app, and stops with the screen", () => {
+    vi.useFakeTimers();
+    const ends: (() => void)[] = [];
+    platform.kind = "web";
+    new TitleStore(() => true).start((fn) => ends.push(fn));
+    expect(vi.getTimerCount()).toBe(0);
+    platform.kind = "tauri";
+    new TitleStore(() => true).start((fn) => ends.push(fn));
+    expect(vi.getTimerCount()).toBe(1);
+    for (const end of ends) end();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts a new visit clean", () => {
+    const feeds = new TitleStore(() => true);
+    feeds.continuable = save("a");
+    feeds.removing = "a";
+    feeds.reset();
+    expect(feeds.continuable).toBeNull();
+    expect(feeds.removing).toBeNull();
+    expect(feeds.oldSave).toBe(true);
+  });
+});

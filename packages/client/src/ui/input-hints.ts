@@ -42,19 +42,53 @@ export function notifyHintSettingsChanged(): void {
   for (const listener of [...settingsListeners]) listener();
 }
 
-export function bindInputHints(scene: Phaser.Scene, apply: (snapshot: InputHintsSnapshot) => void): InputHints {
+/** What the hints need of the thing they hang on: a clock, the next frame, and the end. A scene is one; a routed page is another. */
+export interface HintsHost {
+  now(): number;
+  /** Calls `fn` once on the next frame. */
+  nextFrame(fn: () => void): void;
+  /** Cancels a pending `nextFrame` call, if any. */
+  cancelFrame(fn: () => void): void;
+  /** Runs `fn` when the host ends. */
+  onEnd(fn: () => void): void;
+  /** Stops listening for the end. */
+  offEnd(fn: () => void): void;
+}
+
+const sceneHost = (scene: Phaser.Scene): HintsHost => ({
+  now: () => scene.time.now,
+  nextFrame: (fn) => void scene.events.once(Phaser.Scenes.Events.UPDATE, fn),
+  cancelFrame: (fn) => void scene.events.off(Phaser.Scenes.Events.UPDATE, fn),
+  onEnd: (fn) => void scene.events.once(Phaser.Scenes.Events.SHUTDOWN, fn),
+  offEnd: (fn) => void scene.events.off(Phaser.Scenes.Events.SHUTDOWN, fn),
+});
+
+export function bindInputHints(
+  screen: Phaser.Scene | HintsHost,
+  apply: (snapshot: InputHintsSnapshot) => void,
+): InputHints {
+  const host = "now" in screen ? screen : sceneHost(screen);
   const animator = new OpennessAnimator();
   let disposed = false;
+  let waiting = false;
   const deliver = (): void => {
     if (disposed) return;
     const settings = appSession().settings;
-    const now = scene.time.now;
+    const now = host.now();
     const state = inputDevice();
     animator.retarget(glyphsExpanded(state), now, settings.reducedMotion);
     apply({ state, settings, openness: animator.value(now, settings.reducedMotion) });
+    // Frames only while the openness is moving: a still screen asks for none, so the loop can sleep.
+    if (animator.animating(now, settings.reducedMotion)) schedule();
   };
   const tick = (): void => {
-    if (!disposed && animator.animating(scene.time.now, appSession().settings.reducedMotion)) deliver();
+    waiting = false;
+    if (!disposed && animator.animating(host.now(), appSession().settings.reducedMotion)) deliver();
+  };
+  const schedule = (): void => {
+    if (waiting || disposed) return;
+    waiting = true;
+    host.nextFrame(tick);
   };
   const offInput = onInputDeviceChange(deliver);
   settingsListeners.add(deliver);
@@ -62,15 +96,14 @@ export function bindInputHints(scene: Phaser.Scene, apply: (snapshot: InputHints
     offInput();
     settingsListeners.delete(deliver);
   };
-  scene.events.on(Phaser.Scenes.Events.UPDATE, tick);
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     off();
-    scene.events.off(Phaser.Scenes.Events.UPDATE, tick);
-    scene.events.off(Phaser.Scenes.Events.SHUTDOWN, dispose);
+    host.cancelFrame(tick);
+    host.offEnd(dispose);
   };
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, dispose);
+  host.onEnd(dispose);
   deliver();
   return { refresh: deliver, dispose };
 }

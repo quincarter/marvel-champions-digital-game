@@ -9,7 +9,7 @@ import { openApp } from "./wave6-helpers-b.js";
  * with the screen.
  */
 
-const panel = (page: Page) => page.locator('#mc-ui [data-scene="Title"] mc-title-page');
+const panel = (page: Page) => page.locator('[data-scene="Title"] mc-title-page');
 
 const focusOf = (page: Page) =>
   page.evaluate(() =>
@@ -38,7 +38,7 @@ test("the Title menu is a panel: rows are DOM buttons, a tap opens the screen, a
   await waitFor(async () => ((await activeScenes(page)).includes("Decks") ? true : null), "Decks opened", 15000);
   // The Title's panel is gone (or hidden) with its screen: nothing of it is left over Decks.
   const left = await page.evaluate(() => {
-    const wrap = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"]');
+    const wrap = document.querySelector<HTMLElement>('[data-scene="Title"]');
     return wrap === null || wrap.style.visibility === "hidden";
   });
   expect(left).toBe(true);

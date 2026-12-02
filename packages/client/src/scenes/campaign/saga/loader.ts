@@ -1,5 +1,5 @@
 /**
- * What the Saga does with what a load came to (the ordering itself is the host's: `CampaignHost.load` gives a newer request of the
+ * What the Saga does with what a load came to (the ordering itself is the host's: `CampaignScreenHost.load` gives a newer request of the
  * same key the win, and an ended visit none). The featured volume is kept by its campaign (a pack change may reorder the numbers). A
  * failed read leaves a shelf already shown as it was with a line saying so, or, with nothing to show yet, sets `loadFailed` so the
  * page offers Try again.

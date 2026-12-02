@@ -4,11 +4,12 @@
  * (`platform/renderer-options.ts`) and the player has not closed the notice on this device. Kept free of the overlay's
  * code, so Title's chunk stays small.
  *
- * The overlay loads on demand (`scenes/scene-loader.ts`, outside its queue of deferred calls), so it is not up at once. Until it is, Title
- * takes no pointer input and `rendererNoticePending()` holds its keys and pad (`conflictPromptOwnsInput`), so nothing
- * on Title is pressed in between and the notice can never come up over the screen a press opened instead.
+ * The overlay loads on demand (`scenes/scene-loader.ts`, outside its queue of deferred calls), so it is not up at once. Until it is,
+ * Title stays fully usable: a press in that window acts normally, and if it leaves Title the launch is given up (`onEnd`), so the
+ * notice never comes up over the screen the press opened. Nothing is held for a notice the player cannot see yet.
  */
 import type Phaser from "phaser";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { canvasFallbackInUse } from "../platform/renderer-options.js";
 import { rendererNoticeDue, rendererNoticeSeen } from "../view/webgl-help.js";
 import { SCENES } from "./keys.js";
@@ -27,7 +28,7 @@ export function rendererNoticeWanted(): boolean {
   return wanted;
 }
 
-/** True between the launch and the overlay coming up: Title's keys and pad are held. */
+/** True between the launch and the overlay coming up. */
 export function rendererNoticePending(): boolean {
   return pending;
 }
@@ -41,37 +42,31 @@ function storage(): Storage | null {
 }
 
 /** True when the notice is up (or on its way), so Title leaves its other one-time questions for later. */
-export function maybeShowRendererNotice(scene: Phaser.Scene): boolean {
-  const manager = scene.scene.manager;
-  if (pending || manager.isActive(SCENES.rendererNotice)) return true;
+export function maybeShowRendererNotice(screen: Phaser.Scene | ScreenHost): boolean {
+  const scene = asHost(screen);
+  if (pending || scene.isActive(SCENES.rendererNotice)) return true;
   if (!rendererNoticeDue(canvasFallbackInUse(), rendererNoticeSeen(storage()))) return false;
   pending = true;
   wanted = true;
-  scene.input.enabled = false;
   const release = (): void => {
     pending = false;
     // Never up in time: a start that comes later would land over whatever screen is up by then.
-    if (!manager.isActive(SCENES.rendererNotice)) wanted = false;
-    timer.remove(false);
-    if (scene.sys.isActive()) scene.input.enabled = true;
+    if (!scene.isActive(SCENES.rendererNotice)) wanted = false;
+    clearInterval(timer);
   };
-  const started = scene.time.now;
-  const timer = scene.time.addEvent({
-    delay: CHECK_MS,
-    loop: true,
-    callback: () => {
-      // Up: its full-screen zone takes Title's pointer from here, and the input check holds Title's keys.
-      if (manager.isActive(SCENES.rendererNotice)) release();
-      else if (scene.time.now - started > GIVE_UP_MS) release();
-    },
-  });
+  const started = Date.now();
+  const timer = setInterval(() => {
+    // Up: its own scrim and the page's overlay layer take the input from here.
+    if (scene.isActive(SCENES.rendererNotice)) release();
+    else if (Date.now() - started > GIVE_UP_MS) release();
+  }, CHECK_MS);
   // Title going away (a link's screen, say) ends the wait; a notice still on its way is stopped as it starts.
-  scene.events.once("shutdown", () => {
-    timer.remove(false);
-    if (!pending && manager.isActive(SCENES.rendererNotice)) return;
+  scene.onEnd(() => {
+    clearInterval(timer);
+    if (!pending && scene.isActive(SCENES.rendererNotice)) return;
     pending = false;
     wanted = false;
-    manager.stop(SCENES.rendererNotice);
+    scene.stopOwn(SCENES.rendererNotice);
   });
   // The overlay's code is loaded here, outside the scene loader's queue of deferred calls: a load that hangs on a bad
   // network must never hold up the screens the player opens once Title is given back. It is launched only once it is
@@ -79,7 +74,7 @@ export function maybeShowRendererNotice(scene: Phaser.Scene): boolean {
   const loaded = sceneLoader()?.load(SCENES.rendererNotice) ?? Promise.resolve();
   void loaded.then(
     () => {
-      if (wanted && pending && scene.sys.isActive()) scene.scene.launch(SCENES.rendererNotice);
+      if (wanted && pending && scene.alive()) scene.launch(SCENES.rendererNotice);
     },
     () => {
       if (pending) release();

@@ -29,7 +29,7 @@ import { onlineSideFits } from "../view/title-online-panel.js";
 import type { TitleFacts } from "../view/title-page-model.js";
 import { titleRankBadgeOf } from "../view/title-rank-badge.js";
 import type { TitleBanner } from "./title-banner.js";
-import type { TitleFeeds } from "./title-feeds.js";
+import type { TitleStore } from "../shared/stores/title.store.js";
 import type { SyncChipInput } from "../components/sync/mc-sync-chip/mc-sync-chip.types.js";
 
 /** The Play online panel needs this much height; a shorter wide screen keeps the plain Campaign / Play online pair. */
@@ -38,7 +38,7 @@ const PROMO_MIN_HEIGHT = 560;
 export interface TitleFactsSource {
   readonly width: number;
   readonly height: number;
-  readonly feeds: TitleFeeds;
+  readonly feeds: TitleStore;
   readonly banner: TitleBanner | null;
   readonly glyphs: ControlGlyphs;
   readonly starting: boolean;

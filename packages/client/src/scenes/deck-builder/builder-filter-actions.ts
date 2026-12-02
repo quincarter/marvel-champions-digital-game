@@ -49,34 +49,34 @@ function openPoolPick(
   chosen: readonly string[] | null | undefined,
   onChange: (chosen: readonly string[]) => void,
 ): void {
-  const { scene } = host;
-  if (scene.scene.isActive(SCENES.poolPick)) return;
-  scene.scene.launch(SCENES.poolPick, {
-    from: scene.scene.key,
+  const { screen } = host;
+  if (screen.isActive(SCENES.poolPick)) return;
+  screen.launch(SCENES.poolPick, {
+    from: screen.key,
     title,
     choices,
     chosen: chosen ?? [],
     onChange: (next) => {
-      if (scene.sys.isActive()) onChange(next);
+      if (screen.alive()) onChange(next);
     },
     onClose: () => {
-      if (scene.sys.isActive()) host.compose();
+      if (screen.alive()) host.compose();
     },
   } satisfies PoolPickSheetData);
 }
 
 /** The search cheat sheet (issue #531): Use puts an example in the search and closes it. */
 function openSearchHelp(host: BuilderHost): void {
-  const { scene } = host;
-  if (scene.scene.isActive(SCENES.searchHelp)) return;
-  scene.scene.launch(SCENES.searchHelp, {
-    from: scene.scene.key,
+  const { screen } = host;
+  if (screen.isActive(SCENES.searchHelp)) return;
+  screen.launch(SCENES.searchHelp, {
+    from: screen.key,
     onUse: (query) => {
       applyFilterText(host, query);
       host.compose();
     },
     onClose: () => {
-      if (scene.sys.isActive()) host.compose();
+      if (screen.alive()) host.compose();
     },
   } satisfies SearchHelpSheetData);
 }

@@ -68,6 +68,7 @@ interface Drag {
  * @cssprop --dialog-width - The box's widest (set from `width`); --dialog-pad the box padding (16px); --dialog-inset the gap round the box (24px, 8px on a phone).
  * @slot - The body: scrolls when it outgrows the box.
  * @slot footer - Buttons under the body.
+ * @slot heading-end - A small mark at the end of the heading's line (the BETA tag).
  * @fires mc-dialog-dismiss - A tap on the scrim, or a swipe down from the grab handle.
  * @fires mc-dialog-tab - Cancelable, raised before the dialog wraps a Tab (`detail.shift`): preventDefault keeps Tab for the host's own focus route.
  * @fires mc-dialog-grab - Cancelable: preventDefault removes the grab handle (the dialog has no back-out path).
@@ -341,7 +342,7 @@ export class McDialog extends LitElement {
               </div>`
             : nothing
         }
-        ${this.heading ? html`<h2 class="heading" id=${this.#titleId}>${this.heading}</h2>` : nothing}
+        ${this.heading ? html`<h2 class="heading" id=${this.#titleId}>${this.heading}<slot name="heading-end"></slot></h2>` : nothing}
         <slot name="intro"></slot>
         <div class="body"><slot></slot></div>
         <div class="footer"><slot name="footer"></slot></div>

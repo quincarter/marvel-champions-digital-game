@@ -27,6 +27,7 @@ import { type HoverPreview, resetHoverCards, screenHoverArea } from "../ui/card-
 import { ConflictAnswers, type NameConflictSheetData } from "./name-conflict/conflict-answers.js";
 import { conflictSheetModelOf } from "./name-conflict/conflict-sheet-model.js";
 import { SCENES } from "./keys.js";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 
 export type { NameConflictSheetData } from "./name-conflict/conflict-answers.js";
@@ -186,7 +187,11 @@ export class NameConflictOverlay extends OverlayScene<"mc-name-conflict-sheet"> 
 }
 
 /** Opens the sheet over `scene` for the seated `decks`; the caller keeps every answer (`onChange`). */
-export function openNameConflictSheet(scene: Phaser.Scene, data: Omit<NameConflictSheetData, "from">): void {
-  if (scene.scene.isActive(SCENES.nameConflict)) return;
-  scene.scene.launch(SCENES.nameConflict, { ...data, from: scene.scene.key } satisfies NameConflictSheetData);
+export function openNameConflictSheet(
+  screen: Phaser.Scene | ScreenHost,
+  data: Omit<NameConflictSheetData, "from">,
+): void {
+  const host = asHost(screen);
+  if (host.isActive(SCENES.nameConflict)) return;
+  host.launch(SCENES.nameConflict, { ...data, from: host.key } satisfies NameConflictSheetData);
 }

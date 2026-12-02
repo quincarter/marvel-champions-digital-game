@@ -17,6 +17,28 @@ export const McConfirmPromptStyles = css`
     --button-row-gap: 12px;
     --button-row-height: 48px;
   }
+  .footer {
+    display: grid;
+    gap: 10px;
+  }
+  .buttons.small {
+    --button-row-height: 36px;
+    --popup-button-size: 11px;
+    width: 200px;
+    max-width: 100%;
+    justify-self: center;
+  }
+  .tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border: 1.5px solid var(--mc-fill-red, #d4262e);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--mc-fill-red, #d4262e) 28%, transparent);
+    font: 700 9px var(--mc-font-mono, monospace);
+    letter-spacing: 1px;
+    vertical-align: middle;
+  }
 
   /* The ink tone: the confirm over Pause, above the sheet it covers. */
   :host([tone="ink"]) {
@@ -35,6 +57,13 @@ export const McConfirmPromptStyles = css`
   }
   :host([tone="ink"]) .buttons {
     --button-row-gap: 10px;
+  }
+  /* The ink tone for a one-time question or notice: the same box, with the sentence as written. */
+  :host([tone="ink"][plain]) .sentence {
+    font-weight: 400;
+    line-height: 1.45;
+    opacity: 0.9;
+    white-space: pre-line;
   }
   @media (max-width: 380px), (max-height: 480px) {
     :host([tone="ink"]) mc-dialog {

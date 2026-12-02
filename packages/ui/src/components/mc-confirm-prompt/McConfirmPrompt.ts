@@ -1,4 +1,4 @@
-import { html, LitElement, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ThemeStyles } from "../../shared/theme.styles.js";
 import type { ControlGlyphs, PopupButton } from "../../shared/popup.types.js";
@@ -19,6 +19,9 @@ import { McConfirmPromptStyles } from "./mc-confirm-prompt.styles.js";
  * @prop width - The box's widest, px (560; Pause's ink confirm sets 420).
  * @prop tone - paper (default) | ink: the destructive confirm over Pause. An ink box with a bold sentence and Bangers
  *   buttons, drawn above the sheet it covers.
+ * @prop plain - With the ink tone: the one-time questions and notices over a screen (sync setup, win rates, renderer notice):
+ *   a regular sentence and the plain buttons, not Pause's bold sentence and Bangers buttons.
+ * @prop tag - A small outlined mark beside the heading (the BETA tag on device sync's questions); none draws no mark.
  * @prop locked - A tap on the scrim answers nothing (a confirm that must be answered).
  * @prop alert - The box is an alertdialog.
  * @prop label - The box's assistive name when it has no heading (the sentence).
@@ -36,6 +39,8 @@ export class McConfirmPrompt extends LitElement {
     width: { type: Number },
     tone: { type: String, reflect: true },
     locked: { type: Boolean },
+    plain: { type: Boolean, reflect: true },
+    tag: { type: String },
     alert: { type: Boolean },
     label: { type: String },
   };
@@ -47,6 +52,8 @@ export class McConfirmPrompt extends LitElement {
   declare width: number;
   declare tone: "paper" | "ink";
   declare locked: boolean;
+  declare plain: boolean;
+  declare tag: string;
   declare alert: boolean;
   declare label: string;
 
@@ -59,12 +66,29 @@ export class McConfirmPrompt extends LitElement {
     this.width = 560;
     this.tone = "paper";
     this.locked = false;
+    this.plain = false;
+    this.tag = "";
     this.alert = false;
     this.label = "";
   }
 
   override render() {
     const ink = this.tone === "ink";
+    const answers = this.buttons.filter((button) => button.size !== "small");
+    const small = this.buttons.filter((button) => button.size === "small");
+    const row = (buttons: readonly PopupButton[], extra = "") =>
+      html`<mc-button-row class=${"buttons" + extra}>
+        ${repeat(
+          buttons,
+          (button) => button.key,
+          (button) =>
+            html`<mc-popup-button
+              .button=${button}
+              .glyph=${this.glyphs[button.key] ?? null}
+              ?display=${ink && !this.plain}
+            ></mc-popup-button>`,
+        )}
+      </mc-button-row>`;
     return html`<mc-dialog
       .heading=${this.heading}
       .width=${this.width}
@@ -74,18 +98,8 @@ export class McConfirmPrompt extends LitElement {
       .label=${this.label}
     >
       <p class="sentence">${this.body}</p>
-      <mc-button-row slot="footer" class="buttons">
-        ${repeat(
-          this.buttons,
-          (button) => button.key,
-          (button) =>
-            html`<mc-popup-button
-              .button=${button}
-              .glyph=${this.glyphs[button.key] ?? null}
-              ?display=${ink}
-            ></mc-popup-button>`,
-        )}
-      </mc-button-row>
+      ${this.tag ? html`<span slot="heading-end" class="tag">${this.tag}</span>` : nothing}
+      <div slot="footer" class="footer">${row(answers)} ${small.length ? row(small, " small") : nothing}</div>
     </mc-dialog>`;
   }
 }

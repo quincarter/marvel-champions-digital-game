@@ -40,6 +40,13 @@ import { hpFraction, hpNumber } from "./hp-format.js";
 import { inspectModel } from "./inspect-model.js";
 import { seatResultOf } from "./team-outcome.js";
 import { cardName, playerName } from "./names.js";
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { t, tPlural, type MessageKey, type Params, type PluralBase } from "../i18n/translate.js";
+import { localizedNameOf } from "./card-names.js";
+import { localizedFaceOf } from "./card-text.js";
+import { unlockNameIn } from "../progression/unlock-names.js";
+import { cardDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { competitiveGameOverOf, type CompetitiveGameOver } from "./competitive-game-over.js";
 
 /**
@@ -109,12 +116,48 @@ export interface GameOverModel {
 
 const ROMAN = ["I", "II", "III", "IV", "V"] as const;
 const numeral = (index: number): string => ROMAN[index] ?? String(index + 1);
-const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 const sentenceCase = (text: string): string => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 
 /** The seat a card counts toward: its controller, or else its owner. Encounter cards count toward nobody. */
 const seatOf = (state: GameState, id: InstanceId | null): PlayerId | null =>
   id ? (controllerOf(state, id) ?? getInstance(state, id)?.ownerId ?? null) : null;
+
+/** The words and names this debrief is told in: the player's language, set once per model. */
+interface Said {
+  readonly lang: CardLanguage;
+  say(key: MessageKey, params?: Params): string;
+  plural(base: PluralBase, count: number, params?: Params): string;
+  /** A card's name in the language, where the table has it; the English one otherwise (a scheme stage, an alter ego). */
+  card(state: GameState, id: InstanceId): string;
+  /** A seat's hero as the table names it, in the language. */
+  player(state: GameState, id: PlayerId): string;
+}
+
+function saidIn(lang: CardLanguage): Said {
+  const local = (state: GameState, id: InstanceId, english: string): string => {
+    if (lang === "en") return english;
+    const card = cardOf(state, id);
+    if (!card) return english;
+    // The name table holds the names that differ for the deck builder; the text table holds every printed face's name
+    // (a main scheme's first stage, a side scheme), so it fills in what the name table has no entry for.
+    const name = localizedNameOf(card.id as string, lang) ?? localizedFaceOf(card.id as string, lang)?.n;
+    if (!name) return english;
+    if (card.type === "hero_identity") {
+      return english === cardDisplayName(card) ? qualifiedHeroName(card, name) : english;
+    }
+    return english === card.name ? name : english;
+  };
+  return {
+    lang,
+    say: (key, params) => t(key, params, lang),
+    plural: (base, count, params) => tPlural(base, count, params, lang),
+    card: (state, id) => local(state, id, cardName(state, id)),
+    player: (state, id) => {
+      const player = state.players.find((seat) => seat.playerId === id);
+      return player ? local(state, player.identity.instanceId, playerName(state, id)) : playerName(state, id);
+    },
+  };
+}
 
 /** The sentence of a card's current text that says the players lose ("…MaGog wins again and the players lose the game."). */
 function losingSentenceOf(state: GameState, id: InstanceId, deps: EngineDeps): string | null {
@@ -129,9 +172,9 @@ function losingSentenceOf(state: GameState, id: InstanceId, deps: EngineDeps): s
  * A card's name as the table shows it. A main scheme is one instance walking its stage cards, so it is named by the
  * stage that is up ("The Injured Senator"), not by its first card.
  */
-function shownName(state: GameState, id: InstanceId): string {
-  if (id === state.mainScheme.instanceId) return mainSchemeStage(state).name ?? cardName(state, id);
-  return cardName(state, id);
+function shownName(state: GameState, id: InstanceId, said: Said): string {
+  if (id === state.mainScheme.instanceId) return mainSchemeStage(state).name ?? said.card(state, id);
+  return said.card(state, id);
 }
 
 /**
@@ -140,26 +183,31 @@ function shownName(state: GameState, id: InstanceId): string {
  * the screen says the number the card reached rather than a threshold it would have to work out ("X is 3 more than the
  * number of players"). Null when the sentence counts something that is not on the card (two environments in play).
  */
-function reachedOn(state: GameState, id: InstanceId, sentence: string): string | null {
+function reachedOn(state: GameState, id: InstanceId, sentence: string, said: Said): string | null {
   const instance = getInstance(state, id);
   if (!instance) return null;
   if (/\bfacedown cards? under\b/i.test(sentence)) {
     const facedown = instance.tucked.filter((tucked) => getInstance(state, tucked)?.faceup === false).length;
-    if (facedown > 0) return `${plural(facedown, "facedown card")} under it`;
+    if (facedown > 0) return said.plural("gameOver.reached.facedown", facedown);
   }
   for (const [name, count] of Object.entries(instance.counters)) {
     if (count > 0 && sentence.toLowerCase().includes(`${name.toLowerCase()} counter`)) {
-      return `${plural(count, `${name} counter`)} on it`;
+      return said.plural("gameOver.reached.counter", count, { name });
     }
   }
-  if (/\bthreat\b/i.test(sentence) && instance.threat > 0) return `${instance.threat} threat on it`;
+  if (/\bthreat\b/i.test(sentence) && instance.threat > 0) {
+    return said.say("gameOver.reached.threat", { count: instance.threat });
+  }
   return null;
 }
 
 /** What the losing sentence says happens, without its condition: "MaGog wins again and the players lose the game." */
-function consequenceOf(sentence: string): string {
+function consequenceOf(sentence: string, said: Said): string {
   const clause = sentence.slice(sentence.lastIndexOf(", ") + 1).trim();
-  return /\blose the game\b/i.test(clause) ? sentenceCase(clause) : "The players lose the game.";
+  // A card's own sentence is English card text; another language's debrief says the plain consequence instead.
+  return said.lang === "en" && /\blose the game\b/i.test(clause)
+    ? sentenceCase(clause)
+    : said.say("gameOver.playersLose");
 }
 
 /**
@@ -186,7 +234,10 @@ export function gameOverModel(
   record: GameRecord,
   config: SessionConfig | null,
   deps: EngineDeps,
+  lang: CardLanguage = artLanguageNow(),
 ): GameOverModel {
+  const said = saidIn(lang);
+  const { say } = said;
   const outcome = state.outcome;
   /**
    * A conceded game is neither a win nor a defeat — the RRG has no concede rule at all, so calling it a loss would
@@ -200,15 +251,15 @@ export function gameOverModel(
   const tone: GameOverTone = seatResult === "win" ? "win" : seatResult === "tie" ? "tie" : "loss";
   // The villain with the active counter: with several villains, the one still standing last.
   const villainState = activeVillain(state);
-  const avatar = cardName(state, villainState.instanceId);
+  const avatar = said.card(state, villainState.instanceId);
   // God of Lies: the villain the table fights is Loki, God of Lies, the shared dial the Avatars' damage and shatter
   // counters land on; the Avatar in the villain slot is only the face of it (docs/phase7-wave9.md section 3.66). So the
   // debrief names Loki and his remaining hit points, never an Avatar's stage.
   const dial = sharedVillain(state);
   const lokiId = dial?.instanceId ?? null;
-  const villain = dial && lokiId ? cardName(state, lokiId) : avatar;
+  const villain = dial && lokiId ? said.card(state, lokiId) : avatar;
   const stage = numeral(villainState.stageIndex);
-  const foe = foeWord(cardOf(state, villainState.instanceId), { lower: true });
+  const foe = foeWord(cardOf(state, villainState.instanceId), { lower: true, lang });
   const round = state.round;
 
   // The scheme that won: with a main scheme per player (Protection Racket), the completed one, not always the first
@@ -217,7 +268,11 @@ export function gameOverModel(
   const losingScheme =
     [state.mainScheme, ...(state.extraMainSchemes ?? [])].find((entry) => entry.completed) ?? state.mainScheme;
   const scheme = mainSchemeStageOf(state, losingScheme);
-  const schemeName = scheme.name ?? cardName(state, losingScheme.instanceId);
+  // Stage one is the card's own printed name, which has a translation; a later stage's name has none.
+  const schemeName =
+    scheme.name === undefined || scheme.name === cardOf(state, losingScheme.instanceId)?.name
+      ? said.card(state, losingScheme.instanceId)
+      : scheme.name;
   const schemeTarget = scaleIn(state, scheme.targetThreat, losingScheme.instanceId);
   const swappedFrom = swapOrigin(state, record, losingScheme.instanceId);
 
@@ -226,8 +281,8 @@ export function gameOverModel(
   );
   const standing =
     dial && lokiId
-      ? `${villain} at ${hpNumber(dial.remaining)} of ${hpNumber(dial.hp)} hit points left`
-      : `${villain} at stage ${stage} and ${villainHp} hit points left`;
+      ? say("gameOver.standing.dial", { villain, remaining: hpNumber(dial.remaining), hp: hpNumber(dial.hp) })
+      : say("gameOver.standing.stage", { villain, stage, hp: villainHp });
   // A win with the active villain still on his feet came from a card's own text ("If there are 3 villains under
   // Routed, the players win the game."): the engine logs every such win as `villainDefeated`
   // (`EffectSpec endGame`), so the screen reads the villain's hit points rather than the reason.
@@ -239,8 +294,12 @@ export function gameOverModel(
   const heroesDown = record.seats.filter((seat) => seat.defeatedInRound !== null);
   const firstDown = [...heroesDown].sort((a, b) => (a.defeatedInRound ?? 0) - (b.defeatedInRound ?? 0))[0];
 
-  const difficulty = difficultyLabelOf(config ?? null);
-  const meta = [`Round ${round}`, difficulty, plural(state.startingPlayerCount, "hero", "heroes")]
+  const difficulty = difficultyLabelOf(config ?? null, lang);
+  const meta = [
+    say("gameOver.meta.round", { round }),
+    difficulty,
+    said.plural("gameOver.meta.heroes", state.startingPlayerCount),
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -254,48 +313,68 @@ export function gameOverModel(
     case "villainDefeated":
     case "allVillainsDefeated": {
       if (scenarioWin) {
-        kicker = "The scenario is won";
-        headline = "The players win";
-        summary = `The scenario's own text ended the game in round ${round}, with ${standing}.`;
+        kicker = say("gameOver.kicker.scenarioWon");
+        headline = say("gameOver.headline.playersWin");
+        summary = say("gameOver.summary.scenarioWon", { round, standing });
         break;
       }
-      kicker = dial && lokiId ? "The shared villain fell" : `Stage ${stage} cleared`;
-      headline = `${villain} defeated`;
-      summary = `${villain} went down in round ${round}, with ${dial && lokiId ? dial.damage : record.damageToVillain} damage dealt to the ${foe} across the game.`;
+      kicker = dial && lokiId ? say("gameOver.kicker.sharedFell") : say("gameOver.kicker.stageCleared", { stage });
+      headline = say("gameOver.headline.defeated", { villain });
+      summary = say("gameOver.summary.defeated", {
+        villain,
+        round,
+        foe,
+        damage: dial && lokiId ? dial.damage : record.damageToVillain,
+      });
       const blow = record.lastVillainDamage;
       if (dial && lokiId) {
         // The last hit landed on an Avatar and moved the dial (or a shatter did): the record's blow names the Avatar, so
         // the line says what the table fought, the dial reaching 0.
-        finalBlow = { title: `${villain} reached 0 hit points`, body: `The shared dial ran out in round ${round}.` };
+        finalBlow = {
+          title: say("gameOver.blow.dialTitle", { villain }),
+          body: say("gameOver.blow.dialBody", { round }),
+        };
       } else if (blow) {
-        const source = blow.sourceInstanceId ? cardName(state, blow.sourceInstanceId) : null;
+        const source = blow.sourceInstanceId ? said.card(state, blow.sourceInstanceId) : null;
         const seat = seatOf(state, blow.sourceInstanceId);
         finalBlow = source
           ? {
-              title: `${source} landed the last ${blow.amount}`,
+              title: say("gameOver.blow.landedTitle", { source, amount: blow.amount }),
               body: seat
-                ? `${playerName(state, seat)} finished ${villain} in round ${blow.round}.`
-                : `It finished ${villain} in round ${blow.round}.`,
+                ? say("gameOver.blow.finishedBy", { seat: said.player(state, seat), villain, round: blow.round })
+                : say("gameOver.blow.finished", { villain, round: blow.round }),
             }
-          : { title: `${villain} defeated`, body: `The last ${blow.amount} damage landed in round ${blow.round}.` };
+          : {
+              title: say("gameOver.headline.defeated", { villain }),
+              body: say("gameOver.blow.lastDamage", { amount: blow.amount, round: blow.round }),
+            };
       }
       break;
     }
     case "playerConceded": {
-      kicker = "Game conceded";
-      headline = concededBy ? `${playerName(state, concededBy)} conceded` : "The table conceded";
-      summary = `The game was given up in round ${round}, with ${standing}.`;
+      kicker = say("gameOver.kicker.conceded");
+      headline = concededBy
+        ? say("gameOver.headline.concededBy", { player: said.player(state, concededBy) })
+        : say("gameOver.headline.tableConceded");
+      summary = say("gameOver.summary.conceded", { round, standing });
       break;
     }
     case "allPlayersDefeated": {
-      kicker = "Every hero is defeated";
-      headline = `${villain} wins this one`;
-      summary = `Every hero was down by round ${round}, with ${standing}.`;
+      kicker = say("gameOver.kicker.allDown");
+      headline = say("gameOver.headline.villainWins", { villain });
+      summary = say("gameOver.summary.allDown", { round, standing });
       const last = record.lastEliminated;
       if (last) {
         finalBlow = {
-          title: `${playerName(state, last.playerId)} was the last to fall`,
-          body: `Defeated in round ${last.round}, with ${villain} still at ${dial && lokiId ? `${hpNumber(dial.remaining)} of ${hpNumber(dial.hp)}` : villainHp} hit points.`,
+          title: say("gameOver.blow.lastToFallTitle", { player: said.player(state, last.playerId) }),
+          body: say("gameOver.blow.lastToFallBody", {
+            round: last.round,
+            villain,
+            hp:
+              dial && lokiId
+                ? say("gameOver.hpOf", { remaining: hpNumber(dial.remaining), hp: hpNumber(dial.hp) })
+                : villainHp,
+          }),
         };
       }
       break;
@@ -303,9 +382,9 @@ export function gameOverModel(
     // RRG 1.8 "Encounter Deck" (p. 17): "If there are no cards in both the encounter deck and the encounter discard
     // pile simultaneously … the players lose."
     case "encounterDeckExhausted": {
-      kicker = "The encounter deck ran dry";
-      headline = `${villain} wins this one`;
-      summary = `The encounter deck and its discard pile were both empty in round ${round}, with ${standing}.`;
+      kicker = say("gameOver.kicker.deckDry");
+      headline = say("gameOver.headline.villainWins", { villain });
+      summary = say("gameOver.summary.deckDry", { round, standing });
       break;
     }
     // A card's own text ended the game, and the engine always names that card (`GameOutcome.sourceInstanceId`): not a
@@ -320,58 +399,73 @@ export function gameOverModel(
       const lost = outcome?.result === "loss" && outcome.reason === "cardAbility" ? outcome : null;
       // A game saved before the engine recorded the source on every such loss can still hold none.
       const sourceId: InstanceId | undefined = lost?.sourceInstanceId;
-      const source = sourceId ? shownName(state, sourceId) : null;
-      const tripper = lost?.causeInstanceId ? cardName(state, lost.causeInstanceId) : null;
-      kicker = "A card ended the game";
-      headline = `${villain} wins this one`;
-      summary = `${source ?? "A card's own text"} ended the game in round ${round}, with ${standing}.`;
+      const source = sourceId ? shownName(state, sourceId, said) : null;
+      const tripper = lost?.causeInstanceId ? said.card(state, lost.causeInstanceId) : null;
+      kicker = say("gameOver.kicker.cardEnded");
+      headline = say("gameOver.headline.villainWins", { villain });
+      summary = say("gameOver.summary.cardEnded", { source: source ?? say("gameOver.cardText"), round, standing });
       if (sourceId && source) {
         const line = losingSentenceOf(state, sourceId, deps);
-        const reached = line ? reachedOn(state, sourceId, line) : null;
+        const reached = line ? reachedOn(state, sourceId, line, said) : null;
+        const ended = say("gameOver.blow.endedTitle", { source });
         if (tripper) {
-          finalBlow = { title: `${tripper} left play`, body: `${source} ends the game.`, cardInstanceId: sourceId };
-          cause = `${tripper} left play. ${source} ends the game.`;
+          finalBlow = {
+            title: say("gameOver.blow.leftPlay", { card: tripper }),
+            body: say("gameOver.blow.sourceEnds", { source }),
+            cardInstanceId: sourceId,
+          };
+          cause = say("gameOver.cause.leftPlay", { card: tripper, source });
         } else if (line && reached) {
-          const body = `${sentenceCase(reached)}. ${consequenceOf(line)}`;
-          finalBlow = { title: `${source} ended the game`, body, cardInstanceId: sourceId };
-          cause = `${source}: ${reached}. ${consequenceOf(line)}`;
+          const consequence = consequenceOf(line, said);
+          const body = `${sentenceCase(reached)}. ${consequence}`;
+          finalBlow = { title: ended, body, cardInstanceId: sourceId };
+          cause = say("gameOver.cause.reached", { source, reached, consequence });
         } else {
-          const body = line ?? `Its own text says the players lose, and its condition was met in round ${round}.`;
-          finalBlow = { title: `${source} ended the game`, body, cardInstanceId: sourceId };
-          cause = `${source}: ${body}`;
+          // The card's own sentence is English card text: another language gets the plain line, with the card a tap away.
+          const body = (lang === "en" ? line : null) ?? say("gameOver.blow.ownText", { round });
+          finalBlow = { title: ended, body, cardInstanceId: sourceId };
+          cause = say("gameOver.cause.body", { source, body });
         }
         // Worlds Collide: the pod's shared threat reached its target, which is the shared scheme's own loss.
         const sharedLoss = sharedScheme(state);
         if (sharedLoss && sharedLoss.instanceId === sourceId) {
-          const reached = `${sharedLoss.threat} of ${sharedLoss.target} threat`;
+          const reached = say("gameOver.reached.sharedThreat", {
+            threat: sharedLoss.threat,
+            target: sharedLoss.target,
+          });
           finalBlow = {
-            title: `${source} ended the game`,
-            body: `The shared threat reached ${reached}. The players lose the game.`,
+            title: ended,
+            body: say("gameOver.blow.sharedBody", { reached }),
             cardInstanceId: sourceId,
           };
-          cause = `${source}: ${reached}. The players lose the game.`;
+          cause = say("gameOver.cause.reached", { source, reached, consequence: say("gameOver.playersLose") });
         }
       }
       break;
     }
     default: {
-      kicker = "The scheme succeeded";
-      headline = "The scheme wins";
-      summary = `${schemeName} reached ${schemeTarget} threat in round ${round}.`;
+      kicker = say("gameOver.kicker.schemeWon");
+      headline = say("gameOver.headline.schemeWins");
+      summary = say("gameOver.summary.schemeWon", { scheme: schemeName, target: schemeTarget, round });
       // Change of Venue swapped the scheme out mid-game: say so, or the loss names a scheme the table never started on.
-      const replaced = swappedFrom ? ` It replaced ${swappedFrom.name} in round ${swappedFrom.round}.` : "";
+      const replaced = swappedFrom
+        ? say("gameOver.summary.replaced", { name: swappedFrom.name, round: swappedFrom.round })
+        : "";
       summary += replaced;
       const last = record.lastThreat;
       if (last) {
-        const source = last.sourceInstanceId ? cardName(state, last.sourceInstanceId) : null;
-        const against = last.againstPlayerId ? playerName(state, last.againstPlayerId) : null;
+        const source = last.sourceInstanceId ? said.card(state, last.sourceInstanceId) : null;
+        const against = last.againstPlayerId ? said.player(state, last.againstPlayerId) : null;
         const body =
           source && against
-            ? `Placed by ${source} scheming against ${against}.`
+            ? say("gameOver.blow.placedAgainst", { source, player: against })
             : source
-              ? `The last ${last.amount} threat came from ${source}.`
-              : `The last ${last.amount} threat went on in round ${last.round}.`;
-        finalBlow = { title: `${schemeName} hit ${schemeTarget} threat`, body: body + replaced };
+              ? say("gameOver.blow.threatFrom", { amount: last.amount, source })
+              : say("gameOver.blow.threatWent", { amount: last.amount, round: last.round });
+        finalBlow = {
+          title: say("gameOver.blow.schemeTitle", { scheme: schemeName, target: schemeTarget }),
+          body: body + replaced,
+        };
       }
       break;
     }
@@ -383,50 +477,57 @@ export function gameOverModel(
       value:
         dial && lokiId
           ? dial.defeated
-            ? "Defeated"
-            : `${hpNumber(dial.remaining)} of ${hpNumber(dial.hp)} HP left`
+            ? say("gameOver.stat.defeated")
+            : say("gameOver.stat.dialLeft", { remaining: hpNumber(dial.remaining), hp: hpNumber(dial.hp) })
           : tone === "win" && !scenarioWin
-            ? `Stage ${stage} cleared`
-            : `Stage ${stage} · ${villainHp} HP left`,
-      note: `${dial && lokiId ? dial.damage : record.damageToVillain} damage dealt to ${villain}`,
+            ? say("gameOver.stat.stageCleared", { stage })
+            : say("gameOver.stat.stageLeft", { stage, hp: villainHp }),
+      note: say("gameOver.stat.damageTo", { damage: dial && lokiId ? dial.damage : record.damageToVillain, villain }),
     },
     {
-      label: "Threat removed",
-      value: `${record.threatRemoved} total`,
-      note: `${record.threatPlaced} placed across ${plural(round, "round")}`,
+      label: say("gameOver.stat.threatRemoved"),
+      value: say("gameOver.stat.total", { count: record.threatRemoved }),
+      note: say("gameOver.stat.placedAcross", {
+        placed: record.threatPlaced,
+        rounds: said.plural("gameOver.stat.rounds", round),
+      }),
     },
     {
-      label: "Heroes down",
-      value: `${heroesDown.length} of ${state.startingPlayerCount}`,
+      label: say("gameOver.stat.heroesDown"),
+      value: say("gameOver.stat.downOf", { down: heroesDown.length, total: state.startingPlayerCount }),
       note: firstDown
-        ? `${playerName(state, firstDown.playerId)} defeated in round ${firstDown.defeatedInRound}`
-        : "Every hero stood to the end",
+        ? say("gameOver.stat.defeatedInRound", {
+            player: said.player(state, firstDown.playerId),
+            round: firstDown.defeatedInRound ?? round,
+          })
+        : say("gameOver.stat.allStood"),
     },
   ];
 
   const quickStats =
     tone === "win"
       ? [
-          { label: "Rounds", value: String(round) },
-          { label: "Dmg dealt", value: String(record.damageToEnemies) },
-          { label: "Hero KOs", value: String(heroesDown.length) },
+          { label: say("gameOver.quick.rounds"), value: String(round) },
+          { label: say("gameOver.quick.damage"), value: String(record.damageToEnemies) },
+          { label: say("gameOver.quick.koes"), value: String(heroesDown.length) },
         ]
       : [
-          { label: "Rounds", value: String(round) },
-          { label: "Dmg dealt", value: String(record.damageToEnemies) },
-          { label: "Thwart", value: String(record.threatRemoved) },
+          { label: say("gameOver.quick.rounds"), value: String(round) },
+          { label: say("gameOver.quick.damage"), value: String(record.damageToEnemies) },
+          { label: say("gameOver.quick.thwart"), value: String(record.threatRemoved) },
         ];
 
   const seats: GameOverSeat[] = record.seats.map((seat) => {
     const player = state.players.find((candidate) => candidate.playerId === seat.playerId);
-    const played = plural(seat.cardsPlayed, "card") + " played";
+    const played = said.plural("gameOver.seat.played", seat.cardsPlayed);
+    const seatName = said.player(state, seat.playerId);
     if (seat.satOut || player?.sittingOut) {
-      return { name: playerName(state, seat.playerId), detail: "Sat out", defeated: false, satOut: true };
+      return { name: seatName, detail: say("gameOver.seat.satOut"), defeated: false, satOut: true };
     }
     if (seat.defeatedInRound !== null || !player) {
       return {
-        name: playerName(state, seat.playerId),
-        detail: `Defeated R${seat.defeatedInRound ?? round} · ${played}`,
+        name: seatName,
+        detail: say("gameOver.seat.defeated", { round: seat.defeatedInRound ?? round, played }),
         defeated: true,
         satOut: false,
       };
@@ -434,14 +535,20 @@ export function gameOverModel(
     const id = player.identity.instanceId;
     const hp = remainingHitPoints(state, id, deps);
     const max = maxHitPoints(state, id, deps);
-    const health = hp !== undefined && max !== undefined ? `${hpFraction(hp, max)} HP · ` : "";
-    return { name: playerName(state, seat.playerId), detail: `${health}${played}`, defeated: false, satOut: false };
+    const health =
+      hp !== undefined && max !== undefined
+        ? `${say("gameOver.seat.health", { fraction: hpFraction(hp, max) })} · `
+        : "";
+    return { name: seatName, detail: `${health}${played}`, defeated: false, satOut: false };
   });
 
   const topDamage = [...record.seats].sort((a, b) => b.damage - a.damage)[0];
   const mvp =
     tone === "win" && topDamage && topDamage.damage > 0
-      ? { name: playerName(state, topDamage.playerId), detail: `${topDamage.damage} damage` }
+      ? {
+          name: said.player(state, topDamage.playerId),
+          detail: say("gameOver.mvp.damage", { damage: topDamage.damage }),
+        }
       : null;
 
   const competitive = competitiveGameOverOf(state, config, config?.localSeats);
@@ -456,14 +563,19 @@ export function gameOverModel(
     stats,
     quickStats,
     beatsHeading:
-      concededBy || tone === "tie" ? "How it went" : tone === "win" ? "How it was won" : "Where it went wrong",
+      concededBy || tone === "tie"
+        ? say("gameOver.beats.howItWent")
+        : tone === "win"
+          ? say("gameOver.beats.howWon")
+          : say("gameOver.beats.wentWrong"),
     beats: turningPoints(
       state,
       record,
       tone,
       avatar,
       outcome?.reason ?? null,
-      lossLine(state, record, cause, finalBlow),
+      lossLine(state, record, cause, finalBlow, said),
+      lang,
     ),
     seats,
     mvp,
@@ -497,16 +609,17 @@ function lossLine(
   record: GameRecord,
   cause: string | null,
   finalBlow: GameOverModel["finalBlow"],
+  said: Said,
 ): string | null {
   switch (state.outcome?.reason) {
     case "cardAbility":
       return cause ?? (finalBlow ? `${finalBlow.title}. ${finalBlow.body}` : null);
     case "allPlayersDefeated":
       return record.lastEliminated
-        ? `${playerName(state, record.lastEliminated.playerId)} was the last to fall.`
+        ? said.say("gameOver.loss.lastToFall", { player: said.player(state, record.lastEliminated.playerId) })
         : null;
     case "encounterDeckExhausted":
-      return "The encounter deck and its discard pile both ran out.";
+      return said.say("gameOver.loss.deckOut");
     default:
       return null;
   }
@@ -524,23 +637,28 @@ export function turningPoints(
   villain: string,
   reason: string | null = null,
   lead: string | null = null,
+  lang: CardLanguage = artLanguageNow(),
 ): readonly GameOverBeat[] {
+  const said = saidIn(lang);
   const beats: GameOverBeat[] = [];
   for (const entry of record.rounds) {
     if (entry.crisisBlocks > 0) {
       beats.push({
         round: entry.round,
-        text: `Crisis blocked ${plural(entry.crisisBlocks, "threat removal")} from the main scheme.`,
+        text: said.plural("gameOver.beat.crisis", entry.crisisBlocks),
       });
     }
     for (const playerId of entry.heroesDefeated) {
-      beats.push({ round: entry.round, text: `${playerName(state, playerId)} was defeated.` });
+      beats.push({
+        round: entry.round,
+        text: said.say("gameOver.beat.defeated", { player: said.player(state, playerId) }),
+      });
     }
     if (tone === "win" && entry.villainStageAdvanced) {
-      beats.push({ round: entry.round, text: `${villain} was pushed to the next stage.` });
+      beats.push({ round: entry.round, text: said.say("gameOver.beat.pushed", { villain }) });
     } else if (tone === "win" && entry.villainStageRevealed) {
       // Revealed by the villain's own scheme, not pushed by the players (Apocalypse).
-      beats.push({ round: entry.round, text: `${villain} moved to the next stage.` });
+      beats.push({ round: entry.round, text: said.say("gameOver.beat.moved", { villain }) });
     }
   }
   // The heaviest threat round explains a scheme loss only; under any other loss it reads as the cause and is not.
@@ -549,7 +667,7 @@ export function turningPoints(
   if (heaviest && heaviest.threatPlaced > 0 && (tone === "win" || schemeLoss)) {
     beats.push({
       round: heaviest.round,
-      text: `The heaviest round for threat: ${heaviest.threatPlaced} placed, ${heaviest.threatRemoved} removed.`,
+      text: said.say("gameOver.beat.heaviest", { placed: heaviest.threatPlaced, removed: heaviest.threatRemoved }),
     });
   }
   const rest = beats.sort((a, b) => a.round - b.round);
@@ -563,11 +681,14 @@ export function turningPoints(
 export function newsParts(
   news: { readonly points: number; readonly unlocked: readonly string[] } | null,
   extrasNews: number,
+  lang: CardLanguage = artLanguageNow(),
 ): readonly string[] {
   return [
-    news && news.points > 0 ? `+${news.points} champion points` : null,
-    news && news.unlocked.length > 0 ? `Unlocked: ${news.unlocked.join(", ")}` : null,
-    extrasNews > 0 ? `${extrasNews} new in Extras` : null,
+    news && news.points > 0 ? t("gameOver.news.points", { points: news.points }, lang) : null,
+    news && news.unlocked.length > 0
+      ? t("gameOver.news.unlocked", { names: news.unlocked.map((name) => unlockNameIn(name, lang)).join(", ") }, lang)
+      : null,
+    extrasNews > 0 ? tPlural("gameOver.news.extras", extrasNews, undefined, lang) : null,
   ].filter((part): part is string => part !== null);
 }
 
@@ -586,14 +707,27 @@ export interface RematchAction {
  * "Play again" is that config with a new seed (docs/phase7-wave10-client.md section 9, owner answers 24A and 26A).
  * "New random scenario" is offered only when the game began as Random.
  */
-export function rematchActionsOf(config: SessionConfig | null): readonly RematchAction[] {
+export function rematchActionsOf(
+  config: SessionConfig | null,
+  lang: CardLanguage = artLanguageNow(),
+): readonly RematchAction[] {
   const customCivilWar =
     config !== null && config.mainSchemeStageIds !== undefined && describeCivilWar(config) !== null;
   const actions: RematchAction[] = [
-    { kind: "fresh", label: customCivilWar ? "Play again" : "Run it back", primary: true },
-    { kind: "sameSeed", label: "Same seed, same hands", primary: false },
+    {
+      kind: "fresh",
+      label: t(customCivilWar ? "gameOver.rematch.again" : "gameOver.rematch.runItBack", undefined, lang),
+      primary: true,
+    },
+    { kind: "sameSeed", label: t("gameOver.rematch.sameSeed", undefined, lang), primary: false },
   ];
-  if (config?.randomScenario) actions.splice(1, 0, { kind: "newRandom", label: "New random scenario", primary: false });
+  if (config?.randomScenario) {
+    actions.splice(1, 0, {
+      kind: "newRandom",
+      label: t("gameOver.rematch.newRandom", undefined, lang),
+      primary: false,
+    });
+  }
   return actions;
 }
 

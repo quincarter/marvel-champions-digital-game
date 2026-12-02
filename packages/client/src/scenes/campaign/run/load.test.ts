@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
-import type { LoadOutcome } from "../shared/campaign-host.js";
+import type { LoadOutcome } from "../shared/campaign-screen-host.js";
 import type { UnfoldedRouteGuard } from "../unfolded-game-route.js";
 import { loadRun, type RunLoadDeps } from "./load.js";
 

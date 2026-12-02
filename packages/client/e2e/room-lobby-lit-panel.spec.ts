@@ -13,7 +13,7 @@ import { openApp } from "./wave6-helpers-b.js";
  */
 
 const SCENE = "RoomLobby";
-const sheet = (page: Page) => page.locator(`#mc-ui [data-scene="${SCENE}"] mc-room-lobby-page`);
+const sheet = (page: Page) => page.locator(`[data-scene="${SCENE}"] mc-room-lobby-page`);
 const key = (page: Page, name: string) => sheet(page).locator(`[data-key="${name}"]`).first();
 
 const calls = (page: Page): Promise<string[]> =>
@@ -228,7 +228,7 @@ test("on a small phone the host's Seats controls sit whole inside the seats list
         }
         return null;
       };
-      const page = document.querySelector(`#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page`)!;
+      const page = document.querySelector(`[data-scene="RoomLobby"] mc-room-lobby-page`)!;
       const button = deep(page.shadowRoot!, `[data-key="${name}"]`)!.getBoundingClientRect();
       const list = deep(page.shadowRoot!, '[data-key="list:seats"]')!.getBoundingClientRect();
       return {

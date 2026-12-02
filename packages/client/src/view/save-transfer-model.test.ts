@@ -73,9 +73,9 @@ describe("links and code text", () => {
   it("shows the code in groups of four", () => {
     expect(codeTextOf(CODE)).toBe("ABCD-EFGH-JKMN");
   });
-  it("builds the QR link on the current page's address", () => {
-    expect(receiveLinkOf(CODE, { origin: "https://play.example", pathname: "/app/" })).toBe(
-      "https://play.example/app/#receive=ABCDEFGH.JKMN",
+  it("builds the QR link on the site root, whatever screen's path the page is on", () => {
+    expect(receiveLinkOf(CODE, { origin: "https://play.example", pathname: "/decks/builder" })).toBe(
+      "https://play.example/#receive=ABCDEFGH.JKMN",
     );
   });
 });

@@ -19,7 +19,7 @@ export const LOBBY_FEATURE = defineFeature<LobbyEvent>(LOBBY_EVENT, {
   "dismiss-result": {},
   seat: {
     seat: ["string"],
-    action: oneOfAt<LobbyEvent, "seat", "action">()(["remove", "leave", "ask", "take", "withdraw"]),
+    action: oneOfAt<LobbyEvent, "seat", "action">()(["leave", "ask", "take", "withdraw", "remove"]),
     participant: ["string", "undefined"],
   },
   "seat-play": {

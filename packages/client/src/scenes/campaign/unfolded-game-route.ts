@@ -8,6 +8,7 @@ import type Phaser from "phaser";
 import { unfoldedGameOf } from "../../campaign/unfolded-game.js";
 import type { CampaignRecord } from "../../engine/campaign-storage.js";
 import { appSession } from "../../session.js";
+import { t } from "../../i18n/translate.js";
 import { goToScreen, requestScreenAsync } from "../../ui/transitions.js";
 import { SCENES } from "../keys.js";
 
@@ -35,7 +36,7 @@ export async function routeUnfoldedGame(
   guard?: UnfoldedRouteGuard,
 ): Promise<UnfoldedRoute> {
   if (!record.attempt) return { kind: "none" };
-  // The caller's visit when it has one (`CampaignHost`), else the scene being active: checked after every await, so a visit that
+  // The caller's visit when it has one (`CampaignScreenHost`), else the scene being active: checked after every await, so a visit that
   // ended (or a scene reopened on another run) neither resumes a game nor navigates.
   const alive = (): boolean => (guard ? guard.alive() : scene.sys.isActive());
   const { store } = appSession();
@@ -43,13 +44,16 @@ export async function routeUnfoldedGame(
   if (!alive()) return { kind: "routed" };
   const game = unfoldedGameOf(record, saves);
   if (!game) return { kind: "none" };
-  await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
+  const opened = await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
   if (!alive()) return { kind: "routed" };
+  // False: a newer open took the session first, and the game on it is not this run's (#1106 review). Nothing was discarded:
+  // the caller shows its recoverable error, whose Try again resumes the finished game again, and never deals the issue anew.
+  if (!opened) return { kind: "refused", gameId: game.id, error: t("room.startResult.anotherGameOpened") };
   if (store.state.status === "failed" || !store.state.game?.outcome) return { kind: "none" };
   const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
   const accepted = guard ? await guard.navigate(go) : await go();
   if (accepted || !alive()) return { kind: "routed" };
-  return { kind: "refused", gameId: game.id, error: "the Aftermath screen would not open" };
+  return { kind: "refused", gameId: game.id, error: t("campaign.unfolded.aftermathRefused") };
 }
 
 /**
@@ -67,7 +71,7 @@ export async function routeUnfoldedGameOrForce(scene: Phaser.Scene, record: Camp
 /** What a screen with a visit lifetime hands the route: whether its visit is still open, and a hand-over that can be refused. */
 export interface UnfoldedRouteGuard {
   readonly alive: () => boolean;
-  /** The visit's signal (`CampaignHost.scope().signal`): a queued resume of a visit that ended does nothing. */
+  /** The visit's signal (`CampaignScreenHost.scope().signal`): a queued resume of a visit that ended does nothing. */
   readonly signal?: AbortSignal;
   readonly navigate: (go: () => boolean | void | Promise<boolean | void>) => Promise<boolean>;
 }

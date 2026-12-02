@@ -11,7 +11,7 @@ import { openApp } from "./wave6-helpers-b.js";
  * page element, `mc-deck-builder-page`, with real search inputs, native scrolling and a windowed pool list.
  */
 
-const sheetOf = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${scene}"]`);
+const sheetOf = (page: Page, scene: string) => page.locator(`[data-scene="${scene}"]`);
 
 const focusOf = (page: Page, scene: string) =>
   page.evaluate(
@@ -103,7 +103,7 @@ test("the pack picker is a panel: rows toggle, All clears, Done closes", async (
 
 // ---- The builder screen itself ----------------------------------------------------------------------------------
 
-const builderSheet = (page: Page) => page.locator('#mc-ui [data-scene="DeckBuilder"]');
+const builderSheet = (page: Page) => page.locator('[data-scene="DeckBuilder"]');
 interface Box {
   x: number;
   y: number;
@@ -239,7 +239,7 @@ test("the deck list on the ink rail reads in paper: card names, copies and group
   const colors = await waitFor(
     () =>
       page.evaluate(() => {
-        const host = document.querySelector("#mc-ui mc-deck-builder-page");
+        const host = document.querySelector("#mc-outlet mc-deck-builder-page");
         const rail = host?.shadowRoot?.querySelector<HTMLElement>(".rail-right");
         const list = rail?.querySelector("mc-deck-list");
         const head = list?.shadowRoot?.querySelector(".head");

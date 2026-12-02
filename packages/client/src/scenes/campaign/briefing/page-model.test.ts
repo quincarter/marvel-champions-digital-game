@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type Phaser from "phaser";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { newBriefingState, type BriefingState } from "./context.js";
 import type { BriefingHints } from "./hints.js";
@@ -35,7 +34,6 @@ vi.mock("./chrome-model.js", () => ({
 
 const leases = {} as PictureLeases;
 const hints = { glyph: () => null } as unknown as BriefingHints;
-const scene = {} as Phaser.Scene;
 
 function state(pending: boolean): BriefingState {
   return {
@@ -45,7 +43,8 @@ function state(pending: boolean): BriefingState {
   };
 }
 
-const modelOf = (s: BriefingState) => pageModelOf({ scene, state: s, leases, hints, deckProblems: () => new Map() })!;
+const modelOf = (s: BriefingState) =>
+  pageModelOf({ frame: frame as never, state: s, leases, hints, deckProblems: () => new Map() })!;
 
 beforeEach(() => {
   frame.phone = false;
@@ -55,7 +54,7 @@ beforeEach(() => {
 describe("the Briefing page model", () => {
   it("is null before the run is loaded", () => {
     const s = { ...state(false), record: null };
-    expect(pageModelOf({ scene, state: s, leases, hints, deckProblems: () => new Map() })).toBeNull();
+    expect(pageModelOf({ frame: frame as never, state: s, leases, hints, deckProblems: () => new Map() })).toBeNull();
   });
 
   it("shows the story, the sections and no call when nothing is pending", () => {

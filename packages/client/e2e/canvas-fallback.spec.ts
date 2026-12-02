@@ -168,3 +168,23 @@ test("a browser with WebGL never sees the notice", async ({ page }) => {
   expect(await rendererType(page)).toBe(2);
   expect(await activeScenes(page)).not.toContain(NOTICE);
 });
+
+test("a press on Title while the notice is still loading acts normally, and the notice never comes up over the screen it opened", async ({
+  page,
+}) => {
+  await switchWebglOff(page);
+  // The notice's code arrives late: Title is up and usable for several seconds before the notice could be shown.
+  await page.route("**/renderer-notice*.js", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await route.continue();
+  });
+  await openApp(page);
+  await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "Title", 30000);
+  await clickText(page, "Decks", { sceneKey: "Title" });
+  await waitForScene(page, "Decks");
+  // Well past the late load: the notice has been given up, not shown over Decks.
+  await page.waitForTimeout(6000);
+  const scenes = await activeScenes(page);
+  expect(scenes).toContain("Decks");
+  expect(scenes).not.toContain(NOTICE);
+});

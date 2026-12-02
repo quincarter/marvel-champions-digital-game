@@ -15,6 +15,7 @@
  * it and times the "Now playing" announcement, published for `mc-toast` in the chrome layer (`ui/toast-state.ts`).
  */
 import Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import type { Track } from "../audio/music-catalog.js";
 import { font } from "../tokens.js";
 import { musicSlots, setShownMusicButton, shownMusicButton } from "../ui/music-slot.js";
@@ -211,7 +212,7 @@ export class MusicButtonScene extends Phaser.Scene {
       return;
     }
     this.#dismiss(true);
-    this.scene.launch(SCENES.musicPlayer);
+    overlays.openMusicPlayer();
   }
 
   #place(rect: Rect | null): void {

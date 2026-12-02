@@ -3,7 +3,6 @@
  * (`view/campaign-finale-model.ts`, which owns the stats, the hero lines and the page crop) and the box's story. The page and its elements
  * render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import { crewLineForSeat, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
@@ -11,11 +10,11 @@ import type { FinalePageModel, FinalePanelModel } from "../../../components/fina
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import { finaleHeroLineFor, finaleSpreadCropFor, type FinaleView } from "../../../view/campaign-finale-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { heroFace, sourcePicture } from "../briefing/pictures.js";
-import type { StatusState } from "../status/status.js";
+import type { StatusState } from "../status/status-state.js";
 
 const seatHeroName = (id: string): string => {
   const card = campaignCardsById().get(id);
@@ -23,7 +22,8 @@ const seatHeroName = (id: string): string => {
 };
 
 export interface FinalePageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly record: CampaignRecord | null;
   readonly view: FinaleView | null;
@@ -34,8 +34,7 @@ export interface FinalePageInput {
 }
 
 export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
-  const { scene, record, view, status } = input;
-  const frame = campaignFrame(scene);
+  const { frame, record, view, status } = input;
   if (status || !record || !view) {
     const state = status ?? { kind: "loading" as const };
     return {

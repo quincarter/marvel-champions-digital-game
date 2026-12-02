@@ -16,7 +16,11 @@ import "../../../components/player-stats/mc-stats-credited/mc-stats-credited.js"
 import "../../../components/player-stats/mc-stats-matchup-legend/mc-stats-matchup-legend.js";
 import "../../../components/player-stats/mc-stats-source-switch/mc-stats-source-switch.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
-import { STATS_RENDERED, statsEvent } from "../../../components/player-stats/shared/stats-events.types.js";
+import {
+  STATS_MORE_CHANGED,
+  STATS_RENDERED,
+  statsEvent,
+} from "../../../components/player-stats/shared/stats-events.types.js";
 import "../../../components/player-stats/mc-stats-histogram/mc-stats-histogram.js";
 import type { StatsMoreModel } from "../../../components/player-stats/mc-stats-histogram/mc-stats-histogram.types.js";
 import "../../../components/player-stats/mc-stats-tabs/mc-stats-tabs.js";
@@ -30,9 +34,6 @@ import { StatsResponsiveStyles } from "./responsive.styles.js";
 import type { McPlayerStatsPageProps, StatsBody, StatsPageModel } from "./mc-player-stats-page.types.js";
 import type { McStatsList } from "../../../components/player-stats/mc-stats-list/McStatsList.js";
 import type { McStatsMatchupGrid } from "../../../components/player-stats/mc-stats-matchup-grid/McStatsMatchupGrid.js";
-
-/** The popup opened or closed: `detail.id` is the open strip (null once closed), `detail.previous` the one before. */
-export const STATS_MORE_CHANGED = "mc-stats-more-changed";
 
 export class McPlayerStatsPage extends LitElement implements McPlayerStatsPageProps {
   static override styles = [ThemeStyles, McPlayerStatsPageStyles, StatsResponsiveStyles];

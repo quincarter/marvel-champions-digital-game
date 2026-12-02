@@ -27,6 +27,7 @@ import {
 } from "@mc/engine";
 import { sealForTable } from "../view/hidden-reverse.js";
 import { runBeforeResume } from "./resume-hook.js";
+import { OpenQueue } from "./open-queue.js";
 import { hasOffTurnAction } from "../view/highlights.js";
 import { actingPlayer } from "../engine/acting-player.js";
 import { emptyRecord, type GameRecord } from "../engine/game-record.js";
@@ -174,8 +175,12 @@ export class SessionStore {
   readonly #unsubscribeHost: () => void;
   /** The host's prefetched legal actions for whoever must act, kept while the board shows an off-turn seat. */
   #activeLegal: LegalActionsFor | null = null;
-  /** The open (start or resume) in flight or queued, so the next waits for it; null when none (see `#begin`). */
-  #opening: Promise<void> | null = null;
+  /** Opens one game at a time, in the order asked (`store/open-queue.ts`). */
+  readonly #opens = new OpenQueue();
+  /** How many opens have been asked, counted the moment each is asked: a caller holding one open's number can tell a newer open came. */
+  #openCount = 0;
+  /** How many opens reached the host (`#enter`). */
+  #enteredCount = 0;
 
   constructor(host: EngineHost) {
     this.#host = host;
@@ -184,6 +189,28 @@ export class SessionStore {
 
   get state(): SessionState {
     return this.#state;
+  }
+
+  /**
+   * The number of opens asked so far (a start, a resume, an open), counted when asked, not when they reach the host. A caller
+   * that does several steps on the session after its own open (`guide/start-tutorial.ts`) notes it before asking and stops once
+   * a newer open has changed it (#1106 review): the game on the session is then not its own.
+   */
+  get openCount(): number {
+    return this.#openCount;
+  }
+
+  /** The number of opens that reached the host (each one replaced the game on the session). */
+  get enteredCount(): number {
+    return this.#enteredCount;
+  }
+
+  /**
+   * True when an open asked after the `n`th (`openCount` read before asking) is still wanted and not yet done, or one asked
+   * since has reached the host: the session is, or is about to be, someone else's. An aborted newer open counts for nothing.
+   */
+  openedSince(n: number, entered: number): boolean {
+    return this.#enteredCount !== entered || this.#opens.liveAfter(n);
   }
 
   /**
@@ -201,7 +228,7 @@ export class SessionStore {
     return () => this.#listeners.delete(listener);
   }
 
-  start(config: SessionConfig, options: { readonly signal?: AbortSignal } = {}): Promise<void> {
+  start(config: SessionConfig, options: { readonly signal?: AbortSignal } = {}): Promise<boolean> {
     return this.#begin(
       async () => undefined,
       () => this.#host.start(config),
@@ -213,10 +240,10 @@ export class SessionStore {
    * Picks a saved game back up. A save that no longer replays fails here with
    * the host's reason, and the host has already retired it, so it isn't offered again.
    */
-  resume(gameId: string, options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {}): Promise<void> {
-    // The whole open is queued, device sync included: a slow sync of an older request must not let it enter after a newer open. Device
-    // sync pulls in a newer copy of this game first (`store/resume-hook.ts`); a no-op when sync is off. A reload resume skips it
-    // (`sync: false`): this device's save is the one that was being played, and single player never waits on the network.
+  resume(gameId: string, options: { readonly sync?: boolean; readonly signal?: AbortSignal } = {}): Promise<boolean> {
+    // Device sync is the open's cancellable preparation: a resume whose visit ends, or that a newer open supersedes, gives up
+    // mid-sync and frees the queue at once (`store/open-queue.ts`). Device sync pulls in a newer copy of this game first
+    // (`store/resume-hook.ts`); a no-op when sync is off. A reload resume skips it (`sync: false`): this device's save is the one that was being played, and single player never waits on the network.
     return this.#begin(
       async () => {
         if (options.sync !== false) await runBeforeResume(gameId);
@@ -230,11 +257,19 @@ export class SessionStore {
    * Shows what the host holds already, without syncing or picking anything up: a replay's first position
    * (`replay/replay-mode.ts`), where `resume`'s device sync would only cost a round trip for a game nobody is playing.
    */
-  open(): Promise<void> {
+  open(): Promise<boolean> {
     return this.#begin(
       async () => undefined,
       () => this.#host.resume(""),
     );
+  }
+
+  /**
+   * Every open asked so far and not yet at the host gives up: the session is being handed to another store (a seat, a
+   * replay, `session.ts`'s `swapSessionHost`), so a resume still syncing for a screen that is gone must not land later.
+   */
+  supersedeOpens(): void {
+    this.#opens.supersedeAll();
   }
 
   /** The saved game to offer as "Continue", or null. A storage failure is treated as "none". */
@@ -313,9 +348,13 @@ export class SessionStore {
       return false;
     }
     this.#set({ ...this.#state, inFlight: true });
+    // The game this command was sent to: an open that enters after it (`#enter`) replaces the session, and this command's
+    // late answer (a rejection, a failure or a success) must write nothing onto that game, trail and flags included.
+    const entered = this.#enteredCount;
     try {
       const drawsBefore = this.#state.game?.rng.draws;
       const result = await this.#host.dispatch(command);
+      if (this.#enteredCount !== entered) return false;
       if (!result.ok) {
         this.#set({ ...this.#state, inFlight: false, error: result.error.message });
         return false;
@@ -342,6 +381,7 @@ export class SessionStore {
       });
       return true;
     } catch (cause) {
+      if (this.#enteredCount !== entered) return false;
       this.#set({ ...this.#state, inFlight: false, status: "failed", error: message(cause) });
       return false;
     }
@@ -539,39 +579,30 @@ export class SessionStore {
   }
 
   /**
-   * Opens a game (a start, a resume): **one at a time, in the order asked**. The host swaps its one session when its call completes,
-   * and a call that has begun cannot be cancelled, so two overlapping opens would let the slower, older one replace the newer game
-   * when it lands. The WHOLE open is queued at the moment it is asked, `prepare` (device sync) included, so a slow sync of an older
-   * request can never enter after a newer open. `signal` cancels an open that has not reached the host: it is checked when the
-   * open's turn comes, again after `prepare` and before anything is reset; an aborted open returns without touching the session
-   * (it is not reset, "starting" is not shown), so the game a newer open or the player already has is left exactly as it was.
-   * Once the host call has begun it cannot be cancelled. The first open runs at once.
+   * Opens a game (a start, a resume) through the open queue (`store/open-queue.ts`): one at a time, in the order asked. `signal`
+   * cancels an open that has not reached the host, and a newer open supersedes it; either way it gives up at once, even in the
+   * middle of its device sync, and returns false without touching the session (it is not reset, "starting" is not shown), so
+   * the game a newer open or the player already has is left exactly as it was. Once the host call has begun it cannot be
+   * cancelled. Resolves true when this open reached the host, false when it opened nothing: a caller must then not read
+   * the session as its own game (#1106 review).
    */
-  #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<void> {
-    const run = async (): Promise<void> => {
-      if (signal?.aborted) return;
-      await prepare();
-      if (signal?.aborted) return;
-      this.#updateEpoch++;
-      this.#pendingSeat = null;
-      this.#set({ ...INITIAL, status: "starting" });
-      try {
-        await open();
-        this.#set({ ...this.#state, status: "playing" });
-      } catch (cause) {
-        this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
-      }
-    };
-    const started = this.#opening === null ? run() : this.#opening.then(run);
-    const settled = started.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.#opening = settled;
-    void settled.then(() => {
-      if (this.#opening === settled) this.#opening = null;
-    });
-    return started;
+  #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<boolean> {
+    this.#openCount++;
+    return this.#opens.run(prepare, () => this.#enter(open), signal);
+  }
+
+  /** One open at the host (`#begin`): resets the session, opens, and records the answer. */
+  async #enter(open: () => Promise<EngineUpdate>): Promise<void> {
+    this.#enteredCount++;
+    this.#updateEpoch++;
+    this.#pendingSeat = null;
+    this.#set({ ...INITIAL, status: "starting" });
+    try {
+      await open();
+      this.#set({ ...this.#state, status: "playing" });
+    } catch (cause) {
+      this.#set({ ...this.#state, status: "failed", error: message(cause), setupError: setupFailureOf(cause) });
+    }
   }
 
   /**

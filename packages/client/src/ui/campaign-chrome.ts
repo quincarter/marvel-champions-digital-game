@@ -18,7 +18,7 @@ import { graySlotOf } from "../art/grayscale.js";
 import { currentRenderScale } from "./render-scale.js";
 import { ART_CATALOG } from "../art/scenario-art.js";
 import { accent, border, hit, ink, signal, surface, typeRole, type TypeSpec } from "../tokens.js";
-import { formFactorFor, type FormFactor, type Rect } from "../view/layout.js";
+import type { Rect } from "../view/layout.js";
 import { cssOf, fontFamilyOf, textStyle } from "./theme.js";
 import type { GlyphHints } from "./glyph-hints.js";
 import { McButton, fitText } from "./widgets.js";
@@ -26,38 +26,19 @@ import { reportSlots } from "./report-slot.js";
 import { musicSlots } from "./music-slot.js";
 import { setThemeSlot } from "./theme-slot.js";
 import { topBarThemePlan } from "../view/theme-button.js";
+import { campaignFrameOf, type CampaignFrame } from "../view/campaign-frame.js";
 
-/** Heights the canvases draw at: 60px chrome on desktop/tablet ("60px chrome to match Screens - Desktop"), 52 on phone. */
-export const CAMPAIGN_TOP_BAR = { wide: 60, phone: 52 } as const;
-/** The ink action bar at the bottom: one 62px CTA with its padding. */
-export const CAMPAIGN_ACTION_BAR = { wide: 88, phone: 80 } as const;
-
-export const isPhoneWidth = (formFactor: FormFactor): boolean =>
-  formFactor === "phone" || formFactor === "phoneLandscape";
+export {
+  CAMPAIGN_ACTION_BAR,
+  CAMPAIGN_TOP_BAR,
+  campaignFrameOf,
+  isPhoneWidth,
+  type CampaignFrame,
+} from "../view/campaign-frame.js";
 
 /** The screen's form factor and the two bar heights it gets. */
-export function campaignFrame(scene: Phaser.Scene): {
-  readonly width: number;
-  readonly height: number;
-  readonly formFactor: FormFactor;
-  readonly phone: boolean;
-  readonly topBar: number;
-  readonly actionBar: number;
-  /** The design's outer gutter: 24px wide, 16 on phone. */
-  readonly gutter: number;
-} {
-  const { width, height } = scene.scale.gameSize;
-  const formFactor = formFactorFor(width, height);
-  const phone = isPhoneWidth(formFactor);
-  return {
-    width,
-    height,
-    formFactor,
-    phone,
-    topBar: phone ? CAMPAIGN_TOP_BAR.phone : CAMPAIGN_TOP_BAR.wide,
-    actionBar: phone ? CAMPAIGN_ACTION_BAR.phone : CAMPAIGN_ACTION_BAR.wide,
-    gutter: phone ? 16 : 24,
-  };
+export function campaignFrame(scene: Phaser.Scene): CampaignFrame {
+  return campaignFrameOf(scene.scale.gameSize);
 }
 
 /** Bangers at an arbitrary size — the canvases letter titles well past `typeRole.screenTitle`. */

@@ -3,7 +3,6 @@
  * Host and Join blocks, the message line and the "Live now" rows. Pure of the scene's state: the scene passes in what is
  * typed, what is busy and the public rooms last fetched.
  */
-import type Phaser from "phaser";
 import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
@@ -11,7 +10,7 @@ import { t } from "../../i18n/translate.js";
 import { onlineName } from "../../platform/room.js";
 import { recentRooms } from "../../platform/recent-rooms.js";
 import { backdropUrl } from "../../ui/art-backdrop.js";
-import { campaignFrame } from "../../ui/campaign-chrome.js";
+import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { liveRowKey, liveRowsOf, type LiveRow } from "../../view/online-model.js";
 import type { OnlineLiveRowModel } from "../../components/online/mc-online-live/mc-online-live.types.js";
 import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-online-page.types.js";
@@ -19,7 +18,8 @@ import type { OnlinePageModel } from "../../views/online/mc-online-page/mc-onlin
 export type OnlineBusy = null | "host" | "join";
 
 export interface OnlineModelInput {
-  readonly scene: Phaser.Scene;
+  /** The page's box in pixels. */
+  readonly size: { readonly width: number; readonly height: number };
   readonly glyphs: ControlGlyphs;
   readonly busy: OnlineBusy;
   /** The code field's accepted text. */
@@ -58,8 +58,8 @@ function liveRowModel(row: LiveRow, busy: boolean): OnlineLiveRowModel {
 }
 
 export function buildOnlineModel(input: OnlineModelInput): OnlinePageModel {
-  const { scene, glyphs, busy: busyKind, code, live } = input;
-  const frame = campaignFrame(scene);
+  const { size, glyphs, busy: busyKind, code, live } = input;
+  const frame = campaignFrameOf(size);
   const { width, height, phone, formFactor } = frame;
   const busy = busyKind !== null;
   const name = onlineName();

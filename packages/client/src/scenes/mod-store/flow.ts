@@ -1,0 +1,310 @@
+/**
+ * The Mod Store's decisions, off the routed page (`mc-mod-store-route`): every `mc-mod-store` press, the search box, the
+ * heads-up about mods (opening it, answering it, what carries on after), Inspect, and the focus moves the pad makes. It
+ * reads and writes `ModStoreStore` and the shared `ModStoreController`, and leaves and launches only through the visit's
+ * `ScreenHost`, so a press after the player left goes nowhere. A focus asked for after a change waits for the draw that shows
+ * it (`afterDraw`) and moves nothing when the page went first.
+ *
+ * The controller's hooks are this visit's for as long as it lasts (`start`): an install that is still running when the player
+ * leaves carries on in the controller, and draws, asks and leaves for nothing.
+ */
+import { defaultFaceFor } from "../../art/art-source.js";
+import { currentCardsById } from "../../content/pool.js";
+import type { ControlGlyphs } from "../../dom/control-glyphs.js";
+import type { ModStoreEventDetail } from "../../components/mod-store/shared/mod-store-events.types.js";
+import { modNoticeSeen, rememberModNoticeSeen } from "../../platform/mod-notice-seen.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import type { ModStoreStore } from "../../shared/stores/mod-store.store.js";
+import { motion } from "../../tokens.js";
+import { faceModelOf, statLineOf } from "../../ui/generated-card-face.js";
+import { settleWithin } from "../../ui/picture-wait.js";
+import type { AfterDraw } from "../../view/draw-waiters.js";
+import { MOD_NOTICE_LINES, modNoticeOutcomeOf, showNoticeOnOpen, type ModNoticeAnswer } from "../../view/mod-notice.js";
+import { MOD_STORE_TABS, actionsOf, type ModStoreTab } from "../../view/mod-store-model.js";
+import type { GalleryCard } from "../../view/pack-gallery-model.js";
+import { SCENES } from "../keys.js";
+import type { InspectData } from "../inspect.js";
+import type { ModStoreSceneData } from "../mod-store.js";
+import { openReportIssue } from "../report-button.js";
+import { hoverKeyOf } from "./detail.js";
+import { buildModStorePage, type ModStorePageBuild } from "./page-model.js";
+import { preloadPortraits } from "./notice-portraits.js";
+import type { StorePictures } from "./pictures.js";
+
+/** The page's focus, as the flow moves it. */
+export interface ModStoreFocus {
+  readonly focused: () => string | null;
+  readonly focusKey: (key: string) => void;
+}
+
+/** What the flow asks of the page element itself. */
+export interface ModStorePageView {
+  /** Puts the caret in the search box (the finders have just drawn). */
+  focusSearch(): void;
+  /** Scrolls the list on screen by this many pixels (positive down). */
+  scrollList(pixels: number): void;
+}
+
+export interface ModStoreFlowDeps {
+  readonly host: ScreenHost;
+  readonly store: ModStoreStore;
+  readonly data: ModStoreSceneData;
+  readonly pictures: StorePictures;
+  readonly focus: ModStoreFocus;
+  readonly view: ModStorePageView;
+  readonly afterDraw: AfterDraw;
+  /** A timer owned by the visit: skipped once it has ended. */
+  readonly later: (ms: number, run: () => void) => void;
+}
+
+/** The heads-up opens by itself the first time the store does (and is asked again once its portraits are in). */
+const noticeDue = (): boolean => showNoticeOnOpen(modNoticeSeen());
+
+export class ModStoreFlow {
+  readonly #deps: ModStoreFlowDeps;
+  #soonQueued = false;
+
+  constructor(deps: ModStoreFlowDeps) {
+    this.#deps = deps;
+  }
+
+  get #st() {
+    return this.#deps.store.st;
+  }
+
+  /** Whether the heads-up about mods is up. */
+  get noticeOpen(): boolean {
+    return this.#st.notice !== null;
+  }
+
+  /** Where Back goes from the list: the screen that sent the player here, else the Title. */
+  get #returnTo(): string {
+    return this.#deps.data.returnTo ?? SCENES.title;
+  }
+
+  /**
+   * Begins this visit: the controller opens on the visit's start (its catalog address, the pack asked for) and hands its
+   * redraws, the heads-up and the focus to this flow. Returns what gives the hooks back (the visit's teardown).
+   */
+  start(): () => void {
+    const ctl = this.#st.ctl;
+    ctl.begin({ catalogUrl: this.#deps.data.catalogUrl, packId: this.#deps.data.packId });
+    return ctl.attach({
+      draw: () => this.#deps.store.changed(),
+      drawSoon: () => this.redrawSoon(),
+      showNotice: (onClose) => this.showNotice(onClose),
+      focusKey: (key) => this.#focusAfterDraw(key),
+      hasFocus: () => this.#deps.focus.focused() !== null,
+      leave: () => this.leave(),
+    });
+  }
+
+  /** The catalog (usually the saved copy, at once): the screen is held on the void until it is in. */
+  load(): Promise<void> {
+    return this.#st.ctl.load();
+  }
+
+  /**
+   * The heads-up's two portraits, loading while the screen is held so the first-visit notice opens with the faces in rather
+   * than with letters that turn into faces a moment later (issue #716). Null when the notice is not due. A portrait that
+   * never loads holds it no longer than the hold.
+   */
+  noticePortraits(): Promise<void> | null {
+    if (!noticeDue()) return null;
+    return settleWithin(
+      preloadPortraits(MOD_NOTICE_LINES.map((line) => line.identityId)),
+      motion.screenHoldMaxMs,
+      (run, ms) => this.#deps.later(ms, run),
+    );
+  }
+
+  /** The portraits are in: asked again, as the player may have opened the notice (About mods) and answered it meanwhile. */
+  openFirstNotice(): void {
+    if (noticeDue()) this.showNotice();
+  }
+
+  /** The page's model from the store's state; the pack page drawn is kept for the hover and Inspect. */
+  build(size: { readonly width: number; readonly height: number }, glyphs: ControlGlyphs): ModStorePageBuild {
+    const st = this.#st;
+    const build = buildModStorePage({
+      size,
+      ctl: st.ctl,
+      noticeOpen: st.notice !== null,
+      glyphs,
+      pictures: this.#deps.pictures,
+    });
+    st.detail = build.detail;
+    return build;
+  }
+
+  // ---- What the page says --------------------------------------------------------------------------------------
+
+  heard(detail: ModStoreEventDetail): void {
+    const st = this.#st;
+    if (st.leaving) return;
+    const ctl = st.ctl;
+    switch (detail.type) {
+      case "back":
+        return ctl.back();
+      case "about":
+        return this.showNotice();
+      case "tab": {
+        const tab = MOD_STORE_TABS.find((one) => one.id === detail.tab);
+        if (tab) ctl.select(tab.id as ModStoreTab);
+        return;
+      }
+      case "toggle-finders": {
+        const open = ctl.toggleFinders();
+        // The caret goes in once the finders have drawn.
+        if (open)
+          void this.#deps.afterDraw().then((drawn) => {
+            if (drawn) this.#deps.view.focusSearch();
+          });
+        return;
+      }
+      case "sort":
+        return ctl.toggleSort();
+      case "chip":
+        return ctl.pressChip(detail.id);
+      case "clear":
+        return ctl.clearFilter();
+      case "update-all":
+        if (detail.action === "stop") ctl.stopUpdateAll();
+        else if (detail.action === "show-failed") ctl.showFailed();
+        else void ctl.updateAll();
+        return;
+      case "retry":
+        return ctl.retry();
+      case "open-pack":
+        return ctl.openPack(detail.id);
+      case "creator":
+        return ctl.showCreator({ name: detail.name });
+      case "pack-action": {
+        const tile = ctl.openTile();
+        const action = tile
+          ? actionsOf({ tile, busy: ctl.pageBusy(tile.id), confirmingRemove: ctl.confirmingRemove }).find(
+              (one) => one.id === detail.action,
+            )
+          : undefined;
+        if (tile && action) ctl.act(tile, action);
+        return;
+      }
+      case "card": {
+        const card = st.detail?.byKey.get(detail.key);
+        if (card) this.inspectCard(card);
+        return;
+      }
+      case "notice":
+        return this.answer(detail.answer);
+    }
+  }
+
+  /** The search box's text changed: the grid narrows to it. */
+  search(value: string): void {
+    if (this.#st.leaving) return;
+    const ctl = this.#st.ctl;
+    if (value !== ctl.filter.text) ctl.setFilter({ ...ctl.filter, text: value });
+  }
+
+  /** B or Escape: the heads-up answers as Back, else Back from a pack's page to the list, else the store is left. */
+  cancel(): void {
+    if (this.#st.notice) this.answer("close");
+    else this.#st.ctl.back();
+  }
+
+  /** LB / RB step the tabs (none under the heads-up, nor on a pack's page). */
+  stepTab(direction: 1 | -1): void {
+    if (this.#st.notice) return;
+    this.#st.ctl.stepTab(direction);
+  }
+
+  leave(): void {
+    const st = this.#st;
+    if (st.leaving) return;
+    st.leaving = true;
+    this.#deps.host.leave(this.#returnTo);
+  }
+
+  // ---- The heads-up about mods ----------------------------------------------------------------------------------
+
+  /** Deadpool and Spider-Man's heads-up, over the store; `onClose` carries on with what it held back. */
+  showNotice(onClose?: () => void): void {
+    const st = this.#st;
+    if (st.notice) return;
+    st.notice = { onClose };
+    this.#deps.store.changed();
+    // Got it takes the focus once the heads-up has drawn.
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn && st.notice) this.#deps.focus.focusKey("close");
+    });
+  }
+
+  /** Answering it (either button, or Back) remembers it was seen; "Report a problem" then opens the report tool. */
+  answer(answer: ModNoticeAnswer): void {
+    const st = this.#st;
+    const outcome = modNoticeOutcomeOf(answer);
+    if (outcome.remember) rememberModNoticeSeen();
+    const onClose = st.notice?.onClose;
+    st.notice = null;
+    this.#deps.store.changed();
+    onClose?.();
+    if (outcome.openReport) openReportIssue(this.#deps.host);
+  }
+
+  // ---- Inspect -------------------------------------------------------------------------------------------------
+
+  /**
+   * Reads one card in Inspect. A card the game's pool has (installed packs, the base game) opens the full sheet; a card of
+   * a pack that is not installed yet has no place in the pool, so it opens as a reference sheet from its preview record:
+   * name, type line and rules text over its picture.
+   */
+  inspectCard(card: GalleryCard): void {
+    const detail = this.#st.detail;
+    const record = detail?.records.get(card.cardId);
+    if (!record) return;
+    // A house rule's rebuilt face is keyed by the face code it rebuilds; the record is the official card it belongs to.
+    if (currentCardsById().has(record.id as string) && !card.rebuilt) {
+      this.#deps.host.launch(SCENES.inspect, {
+        card: { cardId: record.id, face: card.face ?? defaultFaceFor(record) },
+      } satisfies InspectData);
+      return;
+    }
+    const model = faceModelOf(record, card.face ?? defaultFaceFor(record));
+    const stats = statLineOf(model.stats);
+    this.#deps.host.launch(SCENES.inspect, {
+      reference: {
+        title: model.name,
+        text: [model.typeLine, stats, model.rulesText].filter((part) => part !== "").join("\n\n"),
+        art: detail?.artOf(record, card) ?? null,
+      },
+    } satisfies InspectData);
+  }
+
+  /** A hold or right-click on a card picture: its gallery card, else (a featured face) the card itself. */
+  inspectHeld(cardId: string, face: unknown): void {
+    if (this.#deps.host.isActive(SCENES.inspect)) return;
+    const card = this.#st.detail?.cards.get(hoverKeyOf(cardId, face));
+    if (card) return this.inspectCard(card);
+    if (!currentCardsById().has(cardId)) return;
+    this.#deps.host.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
+  }
+
+  // ---- Drawing and focus ------------------------------------------------------------------------------------------
+
+  /** A picture, a pack finishing its load or a progress report arriving redraws once per frame, however many arrive. */
+  redrawSoon(): void {
+    if (this.#soonQueued) return;
+    this.#soonQueued = true;
+    this.#deps.later(0, () => {
+      this.#soonQueued = false;
+      this.#deps.store.changed();
+    });
+  }
+
+  /** The focus moves to `key` once the draw that shows it has settled, and not at all if the page went first. */
+  #focusAfterDraw(key: string): void {
+    void this.#deps.afterDraw().then((drawn) => {
+      if (drawn) this.#deps.focus.focusKey(key);
+    });
+  }
+}

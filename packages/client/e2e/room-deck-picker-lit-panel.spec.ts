@@ -14,7 +14,8 @@ import { openApp } from "./wave6-helpers-b.js";
 const SCENE = "RoomDeckPicker";
 const OPEN = "screen=room-deck-picker&as=guest";
 
-const region = (page: Page, tag: string) => page.locator(`#mc-ui [data-scene="${SCENE}"] ${tag}`);
+/** The picker is a routed page in the shell's outlet (`views/room-deck-picker/mc-room-deck-picker-route`). */
+const region = (page: Page, tag: string) => page.locator(`[data-scene="${SCENE}"] ${tag}`);
 /** The controls: search, views, makers (made first). */
 const main = (page: Page) => region(page, "mc-room-deck-picker-page");
 /** The decks (tiles or rows). */

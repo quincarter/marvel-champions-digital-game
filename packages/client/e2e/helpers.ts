@@ -56,6 +56,9 @@ export async function installPageHelpers(page: Page): Promise<void> {
     (
       window as unknown as { __mcFindText: (substr: string, opts?: { sceneKey?: string }) => TextMatch[] }
     ).__mcFindText = (substr, opts) => {
+      // The loop sleeps on a quiet panel screen (`src/router/loop-sleep.ts`); a spec that reads or drives scenes by calling
+      // into them makes no input event, so each read wakes it.
+      (window as unknown as { __mcWake?: () => void }).__mcWake?.();
       const o = opts ?? {};
       const game = (window as unknown as { __mcGame?: MinimalGame }).__mcGame;
       if (!game) return [];
@@ -89,10 +92,15 @@ export async function installPageHelpers(page: Page): Promise<void> {
       // element's own text (not its children's) is one match, at its box's center, as a Phaser Text is.
       const shown = new Set(wanted.map((scene) => scene.sys.settings.key));
       const layer = document.getElementById("mc-ui");
+      // A routed page (`#mc-outlet`, the Title) names its scene the same way a panel region does.
+      const outlet = document.getElementById("mc-outlet");
       // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
       // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
       const panels: { wrap: HTMLElement; key: string }[] = [];
-      for (const wrap of Array.from(layer?.children ?? []) as HTMLElement[]) {
+      for (const wrap of [
+        ...Array.from(layer?.children ?? []),
+        ...Array.from(outlet?.children ?? []),
+      ] as HTMLElement[]) {
         if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
         for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
           const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";
@@ -131,7 +139,8 @@ export async function installPageHelpers(page: Page): Promise<void> {
                 }
                 at = at instanceof ShadowRoot ? at.host : at.parentNode;
               }
-              if (box.width > 0 && box.height > 0 && onScreen)
+              // A page held on the void (`visibility: hidden` until its reads land) shows nothing a player can press.
+              if (box.width > 0 && box.height > 0 && onScreen && getComputedStyle(child).visibility !== "hidden")
                 results.push({
                   scene: key,
                   text: own,
@@ -151,6 +160,7 @@ export async function installPageHelpers(page: Page): Promise<void> {
       return results;
     };
     (window as unknown as { __mcActiveScenes: () => string[] }).__mcActiveScenes = () => {
+      (window as unknown as { __mcWake?: () => void }).__mcWake?.();
       const game = (window as unknown as { __mcGame?: MinimalGame }).__mcGame;
       if (!game) return [];
       return game.scene.scenes.filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key);
@@ -298,7 +308,10 @@ async function screenFingerprint(page: Page): Promise<string> {
     }
     // The Lit panels (`src/dom/dom-region.ts`): what each shows, where it is, and how far its lists are scrolled.
     const layer = document.getElementById("mc-ui");
-    for (const wrap of Array.from(layer?.children ?? []) as HTMLElement[]) {
+    for (const wrap of [
+      ...Array.from(layer?.children ?? []),
+      ...Array.from(document.getElementById("mc-outlet")?.children ?? []),
+    ] as HTMLElement[]) {
       out += `#dom:${wrap.dataset.scene ?? ""}:${wrap.style.cssText}`;
       const visit = (node: Element | ShadowRoot): void => {
         for (const child of Array.from(node.children)) {

@@ -3,14 +3,16 @@
  * it is chosen, the picks in order they were made, the header counts, the summary rows, every control's current rect, and
  * where the first player token rests and is drawn.
  */
-import type { FocusStop } from "../focus-route.js";
 import type { Rect } from "../../view/layout.js";
 import { effectiveModularSetIds } from "../../view/modular-sets.js";
 import type { TableModel } from "./model.js";
 
 export interface DevHookInput {
   readonly model: TableModel;
-  readonly stops: () => ReadonlyMap<string, FocusStop>;
+  /** Every stop's box in viewport pixels, by key. */
+  readonly boxes: () => ReadonlyMap<string, Rect>;
+  /** Brings a stop into view in the page's scroller. */
+  readonly reveal: (key: string) => void;
   /** The rect the modular tiles scroll inside (the grid's panel; on a phone, the page between header and footer). */
   readonly viewport: () => Rect | null;
   readonly watchable: () => boolean;
@@ -24,18 +26,14 @@ export function installDevHook(input: DevHookInput): void {
   if (!__MC_TEST_HOOKS__) return;
   const { model: m } = input;
   (window as unknown as Record<string, unknown>)[HOOK] = {
-    stops: () =>
-      [...input.stops()].map(([key, stop]) => ({
-        key,
-        ...(typeof stop.rect === "function" ? stop.rect() : stop.rect),
-      })),
+    stops: () => [...input.boxes()].map(([key, box]) => ({ key, ...box })),
     options: () => m.modularOptions.map((o) => ({ id: o.id, kind: o.kind, name: o.name, selected: o.selected })),
     picks: () => [...effectiveModularSetIds(m.draft, m.scenario)],
     difficulty: () => m.draft.difficulty,
     firstPlayer: () => m.seats.find((s) => s.selected)?.index ?? null,
     modularViewport: input.viewport,
     /** Brings a stop into view in the page's scroller. */
-    reveal: (key: string) => input.stops().get(key)?.ensureVisible?.(),
+    reveal: (key: string) => input.reveal(key),
     modularHeader: () => m.modularRight,
     encounterDeckSize: () => m.encounterDeckSize,
     watchable: input.watchable,

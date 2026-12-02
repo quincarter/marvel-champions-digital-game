@@ -21,7 +21,7 @@ export async function revealText(page: Page, text: string): Promise<void> {
       }
       return false;
     };
-    const layer = document.getElementById("mc-ui");
+    const layer = document.getElementById("mc-outlet");
     if (layer) visit(layer);
   }, text);
   await settle(page);

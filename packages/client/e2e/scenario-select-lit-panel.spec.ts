@@ -13,7 +13,7 @@ import { expectHoverHoldsThroughRedraws } from "./hover-redraw.js";
  */
 
 const DEBUG = "__mcScenarioSelectDebug";
-const panel = `#mc-ui [data-scene="ScenarioSelect"]`;
+const panel = `#mc-outlet [data-scene="ScenarioSelect"]`;
 const URL = "screen=scenario-select&unlock=all";
 
 interface Stop extends Rect {
@@ -144,7 +144,7 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
   test.skip(info.project.name === "phone", "a pointer and a keyboard");
   test.setTimeout(120_000);
   await openScreen(page);
-  await page.locator('#mc-ui [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
+  await page.locator('#mc-outlet [data-scene="ScenarioSelect"] [data-stop="scenario:klaw"]').first().click();
   for (let i = 0; i < 3; i += 1) await pressKey(page, "ArrowRight");
   await waitFor(
     async () => ((await page.locator("#mc-ui .mc-focus-ring").isVisible()) ? true : null),
@@ -154,7 +154,7 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
   const state = await page.evaluate(() => {
     let active: Element | null = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const rings = Array.from(document.querySelectorAll<HTMLElement>("#mc-ui .mc-focus-ring")).filter(
+    const rings = Array.from(document.querySelectorAll<HTMLElement>(".mc-focus-ring")).filter(
       (ring) => ring.style.display !== "none",
     ).length;
     const route = (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> })

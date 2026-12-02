@@ -49,5 +49,7 @@ describe("not-ready decks", () => {
     expect(deckStatusOf(option).text).toBe("Not ready yet");
     expect(blockedTagOf("Not ready yet")).toBe("NOT READY");
     expect(blockedTagOf("Captain Marvel is already at the table")).toBe("AT THE TABLE");
+    // A deck the pool worker has not judged yet says so, rather than claim a clash.
+    expect(blockedTagOf("Checking this deck…")).toBe("CHECKING…");
   });
 });

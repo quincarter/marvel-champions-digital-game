@@ -15,7 +15,7 @@ type FocusStates = Record<string, () => { focus: string | null; ringShown: boole
 const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; ringShown: boolean }> =>
   page.evaluate((key) => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState[key]!(), scene);
 
-const PANEL = `#mc-ui [data-scene="Decks"]`;
+const PANEL = `[data-scene="Decks"]`;
 const search = (page: Page) => page.locator(`${PANEL} [data-stop="deck-search"] input`);
 const rows = (page: Page) => page.locator(`${PANEL} [data-stop^="deck:"]`);
 

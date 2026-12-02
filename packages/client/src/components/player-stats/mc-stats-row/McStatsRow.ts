@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { McPress } from "@mc/ui";
+import { enterAsClick } from "../shared/enter-as-click.js";
 import { McStatsRowStyles } from "./mc-stats-row.styles.js";
 import type { McStatsRowProps, StatsRowModel } from "./mc-stats-row.types.js";
 
@@ -36,6 +37,8 @@ export class McStatsRow extends McPress implements McStatsRowProps {
     this.highlight = false;
     this.linked = false;
     this.hasCard = false;
+    // With the ring's DOM focus on it, Enter does what the route's Enter does (a card row with no game inspects).
+    enterAsClick(this);
   }
 
   protected override willUpdate(changed: PropertyValues): void {

@@ -6,14 +6,13 @@ import type { HintGlyph } from "@mc/ui";
 import type { CoverActionsModel, CoverPageModel } from "../../../components/cover/cover.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { chipOf, type CoverModel } from "../../../view/campaign-cover-model.js";
 import { coverTitleSize } from "../../../view/campaign-cover-title.js";
 import { balancedTwoLines } from "../../../view/campaign-cover-title.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { ctaOf } from "./actions.js";
-
-type Frame = ReturnType<typeof campaignFrame>;
 
 export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverActionsModel {
   const button = ctaOf(model);
@@ -60,7 +59,7 @@ export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverA
 
 export function coverPageModelOf(
   model: CoverModel,
-  frame: Frame,
+  frame: CampaignFrame,
   leases: PictureLeases,
   glyphs: { readonly back: HintGlyph | null; readonly cta: HintGlyph | null },
   /** The save would not open: the foot says so and offers a retry instead of the buttons. */

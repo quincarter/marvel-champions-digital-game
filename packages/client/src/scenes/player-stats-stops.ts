@@ -1,6 +1,8 @@
 /**
  * Your stats' focus stops, read from its page of elements (`dom/element-stops.ts`): every `data-stop` part with a live
  * rect, the Matchups grid as the one stop whose arrows walk its cells, and the list's own keys for paging.
+ * `readStops` is the scene-mounted overlay's (game coordinates, `FocusRoute`); the routed page reads its stops in viewport
+ * pixels (`views/player-stats/mc-player-stats-route/player-stats-route-focus.ts`). Paging and Home / End are shared.
  */
 import { collectStops, focusStopsOf } from "../dom/element-stops.js";
 import { settleElements } from "../dom/element-settle.js";
@@ -9,6 +11,11 @@ import { pageTarget } from "../view/focus-list.js";
 import type { FocusStop } from "./focus-route.js";
 
 type Page = MountedElement<HTMLElementTagNameMap["mc-player-stats-page"]>;
+
+/** What paging reads of the page: its list of rows (null on a tab with none). */
+export interface StatsListPage {
+  readonly list: (ParentNode & { readonly scroller?: { readonly clientHeight: number } | null }) | null;
+}
 
 /** The page's stops, once it and its children have rendered. */
 export async function readStops(mounted: Page): Promise<Map<string, FocusStop>> {
@@ -29,16 +36,16 @@ export async function readStops(mounted: Page): Promise<Map<string, FocusStop>> 
 }
 
 /** The keys of the list's stops, in reading order. */
-export const listKeysOf = (page: Page): string[] => {
-  const list = page.element.list;
+export const listKeysOf = (page: StatsListPage): string[] => {
+  const list = page.list;
   return list ? collectStops(list).map((stop) => stop.key) : [];
 };
 
 /** The stop Page Up / Page Down lands on in the list, from the one focused (or the matching end). */
-export function pagedKeyOf(page: Page, focused: string | null, direction: 1 | -1): string | undefined {
+export function pagedKeyOf(page: StatsListPage, focused: string | null, direction: 1 | -1): string | undefined {
   const keys = listKeysOf(page);
   const at = keys.indexOf(focused ?? "");
-  const view = page.element.list?.scroller?.clientHeight ?? 300;
+  const view = page.list?.scroller?.clientHeight ?? 300;
   const target = pageTarget(
     keys.map((_, i) => i),
     at === -1 ? null : at,
