@@ -30,6 +30,12 @@ export interface HoldTargetHandlers {
   onTap(): void;
   /** Absent when there is nothing to read; the press is then only ever a tap. */
   onInspect?: (() => void) | undefined;
+  /**
+   * Asked first when a press has been held (never for a right-click): true when it took the hold as a peek (the table's
+   * long-press Peek, `view/long-press-peek.ts`), and `onInspect` is then not called. The release that ends it is still
+   * never a tap.
+   */
+  onHoldPeek?: ((pointer: Phaser.Input.Pointer) => boolean) | undefined;
   /** When given, a horizontal drag starting here scrolls instead of tapping. */
   onDrag?: ((deltaX: number) => void) | undefined;
   /** The drag ended at this speed (px/ms, signed like `onDrag`'s delta) — what a flick coasts from. */
@@ -52,7 +58,7 @@ interface LivePress {
 const livePresses = new WeakMap<Phaser.Input.Pointer, LivePress>();
 
 export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zone, handlers: HoldTargetHandlers): void {
-  const { onInspect, onDrag, onDragEnd, key } = handlers;
+  const { onInspect, onHoldPeek, onDrag, onDragEnd, key } = handlers;
 
   /** The press that began on this very zone, which it always has a claim on. */
   let own: HoldGesture | null = null;
@@ -85,7 +91,7 @@ export function bindHoldTarget(scene: Phaser.Scene, zone: Phaser.GameObjects.Zon
       const stillDown = pointer.isDown && pointer.downTime === downTime;
       const held = gesture.holdElapsed(pointer.x, pointer.y, stillDown);
       noteHold(`hold timer: down=${stillDown} inspect=${held} at ${Math.round(pointer.x)},${Math.round(pointer.y)}`);
-      if (held) onInspect?.();
+      if (held && !onHoldPeek?.(pointer)) onInspect?.();
     });
   });
   zone.on("pointerup", (pointer: Phaser.Input.Pointer) => {
