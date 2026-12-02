@@ -3,7 +3,8 @@
 [README](../../README.md) · [Current status](current-status.md) · [Architecture](architecture.md) · [Downloads](downloads.md) · [Contributing](../../CONTRIBUTING.md)
 
 This monorepo is organized with **pnpm workspaces** under `packages/`. The dependency graph is strictly
-`client → cards → engine → content`.
+`client → cards → engine → content`, and the client also draws its panel screens with `@mc/ui`, which imports none of
+the others.
 
 ```
 marvel-champions-digital-game/
@@ -11,7 +12,8 @@ marvel-champions-digital-game/
 │   ├── content/     # (@mc/content) Card data schema, normalization & MarvelCDB ingestion
 │   ├── engine/      # (@mc/engine) Headless rules engine, state machine, timing windows, legal actions
 │   ├── cards/       # (@mc/cards) Card ability DSL, card scripts, scenarios, campaigns
-│   ├── client/      # (@mc/client) 2D tabletop game UI built with Phaser 4 & rexUI; desktop, Android and iOS shells
+│   ├── client/      # (@mc/client) The game: Phaser 4 table + Lit routed pages; desktop, Android and iOS shells
+│   ├── ui/          # (@mc/ui) Presentational Lit web components and design tokens for the panel screens
 │   ├── mod-sdk/     # (@mc/mod-sdk) Pack schema, ability DSL and the mc-pack CLI for community packs
 │   └── sync-worker/ # (@mc/sync-worker) Cloudflare Worker: device sync, shared replays, global stats and live game rooms
 ├── content-packs/   # The sample packs and the community packs this repo publishes to the Mod Store
@@ -23,14 +25,42 @@ marvel-champions-digital-game/
 └── package.json     # Monorepo scripts and root dependencies
 ```
 
-| Package                                             | Purpose                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **[`@mc/content`](../../packages/content)**         | Typed card schemas, normalized card data for every ingested pack, starter decks, and the ingestion scripts that curate card text and stats from MarvelCDB. Stores artwork references rather than image bytes.                                                                                                                                                                  |
-| **[`@mc/engine`](../../packages/engine)**           | The authoritative rules engine: game state, phase loops, interrupt/response timing, keyword resolution, the villain phase, deck legality (`validateDeck`), legal action generation (`legalActions`) and replayable command logs.                                                                                                                                               |
-| **[`@mc/cards`](../../packages/cards)**             | The ability DSL that turns printed card text into engine `AbilityDefinition`s, one module per hero kit, aspect and encounter set, plus scenario and campaign builders.                                                                                                                                                                                                         |
-| **[`@mc/client`](../../packages/client)**           | A 2D tabletop client in the mold of _Sentinels of the Multiverse_, built with **Phaser 4**, **rexUI** and **Vite**, running the engine in a Web Worker. Packaged for desktop with Tauri and for Android and iOS with Capacitor. Online play lives in `live/` and `platform/room.ts`, off the main thread in a room worker that starts only when a player chooses to go online. |
-| **[`@mc/mod-sdk`](../../packages/mod-sdk)**         | What a community pack is built with: the `pack.json` schema, the `@mc/cards` ability DSL re-exported, and the `mc-pack` CLI (`validate`, `build`, `test`, `import-marvelcdb`). Bundled with the engine and published to npm as `@champions-digital-game/mod-sdk`, and as a tarball on each release.                                                                            |
-| **[`@mc/sync-worker`](../../packages/sync-worker)** | A Cloudflare Worker with Durable Objects. It moves saves between devices through one-time, end-to-end encrypted rooms (it never sees a save in the clear), stores shared replays and global stats, and hosts live game rooms: one `GameRoom` Durable Object per room relays the host's game to watchers and seated players, with lobby codes, seats, chat and several tables.  |
+| Package                                             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **[`@mc/content`](../../packages/content)**         | Typed card schemas, normalized card data for every ingested pack, starter decks, and the ingestion scripts that curate card text and stats from MarvelCDB. Stores artwork references rather than image bytes.                                                                                                                                                                                                                                                                                                                                                                                        |
+| **[`@mc/engine`](../../packages/engine)**           | The authoritative rules engine: game state, phase loops, interrupt/response timing, keyword resolution, the villain phase, deck legality (`validateDeck`), legal action generation (`legalActions`) and replayable command logs.                                                                                                                                                                                                                                                                                                                                                                     |
+| **[`@mc/cards`](../../packages/cards)**             | The ability DSL that turns printed card text into engine `AbilityDefinition`s, one module per hero kit, aspect and encounter set, plus scenario and campaign builders.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **[`@mc/client`](../../packages/client)**           | A 2D tabletop client in the mold of _Sentinels of the Multiverse_, built with **Vite**. **Phaser 4** and **rexUI** draw the table, the card overlays and everything animated; the menus, lists, settings, lobby, deck and campaign screens are **Lit** routed pages (see [Client: Phaser table, Lit pages](#client-phaser-table-lit-pages)). The engine runs in a Web Worker. Packaged for desktop with Tauri and for Android and iOS with Capacitor. Online play lives in `live/` and `platform/room.ts`, off the main thread in a room worker that starts only when a player chooses to go online. |
+| **[`@mc/ui`](../../packages/ui)**                   | Pure Lit web components (Lit 3, no decorators) for the panel screens, the shared style layers and the design tokens as CSS (`tokens.css`). Presentational only: no Phaser, no engine, no game state; the client passes every value in, already translated.                                                                                                                                                                                                                                                                                                                                           |
+| **[`@mc/mod-sdk`](../../packages/mod-sdk)**         | What a community pack is built with: the `pack.json` schema, the `@mc/cards` ability DSL re-exported, and the `mc-pack` CLI (`validate`, `build`, `test`, `import-marvelcdb`). Bundled with the engine and published to npm as `@champions-digital-game/mod-sdk`, and as a tarball on each release.                                                                                                                                                                                                                                                                                                  |
+| **[`@mc/sync-worker`](../../packages/sync-worker)** | A Cloudflare Worker with Durable Objects. It moves saves between devices through one-time, end-to-end encrypted rooms (it never sees a save in the clear), stores shared replays and global stats, and hosts live game rooms: one `GameRoom` Durable Object per room relays the host's game to watchers and seated players, with lobby codes, seats, chat and several tables.                                                                                                                                                                                                                        |
+
+## Client: Phaser table, Lit pages
+
+The client is two layers in one page, both views of the engine's state, never an authority over it:
+
+- **Phaser 4 + rexUI** draws the table (the Board scene, the deal and the scenario intro), the decision sheet, the
+  villain phase and every animated card surface. Overlays over the table, such as Pause and Inspect, are Lit elements
+  drawn over the canvas (Inspect shows the card picture through a hole the scene leaves for it).
+- **Lit** draws the text-heavy screens: Title, Settings, the decks and the deck builder, the setup flow, rooms and the
+  lobby, the Trophy Room, Past games, the Mod Store, Your stats, Extras, How to play and the campaign screens
+  (moved one screen at a time since 2026-11-26). They are pure Lit custom elements, each in its own folder
+  (`McThing.ts` the class, `mc-thing.styles.ts` its constructible stylesheet, `mc-thing.ts` registering the tag, a
+  README and `__tests__/`), composed into sections and pages, with no builder layer. Styles are layered arrays
+  (`static styles = [BaseStyles, ..., ThingStyles]`) that read the design tokens from `:root` as CSS custom
+  properties. Reusable pieces live in `@mc/ui` and `packages/client/src/components/`, routed pages in
+  `packages/client/src/views/`.
+- **Routing** (the seven-PR stack #1072 to #1131, all merged by 2026-12-02): `<mc-app>` (`src/router/mc-app.ts`) is the one element
+  in `index.html`. It holds Phaser's `#game` box and the outlet where the current route's Lit page renders.
+  `AppRouter` (`src/router/app-router.ts`) owns the route and the address: a navigation is requested, and committed
+  only once its screen is up, so the URL path never names a screen that isn't showing. While a Lit page is up the
+  canvas is hidden and Phaser's loop sleeps. Routed pages extend `McRoutePage` (`src/router/route-page.ts`) and read
+  shared state through `@lit-labs/signals` (`src/shared/stores/signals.ts`).
+- **Workers.** Anything that doesn't draw runs off the main thread (`src/workers/`, plus the engine worker in
+  `src/engine/`): the rules engine, deck and settings search, player stats, progression, replays, card picture
+  baking, text painting, pack loading and validation, Discord presence, and the online room and seat connections.
+- **Saves** are kept on the device in IndexedDB (`src/engine/idb-*-storage.ts`), and single player never needs the
+  network.
 
 ## The other repositories, and how their content gets in
 

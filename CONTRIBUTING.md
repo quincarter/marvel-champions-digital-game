@@ -297,6 +297,16 @@ the command.
   ([transcribed here](docs/rulings/marvel-champions-rulings-post-rrg-1-7.md)). Community sites are pointers, not authorities. Cite
   the RRG page or ruling in a code comment when behavior is not obvious from the card text, and flag a conflict
   between sources in a comment rather than silently picking one.
+- **Stacked pull requests**: a batch of related pull requests that touch the same files is opened as a GitHub stack
+  with the [`gh stack`](https://github.com/github/gh-stack) extension, each pull request based on the one below and
+  merged bottom-up. Only the top of a stack runs its platform builds.
+- **Codex review**: where the Codex plugin for Claude Code is set up, `node scripts/codex-pr-review.mjs <pr-number>`
+  posts a second, read-only review to a pull request as inline `[Codex]` comments (CLAUDE.md has the details). It is
+  not a rules authority: the Rules Reference and FFG's rulings win.
+- **Lit screens**: the menus, lists, settings, lobby, deck and campaign screens are pure Lit custom elements, one folder
+  per element (`McThing.ts`, `mc-thing.styles.ts`, `mc-thing.ts` registering the tag, `mc-thing.types.ts`, a README
+  and `__tests__/`), styled with constructible stylesheets over the design tokens. See
+  [Architecture](docs/project/architecture.md#client-phaser-table-lit-pages).
 - **Architecture**: dependencies point one way, `client → cards → engine → content`. The engine never names a specific
   card; card behavior goes through the ability DSL in `@mc/cards`. The client is a view: game state and move legality
   live only in the engine.
