@@ -157,6 +157,8 @@
         position: relative;
         width: 88px;
         height: 123px;
+        transform-style: preserve-3d;
+        animation: mc-boot-enter 320ms ease-out both;
       }
       #mc-boot-loader .mc-boot-card {
         position: absolute;
@@ -166,6 +168,7 @@
         box-shadow:
           0 0 0 1px rgba(244, 239, 228, 0.14),
           0 14px 26px -12px rgba(0, 0, 0, 0.85);
+        will-change: transform;
         animation: mc-boot-riffle 1.6s ease-in-out infinite;
         animation-delay: calc(var(--i) * -0.4s);
       }
@@ -177,23 +180,27 @@
         min-height: 1.4em;
         opacity: 0.78;
       }
+      /*
+        Which card is on top comes from translateZ in the deck's 3D space, not z-index: an animated z-index cannot run on
+        the compositor, so the whole riffle waited on the main thread while the bundle loaded and stuttered.
+      */
       @keyframes mc-boot-riffle {
         0%,
+        50%,
         100% {
-          transform: translateX(0) rotate(0);
-          z-index: 2;
+          transform: translateX(0) rotate(0) translateZ(0);
         }
         25% {
-          transform: translateX(46px) rotate(10deg);
-          z-index: 5;
-        }
-        50% {
-          transform: translateX(0) rotate(0);
-          z-index: 2;
+          transform: translateX(46px) rotate(10deg) translateZ(30px);
         }
         75% {
-          transform: translateX(-46px) rotate(-10deg);
-          z-index: 1;
+          transform: translateX(-46px) rotate(-10deg) translateZ(-30px);
+        }
+      }
+      @keyframes mc-boot-enter {
+        from {
+          opacity: 0;
+          transform: translateY(12px) scale(0.94);
         }
       }
       /* Reduced motion (the system's, or the game's own setting): the deck fanned and still, and no fade on the way out. */
@@ -201,16 +208,22 @@
         #mc-boot-loader {
           transition: none;
         }
+        #mc-boot-loader .mc-boot-deck,
         #mc-boot-loader .mc-boot-card {
           animation: none;
+        }
+        #mc-boot-loader .mc-boot-card {
           transform: translateX(calc((var(--i) - 1.5) * 30px)) rotate(calc((var(--i) - 1.5) * 6deg));
         }
       }
       #mc-boot-loader[data-reduced] {
         transition: none;
       }
+      #mc-boot-loader[data-reduced] .mc-boot-deck,
       #mc-boot-loader[data-reduced] .mc-boot-card {
         animation: none;
+      }
+      #mc-boot-loader[data-reduced] .mc-boot-card {
         transform: translateX(calc((var(--i) - 1.5) * 30px)) rotate(calc((var(--i) - 1.5) * 6deg));
       }
       canvas {
