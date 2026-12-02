@@ -62,7 +62,8 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel("Extras"))).toHaveCount(0);
-  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
+  // The page focus service keeps one ring element and hides it when the page goes (the old scene's ring was removed with it).
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeHidden();
   expect(errors).toEqual([]);
 });
 
