@@ -166,22 +166,43 @@ export function installSceneLoader(
     readonly onSettled?: (() => void) | undefined;
     /** True once the scene that asked has shut down: its visit is over, so the call is never made (and no fade is undone). */
     readonly stale?: (() => boolean) | undefined;
+    /** True once the call was taken back (its launch ticket was cancelled): it is dropped quietly, never reported. */
+    readonly takenBack?: (() => boolean) | undefined;
+    /**
+     * Settles once the call is abandoned (taken back, or its source's visit ended). Its chunk wait is raced against this,
+     * so an import that never answers for a call nobody wants any more never holds the calls queued behind it.
+     */
+    readonly abandoned?: Promise<void> | undefined;
   }
-  const defer = ({ target, keys, navigates, run, onDropped, onSettled, stale }: Deferred): void => {
+  const defer = ({
+    target,
+    keys,
+    navigates,
+    run,
+    onDropped,
+    onSettled,
+    stale,
+    takenBack,
+    abandoned,
+  }: Deferred): void => {
     waiting++;
     const request = { navigates };
     const named = navigates ? [target, ...keys] : [];
     for (const key of named) newest.set(key, request);
     tail = tail
-      .then(() => Promise.all(keys.map(load)))
-      .then(
-        () => true,
-        (error: unknown) => {
-          console.error("[mc] loading a screen failed:", error);
-          return false;
-        },
-      )
+      .then(() => {
+        const loaded = Promise.all(keys.map(load)).then(
+          () => true,
+          (error: unknown) => {
+            console.error("[mc] loading a screen failed:", error);
+            return false;
+          },
+        );
+        // The chunk keeps loading (and registers when it lands); only this call stops waiting for it.
+        return abandoned ? Promise.race([loaded, abandoned.then(() => false)]) : loaded;
+      })
       .then((loaded) => {
+        if (takenBack?.()) return;
         // Any chunk the call needs failed (or did not register its scene): the call is dropped whole, never made against a
         // scene that is not there. A deferred `start` would otherwise queue the caller's stop and leave no screen up.
         const broken = !loaded || missing(keys).length > 0;
@@ -221,11 +242,22 @@ export function installSceneLoader(
           const unmark = (): void => {
             if (startPending.get(this) === mark) startPending.delete(this);
           };
+          let abandon = (): void => undefined;
+          const abandoned = new Promise<void>((resolve) => (abandon = resolve));
           // Only a call that stops or sleeps the caller depends on the caller's visit lasting until it runs. Its scene's
           // next visit takes taps at once, not after the old chunk lands.
-          const ends = name === "start" || name === "switch" ? sourceShutdown(this, unmark) : undefined;
+          const ends =
+            name === "start" || name === "switch"
+              ? sourceShutdown(this, () => {
+                  unmark();
+                  abandon();
+                })
+              : undefined;
+          const offCancel = ticket?.onCancel(abandon);
           defer({
             stale: ends?.hasEnded,
+            takenBack: ticket ? () => ticket.cancelled : undefined,
+            abandoned: ends || ticket ? abandoned : undefined,
             target,
             keys,
             navigates: name === "start" || name === "switch",
@@ -237,6 +269,7 @@ export function installSceneLoader(
             onDropped: name === "start" ? () => restoreScreen(this) : undefined,
             onSettled: () => {
               ends?.release();
+              offCancel?.();
               unmark();
             },
           });
