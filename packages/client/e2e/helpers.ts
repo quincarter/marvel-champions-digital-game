@@ -56,6 +56,9 @@ export async function installPageHelpers(page: Page): Promise<void> {
     (
       window as unknown as { __mcFindText: (substr: string, opts?: { sceneKey?: string }) => TextMatch[] }
     ).__mcFindText = (substr, opts) => {
+      // The loop sleeps on a quiet panel screen (`src/router/loop-sleep.ts`); a spec that reads or drives scenes by calling
+      // into them makes no input event, so each read wakes it.
+      (window as unknown as { __mcWake?: () => void }).__mcWake?.();
       const o = opts ?? {};
       const game = (window as unknown as { __mcGame?: MinimalGame }).__mcGame;
       if (!game) return [];
@@ -151,6 +154,7 @@ export async function installPageHelpers(page: Page): Promise<void> {
       return results;
     };
     (window as unknown as { __mcActiveScenes: () => string[] }).__mcActiveScenes = () => {
+      (window as unknown as { __mcWake?: () => void }).__mcWake?.();
       const game = (window as unknown as { __mcGame?: MinimalGame }).__mcGame;
       if (!game) return [];
       return game.scene.scenes.filter((s) => s.sys.isActive()).map((s) => s.sys.settings.key);

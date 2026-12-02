@@ -58,6 +58,10 @@ import { linuxAudioContext } from "./platform/linux-audio.js";
 import { startNativeAudio } from "./audio/native-audio.js";
 import { startNativeGamepad } from "./platform/native-gamepad.js";
 import { installBackGesture } from "./platform/back-gesture.js";
+import "./router/mc-app.js";
+import { onFirstScreen } from "./first-screen.js";
+import { appRouter } from "./router/app-router.js";
+import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
 import { installStartupWatchdog, probeWebgl } from "./ui/startup-watchdog.js";
@@ -148,6 +152,9 @@ await startAppLinks(undefined, undefined, undefined, undefined, undefined, () =>
   reloadIsSafe(game.scene.getScenes(true).map((scene) => scene.sys.settings.key)),
 );
 
+// The shell draws the box the canvas goes in (`router/mc-app.ts`): Phaser looks it up by id as it boots.
+await document.querySelector("mc-app")?.updateComplete;
+
 const game = new Phaser.Game({
   // Canvas where the browser has no WebGL, and the `?renderer=canvas` and `?gl=…` test links for a device whose WebGL
   // shows black (`platform/renderer-options.ts`).
@@ -230,47 +237,68 @@ setRoomStartRefusedHandler(() => {
     );
   if (from) goToScreen(from, SCENES.roomLobby, { startRefused: "lobby-changed" });
 });
-const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin);
+// The router and the loop sleep first, so the scene loader wraps the bridge's wrappers: a start the loader defers behind a
+// chunk wakes the loop and commits its route when it really runs (`router/install-router.ts`).
+const routing = installRouting(game, {
+  ScenePlugin: Phaser.Scenes.ScenePlugin,
+  Systems: Phaser.Scenes.Systems,
+});
+// A chunk that never loads ends the navigation waiting on it, so the router holds no request nothing will finish.
+const sceneLoader = installSceneLoader(game, Phaser.Scenes.ScenePlugin, (key) => appRouter().startFailed(key));
 // Installed custom packs join the card pool and a new game's engine deps (`packs/active-packs.ts`). Not awaited: the
 // base game is playable at once, and a pack is validated in a worker. A dynamic import keeps the validator out of the first load.
 // A shared replay's link waits on this first load before opening its file (`packs/startup-packs.ts`).
 setStartupPacksLoad(import("./packs/active-packs.js").then((m) => m.refreshActivePacks()));
 /** After Title's first frame, how long the stats backfill waits, so the first screens load first. */
 const BACKFILL_DELAY_MS = 8000;
-const preloadAfterTitle = (): void => {
-  game.scene.getScene(SCENES.title)?.events.once(Phaser.Scenes.Events.CREATE, () => {
-    game.events.once(Phaser.Core.Events.POST_RENDER, () => {
-      startIdlePreload(sceneLoader);
-      // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
-      // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).
-      // Only with the engine worker: the in-thread fallback would replay on the main thread.
-      if (typeof Worker !== "undefined") {
-        startBackfillToastWatch(game);
-        setTimeout(
-          () =>
-            void runStatsBackfill(appSession().store)
-              .then(() => {
-                // What the filled-in games earned is read now, so it comes up as one grouped popup.
-                if (backfillProgress().written > 0) return refreshUnlocks();
-                return undefined;
-              })
-              .catch(() => undefined)
-              // Opt-in global win rates (`global-stats/`): sends only while the player has turned it on, and again
-              // after each save signal. The Worker being down changes nothing for the game.
-              .finally(
-                () =>
-                  void import("./global-stats/global-upload.js")
-                    .then((m) => m.startGlobalUploads(appSession().store))
-                    .catch(() => undefined),
-              ),
-          BACKFILL_DELAY_MS,
-        );
-      }
-    });
-  });
+const startAppWork = (): void => {
+  startIdlePreload(sceneLoader);
+  // Games finished before the save summary kept card numbers get them filled in, once, in the engine worker
+  // (`engine/summary-backfill.ts`, #529); Your stats shows how far it has got (`progression/stats-backfill.ts`).
+  // Only with the engine worker: the in-thread fallback would replay on the main thread.
+  if (typeof Worker !== "undefined") {
+    startBackfillToastWatch(game);
+    setTimeout(
+      () =>
+        void runStatsBackfill(appSession().store)
+          .then(() => {
+            // What the filled-in games earned is read now, so it comes up as one grouped popup.
+            if (backfillProgress().written > 0) return refreshUnlocks();
+            return undefined;
+          })
+          .catch(() => undefined)
+          // Opt-in global win rates (`global-stats/`): sends only while the player has turned it on, and again
+          // after each save signal. The Worker being down changes nothing for the game.
+          .finally(
+            () =>
+              void import("./global-stats/global-upload.js")
+                .then((m) => m.startGlobalUploads(appSession().store))
+                .catch(() => undefined),
+          ),
+      BACKFILL_DELAY_MS,
+    );
+  }
 };
-if (game.scene.isBooted) preloadAfterTitle();
-else game.events.once(Phaser.Core.Events.READY, preloadAfterTitle);
+// Once, on the first usable screen: Title, or the screen a cold load of an address opens in its place (`first-screen.ts`).
+onFirstScreen(
+  {
+    titleCreated: (cb) => {
+      const watch = (): void => void game.scene.getScene(SCENES.title)?.events.once(Phaser.Scenes.Events.CREATE, cb);
+      if (game.scene.isBooted) watch();
+      else game.events.once(Phaser.Core.Events.READY, watch);
+    },
+    routeChanged: (cb) => appRouter().onChange((change) => cb(change.route.scene)),
+    sceneCreated: (key, cb) => {
+      const scene = game.scene.getScene(key);
+      if (!scene) return;
+      // Already made (a scene past CREATING): at once; otherwise on its create.
+      if (scene.sys.settings.status > Phaser.Scenes.CREATING) cb();
+      else scene.events.once(Phaser.Scenes.Events.CREATE, cb);
+    },
+    afterFrame: (cb) => game.events.once(Phaser.Core.Events.POST_RENDER, cb),
+  },
+  startAppWork,
+);
 
 // Phaser can keep a game size older than the parent size it measured, and never notice (#1112): refresh when it does.
 installStaleGameSizeGuard(game, Phaser.Core.Events.PRE_STEP, Phaser.Scale.RESIZE);
@@ -398,7 +426,7 @@ installGamepadLive(Phaser);
 startNativeGamepad(game);
 // Android's back gesture, a browser's Back and a mouse's back button step back a screen, as Escape does
 // (`platform/back-gesture.ts`).
-installBackGesture(game);
+installBackGesture(game, undefined, undefined, routing.address);
 // On Linux the desktop app reloads the page if WebKit's web process hangs; this is the page's heartbeat for it
 // (`platform/hang-watchdog.ts`).
 startHangWatchdogHeartbeat();

@@ -30,9 +30,9 @@ const listeners = new Set<(status: LiveStatus) => void>();
 /** The link a watcher opens hangs off this: the page's own address, or the web version in the desktop and phone apps. */
 export function watchBaseOf(
   native: boolean,
-  location: { readonly origin: string; readonly pathname: string } = globalThis.location,
+  location: { readonly origin: string; readonly pathname?: string } = globalThis.location,
 ): string {
-  return native ? WEB_VERSION_URL : `${location.origin}${location.pathname}`;
+  return native ? WEB_VERSION_URL : `${location.origin}/`;
 }
 
 let roomListener: ((state: RoomState) => void) | null = null;

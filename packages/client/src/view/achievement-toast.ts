@@ -8,6 +8,9 @@
  * popup that opens on a tap into a list (`toastListLayout`), with Collapse and Dismiss; what opened in Extras gets the
  * same popup on its own beat, after the achievements' (the owner, 2026-10-20).
  */
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { t } from "../i18n/translate.js";
 import type { AchievementPopupPlace } from "../settings.js";
 import type { Rect } from "./layout.js";
 
@@ -64,17 +67,21 @@ export function newAchievementsOf(
   return { fresh: earned.filter((id) => !seen.has(id)), remember };
 }
 
-const rewardOf = (source: AchievementToastSource): string =>
-  source.points > 0 ? `+${source.points} points` : source.rewardPackId ? "Joke pack" : "Earned";
-
-/** What a stack's bar asks for, the press that opens it. */
-export const STACK_PROMPT = "Tap to see them all";
+const rewardOf = (source: AchievementToastSource, lang: CardLanguage): string =>
+  source.points > 0
+    ? t("toast.points", { points: source.points }, lang)
+    : source.rewardPackId
+      ? t("toast.jokePack", undefined, lang)
+      : t("toast.earned", undefined, lang);
 
 /**
  * The popup for a batch of new achievements (the owner, 2026-10-20): one alone names itself; two or more stack into
  * one popup, counted, that opens on a tap to list them all. Never a run of popups one after another.
  */
-export function achievementToastsOf(sources: readonly AchievementToastSource[]): readonly AchievementToast[] {
+export function achievementToastsOf(
+  sources: readonly AchievementToastSource[],
+  lang: CardLanguage = artLanguageNow(),
+): readonly AchievementToast[] {
   if (sources.length === 0) return [];
   if (sources.length === 1) {
     const only = sources[0]!;
@@ -82,9 +89,9 @@ export function achievementToastsOf(sources: readonly AchievementToastSource[]):
       {
         kind: "achievement",
         badge: "trophy",
-        heading: "Achievement unlocked",
+        heading: t("toast.achievement", undefined, lang),
         title: only.name,
-        reward: rewardOf(only),
+        reward: rewardOf(only, lang),
         items: [],
       },
     ];
@@ -94,10 +101,10 @@ export function achievementToastsOf(sources: readonly AchievementToastSource[]):
     {
       kind: "achievement",
       badge: "trophy",
-      heading: `${sources.length} achievements unlocked`,
-      title: STACK_PROMPT,
-      reward: points > 0 ? `+${points} points` : "",
-      items: sources.map((source) => ({ title: source.name, detail: rewardOf(source) })),
+      heading: t("toast.achievements", { count: sources.length }, lang),
+      title: t("toast.stackPrompt", undefined, lang),
+      reward: points > 0 ? t("toast.points", { points }, lang) : "",
+      items: sources.map((source) => ({ title: source.name, detail: rewardOf(source, lang) })),
     },
   ];
 }
@@ -106,7 +113,10 @@ export function achievementToastsOf(sources: readonly AchievementToastSource[]):
  * The popup for what just opened in Extras, the same way: one names itself under its kind ("New song earned"); two or
  * more stack ("5 extras in the vault"). It follows the achievements' popup, on its own beat.
  */
-export function extrasToastsOf(sources: readonly ExtrasToastSource[]): readonly AchievementToast[] {
+export function extrasToastsOf(
+  sources: readonly ExtrasToastSource[],
+  lang: CardLanguage = artLanguageNow(),
+): readonly AchievementToast[] {
   if (sources.length === 0) return [];
   const badge = sources.every((source) => source.music === true) ? "music" : "star";
   if (sources.length === 1) {
@@ -117,8 +127,8 @@ export function extrasToastsOf(sources: readonly ExtrasToastSource[]): readonly 
     {
       kind: "extra",
       badge,
-      heading: `${sources.length} extras in the vault`,
-      title: STACK_PROMPT,
+      heading: t("toast.extrasVault", { count: sources.length }, lang),
+      title: t("toast.stackPrompt", undefined, lang),
       reward: "",
       items: sources.map((source) => ({ title: source.title, detail: source.label })),
     },
@@ -126,13 +136,13 @@ export function extrasToastsOf(sources: readonly ExtrasToastSource[]): readonly 
 }
 
 /** The sample Settings shows when the player picks a time, a position or a size. */
-export function sampleAchievementToast(seconds: number): AchievementToast {
+export function sampleAchievementToast(seconds: number, lang: CardLanguage = artLanguageNow()): AchievementToast {
   return {
     kind: "achievement",
     badge: "trophy",
-    heading: "Achievement unlocked",
-    title: "Popup preview",
-    reward: `${seconds} s here`,
+    heading: t("toast.achievement", undefined, lang),
+    title: t("toast.preview", undefined, lang),
+    reward: t("toast.previewSeconds", { seconds }, lang),
     items: [],
   };
 }
@@ -300,3 +310,18 @@ export function toastShapeAt(
   const x = rect.x + (rect.width - w) / 2;
   return { bar: { x, y: rect.y, width: w, height: h }, badge: { cx: x + h / 2, cy: rect.y + h / 2, r: h / 2 } };
 }
+
+/** What the popup has on its hands: one showing, popups queued, news gathering, news waiting on its card names. */
+export interface ToastWork {
+  readonly showing: boolean;
+  readonly queued: number;
+  readonly gathering: boolean;
+  readonly loading: number;
+}
+
+/**
+ * Whether the popup needs the loop (`router/loop-rest.ts`): it times, gathers and shows in `update()`, so a loop that slept
+ * with news gathered or loading would hold the popup until the loop's next heartbeat, and show it late, under a press.
+ */
+export const toastKeepsLoopAwake = (work: ToastWork): boolean =>
+  work.showing || work.queued > 0 || work.gathering || work.loading > 0;

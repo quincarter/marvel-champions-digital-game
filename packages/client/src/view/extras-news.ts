@@ -4,6 +4,9 @@
  *
  * Pure: `scenes/music-button.ts` keeps the ids it has seen and draws the notice.
  */
+import { artLanguageNow } from "../art/art-source.js";
+import type { CardLanguage } from "../art/card-language.js";
+import { t } from "../i18n/translate.js";
 import { EXTRAS_ENTRIES, type Extras, type ExtrasEntry, type ExtrasTab } from "../progression/extras.js";
 
 export interface ExtrasNewsItem {
@@ -36,44 +39,27 @@ export function newExtrasOf(known: ReadonlySet<string>, open: ReadonlyMap<string
   return [...open.values()].filter((item) => !known.has(item.id));
 }
 
-const ONE: Record<ExtrasTab, string> = {
-  music: "New song earned",
-  stories: "New story unlocked",
-  side: "New side story unlocked",
-  heroes: "New hero file",
-  villains: "New villain file",
-  art: "New artwork",
-  promos: "New promo card",
-  books: "New rulebook",
-};
-
-const MANY: Record<ExtrasTab, string> = {
-  music: "new songs earned",
-  stories: "new stories unlocked",
-  side: "new side stories unlocked",
-  heroes: "new hero files",
-  villains: "new villain files",
-  art: "new artworks",
-  promos: "new promo cards",
-  books: "new rulebooks",
-};
-
 /**
  * The notice's two lines: what kind of thing, then which. One item names itself ("New song earned" / "The Rhino Has
  * Fallen"); several of a kind are counted ("3 new songs earned"); a mix is "4 new extras unlocked". The second line
  * names the first and counts the rest. Songs lead, since they are what the player hears next.
  */
-export function extrasNewsHeadline(items: readonly ExtrasNewsItem[]): {
+export function extrasNewsHeadline(
+  items: readonly ExtrasNewsItem[],
+  lang: CardLanguage = artLanguageNow(),
+): {
   readonly label: string;
   readonly title: string;
 } {
   if (items.length === 0) return { label: "", title: "" };
   const sorted = [...items].sort((a, b) => Number(b.tab === "music") - Number(a.tab === "music"));
   const first = sorted[0]!;
-  if (items.length === 1) return { label: ONE[first.tab], title: first.title };
+  if (items.length === 1) return { label: t(`extrasNews.one.${first.tab}`, undefined, lang), title: first.title };
   const sameTab = items.every((item) => item.tab === first.tab);
   return {
-    label: sameTab ? `${items.length} ${MANY[first.tab]}` : `${items.length} new extras unlocked`,
-    title: `${first.title} and ${items.length - 1} more`,
+    label: sameTab
+      ? t(`extrasNews.many.${first.tab}`, { count: items.length }, lang)
+      : t("extrasNews.mixed", { count: items.length }, lang),
+    title: t("extrasNews.andMore", { first: first.title, count: items.length - 1 }, lang),
   };
 }

@@ -15,7 +15,10 @@ describe("releaseReportUrl", () => {
     expect(releaseReportUrl("https://deploy-preview-354--x.netlify.app/#link=abc", false)).toBe(
       `https://deploy-preview-354--x.netlify.app/${REPORT}`,
     );
-    expect(releaseReportUrl("https://example.org/game/index.html", false)).toBe(`https://example.org/game/${REPORT}`);
+    expect(releaseReportUrl("https://example.org/decks/builder", false)).toBe(`https://example.org/${REPORT}`);
+    expect(releaseReportUrl("https://example.org/table?game=abc", false, "v9.1.0", "es")).toBe(
+      "https://example.org/releases/index.html?lang=es#v9.1.0",
+    );
   });
 
   test("in the native apps it is the production site", () => {

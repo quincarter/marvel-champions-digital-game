@@ -31,6 +31,9 @@ import { mountElement, type MountedElement } from "../dom/element-region.js";
 import { SceneRender } from "../dom/scene-render.js";
 import { bindStopFocus, focusStopsOf } from "../dom/element-stops.js";
 import { onLanguageChange } from "../language-change.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { cardNamesReady, loadCardNames } from "../view/card-names.js";
+import { cardTextReady, loadCardText } from "../view/card-text.js";
 import { ACHIEVEMENTS, ACHIEVEMENT_FAMILIES, type AchievementFamily } from "../progression/achievements.js";
 import { onProgressRead, refreshUnlocks } from "../progression/progression.js";
 import { rememberTrophyRoomView, trophyRoomView } from "../platform/trophy-room-view.js";
@@ -137,6 +140,13 @@ export class TrophyRoomScene extends Phaser.Scene {
     void (typeof document === "undefined" ? undefined : document.fonts?.ready)?.then(() => {
       if (this.#alive) this.#draw();
     });
+    // Proper names inside the achievements come from the language's card tables: draw again once they are in.
+    const lang = artLanguageNow();
+    if (!cardNamesReady(lang) || !cardTextReady(lang)) {
+      void Promise.all([loadCardNames(lang), loadCardText(lang)]).then(() => {
+        if (this.#alive) this.#draw();
+      });
+    }
     fadeScreenIn(this);
     // Saves may have changed since Boot read them (a game just won): read again, then redraw once.
     void refreshUnlocks()
