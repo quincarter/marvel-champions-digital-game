@@ -167,6 +167,8 @@ export class RoutedCampaignHost<K extends keyof HTMLElementTagNameMap> implement
   }
 
   leave(): void {
+    // An ended visit's host touches nothing: the page's focus may belong to the next visit now.
+    if (!this.#deps.visit.alive) return;
     this.#setLeaving(true);
     this.#life.abort();
   }

@@ -15,6 +15,14 @@ const h = vi.hoisted(() => ({
   /** The screen's pending load, and the draws it asked for after it. */
   loads: [] as ((value: string) => void)[],
   lateDraws: 0,
+  /** The last visit's host, the stops its page draws, and whether the screen keeps the card popover away. */
+  host: null as null | {
+    draw(): void;
+    navigate(go: () => Promise<boolean>): Promise<boolean>;
+    readonly stops: ReadonlyMap<string, unknown>;
+  },
+  stopKeys: ["a"] as string[],
+  hoverBlocked: false,
 }));
 
 vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } }));
@@ -39,6 +47,7 @@ vi.mock("../../../../scenes/campaign/briefing/hints.js", () => ({
 }));
 
 const { McCampaignRoute } = await import("../McCampaignRoute.js");
+const { PAGE_LIVE_EVENT } = await import("../../../../services/overlay-layer.js");
 
 class TestPage extends HTMLElement {
   model: unknown = null;
@@ -60,6 +69,7 @@ class TestRoute extends McCampaignRoute<"mc-test-campaign-page", object> {
     background: "#fff",
     start: ({ host }: { host: { load: Function; draw(): void } }) => {
       h.starts++;
+      h.host = host as never;
       void (
         host.load("run", () => new Promise<string>((resolve) => h.loads.push(resolve))) as Promise<{
           status: string;
@@ -72,9 +82,18 @@ class TestRoute extends McCampaignRoute<"mc-test-campaign-page", object> {
       return {
         paint: (page: TestPage, _leases: unknown, frame: { phone: boolean; width: number }) => {
           page.model = frame;
+          page.replaceChildren(
+            ...h.stopKeys.map((key) => {
+              const button = document.createElement("button");
+              button.dataset.stop = key;
+              button.textContent = key;
+              return button;
+            }),
+          );
           h.paints.push({ phone: frame.phone, width: frame.width });
         },
         focus: () => ({}),
+        hoverBlocked: () => h.hoverBlocked,
       };
     },
   } as never;
@@ -98,6 +117,10 @@ afterEach(() => {
   h.paints.length = 0;
   h.starts = 0;
   h.lateDraws = 0;
+  h.host = null;
+  h.stopKeys = ["a"];
+  h.hoverBlocked = false;
+  document.body.removeAttribute("inert");
 });
 
 const flush = async (): Promise<void> => {
@@ -177,5 +200,55 @@ describe("McCampaignRoute", () => {
     await route.updateComplete;
     expect(h.lateDraws).toBe(1);
     expect(h.paints.length).toBeGreaterThan(painted);
+  });
+
+  const started = async (): Promise<TestRoute> => {
+    const route = mount();
+    h.waiting.shift()!({ scene, data: {} });
+    await flush();
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return route;
+  };
+
+  it("takes no press while a hand-over is pending", async () => {
+    const route = await started();
+    const pressed = vi.fn();
+    route.querySelector("button")!.addEventListener("pointerdown", pressed);
+    route.querySelector("button")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(pressed).toHaveBeenCalledTimes(1);
+    void h.host!.navigate(() => new Promise<boolean>(() => undefined));
+    route.querySelector("button")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the card popover away while the screen says so", async () => {
+    const route = await started();
+    const heard = vi.fn();
+    document.body.addEventListener("mc-card-hover", heard);
+    const hover = (): boolean =>
+      route.querySelector("button")!.dispatchEvent(new CustomEvent("mc-card-hover", { bubbles: true, composed: true }));
+    hover();
+    h.hoverBlocked = true;
+    hover();
+    document.body.removeEventListener("mc-card-hover", heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the stops it had while held under an overlay, and reads them again once it is live", async () => {
+    const route = await started();
+    expect([...h.host!.stops.keys()]).toEqual(["a"]);
+    // A DOM overlay makes the page's container inert (`services/overlay-layer.ts`).
+    document.body.setAttribute("inert", "");
+    h.stopKeys = ["b"];
+    h.host!.draw();
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect([...h.host!.stops.keys()]).toEqual(["a"]);
+    document.body.removeAttribute("inert");
+    window.dispatchEvent(new Event(PAGE_LIVE_EVENT));
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect([...h.host!.stops.keys()]).toEqual(["b"]);
   });
 });
