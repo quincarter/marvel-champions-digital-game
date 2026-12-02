@@ -138,6 +138,22 @@ describe("startTutorialGame ownership", () => {
     expect(session.guidedRun).toBe(false);
   });
 
+  test("a host.start rejection through a real store gives up: false, no guide flags, override restored", async () => {
+    const { startTutorialGame } = await import("./start-tutorial.js");
+    const host = {
+      subscribe: () => () => undefined,
+      start: async () => {
+        throw new Error("no host");
+      },
+    } as unknown as EngineHost;
+    session.store = new SessionStore(host);
+    expect(await startTutorialGame({ startAtLesson: "paying-for-cards" })).toBe(false);
+    expect(session.store.state.status).toBe("failed");
+    expect(session.guidedRun).toBe(false);
+    expect(session.guidedRunKind).toBeUndefined();
+    expect(overrides).toEqual(["full", null]);
+  });
+
   test("an uncontested start replays the prefix and marks the run guided", async () => {
     const { startTutorialGame } = await import("./start-tutorial.js");
     const log: string[] = [];
