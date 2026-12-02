@@ -1,12 +1,11 @@
-/** The Trophy Room's whole page model, from the achievements and the scene's own state: the pure side of the scene. */
-import type Phaser from "phaser";
+/** The Trophy Room's whole page model, from the achievements and the screen's own state: the pure side of the screen. */
 import type { TrophyFiltersModel } from "../../components/trophy-room/mc-trophy-filters/mc-trophy-filters.types.js";
 import type { TrophySheetModel } from "../../components/trophy-room/mc-trophy-sheet/mc-trophy-sheet.types.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { t } from "../../i18n/translate.js";
 import { ACHIEVEMENT_FAMILIES } from "../../progression/achievements.js";
 import { achievementStatusesNow, lifetimeChampionPoints } from "../../progression/progression.js";
-import { campaignFrame } from "../../ui/campaign-chrome.js";
+import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import {
   trophyHeaderOf,
   trophyRowsOf,
@@ -20,7 +19,8 @@ import type { TrophyRoomPageModel } from "../../views/trophy-room/mc-trophy-room
 export type AchievementRow = Extract<TrophyRow, { readonly kind: "achievement" }>;
 
 export interface TrophyRoomPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's own box: a phone width draws the short labels. */
+  readonly size: { readonly width: number; readonly height: number };
   readonly view: TrophyView;
   /** The sort chips are showing. */
   readonly filtersOpen: boolean;
@@ -77,8 +77,8 @@ function filtersOf(input: TrophyRoomPageInput, sheetOpen: boolean): TrophyFilter
 }
 
 export function buildTrophyRoomPage(input: TrophyRoomPageInput): TrophyRoomPageBuild {
-  const { scene, view, glyphs } = input;
-  const { phone } = campaignFrame(scene);
+  const { size, view, glyphs } = input;
+  const { phone } = campaignFrameOf(size);
   const statuses = achievementStatusesNow();
   const rows = trophyRowsOf(statuses, view);
   const open = rows.find((row): row is AchievementRow => row.kind === "achievement" && row.id === input.openId) ?? null;

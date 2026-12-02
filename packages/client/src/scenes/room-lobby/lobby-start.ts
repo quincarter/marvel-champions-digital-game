@@ -2,7 +2,6 @@
  * The host's Start, the Competitive start, an Epic table's start and the guest's open-game flows. Each decides, calls the
  * room, and either says what stopped it (the footer, the start result in the seats panel) or leaves for the next screen.
  */
-import type Phaser from "phaser";
 import { introArtFor, ART_CATALOG } from "../../art/scenario-art.js";
 import { scenarioIntroFor } from "../../campaign/scenario-intros.js";
 import { currentScenarios } from "../../content/pool.js";
@@ -21,10 +20,16 @@ import {
   startRoomGame,
   watchTable,
 } from "../../platform/room.js";
-import { enterSeatGame, playRoomGame } from "../../platform/seat-play.js";
+import {
+  activeSeat,
+  enterSeatGame,
+  leaveSeatGame,
+  playRoomGame,
+  SeatEntryAbandoned,
+} from "../../platform/seat-play.js";
 import { tableRulesOf } from "../../settings.js";
 import { appSession } from "../../session.js";
-import { goToScreen } from "../../ui/transitions.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import { introReplay } from "../replay-entry.js";
 import { SCENES } from "../keys.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
@@ -32,15 +37,49 @@ import { recordCall } from "./lobby-api.js";
 import type { LobbyTable } from "./lobby-table.js";
 import type { LobbyHost } from "./lobby-state.js";
 
-/** Epic starts this device has already acted on (a table host starts its table once per start). */
-const epicStarted = new Set<string>();
+/**
+ * Epic starts this device acts on (a table host starts its table once per start), kept across lobby visits. A start id
+ * is claimed while an attempt is in flight, by a token only that attempt holds, so a second visit never deals the same
+ * table twice and a late result can release only its own claim. The id is marked done only after a start that dealt
+ * the game; a failed attempt releases its claim whether or not its visit is still up, so a later visit can retry. The
+ * lobby up now follows each release (`onSettle`): a visit that skipped a start another (gone) visit held tries it itself
+ * once that attempt fails, with no other room change needed (#1106 review).
+ */
+export const epicStarts = {
+  inFlight: new Map<string, symbol>(),
+  done: new Set<string>(),
+  listeners: new Set<(id: string, started: boolean) => void>(),
+  /** A token for `id`, or null while another attempt holds it or the start is done. */
+  claim(id: string): symbol | null {
+    if (this.done.has(id) || this.inFlight.has(id)) return null;
+    const token = Symbol(id);
+    this.inFlight.set(id, token);
+    return token;
+  },
+  /** Ends `token`'s claim on `id` (a stale token does nothing); `started` marks the start done. */
+  settle(id: string, token: symbol, started: boolean): void {
+    const held = this.inFlight.get(id) === token;
+    if (held) this.inFlight.delete(id);
+    if (started) this.done.add(id);
+    if (!held) return;
+    // Told after the settling attempt's own bookkeeping (a microtask later), so its visit's `starting` and retry wait are
+    // already in place when a listener asks whether to try.
+    for (const listener of [...this.listeners]) queueMicrotask(() => listener(id, started));
+  },
+  /** Calls `listener` after each claim is released; returns the unsubscribe. */
+  onSettle(listener: (id: string, started: boolean) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  },
+  reset(): void {
+    this.inFlight.clear();
+    this.done.clear();
+  },
+};
 
 export interface LobbyFlowDeps extends LobbyHost {
-  readonly scene: Phaser.Scene;
+  readonly host: ScreenHost;
   readonly table: LobbyTable;
-  /** The screen is leaving: a resize no longer redraws it. */
-  stopRedraw(): void;
-  resumeRedraw(): void;
 }
 
 export class LobbyFlows {
@@ -90,14 +129,13 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
     // As Table setup does: a scenario with a one-off intro and its artboard reads that first.
     const scenarioId = roomDraft()?.scenarioId;
     if (scenarioId && scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
-      goToScreen(this.#d.scene, SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
+      this.#d.host.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
       return;
     }
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
   }
 
   /**
@@ -144,8 +182,7 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
   }
 
   /** A guest's wait before the next try at opening the room's game. */
@@ -181,22 +218,31 @@ export class LobbyFlows {
       return;
     }
     if (result.kind === "seat") {
-      this.#d.stopRedraw();
       let store;
       try {
-        store = await enterSeatGame(result.host);
-      } catch {
+        // The entry is owned by this lobby: leaving it (the visit's signal, or `alive` read false once the store opens)
+        // puts away the seat THIS attempt installed, never a newer attempt's, and nothing navigates.
+        store = await enterSeatGame(result.host, undefined, undefined, {
+          ...(this.#d.signal ? { signal: this.#d.signal } : {}),
+          isCurrent: () => this.#d.alive(),
+        });
+        if (!this.#d.alive()) {
+          if (activeSeat() === result.host) leaveSeatGame();
+          return;
+        }
+      } catch (cause) {
+        // Given up (the player left, or a later attempt replaced this seat): that one says what happens next.
+        if (cause instanceof SeatEntryAbandoned || !this.#d.alive()) return;
         // enterSeatGame closed the seat; back off the way a failed watch does and try again when the wait is over.
         st.opening = false;
         this.#retryOpenLater();
-        this.#d.resumeRedraw();
         this.#d.say(t("watch.link.gone"));
         this.#d.redraw();
         return;
       }
       // The same rule as the host's Start, Title's Resume and the Briefing: a game still in setup opens on the Setup
       // deal scene (so a guest who joins or reconnects mid-mulligan sees "Setting up the table"), else the board.
-      goToScreen(this.#d.scene, store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board, {});
+      this.#d.host.leave(store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board, {});
       return;
     }
     const labels = st.room.mySeats.map((id) => {
@@ -212,12 +258,23 @@ export class LobbyFlows {
         : t(labels.length === 1 ? "room.watch.yourHero" : "room.watch.yourHeroes", { names: labels.join(", ") }),
       result.host,
     );
-    this.#d.stopRedraw();
+    let accepted: boolean;
     try {
-      await introReplay(this.#d.scene, result.host, SCENES.title);
+      accepted = await introReplay(this.#d.host, result.host, SCENES.title);
     } catch {
       st.opening = false;
+      setSeatNote(null);
       this.#d.say(t("watch.link.gone"));
+      this.#d.redraw();
+      return;
+    }
+    // The hand-over was refused (a competing transition, or the lobby left): `introReplay` closed the replay. A lobby still
+    // up stops saying it is opening and tries again once the wait is over, as a failed watch does.
+    if (!accepted && this.#d.alive()) {
+      st.opening = false;
+      setSeatNote(null);
+      this.#retryOpenLater();
+      this.#d.say("");
       this.#d.redraw();
     }
   }
@@ -228,9 +285,12 @@ export class LobbyFlows {
    */
   async maybeStartTable(): Promise<void> {
     const { st } = this.#d;
+    // A retry that fires after the page is gone must never start a table from a dead screen.
+    if (!this.#d.alive()) return;
     const epic = st.room.epic;
     if (st.preview || !epic?.start || !epic.hostsTable) return;
-    if (epicStarted.has(epic.start.id) || st.starting) return;
+    const startId = epic.start.id;
+    if (epicStarts.done.has(startId) || epicStarts.inFlight.has(startId) || st.starting) return;
     const table = epic.tables.find((x) => x.id === epic.hostsTable);
     if (!table) return;
     // After a failed try, ask again once the lobby's revision moves (any stored change, a deck swap included), or on
@@ -246,17 +306,30 @@ export class LobbyFlows {
         ? { tableRules: tableRulesOf({ sameNameHeroAllyConflict: true }) }
         : {}),
     });
-    epicStarted.add(epic.start.id);
+    const token = epicStarts.claim(startId);
+    if (!token) return;
     st.starting = true;
     this.#d.redraw();
-    const result = await startEpicTableRoomGame(base, table.seats);
-    if (!this.#d.alive()) return;
+    let result: Awaited<ReturnType<typeof startEpicTableRoomGame>>;
+    try {
+      result = await startEpicTableRoomGame(base, table.seats);
+    } catch (cause) {
+      epicStarts.settle(startId, token, false);
+      st.starting = false;
+      throw cause;
+    }
+    // Settled before the liveness check: a failure after the player left must not leave the id claimed for good, nor
+    // the room's lobby state (`st` outlives the visit) marked as starting.
+    epicStarts.settle(startId, token, result.ok);
+    if (!this.#d.alive()) {
+      if (!result.ok) st.starting = false;
+      return;
+    }
     if (!result.ok) {
       st.starting = false;
       // Decks turned down were told to their holders by the room; the table host reads them here. A table that could not
-      // start because a deck is missing is tried again when the decks change (`epicStarted` is cleared).
-      epicStarted.delete(epic.start.id);
-      st.epicRetry = epicStartFailed(st.epicRetry, epic.start.id, rev, result.reason, this.#d.now());
+      // start because a deck is missing is tried again when the decks change (its claim was released above).
+      st.epicRetry = epicStartFailed(st.epicRetry, startId, rev, result.reason, this.#d.now());
       const wait = epicRetryDelay(st.epicRetry, this.#d.now());
       if (wait !== null) this.#d.later(wait + 50, () => void this.maybeStartTable());
       const view = startResultWords(result, st.room);
@@ -264,8 +337,19 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
-    goToScreen(this.#d.scene, SCENES.setupDeal);
+    this.#d.host.leave(SCENES.setupDeal);
+  }
+
+  /**
+   * Follows the device's Epic start claims for this lobby's visit: when an attempt this lobby skipped (another visit held
+   * it) fails, this lobby asks again itself. A dealt start, or a lobby that is gone, does nothing. Returns the unsubscribe,
+   * which the visit's teardown runs.
+   */
+  followEpicStarts(): () => void {
+    return epicStarts.onSettle((id, started) => {
+      if (started || !this.#d.alive() || this.#d.st.room.epic?.start?.id !== id) return;
+      void this.maybeStartTable();
+    });
   }
 
   /** The table host's Retry: asks again now. */
@@ -286,11 +370,9 @@ export class LobbyFlows {
       this.#d.redraw();
       return;
     }
-    this.#d.stopRedraw();
     try {
-      await introReplay(this.#d.scene, result.host, SCENES.roomLobby);
+      await introReplay(this.#d.host, result.host, SCENES.roomLobby);
     } catch {
-      this.#d.resumeRedraw();
       this.#d.say(t("watch.link.gone"));
       this.#d.redraw();
     }

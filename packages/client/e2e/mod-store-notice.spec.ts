@@ -10,7 +10,7 @@ import { waitForScene } from "./wave6-helpers-a.js";
  */
 
 const SCENE = "ModStore";
-const page_ = (page: Page) => page.locator(`#mc-ui [data-scene="${SCENE}"] mc-mod-store-page`);
+const page_ = (page: Page) => page.locator(`#mc-outlet [data-scene="${SCENE}"] mc-mod-store-page`);
 const key = (page: Page, name: string) => page_(page).locator(`[data-key="${name}"]`).first();
 const notice = (page: Page) => page_(page).locator("mc-mod-notice");
 const seen = (page: Page) => page.evaluate(() => localStorage.getItem("mc-mod-notice-seen"));

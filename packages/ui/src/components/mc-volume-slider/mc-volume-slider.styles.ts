@@ -4,13 +4,13 @@ export const McVolumeSliderStyles = css`
   :host {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--mc-volume-gap, 10px);
     height: 100%;
     --share: 0;
     --knob: 9px;
   }
   mc-button {
-    flex: 0 0 36px;
+    flex: 0 0 var(--mc-volume-step-width, 36px);
     height: 100%;
     --mc-button-min-height: 0px;
     --mc-button-size: 12px;
@@ -52,7 +52,7 @@ export const McVolumeSliderStyles = css`
     border: 2px solid var(--mc-line-ink);
   }
   .label {
-    flex: 0 0 50px;
+    flex: 0 0 var(--mc-volume-label-width, 50px);
     text-align: right;
     font-weight: 800;
     font-size: var(--mc-small-9, 9px);

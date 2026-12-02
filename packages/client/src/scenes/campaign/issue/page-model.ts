@@ -2,20 +2,20 @@
  * The Issue page model: everything `views/issue/mc-issue-page` shows, from the scene's state and the issue view model
  * (`view/campaign-issue-model.ts`, which owns what each attempt and each write says). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type { IssuePageModel } from "../../../components/issue/issue.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import type { CampaignIssueModel } from "../../../view/campaign-issue-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
-import type { StatusState } from "../status/status.js";
+import type { StatusState } from "../status/status-state.js";
 
 export interface IssuePageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly campaignId: string;
   readonly status: StatusState | null;
@@ -24,8 +24,7 @@ export interface IssuePageInput {
 }
 
 export function issuePageModelOf(input: IssuePageInput): IssuePageModel {
-  const { scene, status, model } = input;
-  const frame = campaignFrame(scene);
+  const { frame, status, model } = input;
   const back = t("issue.back");
   const bar = {
     backLabel: frame.phone ? "◂" : back,

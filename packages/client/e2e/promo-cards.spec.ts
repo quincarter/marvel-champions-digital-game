@@ -64,9 +64,19 @@ test("a locked promo tile opens the card hover on a mouse, and no viewer", async
     "Extras draws the Spider-Man tile",
     10000,
   );
-  const hovered = page.waitForRequest(/\/card-art\/promos\/01001a-1\.webp/, { timeout: 15000 });
   await page.mouse.move(tile.x + tile.width / 2, tile.y + tile.height / 2);
-  await hovered;
+  // The page's popover shows the promo's own picture. It is the shell's DOM popover now, whose image is the tile's own
+  // picture already loaded (the same URL), so no new request is made for it: its image is read instead.
+  await waitFor(
+    () =>
+      page.evaluate(() => {
+        const popover = document.querySelector<HTMLElement>(".mc-hover-popover");
+        const src = popover?.querySelector("img")?.getAttribute("src") ?? "";
+        return popover?.style.display === "block" && src.endsWith("/card-art/promos/01001a-1.webp") ? true : null;
+      }),
+    "the hover shows the promo's own picture",
+    15000,
+  );
   await page.mouse.click(tile.x + tile.width / 2, tile.y + tile.height / 2);
   await settle(page);
   expect(await isSceneUp(page, VIEWER)).toBe(false);

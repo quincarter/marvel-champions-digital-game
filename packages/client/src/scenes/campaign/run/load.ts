@@ -5,7 +5,7 @@
  * only way it can navigate, so an old read can never resume a game into the shared store or hand over the new visit.
  */
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
-import type { LoadOutcome, VisitScope } from "../shared/campaign-host.js";
+import type { LoadOutcome, VisitScope } from "../shared/campaign-screen-host.js";
 import type { UnfoldedRoute, UnfoldedRouteGuard } from "../unfolded-game-route.js";
 
 export type RunRead<M> =

@@ -33,20 +33,22 @@ const deferred = () => {
 afterEach(() => setBeforeResume(null));
 
 describe("SessionStore opens", () => {
-  test("a slow older resume lands before the newer game, never after it", async () => {
+  test("a slow older resume already at the host lands before the newer game, never after it", async () => {
     const landed: string[] = [];
     const slow = deferred();
     const store = new SessionStore(stubHost(landed, new Map([["old", slow.promise]])));
     const first = store.resume("old", { sync: false });
+    // The older open is at the host (its call has begun and cannot be cancelled) before the newer one is asked.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const second = store.resume("new", { sync: false });
     await Promise.resolve();
     expect(landed).toEqual([]);
     slow.release();
-    await Promise.all([first, second]);
+    expect(await Promise.all([first, second])).toEqual([true, true]);
     expect(landed).toEqual(["old", "new"]);
   });
 
-  test("with device sync on and slow, an older resume cannot enter after a newer start", async () => {
+  test("a resume still syncing gives up when a newer open is asked, and never installs its game (#1106 review)", async () => {
     const landed: string[] = [];
     const sync = deferred();
     setBeforeResume(async (gameId) => {
@@ -55,13 +57,77 @@ describe("SessionStore opens", () => {
     const store = new SessionStore(stubHost(landed));
     const older = store.resume("old");
     const newer = store.start({ scenarioId: "rhino", difficulty: "standard", players: [], seed: 1 } as never);
-    // The newer open waits behind the older one's sync: nothing has landed.
+    // The older resume's sync never answered: the newer open does not wait for it, and reaches the host at once.
+    expect(await older).toBe(false);
+    expect(await newer).toBe(true);
+    expect(landed).toEqual(["start"]);
+    // The abandoned sync answers late: nothing is installed over the newer game.
+    sync.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(landed).toEqual(["start"]);
+    expect(store.state.status).toBe("playing");
+  });
+
+  test("a resume aborted mid-sync frees the queue at once: the next start reaches the host while the sync hangs", async () => {
+    const landed: string[] = [];
+    const sync = deferred();
+    setBeforeResume(async () => sync.promise);
+    const store = new SessionStore(stubHost(landed));
+    const control = new AbortController();
+    const older = store.resume("old", { signal: control.signal });
+    await Promise.resolve();
+    control.abort();
+    expect(await older).toBe(false);
+    // Asked after the abort, so it supersedes nothing: it still runs promptly, the hung sync no longer holds the queue.
+    expect(await store.start({ scenarioId: "rhino", difficulty: "standard", players: [], seed: 1 } as never)).toBe(
+      true,
+    );
+    expect(landed).toEqual(["start"]);
+    sync.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(landed).toEqual(["start"]);
+  });
+
+  test("a resume superseded by a session swap mid-sync gives up without waiting for the sync", async () => {
+    const landed: string[] = [];
+    setBeforeResume(() => new Promise(() => undefined));
+    const store = new SessionStore(stubHost(landed));
+    const stale = store.resume("old");
+    await Promise.resolve();
+    store.supersedeOpens();
+    expect(await stale).toBe(false);
+    expect(await store.resume("new", { sync: false })).toBe(true);
+    expect(landed).toEqual(["new"]);
+  });
+
+  test("a sync that rejects after its open gave up is not an unhandled rejection and changes nothing", async () => {
+    const landed: string[] = [];
+    let fail!: (cause: Error) => void;
+    const sync = new Promise<void>((_, reject) => (fail = reject));
+    setBeforeResume(async () => sync);
+    const store = new SessionStore(stubHost(landed));
+    const control = new AbortController();
+    const older = store.resume("old", { signal: control.signal });
+    control.abort();
+    expect(await older).toBe(false);
+    fail(new Error("offline"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(landed).toEqual([]);
+  });
+  test("a deferred resume left behind by a session swap never lands after the new session operation", async () => {
+    const landed: string[] = [];
+    const sync = deferred();
+    setBeforeResume(async () => sync.promise);
+    const store = new SessionStore(stubHost(landed));
+    const states: string[] = [];
+    store.subscribe((state) => states.push(state.status));
+    const stale = store.resume("old");
+    // A seat (or a replay) takes the session over while the resume is still syncing (`session.ts` swapSessionHost).
+    store.supersedeOpens();
     sync.release();
-    await Promise.all([older, newer]);
-    // The older resume completes first, then the newer game replaces it: the newest asked is the last to land.
-    expect(landed).toEqual(["old", "start"]);
+    expect(await stale).toBe(false);
+    expect(landed).toEqual([]);
+    expect(states).not.toContain("starting");
   });
 
   test("an open whose visit ended before its turn does nothing", async () => {

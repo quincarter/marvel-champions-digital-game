@@ -1,51 +1,38 @@
 /**
  * The builder's focus stops and their order. The stops are the page's `data-stop` parts, read through the collected stops
- * map (`dom/element-stops.ts`); a pool card that is not built (the list is windowed) has no part, so its stop is made here
- * from where the list lays it out, and scrolls the list to it when focus lands on it. The order is the old route's
- * (`deckBuilderFocusOrder`, `deckBuilderNarrowFocusOrder`): every key is kept.
+ * map (`dom/element-stops.ts`), in viewport pixels for the page focus service; a pool card that is not built (the list is
+ * windowed) has no part, so its stop is made here from where the list lays it out, and scrolls the list to it when focus
+ * lands on it. The order is the old route's (`deckBuilderFocusOrder`, `deckBuilderNarrowFocusOrder`): every key is kept.
  */
 import type { AnyCard } from "@mc/content";
 import { SELECTABLE_ASPECTS } from "../../view/deck-builder-model.js";
 import { DECK_BUILDER_TABS, deckBuilderNarrowFocusOrder } from "../../view/deck-builder-tabs.js";
 import { deckBuilderFocusOrder } from "../../view/screen-focus.js";
+import { clipToView } from "../../view/focus-list.js";
 import type { McDeckBuilderPage } from "../../views/deck-builder/mc-deck-builder-page/mc-deck-builder-page.js";
 import { focusStopsOf } from "../../dom/element-stops.js";
-import type { Rect } from "../../view/layout.js";
-import type { FocusStop } from "../focus-route.js";
+import type { FocusStop } from "../../services/focus/focus-service.js";
+import { viewportBox, type Box } from "../../services/focus/focus-hooks.js";
 import type { BuilderState } from "./builder-state.js";
 import { QUICK_FILTERS, SHOW_TOGGLE_IDS, TYPE_FILTERS } from "./filters-data.js";
 
 export interface StopsResult {
-  readonly stops: Map<string, FocusStop>;
+  readonly stops: readonly FocusStop[];
   readonly order: readonly string[];
+  /** Every stop's box in the viewport, by key (the e2e hook and the specs). */
+  readonly boxes: () => ReadonlyMap<string, Box>;
 }
 
-/** What the stops need of the scene: the region's game-coordinate conversion, and what a stop does. */
+/** What a stop does: the pool card's press and Inspect are the builder's. */
 export interface StopsHost {
-  readonly rectOf: (target: Element) => Rect;
   readonly add: (cardId: string) => void;
   readonly open: (cardId: string) => void;
 }
 
-/** A viewport box in game coordinates, through where the page itself is (its box and its game rect fix the scale). */
-function gameBoxOf(
-  page: HTMLElement,
-  host: StopsHost,
-  box: { x: number; y: number; width: number; height: number },
-): Rect {
-  const at = page.getBoundingClientRect();
-  const game = host.rectOf(page);
-  const scale = at.width > 0 ? game.width / at.width : 1;
-  return {
-    x: game.x + (box.x - at.x) * scale,
-    y: game.y + (box.y - at.y) * scale,
-    width: box.width * scale,
-    height: box.height * scale,
-  };
-}
+const NONE: Box = { x: 0, y: 0, width: 0, height: 0 };
 
 /** The keys of every part of the page whose key starts with a prefix, in the order drawn. */
-const keysWith = (stops: ReadonlyMap<string, FocusStop>, ...prefixes: string[]): string[] =>
+const keysWith = (stops: ReadonlyMap<string, unknown>, ...prefixes: string[]): string[] =>
   [...stops.keys()].filter((key) => prefixes.some((prefix) => key.startsWith(prefix)));
 
 export function buildStops(
@@ -55,24 +42,51 @@ export function buildStops(
   wide: boolean,
   host: StopsHost,
 ): StopsResult {
-  const stops = new Map<string, FocusStop>(focusStopsOf(page, host.rectOf));
+  const found = focusStopsOf(page, viewportBox);
+  const stops = new Map<string, FocusStop>();
+  const box = new Map<string, () => Box>();
+  for (const [id, stop] of found) {
+    if (!stop.element) continue;
+    const element = stop.element;
+    stops.set(id, {
+      id,
+      element,
+      activate: () => stop.activate(),
+      ...(stop.inspect ? { inspect: stop.inspect } : {}),
+      ...(stop.ensureVisible ? { ensureVisible: stop.ensureVisible } : {}),
+      view: () => {
+        const v = typeof stop.view === "function" ? stop.view() : stop.view;
+        return v ?? viewportBox(element);
+      },
+    });
+    box.set(id, () => viewportBox(element));
+  }
   const list = page.poolList;
   // A card's stop: its part where it is built, else the cell the list would draw there.
   pool.forEach((card, index) => {
-    const key = `card:${card.id as string}`;
-    if (stops.has(key) || !list) return;
-    const scroller = list.scroller;
-    stops.set(key, {
-      rect: () => {
-        const box = list.rectOfIndex(index);
-        return box ? gameBoxOf(page, host, box) : { x: 0, y: 0, width: 0, height: 0 };
-      },
-      view: () => (scroller ? host.rectOf(scroller) : { x: 0, y: 0, width: 0, height: 0 }),
+    const id = `card:${card.id as string}`;
+    const scroller = list?.scroller ?? null;
+    if (stops.has(id) || !list || !scroller) return;
+    const view = (): Box => viewportBox(scroller);
+    // Clipped to the list, so the ring on a card scrolled half out of view never draws over the search or chips.
+    const own = (): Box => {
+      const cell = list.rectOfIndex(index);
+      return cell ? clipToView(cell, view()) : NONE;
+    };
+    stops.set(id, {
+      id,
+      element: scroller,
+      box: own,
+      view,
       activate: () => host.add(card.id as string),
       inspect: () => host.open(card.id as string),
       ensureVisible: () => list.scrollToIndex(index),
     });
+    box.set(id, own);
   });
+  const boxes = (): ReadonlyMap<string, Box> => new Map([...box].map(([id, read]) => [id, read()] as const));
+  const out = (order: readonly string[]): StopsResult => ({ stops: [...stops.values()], order, boxes });
+
   const aspectIds = [...SELECTABLE_ASPECTS];
   const typeFilterIds = [...SHOW_TOGGLE_IDS, ...TYPE_FILTERS.map((f) => f.id)];
   const quickFilterIds = QUICK_FILTERS.map((f) => f.id);
@@ -100,7 +114,7 @@ export function buildStops(
           typeFilterIds: [],
           poolCardIds: [],
         });
-    return { stops, order };
+    return out(order);
   }
 
   const order = wide
@@ -144,5 +158,5 @@ export function buildStops(
         showFreeze: state.campaign?.optionalFreeze?.eligible === true,
         gamesIds: keysWith(stops, "games:"),
       });
-  return { stops, order: [...tipLink, ...order] };
+  return out([...tipLink, ...order]);
 }

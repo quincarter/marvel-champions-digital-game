@@ -8,15 +8,34 @@ vi.mock("../packs/pack-updates.js", () => ({
   onPackUpdateCount: () => () => {},
 }));
 
+const addEvent = vi.fn();
+
 const fakeScene = () =>
   ({
     sys: { isActive: () => true },
     scale: { on: () => {}, off: () => {} },
-    time: { addEvent: () => ({ remove: () => {} }) },
+    time: { addEvent },
   }) as never;
 
 describe("watchTitleWorld", () => {
-  afterEach(() => setColorScheme("light"));
+  afterEach(() => {
+    setColorScheme("light");
+    addEvent.mockClear();
+    vi.useRealTimers();
+  });
+
+  it("keeps its pack-update poll off the Phaser clock, so the Title can rest and the loop can sleep", () => {
+    vi.useFakeTimers();
+    const stop = watchTitleWorld(
+      fakeScene(),
+      () => {},
+      () => {},
+    );
+    expect(addEvent).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(1);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 
   it("redraws the Title when the color scheme flips, so the theme icon follows", () => {
     const redraw = vi.fn();

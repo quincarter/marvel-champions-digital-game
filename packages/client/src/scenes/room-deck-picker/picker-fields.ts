@@ -12,13 +12,20 @@ export interface PickerFieldHooks {
   readonly submit: (text: string) => void;
 }
 
-export function bindPickerFields(element: HTMLElement, hooks: PickerFieldHooks): void {
+export function bindPickerFields(element: HTMLElement, hooks: PickerFieldHooks): () => void {
   const keyOf = (event: Event): string => (event.composedPath()[0] as HTMLElement | undefined)?.dataset?.stop ?? "";
-  element.addEventListener("mc-search", (event) => {
+  const onSearch = (event: Event): void => {
     const key = keyOf(event);
-    if (key === SEARCH_FIELD || key === IMPORT_FIELD) hooks.text(key, event.detail.value);
-  });
-  element.addEventListener("mc-submit", (event) => {
-    if (keyOf(event) === IMPORT_FIELD) hooks.submit(event.detail.value);
-  });
+    if (key === SEARCH_FIELD || key === IMPORT_FIELD)
+      hooks.text(key, (event as CustomEvent<{ value: string }>).detail.value);
+  };
+  const onSubmit = (event: Event): void => {
+    if (keyOf(event) === IMPORT_FIELD) hooks.submit((event as CustomEvent<{ value: string }>).detail.value);
+  };
+  element.addEventListener("mc-search", onSearch);
+  element.addEventListener("mc-submit", onSubmit);
+  return () => {
+    element.removeEventListener("mc-search", onSearch);
+    element.removeEventListener("mc-submit", onSubmit);
+  };
 }

@@ -119,10 +119,10 @@ function seatCellsOf(draft: SetupDraft, options: readonly DeckOption[]): readonl
   });
 }
 
-function buildModel(draft: SetupDraft, saved: readonly Deck[]): TableModel {
+function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel {
   const settings = appSession().settings;
   const scenario = scenarioOf(draft);
-  const deckOptions = deckOptionsOf(saved);
+  const deckOptions = options ?? deckOptionsOf(saved);
   // Room mode (#880): the heroes are not known yet, so the preview is dealt with stand-in precon heroes, one per seat.
   const players = roomSetupActive()
     ? deckOptions
@@ -241,6 +241,9 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[]): TableModel {
   };
 }
 
-/** The view model for the draft, with its words in the app language. */
-export const tableModelOf = (draft: SetupDraft, saved: readonly Deck[]): TableModel =>
-  localizeModel(buildModel(draft, saved));
+/**
+ * The view model for the draft, with its words in the app language. `options` are the seat options as judged so far (the
+ * routed page asks the pool worker for them, `view/seatable-statuses.ts`); without them every deck is judged here.
+ */
+export const tableModelOf = (draft: SetupDraft, saved: readonly Deck[], options?: readonly DeckOption[]): TableModel =>
+  localizeModel(buildModel(draft, saved, options));

@@ -13,7 +13,7 @@ import type { Rect } from "../view/layout.js";
 import { uiLayer } from "./ui-layer.js";
 import { composedContains, deepActiveElement } from "./element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
-import { ringZIndex, sceneInputCovered, sceneLayerState } from "./dom-region.js";
+import { ringZIndex, sceneInputCovered, sceneLayerState, stackedScenes } from "./dom-region.js";
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
 
@@ -108,7 +108,7 @@ class DomFocusRing implements FocusRing {
     this.#element.style.opacity = String(effective);
     this.#element.style.transform = moving && moving.y !== 0 ? `translateY(${moving.y}px)` : "";
     // Over its own scene's panel and under the panel of a scene drawn above (`panelZIndex`).
-    const scenes = this.#scene.game.scene.scenes.map((other) => ({ key: other.sys.settings.key }));
+    const scenes = stackedScenes(this.#scene.game.scene.scenes);
     this.#element.style.zIndex = String(ringZIndex(scenes, this.#scene.sys.settings.key));
   }
 

@@ -20,7 +20,7 @@ import {
 } from "../../content/pool.js";
 import { isCommunityDeckId, testedDeckLockOf } from "../../view/community-decks-model.js";
 import { isCustomCard } from "../../view/custom-content.js";
-import type { DeckOption } from "../../view/deck-list-model.js";
+import { cachedDeckOption, deckOptionOf, type DeckOption } from "../../view/deck-list-model.js";
 import { rankShelvesByScore } from "../../view/deck-search.js";
 import { groupShelvesByHero, heroGroupKeyOf, heroPacksOf, type HeroDeckGroup } from "../../view/hero-deck-groups.js";
 import { heroTilePicture } from "../../view/hero-art-choice.js";
@@ -41,6 +41,7 @@ import {
 import { pairCatalogOf, seatInsightsOf, type PairCatalog, type SeatInsights } from "../../view/seat-recommendations.js";
 import { activeSeatRosterOf, type ActiveSeatRosterEntry } from "../../view/seat-slots.js";
 import { seatableDeckOptionsOf, testedCatalog } from "../../view/seatable-decks.js";
+import type { SeatableStatuses } from "../../view/seatable-statuses.js";
 import { seatOptions, type SeatOption } from "../../view/seats.js";
 import { MAX_SEATS } from "../../view/seats-layout.js";
 import type { SetupDraft } from "../../view/setup-draft.js";
@@ -84,18 +85,47 @@ export class SeatsBook {
   /** The hero tiles' art choice, read once a compose: every tile asks. */
   tileArt: { readonly choice: HeroArt; readonly earned: readonly PromoSet[] } = { choice: "game", earned: [] };
   readonly #heroArtCache = new Map<string, Picture | null>();
-  #optionsFor: { saved: readonly Deck[]; pool: readonly AnyCard[]; options: readonly DeckOption[] } | null = null;
+  /** The pool worker's judge of the decks (`view/seatable-statuses.ts`); without one every deck is judged here. */
+  statuses: SeatableStatuses | null = null;
+  /** Bumped when the worker's verdicts arrive, so the options are read again. */
+  #epoch = 0;
+  #optionsFor: {
+    saved: readonly Deck[];
+    pool: readonly AnyCard[];
+    epoch: number;
+    seats: string;
+    options: readonly DeckOption[];
+  } | null = null;
 
-  /** Every deck's status, validated against the pool once per saved-deck list rather than once per redraw. */
+  /** The worker answered: the next read takes its verdicts. */
+  statusesChanged(): void {
+    this.#epoch += 1;
+  }
+
+  /** A deck the player pressed while the worker is still judging it: judged here, now (one deck), and the options read again. */
+  judgeNow(deck: Deck): void {
+    if (cachedDeckOption(deck, currentPool(), POOL_VERSION, currentDeps()) !== null) return;
+    deckOptionOf(deck, currentPool(), POOL_VERSION, currentDeps());
+    this.statusesChanged();
+  }
+
+  /** Every deck's status, read once per saved-deck list, pool, seating and worker answer rather than once per redraw. */
   deckOptions(): readonly DeckOption[] {
-    if (this.#optionsFor?.saved !== this.savedDecks || this.#optionsFor.pool !== currentPool()) {
-      this.#optionsFor = {
-        saved: this.savedDecks,
-        pool: currentPool(),
-        options: seatableDeckOptionsOf(this.savedDecks, currentPool(), POOL_VERSION, currentDeps()),
-      };
-    }
-    return this.#optionsFor.options;
+    const seats = (this.draft?.seats ?? []).join("|");
+    const known = this.#optionsFor;
+    if (
+      known?.saved === this.savedDecks &&
+      known.pool === currentPool() &&
+      known.epoch === this.#epoch &&
+      known.seats === seats
+    )
+      return known.options;
+    const options = this.statuses
+      ? // The seated decks are judged at once (the table and Play read them); the rest come from the worker.
+        this.statuses.optionsOf(this.savedDecks, new Set(this.draft?.seats ?? []))
+      : seatableDeckOptionsOf(this.savedDecks, currentPool(), POOL_VERSION, currentDeps());
+    this.#optionsFor = { saved: this.savedDecks, pool: currentPool(), epoch: this.#epoch, seats, options };
+    return options;
   }
 
   /**

@@ -17,7 +17,7 @@
  *   compensates) whether or not the visit is still open. `visit` is only the guard for the UI half: whether to run `proceed` at all.
  * - **A visit that ended after the writes** keeps them (`whenLeft: "keep"`, default; the change stands and there is no screen to
  *   restore) or compensates them (`"compensate"`), as the caller says.
- * - **`proceed` is the hand-over**: it answers whether it was accepted (`CampaignHost.navigate`). Refused, or it throws: every
+ * - **`proceed` is the hand-over**: it answers whether it was accepted (`CampaignScreenHost.navigate`). Refused, or it throws: every
  *   applied step is compensated in reverse (`refused`).
  *
  * Statuses: `committed` (written and handed over), `skipped`, `refused`, `failed` (a step threw; earlier steps were

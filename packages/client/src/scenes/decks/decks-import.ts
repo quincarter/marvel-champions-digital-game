@@ -8,6 +8,7 @@ import { importedDeckNote, importMarvelCdbDeck } from "../../platform/marvelcdb-
 import { deckStorage } from "../../session.js";
 import { importFromPasteText, type ImportEnv, type ImportOutcome } from "../../view/deck-import-model.js";
 import type { DecksState } from "./decks-state.js";
+import { inDeckWriteOrder, readBack, withDeck } from "./decks-writes.js";
 
 export class DecksImport {
   constructor(
@@ -63,12 +64,17 @@ export class DecksImport {
       st.status = { text: outcome.problems.map((problem) => problem.message).join(" "), tone: "error" };
       return;
     }
-    await deckStorage().put(outcome.deck);
+    // In the visit's write order, so a delete pressed meanwhile cannot have its read-back overtaken by this one.
+    await inDeckWriteOrder(st, async () => {
+      // A failed put rejects (an import error, nothing kept). A failed read-back after the put went through takes the
+      // known result instead, so the deck shows once, the input clears and a retry cannot save a second copy.
+      await deckStorage().put(outcome.deck);
+      st.savedDecks = await readBack(st.savedDecks, (decks) => withDeck(decks, outcome.deck));
+    });
     st.pasteText = "";
     st.marvelcdbText = "";
     // Unreadable pasted lines are skipped but never silently: each is named by line number under the success line.
     st.status = { text: importedDeckNote(outcome.deck.name, outcome.warnings), tone: "success" };
-    st.savedDecks = await deckStorage().list();
     st.selectedDeckId = outcome.deck.id as string;
     st.scrollToDeckId = outcome.deck.id as string;
   }

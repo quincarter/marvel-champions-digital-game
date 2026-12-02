@@ -24,7 +24,7 @@ export interface DeckEditPlan<T> {
   readonly before: CampaignRecord;
   /** What the hand-over opens, from the run as edited; null when it cannot be built (nothing is opened and the write is compensated). */
   readonly targetOf: (current: CampaignRecord) => T | null;
-  /** The hand-over to that target: what `CampaignHost.navigate` is given. */
+  /** The hand-over to that target: what `CampaignScreenHost.navigate` is given. */
   readonly open: (target: T) => boolean | void | Promise<boolean | void>;
 }
 

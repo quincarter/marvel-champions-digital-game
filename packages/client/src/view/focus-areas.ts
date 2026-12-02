@@ -55,3 +55,9 @@ export class AreaJump {
     return areas.list[0] ?? null;
   }
 }
+
+/** What moves focus between the areas: the page's focus (`FocusService`, through its page) or a scene's `FocusRoute`. */
+export interface FocusTarget {
+  readonly focused: string | null;
+  focusKey(key: string): void;
+}

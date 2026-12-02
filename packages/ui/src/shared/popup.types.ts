@@ -42,6 +42,8 @@ export interface PopupButton {
   readonly label: string;
   readonly kind: "primary" | "secondary" | "quiet" | "onInk";
   readonly selected?: boolean;
+  /** A smaller, narrower button under the row of answers (a pop-up's "More information"), not one of them. */
+  readonly size?: "small";
   /** Unavailable: dimmed, presses do nothing; this says why. */
   readonly disabled?: string;
 }

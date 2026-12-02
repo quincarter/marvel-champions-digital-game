@@ -54,6 +54,8 @@ import { isAdjustedCampaign } from "../engine/campaign-storage.js";
 import { isAdjustedSave, isCompetitiveSave, isCustomSave, isLessonSave } from "../engine/game-storage.js";
 import { mergeRoomGames } from "./room-seats.js";
 import { ACHIEVEMENTS } from "./achievements.js";
+import { achievementTextIn } from "./achievements-es.js";
+import { artLanguageNow } from "../art/art-source.js";
 import { t } from "../i18n/translate.js";
 import { TEAM_UP_TROPHIES, teamUpPairLabel, teamUpTrophyId, type TeamUpTrophy } from "./team-up-trophies.js";
 import { SHADOWLAND_COMIC_CREDIT, SHADOWLAND_EXTRAS } from "./shadowland-extras.js";
@@ -346,6 +348,12 @@ function scenarioNamedHint(scenarioId: string): string | null {
   return scenario.villainOptions || (scenario.packCode as string) === "shadowland" ? scenario.name : null;
 }
 
+/** An achievement's name in the app's language (the id when it is not a known one). */
+function achievementNameOf(id: string): string {
+  const def = ACHIEVEMENTS.find((a) => a.id === id);
+  return def ? achievementTextIn(def, artLanguageNow()).name : id;
+}
+
 /** How to open something, in the same "Beat Rhino" voice as the unlock path's own hints. `wins` is how far along it is. */
 export function unlockHint(unlock: ExtrasUnlock, wins: number | null = null): string {
   // First, so a narrow tile that cuts the hint short still shows it.
@@ -404,7 +412,7 @@ export function unlockHint(unlock: ExtrasUnlock, wins: number | null = null): st
     }
     case "achievement":
       return t("extras.hint.achievement", {
-        achievement: ACHIEVEMENTS.find((a) => a.id === unlock.achievementId)?.name ?? unlock.achievementId,
+        achievement: achievementNameOf(unlock.achievementId),
       });
     case "any":
       return unlock.of.length > 0 ? unlockHint(unlock.of[0]!) : t("extras.hint.always");

@@ -1,0 +1,32 @@
+/**
+ * Play online's screen state as a store: what the player typed, what is opening, the line under the buttons and the public
+ * rooms last fetched, with one revision signal so the routed page draws again when any of it changed. The room itself is not
+ * here: its state comes from the network (`platform/room.ts#onRoomState`) and the flow (`scenes/online/online-flow.ts`)
+ * reacts to it, then calls `changed()`.
+ */
+import type { LiveRoomEntry } from "@mc/sync-worker/room-protocol";
+import type { OnlineBusy } from "../../scenes/online/online-page-model.js";
+import { state } from "./signals.js";
+
+export class OnlineStore {
+  /** The code field's accepted text (tidied): what Join reads and what the field is put back to. */
+  code = "";
+  /** What is opening: a hosted room, a joined one, or nothing. */
+  busy: OnlineBusy = null;
+  /** The code or id the current join asked for, so a room that is gone can be forgotten. */
+  joining: string | null = null;
+  /** A line under the buttons: why the last try did not open a room. */
+  message: string | null = null;
+  /** The public "Live now" rooms last fetched (empty when offline or the fetch failed). */
+  live: LiveRoomEntry[] = [];
+  readonly #revision = state(0);
+
+  /** Read inside a page's render: tracked, so the page draws again after `changed()`. */
+  get revision(): number {
+    return this.#revision.get();
+  }
+
+  changed(): void {
+    this.#revision.set(this.#revision.get() + 1);
+  }
+}

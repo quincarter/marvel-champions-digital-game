@@ -11,50 +11,44 @@ vi.mock("./scene-loader.js", () => ({ sceneLoader: () => loader }));
 function fakeTitle() {
   const active = new Set<string>();
   const shutdown: (() => void)[] = [];
-  let tick: (() => void) | null = null;
-  const clock = { now: 0 };
   const scene = {
     input: { enabled: true },
     sys: { isActive: () => true },
-    time: {
-      get now() {
-        return clock.now;
-      },
-      addEvent: (config: { callback: () => void }) => {
-        tick = config.callback;
-        return { remove: () => (tick = null) };
-      },
-    },
     events: { once: (_: string, listener: () => void) => shutdown.push(listener) },
     scene: {
-      manager: { isActive: (key: string) => active.has(key), stop: (key: string) => active.delete(key) },
+      key: "Title",
+      isActive: (key: string) => active.has(key),
       launch: vi.fn(),
+      manager: {
+        isActive: (key: string) => active.has(key),
+        stop: (key: string) => active.delete(key),
+        getScene: () => null,
+        getScenes: () => [],
+      },
     },
   };
   return {
     scene: scene as unknown as Phaser.Scene,
     raw: scene,
     active,
-    advance: (ms: number) => {
-      clock.now += ms;
-      tick?.();
-    },
+    advance: (ms: number) => vi.advanceTimersByTime(ms),
     leave: () => shutdown.forEach((listener) => listener()),
   };
 }
 
 describe("the notice's launch over Title", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.resetModules();
     loader.load.mockImplementation(() => Promise.resolve());
     globalThis.localStorage?.clear?.();
   });
 
-  test("holds Title until the overlay is up, then gives it back", async () => {
+  test("never holds Title: a press while the overlay loads acts normally, and the notice is pending until it is up", async () => {
     const launch = await import("./renderer-notice-launch.js");
     const title = fakeTitle();
     expect(launch.maybeShowRendererNotice(title.scene)).toBe(true);
-    expect(title.raw.input.enabled).toBe(false);
+    expect(title.raw.input.enabled).toBe(true);
     expect(launch.rendererNoticePending()).toBe(true);
     title.active.add("RendererNoticeOverlay");
     title.advance(50);

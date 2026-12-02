@@ -71,6 +71,8 @@ export class LobbyState {
     this.popBlocked = false;
     this.confirmLeave = false;
     this.note = null;
+    // Its reset timer belonged to the last visit, which cleared it on the way out.
+    this.linkCopied = false;
     this.starting = false;
     this.startResult = null;
     this.refused = [];
@@ -91,6 +93,20 @@ export class LobbyState {
   }
 }
 
+let held: { readonly code: string | null; readonly st: LobbyState } | null = null;
+
+/**
+ * The screen's state for a visit to `room`'s lobby. What the screen itself remembers (the host's side pick, Epic's retry
+ * state, the chat's window, "link copied") survives a trip to Set deck or the Mod Store and back, as it did when the scene
+ * object lived on; a different room starts clean.
+ */
+export function lobbyStateFor(room: RoomState): LobbyState {
+  const code = room.code ?? null;
+  if (held && held.code === code) return held.st;
+  held = { code, st: new LobbyState() };
+  return held.st;
+}
+
 /** What the model builders and the flows need of the scene. */
 export interface LobbyHost {
   readonly st: LobbyState;
@@ -98,6 +114,8 @@ export interface LobbyHost {
   readonly leases: PackLeases;
   /** The screen is up (a flow that awaited something checks it before it goes on). */
   alive(): boolean;
+  /** Aborts when the lobby's visit ends: a flow hands it to work that must give up with the screen. */
+  readonly signal?: AbortSignal;
   redraw(): void;
   /** A line in the footer for a few seconds. */
   say(text: string): void;

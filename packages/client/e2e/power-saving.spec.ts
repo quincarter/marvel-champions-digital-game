@@ -24,13 +24,19 @@ const noticeState = (page: Page) =>
     ).debugState(),
   );
 
+/** Whether the Title shows `text` (a page held on the void shows nothing yet). */
+const titleSays = (page: Page, text: string) => async () =>
+  (await findText(page, text, "Title")).length > 0 ? true : null;
+
 test("power saving forced on: a 30 fps cap, the notice and the Title footer line", async ({ page }) => {
   test.setTimeout(90_000);
   await openApp(page, "unlock=all&powersave=1");
   await waitFor(async () => ((await noticeState(page)).showing ? true : null), "the power saving notice", 15_000);
   expect((await noticeState(page)).powerSaving).toBe(true);
   expect(await game(page, (g) => g.loop.fpsLimit)).toBe(30);
-  expect(await findText(page, "Power saving detected", "Title")).not.toHaveLength(0);
+  // The notice drops in from Boot, before the Title is up: the Title stays on the void until its reads land (at most
+  // `motion.screenHoldMaxMs`, as a Phaser screen holds), and only then is its footer line shown.
+  await waitFor(titleSays(page, "Power saving detected"), "the Title footer line", 10_000);
   // The notice leaves on its own.
   await waitFor(async () => ((await noticeState(page)).showing ? null : true), "the notice goes away", 15_000);
 });
@@ -43,7 +49,7 @@ test("lighter play turned off in Settings: power saving is shown but changes not
   await openApp(page, "unlock=all&powersave=1");
   await waitFor(async () => ((await noticeState(page)).showing ? true : null), "the power saving notice", 15_000);
   expect(await game(page, (g) => g.loop.fpsLimit)).toBe(0);
-  expect(await findText(page, "lighter play off", "Title")).not.toHaveLength(0);
+  await waitFor(titleSays(page, "lighter play off"), "the Title footer line", 10_000);
 });
 
 test("no power saving: no cap, no notice, no footer line", async ({ page }) => {
@@ -51,6 +57,8 @@ test("no power saving: no cap, no notice, no footer line", async ({ page }) => {
   await openApp(page, "unlock=all");
   expect((await noticeState(page)).showing).toBe(false);
   expect(await game(page, (g) => g.loop.fpsLimit)).toBe(0);
+  // Once the Title is shown (not while it is still on the void), it has no footer line.
+  await waitFor(titleSays(page, "Settings"), "the Title is shown", 10_000);
   expect(await findText(page, "Power saving detected", "Title")).toHaveLength(0);
 });
 

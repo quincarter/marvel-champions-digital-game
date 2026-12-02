@@ -15,7 +15,8 @@ type FocusStates = Record<string, () => { focus: string | null; ringShown: boole
 const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; ringShown: boolean }> =>
   page.evaluate((key) => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState[key]!(), scene);
 
-const panel = (scene: string) => `#mc-ui [data-scene="${scene}"]`;
+// Extras is a routed page in the outlet; its viewer is still a scene's panel in the panel layer.
+const panel = (scene: string) => `${scene === "Extras" ? "#mc-outlet" : "#mc-ui"} [data-scene="${scene}"]`;
 
 async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   const steps = 10;
@@ -61,7 +62,8 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
   await expect(page.locator(panel("Extras"))).toHaveCount(0);
-  await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
+  // The page focus service keeps one ring element and hides it when the page goes (the old scene's ring was removed with it).
+  await expect(page.locator("#mc-ui .mc-focus-ring")).toBeHidden();
   expect(errors).toEqual([]);
 });
 

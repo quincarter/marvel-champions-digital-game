@@ -12,7 +12,7 @@ const titleBadges = (page: Page): Promise<Record<string, string>> =>
   page.evaluate(() => {
     const badges: Record<string, string> = {};
     const view = (selector: string): ParentNode | null =>
-      document.querySelector('#mc-ui [data-scene="Title"] mc-title-page')?.shadowRoot?.querySelector(selector) ?? null;
+      document.querySelector('[data-scene="Title"] mc-title-page')?.shadowRoot?.querySelector(selector) ?? null;
     const row = (view("mc-title-menu") as Element | null)?.shadowRoot
       ?.querySelector('mc-title-menu-button[data-key="mod-store"]')
       ?.shadowRoot?.querySelector(".badge");

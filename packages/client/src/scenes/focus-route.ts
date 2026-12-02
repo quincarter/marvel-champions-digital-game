@@ -16,6 +16,7 @@
  */
 
 import type Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { shownReportButton } from "../ui/report-slot.js";
 import { shownLanguageButton, shownMusicButton } from "../ui/music-slot.js";
@@ -527,7 +528,7 @@ export class FocusRoute {
       out.set(CHROME_REPORT_STOP, {
         rect: found.report,
         activate: () => {
-          if (!this.#scene.scene.isActive(SCENES.reportIssue)) this.#scene.scene.launch(SCENES.reportIssue);
+          overlays.openReport();
         },
       });
     }

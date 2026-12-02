@@ -7,7 +7,7 @@
  * focused, B, A and Start take the caret out. The route hears nothing from that press: it is held while the field
  * has the caret, and the caret leaves a frame later, so the same press cannot also back out of the screen.
  *
- * Frame order matters. Decks and the deck builder call this BEFORE creating their `FocusRoute`. The press that puts the caret in a field (A on
+ * Frame order matters. A screen calls this BEFORE creating its `FocusRoute`. The press that puts the caret in a field (A on
  * the field's stop) is handled by the route; if this listener ran after it in the same frame it would see the field
  * already focused and take the caret straight back out. Bound first, it sees the field unfocused for that press.
  */
@@ -18,7 +18,6 @@ export interface CaretField {
   readonly focused: boolean;
   blur(): void;
 }
-import type { ActiveCaret } from "../dom/active-caret.js";
 import { bindExtraInput } from "./extra-input.js";
 
 export function bindTextFieldEscape(
@@ -34,19 +33,4 @@ export function bindTextFieldEscape(
     blocked: () => covered() || !(field()?.focused ?? false),
     intents: { cancel: leave, activate: leave, pause: leave },
   });
-}
-
-/**
- * The same for a panel with several fields: one binding that leaves whichever field has the caret, read from the
- * panel ActiveCaret (no search for the field, idle or typing). Bind it before the screen FocusRoute, as above.
- */
-export function bindCaretEscape(scene: Phaser.Scene, caret: ActiveCaret, covered: () => boolean = () => false): void {
-  bindTextFieldEscape(
-    scene,
-    () => {
-      const field = caret.field;
-      return field ? { focused: true, blur: () => (field.blurInput ? field.blurInput() : field.blur()) } : null;
-    },
-    covered,
-  );
 }

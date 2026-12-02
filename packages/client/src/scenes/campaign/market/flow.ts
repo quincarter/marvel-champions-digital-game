@@ -1,6 +1,6 @@
 /**
  * What the Market does with the campaign: load the run, compose it with the answers so far, keep the active seat's cart, and check it
- * out. The scene owns the page and the navigation; this owns the conversation with the campaign service, on the host's primitives:
+ * out. The screen module (`screen.ts`) owns the page and the navigation; this owns the conversation with the campaign service, on the host's primitives:
  * every request is a visit-scoped `load` (the newest of its key wins, a visit that ended reads nothing) and every ask of a checkout is
  * a `runTransaction`.
  *
@@ -26,7 +26,7 @@ import {
   isMarketPendingChoice,
   type MarketCartItem,
 } from "../../../view/campaign-market-model.js";
-import type { CampaignHost } from "../shared/campaign-host.js";
+import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
 import { runTransaction, step as step_ } from "../shared/transaction.js";
 import { cardOf, numberField } from "./catalog.js";
 import type { MarketState } from "./state.js";
@@ -34,7 +34,7 @@ import type { MarketState } from "./state.js";
 type ComposeResult = Awaited<ReturnType<ReturnType<typeof campaignService>["compose"]>>;
 
 export interface MarketFlowHost {
-  readonly load: CampaignHost<"mc-market-page">["load"];
+  readonly load: CampaignScreenHost<"mc-market-page">["load"];
   /** The visit's hand-over: whether it was accepted (the next ask is not a Market one, so on to Briefing / the shelf). */
   readonly leave: (to: "briefing" | "saga") => Promise<boolean>;
   readonly alive: () => boolean;

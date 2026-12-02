@@ -18,12 +18,12 @@ const focusOf = (page: Page, scene: string): Promise<Focus> =>
     scene,
   );
 
-const wrap = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${scene}"]`);
+const wrap = (page: Page, scene: string) => page.locator(`[data-scene="${scene}"]`);
 
 /** The Title's picture column and menu block, measured in the page. */
 async function titleLayout(page: Page) {
   return page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"] mc-title-page')!.shadowRoot!;
+    const root = document.querySelector<HTMLElement>('[data-scene="Title"] mc-title-page')!.shadowRoot!;
     const box = (selector: string) => root.querySelector<HTMLElement>(selector)!.getBoundingClientRect();
     const art = box(".art");
     const divider = box(".divider");
@@ -85,12 +85,12 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   await settingsButton.click();
   await waitFor(async () => ((await activeScenes(page)).includes("SettingsOverlay") ? true : null), "Settings opens");
 
-  // Drawn, but not reachable: visible, aria-hidden, under a scrim that covers the whole screen and sits above it.
+  // Drawn, but not reachable: visible, inert (so hidden from assistive technology), under a scrim that covers the whole screen and sits above it.
   await expect(title).toHaveCSS("visibility", "visible");
-  await expect(title).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator("#mc-outlet")).toHaveAttribute("inert", "");
   const scrim = await page.evaluate(() => {
     const settings = document.querySelector<HTMLElement>('#mc-ui [data-scene="SettingsOverlay"]')!;
-    const titleWrap = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"]')!;
+    const titleWrap = document.querySelector<HTMLElement>('[data-scene="Title"]')!;
     const find = (root: ParentNode): HTMLElement | null => {
       for (const node of Array.from(root.querySelectorAll<HTMLElement>("*"))) {
         if (node.classList.contains("scrim")) return node;
@@ -131,6 +131,7 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
 
   // A press on a Title control outside Settings' column opens nothing and leaves Settings up; the keys do not walk the Title.
   const before = (await activeScenes(page)).slice().sort();
+  const titleFocusBefore = (await focusOf(page, "Title")).focus;
   const at = (await menuButton("new-game").boundingBox()) ?? (await menuButton("decks").boundingBox())!;
   const point = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
   // The press lands on a Title control, outside Settings' centred column, and Settings' region is what it hits.
@@ -147,7 +148,8 @@ test("Settings over the Title: the Title stays drawn under the scrim, takes no i
   await page.waitForTimeout(700);
   await page.mouse.up();
   await pressKey(page, "ArrowDown");
-  expect((await focusOf(page, "Title")).ringShown).toBe(false);
+  // The ring that may show now is Settings' own (the one ring is shared); the Title's focus must not have moved.
+  expect((await focusOf(page, "Title")).focus).toBe(titleFocusBefore);
   await page.waitForTimeout(500);
   expect((await activeScenes(page)).slice().sort()).toEqual(before);
 

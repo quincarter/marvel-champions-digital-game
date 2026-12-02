@@ -62,7 +62,7 @@ const shownText = async (page: Page, pattern: RegExp): Promise<boolean> =>
  * is in view counts as shown, so the seat list is read from its top and then from its foot (the People list is there).
  */
 const hasText = async (page: Page, pattern: RegExp): Promise<true | null> => {
-  const list = page.locator('#mc-ui [data-scene="RoomLobby"] [data-key="list:seats"]');
+  const list = page.locator('[data-scene="RoomLobby"] [data-key="list:seats"]');
   const scrollTo = (bottom: boolean): Promise<void> =>
     list.evaluate((el, end) => void (el.scrollTop = end ? el.scrollHeight : 0), bottom).catch(() => undefined);
   if (await shownText(page, pattern)) return true;

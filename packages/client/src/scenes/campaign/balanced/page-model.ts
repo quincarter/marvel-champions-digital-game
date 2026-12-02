@@ -2,14 +2,13 @@
  * The Balanced page model: everything `views/balanced/mc-balanced-page` shows, from the scene's choice and the Balanced view model
  * (`view/campaign-balanced-model.ts`, which owns every verdict and every word). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type { BalancedOptionModel, BalancedPageModel } from "../../../components/balanced/balanced.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
-import { campaignFrame } from "../../../ui/campaign-chrome.js";
 import { cssOf } from "../../../ui/theme.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { campaignFadeFillOf } from "../../../view/campaign-fade-color.js";
 import {
   balancedPaneOf,
@@ -21,7 +20,8 @@ import { balancedLayoutOf } from "../../../view/campaign-balanced-layout.js";
 import { pageArtOf } from "../shared/page-art.js";
 
 export interface BalancedPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly campaignId: string;
   readonly choice: BalancedChoice;
@@ -39,8 +39,7 @@ const modeOf = (stop: string, card: BalancedScreen["normal"]): BalancedOptionMod
 });
 
 export function balancedPageModelOf(input: BalancedPageInput): BalancedPageModel {
-  const { scene, choice } = input;
-  const frame = campaignFrame(scene);
+  const { frame, choice } = input;
   const screen = balancedScreenOf(choice, input.expert);
   const pane = balancedPaneOf(choice);
   const back = t("balanced.back");

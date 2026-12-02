@@ -67,7 +67,12 @@ for (const size of [
 
       await clickStop(page, "civil:back", "CivilWarBuilder");
       await waitForScene(page, "Title");
-      expect(await hasStop(page, "civil-war", "Title")).toBe(true);
+      // The Title page draws again a moment after its scene is back.
+      await waitFor(
+        async () => ((await hasStop(page, "civil-war", "Title")) ? true : null),
+        "the Title stops are back",
+        10000,
+      );
       expect(errors).toEqual([]);
     });
 

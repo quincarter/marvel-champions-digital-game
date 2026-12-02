@@ -6,7 +6,7 @@ import { FINALE_EVENT, type FinaleEvent } from "./finale.types.js";
 export const FINALE_FEATURE = defineFeature<FinaleEvent>(FINALE_EVENT, {
   back: {},
   retry: {},
-  reread: {},
   primary: {},
+  reread: {},
   page: {},
 });

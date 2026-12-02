@@ -101,9 +101,12 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
     this.#draw();
   }
 
-  /** The Decks screen redrew (a status arrived, an unlock, a saved deck): show the deck as it is now. */
-  refresh(): void {
-    if (this.sys.isActive()) this.#draw();
+  /**
+   * The Decks screen redrew (a status arrived, an unlock, a saved deck): show the deck as it is now, when this sheet is still
+   * the one `data` opened. The scene is shared by every launch, so a refresh meant for an earlier sheet redraws nothing.
+   */
+  refreshFor(data: DeckActionsSheetData): void {
+    if (this.#data === data && this.sys.isActive()) this.#draw();
   }
 
   #handle(detail: DeckOptionsEventDetail): void {

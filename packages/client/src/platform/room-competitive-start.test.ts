@@ -9,10 +9,11 @@ const h = vi.hoisted(() => ({
   publish: null as null | ((s: unknown) => void),
   sealedListener: null as null | ((s: { registration: unknown; resistance: unknown; rev: number }) => void),
   commands: [] as { kind: string; [k: string]: unknown }[],
-  start: vi.fn(async () => {}),
+  start: vi.fn(async () => true),
   gate: null as null | Promise<void>,
   lobbyRev: (): number => 0,
   revealRev: 5,
+  lang: "en" as "en" | "es",
   built: [] as { setup: { seats: { seat: string; player: string }[] }; teams: unknown }[],
 }));
 
@@ -31,6 +32,10 @@ vi.mock("./live-watch.js", () => ({
   setSealedListener: (l: typeof h.sealedListener) => {
     h.sealedListener = l;
   },
+}));
+vi.mock("../art/art-source.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../art/art-source.js")>()),
+  artLanguageNow: () => h.lang,
 }));
 vi.mock("../session.js", () => ({ appSession: () => ({ store: { start: h.start, state: { status: "playing" } } }) }));
 vi.mock("../live/room-deck-check-client.js", () => ({ RoomDeckWorker: class {} }));
@@ -100,6 +105,7 @@ const room = (over: {
 };
 
 beforeEach(() => {
+  h.lang = "en";
   h.commands.length = 0;
   h.start.mockClear();
   h.gate = null;
@@ -111,6 +117,23 @@ beforeEach(() => {
 });
 
 describe("startCompetitive when the room moves", () => {
+  it("a start the session store superseded reports a failed start, never the other game's status (#1106 review)", async () => {
+    // The store opened nothing: a newer open took the session first, and its game (playing) is not this start's.
+    h.start.mockResolvedValueOnce(false);
+    const result = await startCompetitive({ seed: 1 });
+    expect(h.start).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "room",
+      result: { reason: "start-failed", error: "another game was opened first" },
+    });
+  });
+  it("says why a superseded start failed in the player's language", async () => {
+    h.lang = "es";
+    h.start.mockResolvedValueOnce(false);
+    const result = await startCompetitive({ seed: 1 });
+    expect(result).toMatchObject({ result: { reason: "start-failed", error: "antes se abrió otra partida" } });
+  });
   it("does not launch the engine when a team un-readies during the deck validation", async () => {
     let release!: () => void;
     h.gate = new Promise((r) => (release = r));

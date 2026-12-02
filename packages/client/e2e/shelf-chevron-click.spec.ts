@@ -20,7 +20,7 @@ test.describe("Take your seats: shelf chevrons", () => {
     await waitFor(async () => ((await seats(page)).length > 0 ? true : null), "seats drawn", 30000);
     await settle(page);
 
-    const roster = page.locator('#mc-ui [data-scene="Seats"] mc-hero-shelf').first();
+    const roster = page.locator('#mc-outlet [data-scene="Seats"] mc-hero-shelf').first();
     const row = roster.locator(".row").first();
     const next = roster.locator(".chevrons button").nth(1);
     await next.scrollIntoViewIfNeeded();

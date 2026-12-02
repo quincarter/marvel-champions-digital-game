@@ -8,6 +8,7 @@
  * Civil War builder's sheet (`view/civil-war-builder-{model,art,layout}.ts`); nothing here computes game state.
  */
 
+import { SET_CARDS_ACTION_EVENT } from "./set-cards-events.js";
 import Phaser from "phaser";
 import type { CardId } from "@mc/content";
 import { currentCardsById, currentEncounterSets } from "../content/pool.js";
@@ -63,7 +64,7 @@ export interface SetCardsSection {
 }
 
 /** Event emitted on `game.events` when the footer button is pressed; the payload is the set id. */
-export const SET_CARDS_ACTION_EVENT = "mc-set-cards-action";
+export { SET_CARDS_ACTION_EVENT };
 
 /** Faces this far (px) outside the scrolled view still load, so a flick does not scroll into blank tiles. */
 const LOAD_MARGIN = 240;

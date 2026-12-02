@@ -11,10 +11,8 @@ import type { ScenarioChip } from "../../components/scenario-select/mc-scenario-
 import type { ScenarioShelvesModel } from "../../components/scenario-select/mc-scenario-shelves/mc-scenario-shelves.types.js";
 import type { ScenarioHints } from "./hints.js";
 import { pickedModelOf, statCellsOf } from "./picked-model.js";
-import type Phaser from "phaser";
 
 export interface PageInput {
-  readonly scene: Phaser.Scene;
   readonly width: number;
   readonly wide: boolean;
   readonly phone: boolean;

@@ -95,7 +95,11 @@ export async function installWave6Helpers(page: Page): Promise<void> {
       // The chrome layer's toasts (`mc-toast`, `dom/chrome-layer.ts`) belong to the scene that publishes them: a toast
       // whose key spells a running scene's key (`sync-setup-notice`, `SyncSetupNotice`) is read as that scene's text.
       const panels: { wrap: HTMLElement; key: string }[] = [];
-      for (const wrap of Array.from(document.getElementById("mc-ui")?.children ?? []) as HTMLElement[]) {
+      // A routed page (`#mc-outlet`) names its scene the same way a panel region does.
+      for (const wrap of [
+        ...Array.from(document.getElementById("mc-ui")?.children ?? []),
+        ...Array.from(document.getElementById("mc-outlet")?.children ?? []),
+      ] as HTMLElement[]) {
         if (wrap.dataset.scene) panels.push({ wrap, key: wrap.dataset.scene });
         for (const toast of Array.from(wrap.shadowRoot?.querySelectorAll("mc-toast") ?? []) as HTMLElement[]) {
           const toastKey = (toast as unknown as { model?: { key?: string } }).model?.key ?? "";

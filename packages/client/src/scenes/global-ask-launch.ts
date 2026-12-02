@@ -6,6 +6,7 @@
  * store (not the stats model), so Title's chunk stays small.
  */
 import type Phaser from "phaser";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { finishedIdsOf, readConsent, wasAsked } from "../global-stats/global-consent.js";
 import { appSession } from "../session.js";
 import { syncIsAvailable } from "../sync/sync-available.js";
@@ -26,7 +27,8 @@ let checking = false;
 /** The question has been put in this page load: with storage that cannot save the answer, it is still asked once. */
 let askedThisLoad = false;
 
-export function maybeAskGlobalStats(scene: Phaser.Scene, syncAskedThisVisit: boolean): void {
+export function maybeAskGlobalStats(screen: Phaser.Scene | ScreenHost, syncAskedThisVisit: boolean): void {
+  const scene = asHost(screen);
   if (checking || askedThisLoad || syncAskedThisVisit || wasAsked()) return;
   checking = true;
   void run(scene, syncAskedThisVisit)
@@ -36,18 +38,16 @@ export function maybeAskGlobalStats(scene: Phaser.Scene, syncAskedThisVisit: boo
     });
 }
 
-async function run(scene: Phaser.Scene, syncAskedThisVisit: boolean): Promise<void> {
+async function run(scene: ScreenHost, syncAskedThisVisit: boolean): Promise<void> {
   const finished = finishedIdsOf(await appSession().store.listSaves()).length;
   if (!shouldAskGlobal({ consent: readConsent(), finishedGames: finished, syncAskedThisVisit })) return;
   // The Worker must be on offer (the same probe the sync question uses, once per page load), or the question would lead
   // nowhere. Nothing is remembered otherwise, so a later visit asks.
   if (!(await syncIsAvailable())) return;
-  const manager = scene.scene.manager;
-  if (manager.isActive(SCENES.globalStatsPrompt)) return;
-  const running = manager.getScenes(true).map((other) => other.sys.settings.key);
-  if (!scene.sys.isActive() || !titleIsTopScene(running, scene.sys.settings.key, ALWAYS_UP)) return;
+  if (scene.isActive(SCENES.globalStatsPrompt)) return;
+  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP)) return;
   // Read again just before launching: an answer given elsewhere while the probe was out stands.
   if (wasAsked()) return;
   askedThisLoad = true;
-  scene.scene.launch(SCENES.globalStatsPrompt);
+  scene.launch(SCENES.globalStatsPrompt);
 }

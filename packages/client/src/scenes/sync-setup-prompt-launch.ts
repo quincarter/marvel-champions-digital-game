@@ -7,6 +7,7 @@
  * Kept free of Phaser scene code and of the sync service, so Title can import it without pulling either into its chunk.
  */
 import type Phaser from "phaser";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { SAVED_DATABASES } from "../save-data/databases.js";
 import { open, settle } from "../save-data/save-data.js";
 import { loadSyncCode } from "../sync/sync-credentials.js";
@@ -79,7 +80,8 @@ const ALWAYS_UP: ReadonlySet<string> = new Set([
  * another check or the prompt itself is running. Resolves true when the question is up or is being decided by another
  * call, so the global-stats ask (`global-ask-launch.ts`) waits for a later visit.
  */
-export function maybeShowSyncSetupPrompt(scene: Phaser.Scene): Promise<boolean> {
+export function maybeShowSyncSetupPrompt(screen: Phaser.Scene | ScreenHost): Promise<boolean> {
+  const scene = asHost(screen);
   // A check already under way is the sync question's: it counts as asked this visit.
   if (checking) return Promise.resolve(true);
   checking = true;
@@ -91,10 +93,10 @@ export function maybeShowSyncSetupPrompt(scene: Phaser.Scene): Promise<boolean> 
     });
 }
 
-async function run(scene: Phaser.Scene): Promise<boolean> {
+async function run(scene: ScreenHost): Promise<boolean> {
   const local = storage();
   if (syncPromptAnswered(local)) return false;
-  if (scene.scene.manager.isActive(SCENES.syncSetupPrompt)) return true;
+  if (scene.isActive(SCENES.syncSetupPrompt)) return true;
 
   const inputs: SyncSetupPromptInputs = {
     syncOn: local ? loadSyncCode(local) !== null : false,
@@ -108,10 +110,8 @@ async function run(scene: Phaser.Scene): Promise<boolean> {
   if (!(await syncIsAvailable())) return false;
   // Title must still be the top screen: the games list, Settings, a link's join question or anything else over it
   // means the moment has passed. The chance is not spent (`mcsync.seen` is written only once the prompt launches).
-  const manager = scene.scene.manager;
-  const running = manager.getScenes(true).map((other) => other.sys.settings.key);
-  if (!scene.sys.isActive() || !titleIsTopScene(running, scene.sys.settings.key, ALWAYS_UP)) return false;
+  if (!scene.alive() || !titleIsTopScene(scene.runningKeys(), scene.key, ALWAYS_UP)) return false;
   markSyncPromptSeen(local);
-  scene.scene.launch(SCENES.syncSetupPrompt);
+  scene.launch(SCENES.syncSetupPrompt);
   return true;
 }

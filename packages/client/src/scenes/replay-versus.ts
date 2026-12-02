@@ -29,6 +29,7 @@ import { PAST_GAME_NAMES } from "../view/game-label-names.js";
 import { replayMatchupOf, versusLayout, type ReplayMatchup } from "../view/replay-matchup.js";
 import { renderLiveArtThumb, type LiveArtThumb } from "./roster-panel.js";
 import { watchReplay } from "./replay-entry.js";
+import { adoptReplayHost } from "./replay-handoff.js";
 import { SCENES } from "./keys.js";
 import { sceneLoader } from "./scene-loader.js";
 import { needed } from "./scene-order.js";
@@ -71,7 +72,7 @@ export class ReplayVersusScene extends Phaser.Scene {
   }
 
   create(data: ReplayVersusData = {}): void {
-    const host = data.host;
+    const host = adoptReplayHost(data.host) ?? undefined;
     const config = host?.info?.config;
     // A setup that names no hero this build knows has nothing to put on the heroes' side: say the replay is damaged.
     if (!host || !config || replayMatchupOf(config, PAST_GAME_NAMES).heroes.length === 0) {

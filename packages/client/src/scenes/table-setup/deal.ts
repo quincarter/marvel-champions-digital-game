@@ -1,6 +1,5 @@
 /** "Deal it out": starts the engine on the draft, then routes to the deal (or the scenario's intro), or back to a fix. */
 import { t } from "../../i18n/translate.js";
-import type Phaser from "phaser";
 import { currentScenarios } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
@@ -13,14 +12,20 @@ import { corePlayerForSeat } from "../../view/deck-seat.js";
 import { toSessionConfig, type SetupDraft } from "../../view/setup-draft.js";
 import { parseSeed } from "../../view/seed.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
-import { goToScreen } from "../../ui/transitions.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import { SCENES } from "../keys.js";
 import type { DecksSceneData } from "../decks.js";
 import type { ScenarioIntroData } from "../scenario-intro.js";
 
 /** What dealing needs of the screen. */
 export interface DealHost {
-  readonly scene: Phaser.Scene;
+  /** The screen, bound to its visit: once it is left, dealing goes nowhere. */
+  readonly screen: ScreenHost;
+  /**
+   * The visit's signal: an open still queued behind another (SessionStore.start) gives up when the visit ends, so a deal
+   * the player left never reaches the host to make or replace the game.
+   */
+  readonly signal: AbortSignal;
   readonly draft: SetupDraft;
   readonly seedText: string;
   readonly players: readonly ReturnType<typeof corePlayerForSeat>[];
@@ -42,7 +47,7 @@ export async function dealIt(h: DealHost): Promise<void> {
     keepRoomDraft(h.draft);
     h.leaving();
     h.stopRedraw();
-    goToScreen(h.scene, SCENES.roomLobby);
+    h.screen.leave(SCENES.roomLobby);
     return;
   }
   h.working(true);
@@ -53,16 +58,34 @@ export async function dealIt(h: DealHost): Promise<void> {
     currentScenarios().find((s) => (s.id as string) === h.draft.scenarioId),
     tableRulesOf(appSession().settings),
   );
-  await store.start(h.watchable ? { ...config, watchable: true } : config);
+  let opened: boolean;
+  try {
+    opened = await store.start(h.watchable ? { ...config, watchable: true } : config, { signal: h.signal });
+  } catch (cause) {
+    // The open itself rejected (its device sync, say) before any game was made: the screen stays and can deal again. A
+    // visit that has ended has nothing to recover.
+    if (!h.screen.alive()) return;
+    h.working(false);
+    // The cause is logged, not shown: its text is technical and in English only.
+    console.error("[mc] the game could not be opened:", cause);
+    h.status("setup failed");
+    return;
+  }
   // The screen was left while the game was being made: nothing here is on screen any more.
-  if (!h.scene.sys.isActive()) return;
+  if (!h.screen.alive()) return;
+  // This deal never reached the host (a newer open superseded it): the game the store holds is not this one, so nothing is
+  // read from it, no feat is noted and the screen stays, ready to deal again.
+  if (!opened) {
+    h.working(false);
+    return;
+  }
   if (store.state.status === "failed") {
     h.working(false);
     const problem = store.state.setupError;
     if (problem?.code === "illegal_deck") {
       const seat = problem.illegalDecks[0];
       h.stopRedraw();
-      goToScreen(h.scene, SCENES.decks, {
+      h.screen.leave(SCENES.decks, {
         focusDeckId: (seat ? h.draft.seats[seat.seatIndex] : undefined) ?? null,
         message: seat?.problems[0]?.message ?? store.state.error ?? t("decks.stats.notLegal"),
       } satisfies DecksSceneData);
@@ -83,8 +106,8 @@ export async function dealIt(h: DealHost): Promise<void> {
   // intro (`campaign/scenario-intros.ts`) and its artboard reads that first; the intro hands off to the deal itself.
   const scenarioId = h.draft.scenarioId;
   if (scenarioIntroFor(scenarioId) && introArtFor(ART_CATALOG, scenarioId)) {
-    goToScreen(h.scene, SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
+    h.screen.leave(SCENES.scenarioIntro, { scenarioId } satisfies ScenarioIntroData);
     return;
   }
-  goToScreen(h.scene, SCENES.setupDeal);
+  h.screen.leave(SCENES.setupDeal);
 }

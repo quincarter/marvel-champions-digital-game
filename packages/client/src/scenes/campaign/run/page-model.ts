@@ -2,7 +2,6 @@
  * The Run page model: everything `views/run/mc-run-page` shows, from the scene's run and the Run view model (`view/campaign-run-model.ts`, which
  * owns every issue's status, result line, teaser and page crop). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type {
   RunActionModel,
@@ -13,23 +12,24 @@ import type {
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { campaignNameIn, issueTitleIn, villainIn } from "../../../campaign/campaign-text.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import type { CampaignRunModel, RunIssueRow } from "../../../view/campaign-run-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
-import type { StatusState } from "../status/status.js";
+import type { StatusState } from "../status/status-state.js";
 
 /** How many pixels across a sealed issue's page is baked: few enough that no panel line or figure reads through. */
 export const SEALED_PIXEL_CELLS = 24;
 
 export interface RunPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly campaignId: string;
   readonly model: CampaignRunModel | null;
   readonly status: StatusState | null;
   readonly glyphs: { readonly back: HintGlyph | null; readonly cta: HintGlyph | null };
-  /** The pixelated bake of `crop` of the page at `src` if it is ready; else null, and the scene has been asked to make it. */
+  /** The pixelated bake of `crop` of the page at `src` if it is ready; else null, and the bake has been asked to make it. */
   readonly pixels: (src: string, crop: { x: number; y: number; w: number; h: number }) => string | null;
 }
 
@@ -82,8 +82,7 @@ function cardOf(input: RunPageInput, issue: RunIssueRow): RunIssueCardModel {
 }
 
 export function runPageModelOf(input: RunPageInput): RunPageModel {
-  const { scene, model, status } = input;
-  const frame = campaignFrame(scene);
+  const { frame, model, status } = input;
   const back = t("run.back");
   const bar = {
     title: model ? campaignNameIn(input.campaignId, model.campaignName) : t("run.title"),
