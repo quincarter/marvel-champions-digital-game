@@ -348,9 +348,13 @@ export class SessionStore {
       return false;
     }
     this.#set({ ...this.#state, inFlight: true });
+    // The game this command was sent to: an open that enters after it (`#enter`) replaces the session, and this command's
+    // late answer (a rejection, a failure or a success) must write nothing onto that game, trail and flags included.
+    const entered = this.#enteredCount;
     try {
       const drawsBefore = this.#state.game?.rng.draws;
       const result = await this.#host.dispatch(command);
+      if (this.#enteredCount !== entered) return false;
       if (!result.ok) {
         this.#set({ ...this.#state, inFlight: false, error: result.error.message });
         return false;
@@ -377,6 +381,7 @@ export class SessionStore {
       });
       return true;
     } catch (cause) {
+      if (this.#enteredCount !== entered) return false;
       this.#set({ ...this.#state, inFlight: false, status: "failed", error: message(cause) });
       return false;
     }
