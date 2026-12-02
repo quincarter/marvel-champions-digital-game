@@ -90,6 +90,9 @@ function cancelLaunches(key: string, owner: object): void {
 /** The latest launch of `key` still on its way, or undefined. */
 const latestLaunch = (key: string): Launch | undefined => [...launches].reverse().find((one) => one.key === key);
 
+/** How each scene host stops a running overlay, with no launch of its own taken back (`visitScreenHost`'s `stopOwn`). */
+const stopsRunning = new WeakMap<ScreenHost, (key: string) => void>();
+
 /** Who holds each scene's input (`holdInput`): it is enabled only while nobody does. */
 const inputHolds = new WeakMap<Phaser.Scene, Set<object>>();
 
@@ -183,6 +186,7 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       return off;
     },
   };
+  stopsRunning.set(host, (key) => manager.stop(key));
   return host;
 }
 
@@ -224,10 +228,17 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
       cancelLaunches(key, host);
       const entry = owners.get(key);
       if (entry?.owner !== host) return;
-      // Handed back to the scene host for the one call that stops it.
-      entry.owner = screen;
+      owners.delete(key);
+      // Only the running instance this visit owns is stopped: the scene host's own launches still on their way (another
+      // owner's) are not taken back.
+      const stopRunning = stopsRunning.get(screen);
+      if (stopRunning) {
+        stopRunning(key);
+        return;
+      }
+      // A host made elsewhere: handed back to it for the one call that stops it.
+      owners.set(key, { owner: screen });
       screen.stopOwn(key);
-      if (owners.get(key) === entry) owners.delete(key);
     },
     leave: (key, data) => {
       if (alive()) screen.leave(key, data);
