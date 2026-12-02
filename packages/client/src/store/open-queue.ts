@@ -24,6 +24,14 @@ export class OpenQueue {
   /** Re-checks of the opens still preparing, run whenever one of them may have been superseded. */
   readonly #wakers = new Set<() => void>();
 
+  /**
+   * Whether an open asked after the `n`th, and still wanted (not aborted), has not yet run to its end: the same test an
+   * open uses to tell it was superseded (aborted newer opens supersede nothing).
+   */
+  liveAfter(n: number): boolean {
+    return this.#asked.some((other) => other.id > n && !other.signal?.aborted);
+  }
+
   /** Every open asked so far and not yet at the host gives up. */
   supersedeAll(): void {
     this.#supersededTo = this.#nextId;
@@ -85,7 +93,8 @@ export class OpenQueue {
       this.#wakers.add(check);
       signal?.addEventListener("abort", check);
       // A prepare that answers after the open gave up changes nothing, and its rejection is not unhandled.
-      prepare().then(
+      // A prepare that throws before returning a promise takes the same road as one that rejects, so the check is released.
+      new Promise<void>((done) => done(prepare())).then(
         () => {
           if (!open) return;
           finish();

@@ -118,19 +118,24 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       });
       const entry: Ownership = { owner: host };
       owners.set(key, entry);
-      // The overlay closing ends the claim, so a later launch by anyone else is not this host's to stop. (An overlay whose
-      // code is still loading has no scene yet; its claim then lasts until another host launches it or this one stops it.)
-      const overlay = manager.getScene(key) as Phaser.Scene | null;
-      const events = overlay?.events;
+      // The overlay closing ends the claim, so a later launch by anyone else is not this host's to stop.
       const release = (): void => {
         if (owners.get(key) === entry) owners.delete(key);
       };
-      const sys = overlay?.sys;
-      // Launching a scene that is running, paused or asleep restarts it: Phaser's queued start shuts the old run down first
-      // (`SceneManager.start`), and that shutdown is not this launch's overlay closing. Watch for the close after the restart.
-      if (sys && (sys.isActive?.() || sys.isPaused?.() || sys.isSleeping?.()))
-        events?.once?.("start", () => events.once("shutdown", release));
-      else events?.once?.("shutdown", release);
+      const watchClose = (): void => {
+        const overlay = manager.getScene(key) as Phaser.Scene | null;
+        const events = overlay?.events;
+        const sys = overlay?.sys;
+        // Launching a scene that is running, paused or asleep restarts it: Phaser's queued start shuts the old run down first
+        // (`SceneManager.start`), and that shutdown is not this launch's overlay closing. Watch for the close after the restart.
+        if (sys && (sys.isActive?.() || sys.isPaused?.() || sys.isSleeping?.()))
+          events?.once?.("start", () => events.once("shutdown", release));
+        else events?.once?.("shutdown", release);
+      };
+      // An overlay whose code is still loading has no scene yet: its close is watched when its launch really starts (its
+      // ticket is used); one taken back first never starts, and its claim goes with `stopOwn` or the visit's end.
+      if (manager.getScene(key)) watchClose();
+      else ticket.onUse(watchClose);
     },
     stopOwn: (key) => {
       // A launch of this host's still loading or queued never starts, whoever has launched the key since.
@@ -238,8 +243,12 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
   // never gave back ends with it, so the scene's next visit is not left without input.
   visit.add(() => {
     for (const [key, entry] of [...owners]) if (entry.owner === host) owners.delete(key);
-    // Its launches still on their way are no longer its to take back (a screen change has never closed an overlay).
-    for (const launch of [...launches]) if (launch.owner === host || launch.ticket.settled) launches.delete(launch);
+    // Its launches still on their way are taken back: an overlay already up stays across the hand-over (a screen change has
+    // never closed one), but one not started yet must not appear later over the next page with callbacks bound to this one.
+    for (const launch of [...launches]) {
+      if (launch.owner === host) launch.ticket.cancel();
+      if (launch.owner === host || launch.ticket.settled) launches.delete(launch);
+    }
     host.holdInput(false);
   });
   return host;

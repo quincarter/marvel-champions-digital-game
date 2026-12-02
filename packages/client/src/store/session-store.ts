@@ -177,6 +177,10 @@ export class SessionStore {
   #activeLegal: LegalActionsFor | null = null;
   /** Opens one game at a time, in the order asked (`store/open-queue.ts`). */
   readonly #opens = new OpenQueue();
+  /** How many opens have been asked, counted the moment each is asked: a caller holding one open's number can tell a newer open came. */
+  #openCount = 0;
+  /** How many opens reached the host (`#enter`). */
+  #enteredCount = 0;
 
   constructor(host: EngineHost) {
     this.#host = host;
@@ -185,6 +189,28 @@ export class SessionStore {
 
   get state(): SessionState {
     return this.#state;
+  }
+
+  /**
+   * The number of opens asked so far (a start, a resume, an open), counted when asked, not when they reach the host. A caller
+   * that does several steps on the session after its own open (`guide/start-tutorial.ts`) notes it before asking and stops once
+   * a newer open has changed it (#1106 review): the game on the session is then not its own.
+   */
+  get openCount(): number {
+    return this.#openCount;
+  }
+
+  /** The number of opens that reached the host (each one replaced the game on the session). */
+  get enteredCount(): number {
+    return this.#enteredCount;
+  }
+
+  /**
+   * True when an open asked after the `n`th (`openCount` read before asking) is still wanted and not yet done, or one asked
+   * since has reached the host: the session is, or is about to be, someone else's. An aborted newer open counts for nothing.
+   */
+  openedSince(n: number, entered: number): boolean {
+    return this.#enteredCount !== entered || this.#opens.liveAfter(n);
   }
 
   /**
@@ -556,11 +582,13 @@ export class SessionStore {
    * the session as its own game (#1106 review).
    */
   #begin(prepare: () => Promise<void>, open: () => Promise<EngineUpdate>, signal?: AbortSignal): Promise<boolean> {
+    this.#openCount++;
     return this.#opens.run(prepare, () => this.#enter(open), signal);
   }
 
   /** One open at the host (`#begin`): resets the session, opens, and records the answer. */
   async #enter(open: () => Promise<EngineUpdate>): Promise<void> {
+    this.#enteredCount++;
     this.#updateEpoch++;
     this.#pendingSeat = null;
     this.#set({ ...INITIAL, status: "starting" });
