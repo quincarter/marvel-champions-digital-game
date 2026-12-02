@@ -1218,6 +1218,17 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
       );
       updateFrame(ctx, frame.frameId, (f) => (f.kind === "event" ? { ...f, event: { ...event, counted } } : f));
       addFrameVars(ctx, frame.frameId, { boostIcons: counted });
+      // For a view of the effect's running total (issue #1098): whether the card the icons came from was public.
+      const report = frame.kind === "event" ? frame.reportTo : null;
+      const replaced = event.countFrom !== undefined && event.countFrom !== event.cardInstanceId;
+      const madeInPublic = replaced ? event.countFromSeen === true : (event.seen ?? []).includes(event.cardInstanceId);
+      if (event.batch && report && !madeInPublic) {
+        updateFrame(ctx, report.frameId, (f) =>
+          f.kind === "effects"
+            ? { ...f, hiddenBoostCounts: [...(f.hiddenBoostCounts ?? []), event.cardInstanceId] }
+            : f,
+        );
+      }
       emit(ctx, {
         type: "boostIconsCounted",
         cardInstanceId: event.cardInstanceId,

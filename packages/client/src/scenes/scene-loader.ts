@@ -8,7 +8,10 @@
  * chunk, then makes the original call. While any such call is waiting, later calls queue behind it, so a
  * `launch(A)` then `bringToTop(A)` (or a `start(Board)` then `launch(Pause)`) still run in the order they were made.
  * `start` defers the whole call, including the stop of the calling scene, so the screen being left stays up (it is
- * already faded out by `goToScreen`) until the next one can begin: no black gap beyond the fade.
+ * already faded out by `goToScreen`) until the next one can begin: no black gap beyond the fade. A call whose chunk (or a
+ * companion's) fails to load is dropped whole and reported against the scene it was for: a dropped `start` leaves the
+ * screen that asked up and fades it back in. A launch made with a ticket (`launch-ticket.ts`) taken back while it waits is
+ * dropped too.
  *
  * Phaser's own answers for an unregistered key are harmless for the rest: `scene.get` is null, `isActive` and
  * `isVisible` are null, `stop`, `sleep` and `getIndex` do nothing. The few sites that read a scene they just launched
@@ -26,6 +29,7 @@ import {
   needed,
   preloadOrder,
 } from "./scene-order.js";
+import { currentLaunchTicket, withLaunchTicket } from "./launch-ticket.js";
 import { SCENE_LOADERS } from "./scene-table.js";
 
 type Key = string | Phaser.Scene | undefined;
@@ -39,6 +43,12 @@ const startPending = new WeakSet<Phaser.Scenes.ScenePlugin>();
 
 export function isStartPending(plugin: Phaser.Scenes.ScenePlugin): boolean {
   return startPending.has(plugin);
+}
+
+/** Gives the screen whose `start` was dropped its picture back: the hand-over's fade out (`goToScreen`) is undone. */
+function restoreScreen(plugin: Phaser.Scenes.ScenePlugin): void {
+  const scene = (plugin as { scene?: Partial<Phaser.Scene> }).scene;
+  scene?.cameras?.main?.resetFX?.();
 }
 
 export interface SceneLoader {
@@ -99,21 +109,42 @@ export function installSceneLoader(
     return pending;
   };
 
+  /** A call for `target` that will never run: the scene it was for failed, and so did each of its missing companions. */
+  const failed = (target: string, keys: readonly string[]): void => {
+    onFailed(target);
+    for (const key of missing(keys)) if (key !== target) onFailed(key);
+  };
+
   // Deferred calls run one after another in the order they were made.
   let waiting = 0;
   let tail: Promise<void> = Promise.resolve();
-  const defer = (keys: readonly string[], run: () => void, onSettled?: () => void): void => {
+  interface Deferred {
+    readonly target: string;
+    readonly keys: readonly string[];
+    readonly run: () => void;
+    /** The call was dropped (a chunk failed): undo what asking for it already did to the screen that asked. */
+    readonly onDropped?: (() => void) | undefined;
+    readonly onSettled?: (() => void) | undefined;
+  }
+  const defer = ({ target, keys, run, onDropped, onSettled }: Deferred): void => {
     waiting++;
     tail = tail
       .then(() => Promise.all(keys.map(load)))
       .then(
-        () => undefined,
+        () => true,
         (error: unknown) => {
           console.error("[mc] loading a screen failed:", error);
-          for (const key of missing(keys)) onFailed(key);
+          return false;
         },
       )
-      .then(() => {
+      .then((loaded) => {
+        // Any chunk the call needs failed (or did not register its scene): the call is dropped whole, never made against a
+        // scene that is not there. A deferred `start` would otherwise queue the caller's stop and leave no screen up.
+        if (!loaded || missing(keys).length > 0) {
+          failed(target, keys);
+          onDropped?.();
+          return;
+        }
         try {
           run();
         } catch (error) {
@@ -134,12 +165,20 @@ export function installSceneLoader(
       if (typeof target === "string") {
         const keys = name === "bringToTop" ? [target] : needed(target);
         if (waiting > 0 || missing(keys).length > 0) {
+          // The launch's ticket (`launch-ticket.ts`) waits with it: one taken back meanwhile is never made.
+          const ticket = currentLaunchTicket();
           if (name === "start") startPending.add(this);
-          defer(
+          defer({
+            target,
             keys,
-            () => original.call(this, key, ...rest),
-            name === "start" ? () => startPending.delete(this) : undefined,
-          );
+            run: () => {
+              if (ticket?.cancelled) return;
+              withLaunchTicket(ticket, () => original.call(this, key, ...rest));
+            },
+            // The screen that asked stays up: `goToScreen` faded it out for the hand-over, so it fades back in.
+            onDropped: name === "start" ? () => restoreScreen(this) : undefined,
+            onSettled: name === "start" ? () => startPending.delete(this) : undefined,
+          });
           return this;
         }
       }
@@ -159,7 +198,7 @@ export function installSceneLoader(
           () => original(key, data),
           (error: unknown) => {
             console.error("[mc] loading a screen failed:", error);
-            for (const one of missing(keys)) onFailed(one);
+            if (typeof key === "string") failed(key, keys);
           },
         );
         return manager;
