@@ -1,5 +1,4 @@
 /** Past games' whole page model, from the saves and the scene's own state: the pure side of the scene. */
-import type Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
 import type { PastGameDetailsModel } from "../../components/past-games/mc-past-game-details/mc-past-game-details.types.js";
 import type { PastGameRowModel } from "../../components/past-games/mc-past-game-row/mc-past-game-row.types.js";
@@ -8,7 +7,7 @@ import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import type { PastGamesPageModel } from "../../views/past-games/mc-past-games-page/mc-past-games-page.types.js";
 import type { SaveMeta } from "../../engine/game-storage.js";
 import { t, type MessageKey } from "../../i18n/translate.js";
-import { campaignFrame } from "../../ui/campaign-chrome.js";
+import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import { PAST_GAME_NAMES } from "../../view/game-label-names.js";
 import {
   PAST_GAME_ACTIONS,
@@ -43,7 +42,8 @@ export interface Busy {
 }
 
 export interface PastGamesPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's own box. */
+  readonly size: { readonly width: number; readonly height: number };
   /** Every save on the device, or null while they are read. */
   readonly saves: readonly SaveMeta[] | null;
   readonly filter: PastGameFilter;
@@ -98,8 +98,8 @@ function detailsOf(row: PastGameRow, input: PastGamesPageInput): PastGameDetails
 }
 
 export function buildPastGamesPage(input: PastGamesPageInput): PastGamesPageBuild {
-  const { scene, saves, filter, query, busy } = input;
-  const frame = campaignFrame(scene);
+  const { size, saves, filter, query, busy } = input;
+  const frame = campaignFrameOf(size);
   const { width, phone } = frame;
   const side = pastGamesSidePanel(width);
   const list = saves ?? [];

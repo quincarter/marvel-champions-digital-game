@@ -18,7 +18,7 @@ import { buildOnlineModel } from "../../../scenes/online/online-page-model.js";
 import { installFocusHooks } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { OnlineStore } from "../../../shared/stores/online.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
@@ -186,7 +186,7 @@ export class McOnlineRoute extends SignalWatcher(McRoutePage) {
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     void settleElements(page, () => turn === this.#wiring && this.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || this.closest("[inert]")) return;
+      if (!settled || pageHeld(this)) return;
       this.#stops = onlineStopsOf(page);
       this.#handlers = onlineFocusHandlers(this.#stops.order, {
         host,

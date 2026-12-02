@@ -9,19 +9,25 @@ import { html } from "lit";
 import type Phaser from "phaser";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
+import "../views/extras/mc-extras-route/mc-extras-route.js";
+import "../views/how-to-play/mc-how-to-play-route/mc-how-to-play-route.js";
+import "../views/mod-store/mc-mod-store-route/mc-mod-store-route.js";
 import "../views/online/mc-online-route/mc-online-route.js";
+import "../views/past-games/mc-past-games-route/mc-past-games-route.js";
+import "../views/player-stats/mc-player-stats-route/mc-player-stats-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
 import "../views/seats/mc-seats-route/mc-seats-route.js";
 import "../views/table-setup/mc-table-setup-route/mc-table-setup-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
+import "../views/trophy-room/mc-trophy-room-route/mc-trophy-room-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
 import { setOverlayHost } from "../services/overlays.js";
 import { setSceneLeaver } from "../services/screen-host.js";
-import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
+import { requestScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installOverlayLayer, overlayUp } from "../services/overlay-layer.js";
@@ -90,7 +96,7 @@ export function installRouting(
       overlays?.sync();
     }),
   );
-  setSceneLeaver(goToScreen);
+  setSceneLeaver((scene, key, data) => requestScreen(scene, key, data));
   // Settings and the top row's pop-ups open through one service, launched over whatever is up (`services/overlays.ts`).
   setOverlayHost({
     isActive: (key) => game.scene.isActive(key),
@@ -110,6 +116,12 @@ export function installRouting(
       ["scenario", () => html`<mc-scenario-select-route></mc-scenario-select-route>`],
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
       ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],
+      ["trophies", () => html`<mc-trophy-room-route></mc-trophy-room-route>`],
+      ["games", () => html`<mc-past-games-route></mc-past-games-route>`],
+      ["mods", () => html`<mc-mod-store-route></mc-mod-store-route>`],
+      ["stats", () => html`<mc-player-stats-route></mc-player-stats-route>`],
+      ["extras", () => html`<mc-extras-route></mc-extras-route>`],
+      ["guide-play", () => html`<mc-how-to-play-route></mc-how-to-play-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();

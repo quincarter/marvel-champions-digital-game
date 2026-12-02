@@ -37,6 +37,9 @@ import { destroyChildren } from "../ui/destroy-children.js";
 import type { Rect } from "../view/layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
+import { replayLessonFrom } from "./round-debrief-replay.js";
+import { appSession } from "../session.js";
+import { goToScreen } from "../ui/transitions.js";
 
 export interface RoundDebriefData extends RoundDebriefInput {
   /** "Round N+1 ▸" and Escape both call this, after this overlay has already stopped itself. */
@@ -363,12 +366,14 @@ export class RoundDebriefScene extends Phaser.Scene {
       this.#data.onReplayLesson();
       return;
     }
-    // Registered as a "screen" (`main.ts`), ahead of this overlay in the render stack — `scene.launch` alone
-    // would start it *underneath* this still-running overlay, invisibly. Stopping first is the same shape
-    // `#nextRound` already uses, and is fine here too: nothing about this default needs the debrief to still be
-    // running once the hub takes over.
-    this.scene.stop();
-    this.scene.launch(SCENES.howToPlay);
+    replayLessonFrom(this, {
+      endGuidedRun: () => {
+        appSession().guidedRun = false;
+        appSession().guidedRunKind = undefined;
+        setGuideRunLevelOverride(null);
+      },
+      leave: goToScreen,
+    });
   }
 
   #nextRound(): void {

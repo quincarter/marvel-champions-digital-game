@@ -87,7 +87,7 @@ export function installSceneLoader(
   game: Phaser.Game,
   ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
   /** Told the scene a deferred call was for when its chunk failed to load: the router ends a navigation to it. */
-  onFailed: (key: string) => void = () => {},
+  onFailed: (key: string, data?: object) => void = () => {},
 ): SceneLoader {
   const manager = game.scene;
   const loading = new Map<string, Promise<void>>();
@@ -140,13 +140,15 @@ export function installSceneLoader(
     request: { readonly navigates: boolean } | undefined,
     target: string,
     keys: readonly string[],
+    data?: object,
   ): void => {
     // The router clears a pending navigation by scene key, so only the newest deferred screen start for a key may report
     // it: an older start's failure must not end a newer start of the same screen, which settles (or fails) on its own. A
-    // call that is not a screen start reports only while no screen start for that key is waiting.
+    // call that is not a screen start reports only while no screen start for that key is waiting. (A waiter on an older
+    // start's own hand-off data is settled by the newer start's commit, or by its deadline.)
     const report = (key: string): void => {
-      if (request === undefined) onFailed(key);
-      else if (request.navigates ? newest.get(key) === request : !newest.has(key)) onFailed(key);
+      if (request === undefined) onFailed(key, data);
+      else if (request.navigates ? newest.get(key) === request : !newest.has(key)) onFailed(key, data);
     };
     report(target);
     for (const key of missing(keys)) if (key !== target) report(key);
@@ -160,6 +162,8 @@ export function installSceneLoader(
     readonly keys: readonly string[];
     /** A screen start (`start` / `switch`): a navigation the router waits on. */
     readonly navigates: boolean;
+    /** The hand-off object of a start, by reference: what the router's listeners tell this call's failure or start by. */
+    readonly data?: object | undefined;
     readonly run: () => void;
     /** The call was dropped (a chunk failed): undo what asking for it already did to the screen that asked. */
     readonly onDropped?: (() => void) | undefined;
@@ -178,6 +182,7 @@ export function installSceneLoader(
     target,
     keys,
     navigates,
+    data,
     run,
     onDropped,
     onSettled,
@@ -210,7 +215,7 @@ export function installSceneLoader(
         // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone,
         // even when the chunk failed (the fade to undo was the old visit's, and the reopened scene's own may be running).
         if (broken || stale?.()) {
-          failed(request, target, keys);
+          failed(request, target, keys, data);
           if (broken && !stale?.()) onDropped?.();
           return;
         }
@@ -261,6 +266,7 @@ export function installSceneLoader(
             target,
             keys,
             navigates: name === "start" || name === "switch",
+            data: name === "start" ? (rest[0] as object | undefined) : undefined,
             run: () => {
               if (ticket?.cancelled) return;
               withLaunchTicket(ticket, () => original.call(this, key, ...rest));
@@ -292,7 +298,7 @@ export function installSceneLoader(
           () => original(key, data),
           (error: unknown) => {
             console.error("[mc] loading a screen failed:", error);
-            if (typeof key === "string") failed(undefined, key, keys);
+            if (typeof key === "string") failed(undefined, key, keys, data);
           },
         );
         return manager;

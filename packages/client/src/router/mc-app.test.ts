@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import "./mc-app.js";
 import type { McApp } from "./mc-app.js";
 import { routeForPath } from "./routes.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../services/overlay-layer.js";
 
 const mounted: McApp[] = [];
 async function mount(pages: Record<string, string> = {}): Promise<McApp> {
@@ -121,5 +122,27 @@ describe("mc-app", () => {
     const app = await mount();
     app.show(route("/table"));
     expect(app.dataset.kind).toBe("table");
+  });
+});
+
+describe("mc-app over a canvas overlay", () => {
+  it("holds the page while a canvas overlay is up, and says the page is live again when it goes", async () => {
+    const app = await mount({ extras: "Extras page" });
+    app.show(route("/extras"));
+    await app.updateComplete;
+    const page = outlet(app).querySelector(".page")!;
+    let live = 0;
+    const heard = (): void => void live++;
+    window.addEventListener(PAGE_LIVE_EVENT, heard);
+    app.setCanvas("overlay");
+    expect(pageHeld(page)).toBe(true);
+    expect(live).toBe(0);
+    app.setCanvas("hidden");
+    expect(pageHeld(page)).toBe(false);
+    expect(live).toBe(1);
+    // Hidden to hidden (a sync with nothing changed) is not a page coming back.
+    app.setCanvas("hidden");
+    expect(live).toBe(1);
+    window.removeEventListener(PAGE_LIVE_EVENT, heard);
   });
 });

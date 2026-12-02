@@ -258,11 +258,23 @@ export class LobbyFlows {
         : t(labels.length === 1 ? "room.watch.yourHero" : "room.watch.yourHeroes", { names: labels.join(", ") }),
       result.host,
     );
+    let accepted: boolean;
     try {
-      await introReplay(this.#d.host, result.host, SCENES.title);
+      accepted = await introReplay(this.#d.host, result.host, SCENES.title);
     } catch {
       st.opening = false;
+      setSeatNote(null);
       this.#d.say(t("watch.link.gone"));
+      this.#d.redraw();
+      return;
+    }
+    // The hand-over was refused (a competing transition, or the lobby left): `introReplay` closed the replay. A lobby still
+    // up stops saying it is opening and tries again once the wait is over, as a failed watch does.
+    if (!accepted && this.#d.alive()) {
+      st.opening = false;
+      setSeatNote(null);
+      this.#retryOpenLater();
+      this.#d.say("");
       this.#d.redraw();
     }
   }

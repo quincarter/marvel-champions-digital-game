@@ -25,7 +25,7 @@ import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { HOVER_LARGE_ATTRIBUTE, pageHoverPopover } from "../../../services/hover/hover-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
 import { ScenarioSelectState, ScenarioSelectStore } from "../../../shared/stores/scenario-select.store.js";
@@ -288,7 +288,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || turn !== this.#wiring || !visit.alive || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       if (!this.#restored && page.roster) {
         this.#restored = true;
         page.roster.restoreScroll(scrollMemory);

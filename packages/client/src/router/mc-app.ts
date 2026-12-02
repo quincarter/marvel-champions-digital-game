@@ -1,6 +1,7 @@
 import { LitElement, html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import type { AppRouter } from "./app-router.js";
+import { PAGE_LIVE_EVENT } from "../services/overlay-layer.js";
 import type { PageCanvas } from "./canvas-overlays.js";
 import { TITLE_ROUTE, type RouteDef } from "./routes.js";
 
@@ -84,9 +85,12 @@ export class McApp extends LitElement {
    * screen, for while the route's host scene is not up (`pageCanvasFor`). The page comes back with the next visit's start.
    */
   setCanvas(state: PageCanvas): void {
+    // A canvas overlay closing leaves the page live again: a page that drew while hidden read no stops, so it reads them now.
+    const live = this.dataset.canvas === "overlay" && state === "hidden";
     if (state === "shown") delete this.dataset.canvas;
     else this.dataset.canvas = state;
     this.pageShown = state !== "shown";
+    if (live) window.dispatchEvent(new Event(PAGE_LIVE_EVENT));
   }
 
   /** Shows the router's current route now and each committed change after; returns the way to stop. */

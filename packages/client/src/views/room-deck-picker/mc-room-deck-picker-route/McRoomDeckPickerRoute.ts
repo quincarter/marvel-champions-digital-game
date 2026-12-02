@@ -22,7 +22,7 @@ import { pickerPageModelOf } from "../../../scenes/room-deck-picker/picker-page-
 import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { RoomDeckPickerStore } from "../../../shared/stores/room-deck-picker.store.js";
 import { campaignFrameOf } from "../../../ui/campaign-chrome.js";
@@ -290,7 +290,7 @@ export class McRoomDeckPickerRoute extends SignalWatcher(McRoutePage) {
         store.shown = this.#shownNow;
       }
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (this.closest("[inert]")) return;
+      if (pageHeld(this)) return;
       this.#stops = pickerStopsOf(page, this.#sheet);
       this.#handlers = pickerFocusHandlers(this.#stops.order, {
         host,

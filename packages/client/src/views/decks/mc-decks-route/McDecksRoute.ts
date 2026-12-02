@@ -21,7 +21,7 @@ import { buildDecksPage, type PageBuild } from "../../../scenes/decks/decks-page
 import { poolDocumentSpec, poolDocuments } from "../../../scenes/decks/decks-pool-model.js";
 import { whenDecksVisit, type DecksVisit } from "../../../scenes/decks.js";
 import { SCENES } from "../../../scenes/keys.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
@@ -312,7 +312,7 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || turn !== this.#wiring || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || pageHeld(this)) return;
       const st = store.st;
       st.pictures.end();
       this.#stops = decksStopsOf({ page, build, st, actions });

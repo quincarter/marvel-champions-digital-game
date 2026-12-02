@@ -36,7 +36,7 @@ import { cardSizeFactor } from "../../../settings.js";
 import { installFocusHooks, revealStopIn } from "../../../services/focus/focus-hooks.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { DeckBuilderStore } from "../../../shared/stores/deck-builder.store.js";
 import { surface } from "../../../tokens.js";
@@ -455,7 +455,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     const host = this.#host;
     if (!page) return this.#dropStops();
     // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-    if (!store || !host || this.closest("[inert]")) return;
+    if (!store || !host || pageHeld(this)) return;
     const built = buildStops(page, store.st, this.#pool, this.#layout() === "wide", {
       add: (cardId) => this.#actions?.handle({ type: "add", cardId }),
       open: (cardId) => this.#actions?.handle({ type: "open", cardId }),

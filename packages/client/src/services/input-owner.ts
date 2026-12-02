@@ -35,6 +35,17 @@ export interface InputOwners {
   readonly listHeld: boolean;
 }
 
+/** The pop-ups of the top row (the language menu, the music player, the report dialog). */
+const TOP_ROW_POPUPS: ReadonlySet<string> = new Set([SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue]);
+
+/**
+ * A pop-up of the top row is up: it leaves the page its keys but answers the pad itself, so its B (closing it) must not
+ * also reach the page (`FocusHandlers.padHeld`), as a scene's pad never heard a press the pop-up over it took.
+ */
+export function padHeldByTopRowPopup(runningKeys: readonly string[]): boolean {
+  return runningKeys.some((key) => TOP_ROW_POPUPS.has(key));
+}
+
 export function pageInputOwnedElsewhere(owners: InputOwners): boolean {
   if (owners.listHeld) return true;
   return (

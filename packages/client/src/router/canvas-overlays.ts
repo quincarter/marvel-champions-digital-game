@@ -16,6 +16,8 @@ export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
   SCENES.setCards,
   // Device sync's "Which copy do you want to keep?" (`scenes/sync-conflict.ts`), raised over the Title once a game is left.
   SCENES.syncConflict,
+  // The Extras viewer (`scenes/extras-viewer.ts`): its panel is in the DOM, but its scrim and press shield draw on the canvas.
+  SCENES.extrasViewer,
 ]);
 
 /** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */

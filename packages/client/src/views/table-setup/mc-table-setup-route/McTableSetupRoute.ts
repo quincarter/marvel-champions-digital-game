@@ -24,7 +24,7 @@ import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { HOVER_LARGE_ATTRIBUTE, hoverServiceOf } from "../../../services/hover/hover-service.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { cardHoverFactor } from "../../../settings.js";
@@ -244,7 +244,7 @@ export class McTableSetupRoute extends SignalWatcher(McRoutePage) {
     const turn = ++this.#wiring;
     const visit = this.visit;
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
-      if (!settled || turn !== this.#wiring || !visit.alive || this.closest("[inert]")) return;
+      if (!settled || turn !== this.#wiring || !visit.alive || pageHeld(this)) return;
       const stops = tableSetupStopsOf(page);
       this.#stops = stops;
       const keys = new Set(stops.order);

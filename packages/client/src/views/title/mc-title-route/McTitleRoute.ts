@@ -1,6 +1,6 @@
 import { SignalWatcher } from "@lit-labs/signals";
 import { overlays } from "../../../services/overlays.js";
-import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
+import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { onSceneLifecycle } from "../../../services/scene-lifecycle.js";
 import { html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import "../../../components/title/mc-title-art/mc-title-art.js";
@@ -485,7 +485,7 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     // After the page's own parts have rendered: the stops are read off its `data-stop` controls.
     visit.then(settleElements(page, current), (settled) => {
       // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-      if (!settled || !current() || this.closest("[inert]")) return;
+      if (!settled || !current() || pageHeld(this)) return;
       this.#stops = titleStopsOf({
         page,
         wide: this.#wide,

@@ -45,6 +45,14 @@ export interface OverlayLayer {
 /** Fired on the window when the page is live again after an overlay closed: a routed page reads its focus stops again. */
 export const PAGE_LIVE_EVENT = "mc-page-live";
 
+/**
+ * Whether a routed page is held under something now, so it reads no focus stops (none of its controls takes focus): a DOM
+ * overlay makes it inert, and a canvas overlay hides it (`mc-app[data-canvas="overlay"]`). It reads them again on
+ * `PAGE_LIVE_EVENT`, which both fire when they let go.
+ */
+export const pageHeld = (page: Element): boolean =>
+  page.closest("[inert]") !== null || page.closest('[data-canvas="overlay"]') !== null;
+
 /** `outlet` is the page's container; `running` lists the running scenes' keys. */
 export function installOverlayLayer(
   outlet: HTMLElement,

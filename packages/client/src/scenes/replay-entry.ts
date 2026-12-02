@@ -11,8 +11,9 @@ import type Phaser from "phaser";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { goToScreen } from "../ui/transitions.js";
-import { asHost, type ScreenHost } from "../services/screen-host.js";
+import { asHost, leaveOutcome, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
+import { leaseReplayHost } from "./replay-handoff.js";
 import { sceneLoader } from "./scene-loader.js";
 import type { ReplayVersusData } from "./replay-versus.js";
 
@@ -57,7 +58,7 @@ export async function introReplay(
   screen: Phaser.Scene | ScreenHost,
   host: ReplayHost,
   returnTo: string,
-): Promise<void> {
+): Promise<boolean> {
   const from = asHost(screen);
   try {
     await sceneLoader()?.load(SCENES.replayVersus);
@@ -65,8 +66,22 @@ export async function introReplay(
     host.dispose();
     throw cause;
   }
-  if (!from.alive()) return host.dispose();
-  from.leave(SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData);
+  if (!from.alive()) {
+    host.dispose();
+    return false;
+  }
+  // Accepted is not adopted: the source can shut down or the start fail before the versus screen starts, so the host is
+  // leased to this request (its hand-off object) until that screen takes it (`adoptReplayHost`), and closed on any other
+  // end. The lease is taken before asking, so a start that commits or fails at once is still this lease's.
+  const handoff: ReplayVersusData = { host, returnTo };
+  const lease = leaseReplayHost(host, handoff, (fn) => from.onEnd(fn));
+  // A competing fade or load can refuse the hand-over: the replay never reached the versus screen, so it is closed here
+  // and the caller (still on its own screen) is told, to take back what it froze.
+  if (!leaveOutcome(from, SCENES.replayVersus, handoff)) {
+    lease.cancel();
+    return false;
+  }
+  return true;
 }
 
 /** Leaves the replay being watched for the screen it was opened from. A no-op when none is up. */
