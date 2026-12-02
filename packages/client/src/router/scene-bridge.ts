@@ -24,7 +24,7 @@ import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/l
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
 import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
-import { routeForScene } from "./routes.js";
+import { routeForScene, type RouteDef } from "./routes.js";
 
 type Key = string | Phaser.Scene | undefined;
 type Method = (this: unknown, ...args: unknown[]) => unknown;
@@ -57,9 +57,18 @@ interface SceneLike {
   readonly sys: { isActive(): boolean; isPaused(): boolean; readonly settings: { readonly key: string } };
 }
 
-/** The first running scene that is a routed screen, or undefined when none is up (Boot's first frames). */
-const screenUp = (game: Phaser.Game): Phaser.Scene | undefined =>
-  game.scene.getScenes(true).find((scene) => routeForScene(scene.sys.settings.key) !== undefined);
+/**
+ * The screen that is up: the committed route's scene when it is running (a direct manager start can commit a new route
+ * while an older routed scene is still active, so iteration order must not decide). When the committed scene is not
+ * running (Boot's first frames, a sleeping screen), the first running routed scene stands in, or undefined when none is.
+ */
+const screenUp = (game: Phaser.Game, committed: RouteDef): Phaser.Scene | undefined => {
+  const running = game.scene.getScenes(true);
+  return (
+    running.find((scene) => scene.sys.settings.key === committed.scene) ??
+    running.find((scene) => routeForScene(scene.sys.settings.key) !== undefined)
+  );
+};
 
 export function installSceneBridge(
   game: Phaser.Game,
@@ -263,7 +272,7 @@ export function installSceneBridge(
 
   undo.push(
     router.drive((route, data) => {
-      const from = screenUp(game);
+      const from = screenUp(game, router.current);
       if (from) return requestScreen(from, route.scene, data);
       game.scene.start(route.scene, data);
       return true;
