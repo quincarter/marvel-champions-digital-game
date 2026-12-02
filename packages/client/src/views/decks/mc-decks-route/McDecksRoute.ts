@@ -8,6 +8,7 @@ import { artLanguageNow } from "../../../art/art-source.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { bindStopFocus } from "../../../dom/element-stops.js";
 import { settleElements } from "../../../dom/element-settle.js";
+import { visitFrame } from "../../../dom/visit-frame.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { refreshUnlocks } from "../../../progression/progression.js";
@@ -196,11 +197,12 @@ export class McDecksRoute extends SignalWatcher(McRoutePage) {
       },
       tabsShown: () => this.#build !== null && !this.#build.wide,
       isActive: alive,
+      later: (fn) => void visit.setTimeout(fn, 0),
     });
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),
-        nextFrame: (fn) => void requestAnimationFrame(() => fn()),
+        nextFrame: (fn) => void visitFrame(visit, fn),
         cancelFrame: () => undefined,
         onEnd: (fn) => visit.add(fn),
         offEnd: () => undefined,

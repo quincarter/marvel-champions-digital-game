@@ -205,6 +205,49 @@ describe("LobbyFlows starting an Epic table", () => {
     expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(1);
   });
 
+  it("a lobby that skipped a start another visit held tries it itself when that attempt fails (#1106 review)", async () => {
+    const finish = deferredStart();
+    const first = setup();
+    epicRoom(first.st);
+    const stopFirst = first.flows.followEpicStarts();
+    const attempt = first.flows.maybeStartTable();
+    // A leaves (its teardown stops following), and B enters while A's attempt is still in flight.
+    first.alive.up = false;
+    stopFirst();
+    const second = setupWith(first.st);
+    const stopSecond = second.flows.followEpicStarts();
+    try {
+      await second.flows.maybeStartTable();
+      expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(1);
+      // A's attempt fails; no further room-state event reaches B.
+      const again = deferredStart();
+      finish(failed);
+      await attempt;
+      await Promise.resolve();
+      expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(2);
+      again({ ok: true });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(second.host.leave).toHaveBeenCalledWith(SCENES.setupDeal);
+      expect(first.host.leave).not.toHaveBeenCalled();
+    } finally {
+      stopSecond();
+    }
+  });
+
+  it("a lobby that is gone, or whose start was dealt, does not try again on a release", async () => {
+    const finish = deferredStart();
+    const first = setup();
+    epicRoom(first.st);
+    const stop = first.flows.followEpicStarts();
+    const attempt = first.flows.maybeStartTable();
+    first.alive.up = false;
+    finish(failed);
+    await attempt;
+    await Promise.resolve();
+    stop();
+    expect(room.startEpicTableRoomGame).toHaveBeenCalledTimes(1);
+  });
+
   it("a stale attempt's release never clears a newer attempt's claim", () => {
     const stale = epicStarts.claim("s1")!;
     epicStarts.settle("s1", stale, false);

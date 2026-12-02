@@ -5,22 +5,14 @@
  * added. The scene keeps the parts that need the route and hands them over as `DecksHost`.
  */
 import type { AnyCard, Deck, DeckId } from "@mc/content";
-import { POOL_VERSION, currentCardsById, currentPool } from "../../content/pool.js";
+import { currentCardsById, currentPool } from "../../content/pool.js";
 import type { DecksEvent } from "../../components/decks/decks.types.js";
 import { t } from "../../i18n/translate.js";
 import { openExternal } from "../../platform/platform.js";
-import { deckStorage } from "../../session.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import type { DeckActionId } from "../../view/deck-actions.js";
-import { duplicateDeck } from "../../view/deck-builder-model.js";
 import { exportDecklistText } from "../../view/deck-import-model.js";
-import {
-  addCommunityDeck,
-  communityCredit,
-  communityMetaCandidates,
-  communityStatusText,
-  type CommunityOffer,
-} from "../../view/community-decks-model.js";
+import { communityMetaCandidates, communityStatusText, type CommunityOffer } from "../../view/community-decks-model.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { villainsFacedOf } from "../../view/deck-insights.js";
 import { deckReasonText } from "../../view/deck-reason.js";
@@ -36,6 +28,7 @@ import type { PlayerStatsData } from "../player-stats.js";
 import type { TitleSceneData } from "../title.js";
 import type { DecksBook } from "./decks-book.js";
 import { DecksImport } from "./decks-import.js";
+import { addCommunityCopy, deleteSavedDeck, duplicateSavedDeck, type DecksWriter } from "./decks-writes.js";
 import { deckPicture, pressDeckChip } from "./decks-list-model.js";
 import { pressPoolChip } from "./decks-pool-model.js";
 import type { DecksSceneData, DecksState } from "./decks-state.js";
@@ -48,10 +41,15 @@ export interface DecksHost {
   tabsShown(): boolean;
   /** The pad paging scrolls this list. */
   isActive(): boolean;
+  /** Runs `fn` on a later tick, only while this visit is up: the visit owns the timer (`RouteVisit.setTimeout`). */
+  later(fn: () => void): void;
 }
 
 export class DecksActions {
   readonly imports: DecksImport;
+  /** The options sheet this visit opened last: a redraw refreshes that sheet only, never one another visit opened. */
+  #sheet: DeckActionsSheetData | null = null;
+  readonly #writer: DecksWriter;
 
   constructor(
     private readonly screen: ScreenHost,
@@ -60,6 +58,7 @@ export class DecksActions {
     private readonly host: DecksHost,
   ) {
     this.imports = new DecksImport(st, () => host.rebuild());
+    this.#writer = { st, book, screen, rebuild: () => host.rebuild() };
   }
 
   /** The listed deck with this id (an offer for a community deck), by id; null once it is gone. */
@@ -310,70 +309,25 @@ export class DecksActions {
     if (!deck || deck.source.kind === "precon") return;
     if (st.deleteArmedId === (deck.id as string)) {
       st.deleteArmedId = null;
-      void this.#delete(deck.id);
-      return;
+      return this.#delete(deck.id);
     }
     st.deleteArmedId = deck.id as string;
     st.status = { text: t("decks.stats.confirmMessage", { name: deck.name }), tone: "error" };
     this.host.rebuild();
   }
 
-  async #delete(id: DeckId): Promise<void> {
-    this.st.status = null;
-    await deckStorage().remove(id);
-    this.st.savedDecks = await deckStorage().list();
-    this.host.rebuild();
+  #delete(id: DeckId): void {
+    void deleteSavedDeck(this.#writer, id);
   }
 
   #duplicate(deck: Deck): void {
-    const st = this.st;
-    if (st.busy) return;
-    st.busy = true;
-    void (async () => {
-      const copy = duplicateDeck(
-        deck,
-        crypto.randomUUID(),
-        new Date().toISOString(),
-        st.savedDecks.map((saved) => saved.name),
-      );
-      await deckStorage().put(copy);
-      st.savedDecks = await deckStorage().list();
-      st.selectedDeckId = copy.id as string;
-      // Saved decks list after every precon: bring the copy into view, as an import does, on a list that holds it.
-      st.scrollToDeckId = copy.id as string;
-      this.book.setList(null);
-      st.status = { text: `Duplicated as "${copy.name}".`, tone: "success" };
-      st.busy = false;
-      this.host.rebuild();
-    })();
+    void duplicateSavedDeck(this.#writer, deck);
   }
 
   /** Adds the player own editable copy of a community deck and selects it. */
   #addCommunityDeck(offer: CommunityOffer): void {
-    const st = this.st;
-    if (st.busy) return;
-    st.busy = true;
-    void (async () => {
-      const copy = addCommunityDeck(offer.entry, {
-        poolVersion: POOL_VERSION,
-        now: () => new Date().toISOString(),
-        newId: () => crypto.randomUUID(),
-        existingNames: st.savedDecks.map((deck) => deck.name),
-      });
-      await deckStorage().put(copy);
-      st.savedDecks = await deckStorage().list();
-      st.selectedDeckId = copy.id as string;
-      st.scrollToDeckId = copy.id as string;
-      this.book.setList(null);
-      st.status = {
-        text: t("decks.community.added", { name: copy.name, credit: communityCredit(offer.entry) }),
-        tone: "success",
-      };
-      st.busy = false;
-      this.host.rebuild();
-    })();
+    void addCommunityCopy(this.#writer, offer);
   }
-
   #copyLink(offer: CommunityOffer): void {
     const clipboard = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
     const done = (text: string, tone: "success" | "error"): void => {
@@ -442,11 +396,10 @@ export class DecksActions {
         case "duplicate":
           return this.#duplicate(deck);
         case "delete":
-          void this.#delete(deck.id);
-          return;
+          return this.#delete(deck.id);
       }
     };
-    screen.launch(SCENES.deckActions, {
+    const sheet: DeckActionsSheetData = {
       from: screen.key,
       identityCardId: deck.identityCardId as string,
       picture: deckPicture(this.st, deck.identityCardId as string),
@@ -473,12 +426,15 @@ export class DecksActions {
         };
       },
       onAction,
-    } satisfies DeckActionsSheetData);
+    };
+    screen.launch(SCENES.deckActions, sheet);
+    if (screen.alive()) this.#sheet = sheet;
   }
 
-  /** The options sheet redraws with this draw statuses (#958 review). */
+  /** The options sheet redraws with this draw statuses (#958 review), a tick later, on a timer this visit owns. */
   refreshSheet(): void {
-    if (this.screen.isActive(SCENES.deckActions))
-      setTimeout(() => (this.screen.getScene(SCENES.deckActions) as DeckActionsSheet | null)?.refresh(), 0);
+    const sheet = this.#sheet;
+    if (!sheet || !this.screen.isActive(SCENES.deckActions)) return;
+    this.host.later(() => (this.screen.getScene(SCENES.deckActions) as DeckActionsSheet | null)?.refreshFor(sheet));
   }
 }

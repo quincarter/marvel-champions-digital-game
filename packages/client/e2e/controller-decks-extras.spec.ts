@@ -88,17 +88,30 @@ async function open(page: Page, screen: string, landing: string): Promise<void> 
   await press(page, DPAD_DOWN, async () => (await focusOf(page, landing)) !== null);
 }
 
-/** Arrow-keys (one press each, so it never overshoots) until the focus key starts with `prefix`. */
-async function walkTo(page: Page, scene: string, prefix: string, arrow = "ArrowDown"): Promise<string> {
+/** Arrow-keys (one press each, so it never overshoots) until the focus key starts with `prefix` (or one of them). */
+async function walkTo(
+  page: Page,
+  scene: string,
+  prefix: string | readonly string[],
+  arrow = "ArrowDown",
+): Promise<string> {
+  const prefixes = typeof prefix === "string" ? [prefix] : prefix;
   // The wake press may have landed past the target: after 25 steps one way, walk back the other (up for the default).
   const back = arrow === "ArrowDown" ? "ArrowUp" : "ArrowLeft";
   for (let i = 0; i < 120; i += 1) {
     const focus = await focusOf(page, scene);
-    if (focus?.startsWith(prefix)) return focus;
+    if (focus && prefixes.some((p) => focus.startsWith(p))) return focus;
     await page.keyboard.press(i < 25 ? arrow : back);
     await page.waitForTimeout(60);
   }
-  throw new Error(`never reached ${prefix}, at ${await focusOf(page, scene)}`);
+  throw new Error(`never reached ${prefixes.join(" or ")}, at ${await focusOf(page, scene)}`);
+}
+
+/** Puts the ring on the deck search field, by way of Filters when the walk up lands there first. */
+async function reachSearch(page: Page): Promise<void> {
+  if ((await focusOf(page, "Decks")) === "deck-search") return;
+  const at = await walkTo(page, "Decks", ["deck-search", "filters-toggle"]);
+  if (at !== "deck-search") await walkTo(page, "Decks", "deck-search", "ArrowLeft");
 }
 
 for (const size of [
@@ -189,12 +202,9 @@ test("Decks: A on the search field puts the caret in, B takes it out, and the D-
       while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
       return element?.tagName === "INPUT";
     });
-  // The wake press can step on (a held D-pad repeats while a loaded runner is slow to see it), and Up from the first deck
-  // reaches Filters, the nearest stop above it: the field is the stop to the left of Filters.
-  if ((await focusOf(page, "Decks")) !== "deck-search") {
-    await walkTo(page, "Decks", "filters-toggle");
-    await walkTo(page, "Decks", "deck-search", "ArrowLeft");
-  }
+  // The wake press can step on (a held D-pad repeats while a loaded runner is slow to see it). Walking up from the rows
+  // reaches the field or Filters (whichever the geometry makes nearest): the field is the stop to the left of Filters.
+  await reachSearch(page);
   expect(await focusOf(page, "Decks")).toBe("deck-search");
   await press(page, A, typing);
   expect(await typing()).toBe(true);
@@ -221,10 +231,7 @@ test("Decks: a redraw under a field with the caret (a resize to the phone layout
       while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
       return element?.tagName === "INPUT";
     });
-  if ((await focusOf(page, "Decks")) !== "deck-search") {
-    await walkTo(page, "Decks", "filters-toggle");
-    await walkTo(page, "Decks", "deck-search", "ArrowLeft");
-  }
+  await reachSearch(page);
   await press(page, A, typing);
   expect(await typing()).toBe(true);
   // The layout changes under the caret: the page is redrawn, and the field may be replaced by the narrow layout one.

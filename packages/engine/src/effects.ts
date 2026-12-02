@@ -296,7 +296,12 @@ export function discardEliminatedHands(ctx: Ctx): boolean {
   let moved = false;
   for (const player of ctx.state.players) {
     if (!player.eliminated || player.hand.length === 0) continue;
-    for (const id of [...player.hand]) moveCard(ctx, id, { kind: "discard", playerId: player.playerId }, "top");
+    // The rest of the elimination's cleanup (`eliminatePlayer`), so it says so as those moves do (`cardMoved.why`).
+    for (const id of [...player.hand]) {
+      moveCard(ctx, id, { kind: "discard", playerId: player.playerId }, "top", undefined, {
+        kind: "playerEliminated",
+      });
+    }
     moved = true;
   }
   return moved;

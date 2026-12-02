@@ -121,6 +121,8 @@ export class LobbyScreen {
     };
     const control = { host: deps.host, die: () => (this.#dead = true) };
     this.#flows = new LobbyFlows({ ...lobby, ...control, table: this.#table });
+    // An Epic start another (gone) visit held and then failed is tried by this one, with no further room change.
+    deps.visit.add(this.#flows.followEpicStarts());
     this.nav = new LobbyNav({ ...lobby, ...control, flows: () => this.#flows });
     this.actions = new LobbyActions({
       ...lobby,

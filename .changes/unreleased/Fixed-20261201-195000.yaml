@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'On the Decks screen, the Import / Export buttons no longer cover the MarvelCDB link field in a desktop window, and on a phone held sideways the deck list scrolls so the opened field and its Import button stay in reach.'
+time: 2026-12-01T19:50:00.000000+00:00

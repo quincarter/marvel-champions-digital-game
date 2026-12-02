@@ -30,8 +30,13 @@ export interface ScreenHost {
   stopOwn(key: string): void;
   /** Leaves for another screen, with the fade a screen change has. */
   leave(key: string, data?: object): void;
-  /** Takes the screen's own pointer input away (true) or gives it back (false). */
-  holdInput(held: boolean): void;
+  /**
+   * Takes the screen's own pointer input away (true) or gives this holder's hold back (false). Holds are leases on the
+   * scene, one per `holder` (the host itself unless given): the input comes back only once every holder has let go, so a
+   * release by one visit (an async `finally`, a teardown) never gives input back while another visit of the same scene
+   * still holds it.
+   */
+  holdInput(held: boolean, holder?: object): void;
   /** Runs `fn` once when the screen ends. */
   onEnd(fn: () => void): void;
   /**
@@ -50,6 +55,9 @@ interface Ownership {
   owner: object;
 }
 const owners = new Map<string, Ownership>();
+
+/** Who holds each scene's input (`holdInput`): it is enabled only while nobody does. */
+const inputHolds = new WeakMap<Phaser.Scene, Set<object>>();
 
 /** Tests only: forgets every launch. */
 export function resetOverlayOwnersForTests(): void {
@@ -97,8 +105,14 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       manager.stop(key);
     },
     leave: (key, data) => void leaveScene(scene, key, data),
-    holdInput: (held) => {
-      if (held || scene.sys.isActive()) scene.input.enabled = !held;
+    holdInput: (held, holder = host) => {
+      let holders = inputHolds.get(scene);
+      if (!holders) inputHolds.set(scene, (holders = new Set()));
+      // A release by a holder that holds nothing (a second release, a visit that never held) changes nothing.
+      if (held) holders.add(holder);
+      else if (!holders.delete(holder)) return;
+      // A scene that has shut down keeps its input as it was: its input plugin may be gone.
+      if (held || scene.sys.isActive()) scene.input.enabled = holders.size === 0;
     },
     onEnd: (fn) => void scene.events.once("shutdown", fn),
     onceGame: (event, fn) => {
@@ -162,10 +176,10 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     leave: (key, data) => {
       if (alive()) screen.leave(key, data);
     },
-    holdInput: (held) => {
-      // A release always goes through: an `onEnd` teardown gives input back after the visit has ended, and dropping it would
-      // leave the shared scene's input held for the next visit.
-      if (visit.alive || !held) screen.holdInput(held);
+    holdInput: (held, holder = host) => {
+      // The hold is this visit's lease on the shared scene. A release always goes through (an `onEnd` teardown gives input
+      // back after the visit has ended), but it only ends this visit's lease: a newer visit's hold keeps the input held.
+      if (visit.alive || !held) screen.holdInput(held, holder);
     },
     onEnd: (fn) => void visit.add(fn),
     onceGame: (event, fn) => {
@@ -182,9 +196,11 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
       };
     },
   };
-  // Registered first, so it runs last: an `onEnd` teardown can still stop an overlay of this visit's.
+  // Registered first, so it runs last: an `onEnd` teardown can still stop an overlay of this visit's. A hold the visit
+  // never gave back ends with it, so the scene's next visit is not left without input.
   visit.add(() => {
     for (const [key, entry] of [...owners]) if (entry.owner === host) owners.delete(key);
+    host.holdInput(false);
   });
   return host;
 }

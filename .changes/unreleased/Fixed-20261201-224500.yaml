@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'What Doesn''t Kill Me no longer says "Can''t afford" when your hero has fewer than 2 damage to heal: it says "nothing to heal". Other costs that aren''t resources (taking damage, removing counters or threat) get their own tags too.'
+time: 2026-12-01T22:45:00.000000+00:00

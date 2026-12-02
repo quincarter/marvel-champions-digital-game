@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RouteVisit } from "../../router/route-visit.js";
 import { OnlineStore } from "../../shared/stores/online.store.js";
+import { SessionStore } from "../../store/session-store.js";
+import { setBeforeResume } from "../../store/resume-hook.js";
 import { SCENES } from "../keys.js";
 import { OnlineFlow } from "./online-flow.js";
 
@@ -12,7 +14,7 @@ const room = vi.hoisted(() => ({
 const session = vi.hoisted(() => ({
   guidedRun: false,
   store: {
-    resume: null as unknown as (id: string) => Promise<void>,
+    resume: null as unknown as (id: string, options?: { signal?: AbortSignal }) => Promise<boolean>,
     state: { status: "ready", game: null } as { status: string; game: unknown; error?: string },
   },
 }));
@@ -75,9 +77,9 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
   function deferredResume() {
     let finish: () => void = () => undefined;
     const resume = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
+      (_id: string, _options?: { signal?: AbortSignal }) =>
+        new Promise<boolean>((resolve) => {
+          finish = () => resolve(true);
         }),
     );
     session.store.resume = resume;
@@ -129,6 +131,43 @@ describe("OnlineFlow continuing a closed room's game in single player", () => {
     await expect(done).resolves.toBeUndefined();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.leave).not.toHaveBeenCalled();
+  });
+
+  it("hands the resume the visit's signal, so the shared store drops it with the page", () => {
+    session.store.state = { status: "ready", game: null };
+    const { flow, visit } = setup();
+    const resume = deferredResume();
+    void flow.continueSingle("g1");
+    expect(resume.resume.mock.calls[0]![1]?.signal).toBe(visit.signal);
+  });
+
+  it("a deferred resume followed by a new session operation never installs the stale game (#1106 review)", async () => {
+    const landed: string[] = [];
+    let release: () => void = () => undefined;
+    // Device sync is slow: the resume is queued on the shared store, not yet at the host.
+    setBeforeResume(() => new Promise<void>((resolve) => (release = resolve)));
+    const update = { state: { rng: { draws: 0 } }, events: [], version: 0 };
+    const shared = new SessionStore({
+      subscribe: () => () => undefined,
+      resume: async (id: string) => (landed.push(id), update),
+      start: async () => (landed.push("start"), update),
+    } as never);
+    const previous = session.store;
+    session.store = shared as never;
+    try {
+      const { flow, host, visit } = setup();
+      const done = flow.continueSingle("g1");
+      // A forced route change ends the page, and another screen starts a game on the same session.
+      visit.end();
+      const started = shared.start({ scenarioId: "rhino", difficulty: "standard", players: [], seed: 1 } as never);
+      release();
+      await Promise.all([done, started]);
+      expect(landed).toEqual(["start"]);
+      expect(host.leave).not.toHaveBeenCalled();
+    } finally {
+      session.store = previous;
+      setBeforeResume(null);
+    }
   });
 });
 
