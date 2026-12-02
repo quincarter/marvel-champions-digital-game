@@ -274,6 +274,12 @@ describe("parseSettingsOverrides", () => {
     expect(parseSettingsOverrides('{"playAreaOrder":2}')).toEqual({});
   });
 
+  test("randomHeroFrom: only the three known sources are read (#1135)", () => {
+    expect(parseSettingsOverrides('{"randomHeroFrom":"built"}')).toEqual({ randomHeroFrom: "built" });
+    expect(parseSettingsOverrides('{"randomHeroFrom":"precon"}')).toEqual({ randomHeroFrom: "precon" });
+    expect(parseSettingsOverrides('{"randomHeroFrom":"all"}')).toEqual({});
+  });
+
   test("deckListOnOpen: only the five known lists are read; showPreconDecks is a boolean", () => {
     expect(parseSettingsOverrides('{"deckListOnOpen":"last"}')).toEqual({ deckListOnOpen: "last" });
     expect(parseSettingsOverrides('{"deckListOnOpen":"precon"}')).toEqual({ deckListOnOpen: "precon" });

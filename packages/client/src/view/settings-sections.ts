@@ -26,6 +26,7 @@ export type SettingsItemId =
   | "deck-signature"
   | "undo-past-turn"
   | "deck-list-on-open"
+  | "random-hero-from"
   | "display-mode"
   | "resolution"
   | "couch-mode"
@@ -128,6 +129,7 @@ export function settingsSectionsOf(input: {
         "deck-copy-limits",
         "deck-list-on-open",
         "show-precon-decks",
+        "random-hero-from",
         "extra-modular-sets",
       ],
     },

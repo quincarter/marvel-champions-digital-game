@@ -576,6 +576,7 @@ export const en = {
   "scenario.rowNext": "Scroll this shelf right",
   "seats.randomHero": "Random",
   "seats.randomHeroNone": "No other hero fits the filters and the table right now.",
+  "seats.randomHeroSettingNone": "No decks to draw from (Settings › Random hero draws from).",
   "seats.randomHeroSearching": "Waiting for the search to finish.",
   "scenario.clear": "Clear",
   "scenario.selected": "SELECTED",
@@ -2198,6 +2199,11 @@ export const en = {
   "settings.threatMeterStyle.tall": "Taller bar",
   "settings.threatMeterStyle.beside": "Beside",
   "settings.threatMeterStyle.outline": "Outlined",
+  "settings.randomHeroFrom.title": "Random hero draws from",
+  "settings.randomHeroFrom.detail":
+  "settings.randomHeroFrom.any": "Any",
+  "settings.randomHeroFrom.precon": "Precons",
+  "settings.randomHeroFrom.built": "Your decks",
   "settings.deckListOnOpen.title": "Deck list on open",
   "settings.deckListOnOpen.detail":
     "Which list the Decks screen opens on: all three together (as it always has), only the preconstructed decks (Precons), only your own (Yours, the Your decks chip), only the community decks (Comm., the Community chip), or whichever you had open last. The list chips switch it any time.",
@@ -3348,6 +3354,7 @@ export const en = {
   "tableSetup.dealing": "Dealing it out…",
   "tableSetup.cards": "Cards ▸",
   "tableSetup.cardsTab": "CARDS ▸",
+  "tableSetup.extraTag": "EXTRA",
   "tableSetup.cardsN_one": "{count} card",
   "tableSetup.cardsN_other": "{count} cards",
   "civilWar.recommended": "Recommended",

@@ -588,6 +588,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "scenario.rowNext": "Desplazar este estante a la derecha",
   "seats.randomHero": "Aleatorio",
   "seats.randomHeroNone": "Ningún otro héroe encaja con los filtros y la mesa ahora mismo.",
+  "seats.randomHeroSettingNone": "No hay mazos de los que sacar (Ajustes › El héroe aleatorio sale de).",
   "seats.randomHeroSearching": "Esperando a que termine la búsqueda.",
   "scenario.clear": "Borrar",
   "scenario.selected": "ELEGIDO",
@@ -2227,6 +2228,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.threatMeterStyle.tall": "Barra alta",
   "settings.threatMeterStyle.beside": "Al lado",
   "settings.threatMeterStyle.outline": "Contorneado",
+  "settings.randomHeroFrom.title": "El héroe aleatorio sale de",
+  "settings.randomHeroFrom.detail":
+  "settings.randomHeroFrom.any": "Cualquiera",
+  "settings.randomHeroFrom.precon": "Precons",
+  "settings.randomHeroFrom.built": "Tus mazos",
   "settings.deckListOnOpen.title": "Lista de mazos al abrir",
   "settings.deckListOnOpen.detail":
     "Con qué lista se abre la pantalla Mazos: las tres juntas (como siempre), solo los mazos preconstruidos (Precons), solo los tuyos (Tuyos, el filtro Tus mazos), solo los de la comunidad (Com., el filtro Comunidad), o la que tuvieras abierta la última vez. Los filtros de la lista la cambian cuando quieras.",
@@ -3409,6 +3415,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tableSetup.dealing": "Repartiendo…",
   "tableSetup.cards": "Cartas ▸",
   "tableSetup.cardsTab": "CARTAS ▸",
+  "tableSetup.extraTag": "EXTRA",
   "tableSetup.cardsN_one": "{count} carta",
   "tableSetup.cardsN_other": "{count} cartas",
   "civilWar.recommended": "Recomendado",

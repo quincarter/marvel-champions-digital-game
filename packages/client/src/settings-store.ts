@@ -39,6 +39,7 @@ import {
   DECK_SIGNATURE_CARDS_VALUES,
   UNDO_PAST_TURN_VALUES,
   DECK_LIST_ON_OPEN_VALUES,
+  RANDOM_HERO_FROM_VALUES,
   resolutionPixelsOf,
   type Settings,
   type Resolution,
@@ -175,6 +176,8 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (undoValue !== undefined) out.undoPastTurn = undoValue;
   const deckListValue = DECK_LIST_ON_OPEN_VALUES.find((value) => value === source["deckListOnOpen"]);
   if (deckListValue !== undefined) out.deckListOnOpen = deckListValue;
+  const randomFromValue = RANDOM_HERO_FROM_VALUES.find((value) => value === source["randomHeroFrom"]);
+  if (randomFromValue !== undefined) out.randomHeroFrom = randomFromValue;
   const cardLanguage = source["cardLanguage"];
   if (typeof cardLanguage === "string" && isCardLanguage(cardLanguage)) out.cardLanguage = cardLanguage;
   const onlineName = source["onlineName"];

@@ -36,6 +36,7 @@ import {
   customUnlockedRowInfoOf,
   deckCopyLimitsRowInfoOf,
   deckListOnOpenRowInfoOf,
+  randomHeroFromRowInfoOf,
   deckSignatureRowInfoOf,
   discordRowInfoOf,
   earnedItemRowInfoOf,
@@ -62,6 +63,7 @@ import {
   nextSettingsAfterCouchMode,
   nextSettingsAfterCustomPlacement,
   nextSettingsAfterDeckListOnOpen,
+  nextSettingsAfterRandomHeroFrom,
   nextSettingsAfterDeckSignature,
   nextSettingsAfterEffectsVolume,
   nextSettingsAfterFadeColor,
@@ -306,6 +308,9 @@ export class SettingsItems {
     );
     choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterDeckListOnOpen(appSession().settings, v)),
+    );
+    choice("random-hero-from", randomHeroFromRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterRandomHeroFrom(appSession().settings, v)),
     );
     choice("hero-art", heroArtRowInfoOf(settings, heroPromoShown(earnedPromoSets(), settings.promoArtOn)), (v) =>
       this.#set(nextSettingsAfterHeroArt(appSession().settings, v)),

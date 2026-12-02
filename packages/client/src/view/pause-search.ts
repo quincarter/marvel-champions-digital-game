@@ -32,6 +32,7 @@ import {
   manualAdjustRowInfoOf,
   deckCopyLimitsRowInfoOf,
   deckListOnOpenRowInfoOf,
+  randomHeroFromRowInfoOf,
   deckSignatureRowInfoOf,
   earnedItemRowInfoOf,
   effectsVolumeRowInfoOf,
@@ -53,6 +54,7 @@ import {
   nextSettingsAfterCardSize,
   nextSettingsAfterCustomPlacement,
   nextSettingsAfterDeckListOnOpen,
+  nextSettingsAfterRandomHeroFrom,
   nextSettingsAfterDeckSignature,
   nextSettingsAfterEffectsVolume,
   nextSettingsAfterFadeColor,
@@ -176,6 +178,7 @@ export function pauseSettingRowsOf(settings: Settings, guide: GuidePrefs, env: P
   choice("token-motion", tokenMotionRowInfoOf(settings), nextSettingsAfterTokenMotion);
   choice("deck-signature", deckSignatureRowInfoOf(settings), nextSettingsAfterDeckSignature);
   choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), nextSettingsAfterDeckListOnOpen);
+  choice("random-hero-from", randomHeroFromRowInfoOf(settings), nextSettingsAfterRandomHeroFrom);
   choice("card-hover", cardHoverRowInfoOf(settings), nextSettingsAfterCardHover);
   choice("inspect-card", inspectCardRowInfoOf(settings), nextSettingsAfterInspectCard);
   choice("long-press-card", longPressCardRowInfoOf(settings), nextSettingsAfterLongPressCard);

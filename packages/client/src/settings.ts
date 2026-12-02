@@ -63,6 +63,9 @@ export type DeckSignatureCards = (typeof DECK_SIGNATURE_CARDS_VALUES)[number];
 /** Which deck list the Decks screen opens on (#755): every list at once (as it has always opened), one of the three, or the one left open last. */
 export const DECK_LIST_ON_OPEN_VALUES = ["all", "precon", "build", "community", "last"] as const;
 export type DeckListOnOpen = (typeof DECK_LIST_ON_OPEN_VALUES)[number];
+/** Which decks Take your seats' Random hero draws from (#1135): any deck the roster shows (the default), preconstructed decks only, or decks that are not preconstructed (built, imported, community). */
+export const RANDOM_HERO_FROM_VALUES = ["any", "precon", "built"] as const;
+export type RandomHeroFrom = (typeof RANDOM_HERO_FROM_VALUES)[number];
 
 export interface Settings {
   readonly reducedMotion: boolean;
@@ -135,6 +138,8 @@ export interface Settings {
   readonly allowManualAdjust: boolean;
   /** The list the Decks screen opens on (#755). Defaults to all, the list of everything it has always opened to. */
   readonly deckListOnOpen: DeckListOnOpen;
+  /** Which decks Random hero draws from (`RANDOM_HERO_FROM_VALUES`, #1135). Defaults to any, as Random has always been. */
+  readonly randomHeroFrom: RandomHeroFrom;
   /**
    * Show the preconstructed decks on the Decks screen (#755). Defaults on. Only that screen's browse list: Take your
    * seats still offers every precon, so a table can always be filled.
@@ -566,6 +571,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     undoPastTurn: "off",
     allowManualAdjust: false,
     deckListOnOpen: "all",
+    randomHeroFrom: "any",
     showPreconDecks: true,
     notOfferedNotices: true,
     deckCountsHero: true,

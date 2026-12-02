@@ -52,6 +52,8 @@ import {
   THREAT_METER_STYLE_VALUES,
   type ThreatMeterStyle,
   DECK_LIST_ON_OPEN_VALUES,
+  RANDOM_HERO_FROM_VALUES,
+  type RandomHeroFrom,
   type DeckListOnOpen,
   type PlayAreaOrder,
   type DisplayMode,
@@ -1001,6 +1003,28 @@ export function deckListOnOpenRowInfoOf(settings: Settings): DeckListOnOpenRowIn
     ),
     selected: settings.deckListOnOpen === "precon" && !settings.showPreconDecks ? "all" : settings.deckListOnOpen,
   };
+}
+
+export interface RandomHeroFromRowInfo {
+  readonly title: string;
+  readonly detail: string;
+  readonly options: readonly { readonly value: RandomHeroFrom; readonly label: string }[];
+  readonly selected: RandomHeroFrom;
+}
+
+/** "Random hero draws from" under Gameplay (#1135): which decks Take your seats' Random picks among. Any is the default. */
+export function randomHeroFromRowInfoOf(settings: Settings): RandomHeroFromRowInfo {
+  return {
+    title: t("settings.randomHeroFrom.title"),
+    detail: t("settings.randomHeroFrom.detail"),
+    options: RANDOM_HERO_FROM_VALUES.map((value) => ({ value, label: t(`settings.randomHeroFrom.${value}`) })),
+    selected: settings.randomHeroFrom,
+  };
+}
+
+/** `settings` with the Random hero source set; a value that is not one of the three changes nothing. */
+export function nextSettingsAfterRandomHeroFrom(settings: Settings, value: RandomHeroFrom): Settings {
+  return RANDOM_HERO_FROM_VALUES.includes(value) ? { ...settings, randomHeroFrom: value } : settings;
 }
 
 /** `settings` with the opening list set; a value that is not one of the five changes nothing. */
