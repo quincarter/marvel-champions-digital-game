@@ -143,6 +143,48 @@ export const slotOfHoverKey = (key: string): string | null =>
   key.startsWith(CARD_KEY_PREFIX) ? key.slice(CARD_KEY_PREFIX.length) : null;
 
 /**
+ * What a plain card's popover is drawn from: the card, its face, its picture, and what sets the popover's size (the
+ * picture it is beside, the area it is placed in and the Card hover size setting). Two equal signatures draw the same
+ * popover.
+ */
+export function plainHoverSignature(card: HoverCardIdRect, area: Size, scale: string): string {
+  return JSON.stringify([
+    card.cardId,
+    card.face ?? null,
+    card.art ?? null,
+    Math.round(card.width),
+    Math.round(card.height),
+    Math.round(area.width),
+    Math.round(area.height),
+    scale,
+  ]);
+}
+
+/**
+ * Whether a screen's redraw leaves a plain card's popover up as it is (#1110). A Lit page redraws in the DOM and leaves
+ * the canvas, and so the popover, alone: the popover stays when the pointer is still on the same picture and that
+ * picture would draw the same popover. Rebuilding it there faded it in again from nothing on every redraw, and a setup
+ * screen redraws when the mouse starts or stops moving (its key hints fold and unfold), so the picture flashed. A draw
+ * that destroyed the popover (the Board's, a Phaser-drawn sheet's) or a card in play (its popover shows live state)
+ * still rebuilds it.
+ */
+export function keepsHoverThroughDraw(input: {
+  /** The popover's container is still in the scene (the draw did not destroy it). */
+  readonly alive: boolean;
+  /** The key the popover shows, and the key of the card now under the pointer. */
+  readonly shownKey: string | null;
+  readonly candidateKey: string | null;
+  /** `plainHoverSignature` of what the popover was built from, and of the picture now under the pointer. */
+  readonly shownSignature: string | null;
+  readonly signatureNow: string | null;
+}): boolean {
+  const { alive, shownKey, candidateKey, shownSignature, signatureNow } = input;
+  if (!alive || shownKey === null || shownKey !== candidateKey) return false;
+  if (slotOfHoverKey(shownKey) === null) return false;
+  return shownSignature !== null && shownSignature === signatureNow;
+}
+
+/**
  * The part of a card's rect that is inside the viewport of the scrolling list (or region) it sits in, or null when none
  * of it is: a card scrolled out of the list's window, or only its overscan row, has no popover, and the pointer is
  * only "over" the part the player can see.

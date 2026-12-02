@@ -42,6 +42,8 @@ import {
   villainHoverArea,
   hoverPlacement,
   hoverStateLines,
+  keepsHoverThroughDraw,
+  plainHoverSignature,
   type Size,
 } from "../view/card-hover.js";
 import { cardInspectModel, inspectModel, type InspectModel } from "../view/inspect-model.js";
@@ -188,6 +190,8 @@ export class HoverPreview {
   #timer: Phaser.Time.TimerEvent | null = null;
   /** The card the popover is showing. */
   #shownId: string | null = null;
+  /** `plainHoverSignature` of the plain card the popover was built for, or null for a card in play or a pile. */
+  #shownPlain: string | null = null;
   #visual: Phaser.GameObjects.Container | null = null;
   #size: Size = { width: 0, height: 0 };
   /** The pinned target's `minHeight` while its popover is being built. */
@@ -302,10 +306,34 @@ export class HoverPreview {
       this.#showPinned(true);
       return;
     }
+    if (this.#keepThroughDraw()) return;
     const wasShown = this.#shownId !== null;
     this.#clear();
     const pointer = this.#pointer;
     if (pointer) this.#update(pointer, wasShown);
+  }
+
+  /**
+   * A redraw that left the popover in place, with the pointer still on the same picture (a Lit page's redraw): it stays
+   * up as it is, moved to the pointer, rather than being built and faded in again (#1110). True when it was kept.
+   */
+  #keepThroughDraw(): boolean {
+    const pointer = this.#pointer;
+    const visual = this.#visual;
+    const area = pointer ? this.#area() : null;
+    if (!pointer || !visual || !area || this.#pendingId !== null) return false;
+    const candidate = this.#candidate(pointer, area);
+    const slot = candidate === null ? null : slotOfHoverKey(candidate);
+    const plain = slot === null ? undefined : this.deps.cardIds?.().get(slot);
+    const keep = keepsHoverThroughDraw({
+      alive: visual.active && visual.scene !== undefined,
+      shownKey: this.#shownId,
+      candidateKey: candidate,
+      shownSignature: this.#shownPlain,
+      signatureNow: plain ? plainHoverSignature(plain, area, appSession().settings.cardHoverScale) : null,
+    });
+    if (keep) this.#place(pointer, area);
+    return keep;
   }
 
   /** Removes every listener and the popover itself. The Board calls this on shutdown. */
@@ -441,11 +469,12 @@ export class HoverPreview {
     if (id === this.#pendingId) return;
     this.#clear();
     this.#pendingId = id;
-    if (instant) this.#show(id);
+    if (instant) this.#show(id, true);
     else this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS, () => this.#show(id));
   }
 
-  #show(id: string): void {
+  /** `instant`: the popover was already up (a redraw rebuilt it, its scan arrived), so it is not faded in again. */
+  #show(id: string, instant = false): void {
     this.#timer = null;
     const pointer = this.#pointer;
     const area = this.#area();
@@ -462,7 +491,7 @@ export class HoverPreview {
       this.#visual = built.container;
       this.#size = built.size;
       this.#place(pointer, area);
-      if (appSession().settings.reducedMotion) return;
+      if (instant || appSession().settings.reducedMotion) return;
       built.container.setAlpha(0);
       this.scene.tweens.add({ targets: built.container, alpha: 1, duration: FADE_MS });
       return;
@@ -481,11 +510,12 @@ export class HoverPreview {
     }
     this.#pendingId = null;
     this.#shownId = id;
+    this.#shownPlain = plain ? plainHoverSignature(plain, area, appSession().settings.cardHoverScale) : null;
     this.#waitingKey = built.waitingFor;
     this.#visual = built.container;
     this.#size = built.size;
     this.#place(pointer, area);
-    if (appSession().settings.reducedMotion) return;
+    if (instant || appSession().settings.reducedMotion) return;
     built.container.setAlpha(0);
     this.scene.tweens.add({ targets: built.container, alpha: 1, duration: FADE_MS });
   }
@@ -507,6 +537,7 @@ export class HoverPreview {
     this.#timer = null;
     this.#pendingId = null;
     this.#shownId = null;
+    this.#shownPlain = null;
     // Already gone when a Board draw destroyed the scene's children; destroying twice is a no-op.
     this.#visual?.destroy();
     this.#visual = null;
