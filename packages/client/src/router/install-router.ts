@@ -76,6 +76,7 @@ export function installRouting(
     const state = pageCanvasFor(
       host,
       game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+      route.scene,
     );
     app.setCanvas(state);
     setPageRouteUp(state === "hidden");
@@ -131,7 +132,7 @@ export function installRouting(
     undo.push(
       installPageServices(app, window, () => {
         const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys) === "hidden";
+        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys, router.current.scene) === "hidden";
       }).dispose,
     );
 
