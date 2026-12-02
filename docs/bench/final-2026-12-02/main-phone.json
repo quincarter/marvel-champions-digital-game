@@ -28,22 +28,11 @@
     "reusedBuild": true,
     "buildMatchesCheckout": true,
     "buildMode": "e2e",
-    "buildArgs": [
-      "build",
-      "--mode",
-      "e2e",
-      "--outDir",
-      "dist-bench",
-      "--emptyOutDir"
-    ],
+    "buildArgs": ["build", "--mode", "e2e", "--outDir", "dist-bench", "--emptyOutDir"],
     "buildId": {
       "id": "0e17aece-754e-4679-80f8-43748dc9387a"
     },
-    "launchArgs": [
-      "--use-angle=d3d11",
-      "--enable-gpu",
-      "--ignore-gpu-blocklist"
-    ],
+    "launchArgs": ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
     "node": "v24.21.0",
     "machine": "AMD Ryzen 9 9950X3D 16-Core Processor          , 32 threads"
   },

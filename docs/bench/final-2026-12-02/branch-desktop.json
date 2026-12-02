@@ -14,10 +14,7 @@
     "loopsleepRequested": "on",
     "headed": false
   },
-  "loopSleepObserved": [
-    "sleeping",
-    "running"
-  ],
+  "loopSleepObserved": ["sleeping", "running"],
   "provenance": {
     "checkout": {
       "sha": "42824d6e364d99deb63af73f2de5e3de1ef1ac21",
@@ -31,22 +28,11 @@
     "reusedBuild": false,
     "buildMatchesCheckout": true,
     "buildMode": "e2e",
-    "buildArgs": [
-      "build",
-      "--mode",
-      "e2e",
-      "--outDir",
-      "dist-bench",
-      "--emptyOutDir"
-    ],
+    "buildArgs": ["build", "--mode", "e2e", "--outDir", "dist-bench", "--emptyOutDir"],
     "buildId": {
       "id": "3d95ba72-0d93-42c6-a820-641a9ff6b501"
     },
-    "launchArgs": [
-      "--use-angle=d3d11",
-      "--enable-gpu",
-      "--ignore-gpu-blocklist"
-    ],
+    "launchArgs": ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"],
     "node": "v24.21.0",
     "machine": "AMD Ryzen 9 9950X3D 16-Core Processor          , 32 threads"
   },
