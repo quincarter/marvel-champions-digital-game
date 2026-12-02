@@ -16,6 +16,7 @@ import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/dossier/mc-dossier-route/mc-dossier-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
 import "../views/finale/mc-finale-route/mc-finale-route.js";
+import "../views/frozen-deck/mc-frozen-deck-route/mc-frozen-deck-route.js";
 import "../views/how-to-play/mc-how-to-play-route/mc-how-to-play-route.js";
 import "../views/issue/mc-issue-route/mc-issue-route.js";
 import "../views/market/mc-market-route/mc-market-route.js";
@@ -146,6 +147,7 @@ export function installRouting(
       ["campaign-rewind", () => html`<mc-rewind-route></mc-rewind-route>`],
       ["campaign-dossier", () => html`<mc-dossier-route></mc-dossier-route>`],
       ["campaign-finale", () => html`<mc-finale-route></mc-finale-route>`],
+      ["campaign-frozen-deck", () => html`<mc-frozen-deck-route></mc-frozen-deck-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
