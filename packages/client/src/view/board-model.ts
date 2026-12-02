@@ -96,6 +96,7 @@ import { hpFraction } from "./hp-format.js";
 import type { StatusName } from "./log-lines.js";
 import { heroFaceDisplayName, qualifiedHeroName } from "./hero-names.js";
 import { faceUpName, playerName } from "./names.js";
+import { traitBoostNotes } from "./trait-boost-notes.js";
 import { sortPlayArea } from "./play-area-order.js";
 import type { PlayAreaOrder } from "../settings.js";
 import { aspectName } from "./aspect-stamp.js";
@@ -289,6 +290,8 @@ export interface CharacterPanel {
   readonly handSize?: HandSizeChip;
   /** Lasting effects aimed at this identity's seat, as short notes ("next card costs 1 less"). */
   readonly effects: readonly string[];
+  /** Bonuses this character gets because of a trait it has ("+1 DEF from Aerial"), `view/trait-boost-notes.ts`. */
+  readonly traitNotes?: readonly string[];
   /**
    * Cards tucked under this one (RRG 1.8 "Tuck", p. 45): Silk's identity, a minion with a card under it. Out of play,
    * but a table shows what sits under a card. A facedown one is a card back, never named (`tuckedCardsUnder`).
@@ -1508,6 +1511,7 @@ export function characterPanel(state: GameState, id: InstanceId, deps: EngineDep
       ? { handSize: { value: handSize(state, seat.playerId, deps), printed: printedHandSize(state, seat.playerId) } }
       : {}),
     effects: seatNotesOf(state, state.players.find((seat) => seat.identity.instanceId === id)?.playerId ?? null, deps),
+    traitNotes: traitBoostNotes(state, deps, id),
     tucked: tuckedCardsUnder(state, id),
     tuckedCount: instance.tucked.length,
     heldBy: heldByOf(state, id),

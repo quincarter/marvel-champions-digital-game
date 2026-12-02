@@ -53,6 +53,8 @@ import {
   panelHasBadges,
 } from "../../view/layout.js";
 import { lerp } from "../../view/motion-math.js";
+import { abilityLineWithLimit } from "../../view/ability-limit-note.js";
+import { gameDeps } from "../../content/game-deps.js";
 import type { BoardDrawContext } from "./context.js";
 import type { DefeatFlashState, ExhaustMotionState, HpTickState, StatusStampState } from "./motion.js";
 import { dimAlpha, targetState } from "./selection.js";
@@ -247,6 +249,7 @@ export function drawCharacter(
   const notes = [
     ...(panel.handSize && !compact ? [handSizeChipText(panel.handSize)] : []),
     ...panel.effects,
+    ...(panel.traitNotes ?? []),
     ...(panel.countNote ? [panel.countNote] : []),
     ...controller.refusedAbilityLines(panel.instanceId),
   ];
@@ -335,7 +338,7 @@ export function drawCharacter(
     drawFootStrip(scene, { x: left, y: top, width: textWidth, height }, threatLine, "threat", dim);
     top += height + 3;
   }
-  const abilityLine = controller.abilityLine(panel.instanceId);
+  const abilityLine = readyAbilityLine(controller, panel.instanceId);
   if (abilityLine) {
     // An ability name that does not fit one row wraps to a second line and the strip grows (never "SKIN CONT…").
     const height = measuredFootStripHeight(scene, abilityLine, textWidth);
@@ -706,7 +709,7 @@ function drawCardShapedPanel(
    * set line and copyright — the one band a player never reads. The stat column
    * lifts to clear them rather than share that space.
    */
-  const abilityLine = rect.height >= 40 ? controller.abilityLine(panel.instanceId) : null;
+  const abilityLine = rect.height >= 40 ? readyAbilityLine(controller, panel.instanceId, false) : null;
   const strips: {
     readonly text: string;
     readonly tone: FootTone;
@@ -753,13 +756,16 @@ function drawCardShapedPanel(
   // draw none at all, so Crossbones' Armor was invisible there with its damage. One strip each, damage at the
   // right edge where clipping never reaches it, and a tap opens the attachment like a chip does.
   const stripHeight = Math.min(20, Math.max(14, Math.round(inner.height * 0.1)));
+  // The ability strip is pushed last and always drawn, so its room is held back before the optional strips ask.
+  const abilityReserve = abilityLine ? Math.max(stripHeight, footStripLayout(abilityLine, inner.width).height) : 0;
   if (rect.height >= 80 && panel.attachments.length > 0) {
     // Each attachment takes a strip only while the stat badges keep a readable size (Fixer with three Tech attachments
     // would otherwise be all strips); the rest are counted on one row, and Inspect lists every one.
     const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
     let shown = 0;
     for (const attachment of panel.attachments.slice(0, 2)) {
-      const reservedSoFar = strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
+      const reservedSoFar =
+        abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
       if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, stripHeight, statCount, panel.hp !== null)) break;
       strips.push({
         text: chipText(ctx, attachment),
@@ -784,11 +790,23 @@ function drawCardShapedPanel(
       ? activeKeywordTag(panel.grantedKeywords, panel.inactiveKeywords, tagCapacity(inner.width))
       : null;
   if (keywordNote) {
-    const reservedSoFar = strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
+    const reservedSoFar =
+      abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
     const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
     if (stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
       strips.push({ text: keywordNote, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
     else onTagDropped?.(keywordNote);
+  }
+  // A bonus the card gets from a trait it has (Captain Marvel's Aerial): a one-row strip while the stats keep their size.
+  if (rect.height >= 80) {
+    for (const note of panel.traitNotes ?? []) {
+      const reservedSoFar =
+        abilityReserve + strips.reduce((total, strip) => total + Math.max(stripHeight, strip.height ?? 0), 0);
+      const statCount = panel.stats.filter((tile) => tile.label !== "HP").length;
+      if (!stripKeepsStats(inner.height, inner.width, reservedSoFar, FOOT_STRIP_HEIGHT, statCount, panel.hp !== null))
+        break;
+      strips.push({ text: note, tone: "note", height: FOOT_STRIP_HEIGHT, oneRow: true });
+    }
   }
   if (abilityLine) strips.push({ text: abilityLine, tone: "ability" });
   // A name that does not fit one row wraps and its strip grows (never "ADAMANTIU…" for Adamantium Claws), the damage
@@ -1358,4 +1376,19 @@ function drawArtSlot(
 function scannedCard(image: Phaser.GameObjects.Image): Rect {
   const source = image.texture.getSourceImage();
   return { x: image.x, y: image.y, width: source.width * image.scaleX, height: source.height * image.scaleY };
+}
+
+/** The board's "▶" line for a ready ability, with its limit's period when it has one (`view/ability-limit-note.ts`). */
+function readyAbilityLine(
+  controller: BoardDrawContext["controller"],
+  instanceId: InstanceId,
+  withLimit = true,
+): string | null {
+  const line = controller.abilityLine(instanceId);
+  if (!line || !withLimit) return line;
+  return abilityLineWithLimit(
+    line,
+    gameDeps(),
+    controller.usableAbilitiesFor(instanceId).map((entry) => entry.action.abilityId),
+  );
 }
