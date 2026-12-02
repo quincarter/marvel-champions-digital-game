@@ -113,20 +113,31 @@ const LABEL_H = 14;
 const CARD_GAP = 4;
 const GROUP_GAP = 14;
 
+/** The narrowest a card in the strip gets before the rest fold into the "+N more" tile (still a tappable target). */
+const MIN_CARD_W = 24;
+/** The "+N more" tile's width. */
+const MORE_W = 44;
+
 export interface MillStripLayout {
   readonly panel: Rect;
   readonly title: Rect;
   /** The group captions ("Discarded", "To hand"), over their first card. */
   readonly discardedLabel: Rect;
   readonly toHandLabel: Rect | null;
-  /** One rect per card, in the reveal's order; a card that went to hand is in both lists. */
+  /** One rect per card shown, in the reveal's order; a card that went to hand is in both lists. */
   readonly discarded: readonly Rect[];
   readonly toHand: readonly Rect[];
+  /** The "+N more" tile after the discarded cards, when not every card fits; it opens the full list. */
+  readonly more: Rect | null;
+  /** The N of "+N more": discarded cards with no rect of their own (the pile it opens lists all of them). */
+  readonly hidden: number;
 }
 
 /**
  * The strip along the top of `area` (under whatever `topClear` leaves, the title bar and a phone's tab rail), centered,
- * one row of "Discarded" cards then "To hand" cards, shrinking the cards so any number fit the width.
+ * one row of "Discarded" cards then "To hand" cards, shrinking the cards so the row fits the width. Past `MIN_CARD_W`
+ * the cards stop shrinking: the discarded group shows as many as fit and ends in a "+N more" tile, and the cards that
+ * went to hand always keep their own rects (capped only when even they cannot all fit), so no rect leaves the panel.
  */
 export function millStripLayout(
   area: Rect,
@@ -137,14 +148,36 @@ export function millStripLayout(
 ): MillStripLayout {
   const margin = phone ? 6 : 12;
   const panelWidth = Math.min(area.width - 2 * margin, 680);
+  const budget = panelWidth - 2 * PAD;
+  const baseHeight = phone ? 60 : 88;
+  const baseWidth = Math.round(baseHeight * CARD_ASPECT);
+  const groupWidthAt = (width: number, count: number): number => count * width + Math.max(0, count - 1) * CARD_GAP;
   const total = Math.max(1, discardedCount + toHandCount);
   const groups = toHandCount > 0 ? 2 : 1;
-  const room = panelWidth - 2 * PAD - (groups - 1) * GROUP_GAP - (total - groups) * CARD_GAP;
-  const baseHeight = phone ? 60 : 88;
-  const cardWidth = Math.max(16, Math.min(Math.round(baseHeight * CARD_ASPECT), Math.floor(room / total)));
+  const room = budget - (groups - 1) * GROUP_GAP - (total - groups) * CARD_GAP;
+  let cardWidth = Math.min(baseWidth, Math.floor(room / total));
+  let shownDiscarded = discardedCount;
+  let shownToHand = toHandCount;
+  let more = false;
+  if (cardWidth < MIN_CARD_W) {
+    cardWidth = MIN_CARD_W;
+    more = true;
+    const fits = (width: number): number => Math.max(0, Math.floor((width + CARD_GAP) / (cardWidth + CARD_GAP)));
+    // The hand cards first (at most what leaves the tile and one discarded card room), then the discarded ones.
+    shownToHand = Math.min(toHandCount, fits(budget - MORE_W - CARD_GAP - GROUP_GAP - (cardWidth + CARD_GAP)));
+    const handWidth = (hand: number): number => (hand > 0 ? GROUP_GAP + hand * cardWidth + (hand - 1) * CARD_GAP : 0);
+    shownDiscarded = Math.min(discardedCount, fits(budget - handWidth(shownToHand) - MORE_W - CARD_GAP));
+    if (shownDiscarded === discardedCount) {
+      // Every discarded card fits once the tile is gone (a capped hand run alone needed it): give its room back.
+      // Only reachable when more cards went to hand than were discarded shown (hand run > discarded run).
+      more = false;
+      shownToHand = Math.min(toHandCount, fits(budget - GROUP_GAP - groupWidthAt(cardWidth, discardedCount)));
+    }
+  }
   const cardHeight = Math.round(cardWidth / CARD_ASPECT);
   const groupWidth = (count: number): number => count * cardWidth + Math.max(0, count - 1) * CARD_GAP;
-  const content = groupWidth(discardedCount) + (toHandCount > 0 ? GROUP_GAP + groupWidth(toHandCount) : 0);
+  const discardedWidth = groupWidth(shownDiscarded) + (more ? (shownDiscarded > 0 ? CARD_GAP : 0) + MORE_W : 0);
+  const content = discardedWidth + (shownToHand > 0 ? GROUP_GAP + groupWidth(shownToHand) : 0);
   const panelHeight = PAD * 2 + TITLE_H + LABEL_H + cardHeight;
   const panelX = Math.round(area.x + (area.width - panelWidth) / 2);
   const panelY = Math.round(area.y + topClear);
@@ -158,19 +191,23 @@ export function millStripLayout(
       width: cardWidth,
       height: cardHeight,
     }));
-  const handX = startX + groupWidth(discardedCount) + GROUP_GAP;
-  const labelOf = (x: number, count: number): Rect => ({
+  const handX = startX + discardedWidth + GROUP_GAP;
+  const panelRight = panelX + panelWidth - PAD;
+  const labelOf = (x: number, width: number): Rect => ({
     x,
     y: cardsY - LABEL_H,
-    width: Math.max(groupWidth(count), 64),
+    width: Math.max(1, Math.min(Math.max(width, 64), panelRight - x)),
     height: LABEL_H,
   });
+  const moreX = startX + groupWidth(shownDiscarded) + (shownDiscarded > 0 ? CARD_GAP : 0);
   return {
     panel,
     title: { x: panelX + PAD, y: panelY + PAD, width: panelWidth - 2 * PAD, height: TITLE_H },
-    discardedLabel: labelOf(startX, discardedCount),
-    toHandLabel: toHandCount > 0 ? labelOf(handX, toHandCount) : null,
-    discarded: row(discardedCount, startX),
-    toHand: row(toHandCount, handX),
+    discardedLabel: labelOf(startX, discardedWidth),
+    toHandLabel: shownToHand > 0 ? labelOf(handX, groupWidth(shownToHand)) : null,
+    discarded: row(shownDiscarded, startX),
+    toHand: row(shownToHand, handX),
+    more: more ? { x: moreX, y: cardsY, width: MORE_W, height: cardHeight } : null,
+    hidden: discardedCount - shownDiscarded,
   };
 }

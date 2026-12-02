@@ -16,6 +16,8 @@ import { appSession } from "../../session.js";
 import { accent, motion, signal, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
+import { SCENES } from "../keys.js";
+import type { PileViewData } from "../pile-view.js";
 import { HoverPreview, screenHoverArea, type HoverCardHit } from "../../ui/card-hover-preview.js";
 import { fitText, hatchRect } from "../../ui/widgets.js";
 
@@ -501,7 +503,43 @@ export class BoardMotion {
       hits.push({ id: instanceId, rect });
     };
     reveal.discarded.forEach((card, index) => drawCard(card.instanceId, layout.discarded[index]!, surface.paper.hex));
-    reveal.toHand.forEach((card, index) => drawCard(card.instanceId, layout.toHand[index]!, signal.heal.hex));
+    reveal.toHand.forEach((card, index) => {
+      const rect = layout.toHand[index];
+      if (rect) drawCard(card.instanceId, rect, signal.heal.hex);
+    });
+    if (layout.more) {
+      const rect = layout.more;
+      const tile = scene.add.graphics().setDepth(1002);
+      tile.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+      tile.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+      const text = scene.add
+        .text(rect.x + 2, rect.y + rect.height / 2, t("mill.more", { count: layout.hidden }), {
+          ...textStyle(typeRole.label, surface.ink.hex),
+          align: "center",
+        })
+        .setOrigin(0, 0.5)
+        .setDepth(1003);
+      fitText(text, rect.width - 4, typeRole.label.size);
+      const zone = scene.add
+        .zone(rect.x, rect.y, rect.width, rect.height)
+        .setOrigin(0, 0)
+        .setDepth(1004)
+        .setInteractive();
+      // Every discarded card in the pile view (as a tucked pile does); the strip closes, the pile stays until dismissed.
+      onTap(
+        zone,
+        () => {
+          dismiss();
+          if (!scene.scene.isActive(SCENES.pileView))
+            scene.scene.launch(SCENES.pileView, {
+              from: SCENES.board,
+              name: t("mill.discarded"),
+              ids: reveal.discarded.map((card) => card.instanceId),
+            } satisfies PileViewData);
+        },
+        "mill-more",
+      );
+    }
 
     this.#millHits = hits;
     this.#millHover ??= new HoverPreview(scene, {

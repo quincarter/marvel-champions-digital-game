@@ -1784,7 +1784,9 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "Activa la aceleración por hardware o de gráficos en los ajustes del navegador y reinícialo.",
   "webglHelp.otherBrowser": "O prueba otro navegador, como Chrome, Edge o Firefox.",
   "campaign.deck.packVersionClash":
-    "{pack} necesita {needs} {wanted}, pero esta campaña conserva {needs} {kept} de cuando se firmó. Quita las cartas de {pack} para guardar este mazo.",
+    "{pack} necesita {needs} {wanted}, pero esta campaña conserva {needs} {kept}, la de cuando se firmó la campaña. Quita las cartas de {pack} para guardar este mazo.",
+  "campaign.deck.packCardMissing":
+    "{pack} {wanted} tiene cartas que la copia de {pack} de esta campaña ({kept}, la de cuando se firmó la campaña) no tiene. Quita esas cartas de {pack} para guardar este mazo.",
   "deckBuilder.show": "mostrar",
   "deckBuilder.showHero": "Héroe",
   "deckBuilder.allPacks": "Todos los packs",
@@ -3792,4 +3794,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "tucked.pile": "Cartas debajo",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "solo quedan {left} de amenaza, se pierden {wasted}",
+  // #1135: a mill too long for the strip keeps a tile that opens every card.
+  "mill.more": "+{count} más",
 };

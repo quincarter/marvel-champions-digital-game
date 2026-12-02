@@ -319,6 +319,16 @@ describe("often played with (#1135)", () => {
     expect(oftenWithOf({ heroes: {}, decks: {}, villains: {} }, "tac", NAMES)).toEqual([]);
   });
 
+  test("a deck edited between games never pairs cards it did not hold together", () => {
+    // d1 held tac then swapped it for bot; d2 the same. No game had both, so neither is the other's mate.
+    const insights = deckInsightsOf(
+      [deckOf("d1", "tac"), deckOf("d1", "bot"), deckOf("d2", "tac"), deckOf("d2", "bot")],
+      NAMES,
+    );
+    expect(oftenWithOf(insights, "tac", NAMES)).toEqual([]);
+    expect(oftenWithOf(insights, "bot", NAMES)).toEqual([]);
+  });
+
   test("keeps only three deck-mates per card, so the fold stays small", () => {
     const cards = ["tac", "bot", "first", "energy", "extra"];
     const insights = deckInsightsOf([deckOf("d1", ...cards), deckOf("d2", ...cards)], NAMES);

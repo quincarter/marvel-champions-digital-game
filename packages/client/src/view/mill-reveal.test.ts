@@ -121,11 +121,60 @@ describe("millStripLayout", () => {
     const area = { x: 0, y: 0, width, height: 700 };
     const layout = millStripLayout(area, 52, d, h, phone);
     expect(inside(area, layout.panel)).toBe(true);
-    expect(layout.discarded).toHaveLength(d);
+    // Past the narrowest card the rest fold into the "+N more" tile; nothing is lost from the count.
+    expect(layout.discarded.length + layout.hidden).toBe(d);
+    if (layout.hidden === 0) expect(layout.discarded).toHaveLength(d);
     expect(layout.toHand).toHaveLength(h);
     for (const card of [...layout.discarded, ...layout.toHand]) expect(inside(layout.panel, card)).toBe(true);
     expect(layout.panel.y).toBe(52);
     expect(layout.toHandLabel === null).toBe(h === 0);
     if (phone) expect(layout.panel.height).toBeLessThanOrEqual(110);
+  });
+
+  test.each([
+    [375, 667, true],
+    [412, 924, true],
+    [860, 360, true],
+    [1280, 800, false],
+  ])("25 milled and 2 to hand keep every rect in a %i x %i viewport", (width, height, phone) => {
+    const area = { x: 0, y: 0, width, height };
+    const layout = millStripLayout(area, 52, 25, 2, phone);
+    const rects = [...layout.discarded, ...layout.toHand, ...(layout.more ? [layout.more] : [])];
+    for (const rect of [layout.panel, layout.title, layout.discardedLabel, ...rects]) {
+      expect(inside(area, rect)).toBe(true);
+      expect(inside(layout.panel, rect)).toBe(true);
+    }
+    if (layout.toHandLabel) expect(inside(layout.panel, layout.toHandLabel)).toBe(true);
+    // Both cards that went to hand stay shown; the long run folds into the tile that opens the rest.
+    expect(layout.toHand).toHaveLength(2);
+    expect(layout.more === null).toBe(layout.hidden === 0);
+    expect(layout.discarded.length + layout.hidden).toBe(25);
+    for (const a of rects)
+      for (const b of rects) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
+    if (phone) expect(layout.panel.height).toBeLessThanOrEqual(110);
+  });
+
+  test("a hand run too long for the strip is capped inside the panel too", () => {
+    const area = { x: 0, y: 0, width: 375, height: 667 };
+    const layout = millStripLayout(area, 52, 40, 40, true);
+    for (const rect of [...layout.discarded, ...layout.toHand, layout.more!])
+      expect(inside(layout.panel, rect)).toBe(true);
+  });
+
+  test("a hand run longer than the discarded run drops the tile and takes its room", () => {
+    const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 1, 40, true);
+    expect(layout.more).toBeNull();
+    expect(layout.hidden).toBe(0);
+    expect(layout.discarded).toHaveLength(1);
+    expect(layout.toHand).toHaveLength(11);
+    const rects = [...layout.discarded, ...layout.toHand];
+    for (const rect of rects) expect(inside(layout.panel, rect)).toBe(true);
+    for (const a of rects)
+      for (const b of rects) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
+  });
+
+  test("the 40 + 40 strip counts only discarded cards as hidden", () => {
+    const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 40, 40, true);
+    expect(layout.hidden).toBe(40 - layout.discarded.length);
   });
 });

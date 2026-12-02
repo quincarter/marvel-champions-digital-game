@@ -150,29 +150,41 @@ function addGame(into: Mutable, won: boolean, lossReason: string | null, seat: S
 /** How many "often played with" cards a card keeps: Inspect shows three, so the rest never leave the fold. */
 const TOGETHER_KEEP = 3;
 
+/** card a -> card b -> how many decks (deck keys) held both in a single game. */
+type TogetherDecks = Map<string, Map<string, number>>;
+
 /**
- * Each card's most common deck-mates: the number of distinct decks (a deck is one `deckKeyOfPlayer` key, however many
- * games it was played in) that held both. Only player-deck cards that are not a hero's own, in at least two decks, and
- * only the top `TOGETHER_KEEP` per card, so the table the screens receive stays small.
+ * The pairs of cards one deck key held together in any single game. A saved deck keeps its id through edits, so pairs
+ * come from each game's own card list (never a union of its revisions, which would invent pairs that never shared a
+ * game); the key's set is built from its games, then counted once per deck however many games it was played in.
  */
-function togetherOf(
-  deckCards: ReadonlyMap<string, ReadonlySet<string>>,
-  names: StatsNames,
-): Record<string, Record<string, number>> {
+function pairsOfDeck(games: readonly ReadonlySet<string>[], names: StatsNames): Map<string, Set<string>> {
   const keep = (id: string): boolean =>
     PLAYER_DECK_TYPES.has(names.cardType(id) ?? "") && !(names.cardAspect(id) ?? "").startsWith("hero:");
-  const pairs: Record<string, Record<string, number>> = {};
-  for (const cards of deckCards.values()) {
+  const pairs = new Map<string, Set<string>>();
+  for (const cards of games) {
     const ids = [...cards];
+    const kept = ids.filter(keep);
     for (const a of ids) {
-      const row = (pairs[a] ??= {});
-      for (const b of ids) if (a !== b && keep(b)) row[b] = (row[b] ?? 0) + 1;
+      const row = pairs.get(a) ?? new Set<string>();
+      for (const b of kept) if (a !== b) row.add(b);
+      pairs.set(a, row);
     }
   }
+  return pairs;
+}
+
+/**
+ * Each card's most common deck-mates: the number of distinct decks (a deck is one `deckKeyOfPlayer` key, however many
+ * games it was played in) that held both in a single game. Only player-deck cards that are not a hero's own, in at
+ * least two decks, and only the top `TOGETHER_KEEP` per card, so the table the screens receive stays small.
+ */
+function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Record<string, number>> {
   const nameOf = (id: string): string => names.cardName(id) ?? id;
   const out: Record<string, Record<string, number>> = {};
-  for (const [a, row] of Object.entries(pairs)) {
-    const top = Object.entries(row)
+  for (const [a, row] of pairs) {
+    const top = [...row]
+      .map(([b, decks]) => [b, decks] as const)
       .filter(([, decks]) => decks >= 2)
       .sort(([x, m], [y, n]) => n - m || nameOf(x).localeCompare(nameOf(y)))
       .slice(0, TOGETHER_KEEP);
@@ -189,7 +201,7 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
     string,
     { wins: number; losses: number; inWins: Record<string, number>; inLosses: Record<string, number> }
   > = {};
-  const deckCards = new Map<string, Set<string>>();
+  const deckGames = new Map<string, Set<string>[]>();
   for (const meta of dedupeRoomGames(saves)) {
     if (meta.guided || meta.adjusted || isRoomCheatSave(meta) || (meta.status !== "won" && meta.status !== "lost"))
       continue;
@@ -226,12 +238,19 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
       else against.losses++;
       for (const id of seat.deck) bump(won ? against.inWins : against.inLosses, id);
       const deckKey = key ?? `game:${meta.id}:${index}`;
-      const held = deckCards.get(deckKey) ?? new Set<string>();
-      for (const cardId of seat.deck) held.add(cardId);
-      deckCards.set(deckKey, held);
+      const games = deckGames.get(deckKey) ?? [];
+      games.push(new Set(seat.deck));
+      deckGames.set(deckKey, games);
     });
   }
-  return { heroes, decks, villains, together: togetherOf(deckCards, names) };
+  const pairs: TogetherDecks = new Map();
+  for (const games of deckGames.values())
+    for (const [a, mates] of pairsOfDeck(games, names)) {
+      const row = pairs.get(a) ?? new Map<string, number>();
+      for (const b of mates) row.set(b, (row.get(b) ?? 0) + 1);
+      pairs.set(a, row);
+    }
+  return { heroes, decks, villains, together: togetherOf(pairs, names) };
 }
 
 /** Player card types the lists name: ones played from hand. Resources are meant to be spent, not played. */

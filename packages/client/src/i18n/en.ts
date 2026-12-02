@@ -1762,6 +1762,8 @@ export const en = {
   "webglHelp.otherBrowser": "Or try another browser, such as Chrome, Edge or Firefox.",
   "campaign.deck.packVersionClash":
     "{pack} needs {needs} {wanted}, but this campaign keeps {needs} {kept} from when it was signed. Take the {pack} cards out to save this deck.",
+  "campaign.deck.packCardMissing":
+    "{pack} {wanted} has cards this campaign's copy of {pack} ({kept}, from when it was signed) lacks. Take those {pack} cards out to save this deck.",
   "deckBuilder.show": "show",
   "deckBuilder.showHero": "Hero",
   "deckBuilder.allPacks": "All packs",
@@ -3729,4 +3731,6 @@ export const en = {
   "tucked.pile": "Cards under",
   // #1135: threat placed past what a scheme holds.
   "divide.wasted": "only {left} threat left, {wasted} wasted",
+  // #1135: a mill too long for the strip keeps a tile that opens every card.
+  "mill.more": "+{count} more",
 } as const;
