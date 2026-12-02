@@ -27,9 +27,6 @@ export interface DecksVisit {
 let visit: DecksVisit | null = null;
 const waiting: ((visit: DecksVisit) => void)[] = [];
 
-/** The Decks visit while it is up (after `create`), or null. */
-export const decksVisit = (): DecksVisit | null => visit;
-
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
 export function whenDecksVisit(): Promise<DecksVisit> {
   return visit ? Promise.resolve(visit) : new Promise((resolve) => waiting.push(resolve));

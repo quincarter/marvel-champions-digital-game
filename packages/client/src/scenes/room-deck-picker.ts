@@ -25,9 +25,6 @@ export interface RoomDeckPickerVisit {
 let visit: RoomDeckPickerVisit | null = null;
 const waiting: ((visit: RoomDeckPickerVisit) => void)[] = [];
 
-/** The picker's visit while it is up (after `create`), or null. */
-export const roomDeckPickerVisit = (): RoomDeckPickerVisit | null => visit;
-
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
 export function whenRoomDeckPickerVisit(signal?: AbortSignal): Promise<RoomDeckPickerVisit> {
   if (visit) return Promise.resolve(visit);

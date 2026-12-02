@@ -1,0 +1,228 @@
+/**
+ * The Dossier screen of one visit (C10): the load of the run (latest wins; an unfolded finished game is sent on to its Aftermath),
+ * the page's `mc-dossier` presses, the focus rules and the navigation. The routed page (`mc-dossier-route`) draws what `paint`
+ * sets; the scene is only its identity.
+ */
+import "../../../views/dossier/mc-dossier-page/mc-dossier-page.js";
+import { DOSSIER_EVENT, type DossierEvent } from "../../../components/dossier/dossier.types.js";
+import { heroFaceDisplayName } from "../../../view/hero-names.js";
+import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { storyFor } from "../../../campaign/story.js";
+import { appSession, campaignService } from "../../../session.js";
+import { requestScreenAsync } from "../../../ui/transitions.js";
+import { campaignDossierLog, campaignDossierOverview } from "../../../view/campaign-dossier-model.js";
+import { campaignRunModel, lostAtLineOf } from "../../../view/campaign-run-model.js";
+import { SCENES } from "../../keys.js";
+import type { CampaignDossierData, DossierTab } from "../routes.js";
+import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
+import { routeUnfoldedGame } from "../unfolded-game-route.js";
+import { dossierPageModelOf } from "./page-model.js";
+import { readRun } from "./read-run.js";
+import { TABS, newDossierState, type LoadedDossier } from "./state.js";
+
+const cardName = (id: string): string => campaignCardsById().get(id)?.name ?? id;
+const cardTypeOf = (name: string): { readonly type: string } | undefined => {
+  for (const card of campaignCardsById().values()) if (card.name === name) return { type: card.type };
+  return undefined;
+};
+const heroNameOf = (identityCardId: string): string => {
+  const card = campaignCardsById().get(identityCardId);
+  return card && card.type === "hero_identity" ? heroFaceDisplayName(card) : identityCardId;
+};
+
+type Fetched =
+  | { readonly kind: "notFound" }
+  | { readonly kind: "routed" }
+  | { readonly kind: "refused" }
+  | { readonly kind: "loaded"; readonly loaded: LoadedDossier };
+
+export function startDossierScreen(
+  start: CampaignRouteStart<"mc-dossier-page", CampaignDossierData>,
+): CampaignScreenView<"mc-dossier-page"> {
+  const { scene, data, host, screen, hints } = start;
+  const state = newDossierState(data);
+
+  /** Reads the record (and sends an unfolded finished game on to its Aftermath), then builds what the screen shows. */
+  const fetch = async (signal: AbortSignal): Promise<Fetched> => {
+    const service = campaignService();
+    const read = await readRun(
+      {
+        load: (runId) => service.load(runId),
+        route: (found, own) =>
+          routeUnfoldedGame(scene, found, {
+            alive: () => host.alive && !own.aborted,
+            navigate: (go) => host.navigate(go),
+            signal: own,
+          }),
+      },
+      data.runId,
+      signal,
+    );
+    if (read.kind !== "record") return read;
+    const { record } = read;
+    const definition = service.definitionFor(record);
+    const withMeta = { ...record, name: record.name, box: record.box };
+    const story = storyFor(record.campaignId as string);
+    const firstPlayerSeat = record.seats.find((seat) => seat.seatNumber === 1) ?? record.seats[0];
+    const firstPlayerName = firstPlayerSeat ? heroNameOf(firstPlayerSeat.identityCardId as string) : undefined;
+    const overview = campaignDossierOverview(
+      withMeta,
+      definition,
+      heroNameOf,
+      cardName,
+      cardTypeOf,
+      story?.poolCopy,
+      firstPlayerName,
+    );
+    const log = campaignDossierLog(record, definition, cardName, heroNameOf);
+    const run = campaignRunModel(withMeta, definition, story, cardName);
+    // "After issue #N" names the *last finished* issue, not the current/next one `run.issueNumber` tracks: the highest
+    // 1-based position among nodes marked `completed`, in the definition's own printed order. Null on a fresh run.
+    const completed = definition.graph.nodes
+      .map((node, index) => (record.position.resolved[node.id] === "completed" ? index + 1 : null))
+      .filter((n): n is number => n !== null);
+    const seatNumbers = record.seats.map((seat) => seat.seatNumber);
+    const loaded: LoadedDossier = {
+      campaignName: record.name,
+      box: record.box,
+      campaignId: record.campaignId as string,
+      issueNumber: run.issueNumber,
+      totalIssues: run.totalIssues,
+      lastCompletedNumber: completed.length > 0 ? Math.max(...completed) : null,
+      lostLine: lostAtLineOf(
+        record,
+        definition.graph.nodes.map((node) => node.id),
+      ),
+      finishedRun: record.status !== "active",
+      overview,
+      log,
+      issues: run.issues,
+      seatNumbers,
+      record,
+      definition,
+      heroes: new Map(),
+    };
+    return { kind: "loaded", loaded };
+  };
+
+  /**
+   * Loads the run under the host's visit-scoped `load` (the newest request wins; a visit that ended, or a Retry that superseded it,
+   * reads nothing). The request's own signal goes to the unfolded-game resume, so a superseded request never resumes a game.
+   */
+  const load = async (): Promise<void> => {
+    state.status = "loading";
+    host.draw();
+    const outcome = await host.load("run", fetch);
+    if (outcome.status === "stale") return;
+    if (outcome.status === "error") {
+      // A failed load says so and offers Retry (and Back, in the bar): never a blank or a stuck screen.
+      state.status = "error";
+      host.draw();
+      return;
+    }
+    const result = outcome.value;
+    if (result.kind === "routed") return;
+    if (result.kind === "refused" || result.kind === "notFound") {
+      state.status = result.kind;
+      host.draw();
+      return;
+    }
+    appSession().music?.playInterlude(result.loaded.campaignId);
+    state.loaded = result.loaded;
+    if (!result.loaded.seatNumbers.includes(state.seatNumber)) state.seatNumber = result.loaded.seatNumbers[0] ?? 1;
+    host.draw();
+  };
+
+  /** The one way out of this screen: the host's requested-then-committed hand-over (a refused one gives the screen back). */
+  const go = (key: (typeof SCENES)[keyof typeof SCENES], to?: object): void => {
+    void host.navigate(() => requestScreenAsync(scene, key, to));
+  };
+
+  const back = (): void => {
+    // The cover of *this* run: without `runId` it is a fresh volume's cover ("Sign the roster"). A run that never loaded has no box
+    // to show a cover for, so it goes back to the shelf.
+    const campaignId = state.loaded?.campaignId;
+    if (!campaignId) go(SCENES.campaignSaga);
+    else go(SCENES.campaignCover, { campaignId, runId: state.data.runId });
+  };
+
+  const setTab = (tab: DossierTab): void => {
+    if (tab === state.tab) return;
+    state.tab = tab;
+    host.draw();
+    // The tabs share one scroller: a tab opens at its top, not wherever the last one was left.
+    void host.after(() => {
+      const scroller = host.element.scroller;
+      if (scroller) scroller.scrollTop = 0;
+    });
+  };
+
+  /** "EDIT <HERO>'S DECK" → the deck editor, returning to this seat's Heroes tab. */
+  const editDeck = (): void => {
+    const { runId } = state.data;
+    const seatNumber = state.seatNumber;
+    go(SCENES.campaignDeckEdit, {
+      runId,
+      seatNumber,
+      returnTo: { key: SCENES.campaignDossier, data: { runId, tab: "heroes", seatNumber } },
+    });
+  };
+
+  /** What the page said (a tap, or the focus route's click on a stop). */
+  const heard = (detail: DossierEvent): void => {
+    switch (detail.type) {
+      case "back":
+        return back();
+      case "retry":
+        return void load();
+      case "tab":
+        return setTab(detail.tab as DossierTab);
+      case "seat":
+        state.seatNumber = detail.seat;
+        return host.draw();
+      case "edit-deck":
+        return editDeck();
+      case "issue":
+        return go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
+    }
+  };
+
+  /** The scroller that holds the focused control (the Heroes tab's columns scroll on their own), else the page's one. */
+  const scrollerNow = (): HTMLElement | null => (host.alive ? host.element.scrollerFor(host.focusedElement()) : null);
+  const scrollBy = (top: number): void => {
+    scrollerNow()?.scrollBy({ top });
+  };
+
+  host.element.addEventListener(DOSSIER_EVENT, (event) => heard(event.detail));
+  void load();
+
+  return {
+    paint: (page, leases, frame) => {
+      page.model = dossierPageModelOf({
+        frame,
+        state,
+        leases,
+        glyphs: { back: hints.glyph("back"), edit: hints.glyph("open") },
+      });
+    },
+    focus: () => ({
+      onCancel: back,
+      blocked: () => screen.isActive(SCENES.inspect),
+      // LB / RB (and the zone keys) step the tabs, wrapping at the ends.
+      onTab: (direction) => {
+        const at = TABS.indexOf(state.tab);
+        const next = TABS[(at + direction + TABS.length) % TABS.length];
+        if (next && state.loaded) setTab(next);
+      },
+      // The right stick, Page Up / Down and Home / End scroll whichever column holds the focus.
+      onScroll: (_dx, dy) => scrollBy(dy),
+      onPage: (direction) => scrollBy(direction * (scrollerNow()?.clientHeight ?? 0) * 0.85),
+      onHomeEnd: (edge) => {
+        const scroller = scrollerNow();
+        if (scroller) scroller.scrollTop = edge === "home" ? 0 : scroller.scrollHeight;
+      },
+      // Start and A with nothing focused: the Heroes tab's one action.
+      primary: () => (host.stops.has("edit-deck") ? "edit-deck" : null),
+    }),
+  };
+}

@@ -29,6 +29,7 @@ import {
   needed,
   preloadOrder,
 } from "./scene-order.js";
+import { isStartCancelled } from "../router/cancelled-starts.js";
 import { currentLaunchTicket, withLaunchTicket } from "./launch-ticket.js";
 import { SCENE_LOADERS } from "./scene-table.js";
 
@@ -214,9 +215,10 @@ export function installSceneLoader(
         // The asking scene shut down while the chunk loaded (a direct manager start, a restart): its `start` / `switch`
         // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone,
         // even when the chunk failed (the fade to undo was the old visit's, and the reopened scene's own may be running).
-        if (broken || stale?.()) {
+        // A start its requester gave up on while its chunk loaded (`router/cancelled-starts.ts`) is never made either.
+        if (broken || stale?.() || isStartCancelled(data)) {
           failed(request, target, keys, data);
-          if (broken && !stale?.()) onDropped?.();
+          if (!stale?.()) onDropped?.();
           return;
         }
         try {

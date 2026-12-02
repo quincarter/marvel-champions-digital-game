@@ -15,7 +15,9 @@ import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../../../platform/deck-builder-view.js";
+import { isStartAbandoned } from "../../../router/cancelled-starts.js";
 import { McRoutePage } from "../../../router/route-page.js";
+import { pageFailed, pageReady } from "../../../router/start-acks.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { BuilderActions } from "../../../scenes/deck-builder/builder-actions.js";
 import type { BuilderHost } from "../../../scenes/deck-builder/builder-host.js";
@@ -29,7 +31,11 @@ import {
   poolDocuments,
   setCampaignMode,
 } from "../../../scenes/deck-builder/pool-data.js";
-import { whenDeckBuilderVisit, type DeckBuilderVisit } from "../../../scenes/deck-builder.js";
+import {
+  whenDeckBuilderVisit,
+  type DeckBuilderSceneData,
+  type DeckBuilderVisit,
+} from "../../../scenes/deck-builder.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { cardSizeFactor } from "../../../settings.js";
@@ -58,6 +64,12 @@ import { builderFocusHandlers, builderOverlayUp } from "./deck-builder-route-foc
 const WIDE_MIN_WIDTH = 1000;
 /** Under this height the narrow layout folds the pool's filters behind the Filters chip, as a phone does. */
 const FOLD_FILTERS_BELOW_HEIGHT = 700;
+
+/** Leaves the builder for where it would have returned (a campaign's screen, the opener's, or Decks). */
+function leaveFor(screen: ScreenHost, data: DeckBuilderSceneData): void {
+  const back = data.campaign?.returnTo ?? data.returnTo;
+  screen.leave(back?.key ?? SCENES.decks, back?.data ?? {});
+}
 
 /**
  * # Deck builder route
@@ -104,6 +116,17 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   #windowKey = "";
   #syncQueued = false;
   readonly #scrolls = new BuilderScrolls();
+  /**
+   * The start whose answer is still owed (`router/start-acks.ts`): ready once the editor has first rendered and settled, failed
+   * if that render or its children's updates fail first. A zero-width pass draws nothing and answers nothing.
+   */
+  #readyOwed: DeckBuilderSceneData | null = null;
+  /**
+   * The editor takes no input: from the moment it is built until its readiness is acknowledged, and for good once that fails
+   * (while it leaves). The element is `inert` (no press, no focus, no keys), it publishes no focus stops (no pad), and the
+   * page's action events are dropped, so nothing can save a deck or toggle a reward while its opener may still roll back.
+   */
+  #gated = false;
 
   constructor() {
     super();
@@ -131,6 +154,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#watched = null;
     this.#settling = false;
     this.ready = false;
+    this.#gate(false);
     this.#fade = new PageFade(this);
     const visit = this.visit;
     // The owned continuation: a hand-off that lands after the page left (or restarted) is dropped in the same tick.
@@ -140,6 +164,10 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   override disconnectedCallback(): void {
     // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
+    // A visit that ends before its editor was presented is a start that failed.
+    const owed = this.#readyOwed;
+    this.#readyOwed = null;
+    if (owed) pageFailed(owed);
     this.#dropStops();
     this.#syncQueued = false;
     this.#actions?.dispose();
@@ -169,9 +197,66 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#focus.clear();
   }
 
-  #start({ scene, data }: DeckBuilderVisit, visit: RouteVisit): void {
+  /**
+   * Builds the editor for the visit the scene handed over, and tells whoever opened it (`router/start-acks.ts`) once it is
+   * usable, or that it failed. A start its opener gave up on (`router/cancelled-starts.ts`) never builds: the screen leaves
+   * for where it would have returned, so it cannot edit over state the opener already rolled back.
+   */
+  #start(handed: DeckBuilderVisit, visit: RouteVisit): void {
+    const { scene, data } = handed;
+    if (isStartAbandoned(data)) {
+      if (visit.alive && this.visit === visit) leaveFor(visitScreenHost(hostOfScene(scene), visit), data);
+      return;
+    }
+    let built: boolean;
+    try {
+      built = this.#build(handed, visit);
+    } catch (error) {
+      pageFailed(data);
+      throw error;
+    }
+    // Built is not yet presented: the answer waits for the first render that draws the editor and settles (`updated`).
+    if (built) {
+      this.#gate(true);
+      this.#readyOwed = data;
+    }
+  }
+
+  /** Takes input away from the editor, or gives it back (`#gated`). */
+  #gate(on: boolean): void {
+    this.#gated = on;
+    this.inert = on;
+  }
+
+  /** The actions, only while the editor takes input. */
+  #liveActions(): BuilderActions | null {
+    return this.#gated ? null : this.#actions;
+  }
+
+  /**
+   * Answers the owed start once its first real render settled (`ok`) or failed. A start given up on meanwhile, or one whose
+   * render failed, does not stay up over state its opener rolled back: the screen leaves for where it would have returned.
+   */
+  #answer(ok: boolean): void {
+    const owed = this.#readyOwed;
+    if (!owed) return;
+    this.#readyOwed = null;
+    if (ok && !isStartAbandoned(owed)) {
+      pageReady(owed);
+      // Input only now: its stops are read again, as the gate kept them from being published.
+      this.#gate(false);
+      this.#queueStops();
+      return;
+    }
+    // Stays inert while it leaves and its opener recovers.
+    pageFailed(owed);
+    if (this.#host) leaveFor(this.#host, owed);
+  }
+
+  /** The editor itself: false when the visit was already over and nothing was built. */
+  #build({ scene, data }: DeckBuilderVisit, visit: RouteVisit): boolean {
     // Nothing is allocated (a store, picture leases, search workers, a ResizeObserver) for a visit that is already over.
-    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return false;
     // Everything this visit starts answers to it: a save, delete or freeze finishing after the player left touches nothing.
     const screen = visitScreenHost(hostOfScene(scene), visit);
     this.#host = screen;
@@ -287,6 +372,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();
+    return true;
   }
 
   /** What the builder's actions ask of this visit's page: once the visit ends, a redraw or a focus move does nothing. */
@@ -382,7 +468,16 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#leases.begin();
     glyphs.reset();
     const env = this.#env();
-    const { model, pool } = pageModel(store.st, env);
+    let built: ReturnType<typeof pageModel>;
+    try {
+      built = pageModel(store.st, env);
+    } catch (error) {
+      // Reported, and the start fails (the screen leaves): nothing half-drawn stays up.
+      console.error("[mc] the deck builder could not draw:", error);
+      this.#answer(false);
+      return nothing;
+    }
+    const { model, pool } = built;
     this.#pool = pool;
     glyphs.settled();
     this.#settling = true;
@@ -409,10 +504,15 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       if (turn !== this.#wiring) return;
       this.#settling = false;
-      if (!settled) return;
+      // Not settled while still this visit's current page: a child's update rejected or it timed out (`settleElements`).
+      if (!settled) {
+        if (visit.alive && page.isConnected) this.#answer(false);
+        return;
+      }
       this.#leases.end();
       this.#scrolls.restore(page.scrollers());
       this.#queueStops();
+      this.#answer(true);
     });
   }
 
@@ -424,7 +524,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       page.addEventListener(type, fn);
       visit.add(() => page.removeEventListener(type, fn));
     };
-    on(BUILDER_EVENT, (event) => this.#actions?.handle(event.detail));
+    on(BUILDER_EVENT, (event) => this.#liveActions()?.handle(event.detail));
     visit.listen(page, BUILDER_RENDERED, () => this.#queueStops());
     on("mc-window", (event) => {
       const key = `${event.detail.start}-${event.detail.end}`;
@@ -455,17 +555,18 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     const host = this.#host;
     if (!page) return this.#dropStops();
     // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
-    if (!store || !host || pageHeld(this)) return;
+    // An editor whose readiness is not acknowledged takes no input, the pad's included (`#gated`).
+    if (!store || !host || pageHeld(this) || this.#gated) return;
     const built = buildStops(page, store.st, this.#pool, this.#layout() === "wide", {
-      add: (cardId) => this.#actions?.handle({ type: "add", cardId }),
-      open: (cardId) => this.#actions?.handle({ type: "open", cardId }),
+      add: (cardId) => this.#liveActions()?.handle({ type: "add", cardId }),
+      open: (cardId) => this.#liveActions()?.handle({ type: "open", cardId }),
     });
     this.#stops = built;
     const byKey = new Map(built.stops.map((stop) => [stop.id, stop]));
     this.#handlers = builderFocusHandlers(built.order, {
       host,
       page: () => page,
-      actions: () => this.#actions,
+      actions: () => this.#liveActions(),
       stops: () => byKey,
     });
     this.#focus.set(built.stops, this.#handlers);

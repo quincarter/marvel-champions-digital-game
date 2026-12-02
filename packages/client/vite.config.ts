@@ -1,12 +1,13 @@
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
 import { artCopyPlugin } from "./vite-roster-art.js";
 import { e2eModulesPlugin } from "./vite-e2e-modules.js";
 import { marvelcdbImportPlugin } from "./vite-marvelcdb-import.js";
 import { releaseHistoryPlugin } from "./vite-release-history.js";
 import { RULES_ROOTS, rulesFingerprintOf } from "./src/rules-fingerprint.js";
+import { BOOT_LINES } from "./src/ui/boot-lines.js";
 
 /**
  * The engine runs in a module worker (PLAN.md Phase 4), so the worker format is
@@ -60,6 +61,44 @@ function rulesFingerprint(): string {
  */
 export const E2E_MODE = "e2e";
 
+/** Every language the bundle carries: see `__CARD_LANGS__` below. */
+function carriedLanguages(command: string, mode: string): string[] {
+  // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
+  return command !== "build" || mode === E2E_MODE
+    ? servedLanguages()
+    : bundleMode() === "pool"
+      ? carriedLanguagesOf()
+      : [cardLanguageOf()];
+}
+
+/**
+ * index.html's first-load loader picks its line's language before any module runs, as the app does at start
+ * (`availableCardLanguages`: the build language first, then the others this bundle carries): `__MC_APP_LANGS__` in it
+ * is that list, and `__MC_BOOT_LINES__` those languages' loading lines (`src/ui/boot-lines.ts`). The two card backs it
+ * riffles are preloaded from the head, so they are fetching before the script and the game's modules are.
+ */
+function bootLanguagesPlugin(langs: readonly string[]): Plugin {
+  const build = cardLanguageOf();
+  const order = [build, ...langs.filter((lang) => lang !== build)];
+  const lines = Object.fromEntries(
+    order.filter((lang): lang is keyof typeof BOOT_LINES => lang in BOOT_LINES).map((lang) => [lang, BOOT_LINES[lang]]),
+  );
+  const preload = ["player", "encounter"]
+    .map(
+      (back) =>
+        `<link rel="preload" as="image" type="image/webp" href="/card-art/bundles/cards/marvel-${back}-back.webp" />`,
+    )
+    .join("\n    ");
+  return {
+    name: "mc-boot-languages",
+    transformIndexHtml: (html) =>
+      html
+        .replace('"__MC_APP_LANGS__"', `"${order.join(",")}"`)
+        .replace('"__MC_BOOT_LINES__"', () => JSON.stringify(JSON.stringify(lines)))
+        .replace("</head>", `  ${preload}\n  </head>`),
+  };
+}
+
 export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
   // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
@@ -71,17 +110,16 @@ export default defineConfig(({ command, mode }) => ({
     __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
-    // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
-    __CARD_LANGS__: JSON.stringify(
-      (command !== "build" || mode === E2E_MODE
-        ? servedLanguages()
-        : bundleMode() === "pool"
-          ? carriedLanguagesOf()
-          : [cardLanguageOf()]
-      ).join(","),
-    ),
+    __CARD_LANGS__: JSON.stringify(carriedLanguages(command, mode).join(",")),
   },
-  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin(), e2eModulesPlugin()],
+  plugins: [
+    artCopyPlugin(),
+    cardArtPlugin(),
+    marvelcdbImportPlugin(),
+    releaseHistoryPlugin(),
+    e2eModulesPlugin(),
+    bootLanguagesPlugin(carriedLanguages(command, mode)),
+  ],
   worker: { format: "es" },
   optimizeDeps: {
     // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,

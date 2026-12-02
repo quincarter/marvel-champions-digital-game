@@ -102,6 +102,16 @@ export class SceneRender {
     return this.#run(fn);
   }
 
+  /**
+   * Ends the turn in flight without starting one (the page was taken down, not replaced): its `render` and any `after` wait end
+   * and run nothing. Later turns still work.
+   */
+  cancel(): void {
+    this.#generation += 1;
+    this.#life.abort();
+    this.#life = new AbortController();
+  }
+
   /** The scene is shutting down: the wait in flight ends and nothing more runs. Safe to call twice. */
   close(): void {
     this.#closed = true;

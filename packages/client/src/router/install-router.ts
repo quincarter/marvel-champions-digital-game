@@ -7,16 +7,30 @@
  */
 import { html } from "lit";
 import type Phaser from "phaser";
+import "../views/aftermath/mc-aftermath-route/mc-aftermath-route.js";
+import "../views/balanced/mc-balanced-route/mc-balanced-route.js";
+import "../views/briefing/mc-briefing-route/mc-briefing-route.js";
+import "../views/campaign-status/mc-deck-edit-route/mc-deck-edit-route.js";
+import "../views/cover/mc-cover-route/mc-cover-route.js";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
+import "../views/dossier/mc-dossier-route/mc-dossier-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
+import "../views/finale/mc-finale-route/mc-finale-route.js";
+import "../views/frozen-deck/mc-frozen-deck-route/mc-frozen-deck-route.js";
 import "../views/how-to-play/mc-how-to-play-route/mc-how-to-play-route.js";
+import "../views/issue/mc-issue-route/mc-issue-route.js";
+import "../views/market/mc-market-route/mc-market-route.js";
 import "../views/mod-store/mc-mod-store-route/mc-mod-store-route.js";
 import "../views/online/mc-online-route/mc-online-route.js";
 import "../views/past-games/mc-past-games-route/mc-past-games-route.js";
 import "../views/player-stats/mc-player-stats-route/mc-player-stats-route.js";
+import "../views/rewind/mc-rewind-route/mc-rewind-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
+import "../views/roster/mc-roster-route/mc-roster-route.js";
+import "../views/run/mc-run-route/mc-run-route.js";
+import "../views/saga/mc-saga-route/mc-saga-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
 import "../views/seats/mc-seats-route/mc-seats-route.js";
 import "../views/table-setup/mc-table-setup-route/mc-table-setup-route.js";
@@ -76,6 +90,7 @@ export function installRouting(
     const state = pageCanvasFor(
       host,
       game.scene.getScenes(true).map((scene) => scene.sys.settings.key),
+      route.scene,
     );
     app.setCanvas(state);
     setPageRouteUp(state === "hidden");
@@ -122,6 +137,20 @@ export function installRouting(
       ["stats", () => html`<mc-player-stats-route></mc-player-stats-route>`],
       ["extras", () => html`<mc-extras-route></mc-extras-route>`],
       ["guide-play", () => html`<mc-how-to-play-route></mc-how-to-play-route>`],
+      ["campaign", () => html`<mc-saga-route></mc-saga-route>`],
+      ["campaign-roster", () => html`<mc-roster-route></mc-roster-route>`],
+      ["campaign-briefing", () => html`<mc-briefing-route></mc-briefing-route>`],
+      ["campaign-aftermath", () => html`<mc-aftermath-route></mc-aftermath-route>`],
+      ["campaign-cover", () => html`<mc-cover-route></mc-cover-route>`],
+      ["campaign-balanced", () => html`<mc-balanced-route></mc-balanced-route>`],
+      ["campaign-market", () => html`<mc-market-route></mc-market-route>`],
+      ["campaign-run", () => html`<mc-run-route></mc-run-route>`],
+      ["campaign-rewind", () => html`<mc-rewind-route></mc-rewind-route>`],
+      ["campaign-dossier", () => html`<mc-dossier-route></mc-dossier-route>`],
+      ["campaign-finale", () => html`<mc-finale-route></mc-finale-route>`],
+      ["campaign-frozen-deck", () => html`<mc-frozen-deck-route></mc-frozen-deck-route>`],
+      ["campaign-deck", () => html`<mc-deck-edit-route></mc-deck-edit-route>`],
+      ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();
@@ -131,7 +160,7 @@ export function installRouting(
     undo.push(
       installPageServices(app, window, () => {
         const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys) === "hidden";
+        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys, router.current.scene) === "hidden";
       }).dispose,
     );
 

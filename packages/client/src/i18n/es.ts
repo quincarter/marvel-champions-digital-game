@@ -19,6 +19,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "title.eyebrow": "EDICIÓN DIGITAL",
   "title.newGame": "Nueva partida",
   "title.starting": "Empezando…",
+  "boot.assembling": "Preparando las cartas…",
   "title.decks": "Mazos y colección",
   "title.campaign": "Campaña",
   "title.extras": "Extras",

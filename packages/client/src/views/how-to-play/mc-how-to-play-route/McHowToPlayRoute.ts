@@ -15,13 +15,14 @@ import { howToPlayVisits, type HowToPlayData } from "../../../scenes/how-to-play
 import { HowToPlayFlow } from "../../../scenes/how-to-play/flow.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { SceneVisit } from "../../../scenes/scene-visit.js";
-import { installFocusHooks, viewportBox, type Box } from "../../../services/focus/focus-hooks.js";
+import { installFocusHooks, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
 import { PAGE_LIVE_EVENT, pageHeld } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost } from "../../../services/screen-host.js";
 import { HowToPlayStore } from "../../../shared/stores/how-to-play.store.js";
 import { PageFade } from "../../../ui/page-fade.js";
+import { publishHowToPlayDebug } from "./how-to-play-debug.js";
 import { howToPlayFocusHandlers, howToPlayStopsOf, type HowToPlayStops } from "./how-to-play-route-focus.js";
 
 /** Where the body was scrolled to: kept across visits (coming back from a lesson page), as the scene kept it. */
@@ -215,26 +216,18 @@ export class McHowToPlayRoute extends SignalWatcher(McRoutePage) {
   /** Dev e2e hooks (never referenced by product code): the focus state, and each row's box on screen right now. */
   #installHooks(page: McHowToPlayPage): void {
     const stops = (): readonly { id: string; element: HTMLElement }[] => this.#stops?.stops ?? [];
-    const boxOf = (key: string): Box => {
-      const element = stops().find((stop) => stop.id === key)?.element;
-      return element ? viewportBox(element) : { x: 0, y: 0, width: 0, height: 0 };
-    };
     installFocusHooks(SCENES.howToPlay, {
       focused: () => this.#focus.focused,
       routes: () => stops().map((stop) => ({ key: stop.id, rect: viewportBox(stop.element) })),
     });
     const modules = this.#store?.st.modules;
     if (!modules) return;
-    (window as unknown as { __mcHowToPlayDebug?: unknown }).__mcHowToPlayDebug = {
-      viewport: () => {
-        const scroller = page.scroller;
-        return scroller ? viewportBox(scroller) : { x: 0, y: 0, width: this.size.width, height: this.size.height };
-      },
-      lessons: () => modules.lessons.map((l) => ({ id: l.id, ...boxOf(`lesson:${l.id}`) })),
-      aspects: () => modules.aspects.map((a) => ({ id: a.aspect, ...boxOf(`aspect:${a.aspect}`) })),
-      reference: () => boxOf("reference"),
-      boxes: () => modules.boxes.map((bx) => ({ id: bx.id, title: bx.title, ...boxOf(`box:${bx.id}`) })),
-    };
+    publishHowToPlayDebug({
+      modules,
+      scroller: () => page.scroller,
+      size: () => this.size,
+      elementOf: (key) => stops().find((stop) => stop.id === key)?.element ?? null,
+    });
   }
 }
 

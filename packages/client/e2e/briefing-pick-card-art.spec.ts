@@ -74,7 +74,7 @@ const cardScansDrawn = (page: Page): Promise<number> =>
         if (element.shadowRoot) visit(element.shadowRoot);
       }
     };
-    const layer = document.getElementById("mc-ui");
+    const layer = document.getElementById("mc-outlet");
     if (layer) visit(layer);
     return count;
   });

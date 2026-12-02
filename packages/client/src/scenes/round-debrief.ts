@@ -38,8 +38,6 @@ import type { Rect } from "../view/layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { SCENES } from "./keys.js";
 import { replayLessonFrom } from "./round-debrief-replay.js";
-import { appSession } from "../session.js";
-import { goToScreen } from "../ui/transitions.js";
 
 export interface RoundDebriefData extends RoundDebriefInput {
   /** "Round N+1 ▸" and Escape both call this, after this overlay has already stopped itself. */
@@ -366,14 +364,7 @@ export class RoundDebriefScene extends Phaser.Scene {
       this.#data.onReplayLesson();
       return;
     }
-    replayLessonFrom(this, {
-      endGuidedRun: () => {
-        appSession().guidedRun = false;
-        appSession().guidedRunKind = undefined;
-        setGuideRunLevelOverride(null);
-      },
-      leave: goToScreen,
-    });
+    replayLessonFrom(this);
   }
 
   #nextRound(): void {

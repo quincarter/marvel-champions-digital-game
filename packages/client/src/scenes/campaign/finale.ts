@@ -7,179 +7,26 @@
  * panel column simply stacks however many seats the run actually had, and `finaleHeroLineFor` reuses the story's
  * last written line for a roster longer than the box wrote dialogue for.
  *
- * The whole screen is one page element over the canvas (`views/finale/mc-finale-page`, mounted by the shared campaign host,
- * `shared/campaign-host.ts`), taking one typed model (`finale/page-model.ts`) and raising one typed event, `mc-finale`. This scene is the thin
- * owner: the load (latest wins; a missing run or a failure shows a message with Back to the saga and Try again), the focus route and navigation.
- * It writes nothing to the run.
+ * **The screen is a routed Lit page**, `mc-finale-route` (`views/finale/mc-finale-route`), drawing `mc-finale-page` from the
+ * screen module (`finale/screen.ts`: the load, the presses, the focus rules and the navigation). This scene draws nothing
+ * and runs no update: it exists so the scene-keyed machinery that knows "the Finale is up" keeps working unchanged
+ * (`goToScreen`'s fade and `scene.start`, the overlays' `from`, the platform Back, the e2e scene list).
  */
 import Phaser from "phaser";
-import { FINALE_EVENT, type FinaleEvent } from "../../components/finale/finale.types.js";
-import type { CampaignRecord } from "../../engine/campaign-storage.js";
-import { t } from "../../i18n/translate.js";
-import { storyFor } from "../../campaign/story.js";
-import { appSession, campaignService } from "../../session.js";
-import { signal as palette } from "../../tokens.js";
-import { cssOf } from "../../ui/theme.js";
-import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
-import { finaleSpreadCropFor, finaleViewOf, type FinaleView } from "../../view/campaign-finale-model.js";
-import "../../views/finale/mc-finale-page/mc-finale-page.js";
 import { SCENES } from "../keys.js";
-import { BriefingHints } from "./briefing/hints.js";
-import { finalePageModelOf } from "./finale/page-model.js";
-import { CampaignHost } from "./shared/campaign-host.js";
-import { campaignStartTarget } from "./start-route.js";
+import { SceneVisitSlot } from "../scene-visit.js";
 import type { CampaignFinaleData } from "./routes.js";
-import { LOADING, type StatusState } from "./status/status.js";
+
+/** The visit in progress: the scene the page leaves through, and the run it shows. */
+export const campaignFinaleVisits = new SceneVisitSlot<CampaignFinaleData>();
 
 export class CampaignFinaleScene extends Phaser.Scene {
-  #data!: CampaignFinaleData;
-  #record: CampaignRecord | null = null;
-  #view: FinaleView | null = null;
-  #lastNodeId = "";
-  #status: StatusState | null = LOADING;
-  #hints: BriefingHints | null = null;
-  readonly #host: CampaignHost<"mc-finale-page"> = new CampaignHost(this, {
-    tag: "mc-finale-page",
-    paint: (page, leases) => {
-      page.model = finalePageModelOf({
-        scene: this,
-        leases,
-        record: this.#record,
-        view: this.#view,
-        lastNodeId: this.#lastNodeId,
-        status: this.#status,
-        glyphs: { primary: this.#hints?.glyph("confirm") ?? null },
-      });
-    },
-    route: () => ({
-      // B goes back to the saga; Start and A with nothing focused take the big button (Expert campaign / Back to the saga).
-      onCancel: () => this.#saga(),
-      onScroll: (_dx, dy) => this.#scrollBy(dy),
-      onPage: (direction) => this.#scrollBy(direction * 400),
-      primary: () =>
-        this.#host.stops.has("primary") ? "primary" : this.#host.stops.has("retry") ? "retry" : "status-back",
-    }),
-  });
-
   constructor() {
     super(SCENES.campaignFinale);
   }
 
-  init(data: CampaignFinaleData): void {
-    this.#data = data;
-    this.#record = null;
-    this.#view = null;
-    this.#status = LOADING;
-  }
-
-  create(): void {
-    this.cameras.main.setBackgroundColor(cssOf(palette.caution.hex));
-    const host = this.#host;
-    host.open();
-    this.#hints = new BriefingHints(this, () => host.draw());
-    host.own(() => {
-      this.#hints?.dispose();
-      this.#hints = null;
-    });
-    host.element.addEventListener(FINALE_EVENT, (event) => this.#heard(event.detail));
-    host.draw();
-    void this.#load();
-    fadeScreenIn(this);
-  }
-
-  #heard(detail: FinaleEvent): void {
-    switch (detail.type) {
-      case "primary":
-        return this.#onPrimary();
-      case "reread":
-        return this.#reread();
-      case "page":
-        return this.#readFinalePage();
-      case "back":
-        return this.#saga();
-      case "retry":
-        this.#status = LOADING;
-        this.#host.draw();
-        return void this.#load();
-    }
-  }
-
-  async #load(): Promise<void> {
-    const fail = (message: string, retry: boolean): void => {
-      this.#status = { kind: "error", message, retry };
-      this.#host.draw();
-    };
-    // Visit-scoped and latest-wins (`CampaignHost.load`).
-    const outcome = await this.#host.load("finale", async () => {
-      const service = campaignService();
-      const record = await service.load(this.#data.runId);
-      if (!record) return null;
-      const definition = service.definitionFor(record);
-      const stats = storyFor(record.campaignId as string)?.finale.stats;
-      return {
-        record,
-        lastNodeId: definition.graph.nodes.at(-1)?.id ?? "",
-        view: stats ? finaleViewOf(definition, record, stats) : finaleViewOf(definition, record),
-      };
-    });
-    if (outcome.status === "stale") return;
-    if (outcome.status === "error") return fail(t("finale.failed"), true);
-    if (!outcome.value) return fail(t("finale.notFound"), false);
-    appSession().music?.playFinale(outcome.value.record.campaignId as string);
-    this.#record = outcome.value.record;
-    this.#lastNodeId = outcome.value.lastNodeId;
-    this.#view = outcome.value.view;
-    this.#status = null;
-    this.#host.draw();
-  }
-
-  #saga(): void {
-    void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignSaga));
-  }
-
-  #onPrimary(): void {
-    const record = this.#record;
-    const view = this.#view;
-    if (!record || !view) return;
-    if (view.alreadyExpert) return this.#saga();
-    const target = campaignStartTarget(record.campaignId as string, true);
-    void this.#host.navigate(() => requestScreenAsync(this, target.key, target.data));
-  }
-
-  /** The plain grid's own "restart the run at The Run screen"; a page-based box rereads through the comic reader from issue #1. */
-  #reread(): void {
-    const record = this.#record;
-    if (!record) return;
-    const paged = finaleSpreadCropFor(storyFor(record.campaignId as string)) !== null;
-    if (!paged) {
-      void this.#host.navigate(() => requestScreenAsync(this, SCENES.campaignRun, { runId: record.id }));
-      return;
-    }
-    const firstNodeId = campaignService().definitionFor(record).graph.nodes[0]?.id;
-    if (!firstNodeId) return;
-    void this.#host.navigate(() =>
-      requestScreenAsync(this, SCENES.campaignOpener, {
-        runId: record.id,
-        nodeId: firstNodeId,
-        returnTo: { key: SCENES.campaignFinale, data: { runId: record.id } },
-      }),
-    );
-  }
-
-  /** A lettered finale page: the comic reader, back here once done. */
-  #readFinalePage(): void {
-    const record = this.#record;
-    if (!record) return;
-    void this.#host.navigate(() =>
-      requestScreenAsync(this, SCENES.campaignOpener, {
-        runId: record.id,
-        finale: true,
-        returnTo: { key: SCENES.campaignFinale, data: { runId: record.id } },
-      }),
-    );
-  }
-
-  #scrollBy(top: number): void {
-    if (this.#host.alive) this.#host.element.scroller?.scrollBy({ top });
+  create(data: CampaignFinaleData): void {
+    // Phaser reuses this scene: nothing from the last visit carries over.
+    campaignFinaleVisits.open(this, data);
   }
 }

@@ -22,6 +22,7 @@ vi.mock("./lazy-text.js", () => ({
   },
 }));
 
+const { cancelStart } = await import("../router/cancelled-starts.js");
 const { fadeScreenIn, goToScreen, holdScreenFor, isScreenHeld, requestScreenAsync, revealWhenPainted } =
   await import("./transitions.js");
 
@@ -138,6 +139,42 @@ describe("requestScreenAsync", () => {
     arrive();
     expect(await first).toBe(false);
     expect(screen.start).not.toHaveBeenCalled();
+  });
+
+  it("a hand-off cancelled while its chunk never arrives releases the lock at once: a different navigation is accepted", async () => {
+    loader.load.mockReturnValueOnce(new Promise<void>(() => undefined));
+    const screen = fakeScene();
+    const data = {};
+    const stuck = requestScreenAsync(screen.scene, "Extras", data);
+    expect(await requestScreenAsync(screen.scene, "Extras", {})).toBe(false);
+    // The caller's deadline passed (`requestAndAwaitCommit`): it cancels the hand-off.
+    expect(cancelStart(data)).toBe(true);
+    expect(await stuck).toBe(false);
+    loader.load.mockImplementation(async (key) => void loader.registered.add(key));
+    expect(await requestScreenAsync(screen.scene, "Extras", {})).toBe(true);
+    expect(screen.fades).toEqual([{ direction: "out", durationMs: 200 }]);
+    // Its shutdown listener went with it: leaving the screen later changes nothing.
+    screen.shutdown();
+    expect(screen.start).not.toHaveBeenCalled();
+  });
+
+  it("an old request's cancellation does not release a newer request's lock", async () => {
+    const screen = fakeScene();
+    const oldData = {};
+    loader.load.mockReturnValueOnce(new Promise<void>(() => undefined));
+    const old = requestScreenAsync(screen.scene, "Extras", oldData);
+    cancelStart(oldData);
+    expect(await old).toBe(false);
+    const newData = {};
+    let arrive: () => void = () => undefined;
+    loader.load.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    const newer = requestScreenAsync(screen.scene, "Extras", newData);
+    // A second cancel of the old hand-off (a late timer) must not free the newer lock.
+    cancelStart(oldData);
+    expect(await requestScreenAsync(screen.scene, "Extras", {})).toBe(false);
+    loader.registered.add("Extras");
+    arrive();
+    expect(await newer).toBe(true);
   });
 });
 

@@ -20,9 +20,23 @@ export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
   SCENES.extrasViewer,
 ]);
 
-/** The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas overlay. */
-export function canvasStateFor(runningKeys: readonly string[]): "hidden" | "overlay" {
-  return runningKeys.some((key) => CANVAS_OVERLAYS.has(key)) ? "overlay" : "hidden";
+/**
+ * Screens that are a routed page of their own but draw on the canvas when launched as an overlay: Your stats over Settings
+ * mounts its page in the panel layer with its wallpaper and card popover in the canvas (`scenes/player-stats/overlay.ts`).
+ * Over a routed page the canvas then shows, as for any canvas overlay; as the screen itself it is the page, not an overlay.
+ */
+const CANVAS_WHEN_LAUNCHED: ReadonlySet<string> = new Set([SCENES.playerStats]);
+
+/** Whether the running scene `key` draws on the canvas over the screen whose scene is `screenKey`. */
+const drawsOverPage = (key: string, screenKey: string | undefined): boolean =>
+  CANVAS_OVERLAYS.has(key) || (key !== screenKey && CANVAS_WHEN_LAUNCHED.has(key));
+
+/**
+ * The canvas state a routed page is in: hidden (the page is the screen), or shown with the page hidden under a canvas
+ * overlay. `screenKey` is the committed screen's scene key (`router.current.scene`).
+ */
+export function canvasStateFor(runningKeys: readonly string[], screenKey: string | undefined): "hidden" | "overlay" {
+  return runningKeys.some((key) => drawsOverPage(key, screenKey)) ? "overlay" : "hidden";
 }
 
 /**
@@ -43,7 +57,11 @@ const HOST_UP_TO = 6;
  * an overlay from Boot; a test stops every scene and starts Game over. Hiding the canvas then left a black screen that took
  * no press. While the host is not up, the canvas is the screen, as it was when the Title was a Phaser scene.
  */
-export function pageCanvasFor(hostStatus: number | undefined, runningKeys: readonly string[]): PageCanvas {
+export function pageCanvasFor(
+  hostStatus: number | undefined,
+  runningKeys: readonly string[],
+  screenKey: string | undefined,
+): PageCanvas {
   if (hostStatus === undefined || hostStatus < HOST_UP_FROM || hostStatus > HOST_UP_TO) return "shown";
-  return canvasStateFor(runningKeys);
+  return canvasStateFor(runningKeys, screenKey);
 }

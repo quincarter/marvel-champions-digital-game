@@ -20,8 +20,8 @@ import type { AftermathPageModel } from "./mc-aftermath-page.types.js";
  * The whole screen as one element that only composes, on the ink ground: while the fold runs a line saying so; while a victory
  * question is open the issue's story panel (the villain and its closing line) beside every hero's column (or, for the collection
  * pick, the picker) over the ink action bar; once everything is logged the same layout as a summary with the forward button; and, for
- * a page-based box, the guided comic read. A phone scrolls the story and the columns as one under the stamp. The scene mounts it in
- * a `DomRegion`, sets `model`, and listens for `mc-aftermath`.
+ * a page-based box, the guided comic read. A phone scrolls the story and the columns as one under the stamp. The routed screen
+ * (`mc-aftermath-route`) sets `model` and listens for `mc-aftermath`.
  *
  * @element mc-aftermath-page
  * @prop model - `AftermathPageModel`.
@@ -39,7 +39,7 @@ export class McAftermathPage extends LitElement {
 
   declare model: AftermathPageModel | null;
   declare phone: boolean;
-  /** The guided comic read is up: the page is clear so the Phaser reader behind it shows through. */
+  /** The guided comic read is up: the page is clear, its stage carries the comic picture the screen puts there. */
   declare comic: boolean;
   readonly #relay = new FeatureRelay<AftermathEvent>(this, AFTERMATH_FEATURE);
 
@@ -55,7 +55,7 @@ export class McAftermathPage extends LitElement {
     return this.renderRoot.querySelector<McAftermathPicker>("mc-aftermath-picker");
   }
 
-  /** The comic summary's transparent stage, where the scene draws the reader; null outside the comic. */
+  /** The comic summary's stage, where the screen puts the comic page and its lettering; null outside the comic. */
   get comicStage(): HTMLElement | null {
     return this.renderRoot.querySelector<McAftermathComic>("mc-aftermath-comic")?.stage ?? null;
   }
@@ -97,7 +97,7 @@ export class McAftermathPage extends LitElement {
         ></mc-picture-tile>`
       : nothing;
     if (m.comic) {
-      // The Phaser reader draws the page behind this: no faded art over it.
+      // The comic page fills the stage: no faded art over it.
       return html`<mc-aftermath-comic ?phone=${m.phone} .model=${m.comic}></mc-aftermath-comic>`;
     }
     if (!m.content) {

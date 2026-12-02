@@ -3,14 +3,13 @@
  * render this and decide nothing; legality (what a deck setup refuses, what a call offers) is the engine answer, read from the
  * campaign service and the pending choice.
  */
-import type Phaser from "phaser";
 import type { DecksModel } from "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.types.js";
 import type { HandledModel } from "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame } from "../../../ui/campaign-chrome.js";
 import { DECK_NOTE_EXEMPT, type BriefingView } from "../../../view/campaign-briefing-model.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { WaitingPanel } from "../../../view/campaign-modular-call-model.js";
 import type { BriefingPageModel } from "../../../views/briefing/mc-briefing-page/mc-briefing-page.types.js";
 import { callModelOf, callShapeOf, isGenreSetPick } from "./calls/call-model.js";
@@ -26,8 +25,7 @@ const countOf = (row: BriefingView["decks"][number]): string =>
   row.pinnedCount > 0 ? t("briefing.decks.pinned", { size: row.deckSize, pinned: row.pinnedCount }) : `${row.deckSize}`;
 
 /** A run that would not load: the top bar (Back works) and the message with Try again, independent of any record. */
-function faultModelOf(scene: Phaser.Scene, state: BriefingState, hints: BriefingHints): BriefingPageModel {
-  const frame = campaignFrame(scene);
+function faultModelOf(frame: CampaignFrame, state: BriefingState, hints: BriefingHints): BriefingPageModel {
   return {
     phone: frame.phone,
     topBar: {
@@ -54,7 +52,8 @@ function faultModelOf(scene: Phaser.Scene, state: BriefingState, hints: Briefing
 }
 
 export interface PageModelInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly state: BriefingState;
   readonly leases: PictureLeases;
   readonly hints: BriefingHints;
@@ -64,10 +63,9 @@ export interface PageModelInput {
 
 /** The page for the state now; null before the run is loaded. */
 export function pageModelOf(input: PageModelInput): BriefingPageModel | null {
-  const { scene, state, leases, hints } = input;
+  const { frame, state, leases, hints } = input;
   const record = state.record;
-  if (!record) return state.loadError === null ? null : faultModelOf(scene, state, hints);
-  const frame = campaignFrame(scene);
+  if (!record) return state.loadError === null ? null : faultModelOf(frame, state, hints);
   const phone = frame.phone;
   const problems = input.deckProblems(record);
   const view = briefingViewFor(state, input.deckProblems);

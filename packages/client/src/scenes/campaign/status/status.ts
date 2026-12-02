@@ -1,33 +1,29 @@
 /**
- * What every status screen shares (`views/campaign-status/mc-campaign-status-page`): the state a scene keeps (a wait, or a failure with
- * or without a way to try again), the page model made from it, and the scene's wiring (the host, the glyphs, the events). Deck edit,
- * Frozen deck and the other screens' load failures use it, so a screen that cannot draw its content always shows an error and a way out.
+ * What every status screen shares (`views/campaign-status/mc-campaign-status-page`): the state a screen keeps (a wait, or a failure with
+ * or without a way to try again), the page model made from it, and the screen's wiring (the page's events, the paint and the focus rules).
+ * Deck edit and the other screens' load failures use it, so a screen that cannot draw its content always shows an error and a way out.
  */
-import type Phaser from "phaser";
 import {
   CAMPAIGN_STATUS_EVENT,
   type CampaignStatusPageModel,
 } from "../../../components/campaign-status/campaign-status.types.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import "../../../views/campaign-status/mc-campaign-status-page/mc-campaign-status-page.js";
-import { BriefingHints } from "../briefing/hints.js";
-import { CampaignHost } from "../shared/campaign-host.js";
+import type { BriefingHints } from "../briefing/hints.js";
+import type { CampaignScreenHost, CampaignScreenView } from "../shared/campaign-screen-host.js";
 
-/** A wait, or a failure (with Try again when trying again can help). */
-export type StatusState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "error"; readonly message: string; readonly retry: boolean };
+import { LOADING, type StatusState } from "./status-state.js";
 
-export const LOADING: StatusState = { kind: "loading" };
+export { LOADING, type StatusState };
 
 export function statusPageModelOf(
-  scene: Phaser.Scene,
+  frame: CampaignFrame,
   title: string,
   state: StatusState,
-  hints: BriefingHints | null,
+  hints: Pick<BriefingHints, "glyph"> | null,
 ): CampaignStatusPageModel {
-  const { phone } = campaignFrame(scene);
+  const { phone } = frame;
   const label = t("campaignStatus.back");
   return {
     phone,
@@ -43,8 +39,8 @@ export function statusPageModelOf(
   };
 }
 
-export interface StatusScreen {
-  readonly host: CampaignHost<"mc-campaign-status-page">;
+/** The status screen of one visit: `show` a state, and hand the route its `paint` and `focus`. */
+export interface StatusScreen extends Pick<CampaignScreenView<"mc-campaign-status-page">, "paint" | "focus"> {
   /** Shows `state` (and draws it). */
   show(state: StatusState): void;
 }
@@ -56,40 +52,33 @@ export interface StatusScreenOptions {
 }
 
 /**
- * Builds the status screen a scene owns: call `open()` from `create`. The scene calls `show` for each state; Back and Retry call the
- * options; B and A with nothing focused leave through Back.
+ * Builds the status screen a routed page owns, over the route's host: Back and Retry call the options; B and A with nothing focused
+ * leave through Back (or Try again, when the failure offers it).
  */
-export function statusScreenOf(scene: Phaser.Scene, options: StatusScreenOptions): StatusScreen & { open(): void } {
+export function routedStatusScreen(
+  start: {
+    readonly host: CampaignScreenHost<"mc-campaign-status-page">;
+    readonly hints: Pick<BriefingHints, "glyph">;
+  },
+  options: StatusScreenOptions,
+): StatusScreen {
+  const { host, hints } = start;
   let state: StatusState = LOADING;
-  let hints: BriefingHints | null = null;
-  const host: CampaignHost<"mc-campaign-status-page"> = new CampaignHost(scene, {
-    tag: "mc-campaign-status-page",
-    paint: (page) => {
-      page.model = statusPageModelOf(scene, options.title(), state, hints);
-    },
-    route: () => ({
-      onCancel: options.back,
-      primary: () => (state.kind === "error" && state.retry ? "retry" : "back"),
-    }),
+  host.element.addEventListener(CAMPAIGN_STATUS_EVENT, (event) => {
+    if (event.detail.type === "back") options.back();
+    else options.retry();
   });
   return {
-    host,
-    open: () => {
-      host.open();
-      hints = new BriefingHints(scene, () => host.draw());
-      host.own(() => {
-        hints?.dispose();
-        hints = null;
-      });
-      host.element.addEventListener(CAMPAIGN_STATUS_EVENT, (event) => {
-        const { detail } = event;
-        if (detail.type === "back") options.back();
-        else options.retry();
-      });
-    },
     show: (next) => {
       state = next;
       host.draw();
     },
+    paint: (page, _leases, frame) => {
+      page.model = statusPageModelOf(frame, options.title(), state, hints);
+    },
+    focus: () => ({
+      onCancel: options.back,
+      primary: () => (state.kind === "error" && state.retry ? "retry" : "back"),
+    }),
   };
 }

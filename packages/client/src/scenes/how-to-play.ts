@@ -18,14 +18,21 @@
  * scene-keyed machinery that knows "How to play is up" keeps working unchanged (`goToScreen`'s fade and `scene.start`, the
  * Rules reference's stop of the hub, the platform Back, the e2e scene list). It does one thing a page cannot: it stops a screen
  * left running under it (`how-to-play/screen-takeover.ts`).
+ *
+ * The round debrief's "Replay a lesson" launches the hub over the Board instead (`overlay: true`), and the game stays up
+ * under it, as it always has: the scene then mounts the page itself (`how-to-play/overlay.ts`).
  */
 import Phaser from "phaser";
 import { SCENES } from "./keys.js";
+import { openHowToPlayOverlay } from "./how-to-play/overlay.js";
 import { screensUnder } from "./how-to-play/screen-takeover.js";
 import { SceneVisitSlot } from "./scene-visit.js";
 
-/** How to play is started with no data (Settings and a finished Try-it pass `{}`; the round debrief passes nothing). */
-export type HowToPlayData = Record<string, never>;
+/** How to play is started with no data (Settings and a finished Try-it pass `{}`); the round debrief launches it over the Board. */
+export interface HowToPlayData {
+  /** Launched over the Board, which stays up under it: the scene mounts the page itself. */
+  readonly overlay?: true;
+}
 
 /** The visit in progress: the scene the page leaves through. */
 export const howToPlayVisits = new SceneVisitSlot<HowToPlayData>();
@@ -35,7 +42,10 @@ export class HowToPlayScene extends Phaser.Scene {
     super(SCENES.howToPlay);
   }
 
-  create(): void {
+  create(data?: HowToPlayData): void {
+    // Over the game it stays an overlay; with no game under it (a dev jump to the debrief) it is the screen, as before.
+    const game = this.scene.get(SCENES.board) as Phaser.Scene | null;
+    if (data?.overlay && game && (game.sys.isActive() || game.sys.isPaused())) return openHowToPlayOverlay(this);
     // A screen left running under the hub (the Title under Settings' "Play the tutorial") would hold the page inert: it
     // goes, as it would for any screen change. Paused counts as up, as it does for the router (`scene-bridge.ts#started`).
     const up = this.scene.manager.getScenes(false).filter((scene) => scene.sys.isActive() || scene.sys.isPaused());

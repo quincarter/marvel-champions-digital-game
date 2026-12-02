@@ -65,6 +65,7 @@ import { installRouting } from "./router/install-router.js";
 import { startHangWatchdogHeartbeat } from "./platform/hang-watchdog.js";
 import { installFrameGuard } from "./ui/frame-guard.js";
 import { installStartupWatchdog, probeWebgl } from "./ui/startup-watchdog.js";
+import { dismissBootLoaderOnFirstScreen } from "./ui/boot-loader.js";
 import { installDesktopType, setDesktopType } from "./ui/desktop-type.js";
 import { setUiLayerDesktop } from "./dom/ui-layer.js";
 import { formFactorFor } from "./view/layout.js";
@@ -129,6 +130,8 @@ setUiLayerDesktop(formFactorFor(window.innerWidth, window.innerHeight) === "desk
 
 // A device whose WebGL cannot draw gets a plain-text reason instead of a black page (`ui/startup-watchdog.ts`).
 const watchStartup = installStartupWatchdog();
+// index.html's "Assembling the cards…" loader stays up until the first screen is drawn (`ui/boot-loader.ts`).
+dismissBootLoaderOnFirstScreen();
 // Edge on Android reads its WebGL renderer first: on ANGLE's Vulkan backend its multisampled canvas shows black (#157).
 // At 2x and up there is no multisampled canvas either (#328).
 const rendererOptions = rendererOptionsOf(

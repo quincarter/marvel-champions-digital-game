@@ -34,6 +34,7 @@ import { SharedReplayLoading } from "../ui/replay-link-loading.js";
 import { sceneLoader } from "./scene-loader.js";
 import { needed } from "./scene-order.js";
 import { bootWaitingOn, settledWithin } from "../ui/startup-watchdog.js";
+import { dismissBootLoader } from "../ui/boot-loader.js";
 import { mountChromeLayer } from "../dom/chrome-layer.js";
 
 /** How long Boot waits on the progress read before going on to Title without it (#871). */
@@ -101,7 +102,9 @@ export class BootScene extends Phaser.Scene {
         ? loadLiveWatch(watchLink, undefined, () => replayScreen?.loadingMods())
         : null;
     if (sharedLink && sharedLink !== "invalid") this.#preloadBoard();
-    if (!replayScreen) {
+    // A link screen is Boot's own canvas screen: the first-load loader gives way to it (`ui/boot-loader.ts`).
+    if (replayScreen) dismissBootLoader();
+    else {
       this.add.text(width / 2, height / 2, "LOADING", textStyle(typeRole.label, surface.paper.hex, 0.6)).setOrigin(0.5);
     }
 
