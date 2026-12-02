@@ -99,7 +99,8 @@ export class HoverService {
   readonly #popover: HTMLDivElement;
   readonly #image: HTMLImageElement;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #pending: { readonly detail: CardHoverDetail; readonly source?: HoverSource } | null = null;
+  #pending: { readonly detail: CardHoverDetail; readonly source?: HoverSource; readonly picture?: EventTarget } | null =
+    null;
   #shownFor: string | null = null;
   #cursor = { x: 0, y: 0 };
   #off: (() => void) | null = null;
@@ -130,7 +131,12 @@ export class HoverService {
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
     const enter = (event: Event): void =>
-      this.#enter((event as CustomEvent<CardHoverDetail>).detail, showsLargeCards(event), sourceOf(event));
+      this.#enter(
+        (event as CustomEvent<CardHoverDetail>).detail,
+        showsLargeCards(event),
+        sourceOf(event),
+        event.composedPath()[0],
+      );
     const leave = (): void => {
       if (this.#pinned === null) this.#clear();
     };
@@ -197,7 +203,7 @@ export class HoverService {
     this.#popover.remove();
   }
 
-  #enter(detail: CardHoverDetail, large = false, source?: HoverSource): void {
+  #enter(detail: CardHoverDetail, large = false, source?: HoverSource, picture?: EventTarget): void {
     // A held Inspect's zoom stays until its release.
     if (this.#pinned !== null) return;
     this.#clear();
@@ -207,7 +213,7 @@ export class HoverService {
     const rect = detail.rect;
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    this.#pending = source ? { detail, source } : { detail };
+    this.#pending = { detail, ...(source ? { source } : {}), ...(picture ? { picture } : {}) };
     this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);
   }
 
@@ -216,6 +222,8 @@ export class HoverService {
     const pending = this.#pending;
     this.#pending = null;
     if (!pending || this.#deps.allowed?.() === false) return;
+    // The picture went in the delay (its page left): no popover for a screen that is gone.
+    if (pending.picture instanceof Node && !pending.picture.isConnected) return;
     const { cardId, face, rect } = pending.detail;
     this.#display(
       cardId,

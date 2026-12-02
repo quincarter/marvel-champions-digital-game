@@ -40,7 +40,7 @@ function setup() {
     );
     vi.advanceTimersByTime(20);
   };
-  return { service, page, hover, off };
+  return { service, page, picture, hover, off };
 }
 
 const image = (): HTMLImageElement => document.querySelector<HTMLImageElement>(".mc-hover-popover img")!;
@@ -68,6 +68,23 @@ describe("a page's own hover source", () => {
     first();
     s.hover();
     expect(image().getAttribute("src")).toBe("/new.png");
+    s.off();
+    s.service.destroy();
+  });
+
+  it("opens no popover for a picture whose page left during the delay", () => {
+    const s = setup();
+    setHoverSource(s.page, () => ({ art: { key: "p", url: "/p.png" } }));
+    s.picture.dispatchEvent(
+      new CustomEvent("mc-card-hover", {
+        bubbles: true,
+        composed: true,
+        detail: { cardId: "pack-1", rect: { left: 10, top: 10, width: 60, height: 84 } },
+      }),
+    );
+    s.page.remove();
+    vi.advanceTimersByTime(20);
+    expect(s.service.shownFor).toBeNull();
     s.off();
     s.service.destroy();
   });
