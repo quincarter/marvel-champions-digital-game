@@ -16,6 +16,7 @@ import {
   type PaymentSource,
   type PlayerId,
 } from "@mc/engine";
+import { POOL_DEPS } from "../content/pool.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
@@ -739,5 +740,84 @@ describe("a resource ability whose cost exhausts any number of cards", () => {
     const payment = { ...opened, query: { ...opened.query, sources: pairs } } as unknown as PaymentState;
     expect(pickGroupTiles(noGame, payment)).toEqual([]);
     expect(sourceCardsOf(pairs[0] as never, pairs as never)).toEqual([ecs]);
+  });
+});
+
+// Issue #1135: a counter spent as a cost reads before and after in the bar, for any card that pays one.
+describe("counter-removal resource sources", () => {
+  beforeEach(() => intoTurn(true));
+
+  const withWebShooter = (counters: number, optionId: string) => {
+    const entry = costedPlay();
+    const opened = beginPayment(state, me, entry.action, null, CORE_DEPS)!;
+    const holder = state.players[0]!.identity.instanceId;
+    const held = {
+      ...state,
+      instances: {
+        ...state.instances,
+        [holder]: {
+          ...state.instances[holder]!,
+          counters: { [optionId.includes("30001a") ? "toon" : "web"]: counters },
+        },
+      },
+    };
+    const source: PaymentSource = {
+      optionId,
+      kind: "resourceAbility",
+      instanceId: holder,
+      label: "Web-Shooter",
+      pool: { physical: 0, mental: 0, energy: 0, wild: 1 },
+    };
+    const payment: PaymentState = { ...opened, query: { ...opened.query, sources: [source] } };
+    return { held, payment, optionId };
+  };
+
+  test("says the counter change, 'Web-Shooter 2 → 1', once the source is picked", () => {
+    const { held, payment, optionId } = withWebShooter(2, "ability:x:01008.web-shooter-resource");
+    const idle = paymentView(held, me, payment, "test", CORE_DEPS);
+    expect(idle.counterNotes).toEqual([]);
+    expect(idle.sources[0]!.counterNote).toMatch(/ 2 → 1$/);
+    const picked = paymentView(held, me, { ...payment, picked: [optionId] }, "test", CORE_DEPS);
+    expect(picked.counterNotes).toHaveLength(1);
+    expect(picked.counterNotes[0]).toMatch(/ 2 → 1$/);
+  });
+
+  test("a repeated use (Spider-Ham's toon counters) starts after the uses before it: :2 is 2 → 1, :3 is 1 → 0", () => {
+    const note = (optionId: string) => {
+      const w = withWebShooter(3, optionId);
+      return paymentView(w.held, me, w.payment, "test", POOL_DEPS).sources[0]!.counterNote;
+    };
+    expect(note("ability:x:30001a.spider-ham-constant")).toMatch(/ 3 → 2$/);
+    expect(note("ability:x:30001a.spider-ham-constant:2")).toMatch(/ 2 → 1$/);
+    expect(note("ability:x:30001a.spider-ham-constant:3")).toMatch(/ 1 → 0$/);
+  });
+
+  test("picked uses of one card merge into one note, first before to last after, even with a gap", () => {
+    const w = withWebShooter(3, "ability:x:30001a.spider-ham-constant");
+    const ids = [
+      "ability:x:30001a.spider-ham-constant",
+      "ability:x:30001a.spider-ham-constant:2",
+      "ability:x:30001a.spider-ham-constant:3",
+    ];
+    const source = w.payment.query.sources[0]!;
+    const payment = {
+      ...w.payment,
+      query: { ...w.payment.query, sources: ids.map((optionId) => ({ ...source, optionId })) },
+    };
+    const merged = (picked: string[]) =>
+      paymentView(w.held, me, { ...payment, picked }, "test", POOL_DEPS).counterNotes;
+    expect(merged(ids)).toHaveLength(1);
+    expect(merged(ids)[0]).toMatch(/ 3 → 0$/);
+    expect(merged([ids[1]!])[0]).toMatch(/ 2 → 1$/);
+  });
+
+  test("an empty pile says nothing", () => {
+    const empty = withWebShooter(0, "ability:x:01008.web-shooter-resource");
+    expect(paymentView(empty.held, me, empty.payment, "test", CORE_DEPS).sources[0]!.counterNote).toBeNull();
+  });
+
+  test("a resource ability that removes no counters has no note", () => {
+    const { held, payment } = withWebShooter(2, "ability:x:01006.aunt-may-action");
+    expect(paymentView(held, me, payment, "test", CORE_DEPS).sources[0]!.counterNote).toBeNull();
   });
 });
