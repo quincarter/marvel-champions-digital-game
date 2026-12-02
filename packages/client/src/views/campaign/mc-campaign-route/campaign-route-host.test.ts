@@ -6,14 +6,16 @@ import { RouteVisit } from "../../../router/route-visit.js";
 import { campaignFrameOf } from "../../../view/campaign-frame.js";
 import { RoutedCampaignHost } from "./campaign-route-host.js";
 
-function hostOf(overrides: { ready?: () => boolean; settled?: (fn: () => void) => Promise<boolean> } = {}) {
+function hostOf(
+  overrides: { ready?: () => boolean; settled?: (fn: () => void) => Promise<boolean>; sceneUp?: () => boolean } = {},
+) {
   const visit = new RouteVisit();
   const redraw = vi.fn();
   const focus = vi.fn();
   const leaving = vi.fn();
   const host = new RoutedCampaignHost<"div">({
     visit,
-    sceneUp: () => true,
+    sceneUp: overrides.sceneUp ?? (() => true),
     element: document.createElement("div") as never,
     leases: {} as PictureLeases,
     frame: () => campaignFrameOf({ width: 1440, height: 900 }),
@@ -133,6 +135,26 @@ describe("RoutedCampaignHost", () => {
     expect(step).toHaveBeenCalledTimes(1);
     visit.end();
     expect(await host.after(step)).toBe(false);
+  });
+
+  it("a pending after-draw step answers false when the scene behind the mounted page went before it settled", async () => {
+    let up = true;
+    let release!: () => void;
+    const { host } = hostOf({
+      sceneUp: () => up,
+      // The route's settle only checks the visit and leaving, so it still runs the wrapper and says it settled.
+      settled: async (fn) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        fn();
+        return true;
+      },
+    });
+    const step = vi.fn();
+    const pending = host.after(step);
+    up = false;
+    release();
+    expect(await pending).toBe(false);
+    expect(step).not.toHaveBeenCalled();
   });
 
   it("reads the focus and the page's size, and runs its own cleanups when the visit ends", () => {

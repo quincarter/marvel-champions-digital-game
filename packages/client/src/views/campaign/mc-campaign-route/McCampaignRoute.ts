@@ -275,8 +275,17 @@ export abstract class McCampaignRoute<K extends keyof HTMLElementTagNameMap, D> 
   protected override updated(): void {
     const current = this.#visit;
     if (!current) return this.#dropStops();
-    if (!this.#painted) return;
     const { turns, page, leases } = current;
+    if (!this.#painted) {
+      // A zero-size pass took the page out: no stop or handler stays published, and the turn still settling (and anything
+      // it would read) is ended, so a late completion cannot register the detached elements again. A wider pass rebuilds.
+      if (this.size.width === 0) {
+        turns.cancel();
+        leases.end();
+        this.#dropStops();
+      }
+      return;
+    }
     // One turn per draw: a newer draw or the visit ending cancels this one's wait.
     turns.render(
       page,
@@ -291,7 +300,7 @@ export abstract class McCampaignRoute<K extends keyof HTMLElementTagNameMap, D> 
   /** Reads the page's stops again and hands them to the focus service, in the order the screen arranges. */
   #syncStops(): void {
     const current = this.#visit;
-    if (!current || current.host.leaving || !current.route.alive) return;
+    if (!current || current.host.leaving || !current.route.alive || this.size.width === 0) return;
     // Under an overlay the page is inert and none of its controls is a stop: keep the stops it had until it is live again.
     if (pageHeld(this)) return;
     const { view, page, screen, host } = current;

@@ -235,6 +235,28 @@ describe("McCampaignRoute", () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
+  it("a zero-size pass drops the stops and ends the render turn settling, and a wider pass rebuilds them", async () => {
+    const route = await started();
+    expect([...h.host!.stops.keys()]).toEqual(["a"]);
+    // A draw is asked for, and the page measures zero before its turn settles.
+    h.stopKeys = ["b"];
+    h.host!.draw();
+    route.size = { width: 0, height: 0 };
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect([...h.host!.stops.keys()]).toEqual([]);
+    expect(route.querySelector("mc-test-campaign-page")).toBeNull();
+    // A page event from the screen while hidden registers nothing either.
+    window.dispatchEvent(new Event(PAGE_LIVE_EVENT));
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect([...h.host!.stops.keys()]).toEqual([]);
+    route.size = { width: 390, height: 844 };
+    await route.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect([...h.host!.stops.keys()]).toEqual(["b"]);
+  });
+
   it("keeps the stops it had while held under an overlay, and reads them again once it is live", async () => {
     const route = await started();
     expect([...h.host!.stops.keys()]).toEqual(["a"]);

@@ -35,6 +35,7 @@ import { cardDisplayName } from "../../../view/hero-names.js";
 import { SCENES } from "../../keys.js";
 import type { DeckBuilderCampaignData } from "../../deck-builder.js";
 import type { CampaignDeckEditData } from "../routes.js";
+import { requestAndAwaitCommit } from "../shared/await-route-commit.js";
 import { viewWithoutAttempt, frozenCardsOf } from "../shared/read-only-record.js";
 import type { CampaignRouteStart, CampaignScreenView, VisitScope } from "../shared/campaign-screen-host.js";
 import { LOADING, routedStatusScreen, type StatusScreen } from "../status/status.js";
@@ -159,7 +160,9 @@ export function startDeckEditScreen(
         scope,
         before,
         targetOf: (current) => builderTargetOf(data, current),
-        open: (target) => requestScreenAsync(scene, SCENES.deckBuilder, target),
+        // Committed only once the editor is up: a fade that began is not the editor opening (`await-route-commit.ts`).
+        open: (target) =>
+          requestAndAwaitCommit(() => requestScreenAsync(scene, SCENES.deckBuilder, target), SCENES.deckBuilder),
       });
       if (result.status === "committed" || result.status === "cancelled" || scope.signal.aborted) return;
       const lost = result.status !== "skipped" && result.compensationErrors.length > 0;

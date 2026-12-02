@@ -120,9 +120,16 @@ export class RoutedCampaignHost<K extends keyof HTMLElementTagNameMap> implement
 
   after(fn: () => void): Promise<boolean> {
     if (!this.alive) return Promise.resolve(false);
-    return this.#deps.settled(() => {
-      if (this.alive && !this.#leaving) fn();
-    });
+    // The route's settle can run the wrapper while the scene behind the page is gone (the render only checks the visit and
+    // leaving): `true` is only for a callback that really ran.
+    let ran = false;
+    return this.#deps
+      .settled(() => {
+        if (!this.alive || this.#leaving) return;
+        ran = true;
+        fn();
+      })
+      .then((settled) => settled && ran);
   }
 
   async load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>> {

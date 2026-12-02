@@ -81,6 +81,22 @@ describe("SceneRender", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("cancel ends the turn in flight and a pending after() without closing, so a later turn still runs", async () => {
+    const turns = new SceneRender();
+    const old = vi.fn();
+    turns.render(plainPage(), old);
+    const step = vi.fn();
+    const pending = turns.after(plainPage(), step);
+    turns.cancel();
+    expect(await pending).toBe(false);
+    await flush();
+    expect(old).not.toHaveBeenCalled();
+    expect(step).not.toHaveBeenCalled();
+    const fresh = vi.fn();
+    turns.render(plainPage(), fresh);
+    await vi.waitFor(() => expect(fresh).toHaveBeenCalledTimes(1));
+  });
+
   it("runs nothing after close, and a rapid close then reopen finishes only the new turn", async () => {
     const turns = new SceneRender();
     const old = vi.fn();
