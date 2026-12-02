@@ -11,7 +11,7 @@ import type { ExtrasFlow } from "../../../scenes/extras/flow.js";
 import { EXTRAS_TABS } from "../../../progression/extras.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
-import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 
 /** How far a page (Page Up / Down) scrolls, as a share of the shelf's height. */
@@ -82,5 +82,7 @@ export function extrasFocusHandlers(order: readonly string[], hooks: ExtrasFocus
         screenKey: appRouter().current.scene,
         listHeld: (hooks.host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
+    // A pop-up of the top row (the report dialog, the language menu) answers the pad itself: its B is not also the page's.
+    padHeld: () => padHeldByTopRowPopup(hooks.host.runningKeys()),
   };
 }

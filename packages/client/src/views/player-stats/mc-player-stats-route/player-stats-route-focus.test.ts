@@ -86,6 +86,10 @@ describe("playerStatsFocusHandlers", () => {
 
   it("holds the page while an overlay is up over it (Inspect)", () => {
     expect(setup().handlers.blocked?.()).toBe(false);
+    // A pop-up of the top row holds only the pad: its B closes it, not the page.
+    expect(setup().handlers.padHeld?.()).toBe(false);
+    expect(setup([SCENES.reportIssue]).handlers.padHeld?.()).toBe(true);
+    expect(setup([SCENES.reportIssue]).handlers.blocked?.()).toBe(false);
     expect(setup([SCENES.inspect]).handlers.blocked?.()).toBe(true);
   });
 });

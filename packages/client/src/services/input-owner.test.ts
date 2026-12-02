@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SCENES } from "../scenes/keys.js";
-import { pageInputOwnedElsewhere } from "./input-owner.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "./input-owner.js";
 
 const base = [SCENES.music, SCENES.title, SCENES.themeButton, SCENES.reportButton];
 const owned = (extra: string[] = [], rest: { listHeld?: boolean } = {}): boolean =>
@@ -49,5 +49,13 @@ describe("pageInputOwnedElsewhere", () => {
 
   it("is false under the language menu and the report dialog, which leave the page its keys", () => {
     for (const key of [SCENES.languagePopup, SCENES.reportIssue]) expect(owned([key]), key).toBe(false);
+  });
+});
+
+describe("padHeldByTopRowPopup", () => {
+  it("is true while a pop-up of the top row answers the pad, false with only the page and chrome up", () => {
+    expect(padHeldByTopRowPopup(base)).toBe(false);
+    for (const key of [SCENES.languagePopup, SCENES.musicPlayer, SCENES.reportIssue])
+      expect(padHeldByTopRowPopup([...base, key]), key).toBe(true);
   });
 });

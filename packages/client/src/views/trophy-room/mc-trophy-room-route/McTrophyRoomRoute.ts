@@ -27,7 +27,13 @@ import { PageFade } from "../../../ui/page-fade.js";
 import { cardNamesReady, loadCardNames } from "../../../view/card-names.js";
 import { cardTextReady, loadCardText } from "../../../view/card-text.js";
 import { DrawWaiters } from "../../../view/draw-waiters.js";
-import { trophyRoomFocusHandlers, trophyRoomStopsOf, type TrophyRoomStops } from "./trophy-room-route-focus.js";
+import {
+  revealTrophyStop,
+  trophyRoomFocusHandlers,
+  trophyRoomStopsOf,
+  trophyRouteStops,
+  type TrophyRoomStops,
+} from "./trophy-room-route-focus.js";
 
 /** Where the list was left: kept across redraws and visits, as the scene kept it. */
 const scrollMemory = new ScrollMemory();
@@ -226,7 +232,14 @@ export class McTrophyRoomRoute extends SignalWatcher(McRoutePage) {
       if (__MC_TEST_HOOKS__)
         installFocusHooks(SCENES.trophyRoom, {
           focused: () => this.#focus.focused,
-          routes: () => (this.#stops?.stops ?? []).map((stop) => ({ key: stop.id, rect: viewportBox(stop.element) })),
+          routes: () =>
+            (this.#stops ? trophyRouteStops(this.#stops) : []).map((stop) => ({
+              key: stop.id,
+              rect: viewportBox(stop.element),
+            })),
+          reveal: (key) => {
+            if (this.#stops) revealTrophyStop(this.#stops, key);
+          },
         });
     });
   }

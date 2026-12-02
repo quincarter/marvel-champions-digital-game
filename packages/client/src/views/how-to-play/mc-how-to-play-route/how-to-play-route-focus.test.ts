@@ -41,6 +41,10 @@ describe("howToPlayFocusHandlers", () => {
 
   it("holds the page while the Rules reference, or another overlay, is up over it", () => {
     expect(setup().handlers.blocked?.()).toBe(false);
+    // A pop-up of the top row holds only the pad: its B closes it, not the page.
+    expect(setup().handlers.padHeld?.()).toBe(false);
+    expect(setup([SCENES.reportIssue]).handlers.padHeld?.()).toBe(true);
+    expect(setup([SCENES.reportIssue]).handlers.blocked?.()).toBe(false);
     expect(setup([SCENES.rules]).handlers.blocked?.()).toBe(true);
     expect(setup([SCENES.syncConflict]).handlers.blocked?.()).toBe(true);
   });

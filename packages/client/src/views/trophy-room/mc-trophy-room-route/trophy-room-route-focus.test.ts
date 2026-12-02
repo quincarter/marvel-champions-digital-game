@@ -4,7 +4,13 @@ import { scrollRegionBy } from "../../../dom/scroll-region.controller.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { TrophyRoomFlow } from "../../../scenes/trophy-room/flow.js";
 import type { TrophyRow } from "../../../view/trophy-room-model.js";
-import { trophyRoomFocusHandlers, trophyRoomStopsOf, type TrophyRoomFocusHooks } from "./trophy-room-route-focus.js";
+import {
+  revealTrophyStop,
+  trophyRoomFocusHandlers,
+  trophyRoomStopsOf,
+  trophyRouteStops,
+  type TrophyRoomFocusHooks,
+} from "./trophy-room-route-focus.js";
 
 function setup(running: string[] = [], sheetOpen = false) {
   const flow = {
@@ -69,6 +75,15 @@ describe("trophyRoomFocusHandlers", () => {
     expect(setup().handlers.blocked?.()).toBe(false);
     expect(setup([SCENES.syncConflict]).handlers.blocked?.()).toBe(true);
   });
+
+  it("a pop-up of the top row holds the pad (its B closes it only), and leaves the page its keys", () => {
+    expect(setup().handlers.padHeld?.()).toBe(false);
+    for (const key of [SCENES.reportIssue, SCENES.languagePopup]) {
+      const s = setup([key]);
+      expect(s.handlers.padHeld?.(), key).toBe(true);
+      expect(s.handlers.blocked?.(), key).toBe(false);
+    }
+  });
 });
 
 describe("trophyRoomStopsOf", () => {
@@ -97,5 +112,22 @@ describe("trophyRoomStopsOf", () => {
   it("with a sheet up, only its Close is on the route", () => {
     const { order } = trophyRoomStopsOf(page(["back", "sec:wins", "close"]), rows, false, true);
     expect(order).toEqual(["close"]);
+  });
+
+  it("the dev hooks report the route's stops in its order: only Close while a sheet is up", () => {
+    const open = trophyRoomStopsOf(page(["back", "sec:wins", "close"]), rows, false, true);
+    expect(trophyRouteStops(open).map((stop) => stop.id)).toEqual(["close"]);
+    const list = trophyRoomStopsOf(page(["sec:wins", "back", "stats"]), rows, false, false);
+    expect(trophyRouteStops(list).map((stop) => stop.id)).toEqual(["back", "stats", "sec:wins"]);
+  });
+
+  it("a reveal goes through the stop's own ensureVisible (its scroll region remembers the place)", () => {
+    const ensureVisible = vi.fn();
+    const element = document.createElement("button");
+    revealTrophyStop(
+      { stops: [{ id: "row:a", element, activate: () => undefined, ensureVisible }], order: [] },
+      "row:a",
+    );
+    expect(ensureVisible).toHaveBeenCalledTimes(1);
   });
 });

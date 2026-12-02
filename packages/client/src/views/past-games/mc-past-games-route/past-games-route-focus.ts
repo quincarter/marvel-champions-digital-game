@@ -12,7 +12,7 @@ import { appRouter } from "../../../router/app-router.js";
 import type { PastGamesFlow } from "../../../scenes/past-games/flow.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
-import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { pastGamesFocusOrder } from "../../../view/screen-focus.js";
 
@@ -71,5 +71,7 @@ export function pastGamesFocusHandlers(order: readonly string[], hooks: PastGame
         screenKey: appRouter().current.scene,
         listHeld: false,
       }),
+    // A pop-up of the top row (the report dialog, the language menu) answers the pad itself: its B is not also the page's.
+    padHeld: () => padHeldByTopRowPopup(hooks.host.runningKeys()),
   };
 }

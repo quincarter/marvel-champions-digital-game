@@ -11,7 +11,7 @@ import { SCENES } from "../../../scenes/keys.js";
 import type { HowToPlayFlow } from "../../../scenes/how-to-play/flow.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
-import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import { howToPlayFocusOrder, type HowToPlayModules } from "../../../view/how-to-play-model.js";
 
@@ -64,5 +64,7 @@ export function howToPlayFocusHandlers(order: readonly string[], hooks: HowToPla
         screenKey: appRouter().current.scene,
         listHeld: (hooks.host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
+    // A pop-up of the top row (the report dialog, the language menu) answers the pad itself: its B is not also the page's.
+    padHeld: () => padHeldByTopRowPopup(hooks.host.runningKeys()),
   };
 }

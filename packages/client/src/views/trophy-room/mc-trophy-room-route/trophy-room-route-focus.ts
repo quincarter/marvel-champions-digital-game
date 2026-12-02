@@ -13,7 +13,7 @@ import type { TrophyRoomFlow } from "../../../scenes/trophy-room/flow.js";
 import { trophyStopOrder } from "../../../scenes/trophy-room/trophy-room-keys.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
-import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
 import type { ScreenHost } from "../../../services/screen-host.js";
 import type { TrophyRow } from "../../../view/trophy-room-model.js";
 
@@ -49,6 +49,19 @@ export function trophyRoomStopsOf(
   return { stops, order };
 }
 
+/** The stops on the route, in its order (only Close while a sheet is up): what the old route reported to the dev hooks. */
+export function trophyRouteStops(read: TrophyRoomStops): FocusStop[] {
+  const byId = new Map(read.stops.map((stop) => [stop.id, stop]));
+  return read.order.flatMap((id) => byId.get(id) ?? []);
+}
+
+/** Scrolls a stop into view as a focus move does (through its scroll region, which remembers the place). */
+export function revealTrophyStop(read: TrophyRoomStops, key: string): void {
+  const stop = read.stops.find((each) => each.id === key);
+  if (stop?.ensureVisible) stop.ensureVisible();
+  else stop?.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 export interface TrophyRoomFocusHooks {
   readonly host: ScreenHost;
   readonly flow: TrophyRoomFlow;
@@ -79,5 +92,7 @@ export function trophyRoomFocusHandlers(order: readonly string[], hooks: TrophyR
         screenKey: appRouter().current.scene,
         listHeld: (hooks.host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
       }),
+    // A pop-up of the top row (the report dialog, the language menu) answers the pad itself: its B is not also the page's.
+    padHeld: () => padHeldByTopRowPopup(hooks.host.runningKeys()),
   };
 }
