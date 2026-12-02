@@ -42,7 +42,13 @@ export class McVolumeSlider extends LitElement {
     value: { type: Number, reflect: true },
     label: { type: String },
     stepLabels: { attribute: false },
-    heading: { type: String, reflect: true },
+    // No attribute for an empty heading: `:host([heading])` lays the slider out as a settings row, and a reflected
+    // `heading=""` turned the bare music slider into a column.
+    heading: {
+      type: String,
+      reflect: true,
+      converter: { fromAttribute: (v) => v ?? "", toAttribute: (v) => v || null },
+    },
     detail: { type: String },
     dimmed: { type: Boolean, reflect: true },
     downStop: { type: String, attribute: "down-stop" },
