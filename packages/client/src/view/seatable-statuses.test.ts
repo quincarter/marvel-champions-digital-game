@@ -12,6 +12,7 @@ import { SeatableStatuses } from "./seatable-statuses.js";
 interface Sent {
   readonly args: { decks: readonly Deck[] };
   readonly done: (answer: never) => void;
+  readonly fail: (error: unknown) => void;
   cancelled: boolean;
 }
 
@@ -30,8 +31,9 @@ class ManualTransport implements PoolTransport {
     args: PoolArgs<K>,
     _local: () => PoolAnswer<K>,
     done: (answer: PoolAnswer<K>) => void,
+    fail: (error: unknown) => void,
   ): PoolCancel {
-    const entry: Sent = { args: args as never, done: done as never, cancelled: false };
+    const entry: Sent = { args: args as never, done: done as never, fail, cancelled: false };
     this.sent.push(entry);
     return () => {
       entry.cancelled = true;
@@ -75,6 +77,34 @@ describe("the setup screens' seat options are judged in the pool worker", () => 
     asked.done(verdictsFor(asked.args.decks) as never);
     expect(changed).toHaveBeenCalledTimes(1);
     expect(optionOf(statuses.optionsOf([deck]), deck.id as string)?.checking).toBeFalsy();
+  });
+
+  test("a rejected verdict request is judged here and redraws once, with no other redraw, and is not asked again", () => {
+    const transport = new ManualTransport();
+    const changed = vi.fn();
+    const statuses = new SeatableStatuses(() => true, changed, transport);
+    const deck = savedDeck();
+    expect(optionOf(statuses.optionsOf([deck]), deck.id as string)?.checking).toBe(true);
+    const asked = transport.sent.find((sent) => sent.args.decks.includes(deck))!;
+    asked.fail(new Error("worker crashed"));
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(optionOf(statuses.optionsOf([deck]), deck.id as string)?.checking).toBeFalsy();
+    expect(transport.sent.filter((sent) => sent.args.decks.includes(deck))).toHaveLength(1);
+  });
+
+  test("a rejected request for a pool that changed is asked again, and that answer redraws", () => {
+    const transport = new ManualTransport();
+    const changed = vi.fn();
+    const statuses = new SeatableStatuses(() => true, changed, transport);
+    const deck = savedDeck();
+    statuses.optionsOf([deck]);
+    const first = transport.sent.find((sent) => sent.args.decks.includes(deck))!;
+    setLoadedPacks([stubPack]);
+    first.fail(new Error("worker crashed"));
+    expect(changed).not.toHaveBeenCalled();
+    const again = transport.sent.filter((sent) => sent.args.decks.includes(deck))[1]!;
+    again.done(verdictsFor(again.args.decks) as never);
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   test("a seated deck is judged at once, never shown as Checking", () => {

@@ -58,7 +58,17 @@ export async function dealIt(h: DealHost): Promise<void> {
     currentScenarios().find((s) => (s.id as string) === h.draft.scenarioId),
     tableRulesOf(appSession().settings),
   );
-  const opened = await store.start(h.watchable ? { ...config, watchable: true } : config, { signal: h.signal });
+  let opened: boolean;
+  try {
+    opened = await store.start(h.watchable ? { ...config, watchable: true } : config, { signal: h.signal });
+  } catch (cause) {
+    // The open itself rejected (its device sync, say) before any game was made: the screen stays and can deal again. A
+    // visit that has ended has nothing to recover.
+    if (!h.screen.alive()) return;
+    h.working(false);
+    h.status(cause instanceof Error && cause.message !== "" ? cause.message : "setup failed");
+    return;
+  }
   // The screen was left while the game was being made: nothing here is on screen any more.
   if (!h.screen.alive()) return;
   // This deal never reached the host (a newer open superseded it): the game the store holds is not this one, so nothing is
