@@ -434,3 +434,46 @@ describe("virtual stops and tabs", () => {
     expect(onTab).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("the floating dark mode button (#735)", () => {
+  function floatingService(floating: () => FocusStop | null): FocusService {
+    const s = new FocusService(new FocusRingView(), floating);
+    made.push(s);
+    return s;
+  }
+
+  it("is off the route: Up from the top reaches it, A presses it, Down goes back, and Tab never lands on it", () => {
+    const toggle = vi.fn();
+    const theme = button("chrome:theme", 300, 0, 40, 30);
+    const s = floatingService(() => stopOf(theme, { activate: toggle }));
+    const [back, search, row] = [button("back", 0, 60), button("search", 200, 60), button("row", 0, 200)];
+    s.register({}, [stopOf(back), stopOf(search), stopOf(row)]);
+    for (let i = 0; i < 4; i++) s.intent("next");
+    expect(s.focused).not.toBe("chrome:theme");
+    s.focus("row");
+    s.intent("up");
+    expect(s.focused).toBe("back");
+    s.intent("up");
+    expect(s.focused).toBe("chrome:theme");
+    s.intent("activate");
+    expect(toggle).toHaveBeenCalledTimes(1);
+    s.intent("down");
+    expect(s.focused).toBe("back");
+  });
+
+  it("is never reached while hidden, nor where the page has a stop of its own by its id or over it", () => {
+    const back = button("back", 0, 60);
+    const hidden = floatingService(() => null);
+    hidden.register({}, [stopOf(back)]);
+    hidden.focus("back");
+    hidden.intent("up");
+    expect(hidden.focused).toBe("back");
+
+    const theme = button("chrome:theme", 0, 60, 40, 30);
+    const covered = floatingService(() => stopOf(theme));
+    covered.register({}, [stopOf(back)]);
+    covered.focus("back");
+    covered.intent("up");
+    expect(covered.focused).toBe("back");
+  });
+});

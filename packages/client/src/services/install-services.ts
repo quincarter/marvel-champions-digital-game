@@ -7,6 +7,7 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { deepActiveElement } from "../dom/element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
 import { appSession } from "../session.js";
+import { floatingThemeStop } from "./focus/floating-theme.js";
 import { FocusService } from "./focus/focus-service.js";
 import { FOCUS_SERVICE_EVENT, type FocusServiceRequest } from "./focus/focus-stops.js";
 import { HOVER_SERVICE_EVENT, HoverService, type HoverServiceRequest } from "./hover/hover-service.js";
@@ -26,7 +27,8 @@ export function installPageServices(
   // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the shell
   // and have their own hover popover and focus route, so a second popover must not open for them.
   const outlet = shell.querySelector<HTMLElement>("#mc-outlet") ?? shell;
-  const focus = new FocusService();
+  // The dark mode button floating alone above a page is reached by Up from the page's top (#735).
+  const focus = new FocusService(undefined, () => floatingThemeStop(win.document));
   const hover = new HoverService({
     cardOf: (cardId) => CARDS_BY_ID.get(cardId),
     scale: () => appSession().settings.cardHoverScale,
