@@ -1,0 +1,3 @@
+kind: Fixed
+body: The card hover popover waits for the card's picture and opens on the whole card, rather than on an empty box that the picture then pops into (#1138).
+time: 2026-12-02T12:01:22.3958485-05:00

@@ -20,10 +20,38 @@ import {
   hoverWorthShowing,
   keepsHoverThroughDraw,
   plainHoverSignature,
+  hoverWaitsForArt,
+  HOVER_FULL_WAIT_MS,
+  HOVER_SCAN_WAIT_MS,
   type HoverGate,
   type PlainHoverInputs,
 } from "./card-hover.js";
 import type { Rect } from "./layout.js";
+
+describe("hoverWaitsForArt (#1138)", () => {
+  const base = { waitingFor: "art:x", scanned: false, missing: false, waitedMs: 0 };
+
+  test("a card whose scan is on its way waits for it instead of opening on the generated face", () => {
+    expect(hoverWaitsForArt(base)).toBe(true);
+    expect(hoverWaitsForArt({ ...base, waitedMs: HOVER_SCAN_WAIT_MS - 1 })).toBe(true);
+  });
+
+  test("a slow scan gives way to the generated face once its wait runs out", () => {
+    expect(hoverWaitsForArt({ ...base, waitedMs: HOVER_SCAN_WAIT_MS })).toBe(false);
+  });
+
+  test("a card with no scan at all, or nothing to wait for, shows at once", () => {
+    expect(hoverWaitsForArt({ ...base, missing: true })).toBe(false);
+    expect(hoverWaitsForArt({ ...base, waitingFor: null })).toBe(false);
+  });
+
+  test("the full-size copy is waited for a shorter while, the table copy standing ready", () => {
+    const full = { ...base, waitingFor: "art:x@full", scanned: true };
+    expect(hoverWaitsForArt(full)).toBe(true);
+    expect(hoverWaitsForArt({ ...full, waitedMs: HOVER_FULL_WAIT_MS - 1 })).toBe(true);
+    expect(hoverWaitsForArt({ ...full, waitedMs: HOVER_FULL_WAIT_MS })).toBe(false);
+  });
+});
 
 const VIEWPORT: Rect = { x: 0, y: 0, width: 1440, height: 900 };
 const GATE: HoverGate = {

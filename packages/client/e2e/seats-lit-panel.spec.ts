@@ -466,3 +466,65 @@ test.describe("Take your seats hover popover through redraws (#1110)", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Take your seats hover popover waits for its picture (#1138)", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  interface Sample {
+    readonly key: string | null;
+    readonly alpha: number;
+    readonly scanned: boolean;
+    readonly cutOut: boolean;
+  }
+
+  test("opens straight on the card's scan, never an empty or plain box, and is cut out of the page only once whole (desktop)", async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "phone", "a mouse feature");
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    // A hero not hovered yet in this page: its popover's picture is not on hand when the mouse comes onto it.
+    const key = "hero:precon:core-she-hulk-aggression";
+    const tile = await waitFor(
+      async () =>
+        ((await hook<(Rect & { key: string })[]>(page, "__mcSeatsDebug", "stops")) ?? []).find((s) => s.key === key) ??
+        null,
+      "the She-Hulk tile",
+      20_000,
+    );
+    // Every frame from the mouse coming onto the tile until the popover has been up a while.
+    const sampling = page.evaluate(
+      () =>
+        new Promise<Sample[]>((resolve) => {
+          const samples: Sample[] = [];
+          const debug = (window as unknown as { __mcSeatsDebug?: { hoverPopover: () => Sample | null } })
+            .__mcSeatsDebug;
+          const start = performance.now();
+          const tick = (): void => {
+            const shown = debug?.hoverPopover() ?? null;
+            if (shown)
+              samples.push({ key: shown.key, alpha: shown.alpha, scanned: shown.scanned, cutOut: shown.cutOut });
+            if (performance.now() - start < 3000) requestAnimationFrame(tick);
+            else resolve(samples);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    const at = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 3 };
+    await page.mouse.move(at.x - 6, at.y);
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    const samples = await sampling;
+    expect(samples.length, "the popover opened").toBeGreaterThan(0);
+    expect(
+      samples.filter((s) => !s.scanned),
+      "every frame of the popover is the card's scan",
+    ).toEqual([]);
+    expect(
+      samples.filter((s) => s.cutOut && s.alpha < 0.99),
+      "the page is cut open only under a whole popover",
+    ).toEqual([]);
+    expect(samples.at(-1)?.cutOut, "the page is cut open under it once it is in").toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
