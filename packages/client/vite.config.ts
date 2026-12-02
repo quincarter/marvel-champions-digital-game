@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { bundleMode, cardArtPlugin, cardLanguageOf, carriedLanguagesOf, servedLanguages } from "./vite-card-art.js";
 import { artCopyPlugin } from "./vite-roster-art.js";
 import { e2eModulesPlugin } from "./vite-e2e-modules.js";
@@ -60,6 +60,27 @@ function rulesFingerprint(): string {
  */
 export const E2E_MODE = "e2e";
 
+/** Every language the bundle carries: see `__CARD_LANGS__` below. */
+function carriedLanguages(command: string, mode: string): string[] {
+  // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
+  return command !== "build" || mode === E2E_MODE
+    ? servedLanguages()
+    : bundleMode() === "pool"
+      ? carriedLanguagesOf()
+      : [cardLanguageOf()];
+}
+
+/**
+ * index.html's first-load loader picks its line's language before any module runs, as the app does at start
+ * (`availableCardLanguages`: the build language first, then the others this bundle carries): `__MC_APP_LANGS__` in it
+ * is that list.
+ */
+function bootLanguagesPlugin(langs: readonly string[]): Plugin {
+  const build = cardLanguageOf();
+  const list = [build, ...langs.filter((lang) => lang !== build)].join(",");
+  return { name: "mc-boot-languages", transformIndexHtml: (html) => html.replace('"__MC_APP_LANGS__"', `"${list}"`) };
+}
+
 export default defineConfig(({ command, mode }) => ({
   // `__CARD_LANG__`: the build language of the card scans (`MC_CARD_LANG`, `src/art/card-language.ts`).
   // `__CARD_LANGS__`: every language the bundle carries (`MC_CARD_LANGS`), or in dev (and the e2e build, which
@@ -71,17 +92,16 @@ export default defineConfig(({ command, mode }) => ({
     __BUILD_CHANNEL__: JSON.stringify(buildChannel()),
     __RULES_FINGERPRINT__: JSON.stringify(rulesFingerprint()),
     __CARD_LANG__: JSON.stringify(cardLanguageOf()),
-    // Only a pool copy writes the other languages; `all` and `none` builds offer the build language alone.
-    __CARD_LANGS__: JSON.stringify(
-      (command !== "build" || mode === E2E_MODE
-        ? servedLanguages()
-        : bundleMode() === "pool"
-          ? carriedLanguagesOf()
-          : [cardLanguageOf()]
-      ).join(","),
-    ),
+    __CARD_LANGS__: JSON.stringify(carriedLanguages(command, mode).join(",")),
   },
-  plugins: [artCopyPlugin(), cardArtPlugin(), marvelcdbImportPlugin(), releaseHistoryPlugin(), e2eModulesPlugin()],
+  plugins: [
+    artCopyPlugin(),
+    cardArtPlugin(),
+    marvelcdbImportPlugin(),
+    releaseHistoryPlugin(),
+    e2eModulesPlugin(),
+    bootLanguagesPlugin(carriedLanguages(command, mode)),
+  ],
   worker: { format: "es" },
   optimizeDeps: {
     // Scenes load by dynamic import, so on a cold cache the dev server finds these only when a screen first opens,

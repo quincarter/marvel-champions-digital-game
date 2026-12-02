@@ -8,6 +8,8 @@ export const en = {
   "title.eyebrow": "DIGITAL EDITION",
   "title.newGame": "New game",
   "title.starting": "Starting…",
+  // The first-load loader's line, drawn by index.html before any module runs (kept in step by `ui/boot-loader.test.ts`).
+  "boot.assembling": "Assembling the cards…",
   "title.decks": "Decks & Collection",
   "title.campaign": "Campaign",
   "title.extras": "Extras",
