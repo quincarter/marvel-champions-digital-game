@@ -35,8 +35,14 @@ import { collectStops } from "../dom/element-stops.js";
 import { guidePrefs } from "../guide/guide-store.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
 import { cardAboutOf, cardPlaySectionOf, deckInsightsNow, type CardPlaySection } from "../progression/card-play.js";
+import type { AnyCard } from "@mc/content";
+import { currentCardsById } from "../content/pool.js";
+import { linkedCardsOf } from "../view/linked-cards.js";
+import { CardEvents } from "../dom/card-events.js";
+import { HoverPreview, screenHoverArea } from "../ui/card-hover-preview.js";
+import type { LinkedChips } from "./inspect/context.js";
 import { cardById } from "./inspect/subject.js";
-import { artLanguageNow } from "../art/art-source.js";
+import { artLanguageNow, defaultFaceFor } from "../art/art-source.js";
 import { localizedLabelOf } from "../view/card-text.js";
 import { packInfos } from "./deck-builder/pool-data.js";
 import { appSession } from "../session.js";
@@ -73,6 +79,18 @@ const padOnly =
   (set, snapshot) =>
     set === "pad" ? glyphsForShortcut(id, snapshot.state, snapshot.settings) : null;
 
+/** The linked cards of `card`, one chip each (a name once, however many copies the set holds). */
+function linkedChipsOf(card: AnyCard): LinkedChips | null {
+  const { brings, broughtBy } = linkedCardsOf(card, currentCardsById().values());
+  const named = (cards: readonly AnyCard[]) => {
+    const seen = new Set<string>();
+    return cards
+      .map((c) => ({ cardId: c.id as string, name: localizedLabelOf(c, artLanguageNow()) }))
+      .filter((c) => !seen.has(c.name) && seen.add(c.name));
+  };
+  return brings.length === 0 && broughtBy.length === 0 ? null : { brings: named(brings), broughtBy: named(broughtBy) };
+}
+
 export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #subject: Subject = { instanceId: null, card: undefined, reference: undefined, sideStep: 0 };
   #siblings: readonly InstanceId[] = [];
@@ -95,6 +113,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #about: CardPlaySection | null = null;
   #deckCopies: number | null = null;
   #aboutOn = false;
+  /** The card the sheet was opened on and its deck copies, put back when a linked card's chip leads back to it. */
+  #home: { readonly card: NonNullable<Subject["card"]>; readonly deckCopies: number | null } | null = null;
+  #linked: LinkedChips | null = null;
+  #cards: CardEvents | null = null;
+  #hover: HoverPreview | null = null;
   /** The card instance the guide wants a `TRY THIS` stamp on (guided mode G7b), set by `BoardGuideMount` via `setGuidePick`. */
   #guidePickInstanceId: InstanceId | null = null;
   /** This opening's `TRY THIS` stamp, gliding in from the board's highlight (#552). */
@@ -117,6 +140,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#choice = data.choice;
     this.#deckCopies = data.deckCopies ?? null;
     this.#aboutOn = data.about === true;
+    this.#home = data.card ? { card: data.card, deckCopies: this.#deckCopies } : null;
     this.#note = data.note;
     this.#expanded = false;
 
@@ -135,6 +159,15 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     element.addEventListener("mc-inspect-page", (event) => {
       if (this.takePress()) this.#heard(event.detail);
     });
+    // The card hover popover is drawn in the canvas (its box a hole in the panel); a linked-card chip raises the events.
+    const hover = new HoverPreview(this, {
+      cardIds: () => this.#cards?.hovered() ?? new Map(),
+      area: (pointer) => screenHoverArea(this, pointer),
+    });
+    this.#hover = hover;
+    region.forwardMouseMoves(() => hover.suppress());
+    this.#cards = new CardEvents(region);
+    this.#cards.onInspect = (id) => this.#openCardById(id);
     region.setHoles(() => this.#holes());
     // The close wording follows the input in use: a pad press (or a key) redraws the sheet when that changes it.
     const offInput = onInputDeviceChange(() => {
@@ -161,6 +194,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       offInput();
+      this.#hover?.destroy();
+      this.#hover = null;
+      this.#cards?.destroy();
+      this.#cards = null;
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       this.#unscroll?.();
@@ -191,6 +228,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #loadYourPlay(): void {
     this.#yourPlay = null;
     this.#about = null;
+    this.#linked = null;
     const subject = playSubjectOf(this.#subject);
     if (!subject) return;
     const card = this.#aboutOn ? cardById(subject.cardId) : undefined;
@@ -210,6 +248,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
         : null;
     // The tags and the deck's copies need no games: they show at once.
     this.#about = aboutOf(null);
+    this.#linked = card ? linkedChipsOf(card) : null;
     void deckInsightsNow(() => appSession().store.listSaves()).then(
       (insights) => {
         const now = playSubjectOf(this.#subject);
@@ -290,6 +329,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       case "card":
         this.#openCard(detail.id as InstanceId);
         break;
+      case "cardId":
+        this.#openCardById(detail.id);
+        break;
     }
   }
 
@@ -299,6 +341,23 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const game = tableGame(appSession().store.state.game);
     if (!this.#siblings.includes(id) && game) this.#siblings = [...tuckedSiblings(game, id)];
     this.#show(id);
+  }
+
+  /** Opens a card named by id (a linked card) as a printed card with no game behind it, in place (#1135). */
+  #openCardById(cardId: string): void {
+    const card = cardById(cardId);
+    if (!card || this.#subject.card?.cardId === card.id) return;
+    const home = this.#home?.card.cardId === card.id ? this.#home : null;
+    this.#subject = {
+      instanceId: null,
+      card: home ? home.card : { cardId: card.id, face: defaultFaceFor(card) },
+      reference: undefined,
+      sideStep: 0,
+    };
+    this.#deckCopies = home ? home.deckCopies : null;
+    this.#siblings = [];
+    this.#hover?.suppress();
+    this.#show(null);
   }
 
   /** Steps through whatever list the overlay was opened from. */
@@ -311,7 +370,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     if (next) this.#show(next);
   }
 
-  #show(id: InstanceId): void {
+  #show(id: InstanceId | null): void {
     this.#subject = { ...this.#subject, instanceId: id, sideStep: 0 };
     this.#expanded = false;
     this.#loadYourPlay();
@@ -391,6 +450,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       playListed,
       yourPlay: this.#yourPlay,
       about: this.#about,
+      linked: this.#linked,
       howItWorksOn: guidePrefs().level !== "off",
       largeCardText: appSession().settings.largeCardText,
       siblingCount: this.#siblings.length,
@@ -517,6 +577,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // The stamp's own box, not the Play button it sits on: the button is the panel's, and a hole over it would erase it.
     const stamp = this.#guideStamp.stampRect(this);
     if (stamp) holes.push(stamp);
+    const popover = this.#hover?.shownRect;
+    if (popover && this.#cards?.hasHover) holes.push(popover);
     const strip = mounted.element.stripArea;
     if (strip) holes.push(mounted.region.rectOf(strip));
     return holes;

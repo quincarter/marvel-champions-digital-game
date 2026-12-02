@@ -21,7 +21,7 @@ export interface InspectNoticeInput {
 export interface InspectChipInput {
   readonly text: string;
   /** What a tap raises, or null for a plain trait. */
-  readonly action: { readonly type: "keyword" | "card"; readonly id: string } | null;
+  readonly action: { readonly type: "keyword" | "card" | "cardId"; readonly id: string } | null;
 }
 
 export interface InspectChipRowInput {
