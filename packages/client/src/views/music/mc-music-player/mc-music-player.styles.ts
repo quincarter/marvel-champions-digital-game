@@ -93,6 +93,10 @@ export const McMusicPlayerStyles = css`
   }
   mc-volume-slider {
     height: 40px;
+    /* Beside Pause the row is narrow: slimmer steps and percent leave the track room to drag. */
+    --mc-volume-gap: 6px;
+    --mc-volume-step-width: 30px;
+    --mc-volume-label-width: 34px;
   }
   mc-track-list {
     flex: 0 1 auto;
