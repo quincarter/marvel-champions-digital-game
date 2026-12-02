@@ -17,7 +17,8 @@ import type Phaser from "phaser";
 import { couchModeFactor, fpsLimitOf, type FrameRate, type Settings } from "../settings.js";
 import { applyCouchMode, couchFactorInUse, setCouchFactorHandler } from "../ui/render-resolution.js";
 import { setTextResolution } from "../ui/theme.js";
-import { currentRenderScale, setRenderScale } from "../ui/render-scale.js";
+import { currentRenderScale, realDrawingBufferSize, setRenderScale } from "../ui/render-scale.js";
+import { pageAndBufferOf } from "./display-diagnostics.js";
 import { drawsAtScreenDensity, renderScaleFor, screenEnvironment, textResolutionFor } from "./screen-density.js";
 import { appSession } from "../session.js";
 import { knownHardware } from "./device-hardware.js";
@@ -135,7 +136,8 @@ export function displayLineOf(width: number, height: number): { readonly display
   const refresh = knownRefreshInfo();
   return {
     display:
-      `${Math.round(width * scale)}x${Math.round(height * scale)} at ${scale}x (devicePixelRatio ${env.devicePixelRatio}), ` +
+      `${Math.round(width * scale)}x${Math.round(height * scale)} at ${scale}x (devicePixelRatio ${env.devicePixelRatio}` +
+      `${pageAndBufferOf(globalThis.visualViewport?.scale, realDrawingBufferSize())}), ` +
       `resolution ${renderScale}, frame rate ${frameRate}${refresh ? ` (screen up to ${refresh.maxRefreshRate} Hz)` : ""} · ` +
       `${tier}${summary ? ` (${summary})` : ""}`,
   };

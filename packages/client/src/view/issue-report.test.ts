@@ -207,6 +207,15 @@ describe("the Display line (#320)", () => {
   });
 });
 
+describe("the Layout lines (#1112)", () => {
+  test("each snapshot gets its own line after Display; none are written when there are none", () => {
+    const layout = ["first screen: inner 402x874", "now: inner 402x874"];
+    const text = issueReportText({ environment: { ...environment, layout }, game: null, snapshot: {} });
+    expect(text).toContain("Layout first screen: inner 402x874\nLayout now: inner 402x874");
+    expect(issueReportText({ environment, game: null, snapshot: {} })).not.toContain("Layout ");
+  });
+});
+
 describe("the report's Play line", () => {
   test("names single player or the online room's mode and this device's part", () => {
     expect(playLineOf({ role: "none", mode: "standard", mySeats: [] })).toBe("Single player, not in an online room");
