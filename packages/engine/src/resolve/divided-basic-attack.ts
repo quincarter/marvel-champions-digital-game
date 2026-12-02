@@ -31,12 +31,13 @@
  * Basic thwart divisions are not touched here: they are still fixed as the command is made.
  */
 import { type Ctx, findFrame, requestChoice, setFrame, updateFrame } from "../ctx.js";
-import type { InstanceId } from "../ids.js";
+import type { FrameId, InstanceId } from "../ids.js";
+import type { TriggerEvent } from "../trigger-events.js";
 import { characterProfile } from "../query.js";
 import { statUsedInPlaceOf } from "../rules.js";
 import { displayNameOf } from "../visibility.js";
 import { endedByElimination } from "./eliminated-attack.js";
-import type { Frame } from "./frames.js";
+import { type Frame, pushEventsJoiningResponses } from "./frames.js";
 
 /** The attack a division is settled for, without its `divisionToChoose`: the event as it deals its damage. */
 function settled(frame: Frame<"event">, amount: number): Frame<"event"> {
@@ -155,4 +156,93 @@ function applyShares(
   }
   const target = targetOf(frame);
   setFrame(ctx, settled(frame, target === null ? 0 : (shares[target] ?? 0)));
+}
+
+// Divided basic attack: one attack, damage simultaneous (RRG 1.8 FAQ "Wasp (#1C)" p. 61). After-attack triggers open
+// only after the attack resolves (RRG "Attack (Player Ability Type)" p. 10, steps 7-8); generic "after you attack"
+// once, "after you attack [an enemy]" once per attacked enemy (p. 10, Response p. 38; owner #1012 A). Targets fixed at
+// declaration; guard removed mid-attack does not open the villain (p. 61).
+//
+// Each share is still its own `attack` event, resolved in the order the player gave them, each with its own "when …
+// attacks" interrupt window and damage (the damage interrupts per damaged enemy come before damage is placed, RRG 1.8
+// "Damage", p. 14). What is held to the end is everything after the damage:
+// - every earlier share's response window joins the last share's (`responsesWith`), its damage conditions and overkill
+//   spill with it, so one window opens once the last share's damage, defeats and overkill have resolved: tiered forced
+//   first (p. 5), "after you attack" heard once (on the first share; `dividedFollower`, `resolve/triggers.ts`) and
+//   "after you attack [an enemy]" once per attacked enemy, each reading that enemy's own results;
+// - no share names its enemy as attacked as its damage is dealt: each `characterAttacked` (retaliate, "after … is
+//   attacked") is held on the last share's frame (`dividedAttacked`) and pushed, in share order (the player's), once
+//   the last share's damage has resolved, joining that window. Retaliate then reads each enemy as the attack leaves it:
+//   one its share defeated does not retaliate (RRG 1.8 p. 10 step 7, "still in play after the attack resolves").
+
+/** Marks the event frames of a divided basic attack's shares (`dividedAttackLeader`, `responsesWith`); see above. */
+export function markDividedAttackShares(ctx: Ctx, frameIds: readonly FrameId[]): void {
+  const leader = frameIds[frameIds.length - 1];
+  if (frameIds.length < 2 || leader === undefined) return;
+  for (const id of frameIds) {
+    updateFrame(ctx, id, (f) =>
+      f.kind === "event" && f.event.kind === "attack"
+        ? { ...f, dividedAttackLeader: leader, ...(id !== leader ? { responsesWith: leader } : {}) }
+        : f,
+    );
+  }
+}
+
+/**
+ * Holds a share's `characterAttacked` on its last share's frame, for `releaseDividedAttacked`. False when `frameId` is
+ * no share of a divided basic attack (or its last share has left the stack): the caller pushes it as for any attack.
+ */
+export function holdDividedAttacked(
+  ctx: Ctx,
+  frameId: FrameId,
+  attacked: Extract<TriggerEvent, { kind: "characterAttacked" }>,
+): boolean {
+  const frame = findFrame(ctx.state, frameId);
+  const leader = frame?.kind === "event" ? frame.dividedAttackLeader : undefined;
+  if (leader === undefined || findFrame(ctx.state, leader)?.kind !== "event") return false;
+  updateFrame(ctx, leader, (f) =>
+    f.kind === "event" ? { ...f, dividedAttacked: [...(f.dividedAttacked ?? []), attacked] } : f,
+  );
+  return true;
+}
+
+/**
+ * The last share of a divided basic attack has resolved its damage (or was not made): every `characterAttacked` the
+ * shares held is pushed now, in share order, joining this frame's response window. True when it pushed any; the frame
+ * then resolves on beneath them.
+ */
+export function releaseDividedAttacked(ctx: Ctx, frame: Frame<"event">): boolean {
+  const held = frame.dividedAttacked ?? [];
+  if (held.length === 0) return false;
+  const { dividedAttacked: _released, ...rest } = frame;
+  setFrame(ctx, rest);
+  pushEventsJoiningResponses(ctx, held, frame.frameId);
+  return true;
+}
+
+/**
+ * A share of a divided basic attack that was not made (its enemy left play first, or it was cancelled). When it was
+ * the share "after you attack" is heard on (no `dividedFollower`), the next share still to resolve takes that place,
+ * so the attack the other shares made still answers it once (owner #1012 A); this share is marked as a follower. True
+ * when it passed it on.
+ */
+export function passFirstShareOn(ctx: Ctx, frame: Frame<"event">): boolean {
+  const leader = frame.dividedAttackLeader;
+  if (leader === undefined || frame.event.kind !== "attack" || frame.event.dividedFollower === true) return false;
+  const next = ctx.state.stack.find(
+    (f): f is Frame<"event"> =>
+      f.frameId !== frame.frameId &&
+      f.kind === "event" &&
+      f.dividedAttackLeader === leader &&
+      f.event.kind === "attack" &&
+      f.event.dividedFollower === true,
+  );
+  if (next === undefined || next.event.kind !== "attack") return false;
+  const { dividedFollower: _first, ...event } = next.event;
+  setFrame(ctx, { ...next, event });
+  // This share is passed over from here on, so it is never passed on twice.
+  updateFrame(ctx, frame.frameId, (f) =>
+    f.kind === "event" && f.event.kind === "attack" ? { ...f, event: { ...f.event, dividedFollower: true } } : f,
+  );
+  return true;
 }

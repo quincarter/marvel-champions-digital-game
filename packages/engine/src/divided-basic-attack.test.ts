@@ -29,6 +29,48 @@ const RETALIATOR = stubMinion({
   keywords: [{ name: "retaliate", value: 1 }],
 });
 const PLAIN = stubMinion({ id: "plain-minion", atk: 0, sch: 0, hp: 9, boostIcons: 0 });
+const RETALIATOR2 = stubMinion({
+  id: "retaliator-two",
+  atk: 0,
+  sch: 0,
+  hp: 9,
+  boostIcons: 0,
+  keywords: [{ name: "retaliate", value: 2 }],
+});
+/** "Forced Interrupt: When this minion is attacked, discard it." (It leaves play before the attack's damage.) */
+const SLIP = stubAbility(
+  "slip.forced-interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "attack", selfIs: "target" } },
+    effects: [{ kind: "discardFromPlay", target: { kind: "self" } }],
+  }),
+);
+/** "Forced Interrupt: When this minion is attacked, cancel that attack." */
+const PARRY = stubAbility(
+  "parry.forced-interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "attack", selfIs: "target" } },
+    effects: [{ kind: "cancelTriggeringEvent" }],
+  }),
+);
+/** "Forced Response: After a character attacks, deal 1 damage to the second player's hero." (Heard by any attack.) */
+const WATCH = stubAbility(
+  "watch.forced-response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "attack" } },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "identityOf", player: { kind: "id", playerId: playerId("p2") } },
+        amount: { kind: "const", value: 1 },
+      },
+    ],
+  }),
+);
+const WATCHER = stubMinion({ id: "watcher", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [WATCH.ref] });
+const SLIPPERY = stubMinion({ id: "slippery", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [SLIP.ref] });
+const PARRYING = stubMinion({ id: "parrying", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [PARRY.ref] });
+const GUARD = stubMinion({ id: "guard-minion", atk: 0, sch: 0, hp: 9, boostIcons: 0, keywords: [{ name: "guard" }] });
 /** "Forced Interrupt: When this minion is attacked, deal 99 damage to the first player's hero." (Speed Demon's place.) */
 const BACKLASH = stubAbility(
   "backlash.forced-interrupt",
@@ -87,9 +129,10 @@ const bonus = (x: number) =>
  */
 function game(
   abilities: readonly ReturnType<typeof stubAbility>[],
-  options: { readonly first?: typeof RETALIATOR; readonly players?: 1 | 2 } = {},
+  options: { readonly first?: typeof RETALIATOR; readonly second?: typeof PLAIN; readonly players?: 1 | 2 } = {},
 ) {
   const first = options.first ?? RETALIATOR;
+  const second = options.second ?? PLAIN;
   const refs = abilities.map((a) => a.ref);
   const identity = stubIdentity({
     id: "divider",
@@ -103,13 +146,13 @@ function game(
     heroAbilities: refs,
     alterEgoAbilities: refs,
   });
-  const deps = depsOf(...abilities, BACKLASH);
+  const deps = depsOf(...abilities, BACKLASH, SLIP, PARRY, WATCH);
   const start = newGame({
     identity,
     deps,
     players: options.players ?? 1,
-    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED],
-    encounterDeck: [first.id, PLAIN.id, ...Array.from({ length: 10 }, () => PLAIN.id)],
+    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED, RETALIATOR2, GUARD, SLIPPERY, PARRYING, WATCHER],
+    encounterDeck: [first.id, second.id, ...Array.from({ length: 10 }, () => PLAIN.id)],
   });
   const hero = applyCommand(start, { type: "changeForm", playerId: p1 }, deps);
   if (!hero.ok) throw new Error(hero.error.message);
@@ -117,7 +160,7 @@ function game(
   const [deckId] = state.encounterDeckOrder;
   const piles = state.encounterDecks[deckId as string]!;
   const retaliator = piles.deck.find((id) => state.instances[id]?.cardId === first.id)!;
-  const plain = piles.deck.find((id) => state.instances[id]?.cardId === PLAIN.id)!;
+  const plain = piles.deck.find((id) => id !== retaliator && state.instances[id]?.cardId === second.id)!;
   const minions = [retaliator, plain];
   const staged: GameState = {
     ...state,
@@ -315,5 +358,223 @@ describe("a divided basic attack is one occurrence for 'after you attack' (#1135
       { targetInstanceId: table.retaliator, amount: 1 },
     ];
     expect(damageOf(attack(table, shares).after, table.hero)).toBe(1);
+  });
+});
+
+/** "[Forced] Response: After [shape], [effects]." */
+const respond = (
+  id: string,
+  on: Extract<AbilityDefinition["trigger"], { kind: "response" }>["on"],
+  effects: AbilityDefinition["effects"],
+) => stubAbility(`${id}.response`, def({ trigger: { kind: "response", forced: false, on }, effects }));
+const yourHero = { kind: "identityOf", player: { kind: "id", playerId: p1 } } as const;
+const hurtYou: AbilityDefinition["effects"] = [
+  { kind: "dealDamage", target: yourHero, amount: { kind: "const", value: 1 } },
+];
+
+/**
+ * Makes the attack (divided when `divide` has several shares), using `watched` whenever it is offered and recording
+ * the table as it is offered: both minions' damage, the hero's, and how many of the two minions are still in play.
+ */
+function attackWatching(
+  table: ReturnType<typeof game>,
+  divide: readonly { readonly targetInstanceId: InstanceId; readonly amount: number }[],
+  watched: ReturnType<typeof stubAbility>,
+) {
+  const result = applyCommand(
+    table.state,
+    {
+      type: "basicAttack",
+      playerId: p1,
+      attackerInstanceId: table.hero,
+      targetInstanceId: divide[0]!.targetInstanceId,
+      ...(divide.length > 1 ? { divide } : {}),
+    },
+    table.deps,
+  );
+  if (!result.ok) throw new Error(result.error.message);
+  const offers: { readonly first: number; readonly second: number; readonly hero: number; readonly inPlay: number }[] =
+    [];
+  const after = settle(
+    result.state,
+    (state: GameState) => {
+      const option = state.pendingChoice?.options.find((o) => o.optionId.includes(watched.ref.id));
+      if (!option) return defaultPick(state);
+      const inPlay = state.players[0]!.playArea.filter((id) => id === table.retaliator || id === table.plain).length;
+      offers.push({
+        first: damageOf(state, table.retaliator),
+        second: damageOf(state, table.plain),
+        hero: damageOf(state, table.hero),
+        inPlay,
+      });
+      return [option.optionId];
+    },
+    table.deps,
+  );
+  return { after, offers };
+}
+
+const withDamage = (state: GameState, damage: Readonly<Record<string, number>>): GameState => ({
+  ...state,
+  instances: {
+    ...state.instances,
+    ...Object.fromEntries(
+      Object.entries(damage).map(([id, n]) => [id, { ...state.instances[id as InstanceId]!, damage: n }]),
+    ),
+  },
+});
+
+// Codex review of #1136 (confirmed by the rules expert): each share was its own occurrence for what follows the damage,
+// so an optional "after you attack" response (Compact Darts) resolved after the first share and could damage or defeat
+// the second share's enemy before the attack reached it. RRG 1.8 FAQ "Wasp (#1C)" (p. 61): the damage is simultaneous;
+// "Attack (Player Ability Type)" (p. 10) steps 7-8: retaliate, then the other "after … attacks" abilities, once the
+// attack has resolved; Response (p. 38).
+describe("a divided basic attack's after-attack triggers wait for the whole attack (#1135, Codex on #1136)", () => {
+  it("an optional 'after you attack' response is offered once, after every share's damage and every retaliate", () => {
+    const darts = respond("darts", { on: "attack", selfIs: "source" }, hurtYou);
+    const table = game([DIVIDE, darts]);
+    const { offers } = attackWatching(
+      table,
+      [
+        { targetInstanceId: table.retaliator, amount: 2 },
+        { targetInstanceId: table.plain, amount: 1 },
+      ],
+      darts,
+    );
+    // Old code: offered after the first share, with the second share's enemy undamaged and no retaliate yet.
+    expect(offers).toEqual([{ first: 2, second: 1, hero: 1, inPlay: 2 }]);
+  });
+
+  it("'after you attack and defeat an enemy' answers each defeated enemy with its own excess, after all damage", () => {
+    // Moment of Triumph's shape (12030): heal your hero 1 for each excess damage dealt to that enemy by that attack.
+    const triumph = respond("triumph", { on: "attack", selfIs: "source", requireResults: { defeated: 1 } }, [
+      { kind: "heal", target: yourHero, amount: { kind: "eventResult", key: "excessDealt" } },
+    ]);
+    const table = game([DIVIDE, triumph], { first: PLAIN });
+    const staged = withDamage(table.state, { [table.hero]: 5, [table.retaliator]: 8, [table.plain]: 8 });
+    // 1 to the first (no excess), 2 to the second (1 excess).
+    const { after, offers } = attackWatching(
+      { ...table, state: staged },
+      [
+        { targetInstanceId: table.retaliator, amount: 1 },
+        { targetInstanceId: table.plain, amount: 2 },
+      ],
+      triumph,
+    );
+    // Offered once per defeated enemy, each time with both shares' damage dealt (both minions gone). Old code: the
+    // first offer came with the second minion still in play.
+    expect(offers.map((o) => o.inPlay)).toEqual([0, 0]);
+    expect(damageOf(after, table.hero)).toBe(4);
+  });
+
+  it("each attacked enemy retaliates after the whole attack: share 2's damage is dealt before share 1's retaliate", () => {
+    // Wasp at 1 hit point: the first enemy's retaliate ends the attack (RRG 1.8 p. 34) if it comes between shares.
+    const table = game([DIVIDE], { second: RETALIATOR2, players: 2 });
+    const staged = withDamage(table.state, { [table.hero]: 19 });
+    const { after } = attack({ ...table, state: staged }, [
+      { targetInstanceId: table.retaliator, amount: 2 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
+    // Old code: the second share's enemy took nothing.
+    expect([damageOf(after, table.retaliator), damageOf(after, table.plain)]).toEqual([2, 1]);
+  });
+
+  it("both attacked enemies retaliate (1 + 2); one its share defeated does not", () => {
+    const table = game([DIVIDE], { second: RETALIATOR2 });
+    const split = [
+      { targetInstanceId: table.retaliator, amount: 2 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ];
+    expect(damageOf(attack(table, split).after, table.hero)).toBe(3);
+    // The retaliate 2 minion at 8 of 9 damage: its share defeats it, so only the retaliate 1 is dealt.
+    const after = attack({ ...table, state: withDamage(table.state, { [table.plain]: 8 }) }, split).after;
+    expect(after.players[0]!.playArea).not.toContain(table.plain);
+    expect(damageOf(after, table.hero)).toBe(1);
+  });
+
+  it("targets are fixed at declaration: the villain behind a guard minion is refused even with the guard a share", () => {
+    const table = game([DIVIDE], { first: GUARD });
+    const villain = table.state.villains[0]!.instanceId;
+    const refused = applyCommand(
+      table.state,
+      {
+        type: "basicAttack",
+        playerId: p1,
+        attackerInstanceId: table.hero,
+        targetInstanceId: table.retaliator,
+        divide: [
+          { targetInstanceId: table.retaliator, amount: 2 },
+          { targetInstanceId: villain, amount: 1 },
+        ],
+      },
+      table.deps,
+    );
+    expect(refused.ok).toBe(false);
+    // The guard minion defeated by its share: the attack still reaches only the enemies chosen, not the villain.
+    const after = attack({ ...table, state: withDamage(table.state, { [table.retaliator]: 8 }) }, [
+      { targetInstanceId: table.retaliator, amount: 2 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]).after;
+    expect(after.players[0]!.playArea).not.toContain(table.retaliator);
+    expect(damageOf(after, table.plain)).toBe(1);
+    expect(damageOf(after, villain)).toBe(0);
+  });
+
+  // Code review of the fix: the last share's release of the held `characterAttacked` on each path it can end by.
+  const darts = respond("darts", { on: "attack", selfIs: "source" }, hurtYou);
+  const lastShareNotMade = (second: typeof PLAIN) => {
+    const table = game([DIVIDE, darts], { second });
+    return attackWatching(
+      table,
+      [
+        { targetInstanceId: table.retaliator, amount: 2 },
+        { targetInstanceId: table.plain, amount: 1 },
+      ],
+      darts,
+    );
+  };
+
+  it("the last share's enemy left play first: share 1's enemy still retaliates, 'after you attack' once", () => {
+    // The second share deals nothing (RRG 1.8 "Consequential Damage", p. 13); its enemy is gone, the first was attacked.
+    expect(lastShareNotMade(SLIPPERY).offers).toEqual([{ first: 2, second: 0, hero: 1, inPlay: 1 }]);
+  });
+
+  it("the last share was cancelled: share 1's enemy still retaliates, 'after you attack' once", () => {
+    expect(lastShareNotMade(PARRYING).offers).toEqual([{ first: 2, second: 0, hero: 1, inPlay: 2 }]);
+  });
+
+  it("the first share's enemy left play first: 'after you attack' is still heard once, on the share that was made", () => {
+    const table = game([DIVIDE, darts], { first: SLIPPERY, second: RETALIATOR2 });
+    const { offers } = attackWatching(
+      table,
+      [
+        { targetInstanceId: table.retaliator, amount: 2 },
+        { targetInstanceId: table.plain, amount: 1 },
+      ],
+      darts,
+    );
+    expect(offers).toEqual([{ first: 0, second: 1, hero: 2, inPlay: 1 }]);
+  });
+
+  it("a player eliminated as the last share is made ends the whole attack: no 'after … attacks' (RRG 1.8 p. 34)", () => {
+    // Share 1 hits the watching minion, which answers any attack; share 2's minion eliminates Wasp's player as it is
+    // attacked. The other player's hero would take the watcher's 1 if the attack's "after … attacks" window opened.
+    const table = game([DIVIDE], { first: WATCHER, second: DEMON, players: 2 });
+    const { after } = attack(table, [
+      { targetInstanceId: table.retaliator, amount: 2 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
+    expect(damageOf(after, table.retaliator)).toBe(2);
+    expect(damageOf(after, after.players[1]!.identity.instanceId)).toBe(0);
+  });
+
+  it("an undivided basic attack is unchanged: retaliate, then 'after you attack' once, after its damage", () => {
+    const darts = respond("darts", { on: "attack", selfIs: "source" }, hurtYou);
+    const table = game([DIVIDE, darts]);
+    const { after, offers } = attackWatching(table, [{ targetInstanceId: table.retaliator, amount: 3 }], darts);
+    expect(offers).toEqual([{ first: 3, second: 0, hero: 1, inPlay: 2 }]);
+    expect(damageOf(after, table.hero)).toBe(2);
   });
 });

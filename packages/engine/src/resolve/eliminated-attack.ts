@@ -46,8 +46,14 @@ export function endEliminatedAttack(ctx: Ctx, frame: Frame<"event">): void {
       reason: "attackerLeftPlay",
     });
   }
-  const { attacked: _attacked, attackWaiting: _waiting, joinedResponses = [], ...rest } = frame;
-  const kept = joinedResponses.filter((event) => event.kind !== "characterAttacked");
+  // A divided basic attack's held `characterAttacked` (`dividedAttacked`) go too: no enemy of it is named as attacked.
+  const { attacked: _attacked, attackWaiting: _waiting, dividedAttacked: _held, joinedResponses = [], ...rest } = frame;
+  // The last share of a divided basic attack ends the whole attack (p. 34): the earlier shares' `attack` events it was
+  // handed open no "after … attacks" window either. Their damage conditions stay, as the damage was dealt.
+  const divided = frame.dividedAttackLeader !== undefined;
+  const kept = joinedResponses.filter(
+    (event) => event.kind !== "characterAttacked" && !(divided && event.kind === "attack"),
+  );
   setFrame(ctx, { ...rest, stage: "done", ...(kept.length > 0 ? { joinedResponses: kept } : {}) });
 }
 

@@ -1,7 +1,12 @@
 /** Event frames (interrupts → apply → responses) and the state change each event kind makes. */
 
 import { declareFriendlyDefender } from "./friendly-attack.js";
-import { settleBasicAttackDivision } from "./divided-basic-attack.js";
+import {
+  holdDividedAttacked,
+  passFirstShareOn,
+  releaseDividedAttacked,
+  settleBasicAttackDivision,
+} from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
 import type { CardId } from "@mc/content";
 import { applyStatusBeingGiven, statusGiveNotMade, statusStillToGive } from "./status-being-given.js";
@@ -444,6 +449,10 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         // enemy attack ends before damage is dealt, abilities that trigger after an attack or after a character
         // defends an attack resolve as normal"). So these run even on the cancel path.
         if (stepDeferredResponses(ctx, frame)) return;
+        // A cancelled share of a divided basic attack: the next share is heard by "after you attack" in its place, and
+        // a cancelled last share still names the enemies the earlier shares attacked.
+        if (passFirstShareOn(ctx, frame)) return;
+        if (releaseDividedAttacked(ctx, frame)) return;
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
         if (openJoinedResponses(ctx, frame)) return;
         // "At the end of this attack" delayed effects created before the attack ended (in its "when [enemy] attacks"
@@ -536,6 +545,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         endEliminatedAttack(ctx, frame);
         return;
       }
+      // The last share of a divided basic attack: the attack has dealt all its damage, so each enemy its shares
+      // attacked is named now (retaliate), joining this window (`divided-basic-attack.ts`).
+      if (releaseDividedAttacked(ctx, frame)) return;
       // An "(attack)" ability's attack waits for the rest of its ability before it finishes (RRG 1.8 "Attack (Player
       // Ability Type)", p. 10: the ability is a single attack; owner ruling Q47, `attack-ability.ts`). Its results go
       // to the instruction that made it now, as the ability's next instructions read them.
@@ -606,7 +618,10 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         stage: "done",
         ...(forcedResponses > 0 ? { vars: { ...frame.vars, forcedResponses } } : {}),
       });
-      if (joinLaterResponses(ctx, frame, event, spills)) {
+      // An earlier share of a divided basic attack hands on its damage conditions too: they are the one attack's, and
+      // open in the last share's window (`divided-basic-attack.ts`).
+      const handedOn = frame.dividedAttackLeader !== undefined ? [...handed, ...spills] : spills;
+      if (joinLaterResponses(ctx, frame, event, handedOn)) {
         // Its responses wait for the later frame's window (`pushEventsSharingResponses`).
         if (sentenceHeld.length > 0) openHeldSentenceResponses(ctx, sentenceHeld);
       } else if (sentenceHeld.length > 0) {
@@ -647,6 +662,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // step 6 triggers. Any still held here (a frame whose responses joined a later frame's) open now, together, and
       // then "at the end of this attack" delayed effects (RRG 1.8 "Delayed Effect", p. 16) below.
       if (stepDeferredResponses(ctx, frame)) return;
+      // The last share of a divided basic attack that was not made (its enemy left play): the earlier shares' enemies
+      // are still named as attacked, joining the window below.
+      if (releaseDividedAttacked(ctx, frame)) return;
       // Handed-over conditions this frame's own response window never gathered (it found nothing to do, or deferred).
       if (openJoinedResponses(ctx, frame)) return;
       // "At the end of this attack": run after the response window, before the event is gone.
@@ -2935,6 +2953,9 @@ function applyPlayerAttack(
       reason: "targetLeftPlay",
     });
     abortForLeftTarget(ctx, frameId, event.attackerInstanceId, "attack");
+    // A divided basic attack's share not made: "after you attack" is heard on the next share instead.
+    const aborted = findFrame(ctx.state, frameId);
+    if (aborted?.kind === "event") passFirstShareOn(ctx, aborted);
     return false;
   }
   if (profile?.missing.includes("atk")) return;
@@ -3061,6 +3082,12 @@ function applyPlayerAttack(
     // (`recordKeywordsIgnored`) would otherwise be dropped, and "after you ignore guard" never answer the attack.
     updateFrame(ctx, frameId, (f) => (f.kind === "event" ? { ...f, attacked: [...(f.attacked ?? []), attacked] } : f));
     pushEvents(ctx, [damage]);
+    return;
+  }
+  // A share of a divided basic attack names its enemy as attacked only once the last share's damage has resolved
+  // (`holdDividedAttacked`; RRG 1.8 FAQ "Wasp (#1C)", p. 61, and p. 10 steps 7-8: see `divided-basic-attack.ts`).
+  if (holdDividedAttacked(ctx, frameId, attacked)) {
+    pushEventsJoiningResponses(ctx, [damage], frameId);
     return;
   }
   // Both join the attack's own response window: items 7–8 of RRG 1.8 "Attack (Player Ability Type)" (p. 9) resolve

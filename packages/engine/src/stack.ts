@@ -332,6 +332,20 @@ export type StackFrame =
       /** Events handed over by frames whose `responsesWith` is this one; this frame's response window gathers them. */
       readonly joinedResponses?: readonly TriggerEvent[];
       /**
+       * A share of a divided basic attack (Giant Wasp; `resolve/divided-basic-attack.ts`): the frame of its last share,
+       * which every share's frame names (the last one itself). The shares are one attack (RRG 1.8 FAQ "Wasp (#1C)",
+       * p. 61): every earlier share's responses join the last share's window (`responsesWith`), and no share names its
+       * enemy as attacked (`characterAttacked`, retaliate) until the last share's damage has resolved
+       * (`dividedAttacked`).
+       */
+      readonly dividedAttackLeader?: FrameId;
+      /**
+       * On the last share of a divided basic attack (`dividedAttackLeader`): the `characterAttacked` of each share whose
+       * damage has been dealt, in share order, held until the last share's damage has resolved and then pushed to join
+       * its response window (`releaseDividedAttacked`).
+       */
+      readonly dividedAttacked?: readonly Extract<TriggerEvent, { kind: "characterAttacked" }>[];
+      /**
        * The response windows a sentence held (`Frame<"effects">.heldSentenceResponses`, one entry per occurrence) and
        * handed to this event, the attack or thwart of the "(attack)"/"(thwart)" ability that sentence ended: they join
        * this event's own response window, each as a triggering condition group of its own (`Frame<"window">

@@ -457,10 +457,15 @@ function matchesRest(
   deps: EngineDeps,
 ): boolean {
   const subjects = eventSubjects(event);
-  // A later share of a divided basic attack is the same attack as the first (#1012 A): "after you attack" is heard on
-  // the first share only; a pattern about the attacked enemy is heard on every share: one that names it (`targetIs`,
-  // `selfIs: "target"`) or reads a result of that enemy's own attack (`requireResults`, `resultsAtMost`: "attack and
-  // defeat/damage an enemy"). An `anyOf` envelope leaves it to its alternatives, each gated the same way.
+  // Divided basic attack: one attack, damage simultaneous (RRG 1.8 FAQ "Wasp (#1C)" p. 61). After-attack triggers open
+  // only after the attack resolves (RRG "Attack (Player Ability Type)" p. 10, steps 7-8); generic "after you attack"
+  // once, "after you attack [an enemy]" once per attacked enemy (p. 10, Response p. 38; owner #1012 A). Targets fixed
+  // at declaration; guard removed mid-attack does not open the villain (p. 61).
+  // Every share's conditions open in the last share's one window (`divided-basic-attack.ts`). A later share is the
+  // same attack as the first: "after you attack" is heard on the first share only; a pattern about the attacked enemy
+  // is heard on every share: one that names it (`targetIs`, `selfIs: "target"`) or reads a result of that enemy's own
+  // attack (`requireResults`, `resultsAtMost`: "attack and defeat/damage an enemy"). An `anyOf` envelope leaves it to
+  // its alternatives, each gated the same way.
   if (
     event.kind === "attack" &&
     event.dividedFollower === true &&

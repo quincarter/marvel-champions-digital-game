@@ -55,6 +55,7 @@ function table(extraCode: string) {
 /** Divided attack (`shares`: first 1 / second 3 etc. as the command's own split); counts offers of `abilityId`. */
 function attack(state: GameState, first: InstanceId, second: InstanceId, split: readonly [number, number], id: string) {
   let offers = 0;
+  const seen: { readonly first: number; readonly second: number }[] = [];
   const after = settle(
     runWith(WAVE9_DEPS, state, {
       type: "basicAttack",
@@ -70,6 +71,7 @@ function attack(state: GameState, first: InstanceId, second: InstanceId, split: 
       const hit = s.pendingChoice?.options.find((o) => o.optionId.endsWith(id));
       if (hit) {
         offers++;
+        seen.push({ first: damageIfInPlay(s, first), second: damageIfInPlay(s, second) });
         return [hit.optionId];
       }
       return firstLegal(s);
@@ -77,8 +79,12 @@ function attack(state: GameState, first: InstanceId, second: InstanceId, split: 
     undefined,
     WAVE9_DEPS,
   );
-  return { after, offers: () => offers };
+  return { after, offers: () => offers, seen };
 }
+
+/** A minion's damage, or -1 once it has left play (defeated). */
+const damageIfInPlay = (state: GameState, id: InstanceId): number =>
+  state.players[0]!.playArea.includes(id) ? inst(state, id).damage : -1;
 
 describe("Giant Wasp's divided basic attack is one attack for 'after you attack' (#1135, #1012 A)", () => {
   it("Compact Darts' 'after your hero attacks' response is offered once for a two-target divided attack", () => {
@@ -91,6 +97,19 @@ describe("Giant Wasp's divided basic attack is one attack for 'after you attack'
     expect(inst(run.after, darts).counters.dart).toBe(2);
   });
 
+  // Codex review of #1136 (rules expert): the attack's damage is simultaneous (FAQ "Wasp (#1C)", p. 61), and "after your
+  // hero attacks" resolves once the attack has resolved (RRG 1.8 "Attack (Player Ability Type)", p. 10, step 8), so
+  // Compact Darts cannot strike the second share's enemy before Wasp's own damage reaches it.
+  it("Compact Darts is offered only after both shares' damage has been dealt", () => {
+    const { start, first, second } = table("27182a");
+    const darts = Object.entries(start.instances).find(([, i]) => i?.cardId === cardId("27182a"))?.[0] as InstanceId;
+    const loaded = patchInstance(start, darts, { counters: { dart: 3 } });
+    const state = forceMinionIntoPlay(forceMinionIntoPlay(loaded, first, P1), second, P1);
+    const run = attack(state, first, second, [1, 1], DARTS);
+    // Old code: offered after the first share, with the second minion still at 0 damage.
+    expect(run.seen).toEqual([{ first: 1, second: 1 }]);
+  });
+
   it("Moment of Triumph is offered for a defeat on the second share (1 + 1, the second at 2 of 3 damage), once", () => {
     const { start, first, second } = table("12030");
     const state = patchInstance(forceMinionIntoPlay(forceMinionIntoPlay(start, first, P1), second, P1), second, {
@@ -99,6 +118,8 @@ describe("Giant Wasp's divided basic attack is one attack for 'after you attack'
     const run = attack(state, first, second, [1, 1], TRIUMPH);
     expect(run.after.players[0]!.playArea).not.toContain(second);
     expect(run.offers()).toBe(1);
+    // Offered once the whole attack has resolved: the first minion has its share too.
+    expect(run.seen).toEqual([{ first: 1, second: -1 }]);
   });
 });
 
