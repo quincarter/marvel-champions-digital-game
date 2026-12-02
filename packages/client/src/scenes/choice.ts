@@ -1535,7 +1535,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
     // Every option on the card is listed: one the engine did not offer is drawn disabled, with why (#412).
     const rows = choiceRowsOf(
-      choice,
+      shown,
       choice.prompt.kind === "chooseOption" && choice.prompt.unavailable && state.game
         ? unavailableOptionReasons(state.game, choice.prompt.unavailable, gameDeps())
         : [],
@@ -3495,7 +3495,8 @@ export class ChoiceOverlay extends Phaser.Scene {
     const engagedHeight = engagedForms.length > 0 ? 16 : 0;
     // What a damage window's option prevents, in words under the scan and as the frame's colour (#1135).
     const prevents = this.#tilePrevents.get(option.optionId);
-    const preventHeight = prevents ? 18 : 0;
+    // 18 for the note, 8 more so it sits inside the frame's stroke rather than on the tile's edge.
+    const preventHeight = prevents ? 26 : 0;
     const countersHeight = (counters ? 18 : 0) + engagedHeight + preventHeight;
     const inner: Rect = {
       x: slot.x + 3,
@@ -3600,14 +3601,14 @@ export class ChoiceOverlay extends Phaser.Scene {
       const row = inner.y + inner.height + engagedHeight + (counters ? 18 : 0);
       const frame = this.add.graphics();
       frame.lineStyle(3, hue, hueAlpha).strokeRect(slot.x + 5, slot.y + 5, slot.width - 10, slot.height - 10);
-      frame.fillStyle(hue, hueAlpha).fillRect(inner.x, row + 2, 5, preventHeight - 4);
+      frame.fillStyle(hue, hueAlpha).fillRect(inner.x + 4, row + 2, 5, 14);
       const words = this.add
-        .text(inner.x + inner.width / 2 + 3, row + preventHeight / 2, prevents.note, {
+        .text(inner.x + inner.width / 2 + 5, row + 9, prevents.note, {
           ...textStyle(typeRole.label, surface.ink.hex),
           fontSize: "11px",
         })
         .setOrigin(0.5);
-      fitText(words, inner.width - 12, 11);
+      fitText(words, inner.width - 24, 11);
     }
 
     // Identical copies shown as one tile: "×2". Picking it picks one of them (#1135).
@@ -3670,9 +3671,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       fitWrapped(caption, inner.width - 8, 2, 11);
       const captionHeight = Math.max(20, Math.ceil(caption.height) + 8);
       const band: Rect = {
-        x: inner.x,
+        // Inside the prevention frame's stroke, not over it.
+        x: inner.x + (prevents ? 5 : 0),
         y: inner.y + inner.height - captionHeight,
-        width: inner.width,
+        width: inner.width - (prevents ? 10 : 0),
         height: captionHeight,
       };
       const bandG = this.add.graphics();

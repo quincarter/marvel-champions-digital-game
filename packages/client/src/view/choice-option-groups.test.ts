@@ -2,6 +2,7 @@ import { applyCommand, createGame, type GameState } from "@mc/engine";
 import { wave1Scenario } from "@mc/cards";
 import { describe, expect, test } from "vitest";
 import { POOL_DEPS } from "../content/pool.js";
+import { choiceRowsOf } from "./choice-option-rows.js";
 import { groupIdenticalOptions } from "./choice-option-groups.js";
 import { optionPreventionsOf } from "./choice-prevention.js";
 import { DAMAGE_INTERRUPT_CONFIG } from "../store/dev-damage-interrupt-game.js";
@@ -74,6 +75,17 @@ describe("identical options and prevention in a damage window", () => {
     expect(grouped.choice.options.length).toBe(choice.options.length - 1);
     expect([...grouped.counts.values()]).toEqual([2]);
     expect(grouped.choice.maxSelections).toBeLessThanOrEqual(grouped.choice.options.length);
+  });
+
+  test("the row list built from the grouped prompt never indexes past the shown options", () => {
+    const state = damageWindow(2);
+    const grouped = groupIdenticalOptions(state, state.pendingChoice!, POOL_DEPS);
+    const rows = choiceRowsOf(grouped.choice, []);
+    expect(rows.length).toBe(grouped.choice.options.length);
+    for (const row of rows) {
+      expect(row.kind).toBe("option");
+      if (row.kind === "option") expect(grouped.choice.options[row.optionIndex]).toBeDefined();
+    }
   });
 
   test("one Backflip is not grouped and says it prevents all", () => {
