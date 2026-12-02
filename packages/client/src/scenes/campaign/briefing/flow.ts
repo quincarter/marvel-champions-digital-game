@@ -341,8 +341,10 @@ export class BriefingFlow {
       if (!this.#alive) return;
       const playing = state.data.replaySeed === undefined ? gameInProgressOf(record, saves) : null;
       if (playing) {
-        await store.resume(playing.id, { signal: this.#host.signal });
+        const opened = await store.resume(playing.id, { signal: this.#host.signal });
         if (!this.#alive) return;
+        // False: a newer open took the session first, so the game on it is not this issue's (#1106 review). Open works again.
+        if (!opened) return void this.#release();
         if (store.state.status !== "failed") {
           const board = store.state.game?.step.phase === "setup" ? SCENES.setupDeal : SCENES.board;
           if (!(await this.#go(board)) && this.#alive) fail(t("briefing.error.setup"));
@@ -352,8 +354,11 @@ export class BriefingFlow {
       const composed = campaignService().launchConfig(record);
       const replaySeed = state.data.replaySeed;
       const config = replaySeed === undefined ? composed : { ...composed, seed: replaySeed };
-      await store.start(state.watchable ? { ...config, watchable: true } : config, { signal: this.#host.signal });
+      const started = await store.start(state.watchable ? { ...config, watchable: true } : config, {
+        signal: this.#host.signal,
+      });
       if (!this.#alive) return;
+      if (!started) return void this.#release();
       if (store.state.status === "failed") {
         fail(
           store.state.setupError?.illegalDecks[0]
@@ -367,6 +372,12 @@ export class BriefingFlow {
       if (!this.#alive) return;
       fail(error instanceof Error ? error.message : t("briefing.error.setup"));
     }
+  }
+
+  /** Gives Open back after an open that opened nothing: no error, as nothing failed. */
+  #release(): void {
+    this.#state.starting = false;
+    this.#redraw();
   }
 
   /**

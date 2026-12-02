@@ -43,8 +43,11 @@ export async function routeUnfoldedGame(
   if (!alive()) return { kind: "routed" };
   const game = unfoldedGameOf(record, saves);
   if (!game) return { kind: "none" };
-  await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
+  const opened = await store.resume(game.id, guard?.signal ? { signal: guard.signal } : {});
   if (!alive()) return { kind: "routed" };
+  // False: a newer open took the session first, and the game on it is not this run's (#1106 review). Nothing was discarded:
+  // the caller shows its recoverable error, whose Try again resumes the finished game again, and never deals the issue anew.
+  if (!opened) return { kind: "refused", gameId: game.id, error: "another game was opened first" };
   if (store.state.status === "failed" || !store.state.game?.outcome) return { kind: "none" };
   const go = (): Promise<boolean> => requestScreenAsync(scene, SCENES.campaignAftermath, { runId: record.id });
   const accepted = guard ? await guard.navigate(go) : await go();

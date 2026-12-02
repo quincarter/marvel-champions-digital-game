@@ -21,6 +21,7 @@ vi.mock("../../../campaign/unfolded-game.js", () => ({
 vi.mock("../../../campaign/story.js", () => ({ issueStoryFor: () => null, storyFor: () => null }));
 vi.mock("../../../content/campaign-pool.js", () => ({ campaignCardsById: () => new Map() }));
 vi.mock("../../../view/hero-names.js", () => ({ cardDisplayName: () => "Hero" }));
+vi.mock("../../../i18n/translate.js", () => ({ t: (key: string) => key }));
 
 import { AftermathFlow, type AftermathFlowHost } from "./flow.js";
 import { newAftermathState, type AftermathState } from "./state.js";
@@ -92,5 +93,23 @@ describe("Aftermath fold", () => {
     expect(save).not.toHaveBeenCalled();
     expect(fold).not.toHaveBeenCalled();
     storeState.game = { outcome: { result: "loss" } };
+  });
+
+  it("a resume superseded while the page stays open scores nothing and shows Try again (#1106 review)", async () => {
+    storeState.game = null;
+    listSaves.mockResolvedValue([{ id: "g1" }]);
+    // A newer open took the session first: another request's finished game is on it, and this resume opened nothing.
+    resume.mockImplementation(async () => {
+      storeState.game = { outcome: { result: "loss" } };
+      return false;
+    });
+    const go = vi.fn().mockResolvedValue(true);
+    const { state, flow } = setup(go);
+    await flow.load();
+    expect(save).not.toHaveBeenCalled();
+    expect(fold).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(state.phase).toBe("error");
+    expect(state.busy).toBe(false);
   });
 });

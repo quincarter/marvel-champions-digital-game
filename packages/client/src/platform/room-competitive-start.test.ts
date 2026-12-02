@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   publish: null as null | ((s: unknown) => void),
   sealedListener: null as null | ((s: { registration: unknown; resistance: unknown; rev: number }) => void),
   commands: [] as { kind: string; [k: string]: unknown }[],
-  start: vi.fn(async () => {}),
+  start: vi.fn(async () => true),
   gate: null as null | Promise<void>,
   lobbyRev: (): number => 0,
   revealRev: 5,
@@ -111,6 +111,13 @@ beforeEach(() => {
 });
 
 describe("startCompetitive when the room moves", () => {
+  it("a start the session store superseded reports a failed start, never the other game's status (#1106 review)", async () => {
+    // The store opened nothing: a newer open took the session first, and its game (playing) is not this start's.
+    h.start.mockResolvedValueOnce(false);
+    const result = await startCompetitive({ seed: 1 });
+    expect(h.start).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ ok: false, reason: "room", result: { reason: "start-failed" } });
+  });
   it("does not launch the engine when a team un-readies during the deck validation", async () => {
     let release!: () => void;
     h.gate = new Promise((r) => (release = r));

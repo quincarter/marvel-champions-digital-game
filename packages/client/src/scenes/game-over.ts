@@ -875,7 +875,11 @@ export class GameOverScene extends Phaser.Scene {
     appSession().guidedRun = false;
     appSession().guidedRunKind = undefined;
     setGuideRunLevelOverride(null);
-    await store.start(config);
+    // False: a newer open took the session first, so the game on it is not this rematch (#1106 review): Rematch works again.
+    if (!(await store.start(config))) {
+      this.#busy = false;
+      return;
+    }
     if (store.state.status === "failed") {
       this.#busy = false;
       this.#status?.setText(store.state.error ?? t("gameOver.rematchFailed"));
