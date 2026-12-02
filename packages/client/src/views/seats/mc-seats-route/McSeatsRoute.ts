@@ -24,7 +24,7 @@ import { SeatsSearch } from "../../../scenes/seats/seats-search.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { HOVER_LARGE_ATTRIBUTE } from "../../../services/hover/hover-service.js";
+import { HOVER_LARGE_ATTRIBUTE, pageHoverPopover } from "../../../services/hover/hover-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { deckStorage } from "../../../session.js";
@@ -255,6 +255,7 @@ export class McSeatsRoute extends SignalWatcher(McRoutePage) {
         insights: () => seats.build?.insights ?? st.book.insightsNow(),
         hover: (id) => seats.hover(id),
         decksOpen: () => st.decksKey !== null,
+        hoverPopover: () => pageHoverPopover(),
       });
     this.ready = true;
     this.#fade?.in();

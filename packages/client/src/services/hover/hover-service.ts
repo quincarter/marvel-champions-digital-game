@@ -39,6 +39,23 @@ export interface PinTarget {
   readonly rect: Rect;
 }
 
+/**
+ * The page popover as the e2e debug hooks read it (#1110): the card it shows and which build it is. A build is one
+ * showing; a page redraw that left the pointer on the same picture keeps it. It shows at full strength at once (no fade).
+ */
+export interface PageHoverPopover {
+  readonly dom: true;
+  readonly key: string;
+  readonly build: number;
+}
+
+/** Dev e2e hooks only: the shell's page popover (`installPageServices` puts it on the window in a test build). */
+export function pageHoverPopover(): PageHoverPopover | null {
+  return (
+    (window as unknown as { __mcPageHoverPopover?: () => PageHoverPopover | null }).__mcPageHoverPopover?.() ?? null
+  );
+}
+
 export const HOVER_SERVICE_EVENT = "mc-hover-service";
 
 /** The request a page raises for the shell's hover service (a held Inspect pins the popover); the shell sets `service`. */
@@ -163,6 +180,13 @@ export class HoverService {
     return this.#shownFor;
   }
 
+  /** The popover as the e2e debug hooks read it, or null while none shows. */
+  get debugPopover(): PageHoverPopover | null {
+    return this.#shownFor === null ? null : { dom: true, key: this.#shownFor, build: this.#builds };
+  }
+
+  #builds = 0;
+
   destroy(): void {
     this.#off?.();
     this.#popover.remove();
@@ -225,6 +249,7 @@ export class HoverService {
     };
     this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
     this.#shownFor = cardId;
+    this.#builds += 1;
     this.#image.style.display = "block";
     this.#image.onerror = generated;
     if (art) this.#image.src = art.url;

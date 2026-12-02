@@ -24,7 +24,7 @@ import { DrawWaiters } from "../../../view/draw-waiters.js";
 import { installFocusHooks, revealStopIn, viewportBox } from "../../../services/focus/focus-hooks.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { FocusStopsController } from "../../../services/focus/focus-stops.js";
-import { HOVER_LARGE_ATTRIBUTE } from "../../../services/hover/hover-service.js";
+import { HOVER_LARGE_ATTRIBUTE, pageHoverPopover } from "../../../services/hover/hover-service.js";
 import { PAGE_LIVE_EVENT } from "../../../services/overlay-layer.js";
 import { hostOfScene, visitScreenHost, type ScreenHost } from "../../../services/screen-host.js";
 import { appSession } from "../../../session.js";
@@ -239,6 +239,7 @@ export class McScenarioSelectRoute extends SignalWatcher(McRoutePage) {
         },
         recordText: () => store.st.recordText,
         hoverKey: () => (window as unknown as { __mcPageHover?: () => string | null }).__mcPageHover?.() ?? null,
+        hoverPopover: () => pageHoverPopover(),
         boxes: () => new Map((this.#stops?.stops ?? []).map((stop) => [stop.id, viewportBox(stop.element)])),
       });
     if (store.st.draft.scenarioFilter.text.trim() !== "") flow.requestSearch(store.st.draft.scenarioFilter.text);
