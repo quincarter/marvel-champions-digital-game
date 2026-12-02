@@ -92,11 +92,12 @@ export function identityNameOf(state: GameState, id: InstanceId): string | null 
 }
 
 /**
- * What to print for a pending choice's option. The engine labels every card option with `card.name` (`resolve/
- * window.ts`'s `candidateOption`, the target and card pickers), which for a hero identity is always the hero side —
- * "She-Hulk" for Jennifer Walters' "I Object!" while she is in alter-ego form. A card or ability option names the
- * card the way `cardName` does (the face in play); a seat is named by `playerOptionLabel`'s own callers; everything
- * else keeps the engine's own label ("Remove 1 threat counter", a branch).
+ * What to print for a pending choice's option. The engine labels every card option with `displayNameOf` (`resolve/
+ * window.ts`'s `candidateOption`, the target and card pickers): the face or stage up now ("Assault on NORAD", "Improved
+ * Thwart Upgrade", "Jennifer Walters"; issue #1135), but without the qualifiers the client adds. A card or ability
+ * option names the card the way `cardName` does (an identity's qualified face, a shared title's subtitle); a seat is
+ * named by `playerOptionLabel`'s own callers; everything else keeps the engine's own label ("Remove 1 threat counter",
+ * a branch).
  */
 export function optionLabelOf(
   state: GameState | null | undefined,
