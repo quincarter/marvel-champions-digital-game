@@ -15,7 +15,8 @@ type FocusStates = Record<string, () => { focus: string | null; ringShown: boole
 const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; ringShown: boolean }> =>
   page.evaluate((key) => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState[key]!(), scene);
 
-const panel = (scene: string) => `#mc-ui [data-scene="${scene}"]`;
+// Extras is a routed page in the outlet; its viewer is still a scene's panel in the panel layer.
+const panel = (scene: string) => `${scene === "Extras" ? "#mc-outlet" : "#mc-ui"} [data-scene="${scene}"]`;
 
 async function swipe(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
   const steps = 10;
