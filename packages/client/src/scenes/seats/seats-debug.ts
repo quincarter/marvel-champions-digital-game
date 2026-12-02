@@ -2,6 +2,7 @@
  * Dev e2e hook (never referenced by product code): the screen's facts and every control's current rect, by focus key.
  * The specs read it through `window.__mcSeatsDebug`; it exists only in a dev build.
  */
+import type { DebugPopover } from "../../ui/card-hover-preview.js";
 import type Phaser from "phaser";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
 import type { SetupDraft } from "../../view/setup-draft.js";
@@ -19,6 +20,8 @@ export interface SeatsDebugSource {
   readonly insights: () => SeatInsights;
   readonly hover: (deckId: string | null) => void;
   readonly decksOpen: () => boolean;
+  /** The card hover popover (`HoverPreview.debugPopover`), or null while none shows. */
+  readonly hoverPopover: () => DebugPopover | null;
 }
 
 /** Every hero tile's picture box (an `mc-picture-tile`), through the open shadow roots under `root`. */
@@ -44,6 +47,7 @@ export function installSeatsDebug(_scene: Phaser.Scene, source: SeatsDebugSource
         .map((o) => o.deck.id as string),
     activeSeat: () => source.draft().activeSeatIndex,
     decksOpen: () => source.decksOpen(),
+    hoverPopover: () => source.hoverPopover(),
     drilledPack: () => source.drill().packId,
     listRect: () => {
       const rect = source.roster()?.getBoundingClientRect();

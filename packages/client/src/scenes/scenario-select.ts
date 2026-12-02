@@ -148,6 +148,7 @@ export class ScenarioSelectScene extends Phaser.Scene {
         listRect: () => this.#listRect(),
         recordText: () => this.#recordText,
         hoverKey: () => this.#cardUi?.hover.shownKey ?? null,
+        hoverPopover: () => this.#cardUi?.hover.debugPopover ?? null,
         stops: () => this.#focus.stops,
       });
     }

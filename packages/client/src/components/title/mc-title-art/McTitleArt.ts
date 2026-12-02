@@ -112,7 +112,8 @@ export class McTitleArt extends LitElement {
     }
     let canvas: HTMLCanvasElement | null = null;
     try {
-      canvas = await decodedBakedPicture(src, box, false);
+      // On the page, so a plain 2D canvas (forPage): a bitmaprenderer one crashed the Android WebView.
+      canvas = await decodedBakedPicture(src, box, false, undefined, true);
     } catch {
       canvas = null;
     }
