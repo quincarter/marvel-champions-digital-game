@@ -34,9 +34,14 @@ export const McCopyButtonsStyles = [
       letter-spacing: 1px;
       min-width: 0;
     }
+    /* A list row's count before its buttons: larger, and clear of the "-" (the row's cluster has no gap of its own). */
     :host([qty-first]) .qty {
       order: -1;
       flex: none;
+      min-width: 1ch;
+      margin-right: 12px;
+      font-size: 20px;
+      text-align: right;
     }
   `,
 ];
