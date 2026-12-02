@@ -36,8 +36,10 @@ export function installPageServices(
     // No card popover while the caret is in a text field (typing a search), nor under a modal overlay.
     allowed: () => allowed() && !isTextEntry(deepActiveElement()),
   });
-  if (__MC_TEST_HOOKS__)
+  if (__MC_TEST_HOOKS__) {
     (win as unknown as { __mcPageHover?: () => string | null }).__mcPageHover = () => hover.shownFor;
+    (win as unknown as { __mcPageHoverPopover?: () => unknown }).__mcPageHoverPopover = () => hover.debugPopover;
+  }
   const answer = (event: Event): void => {
     (event as FocusServiceRequest).service = focus;
     event.stopPropagation();

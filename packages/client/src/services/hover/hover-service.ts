@@ -39,6 +39,25 @@ export interface PinTarget {
   readonly rect: Rect;
 }
 
+/**
+ * The page popover as the e2e debug hooks read it (#1110): the card it shows and which build it is. A build is one
+ * showing; a page redraw that left the pointer on the same picture keeps it. It shows at full strength at once (no fade).
+ */
+export interface PageHoverPopover {
+  readonly dom: true;
+  readonly key: string;
+  readonly build: number;
+}
+
+/** Dev e2e hooks only: the shell's page popover (`installPageServices` puts it on the window in a test build). */
+export function pageHoverPopover(): PageHoverPopover | null {
+  return (
+    (window as unknown as { __mcPageHoverPopover?: () => PageHoverPopover | null }).__mcPageHoverPopover?.() ?? null
+  );
+}
+
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
 export const HOVER_SERVICE_EVENT = "mc-hover-service";
 
 /** The request a page raises for the shell's hover service (a held Inspect pins the popover); the shell sets `service`. */
@@ -149,19 +168,23 @@ export class HoverService {
     const quiet = (): void => {
       if (this.#pinned === null) this.#clear();
     };
+    // A modifier alone types nothing: Shift shows the key hints, and the popover stays up through that, as on main (#1110).
+    const typed = (event: KeyboardEvent): void => {
+      if (!MODIFIER_KEYS.has(event.key)) quiet();
+    };
     shell.addEventListener("mc-card-hover", enter);
     shell.addEventListener("mc-card-hover-end", leave);
     win.addEventListener("pointermove", move, { passive: true });
     win.addEventListener("pointerdown", quiet, { passive: true, capture: true });
     win.addEventListener("wheel", quiet, { passive: true, capture: true });
-    win.addEventListener("keydown", quiet, { passive: true, capture: true });
+    win.addEventListener("keydown", typed, { passive: true, capture: true });
     const off = (): void => {
       shell.removeEventListener("mc-card-hover", enter);
       shell.removeEventListener("mc-card-hover-end", leave);
       win.removeEventListener("pointermove", move);
       win.removeEventListener("pointerdown", quiet, { capture: true });
       win.removeEventListener("wheel", quiet, { capture: true });
-      win.removeEventListener("keydown", quiet, { capture: true });
+      win.removeEventListener("keydown", typed, { capture: true });
       this.#clear();
       this.#off = null;
     };
@@ -197,6 +220,13 @@ export class HoverService {
   get shownFor(): string | null {
     return this.#shownFor;
   }
+
+  /** The popover as the e2e debug hooks read it, or null while none shows. */
+  get debugPopover(): PageHoverPopover | null {
+    return this.#shownFor === null ? null : { dom: true, key: this.#shownFor, build: this.#builds };
+  }
+
+  #builds = 0;
 
   destroy(): void {
     this.#off?.();
@@ -270,6 +300,7 @@ export class HoverService {
     };
     this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
     this.#shownFor = cardId;
+    this.#builds += 1;
     this.#image.style.display = "block";
     this.#image.onerror = generated;
     if (art) this.#image.src = art.url;
