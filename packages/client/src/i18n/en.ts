@@ -3723,4 +3723,8 @@ export const en = {
   "extras.tab.mods": "Mod settings",
   "extras.tabShort.mods": "Mods",
   "extras.mods.empty": "No installed mod has settings.",
+  "attached.count": "{count} attached",
+  "attached.more": "+{count} attached",
+  "attached.pile": "Attached cards",
+  "tucked.pile": "Cards under",
 } as const;

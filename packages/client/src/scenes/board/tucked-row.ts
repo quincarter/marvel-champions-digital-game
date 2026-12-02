@@ -5,6 +5,7 @@
  * strip alone and opens the first on a tap.
  */
 
+import { t } from "../../i18n/translate.js";
 import type { InstanceId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
 import { surface, typeRole } from "../../tokens.js";
@@ -78,9 +79,9 @@ export function drawTuckedRow(
  * picks one (#1135). While a payment or target prompt is open it opens Inspect over them instead, as before (#943):
  * Inspect offers a tucked card's spend, and a pile left open over the board would go stale when the card is spent.
  */
-export function openTuckedCards(ctx: BoardDrawContext, ids: readonly InstanceId[]): void {
+export function openTuckedCards(ctx: BoardDrawContext, ids: readonly InstanceId[], title?: string): void {
   const first = ids[0];
   if (!first) return;
-  if (ids.length > 1 && ctx.controller.selection.kind === "idle") ctx.openPile("Cards under", ids);
+  if (ids.length > 1 && ctx.controller.selection.kind === "idle") ctx.openPile(title ?? t("tucked.pile"), ids);
   else ctx.inspect(first, ids);
 }

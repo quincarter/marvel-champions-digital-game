@@ -3574,7 +3574,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "inspect.note.forced": "acción forzada",
   "inspect.note.area": "dónde está",
   "inspect.attachedTo": "unida a",
-  "inspect.attached": "unidas",
+  "inspect.attached": "vinculadas",
   "inspect.keywordsOnCard": "palabras clave de esta carta",
   "inspect.traits": "rasgos",
   "inspect.keywords": "palabras clave",
@@ -3786,4 +3786,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "extras.tab.mods": "Ajustes de mods",
   "extras.tabShort.mods": "Mods",
   "extras.mods.empty": "Ningún mod instalado tiene ajustes.",
+  "attached.count": "{count} vinculadas",
+  "attached.more": "+{count} vinculadas",
+  "attached.pile": "Cartas vinculadas",
+  "tucked.pile": "Cartas debajo",
 };

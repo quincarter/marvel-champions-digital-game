@@ -3,6 +3,7 @@
  * area and the other heroes' seats. The game log is `log.ts`.
  */
 
+import { t } from "../../i18n/translate.js";
 import { drawTeamUpBlurb, drawTeamUpRing } from "./team-up-badge.js";
 import { ringDiameterFor, rowRings } from "../../view/team-up-layout.js";
 import type Phaser from "phaser";
@@ -899,7 +900,13 @@ function drawEnvironmentAttachments(
     const attachment = attachments[index]!;
     if (summary) {
       const rest = attachments.slice(index);
-      drawFootStrip(ctx.scene, strip, `${index === 0 ? "" : "+"}${rest.length} attached`, "note", dim);
+      drawFootStrip(
+        ctx.scene,
+        strip,
+        t(index === 0 ? "attached.count" : "attached.more", { count: rest.length }),
+        "note",
+        dim,
+      );
     } else {
       const ready = usable(attachment.instanceId);
       drawFootStrip(
