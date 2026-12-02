@@ -231,9 +231,14 @@ export const CREDITS_ES: Readonly<Record<string, CreditTextEs>> = {
     notice: "Sonidos libres de derechos, usados bajo la licencia propia de cada biblioteca.",
   },
   phaser: {
-    shownIn: "Todas las pantallas",
+    shownIn: "La mesa de juego, las superposiciones de cartas y todo lo animado",
     credit: "Phaser de Phaser Studio (MIT). phaser4-rex-plugins (rexUI) de Rex Rainbow (MIT).",
     notice: "Con licencia MIT.",
+  },
+  lit: {
+    shownIn: "Menús, opciones, listas, la sala y las pantallas de mazos y de campaña",
+    credit: "Lit y @lit-labs/signals del equipo de Lit en Google (BSD-3-Clause).",
+    notice: "Con licencia BSD-3-Clause.",
   },
   shells: {
     shownIn: "Las versiones de escritorio, móvil y web",
