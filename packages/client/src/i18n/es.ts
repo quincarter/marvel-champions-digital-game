@@ -3735,4 +3735,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "trigger.boostCount.counted": "{name} (ya contada)",
   "trigger.boostCount.soFar_one": "Contado hasta ahora: {count} icono de Aumento",
   "trigger.boostCount.soFar_other": "Contado hasta ahora: {count} iconos de Aumento",
+  "mill.discarded": "Descartadas",
+  "mill.toHand": "A la mano",
+  "mill.none": "ninguna",
 };

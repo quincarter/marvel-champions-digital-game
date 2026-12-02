@@ -9,12 +9,14 @@
 
 import type Phaser from "phaser";
 import { cardOf, getPlayer, type GameEvent, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
-import { artFor, CARD_BACKS, type ArtSource } from "../../art/art-source.js";
-import { drawArt } from "../../art/card-art.js";
+import { artFor, CARD_BACKS, defaultFaceFor, type ArtSource } from "../../art/art-source.js";
+import { cardArt, drawArt } from "../../art/card-art.js";
+import { t } from "../../i18n/translate.js";
 import { appSession } from "../../session.js";
 import { accent, motion, signal, surface, typeRole } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { onTap } from "../../ui/tap.js";
+import { HoverPreview, screenHoverArea, type HoverCardHit } from "../../ui/card-hover-preview.js";
 import { fitText, hatchRect } from "../../ui/widgets.js";
 
 /** How long a table announcement holds once it is on screen. */
@@ -75,8 +77,17 @@ import { faceOf } from "../../view/board-model.js";
 import { dealtPileParts } from "../../view/dealt-pile.js";
 import { exhaustMotionsFrom, type ExhaustDirection } from "../../view/exhaust-motion.js";
 import { defeatFlashesFrom, hpTicksFrom, type HpTick } from "../../view/hp-motion.js";
-import type { BoardLayout, Rect } from "../../view/layout.js";
+import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js";
+import {
+  MILL_REVEAL_HOLD_MS,
+  advanceMills,
+  millStripLayout,
+  millSummary,
+  type MillReveal,
+  type OpenMill,
+} from "../../view/mill-reveal.js";
 import { clampedProgress, lerp } from "../../view/motion-math.js";
+import { peekTopClear } from "../../view/peek-banner.js";
 import {
   PHASE_POP_MS,
   PHASE_WIPE_HOLD_MS,
@@ -178,6 +189,18 @@ export class BoardMotion {
   #banners: { readonly title: string; readonly detail: string; shownAt: number | null }[] = [];
   #bannerPoll: Phaser.Time.TimerEvent | null = null;
 
+  /**
+   * "Discard the top N, add some to your hand" resolutions (`view/mill-reveal.ts`), oldest first: a small strip across the
+   * top of the table with the cards, shown one at a time and not modal. Its clock starts when it is on screen, like a banner.
+   */
+  #mills: { readonly reveal: MillReveal; shownAt: number | null }[] = [];
+  #millPoll: Phaser.Time.TimerEvent | null = null;
+  /** A reveal a choice interrupted, still collecting its cards (`advanceMills`). */
+  #openMill: OpenMill | null = null;
+  /** The strip's own card hover (desktop), over the pictures drawn in it; made with the first strip, gone with the last. */
+  #millHover: HoverPreview | null = null;
+  #millHits: HoverCardHit[] = [];
+
   /** The phase/round band, and the round-chip pop / toggle fade it also drives (`drawPhaseWipe`, `roundChipScale`, `toggleFadeAlpha`). */
   #phaseTransition: (WipeEntry & { readonly transition: PhaseTransition }) | null = null;
   /** Every band that was queued, kept for the e2e: a band is on screen for a moment, a record is not. */
@@ -264,6 +287,13 @@ export class BoardMotion {
     this.#banners = [];
     this.#bannerPoll?.remove();
     this.#bannerPoll = null;
+    this.#mills = [];
+    this.#openMill = null;
+    this.#millPoll?.remove();
+    this.#millPoll = null;
+    this.#millHits = [];
+    this.#millHover?.destroy();
+    this.#millHover = null;
     this.#phaseTransition = null;
     this.#landed = false;
     this.#wipeStart?.remove();
@@ -291,6 +321,7 @@ export class BoardMotion {
   drawBanners(area: Rect, visible: boolean, redraw: () => void): void {
     const scene = this.#scene;
     const now = scene.time.now;
+    this.#drawMills(area, visible, redraw);
     this.#banners = this.#banners.filter((banner) => banner.shownAt === null || now - banner.shownAt < BANNER_MS);
     const banner = this.#banners[0];
     if (!banner) return;
@@ -362,6 +393,125 @@ export class BoardMotion {
   }
 
   /**
+   * The oldest mill reveal as a strip under the title bar (and a phone's tab rail): the cards discarded from the deck, and
+   * the ones that went to hand. Held while a sheet covers the table, closed by a tap or after `MILL_REVEAL_HOLD_MS`.
+   */
+  #drawMills(area: Rect, visible: boolean, redraw: () => void): void {
+    const scene = this.#scene;
+    const now = scene.time.now;
+    this.#mills = this.#mills.filter((mill) => mill.shownAt === null || now - mill.shownAt < MILL_REVEAL_HOLD_MS);
+    const entry = this.#mills[0];
+    const game = appSession().store.state.game;
+    if (!entry || !game) {
+      this.#millHits = [];
+      this.#millHover?.destroy();
+      this.#millHover = null;
+      if (!game) this.#mills = [];
+      return;
+    }
+    if (!visible) {
+      this.#millHits = [];
+      if (this.#millPoll === null)
+        this.#millPoll = scene.time.delayedCall(400, () => {
+          this.#millPoll = null;
+          redraw();
+        });
+      return;
+    }
+    if (entry.shownAt === null) {
+      entry.shownAt = now;
+      scene.time.delayedCall(MILL_REVEAL_HOLD_MS + 20, redraw);
+    }
+    const { reveal } = entry;
+    // A phone held sideways (about 860 x 360) is a phone too: small cards, so the strip leaves most of the table.
+    const formFactor = formFactorFor(area.width, area.height);
+    const phone = formFactor === "phone" || formFactor === "phoneLandscape";
+    const layout = millStripLayout(
+      area,
+      peekTopClear(formFactor),
+      reveal.discarded.length,
+      reveal.toHand.length,
+      phone,
+    );
+    const dismiss = (): void => {
+      entry.shownAt = -Infinity;
+      redraw();
+    };
+
+    const { panel } = layout;
+    const g = scene.add.graphics().setDepth(1000);
+    g.fillStyle(surface.ink.hex, 0.94).fillRect(panel.x, panel.y, panel.width, panel.height);
+    g.lineStyle(2, accent.heroRed.hex, 1).strokeRect(panel.x, panel.y, panel.width, panel.height);
+    const panelZone = scene.add
+      .zone(panel.x, panel.y, panel.width, panel.height)
+      .setOrigin(0, 0)
+      .setDepth(1001)
+      .setInteractive();
+    onTap(panelZone, dismiss, "mill-reveal");
+
+    // The same words the labels and cards say, as one line a reader can take in whole ("Discarded: A, B · To hand: B").
+    const summary = millSummary(reveal, (card) => cardOf(game, card.instanceId)?.name ?? "?", {
+      discarded: t("mill.discarded"),
+      toHand: t("mill.toHand"),
+      none: t("mill.none"),
+    });
+    const source = reveal.sourceInstanceId ? cardOf(game, reveal.sourceInstanceId)?.name : undefined;
+    const title = scene.add
+      .text(
+        layout.title.x,
+        layout.title.y,
+        source ? `${source}: ${summary}` : summary,
+        textStyle(typeRole.rowTitle, surface.paper.hex),
+      )
+      .setDepth(1002);
+    fitText(title, layout.title.width, typeRole.rowTitle.size);
+
+    const label = (rect: Rect, text: string, color: number): void => {
+      const caption = scene.add.text(rect.x, rect.y, text, textStyle(typeRole.label, color)).setDepth(1002);
+      fitText(caption, rect.width, typeRole.label.size);
+    };
+    label(layout.discardedLabel, t("mill.discarded"), surface.paper.hex);
+    if (layout.toHandLabel) label(layout.toHandLabel, t("mill.toHand"), signal.heal.hex);
+
+    const hits: HoverCardHit[] = [];
+    const art = cardArt(scene);
+    const drawCard = (instanceId: InstanceId, rect: Rect, outline: number): void => {
+      const card = cardOf(game, instanceId);
+      const image = drawArt(scene, art.request(scene, artFor(card, defaultFaceFor(card))), rect, { fit: "cover" });
+      const frame = scene.add.graphics().setDepth(1002);
+      // No scan yet (or none at all): the card's name on a plain tile, so the strip still says what was discarded.
+      if (!image) frame.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
+      frame.lineStyle(2, outline, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
+      if (image) image.setDepth(1002);
+      else if (card) {
+        const name = scene.add
+          .text(rect.x + 2, rect.y + 2, card.name, {
+            ...textStyle(typeRole.label, surface.ink.hex),
+            wordWrap: { width: rect.width - 4 },
+          })
+          .setDepth(1003);
+        fitText(name, rect.width - 4, typeRole.label.size);
+      }
+      const zone = scene.add
+        .zone(rect.x, rect.y, rect.width, rect.height)
+        .setOrigin(0, 0)
+        .setDepth(1004)
+        .setInteractive();
+      onTap(zone, dismiss, `mill-card:${instanceId}`);
+      hits.push({ id: instanceId, rect });
+    };
+    reveal.discarded.forEach((card, index) => drawCard(card.instanceId, layout.discarded[index]!, surface.paper.hex));
+    reveal.toHand.forEach((card, index) => drawCard(card.instanceId, layout.toHand[index]!, signal.heal.hex));
+
+    this.#millHits = hits;
+    this.#millHover ??= new HoverPreview(scene, {
+      hits: () => this.#millHits,
+      area: (pointer) => screenHoverArea(scene, pointer),
+    });
+    this.#millHover.onDraw();
+  }
+
+  /**
    * A fresh state landed. Starts its beats now — reduced motion still gets the
    * beat, it just doesn't travel (`drawBeats`) — and holds its moves for the
    * next draw. Also starts every other timed motion this batch of events
@@ -373,6 +523,10 @@ export class BoardMotion {
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
     this.#pendingMoves = events;
     this.#holdDrawnCards(events, now);
+    // At most the last three wait: a long run of them would be read after the game has moved on.
+    const step = advanceMills(events, this.#openMill);
+    this.#openMill = step.open;
+    this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
 
     const transition = phaseTransitionFrom(events);
     if (transition) {

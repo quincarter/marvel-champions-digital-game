@@ -3672,4 +3672,7 @@ export const en = {
   "trigger.boostCount.counted": "{name} (counted)",
   "trigger.boostCount.soFar_one": "Counted so far: {count} boost icon",
   "trigger.boostCount.soFar_other": "Counted so far: {count} boost icons",
+  "mill.discarded": "Discarded",
+  "mill.toHand": "To hand",
+  "mill.none": "none",
 } as const;
