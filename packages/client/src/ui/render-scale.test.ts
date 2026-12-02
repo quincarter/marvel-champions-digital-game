@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { canvasBufferOf, scaleWithinGpu, scaledBox } from "./render-scale.js";
+import { canvasBufferOf, scaleForRealBuffer, scaleWithinGpu, scaledBox } from "./render-scale.js";
 
 describe("canvasBufferOf", () => {
   test("past 1x the buffer is the game size times the scale, in either mode", () => {
@@ -43,5 +43,29 @@ describe("scaledBox", () => {
 
   test("1x passes the box through untouched", () => {
     expect(scaledBox(1.5, 2.5, 3, 4, 1)).toEqual([1.5, 2.5, 3, 4]);
+  });
+});
+
+describe("scaleForRealBuffer (#1112)", () => {
+  test("the buffer asked for keeps the scale", () => {
+    expect(scaleForRealBuffer(3, 430, 932, 1290, 2796)).toBe(3);
+  });
+
+  test("a smaller buffer lowers the scale to what it holds on both sides, floored to hundredths", () => {
+    // Asked 1290x2796, given 1173x2542 (about 10% smaller, the size of the report's cut-off).
+    expect(scaleForRealBuffer(3, 430, 932, 1173, 2542)).toBe(2.72);
+    expect(scaleForRealBuffer(2, 400, 800, 800, 1200)).toBe(1.5);
+  });
+
+  test("the lowered buffer never passes the real one", () => {
+    const fits = scaleForRealBuffer(3, 431, 933, 1100, 2400);
+    expect(Math.round(431 * fits)).toBeLessThanOrEqual(1100);
+    expect(Math.round(933 * fits)).toBeLessThanOrEqual(2400);
+  });
+
+  test("never under 1, and 1x or an empty canvas passes through", () => {
+    expect(scaleForRealBuffer(3, 430, 932, 300, 600)).toBe(1);
+    expect(scaleForRealBuffer(1, 430, 932, 10, 10)).toBe(1);
+    expect(scaleForRealBuffer(2, 0, 0, 0, 0)).toBe(2);
   });
 });
