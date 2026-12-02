@@ -1,0 +1,3 @@
+kind: Fixed
+body: The card hover picture on New Game and the seat picker no longer flashes while the mouse moves over a card (#1110)
+time: 2026-12-01T21:06:38.9258308-05:00

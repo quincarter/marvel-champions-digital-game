@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressHookStop, settle, trackPageErrors, waitFor } from "./helpers.js";
-import { hook, openApp } from "./wave6-helpers-b.js";
+import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
+import { expectHoverHoldsThroughRedraws } from "./hover-redraw.js";
 
 /**
  * Take your seats as one page element over the canvas (`mc-seats-page`, its sections in `components/seats/`),
@@ -444,3 +445,24 @@ for (const view of [
     });
   });
 }
+
+test.describe("Take your seats hover popover through redraws (#1110)", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  const tileOf = async (page: Page, key: string): Promise<Rect | null> =>
+    ((await hook<(Rect & { key: string })[]>(page, "__mcSeatsDebug", "stops")) ?? []).find((s) => s.key === key) ??
+    null;
+
+  test("stays up without flashing while the mouse sweeps and pauses on a hero (desktop)", async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "a mouse feature");
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    const captainMarvel = "hero:precon:core-captain-marvel-leadership";
+    const tile = await waitFor(() => tileOf(page, captainMarvel), "the Captain Marvel tile", 20_000);
+    await expectHoverHoldsThroughRedraws(page, "__mcSeatsDebug", tile, async () =>
+      waitFor(() => tileOf(page, "hero:precon:core-iron-man-aggression"), "the Iron Man tile", 10_000),
+    );
+    expect(errors).toEqual([]);
+  });
+});
