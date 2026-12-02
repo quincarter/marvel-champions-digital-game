@@ -72,6 +72,7 @@ import {
   HERO_ART_VALUES,
   type HeroArt,
 } from "../settings.js";
+import { toggledDefaultHouseRules, type HouseRuleRef } from "./house-rules.js";
 import {
   CARD_LANGUAGES,
   CARD_LANGUAGE_NAMES,
@@ -317,6 +318,38 @@ export function customPlacementRowInfoOf(settings: Settings): AchievementPopupRo
 /** `settings` with the custom content placement set; a value that is not one of the three changes nothing. */
 export function nextSettingsAfterCustomPlacement(settings: Settings, value: CustomPlacement): Settings {
   return CUSTOM_PLACEMENT_VALUES.includes(value) ? { ...settings, customPlacement: value } : settings;
+}
+
+/**
+ * Settings > More > Custom content > one switch per installed house rule (the owner, 2026-12-02): "on by default" for
+ * every new game's setup. The setting keeps a rule that is not installed right now, so it is not shown here and not
+ * on; reinstalling the rule brings its choice back.
+ */
+export function houseRuleDefaultRowInfoOf(
+  settings: Pick<Settings, "houseRulesDefault">,
+  rule: HouseRuleRef & { readonly description?: string },
+): {
+  readonly id: `house-rule-default:${string}`;
+  readonly title: string;
+  readonly detail: string;
+  readonly on: boolean;
+} {
+  return {
+    id: `house-rule-default:${rule.id}`,
+    title: t("settings.houseRulesDefault.row", { name: rule.name }),
+    detail: t("settings.houseRulesDefault.rowDetail", { description: rule.description ?? "" }).trim(),
+    on: settings.houseRulesDefault.includes(rule.id),
+  };
+}
+
+/** `settings` with house rule `id` switched on or off by default; a rule that is not installed cannot be switched on. */
+export function nextSettingsAfterHouseRuleDefault(
+  settings: Settings,
+  id: string,
+  installed: readonly Pick<HouseRuleRef, "id">[],
+): Settings {
+  const next = toggledDefaultHouseRules(settings.houseRulesDefault, id, installed);
+  return next === settings.houseRulesDefault ? settings : { ...settings, houseRulesDefault: next };
 }
 
 /** The desktop app's "Show my game on Discord" row. Drawn only there, so it is not in `settingsRowInfoOf` (shared with Pause). */

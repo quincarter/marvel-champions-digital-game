@@ -17,6 +17,8 @@ export interface RosterState {
   balanced: CampaignRosterData["balanced"] | null;
   campaignId: string;
   expertCampaign: boolean;
+  /** The house rules on for this run (pack ids): seeded from the "on by default" setting, changed here, locked once signed. */
+  houseRules: readonly string[];
   /** The seat whose deck picker is open (1-based); null while closed. */
   pickerSeat: number | null;
   /** The picker's search: the text typed and the worker's ranking of the decks for it (`picker-search.ts`). */

@@ -180,6 +180,8 @@ export interface InitialSetupDraftOptions {
   readonly seed: number;
   /** `false`: no villain picked yet (`SetupDraft.scenarioPicked`). Default `true`. */
   readonly scenarioPicked?: boolean;
+  /** The house rules the draft starts with on (the "on by default" setting, already narrowed to the installed ones). */
+  readonly houseRules?: readonly string[];
 }
 
 /** A fresh draft — Title's own defaults on first load: standard difficulty, one seat, no filter, a rolled seed. */
@@ -208,6 +210,7 @@ export function initialSetupDraft(options: InitialSetupDraftOptions): SetupDraft
     deckSwaps: [],
     keptConflicts: [],
     civilWar: defaultCivilWar(options.scenarioId, false),
+    ...(options.houseRules && options.houseRules.length > 0 ? { houseRules: options.houseRules } : {}),
   };
 }
 

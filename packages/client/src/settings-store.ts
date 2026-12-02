@@ -109,6 +109,10 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (heroArtValue !== undefined) out.heroArt = heroArtValue;
   const promoArt = source["promoArt"];
   if (Array.isArray(promoArt)) out.promoArt = promoArt.filter((id): id is string => typeof id === "string");
+  const houseRulesDefault = source["houseRulesDefault"];
+  if (Array.isArray(houseRulesDefault)) {
+    out.houseRulesDefault = houseRulesDefault.filter((id): id is string => typeof id === "string");
+  }
   const autoAdvance = source["villainAutoAdvance"];
   const autoAdvanceValue = VILLAIN_AUTO_ADVANCE_VALUES.find((value) => value === autoAdvance);
   if (autoAdvanceValue !== undefined) out.villainAutoAdvance = autoAdvanceValue;

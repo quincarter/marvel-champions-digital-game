@@ -3062,6 +3062,15 @@ export const en = {
   "roster.teamUp": "Team-Up",
   "roster.locked": "Locked",
   "roster.lockedDetail": "Hero identity, whole campaign.",
+  "roster.houseRules.heading": "House rules",
+  "roster.houseRules.detail": "Locked for the whole campaign once you sign. Every issue is played with them.",
+  "houseRules.tag.one": "House rule: {names}",
+  "houseRules.tag.many": "House rules: {names}",
+  "houseRules.short.one": "House rule",
+  "houseRules.short.many": "House rules",
+  "settings.houseRulesDefault.row": "{name}: on by default",
+  "settings.houseRulesDefault.rowDetail":
+    "{description} Every new game starts with it on; change it per game in setup. A campaign asks at its start.",
   "roster.free": "Free",
   "roster.freeDetail": "Aspects and deck, between issues.",
   "roster.castNote":

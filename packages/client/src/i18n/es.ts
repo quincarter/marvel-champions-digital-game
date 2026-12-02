@@ -3121,6 +3121,15 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "roster.teamUp": "Equipo",
   "roster.locked": "Fijo",
   "roster.lockedDetail": "Identidad del héroe, toda la campaña.",
+  "roster.houseRules.heading": "Reglas de la casa",
+  "roster.houseRules.detail": "Fijas durante toda la campaña una vez firmas. Cada número se juega con ellas.",
+  "houseRules.tag.one": "Regla de la casa: {names}",
+  "houseRules.tag.many": "Reglas de la casa: {names}",
+  "houseRules.short.one": "Regla de la casa",
+  "houseRules.short.many": "Reglas de la casa",
+  "settings.houseRulesDefault.row": "{name}: activada por defecto",
+  "settings.houseRulesDefault.rowDetail":
+    "{description} Cada partida nueva empieza con ella activada; cámbiala en cada partida al prepararla. Una campaña te la pregunta al empezar.",
   "roster.free": "Libre",
   "roster.freeDetail": "Aspectos y mazo, entre números.",
   "roster.castNote":

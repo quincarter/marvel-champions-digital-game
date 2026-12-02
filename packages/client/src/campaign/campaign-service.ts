@@ -48,7 +48,7 @@ import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
-import type { PackRuntime } from "../packs/pack-runtime.js";
+import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
 import { BALANCED_CAMPAIGN_ID } from "../view/campaign-balanced-model.js";
@@ -103,6 +103,11 @@ export interface StartCampaignInput {
   readonly seed: number;
   /** The table rules this run plays under, stored with it (`CampaignRecord.tableRules`). Absent when none is on. */
   readonly tableRules?: TableRules;
+  /**
+   * The house rules this run is signed with (pack ids), locked for the whole campaign (`CampaignRecord.houseRules`).
+   * Only rules installed and loaded now are kept, each embedded with what it requires. Absent or empty: none.
+   */
+  readonly houseRules?: readonly string[];
 }
 
 /** A step that finished, with the record as now stored, or the one question still blocking it. */
@@ -240,6 +245,7 @@ export class CampaignService {
     if (!content || !definition) throw new Error(`campaign "${input.campaignId}" is not playable in this build`);
     const ownIds = new Set((pack?.packs ?? []).map((runtime) => runtime.id));
     const heroPacks = this.#heroPacksOf(input.seats).filter((runtime) => !ownIds.has(runtime.id));
+    const { houseRules, houseRulePacks } = this.#houseRulesOf(input.houseRules);
     // One choice for both halves: the mode gates between-game steps, the seeded fields the rules in a game.
     const balanced = input.campaignId === BALANCED_CAMPAIGN_ID ? input.balanced : undefined;
     // Expert campaign is a modification of *campaign* mode (`CampaignModeRef.expertCampaign`), which is where
@@ -273,6 +279,7 @@ export class CampaignService {
       createdAt: at,
       updatedAt: at,
       ...(input.tableRules ? { tableRules: input.tableRules } : {}),
+      ...(houseRules.length > 0 ? { houseRules, houseRulePacks } : {}),
       ...(pack ? { pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
     };
@@ -280,6 +287,22 @@ export class CampaignService {
     if (pack) rememberRunPack(pack, input.campaignId);
     setOpenRunPacks(runPacksOf(stored));
     return stored;
+  }
+
+  /**
+   * The rules a new run keeps from the ids asked for: only an installed, loaded house rule (`setupHouseRules`), each
+   * with the packs it requires, copied in now (`CampaignRecord.houseRulePacks`). Ids in the order asked, each once.
+   */
+  #houseRulesOf(ids: readonly string[] | undefined): {
+    readonly houseRules: readonly string[];
+    readonly houseRulePacks: readonly PackRuntime[];
+  } {
+    if (!ids || ids.length === 0) return { houseRules: [], houseRulePacks: [] };
+    const installed = this.#installedPacks();
+    const rules = setupHouseRules(installed);
+    const kept = [...new Set(ids)].filter((id) => rules.some((rule) => rule.id === id));
+    const chosen = rules.filter((rule) => kept.includes(rule.id));
+    return { houseRules: kept, houseRulePacks: withRequiredPacks(chosen, installed) };
   }
 
   /**
@@ -395,7 +418,16 @@ export class CampaignService {
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = runPacksOf(record);
     const withPacks = packs.length > 0 ? { ...config, packs } : config;
-    return record.tableRules ? { ...withPacks, tableRules: record.tableRules } : withPacks;
+    // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
+    // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
+    // wonLostTraits, and the tracker export, read it, as for a single game).
+    const rules = record.houseRules ?? [];
+    const rulePacks = (record.houseRulePacks ?? []).filter((rule) => !packs.some((carried) => carried.id === rule.id));
+    const withRules =
+      rules.length > 0
+        ? { ...withPacks, houseRules: rules, packs: [...(withPacks.packs ?? []), ...rulePacks] }
+        : withPacks;
+    return record.tableRules ? { ...withRules, tableRules: record.tableRules } : withRules;
   }
 
   /**
@@ -772,6 +804,8 @@ export class CampaignService {
       updatedAt: this.#now(),
       ...(previous.deckFreezeOptIns ? { deckFreezeOptIns: previous.deckFreezeOptIns } : {}),
       ...(previous.tableRules ? { tableRules: previous.tableRules } : {}),
+      ...(previous.houseRules ? { houseRules: previous.houseRules } : {}),
+      ...(previous.houseRulePacks ? { houseRulePacks: previous.houseRulePacks } : {}),
       ...(previous.pack ? { pack: previous.pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
       ...(keepEasierStart ? { easierStartNodeId: previous.easierStartNodeId } : {}),

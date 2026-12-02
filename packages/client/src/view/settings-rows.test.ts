@@ -64,6 +64,7 @@ import { defaultGuidePrefs, withLevel, type GuidePrefs } from "../guide/guide-pr
 import { defaultSettings, tableRulesOf, type Settings } from "../settings.js";
 
 const BASE: Settings = {
+  houseRulesDefault: [],
   reducedMotion: false,
   textResolution: 1,
   largeCardText: false,
@@ -136,6 +137,7 @@ const BASE: Settings = {
 describe("settingsRowInfoOf", () => {
   test("reflects each setting's on/off state", () => {
     const rows = settingsRowInfoOf({
+      houseRulesDefault: [],
       reducedMotion: true,
       textResolution: 2,
       largeCardText: true,

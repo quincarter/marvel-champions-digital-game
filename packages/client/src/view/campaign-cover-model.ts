@@ -11,6 +11,7 @@ import { t } from "../i18n/translate.js";
 import type { CampaignRecord } from "../engine/campaign-storage.js";
 import type { PipState } from "../ui/campaign-chrome.js";
 import { balancedTagOf } from "./campaign-balanced-model.js";
+import { houseRuleNamesOf, houseRulesTagOf } from "./house-rules.js";
 import { ladderFieldOf, walletFieldsOf } from "./campaign-dossier-model.js";
 import { currentNodeIdOf, issueNumberOfRecord } from "./campaign-issue-pick.js";
 import { FIELD_SHORT_LABEL, lostAtLineOf } from "./campaign-run-model.js";
@@ -26,6 +27,8 @@ export interface CoverModel {
   readonly hasRun: boolean;
   /** "Balanced" for a run signed on the Balanced house rule (issue #609), else null. */
   readonly balancedTag: string | null;
+  /** "House rule: Lost Traits" for a run signed with house rules (locked for the whole campaign), else null. */
+  readonly houseRulesTag: string | null;
   readonly rosterNames: readonly string[];
   readonly totalIssues: number;
   readonly pips: readonly PipState[];
@@ -158,6 +161,7 @@ export function coverModelOf(input: CoverModelInput): CoverModel {
     villainScenarioId: finalScenarioId,
     hasRun: record !== null,
     balancedTag: balancedTagOf(record?.modes),
+    houseRulesTag: record ? houseRulesTagOf(houseRuleNamesOf(record)) : null,
     rosterNames,
     totalIssues: total,
     pips,
@@ -216,3 +220,9 @@ function coverMarketOf(
 
 /** Re-exported so a scene can label a fallback issue titled purely from the story, with no definition needed. */
 export type { CampaignStory };
+
+/** The box chip: the run's "Balanced" marker (issue #609) and its locked house rules in full (#1135). */
+export const chipOf = (model: CoverModel): string => {
+  const tag = [model.balancedTag, model.houseRulesTag].filter((part): part is string => part !== null).join(" · ");
+  return tag ? t("cover.chipBalanced", { box: model.boxCode, tag }) : t("cover.chip", { box: model.boxCode });
+};

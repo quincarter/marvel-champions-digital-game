@@ -22,6 +22,8 @@ import { cssOf } from "../../ui/theme.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { fadeScreenIn, requestScreenAsync } from "../../ui/transitions.js";
 import { campaignService, deckStorage, appSession } from "../../session.js";
+import { installedSetupHouseRules } from "../../packs/game-packs.js";
+import { seedHouseRules, toggledHouseRules } from "../../view/house-rules.js";
 import { rollSeed } from "../../view/seed.js";
 import {
   ROSTER_SEAT_COUNT,
@@ -69,6 +71,7 @@ export class CampaignRosterScene extends Phaser.Scene {
     balanced: null,
     campaignId: "",
     expertCampaign: false,
+    houseRules: [],
     pickerSeat: null,
     search: new PickerSearch(this.#worker, () => this.#host.draw()),
     pickerRecs: null,
@@ -100,9 +103,12 @@ export class CampaignRosterScene extends Phaser.Scene {
             ...PICKER_HEAD.filter((key) => keys.includes(key)),
             ...keys.filter((key) => key.startsWith("pick-") && !PICKER_HEAD.includes(key)),
           ]
-        : ["back", ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`), "cta"].filter((key) =>
-            keys.includes(key),
-          ),
+        : [
+            "back",
+            ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`),
+            ...keys.filter((key) => key.startsWith("house-rule:")),
+            "cta",
+          ].filter((key) => keys.includes(key)),
     hoverBlocked: () => this.#typing,
     route: () => ({
       blocked: () => this.#covered() || this.#typing || this.#state.signing,
@@ -160,6 +166,8 @@ export class CampaignRosterScene extends Phaser.Scene {
     state.campaignId = data.campaignId;
     state.expertCampaign = data.expertCampaign ?? false;
     state.balanced = data.balanced ?? null;
+    // "House rules on by default" pre-selects the installed rules it names; the player can change them until they sign.
+    state.houseRules = seedHouseRules(appSession().settings.houseRulesDefault, installedSetupHouseRules());
     state.seats = preconRosterOf(
       (storyFor(state.campaignId)?.castIdentityIds ?? []) as readonly CardId[],
       POOL_VERSION,
@@ -220,6 +228,9 @@ export class CampaignRosterScene extends Phaser.Scene {
         return void this.#loadSavedDecks();
       case "inspect":
         return this.#inspectIdentity(detail.cardId);
+      case "house-rule":
+        this.#state.houseRules = toggledHouseRules(this.#state.houseRules, detail.id, installedSetupHouseRules());
+        return this.#host.draw();
     }
   }
 
@@ -397,6 +408,8 @@ export class CampaignRosterScene extends Phaser.Scene {
     const campaignId = state.campaignId;
     const expertCampaign = state.expertCampaign;
     const balanced = state.balanced;
+    // Locked from here: only a rule still installed is signed in, and the run keeps its own copy.
+    const houseRules = seedHouseRules(state.houseRules, installedSetupHouseRules());
     void signRun(
       {
         start: () =>
@@ -408,6 +421,7 @@ export class CampaignRosterScene extends Phaser.Scene {
             poolVersion: POOL_VERSION,
             seed: rollSeed(),
             ...(tableRules ? { tableRules } : {}),
+            ...(houseRules.length > 0 ? { houseRules } : {}),
           }),
         abandon: (id) => archiveRunOf(campaignService(), id),
         navigate: (record) =>

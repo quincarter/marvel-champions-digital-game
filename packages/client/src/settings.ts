@@ -242,6 +242,12 @@ export interface Settings {
   readonly fadedCampaignArt: boolean;
   /** The colour the side pane of campaign pages fades into, with the art on or off (issue #609). Defaults to grey. */
   readonly campaignFadeColor: CampaignFadeColor;
+  /**
+   * "House rules on by default" (the owner, 2026-12-02): the installed house rules (pack ids) every new game's setup
+   * starts with switched on (`view/house-rules.ts` `seedHouseRules`). The player can still change them per game, and a
+   * campaign is asked at its start. Defaults off (none).
+   */
+  readonly houseRulesDefault: readonly string[];
   /** The promo cards the player picked in Extras ▸ Promos (`art/promo-art.ts`; issue #192), by set id. */
   readonly promoArt: readonly string[];
   /** Whether picked promo cards are drawn at all (Settings ▸ More ▸ Earned items). Defaults on. */
@@ -601,6 +607,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     ultronDroneArt: true,
     fadedCampaignArt: true,
     campaignFadeColor: "grey",
+    houseRulesDefault: [],
     promoArt: [],
     promoArtOn: true,
     heroArt: "game",
