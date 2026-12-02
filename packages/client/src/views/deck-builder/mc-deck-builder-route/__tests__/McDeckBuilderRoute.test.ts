@@ -22,6 +22,8 @@ const h = vi.hoisted(() => ({
   failBuild: false,
   /** The first render's page model throws. */
   failModel: false,
+  /** The drawn page's own update, while a test holds it (a child that has not settled yet). */
+  childUpdate: null as Promise<boolean> | null,
 }));
 const saved = { id: "deck-1", name: "Mine", identityCardId: "hero", cards: [], source: { kind: "custom" } };
 
@@ -147,6 +149,9 @@ vi.mock("../../mc-deck-builder-page/mc-deck-builder-page.js", async () => {
     scrollers(): ReadonlyMap<string, HTMLElement> {
       return new Map();
     }
+    protected override getUpdateComplete(): Promise<boolean> {
+      return h.childUpdate ?? super.getUpdateComplete();
+    }
   }
   if (!customElements.get("mc-deck-builder-page")) customElements.define("mc-deck-builder-page", FakeBuilderPage);
   return {};
@@ -181,6 +186,7 @@ afterEach(() => {
   h.composes = h.pictures = 0;
   h.failBuild = false;
   h.failModel = false;
+  h.childUpdate = null;
   observers.length = 0;
   width = 1200;
 });
@@ -359,6 +365,61 @@ describe("McDeckBuilderRoute", () => {
       expect(seen.failed).toEqual([]);
       await resize(1200);
       expect(seen.ready).toEqual([data]);
+      seen.off();
+    });
+
+    it("takes no input until ready: a Save pressed while a child has not settled never runs, and a failed settle keeps it inert", async () => {
+      const seen = watch();
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+      let fail = (_reason: unknown): void => undefined;
+      h.childUpdate = new Promise<boolean>((_resolve, reject) => (fail = reject));
+      const { BUILDER_EVENT } = await import("../../../../components/deck-builder/shared/deck-builder-events.types.js");
+      const service = new FocusService(new FocusRingView());
+      const shell = document.createElement("div");
+      shell.addEventListener(FOCUS_SERVICE_EVENT, (event) => void ((event as FocusServiceRequest).service = service));
+      document.body.append(shell);
+      const { scene, phaser } = fakeScene();
+      const data = { deck: saved, returnTo: { key: "CampaignBriefing" as never, data: {} } };
+      holdReadyForPage(data);
+      const route = new McDeckBuilderRoute();
+      shell.append(route);
+      h.waiting.shift()!({ scene: phaser, data });
+      await flush();
+      // Drawn and wired, but not acknowledged: the page's Save and a pad press both go nowhere.
+      const page = route.querySelector("mc-deck-builder-page")!;
+      expect(page).not.toBeNull();
+      expect(route.inert).toBe(true);
+      page.dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "save" } }));
+      expect(service.focus("pool:c1")).toBe(false);
+      expect(h.handled).toEqual([]);
+      expect(seen.ready).toEqual([]);
+      // The child's update fails: the start failed, the editor stays inert and leaves, and nothing was ever handled.
+      fail(new Error("child failed"));
+      await flush();
+      expect(seen.failed).toEqual([data]);
+      expect(route.inert).toBe(true);
+      page.dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "save" } }));
+      expect(h.handled).toEqual([]);
+      expect(scene.started).toEqual(["CampaignBriefing"]);
+      seen.off();
+      service.destroy();
+    });
+
+    it("takes input once its first settled render is acknowledged", async () => {
+      const seen = watch();
+      const { BUILDER_EVENT } = await import("../../../../components/deck-builder/shared/deck-builder-events.types.js");
+      const data = { deck: saved };
+      holdReadyForPage(data);
+      const route = new McDeckBuilderRoute();
+      document.body.append(route);
+      h.waiting.shift()!({ scene: fakeScene().phaser, data });
+      await flush();
+      expect(seen.ready).toEqual([data]);
+      expect(route.inert).toBe(false);
+      route
+        .querySelector("mc-deck-builder-page")!
+        .dispatchEvent(new CustomEvent(BUILDER_EVENT, { detail: { type: "save" } }));
+      expect(h.handled).toEqual([{ type: "save" }]);
       seen.off();
     });
 
