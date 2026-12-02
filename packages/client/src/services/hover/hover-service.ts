@@ -13,7 +13,7 @@
  */
 import type { AnyCard } from "@mc/content";
 import type { CardHoverDetail } from "@mc/ui";
-import { artFor, defaultFaceFor, type CardFace } from "../../art/art-source.js";
+import { artFor, defaultFaceFor, type ArtSource, type CardFace } from "../../art/art-source.js";
 import { faceModelOf } from "../../view/generated-face-model.js";
 import { renderGeneratedFace } from "./generated-face.js";
 import type { CardHoverScale } from "../../settings.js";
@@ -65,12 +65,41 @@ export const HOVER_LARGE_ATTRIBUTE = "data-hover-large";
 const showsLargeCards = (event: Event): boolean =>
   event.composedPath().some((node) => node instanceof HTMLElement && node.hasAttribute(HOVER_LARGE_ATTRIBUTE));
 
+/** What a page knows of a card no pool has: its record and the picture to show (the Mod Store's preview, a past game's custom hero). */
+export interface HoverSourced {
+  readonly card?: AnyCard;
+  readonly art?: ArtSource;
+}
+
+/** A page's own lookup for the cards its pictures show, read as the popover opens; undefined falls back to the pool. */
+export type HoverSource = (cardId: string, face: unknown) => HoverSourced | undefined;
+
+const SOURCES = new WeakMap<EventTarget, HoverSource>();
+
+/** Gives `page`'s pictures a card lookup of their own (null takes it away). Returns the way to take it away. */
+export function setHoverSource(page: EventTarget, source: HoverSource | null): () => void {
+  if (source) SOURCES.set(page, source);
+  else SOURCES.delete(page);
+  return () => {
+    if (SOURCES.get(page) === source) SOURCES.delete(page);
+  };
+}
+
+/** The nearest page lookup on the event's way up, if any. */
+const sourceOf = (event: Event): HoverSource | undefined => {
+  for (const node of event.composedPath()) {
+    const source = SOURCES.get(node);
+    if (source) return source;
+  }
+  return undefined;
+};
+
 export class HoverService {
   readonly #deps: HoverDeps;
   readonly #popover: HTMLDivElement;
   readonly #image: HTMLImageElement;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #pending: { readonly detail: CardHoverDetail } | null = null;
+  #pending: { readonly detail: CardHoverDetail; readonly source?: HoverSource } | null = null;
   #shownFor: string | null = null;
   #cursor = { x: 0, y: 0 };
   #off: (() => void) | null = null;
@@ -101,7 +130,7 @@ export class HoverService {
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
     const enter = (event: Event): void =>
-      this.#enter((event as CustomEvent<CardHoverDetail>).detail, showsLargeCards(event));
+      this.#enter((event as CustomEvent<CardHoverDetail>).detail, showsLargeCards(event), sourceOf(event));
     const leave = (): void => {
       if (this.#pinned === null) this.#clear();
     };
@@ -168,7 +197,7 @@ export class HoverService {
     this.#popover.remove();
   }
 
-  #enter(detail: CardHoverDetail, large = false): void {
+  #enter(detail: CardHoverDetail, large = false, source?: HoverSource): void {
     // A held Inspect's zoom stays until its release.
     if (this.#pinned !== null) return;
     this.#clear();
@@ -178,7 +207,7 @@ export class HoverService {
     const rect = detail.rect;
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    this.#pending = { detail };
+    this.#pending = source ? { detail, source } : { detail };
     this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);
   }
 
@@ -188,10 +217,16 @@ export class HoverService {
     this.#pending = null;
     if (!pending || this.#deps.allowed?.() === false) return;
     const { cardId, face, rect } = pending.detail;
-    this.#display(cardId, face, rect, () => {
-      const view = this.#deps.viewport();
-      return hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
-    });
+    this.#display(
+      cardId,
+      face,
+      rect,
+      () => {
+        const view = this.#deps.viewport();
+        return hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
+      },
+      pending.source?.(cardId, face),
+    );
   }
 
   /** Shows `cardId`'s picture (its generated face when it has none), drawn at `rect`, placed by `at`. */
@@ -200,11 +235,13 @@ export class HoverService {
     face: unknown,
     rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
     at: () => { x: number; y: number },
+    sourced?: HoverSourced,
   ): void {
     this.#at = at;
-    const card = this.#deps.cardOf(cardId);
+    // The page's own record and picture first (a card no pool has), then the pool's.
+    const card = sourced?.card ?? this.#deps.cardOf(cardId);
     const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
-    const art = artFor(card, shownFace);
+    const art = sourced?.art ?? artFor(card, shownFace);
     // No picture, or none that loads: the card's own generated face, when its record is known.
     const generated = (): void => {
       if (!card || this.#shownFor !== cardId) return;
