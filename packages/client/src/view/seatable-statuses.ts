@@ -11,11 +11,33 @@
 import type { Deck } from "@mc/content";
 import { currentDeps, currentPool, currentPoolKey, POOL_VERSION } from "../content/pool.js";
 import { poolSourceOf, poolSpecOf } from "../content/pool-spec.js";
-import { cachedDeckOption, deckOptionOf, primeDeckOption, type DeckOption } from "./deck-list-model.js";
+import {
+  cachedDeckOption,
+  deckOptionOf,
+  primeDeckOption,
+  type DeckOption,
+  type DeckVerdict,
+} from "./deck-list-model.js";
 import { DeckSearchClient } from "./deck-search-client.js";
 import { PoolClient, type PoolTransport } from "./pool-client.js";
 import type { PoolCancel } from "./pool-channel.js";
 import { seatableDecksOf, seatableOptionsNow } from "./seatable-decks.js";
+import { t } from "../i18n/translate.js";
+
+/** A deck whose check threw: never seatable, and says why. */
+const uncheckable = (): DeckVerdict => {
+  const reason = t("seats.deckCheckFailed");
+  return {
+    identityName: null,
+    legal: false,
+    problems: [],
+    unscripted: [],
+    poolChanged: false,
+    seatable: false,
+    blockedReason: reason,
+    warning: null,
+  };
+};
 
 /** At most this many decks a screen needs now are judged on the main thread rather than waiting for the worker. */
 export const JUDGED_HERE_MAX = 4;
@@ -104,9 +126,10 @@ export class SeatableStatuses {
           unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
           if (!this.#asking && this.#alive()) this.#changed();
         },
-        // The worker could not judge them (a transport error): they are judged here instead, by the same engine check the
-        // single-deck path uses, so "Checking…" never outlives the request and nothing is guessed. A pool that changed since
-        // is asked about again instead.
+        // The batch could not be judged at all: the pool channel already falls back to this thread after a worker failure, so
+        // this comes only when that check itself threw, on some deck. Each deck is judged on its own here, and one whose check
+        // throws is primed as not seatable ("could not be checked"), so "Checking…" never outlives the request and one bad
+        // deck never strands the others. A pool that changed since is asked about again instead.
         () => {
           release();
           if (this.#destroyed) return;
@@ -114,7 +137,14 @@ export class SeatableStatuses {
             if (this.#alive()) this.#ask(unchecked);
             return;
           }
-          for (const deck of unchecked) deckOptionOf(deck, pool, POOL_VERSION, deps);
+          for (const deck of unchecked) {
+            try {
+              deckOptionOf(deck, pool, POOL_VERSION, deps);
+            } catch (error) {
+              console.error("[mc] a deck could not be checked:", error);
+              primeDeckOption(deck, pool, POOL_VERSION, deps, uncheckable());
+            }
+          }
           if (!this.#asking && this.#alive()) this.#changed();
         },
       );
