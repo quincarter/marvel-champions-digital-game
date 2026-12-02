@@ -227,6 +227,8 @@ export function swapSessionHost(
 ): { readonly host: EngineHost; readonly store: SessionStore } {
   const current = appSession();
   const previous = { host: current.host, store: current.store };
+  // An open still queued on the outgoing store (a resume syncing for a screen that is gone) never lands after the swap.
+  if (previous.store !== store) previous.store.supersedeOpens();
   (current as { host: EngineHost }).host = host;
   (current as { store: SessionStore }).store = store;
   // A replay of a Balanced game shows its edited scans, and leaving puts the game's own back.

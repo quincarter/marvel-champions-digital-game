@@ -1468,6 +1468,7 @@ export const en = {
   "room.startResult.checkFailed": "The decks could not be checked on this device. Nothing was started.",
   "room.startResult.unfilled": "These seats still have nobody: {seats}.",
   "room.startResult.startFailed": "The game could not be started: {error}",
+  "room.startResult.anotherGameOpened": "another game was opened first",
   "room.startResult.decks_one": "Start stopped: 1 deck was turned down.",
   "room.startResult.decks_other": "Start stopped: {count} decks were turned down.",
   "room.startResult.seatLine": "{seat}{who}: {title}. {reason}",
@@ -3143,6 +3144,7 @@ export const en = {
   "saga.abandonFailed": "Could not archive this run. Try again.",
   "saga.loadFailed": "Could not read your saved campaigns.",
   "saga.retry": "Try again",
+  "campaign.unfolded.aftermathRefused": "the Aftermath screen would not open",
   "campaign.incompat.noContent": 'this build has no "{box}" campaign content yet',
   "campaign.incompat.oldLog": "this campaign was saved in an older log format ({saved}; this build reads {current})",
   "campaign.incompat.changed":

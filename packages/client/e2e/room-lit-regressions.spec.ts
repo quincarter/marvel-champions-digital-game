@@ -17,7 +17,7 @@ test("a live update during an armed lobby press: the lift presses nothing for th
   test.setTimeout(120_000);
   const errors = trackPageErrors(page);
   await openApp(page, "screen=room-lobby&as=host", { landing: "RoomLobby" });
-  const button = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="seat:s1"]').first();
+  const button = page.locator('[data-scene="RoomLobby"] mc-room-lobby-page [data-key="seat:s1"]').first();
   await expect(button).toBeVisible();
   const box = (await button.boundingBox())!;
   const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -42,7 +42,7 @@ test("the Epic rename field is a real input inside the sheet's box, and moves wi
   test.skip(info.project.name === "phone", "a mouse");
   test.setTimeout(120_000);
   await openApp(page, "screen=room-lobby&epic=organizer", { landing: "RoomLobby" });
-  const rename = page.locator('#mc-ui [data-scene="RoomLobby"] mc-room-lobby-page [data-key="rename:t1"]').first();
+  const rename = page.locator('[data-scene="RoomLobby"] mc-room-lobby-page [data-key="rename:t1"]').first();
   await rename.scrollIntoViewIfNeeded();
   await rename.click();
   const sheet = page.locator('#mc-ui [data-scene="EpicSheetOverlay"] mc-epic-sheet');
@@ -75,7 +75,7 @@ test("while a deck is sending, presses, keys and back do nothing until the answe
     });
   });
   await openApp(page, "screen=room-deck-picker&as=guest", { landing: "RoomDeckPicker" });
-  const scene = '#mc-ui [data-scene="RoomDeckPicker"]';
+  const scene = '[data-scene="RoomDeckPicker"]';
   await page.locator(`${scene} mc-room-deck-picker-page [data-stop^="deck:"]`).first().click();
   const use = page.locator(`${scene} mc-room-deck-picker-page [data-stop="panel:use"]`);
   await expect(use).not.toHaveAttribute("disabled", "", { timeout: 30_000 });
@@ -84,7 +84,7 @@ test("while a deck is sending, presses, keys and back do nothing until the answe
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const page = document.querySelector('#mc-ui [data-scene="RoomDeckPicker"] mc-room-deck-picker-page');
+        const page = document.querySelector('[data-scene="RoomDeckPicker"] mc-room-deck-picker-page');
         return {
           inert: (page?.shadowRoot?.querySelector(".content") as HTMLElement | null)?.inert ?? false,
           veil: page?.shadowRoot?.querySelector(".veil") !== null,

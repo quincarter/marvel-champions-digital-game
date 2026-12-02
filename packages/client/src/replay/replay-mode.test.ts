@@ -115,4 +115,20 @@ describe("replay mode", () => {
     expect(session.host).toBe(liveHost);
     expect(session.store).toBe(liveStore);
   });
+
+  test("a replay whose open gave up puts the game's own back and does not open (#1106 review)", async () => {
+    const liveHost = { subscribe: () => () => {} } as unknown as EngineHost;
+    const liveStore = new SessionStore(liveHost);
+    Object.assign(session, { host: liveHost, store: liveStore });
+    const { host, disposed } = fakeReplay();
+    await host.open({ kind: "file", bytes: new Uint8Array() });
+    // The replay's store opened nothing (the session went to another store first).
+    const open = vi.spyOn(SessionStore.prototype, "open").mockResolvedValueOnce(false);
+    await expect(enterReplay(host)).rejects.toThrow();
+    open.mockRestore();
+    expect(activeReplay()).toBeNull();
+    expect(session.host).toBe(liveHost);
+    expect(session.store).toBe(liveStore);
+    expect(disposed()).toBe(1);
+  });
 });

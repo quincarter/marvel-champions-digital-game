@@ -1,9 +1,7 @@
 /**
  * The room deck picker's page model (`RoomDeckPickerPageModel`) from what the scene holds: the bar with its title clearance,
- * the controls, the decks (searched with the shared fuzzy match) and the open deck's details. Pure of Phaser except the bar's
- * clearance, which asks the scene where the dark mode tab sits (`screen-bar.ts`).
+ * the controls, the decks (searched with the shared fuzzy match) and the open deck's details. Pure of Phaser.
  */
-import type Phaser from "phaser";
 import type { PictureLeases } from "../../dom/picture-leases.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
@@ -22,7 +20,6 @@ import { seatNameOf } from "../../view/room-lobby-model.js";
 import { deckDetailsModelOf, deckGridModelOf } from "./room-picker-models.js";
 
 export interface PickerPageInput {
-  readonly scene: Phaser.Scene;
   readonly width: number;
   readonly phone: boolean;
   readonly formFactor: FormFactor;

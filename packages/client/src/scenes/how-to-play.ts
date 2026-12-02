@@ -330,8 +330,14 @@ export class HowToPlayScene extends Phaser.Scene {
     }
     this.#starting = true;
     this.#compose();
-    await startTutorialGame({ startAtLesson: lesson.id as TutorialLessonId });
+    const opened = await startTutorialGame({ startAtLesson: lesson.id as TutorialLessonId });
     if (!this.sys.isActive()) return;
+    // Superseded by a newer open: nothing of this page's opened, so the lesson can start again and nothing navigates.
+    if (!opened) {
+      this.#starting = false;
+      this.#compose();
+      return;
+    }
     this.scale.off("resize", this.#compose, this);
     goToScreen(this, SCENES.board);
   }

@@ -1492,6 +1492,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.startResult.checkFailed": "No se pudieron comprobar los mazos en este dispositivo. No se empezó nada.",
   "room.startResult.unfilled": "Estos asientos siguen sin nadie: {seats}.",
   "room.startResult.startFailed": "No se pudo empezar la partida: {error}",
+  "room.startResult.anotherGameOpened": "antes se abrió otra partida",
   "room.startResult.decks_one": "No se empezó: se rechazó 1 mazo.",
   "room.startResult.decks_other": "No se empezó: se rechazaron {count} mazos.",
   "room.startResult.seatLine": "{seat}{who}: {title}. {reason}",
@@ -3204,6 +3205,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.abandonFailed": "No se pudo archivar esta partida. Inténtalo de nuevo.",
   "saga.loadFailed": "No se pudieron leer tus campañas guardadas.",
   "saga.retry": "Reintentar",
+  "campaign.unfolded.aftermathRefused": "la pantalla de resultados no se abrió",
   "campaign.incompat.noContent": "esta versión aún no tiene el contenido de la campaña «{box}»",
   "campaign.incompat.oldLog":
     "esta campaña se guardó con un formato de registro anterior ({saved}; esta versión lee {current})",

@@ -24,6 +24,7 @@ import { isAttemptGame, unfoldedGameOf } from "../../../campaign/unfolded-game.j
 import { issueStoryFor, storyFor } from "../../../campaign/story.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
+import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
 import {
   advanceAftermathGroup,
@@ -120,8 +121,11 @@ export class AftermathFlow {
           if (own) {
             // The store opens games one at a time and skips an open whose visit ended before it began: a late resume can never
             // replace a newer game (`SessionStore.#begin`).
-            await store.resume(own.id, { signal });
+            const opened = await store.resume(own.id, { signal });
             check();
+            // False: a newer open took the session first, so the game on it is not this issue's to score (#1106 review). The
+            // page shows Try again rather than reading or folding another request's game.
+            if (!opened) throw new Error(t("aftermath.error"));
           }
           if (!store.state.game?.outcome || !isAttemptGame(record, store.state.config)) {
             return { kind: "briefing" as const, record };

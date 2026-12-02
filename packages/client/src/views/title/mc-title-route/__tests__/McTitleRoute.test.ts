@@ -23,7 +23,7 @@ const h = vi.hoisted(() => {
     waiting: [] as ((visit: unknown) => void)[],
     /** What each drawn page handed `titleActionsOf`: its resume and watch, in mount order. */
     deps: [] as { resume(save: unknown): void; watch(save: unknown): void; leave(scene: string): void }[],
-    resumes: [] as Deferred<void>[],
+    resumes: [] as Deferred<boolean>[],
     /** The signal each resume was given. */
     resumeSignals: [] as (AbortSignal | undefined)[],
     replays: [] as Deferred<{ dispose(): void }>[],
@@ -127,7 +127,7 @@ vi.mock("../../../../session.js", () => ({
       state: h.store.state,
       resume: (_gameId: string, options?: { signal?: AbortSignal }) => {
         h.resumeSignals.push(options?.signal);
-        const next = h.defer<void>();
+        const next = h.defer<boolean>();
         h.resumes.push(next);
         return next.promise;
       },
@@ -246,7 +246,7 @@ describe("mc-title-route across a restart", () => {
     // The Title scene restarts: mc-app replaces the page with a new visit's.
     first.remove();
     const second = await visitTitle();
-    h.resumes[0]!.resolve();
+    h.resumes[0]!.resolve(true);
     await flush();
     expect(left).toEqual([]);
     // The new visit's own presses still leave.
@@ -269,7 +269,7 @@ describe("mc-title-route across a restart", () => {
     deps.resume({ id: "g1" });
     await flush();
     page.remove();
-    h.resumes[0]!.resolve();
+    h.resumes[0]!.resolve(true);
     await flush();
     // mc-app reuses the element for the next visit.
     document.body.append(page);
@@ -286,12 +286,30 @@ describe("mc-title-route across a restart", () => {
     await flush();
     h.store.state.status = "failed";
     first.remove();
-    h.resumes[0]!.resolve();
+    h.resumes[0]!.resolve(true);
     await flush();
     expect((first as unknown as { statusText: string | null }).statusText).toBeNull();
     expect(left).toEqual([]);
   });
 
+  it("a Continue superseded while the page stays open leaves for no board and lets Continue go again (#1106 review)", async () => {
+    const { page, deps } = await visitTitle();
+    deps.resume({ id: "g1" });
+    await flush();
+    expect((page as unknown as { starting: boolean }).starting).toBe(true);
+    // A newer open took the session first: another request's game is on it, and this resume opened nothing.
+    h.store.state.status = "playing";
+    h.resumes[0]!.resolve(false);
+    await flush();
+    expect(left).toEqual([]);
+    expect((page as unknown as { starting: boolean }).starting).toBe(false);
+    deps.resume({ id: "g1" });
+    await flush();
+    expect(h.resumes).toHaveLength(2);
+    h.resumes[1]!.resolve(true);
+    await flush();
+    expect(left).toEqual(["Board"]);
+  });
   it("a replay that opens after a restart is disposed, and nothing leaves for it", async () => {
     const { page: first, deps } = await visitTitle();
     deps.watch({ id: "g1" });

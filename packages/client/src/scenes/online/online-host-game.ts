@@ -65,6 +65,11 @@ export class HostGameResume {
     const pending: Pending = { gameId, screen: undefined, hostRoomId: null };
     this.#pending = pending;
     const screen = await resumeLocalSave(gameId);
+    // Another request's game took the session first: nothing of this rejoin's was loaded, so nothing is put away or opened.
+    if (screen === false) {
+      if (ticket === this.#ticket) this.#pending = null;
+      return;
+    }
     // Cancel, Back or the room ending came while the save loaded: the player has left, so the loaded game is put away
     // (not taken to the board, and kept out of the address). The worker already dropped its room records on the leave.
     if (ticket !== this.#ticket || !this.#host.alive() || !this.#host.busy()) {

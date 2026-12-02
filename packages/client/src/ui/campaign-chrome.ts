@@ -35,8 +35,7 @@ export const CAMPAIGN_ACTION_BAR = { wide: 88, phone: 80 } as const;
 export const isPhoneWidth = (formFactor: FormFactor): boolean =>
   formFactor === "phone" || formFactor === "phoneLandscape";
 
-/** The screen's form factor and the two bar heights it gets. */
-export function campaignFrame(scene: Phaser.Scene): {
+export interface CampaignFrame {
   readonly width: number;
   readonly height: number;
   readonly formFactor: FormFactor;
@@ -45,8 +44,15 @@ export function campaignFrame(scene: Phaser.Scene): {
   readonly actionBar: number;
   /** The design's outer gutter: 24px wide, 16 on phone. */
   readonly gutter: number;
-} {
-  const { width, height } = scene.scale.gameSize;
+}
+
+/** The screen's form factor and the two bar heights it gets. */
+export function campaignFrame(scene: Phaser.Scene): CampaignFrame {
+  return campaignFrameOf(scene.scale.gameSize);
+}
+
+/** The same for a routed page, which measures its own box instead of asking a scene. */
+export function campaignFrameOf({ width, height }: { readonly width: number; readonly height: number }): CampaignFrame {
   const formFactor = formFactorFor(width, height);
   const phone = isPhoneWidth(formFactor);
   return {
