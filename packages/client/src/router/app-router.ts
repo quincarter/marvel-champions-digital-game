@@ -26,6 +26,8 @@ export interface RouteChange {
    * with `route === previous`, so the shell remounts its page; a wake of the screen that is already up is not.
    */
   readonly visit: number;
+  /** The hand-off object this start carried (the same reference its requester passed), when the scene bridge knew it. */
+  readonly data?: object | undefined;
 }
 
 /** How a routed screen came up: its scene started (or restarted), or a sleeping one woke. */
@@ -50,7 +52,7 @@ export type NavigationDriver = (route: RouteDef, data?: object) => boolean;
 export class AppRouter {
   readonly #env: AddressEnv | undefined;
   readonly #listeners = new Set<Listener>();
-  readonly #startFailures = new Set<(key: string) => void>();
+  readonly #startFailures = new Set<(sceneKey: string, data?: object) => void>();
   /** The address as last written, not `location`: after a Back popstate `location` is an older entry's. */
   #parts: () => AddressParts;
   #driver: NavigationDriver | null = null;
@@ -104,7 +106,7 @@ export class AppRouter {
    * a new visit even when the route is the one already up, so the page is drawn afresh.
    */
   openPage(route: RouteDef, data?: object): void {
-    this.#commit(route, "start", data);
+    this.#commit(route, "start", data, data);
   }
 
   /** Who opens a requested route's screen. Returns the way to remove it. */
@@ -176,15 +178,16 @@ export class AppRouter {
    * The terminal end of an accepted request that will never start: `sceneKey`'s start failed for good (its chunk did not
    * load, the scene is not registered, its `Systems.start` threw). A pending request for that scene is over and cleared,
    * so the router never reports a navigation in flight that nothing will finish; anything else pending is kept. Called by
-   * the scene bridge and the scene loader.
+   * the scene bridge and the scene loader. `data` is the failed start's hand-off object when the caller knew it, so a listener
+   * waiting on one particular start (`await-route-commit.ts`) can tell its own failure from an older start of the same scene.
    */
-  startFailed(sceneKey: string): void {
+  startFailed(sceneKey: string, data?: object): void {
     if (this.#pending?.route.scene === sceneKey) this.#pending = null;
-    for (const listener of [...this.#startFailures]) listener(sceneKey);
+    for (const listener of [...this.#startFailures]) listener(sceneKey, data);
   }
 
-  /** Hears each scene start that failed for good (`startFailed`), so a hand-off waiting on that start can let go. */
-  onStartFailed(listener: (key: string) => void): () => void {
+  /** Hears each start that failed for good (`startFailed`), by its scene key and hand-off data, routed or not. */
+  onStartFailed(listener: (sceneKey: string, data?: object) => void): () => void {
     this.#startFailures.add(listener);
     return () => this.#startFailures.delete(listener);
   }
@@ -197,11 +200,11 @@ export class AppRouter {
    * data), and listeners hear it, so a page keyed on the visit is made afresh and the old one's visit ends. A `wake` of
    * the current route (a `switch` back to a screen that is up) is no change and notifies no one.
    */
-  commit(route: RouteDef, kind: CommitKind = "start"): void {
-    this.#commit(route, kind, undefined);
+  commit(route: RouteDef, kind: CommitKind = "start", startData?: object): void {
+    this.#commit(route, kind, undefined, startData);
   }
 
-  #commit(route: RouteDef, kind: CommitKind, data: object | undefined): void {
+  #commit(route: RouteDef, kind: CommitKind, data: object | undefined, startData: object | undefined): void {
     // A start is a new visit with its own hand-off data (none, for a scene's); a wake keeps the visit and its data.
     if (kind === "start") this.#pageData = data;
     const previous = this.#current;
@@ -210,7 +213,7 @@ export class AppRouter {
     this.#writeAddress();
     if (kind === "wake" && previous === route) return;
     this.#visit++;
-    const change: RouteChange = { route, previous, visit: this.#visit };
+    const change: RouteChange = { route, previous, visit: this.#visit, data: startData };
     for (const listener of [...this.#listeners]) listener(change);
   }
 

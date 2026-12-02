@@ -195,15 +195,17 @@ export function installSceneBridge(
           return this;
         }
         // `Systems.start` runs inside this call (Phaser's `SceneManager#start`), so the mark lasts exactly as long as it.
+        const handoff = args[1] as object | undefined;
         const outer = direct;
         direct = key === overlayTarget ? undefined : key;
         try {
           const result = original.apply(this, args);
           // A key the manager does not hold (a chunk that never registered): Phaser warns and starts nothing.
-          if (manager.isBooted !== false && manager.getScene && !manager.getScene(key)) router.startFailed(key);
+          if (manager.isBooted !== false && manager.getScene && !manager.getScene(key))
+            router.startFailed(key, handoff);
           return result;
         } catch (error) {
-          router.startFailed(key);
+          router.startFailed(key, handoff);
           throw error;
         } finally {
           direct = outer;
@@ -215,7 +217,7 @@ export function installSceneBridge(
    * The scene is up: commit its route when it is a screen rather than an overlay. A `start` (a restart of the same
    * screen included) is a new visit; a `wake` brings back a screen that was put to sleep and is not.
    */
-  const started = (sys: SceneLike["sys"], kind: CommitKind): void => {
+  const started = (sys: SceneLike["sys"], kind: CommitKind, handoff: object | undefined): void => {
     const key = sys.settings.key;
     const route = routeForScene(key);
     if (!route) return;
@@ -227,7 +229,7 @@ export function installSceneBridge(
           routeForScene(other.sys.settings.key) !== undefined &&
           (other.sys.isActive() || other.sys.isPaused()),
       );
-    if (!overlay) router.commit(route, kind);
+    if (!overlay) router.commit(route, kind, handoff);
   };
   for (const name of ["start", "wake"] as const) {
     wrap(
@@ -236,14 +238,16 @@ export function installSceneBridge(
       (original) =>
         function (this: unknown, ...args) {
           const sys = this as SceneLike["sys"];
+          // The hand-off object `scene.start(key, data)` carried, by reference: what a waiter on one start recognizes it by.
+          const handoff = args[0] as object | undefined;
           let result: unknown;
           try {
             result = original.apply(this, args);
           } catch (error) {
-            router.startFailed(sys.settings.key);
+            router.startFailed(sys.settings.key, handoff);
             throw error;
           }
-          started(sys, name);
+          started(sys, name, handoff);
           emitSceneLifecycle();
           // A started scene is not running until its create has finished: tell the listeners again then. A wake runs no
           // create, so it adds no hook (one per wake would pile up and all fire at the next real start).
