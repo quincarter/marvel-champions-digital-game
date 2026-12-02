@@ -80,8 +80,8 @@ export function sameNameQualified(state: GameState, id: InstanceId): string | nu
  * the hero side and every additional hero form — Spectrum's energy/density/mass, Ant-Man's Giant — are the live
  * one, never a client guess). Null when `id` is not a seated player's identity card. The hero side is qualified
  * ("Spider-Man (Peter Parker)") the way every other hero name is. Art goes through `board-model`'s `faceOf`, which
- * reads the same `form`/`heroFormIndex`. `cardName` answers with this for an identity, so the engine's own option
- * labels (`card.name`, always the hero side) are not what a log line, a prompt or a thumbnail prints.
+ * reads the same `form`/`heroFormIndex`. `cardName` answers with this for an identity, so a log line, a prompt or a
+ * thumbnail prints the qualified face (the engine's own option labels name the face showing, unqualified).
  */
 export function identityNameOf(state: GameState, id: InstanceId): string | null {
   const player = state.players.find((seat) => seat.identity.instanceId === id);
