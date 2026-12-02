@@ -51,8 +51,10 @@
     </script>
     <title>Marvel Champions</title>
     <!--
-      The only DOM in the app. Phaser draws every screen (PLAN.md Phase 4), so
-      this page exists to host the canvas and nothing else. VOID (#0E0C0A) is
+      The page hosts two layers: the Phaser canvas, which draws the game table,
+      the card overlays and everything animated, and the routed Lit pages (pure
+      Lit custom elements in mc-app's #mc-outlet) for the menus, lists, settings,
+      lobby, deck and campaign screens (PLAN.md Phase 4). VOID (#0E0C0A) is
       the design system's canvas-behind-screens colour, so the page never
       flashes white before the game boots.
     -->

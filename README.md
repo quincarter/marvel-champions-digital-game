@@ -112,11 +112,24 @@ This project is built **rules-engine-first**:
 ## Tech stack
 
 - **Language**: TypeScript, strict mode in every package
-- **Monorepo**: pnpm workspaces (Node.js >= 22)
-- **Client**: Phaser 4 + rexUI (`phaser4-rex-plugins`) + Vite; Tauri 2 (desktop) and Capacitor (Android, iOS)
-- **Online**: a Cloudflare Worker with Durable Objects for device sync, live game rooms and watching; the Mod Store's packs on Cloudflare R2
+- **Monorepo**: pnpm workspaces (Node.js >= 24), toolchain pinned with mise
+- **Client**: Vite. The table, the card overlays and everything animated are Phaser 4 + rexUI (`phaser4-rex-plugins`);
+  the menus, lists, settings, lobby, deck screens and campaign screens are pure Lit web components (Lit 3, styled with
+  constructible stylesheets that read the design tokens as CSS custom properties), shown as routed pages by the app's
+  own Lit router and app shell (`mc-app`), with `@lit-labs/signals` for shared state
+- **Off the main thread**: the rules engine runs in a Web Worker, and so does other non-drawing work: deck and settings
+  search, player stats, progression, replays, card picture baking, text painting, pack loading and the
+  online room and seat connections
+- **Saves**: on the device in IndexedDB; single player works fully offline, and online play is opt-in
+- **Apps**: Tauri 2 (Windows, macOS, Linux) and Capacitor (Android, iOS)
+- **Online**: a Cloudflare Worker with Durable Objects for device sync, global stats, live game rooms and watching;
+  shared replays and the Mod Store's packs on Cloudflare R2; the game and the landing site on Cloudflare Workers
 - **Mods**: the mod SDK and its `mc-pack` CLI, published to npm as `@champions-digital-game/mod-sdk`
-- **Testing**: Vitest unit and scenario suites, Playwright end-to-end suite
+- **Testing**: Vitest unit and scenario suites, Playwright end-to-end suite (run before each push, on desktop and phone
+  sizes)
+- **CI and previews**: GitHub Actions; every pull request gets a Netlify web preview, and native builds (Windows and
+  macOS installers, Linux AppImage, Android APK, iOS `.ipa` and Simulator build) when it carries that platform's label
+- **Review**: a code-reviewer agent on each change, and a Codex review on each pull request where Codex is set up
 - **Lint and format**: oxlint and oxfmt
 - **Changelog**: Changie
 
