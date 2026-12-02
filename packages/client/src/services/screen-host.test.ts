@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
 import { RouteVisit } from "../router/route-visit.js";
+import { currentLaunchTicket } from "../scenes/launch-ticket.js";
 import { hostOfScene, resetOverlayOwnersForTests, visitScreenHost } from "./screen-host.js";
 
 /** A scene with a manager whose running set the test reads, a game event bus and its own shutdown. */
@@ -33,7 +34,13 @@ function fakeScene() {
     scene: {
       key: "Decks",
       isActive: (key: string) => running.has(key),
-      launch: (key: string) => void running.add(key),
+      // As the router's queue does (scene-bridge.ts): the launch's ticket is used when its start runs, and one taken back
+      // never starts.
+      launch: (key: string) => {
+        const ticket = currentLaunchTicket();
+        if (ticket && !ticket.use()) return;
+        running.add(key);
+      },
       start: vi.fn(),
       manager: {
         getScene: () => null,
@@ -128,12 +135,15 @@ describe("overlay ownership", () => {
     const step = (): void => {
       for (const op of queue.splice(0)) op();
     };
-    raw.scene.launch = (key) =>
-      void queue.push(() => {
+    raw.scene.launch = (key) => {
+      const ticket = currentLaunchTicket();
+      queue.push(() => {
+        if (ticket && !ticket.use()) return;
         if (running.has(key)) emit("shutdown");
         running.add(key);
         emit("start");
       });
+    };
     const host = visitScreenHost(hostOfScene(scene), new RouteVisit());
     host.launch("Inspect");
     step();
