@@ -14,12 +14,9 @@ import "../../../views/campaign-status/mc-campaign-status-page/mc-campaign-statu
 import { BriefingHints } from "../briefing/hints.js";
 import { CampaignHost } from "../shared/campaign-host.js";
 
-/** A wait, or a failure (with Try again when trying again can help). */
-export type StatusState =
-  | { readonly kind: "loading" }
-  | { readonly kind: "error"; readonly message: string; readonly retry: boolean };
+import { LOADING, type StatusState } from "./status-state.js";
 
-export const LOADING: StatusState = { kind: "loading" };
+export { LOADING, type StatusState };
 
 export function statusPageModelOf(
   scene: Phaser.Scene,
