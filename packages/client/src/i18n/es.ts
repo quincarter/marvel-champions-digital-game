@@ -3205,6 +3205,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "saga.abandonFailed": "No se pudo archivar esta partida. Inténtalo de nuevo.",
   "saga.loadFailed": "No se pudieron leer tus campañas guardadas.",
   "saga.retry": "Reintentar",
+  "campaign.unfolded.aftermathRefused": "la pantalla de resultados no se abrió",
   "campaign.incompat.noContent": "esta versión aún no tiene el contenido de la campaña «{box}»",
   "campaign.incompat.oldLog":
     "esta campaña se guardó con un formato de registro anterior ({saved}; esta versión lee {current})",

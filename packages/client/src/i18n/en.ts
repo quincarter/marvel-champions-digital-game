@@ -3144,6 +3144,7 @@ export const en = {
   "saga.abandonFailed": "Could not archive this run. Try again.",
   "saga.loadFailed": "Could not read your saved campaigns.",
   "saga.retry": "Try again",
+  "campaign.unfolded.aftermathRefused": "the Aftermath screen would not open",
   "campaign.incompat.noContent": 'this build has no "{box}" campaign content yet',
   "campaign.incompat.oldLog": "this campaign was saved in an older log format ({saved}; this build reads {current})",
   "campaign.incompat.changed":
