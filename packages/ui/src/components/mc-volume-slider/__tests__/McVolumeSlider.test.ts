@@ -28,6 +28,17 @@ describe("mc-volume-slider", () => {
     expect(el.shadowRoot!.querySelector(".label")!.textContent).toBe("30%");
   });
 
+  it("lays out as a settings row only with a heading (a bare slider stays one line)", async () => {
+    const { el } = await mount();
+    expect(el.hasAttribute("heading")).toBe(false);
+    el.heading = "Volume";
+    await el.updateComplete;
+    expect(el.getAttribute("heading")).toBe("Volume");
+    el.heading = "";
+    await el.updateComplete;
+    expect(el.hasAttribute("heading")).toBe(false);
+  });
+
   it("reports a drag as slides, and its release as the committed one", async () => {
     const { track, slides } = await mount();
     track.dispatchEvent(at("pointerdown", 20, 20));
