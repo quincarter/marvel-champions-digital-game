@@ -30,6 +30,7 @@ import { faceOf } from "../view/board-model.js";
 import { villainHoverArea } from "../view/card-hover.js";
 import { formFactorFor, type Rect } from "../view/layout.js";
 import { ListScroll } from "../view/list-scroll.js";
+import { pileCellView } from "../view/pile-cell.js";
 import { pileCell, pileTitle, pileViewLayout, type PileViewLayout } from "../view/pile-view-layout.js";
 import { FocusRoute, type FocusStop } from "./focus-route.js";
 import { CHROME_SCENES, SCENES } from "./keys.js";
@@ -285,16 +286,19 @@ export class PileViewOverlay extends Phaser.Scene {
       const id = this.#data.ids[first + column]!;
       const { art, caption } = pileCell(geometry, rowRect, column);
       const record = game ? cardOf(game, id) : null;
+      const cell = game ? pileCellView(game, id) : null;
       const g = this.add.graphics();
       const frame: Rect = { x: art.x - 2, y: art.y - 2, width: art.width + 4, height: art.height + caption.height };
       paintPanel(g, frame, "card", "rest");
       g.fillStyle(surface.parchment.hex, 1).fillRect(art.x, art.y, art.width, art.height);
       objects.push(g);
       const shown =
-        record && game ? drawArt(this, cardArt(this).request(this, artFor(record, faceOf(game, id))), art) : null;
+        record && game && cell?.revealed
+          ? drawArt(this, cardArt(this).request(this, artFor(record, faceOf(game, id))), art)
+          : null;
       if (shown) objects.push(shown);
       const name = this.add
-        .text(caption.x + caption.width / 2, caption.y + 4, record?.name ?? "", {
+        .text(caption.x + caption.width / 2, caption.y + 4, cell?.name ?? "", {
           ...textStyle(typeRole.label, surface.ink.hex, ink.body),
           align: "center",
         })
