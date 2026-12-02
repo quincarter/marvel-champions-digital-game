@@ -70,15 +70,17 @@ export async function introReplay(
     host.dispose();
     return false;
   }
+  // Accepted is not adopted: the source can shut down or the start fail before the versus screen starts, so the host is
+  // leased to this request (its hand-off object) until that screen takes it (`adoptReplayHost`), and closed on any other
+  // end. The lease is taken before asking, so a start that commits or fails at once is still this lease's.
+  const handoff: ReplayVersusData = { host, returnTo };
+  const lease = leaseReplayHost(host, handoff, (fn) => from.onEnd(fn));
   // A competing fade or load can refuse the hand-over: the replay never reached the versus screen, so it is closed here
   // and the caller (still on its own screen) is told, to take back what it froze.
-  if (!leaveOutcome(from, SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData)) {
-    host.dispose();
+  if (!leaveOutcome(from, SCENES.replayVersus, handoff)) {
+    lease.cancel();
     return false;
   }
-  // Accepted is not adopted: the source can shut down or the deferred start fail before the versus screen starts, so
-  // the host is leased until that screen takes it (`adoptReplayHost`) and closed on any other end.
-  leaseReplayHost(host);
   return true;
 }
 
