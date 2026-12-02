@@ -1,6 +1,7 @@
 import type { StatsAspectShare } from "../mc-stats-aspects-donut/mc-stats-aspects-donut.types.js";
 import type { StatsAspectStamp } from "../mc-stats-aspect-stamps/mc-stats-aspect-stamps.types.js";
 import type { StatsCardModel } from "../mc-stats-card/mc-stats-card.types.js";
+import type { StatsMoreModel } from "../mc-stats-histogram/mc-stats-histogram.types.js";
 import type { StatsLegendEntry } from "../mc-stats-matchup-legend/mc-stats-matchup-legend.types.js";
 import type { StatsMatchupTileModel } from "../mc-stats-matchup-tile/mc-stats-matchup-tile.types.js";
 import type { StatsShelfModel } from "../mc-stats-matchup-shelf/mc-stats-matchup-shelf.types.js";
@@ -29,8 +30,13 @@ export type StatsBlock =
       readonly caption: string;
       readonly aspects: readonly StatsAspectStamp[];
     }
-  /** A strip of card pictures with their counts. */
-  | { readonly kind: "cards"; readonly id: string; readonly cards: readonly StatsCardModel[] }
+  /** A strip of card pictures with their counts; `more` is the whole list for its "Show more" popup, when the strip is cut short. */
+  | {
+      readonly kind: "cards";
+      readonly id: string;
+      readonly cards: readonly StatsCardModel[];
+      readonly more?: StatsMoreModel | null;
+    }
   /** The Matchups key, a villain's shelf, and the Focus view's tiles. */
   | { readonly kind: "legend"; readonly id: string; readonly entries: readonly StatsLegendEntry[] }
   | { readonly kind: "shelf"; readonly id: string; readonly shelf: StatsShelfModel }

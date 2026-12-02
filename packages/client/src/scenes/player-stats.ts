@@ -120,13 +120,21 @@ export class PlayerStatsScene extends Phaser.Scene {
     });
     this.#page = mounted.page;
     this.#hover = mounted.hover;
+    this.#moreId = null;
+    mounted.page.element.addEventListener("mc-stats-more-changed", (event) => {
+      const detail = (event as CustomEvent<{ id: string | null; previous: string | null }>).detail;
+      this.#moreChanged(detail.id, detail.previous);
+    });
     this.#cards = mounted.cards;
     this.#unbind = mounted.unbind;
     this.#route = new FocusRoute(this, {
       ring: domFocusRing,
       onCancel: () => this.#back(),
-      onTab: (direction) => this.#stepTab(direction),
+      onTab: (direction) => {
+        if (!this.#moreOpen()) this.#stepTab(direction);
+      },
       onTrigger: (trigger) => {
+        if (this.#moreOpen()) return;
         if (mem.tab === "matchups") this.#setGrid(trigger === "lt" ? "heroes" : "modulars", true);
         else this.#stepHero(trigger === "lt" ? -1 : 1, true);
       },
@@ -134,15 +142,21 @@ export class PlayerStatsScene extends Phaser.Scene {
       onHomeEnd: (edge) => this.#focusEdge(edge),
       onScroll: (dx, dy) => {
         const page = this.#page?.element;
+        const popup = page?.moreScroller;
+        if (popup) return scrollRegionBy(popup, { top: dy });
         page?.grid?.scroller?.scrollBy({ left: dx, top: dy });
         const column = page?.list?.scroller;
         if (column) scrollRegionBy(column, { top: dy });
       },
       // X (G / H): to the filter chips, opening them on a phone (on Everyone, which has none, to the You / Everyone
       // chips); the chip it lands on wears the glyph.
-      onToggle: () => this.#focusFilters(),
+      onToggle: () => {
+        if (!this.#moreOpen()) this.#focusFilters();
+      },
       // View on a pad (a plain press) and Shift+B / Shift+N on a keyboard: the other side of the You / Everyone switch.
-      onLog: () => this.#chooseSource(mem.source === "you" ? "everyone" : "you", true),
+      onLog: () => {
+        if (!this.#moreOpen()) this.#chooseSource(mem.source === "you" ? "everyone" : "you", true);
+      },
       blocked: () => this.scene.isActive(SCENES.inspect),
       // The grid's chips and its cursor can sit far apart across the screen: an arrow still goes from one to the other.
       reachAcross: () => (this.#page?.element.grid ?? null) !== null,
@@ -206,6 +220,8 @@ export class PlayerStatsScene extends Phaser.Scene {
   }
 
   #back(): void {
+    // A "Show more" popup open over the list closes first (Esc, B): Back leaves the screen only with none.
+    if (this.#page?.element.closeMore()) return;
     if (this.#data.overlay) {
       this.scene.stop();
       return;
@@ -451,6 +467,7 @@ export class PlayerStatsScene extends Phaser.Scene {
       glyphs: this.#glyphs,
       looks: pictures,
       sync: this.#sync?.chip() ?? null,
+      moreId: this.#moreId,
     });
     const model = statsPageModelOf(input);
     this.#glyphs.settled();
@@ -467,6 +484,10 @@ export class PlayerStatsScene extends Phaser.Scene {
   // ---- the focus route -----------------------------------------------------------------------------------------------
 
   #stops = new Map<string, FocusStop>();
+  /** The strip whose "Show more" popup is open; the page builds only its list. */
+  #moreId: string | null = null;
+  /** A stop to focus once the page's stops are read (the popup's Close, or the strip's button it came from). */
+  #focusAfterStops: string | null = null;
 
   /** Reads the page's stops a frame after it drew, once its parts (every child, the lists' rows) have too. */
   #queueStops(): void {
@@ -485,12 +506,34 @@ export class PlayerStatsScene extends Phaser.Scene {
     if (!this.#alive || mounted !== this.#page) return;
     this.#stops = stops;
     this.#route.set([...stops.keys()], stops);
+    const wanted = this.#focusAfterStops;
+    this.#focusAfterStops = null;
+    if (wanted && stops.has(wanted)) this.#route.focusKey(wanted);
     this.#hover?.onDraw();
+  }
+
+  /** Whether a strip's "Show more" popup is open over the page (#1135). */
+  #moreOpen(): boolean {
+    return this.#page?.element.more != null;
+  }
+
+  /** The popup opened or closed: the scene keeps which strip (only that one's list is built) and moves the focus ring. */
+  #moreChanged(id: string | null, previous: string | null): void {
+    if (this.#moreId === id) return;
+    this.#moreId = id;
+    // Keys in use: the ring goes into the popup's Close, and back to the strip's button when it closes.
+    if (this.#byKeys()) this.#focusAfterStops = id ? "more:close" : previous ? `more:${previous}` : null;
+    this.#compose();
   }
 
   #pageFocus(direction: 1 | -1): void {
     const mounted = this.#page;
     if (!mounted) return;
+    const popup = mounted.element.moreScroller;
+    if (popup) {
+      popup.scrollBy({ top: direction * popup.clientHeight * 0.9 });
+      return;
+    }
     if (mounted.element.grid) {
       mounted.element.grid.page(direction);
       this.#route?.focusKey("grid:cell");
@@ -501,6 +544,11 @@ export class PlayerStatsScene extends Phaser.Scene {
   }
 
   #focusEdge(edge: "home" | "end"): void {
+    const popup = this.#page?.element.moreScroller;
+    if (popup) {
+      popup.scrollTo({ top: edge === "home" ? 0 : popup.scrollHeight });
+      return;
+    }
     const grid = this.#page?.element.grid;
     if (grid) {
       grid.edge(edge);

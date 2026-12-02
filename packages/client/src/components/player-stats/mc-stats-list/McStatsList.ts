@@ -1,4 +1,4 @@
-import { html, type PropertyDeclarations } from "lit";
+import { html, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { ScrollMemory } from "../../../dom/scroll-memory.js";
 import { ScrollRegionController } from "../../../dom/scroll-region.controller.js";
@@ -11,8 +11,12 @@ import "../mc-stats-aspect-stamps/mc-stats-aspect-stamps.js";
 import "../mc-stats-card/mc-stats-card.js";
 import "../mc-stats-matchup-shelf/mc-stats-matchup-shelf.js";
 import "../mc-stats-matchup-tile/mc-stats-matchup-tile.js";
+import "../mc-stats-histogram/mc-stats-histogram.js";
 import { McStatsListStyles } from "./mc-stats-list.styles.js";
 import type { McStatsListProps, StatsBlock } from "./mc-stats-list.types.js";
+
+/** Raised (bubbles, composed) when a strip's "Show more" is pressed: `detail.id` is the strip block's id. */
+export const STATS_MORE_OPEN = "mc-stats-more-open";
 
 /**
  * # Stats list
@@ -81,12 +85,29 @@ export class McStatsList extends StatsElement implements McStatsListProps {
         ></mc-stats-aspect-stamps>`;
       case "cards":
         return html`<div class="strip">
-          ${repeat(
-            block.cards,
-            (card) => card.key,
-            (card) => html`<mc-stats-card .card=${card}></mc-stats-card>`,
-          )}
-        </div>`;
+            ${repeat(
+              block.cards,
+              (card) => card.key,
+              (card) => html`<mc-stats-card .card=${card}></mc-stats-card>`,
+            )}
+          </div>
+          ${
+            block.more
+              ? html`<mc-button
+                  class="more"
+                  kind="secondary"
+                  hug
+                  data-stop=${`more:${block.id}`}
+                  .label=${block.more.button}
+                  @mc-press=${(event: Event) => {
+                    event.stopPropagation();
+                    this.dispatchEvent(
+                      new CustomEvent(STATS_MORE_OPEN, { detail: { id: block.id }, bubbles: true, composed: true }),
+                    );
+                  }}
+                ></mc-button>`
+              : nothing
+          }`;
       case "legend":
         return html`<mc-stats-matchup-legend .entries=${block.entries}></mc-stats-matchup-legend>`;
       case "shelf":

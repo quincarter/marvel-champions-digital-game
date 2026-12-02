@@ -48,6 +48,9 @@ export const McStatsListStyles = [
     mc-stats-card {
       --card-width: 118px;
     }
+    .more {
+      align-self: flex-start;
+    }
     mc-stats-matchup-tile {
       --tile-width: 112px;
     }

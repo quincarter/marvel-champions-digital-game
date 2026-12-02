@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { blockOf, type StatsBlockDeps } from "./player-stats-block-model.js";
+import { STATS_POOL } from "./player-stats-model.js";
 import type { DashBlock } from "./player-stats-blocks.js";
 
 const deps: StatsBlockDeps = {
@@ -48,5 +49,68 @@ describe("blockOf: the bars' accessible names", () => {
     const plain = row();
     expect(named.kind === "stat" ? named.row.lossSummary : null).toBe("Losses by cause: Scheme 2, Villain 1");
     expect(plain.kind === "stat" ? plain.row.lossSummary : null).toBe("");
+  });
+});
+
+describe("blockOf: a strip's Show more histogram", () => {
+  const card = (cardId: string, value: string) => ({ cardId, value, detail: "" });
+
+  test("each card of the whole list is a bar as long as its figure over the largest", () => {
+    const all = [card("a", "8×"), card("b", "4×"), card("c", "never"), card("d", "2×")];
+    const block = blockOf(
+      { kind: "cards", id: "s", cards: all.slice(0, 2), more: { title: "Most played", cards: all, cut: false } },
+      { ...deps, cardName: (id) => id.toUpperCase() },
+      "s",
+    );
+    if (block.kind !== "cards") throw new Error("not a strip");
+    expect(block.cards.map((c) => c.cardId)).toEqual(["a", "b"]);
+    expect(block.more?.entries.map((e) => [e.label, e.value, e.ratio])).toEqual([
+      ["A", "8×", 1],
+      ["B", "4×", 0.5],
+      ["C", "never", 0],
+      ["D", "2×", 0.25],
+    ]);
+    expect(block.more?.button).toBe("Show more (4)");
+  });
+
+  test("only the open strip's list is built; a closed one carries just its button", () => {
+    const all = [card("a", "8×"), card("b", "4×")];
+    const block = blockOf(
+      { kind: "cards", id: "s", cards: all, more: { title: "t", cards: all, cut: false } },
+      deps,
+      "other",
+    );
+    expect(block.kind === "cards" ? [block.more?.button, block.more?.entries] : []).toEqual(["Show more (2)", []]);
+  });
+
+  test("a list the model cut says Top N, one that merely has that many does not", () => {
+    const all = Array.from({ length: STATS_POOL }, (_, i) => card(`c${i}`, "1×"));
+    const block = blockOf({ kind: "cards", id: "s", cards: [], more: { title: "t", cards: all, cut: true } }, deps);
+    expect(block.kind === "cards" ? block.more?.button : "").toBe(`Show more (top ${STATS_POOL})`);
+    const exact = blockOf({ kind: "cards", id: "s", cards: [], more: { title: "t", cards: all, cut: false } }, deps);
+    expect(exact.kind === "cards" ? exact.more?.button : "").toBe(`Show more (${STATS_POOL})`);
+  });
+
+  test("a strip showing everything has no popup", () => {
+    const block = blockOf({ kind: "cards", id: "s", cards: [card("a", "1×")], more: null }, deps);
+    expect(block.kind === "cards" ? block.more : "x").toBeNull();
+  });
+
+  test("reads a percentage by its number and 'X of Y' as the share X over Y", () => {
+    const run = (values: string[]) =>
+      blockOf(
+        {
+          kind: "cards",
+          id: "s",
+          cards: [],
+          more: { title: "t", cards: values.map((v, i) => card(`c${i}`, v)), cut: false },
+        },
+        deps,
+        "s",
+      );
+    const ratios = (b: ReturnType<typeof run>) => (b.kind === "cards" ? b.more?.entries.map((e) => e.ratio) : []);
+    expect(ratios(run(["50%", "25%"]))).toEqual([1, 0.5]);
+    // A rarely played list: 1 of 4 is a quarter and 1 of 2 is a half, whatever the first number says.
+    expect(ratios(run(["1 of 2", "1 of 4", "never"]))).toEqual([1, 0.5, 0]);
   });
 });
