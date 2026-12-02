@@ -111,6 +111,13 @@ describe("settingsSectionsOf", () => {
     expect(settingsSectionsOf({ guideRowIds, cardHover: true }).flatMap((s) => s.items)).not.toContain("inspect-card");
   });
 
+  test("Long press on a card is shown where a finger can hold one (#1117)", () => {
+    const items = (longPress: boolean) =>
+      settingsSectionsOf({ guideRowIds, cardHover: false, longPress }).find((s) => s.id === "cards")!.items;
+    expect(items(true)).toContain("long-press-card");
+    expect(items(false)).not.toContain("long-press-card");
+  });
+
   test("Card size on hover is left out off desktop, where there's no mouse popover", () => {
     const cards = settingsSectionsOf({ guideRowIds, cardHover: false }).find((s) => s.id === "cards")!;
     expect(cards.items).not.toContain("card-hover");

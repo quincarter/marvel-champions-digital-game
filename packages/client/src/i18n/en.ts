@@ -2306,6 +2306,11 @@ export const en = {
     "On a phone held upright, Large card shows the whole scan across the sheet with the text below it. Side by side shows a small scan beside the text.",
   "settings.inspectCard.large": "Large card",
   "settings.inspectCard.sideBySide": "Side by side",
+  "settings.longPressCard.title": "Long press on a card",
+  "settings.longPressCard.detail":
+    "What holding your finger on a card on the table does. Inspect opens the card's details. Peek while held shows the card larger above your finger, and lifting your finger puts it away.",
+  "settings.longPressCard.inspect": "Inspect",
+  "settings.longPressCard.peek": "Peek while held",
   "settings.cardLanguage.title": "Card art language",
   "settings.cardLanguage.detail":
     "Which language the card pictures are printed in. Cards without a translated picture stay in English.",
