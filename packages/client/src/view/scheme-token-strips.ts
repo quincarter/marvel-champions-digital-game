@@ -1,0 +1,31 @@
+/**
+ * The strips a scheme row draws for what sits on the card itself (issue #1135): each counter kind it holds as its own
+ * "test counters ×3" line, whatever the kind (no card ids), and acceleration tokens as "ACCELERATION TOKENS ×2".
+ * Plain data from the panel; the scene only paints it.
+ */
+import { t, tPlural } from "../i18n/translate.js";
+import type { SchemePanel } from "./board-model.js";
+
+export interface SchemeTokenStrip {
+  readonly kind: "counter" | "acceleration";
+  readonly text: string;
+}
+
+/** One strip per counter kind on the scheme, then one for acceleration tokens when it holds any. */
+export function schemeTokenStrips(
+  scheme: Pick<SchemePanel, "counters" | "accelerationTokens" | "perRound">,
+  lang?: Parameters<typeof t>[2],
+): readonly SchemeTokenStrip[] {
+  const strips: SchemeTokenStrip[] = scheme.counters.map((counter) => ({
+    kind: "counter",
+    text: tPlural("scheme.counterStrip", counter.count, { name: counter.name }, lang),
+  }));
+  // With no per-round figure the subtitle already says "Accel ×N" (`schemePanel`), so the strip would repeat it. The
+  // strip claims no threat of its own: "+M per round" in the subtitle already includes the tokens.
+  if (scheme.accelerationTokens > 0 && scheme.perRound)
+    strips.push({
+      kind: "acceleration",
+      text: t("scheme.accelerationStrip", { count: scheme.accelerationTokens }, lang),
+    });
+  return strips;
+}
