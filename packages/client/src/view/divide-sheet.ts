@@ -8,6 +8,7 @@
 
 import type { ChoiceRef, GameState, InstanceId, PendingChoice } from "@mc/engine";
 import { engagedNoteForms, minionEngagedName } from "./choice-tile-notes.js";
+import { t } from "../i18n/translate.js";
 import { cardName } from "./names.js";
 
 export interface DivideOptionLabel {
@@ -148,7 +149,7 @@ export function divideSheetOf(
     if (what !== "threat") return "";
     const held = threatHeld(state, instanceId);
     const placed = counts.get(instanceId) ?? 0;
-    return placed > held ? ` (only ${held} threat left, ${placed - held} wasted)` : "";
+    return placed > held ? ` (${t("divide.wasted", { left: held, wasted: placed - held })})` : "";
   };
   const full = picked.map((instanceId) => `${fullOf(instanceId)} ${counts.get(instanceId)}${wasteNote(instanceId)}`);
   const brief = picked.map((instanceId) => `${briefOf(instanceId)} ${counts.get(instanceId)}${wasteNote(instanceId)}`);

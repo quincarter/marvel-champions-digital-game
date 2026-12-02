@@ -169,7 +169,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { soleMandatoryTargetOf } from "../view/sole-target-answer.js";
+import { SoleTargetMemory, soleMandatoryTargetOf } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -353,7 +353,7 @@ export class BoardScene extends Phaser.Scene {
   >();
   #choiceOpen = false;
   /** Choices `#answerSoleTarget` has already answered, so a redraw before the engine moves on sends nothing twice. */
-  #soleTargetAnswered = new Set<string>();
+  #soleTargetAnswered = new SoleTargetMemory();
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -679,7 +679,7 @@ export class BoardScene extends Phaser.Scene {
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
     this.#unofferedShown = new Set();
-    this.#soleTargetAnswered = new Set();
+    this.#soleTargetAnswered.clear();
     this.#controller.resetGuardWarnings();
     this.#hints = new GlyphHints(this, () => [
       ...this.#frame.hitRects.values(),
@@ -1182,6 +1182,8 @@ export class BoardScene extends Phaser.Scene {
 
     // Fold this command's events onto the log before the state replaces it.
     const fresh = state.version !== this.#version;
+    // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
+    if (fresh && state.version < this.#version) this.#soleTargetAnswered.rewoundTo(state.version);
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -1786,7 +1788,14 @@ export class BoardScene extends Phaser.Scene {
    * stays visible underneath while a decision is open.
    */
   #syncChoiceOverlay(state: SessionState): void {
-    if (this.#answerSoleTarget(state)) return;
+    if (this.#answerSoleTarget(state)) {
+      // The sheet of an earlier choice may still be up: close it rather than flash a one-option sheet.
+      if (this.#choiceOpen) {
+        this.#choiceOpen = false;
+        this.scene.stop(SCENES.choice);
+      }
+      return;
+    }
     // A decision addressed to another seat is theirs: its sheet does not open here (#881). The sheet also asks the Board's
     // own questions (`view/local-choice.ts`): an action's cost that picks cards in play, always this device's own.
     const open = (state.game?.pendingChoice != null && !this.#held(state)) || localChoice() !== null;
@@ -1815,7 +1824,7 @@ export class BoardScene extends Phaser.Scene {
     // takes it back where Undo is on, and the engine's log names the pick.
     const only = soleMandatoryTargetOf(choice, local);
     if (only === null) return false;
-    this.#soleTargetAnswered.add(choice.choiceId);
+    this.#soleTargetAnswered.remember(choice.choiceId, state.version);
     void appSession().store.resolveChoice([only]);
     return true;
   }

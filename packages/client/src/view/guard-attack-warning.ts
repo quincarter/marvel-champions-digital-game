@@ -14,6 +14,7 @@
  * player, it has not been warned of yet this game, and guard is the only thing standing between the
  * attacker and the villain (`canAttack` with and without `ignoreGuard`). Everything is read from engine state.
  */
+import { cardName } from "./names.js";
 import {
   abilityRefsOf,
   canAttack,
@@ -144,8 +145,8 @@ export function guardAttackWarningOf(
   if (!canAttack(state, attackerId, villainId, deps, false, true)) return null;
   if (canAttack(state, attackerId, villainId, deps)) return null;
 
-  const villainName = cardOf(state, villainId)?.name ?? "";
-  const minionName = cardOf(state, guard)?.name ?? "";
+  const villainName = cardName(state, villainId);
+  const minionName = cardName(state, guard);
   return {
     villainName,
     minionName,

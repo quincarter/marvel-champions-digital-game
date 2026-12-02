@@ -3790,4 +3790,6 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "attached.more": "+{count} vinculadas",
   "attached.pile": "Cartas vinculadas",
   "tucked.pile": "Cartas debajo",
+  // #1135: threat placed past what a scheme holds.
+  "divide.wasted": "solo quedan {left} de amenaza, se pierden {wasted}",
 };

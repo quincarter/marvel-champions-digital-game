@@ -3727,4 +3727,6 @@ export const en = {
   "attached.more": "+{count} attached",
   "attached.pile": "Attached cards",
   "tucked.pile": "Cards under",
+  // #1135: threat placed past what a scheme holds.
+  "divide.wasted": "only {left} threat left, {wasted} wasted",
 } as const;

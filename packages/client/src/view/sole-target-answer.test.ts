@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ChoiceId, ChoicePrompt, FrameId, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
-import { soleMandatoryTargetOf } from "./sole-target-answer.js";
+import { SoleTargetMemory, soleMandatoryTargetOf } from "./sole-target-answer.js";
 
 const option = (id: string) => ({
   optionId: id,
@@ -62,5 +62,35 @@ describe("soleMandatoryTargetOf right after a play", () => {
   // The owner's call (2026-12-02, #1135): answered even while Back out would show; Undo still takes it back.
   test("a mandatory single target is picked even when the play could still be backed out", () => {
     expect(soleMandatoryTargetOf(choiceOf({}), true)).toBe("minion-1");
+  });
+});
+
+describe("SoleTargetMemory", () => {
+  test("an answered choice is remembered", () => {
+    const memory = new SoleTargetMemory();
+    memory.remember("c12", 5);
+    expect(memory.has("c12")).toBe(true);
+    expect(memory.has("c13")).toBe(false);
+  });
+
+  test("an id reused after Undo rewinds past the answer is a new choice", () => {
+    const memory = new SoleTargetMemory();
+    memory.remember("c12", 5);
+    memory.rewoundTo(3);
+    expect(memory.has("c12")).toBe(false);
+  });
+
+  test("a rewind that stays after the answer keeps it", () => {
+    const memory = new SoleTargetMemory();
+    memory.remember("c12", 5);
+    memory.rewoundTo(6);
+    expect(memory.has("c12")).toBe(true);
+  });
+
+  test("Undo landing on the same question keeps it answered, so the sheet opens instead of a loop", () => {
+    const memory = new SoleTargetMemory();
+    memory.remember("c12", 5);
+    memory.rewoundTo(5);
+    expect(memory.has("c12")).toBe(true);
   });
 });

@@ -38,3 +38,31 @@ export function soleMandatoryTargetOf(choice: PendingChoice, local: boolean): st
   if (choice.options.length !== 1) return null;
   return choice.options[0]!.optionId;
 }
+
+/**
+ * The choices this device has auto-answered, so one is never answered twice. Choice ids come from the engine's
+ * `nextChoiceSeq`, which Undo rewinds, so an id can come back for a different choice: each answer is remembered with
+ * the table version it was made at (the version the choice was asked at), and a rewind to before it forgets it. A
+ * rewind to that very version is Undo landing on the same question: it stays answered, so the sheet opens there
+ * instead of the pick being sent again (#1135 review).
+ */
+export class SoleTargetMemory {
+  readonly #answered = new Map<string, number>();
+
+  has(choiceId: string): boolean {
+    return this.#answered.has(choiceId);
+  }
+
+  remember(choiceId: string, version: number): void {
+    this.#answered.set(choiceId, version);
+  }
+
+  /** The table went back to `version`: answers to choices asked after it never happened. */
+  rewoundTo(version: number): void {
+    for (const [id, at] of [...this.#answered]) if (at > version) this.#answered.delete(id);
+  }
+
+  clear(): void {
+    this.#answered.clear();
+  }
+}
