@@ -29,7 +29,7 @@ import {
 } from "../../view/scheme-list-layout.js";
 import { VariableListScroll } from "../../view/variable-list-scroll.js";
 import { threatFromValue } from "../../view/threat-motion.js";
-import { schemeTokenStrips } from "../../view/scheme-token-strips.js";
+import { schemeTokenStrips, schemeTokenStripsForRoom } from "../../view/scheme-token-strips.js";
 import { drawFootStrip } from "./character-panel.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import type { BoardDrawContext } from "./context.js";
@@ -543,7 +543,19 @@ export function drawScheme(
   }
   // Counters, then acceleration tokens, last and only where the room is left (issue #1135): the area notes and the
   // ability line above matter more to a short row.
-  for (const token of schemeTokenStrips(scheme)) {
+  // The ability line's floor (48px under the text top) is for the tall rows; a phone's Threat-tab row with nothing
+  // above the strips starts them right under the subtitle so they fit where the row has the room.
+  if (abilityTop === firstLineTop)
+    abilityTop = Math.min(abilityTop, subtitleTop + Math.ceil(subtitleText.visible ? subtitleText.height : 0) + 2);
+  const allStrips = schemeTokenStrips(scheme);
+  const stripRoom = meter.y - 4 - abilityTop;
+  const stripsHeight = allStrips.reduce((sum, strip) => sum + footStripLayout(strip.text, textWidth).height + 3, -3);
+  const rowStrips = schemeTokenStripsForRoom(
+    allStrips,
+    stripsHeight <= stripRoom,
+    (line) => footStripLayout(line, textWidth).height <= FOOT_STRIP_HEIGHT && FOOT_STRIP_HEIGHT <= stripRoom,
+  );
+  for (const token of rowStrips) {
     const room = meter.y - 4 - abilityTop;
     if (room < FOOT_STRIP_HEIGHT) break;
     const height = footStripLayout(token.text, textWidth).height;

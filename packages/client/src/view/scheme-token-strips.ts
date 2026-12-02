@@ -29,3 +29,19 @@ export function schemeTokenStrips(
     });
   return strips;
 }
+
+/**
+ * The strips a short row can draw: each on its own line when `fits` says they all do, else one joined line of every
+ * strip ("TEST COUNTER ×1 · ACCELERATION TOKENS ×2") when that still reads on one line, else the strips as they are
+ * (the row draws the ones that fit, counters first). `oneLine` is whether a text fits a single line in the row.
+ */
+export function schemeTokenStripsForRoom(
+  strips: readonly SchemeTokenStrip[],
+  fitsAll: boolean,
+  oneLine: (text: string) => boolean,
+): readonly SchemeTokenStrip[] {
+  if (fitsAll || strips.length < 2) return strips;
+  const joined = strips.map((strip) => strip.text).join(" · ");
+  if (!oneLine(joined)) return strips;
+  return [{ kind: strips.some((strip) => strip.kind === "acceleration") ? "acceleration" : "counter", text: joined }];
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PerRoundThreat } from "./per-round-threat.js";
-import { schemeTokenStrips } from "./scheme-token-strips.js";
+import { schemeTokenStrips, schemeTokenStripsForRoom } from "./scheme-token-strips.js";
 
 const perRound: PerRoundThreat = { total: 4, sources: [] };
 
@@ -30,5 +30,21 @@ describe("schemeTokenStrips", () => {
   it("skips the acceleration strip when the subtitle already shows Accel ×N, and with nothing on the card", () => {
     expect(schemeTokenStrips({ counters: [], accelerationTokens: 2, perRound: null })).toEqual([]);
     expect(schemeTokenStrips({ counters: [], accelerationTokens: 0, perRound })).toEqual([]);
+  });
+});
+
+describe("schemeTokenStripsForRoom", () => {
+  const strips = [
+    { kind: "counter", text: "TEST COUNTER ×1" },
+    { kind: "acceleration", text: "ACCELERATION TOKENS ×2" },
+  ] as const;
+  it("keeps separate lines when they all fit, or when one line can't hold them joined", () => {
+    expect(schemeTokenStripsForRoom(strips, true, () => true)).toEqual(strips);
+    expect(schemeTokenStripsForRoom(strips, false, () => false)).toEqual(strips);
+  });
+  it("joins them into one line when the room is short but the width is there", () => {
+    expect(schemeTokenStripsForRoom(strips, false, () => true)).toEqual([
+      { kind: "acceleration", text: "TEST COUNTER ×1 · ACCELERATION TOKENS ×2" },
+    ]);
   });
 });
