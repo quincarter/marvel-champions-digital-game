@@ -295,6 +295,8 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
   }
 
   #installHooks(): void {
+    // Inside the method too: a class method is never dropped from a build, so its body must fold away on its own.
+    if (!__MC_TEST_HOOKS__) return;
     installFocusHooks(SCENES.playerStats, {
       focused: () => this.#focus.focused,
       routes: () =>
