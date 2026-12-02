@@ -257,9 +257,7 @@ test.describe("Flow 6: collection search and Inspect in the builder", () => {
     await startNewDeck(page, "44001a");
     await press(page, "DeckBuilder", "aspect:pool");
     const builder = await texts(page, "DeckBuilder");
-    expect(builder).toEqual(
-      expect.arrayContaining(["✓ 'POOL", "ALL PACKS ▾", "ALL WAVES ▾", "SORT: MATCH", "THEN: NONE"]),
-    );
+    expect(builder).toEqual(expect.arrayContaining(["✓ 'POOL", "ALL PACKS ▾", "ALL WAVES ▾", "SORT: MATCH"]));
 
     // Pack stepper: "<" from ALL PACKS wraps to the newest pack, and every card then listed is from it.
     // (By its stop: the quick filters' trait stepper, issue #531, also reads "< name >", above the pack stepper.)
@@ -275,11 +273,15 @@ test.describe("Flow 6: collection search and Inspect in the builder", () => {
     await press(page, "DeckBuilder", "pack:next");
     expect((await texts(page, "DeckBuilder")).some((t) => t === "ALL PACKS ▾")).toBe(true);
 
-    // Sort steps from Match (the default) to Name, and Then offers a second key (issue #531).
+    // Sort steps from Match (the default) to Name, neither of which offers a Then (#1135); the next key, Aspect, does,
+    // and Then offers a second key (issue #531).
     await tapText(page, "DeckBuilder", "SORT: MATCH");
     expect(await texts(page, "DeckBuilder")).toContain("SORT: NAME");
+    expect(await texts(page, "DeckBuilder"), "Name offers no Then").not.toContain("THEN: NONE");
+    await tapText(page, "DeckBuilder", "SORT: NAME");
+    expect(await texts(page, "DeckBuilder")).toContain("SORT: ASPECT");
     await tapText(page, "DeckBuilder", "THEN: NONE");
-    expect(await texts(page, "DeckBuilder")).toContain("THEN: ASPECT");
+    expect(await texts(page, "DeckBuilder")).toContain("THEN: NAME");
 
     // Inspect: a tap on the row's text (not the -/+) opens the card; Break Time prints 3 per player.
     await search(page, "Break Time");

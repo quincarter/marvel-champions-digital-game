@@ -3790,6 +3790,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "extras.mods.empty": "Ningún mod instalado tiene ajustes.",
   "attached.count": "{count} vinculadas",
   "attached.more": "+{count} vinculadas",
+  "attached.owed": "debe usarse",
   "attached.pile": "Cartas vinculadas",
   "tucked.pile": "Cartas debajo",
   // #1135: threat placed past what a scheme holds.

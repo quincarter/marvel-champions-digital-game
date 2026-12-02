@@ -683,7 +683,7 @@ const STAT_BADGE_COMFORT = 30;
 
 /** " · must use" on a chip whose Forced Action is owed (words, never the ▶ and its green alone). */
 function owedWords(ctx: BoardDrawContext, attachment: CharacterPanel["attachments"][number]): string {
-  return ctx.marks?.owed?.has(attachment.instanceId) ? OWED_WORDS : "";
+  return ctx.marks?.owed?.has(attachment.instanceId) ? ` · ${t("attached.owed")}` : "";
 }
 
 /** The chip's text with its owed words, for the strips that draw a chip without measuring it. */
@@ -691,10 +691,14 @@ function chipText(ctx: BoardDrawContext, attachment: CharacterPanel["attachments
   return attachmentChipText(attachment, owedWords(ctx, attachment));
 }
 
-/** The count row's words: "N attached" / "+N attached", with the ability tone's cue when it hides a usable or owed chip. */
+/**
+ * The count row's words: "N attached" / "+N attached", with the ability tone's cue when it hides a usable or owed chip
+ * ("must use · N attached").
+ */
 function attachedRowText(count: number, someShown: boolean, usable: boolean, owed: boolean): string {
   const words = t(someShown ? "attached.more" : "attached.count", { count });
-  return `${usable ? "▶ " : ""}${words}${owed ? OWED_WORDS : ""}`;
+  // "must use" leads: the row is narrow, and a clipped row must lose the count's noun before it loses the owed words.
+  return `${usable ? "▶ " : ""}${owed ? `${t("attached.owed")} · ` : ""}${words}`;
 }
 
 /** What the chip plan needs to know about a measured chip. */
@@ -718,8 +722,6 @@ const ICON_ROW = 17;
 const ICON_SIZE = 14;
 /** A header strip, a gap and a row of small cards: what a chip with cards tucked under it grows by. */
 const CHIP_TUCKED_ROOM = TUCKED_HEADER_HEIGHT + 3 + 36;
-
-const OWED_WORDS = " \u00B7 must use";
 
 interface AttachmentChipSpec {
   readonly attachment: CharacterPanel["attachments"][number];

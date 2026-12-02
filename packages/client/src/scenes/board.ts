@@ -169,7 +169,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { SoleTargetAnswerer, type SoleTargetOutcome } from "../view/sole-target-answer.js";
+import { SoleTargetAnswerer, soleTargetAnswerHeld, type SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -1823,7 +1823,7 @@ export class BoardScene extends Phaser.Scene {
   #answerSoleTarget(state: SessionState): SoleTargetOutcome {
     const choice = state.game?.pendingChoice;
     if (!choice || localChoice() !== null) return "manual";
-    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return "manual";
+    if (this.#guide?.hasCurrentStep() || this.guidedRunActive() || soleTargetAnswerHeld(state.gameId)) return "manual";
     const seatGame = activeSeat() !== null;
     const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
     // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still

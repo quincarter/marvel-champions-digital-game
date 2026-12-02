@@ -3727,6 +3727,7 @@ export const en = {
   "extras.mods.empty": "No installed mod has settings.",
   "attached.count": "{count} attached",
   "attached.more": "+{count} attached",
+  "attached.owed": "must use",
   "attached.pile": "Attached cards",
   "tucked.pile": "Cards under",
   // #1135: threat placed past what a scheme holds.

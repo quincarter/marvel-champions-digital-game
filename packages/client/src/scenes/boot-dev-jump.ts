@@ -40,6 +40,7 @@ import { instanceId, playerId, type GameEvent } from "@mc/engine";
 import { devAspectOf } from "../guide/aspects.js";
 import { notePadInput } from "../platform/input-device.js";
 import { detectPad } from "../view/pad-family.js";
+import { holdSoleTargetAnswer } from "../view/sole-target-answer.js";
 import { t } from "../i18n/translate.js";
 
 /**
@@ -1189,6 +1190,8 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   if (screen === "board" && params.get("fixture") === "work-life-ally") {
     const { startDevWorkLifeAllyGame } = await import("../store/dev-work-life-game.js");
     await startDevWorkLifeAllyGame();
+    // One ally is the pick's only candidate, which the Board would answer itself (#1135); this fixture shows the sheet.
+    holdSoleTargetAnswer(appSession().store.state.gameId);
     return { key: SCENES.board, data: {} };
   }
 
@@ -1704,20 +1707,20 @@ async function startDevTutorialGame(): Promise<void> {
 }
 
 /**
- * A real Doctor Strange (Protection) solo Rhino game, paused on a real `chooseTarget` with a real source card:
- * Spell Mastery resolving Crimson Bands of Cyttorak's own "Special: Stun an enemy and deal 7 damage to it." Seed 439
- * deals Crimson Bands to the top of the Invocation deck — the same deterministic scenario
- * `view/choice-source.test.ts` and `view/choice-source-panel.test.ts` already pin down, reused here rather than a
- * fresh one so a passing test is also proof this dev jump reaches the state it claims to.
+ * A real Doctor Strange (Protection) solo Klaw game, paused on a real `chooseTarget` with a real source card:
+ * Spell Mastery resolving Crimson Bands of Cyttorak's own "Special: Stun an enemy and deal 7 damage to it." Seed 7
+ * deals Crimson Bands to the top of the Invocation deck and Klaw starts with a minion, so the pick has two enemies:
+ * a pick with one candidate is answered by the Board itself (`view/sole-target-answer.ts`, #1135) and would never
+ * open the sheet this jump is for.
  */
 async function startDevChoiceGame(): Promise<void> {
   const { store } = appSession();
   if (store.state.game) return;
   await store.start({
-    scenarioId: "rhino",
+    scenarioId: "klaw",
     difficulty: "standard",
     players: [{ starterDeckId: "drs-protection" }],
-    seed: 439,
+    seed: 7,
   });
   for (let step = 0; step < 12 && store.state.legal?.actions.kind === "choice"; step++) {
     const { choice } = store.state.legal.actions as {

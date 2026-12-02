@@ -23,6 +23,22 @@ const ENGINE_SLOTS: ReadonlySet<string> = new Set([
   "useActionAbility",
 ]);
 
+let heldGameId: string | null = null;
+
+/**
+ * Dev jumps only (`scenes/boot-dev-jump.ts`): a fixture built to show the choice sheet over a pick that has one
+ * candidate holds the automatic answer off for its own game (by `SessionState.gameId`), so the sheet it demonstrates
+ * still opens and any later game answers as usual. Never set by a real game.
+ */
+export function holdSoleTargetAnswer(gameId: string | null): void {
+  heldGameId = gameId;
+}
+
+/** True while a dev jump holds the automatic answer off for this game. */
+export function soleTargetAnswerHeld(gameId: string | null): boolean {
+  return heldGameId !== null && heldGameId === gameId;
+}
+
 /**
  * The option id to answer with when `choice` is a mandatory single-target pick with exactly one candidate that the
  * local player makes, else null. `local`: the choice is this device's to answer (not another seat's, not a watcher's).
