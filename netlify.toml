@@ -36,6 +36,14 @@ from = "/releases/:version"
 to = "/releases/#:version"
 status = 302
 
+# A build file that isn't there (a page from an earlier deploy asking for its scripts) is a 404, never the game's page
+# below: as the page, the browser's module loader rejects it quietly and the game never starts (#1145). Not forced, so
+# every file that exists is served as usual.
+[[redirects]]
+from = "/assets/*"
+to = "/404.html"
+status = 404
+
 # SPA client-side routing fallback
 [[redirects]]
 from = "/*"
