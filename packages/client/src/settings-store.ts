@@ -20,6 +20,7 @@ import {
   SCHEME_FAN_BACKGROUND_VALUES,
   THREAT_METER_STYLE_VALUES,
   INSPECT_CARD_VALUES,
+  LONG_PRESS_CARD_VALUES,
   CARD_SIZE_VALUES,
   DISPLAY_MODE_VALUES,
   FIRST_PLAYER_TOKEN_MOTION_VALUES,
@@ -127,6 +128,8 @@ export function parseSettingsOverrides(raw: string | null): SettingsOverrides {
   if (cardSizeValue !== undefined) out.cardSize = cardSizeValue;
   const inspectCardValue = INSPECT_CARD_VALUES.find((value) => value === source["inspectCard"]);
   if (inspectCardValue !== undefined) out.inspectCard = inspectCardValue;
+  const longPressValue = LONG_PRESS_CARD_VALUES.find((value) => value === source["longPressCard"]);
+  if (longPressValue !== undefined) out.longPressCard = longPressValue;
   const fadeColorValue = CAMPAIGN_FADE_COLOR_VALUES.find((value) => value === source["campaignFadeColor"]);
   if (fadeColorValue !== undefined) out.campaignFadeColor = fadeColorValue;
   const tokenMotionValue = FIRST_PLAYER_TOKEN_MOTION_VALUES.find((value) => value === source["firstPlayerTokenMotion"]);

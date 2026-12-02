@@ -44,6 +44,7 @@ import { saveDataRowDetail, saveDataRowTitle } from "../view/save-data-model.js"
 import { steamInstallRowDetail, steamInstallRowTitle } from "../view/steam-update.js";
 import { unlocksSummaryOf } from "../view/unlocks-model.js";
 import { unlocks } from "../progression/progression.js";
+import { longPressRowShown } from "../view/long-press-peek.js";
 
 /** The Unlocks row's own id: a door to `scenes/unlocks.ts`, drawn after the Table toggles and only on Settings. */
 export const UNLOCKS_ROW = "unlocks";
@@ -167,6 +168,7 @@ export function settingsTabsFor(
     cardHover: formFactorFor(width, height) === "desktop",
     cardLanguage: availableCardLanguages().length > 1,
     inspectCard: formFactorFor(width, height) === "phone",
+    longPress: longPressRowShown(formFactorFor(width, height), globalThis.navigator?.maxTouchPoints ?? 0),
     gameVolume: followsWindowsMixer(),
     // Sound's own tab only where six fit with their names whole; a phone keeps five, Sound under Display.
     soundTab: settingsTabsWidth(width) / 6 >= SOUND_TAB_MIN_CELL,

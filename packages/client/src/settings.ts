@@ -218,6 +218,12 @@ export interface Settings {
    * older small scan beside the text. Phone portrait only; every other form factor keeps its own layout. Defaults large.
    */
   readonly inspectCard: InspectCard;
+  /**
+   * What holding a finger on a table card does (issue #1117): "inspect" opens Inspect, "peek" shows the card enlarged
+   * above the finger until it lifts (`view/long-press-peek.ts`). Touch only: a mouse's right-click and long press
+   * still open Inspect. Defaults to Inspect, what a long press has always done.
+   */
+  readonly longPressCard: LongPressCard;
   /** The hover popover over a hero (or alter-ego) identity card. Defaults on (the owner, 2026-10-14). */
   readonly hoverHeroCard: boolean;
   /** The hover popover over a villain card. Defaults on. */
@@ -467,6 +473,9 @@ export function cardHoverFactor(scale: CardHoverScale): number | null {
 export type InspectCard = "large" | "sideBySide";
 export const INSPECT_CARD_VALUES: readonly InspectCard[] = ["large", "sideBySide"];
 
+export type LongPressCard = "inspect" | "peek";
+export const LONG_PRESS_CARD_VALUES: readonly LongPressCard[] = ["inspect", "peek"];
+
 export type VillainAutoAdvance = "off" | "afterPause" | "on";
 export const VILLAIN_AUTO_ADVANCE_VALUES: readonly VillainAutoAdvance[] = ["off", "afterPause", "on"];
 
@@ -580,6 +589,7 @@ export function defaultSettings(device: DeviceConditions = {}): Settings {
     threatMeterStyle: "box",
     playAreaOrder: "played",
     inspectCard: "large",
+    longPressCard: "inspect",
     hoverHeroCard: true,
     hoverVillainCard: true,
     ultronDroneArt: true,
