@@ -169,7 +169,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { SoleTargetMemory, soleMandatoryTargetOf } from "../view/sole-target-answer.js";
+import { SoleTargetAnswerer, type SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -352,8 +352,10 @@ export class BoardScene extends Phaser.Scene {
     { readonly log: LogState; readonly cardHistory: CardHistoryLog; readonly refill: RefillTracker }
   >();
   #choiceOpen = false;
-  /** Choices `#answerSoleTarget` has already answered, so a redraw before the engine moves on sends nothing twice. */
-  #soleTargetAnswered = new SoleTargetMemory();
+  /** Sole-target picks sent, answered or refused, so a redraw or a refusal's republish never sends one twice. */
+  #soleTarget = new SoleTargetAnswerer(() => {
+    if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
+  });
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -679,7 +681,7 @@ export class BoardScene extends Phaser.Scene {
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
     this.#unofferedShown = new Set();
-    this.#soleTargetAnswered.clear();
+    this.#soleTarget.clear();
     this.#controller.resetGuardWarnings();
     this.#hints = new GlyphHints(this, () => [
       ...this.#frame.hitRects.values(),
@@ -1183,7 +1185,7 @@ export class BoardScene extends Phaser.Scene {
     // Fold this command's events onto the log before the state replaces it.
     const fresh = state.version !== this.#version;
     // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
-    if (fresh && state.version < this.#version) this.#soleTargetAnswered.rewoundTo(state.version);
+    if (fresh && state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -1788,7 +1790,11 @@ export class BoardScene extends Phaser.Scene {
    * stays visible underneath while a decision is open.
    */
   #syncChoiceOverlay(state: SessionState): void {
-    if (this.#answerSoleTarget(state)) {
+    // A seat being put away takes no more input: no automatic answer, and no sheet opens over the teardown.
+    if (this.#leaving) return;
+    const outcome = this.#answerSoleTarget(state);
+    if (outcome === "hold") return;
+    if (outcome === "sent" || outcome === "wait") {
       // The sheet of an earlier choice may still be up: close it rather than flash a one-option sheet.
       if (this.#choiceOpen) {
         this.#choiceOpen = false;
@@ -1811,22 +1817,28 @@ export class BoardScene extends Phaser.Scene {
   /**
    * A mandatory target pick with one candidate, made by a seat this device plays, is answered with it
    * (`view/sole-target-answer.ts`). The answer goes through `resolveChoice` like a sheet's, so the engine checks and
-   * logs the pick; a guide step, a watcher's replay and another seat's decision keep the sheet. True when it answered.
+   * logs the pick; a guide step, another seat's decision and the open villain-phase walkthrough (which controls when its
+   * own decision shows) keep the sheet, and a leave or a replay sends nothing. "manual" means the sheet decides.
    */
-  #answerSoleTarget(state: SessionState): boolean {
+  #answerSoleTarget(state: SessionState): SoleTargetOutcome {
     const choice = state.game?.pendingChoice;
-    if (!choice || this.#replay || localChoice() !== null || this.#soleTargetAnswered.has(choice.choiceId))
-      return false;
-    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return false;
+    if (!choice || localChoice() !== null) return "manual";
+    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return "manual";
     const seatGame = activeSeat() !== null;
     const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
     // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
     // takes it back where Undo is on, and the engine's log names the pick.
-    const only = soleMandatoryTargetOf(choice, local);
-    if (only === null) return false;
-    this.#soleTargetAnswered.remember(choice.choiceId, state.version);
-    void appSession().store.resolveChoice([only]);
-    return true;
+    return this.#soleTarget.sync(
+      choice,
+      state.version,
+      {
+        leaving: this.#leaving,
+        replay: this.#replay !== null,
+        villainPhaseOpen: this.#villainPhaseOpen,
+        local,
+      },
+      appSession().store,
+    );
   }
 
   #setDebugPad(pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null): void {

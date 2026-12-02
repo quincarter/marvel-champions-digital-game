@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 import type { ChoiceId, ChoicePrompt, FrameId, InstanceId, PendingChoice, PlayerId } from "@mc/engine";
-import { SoleTargetMemory, soleMandatoryTargetOf } from "./sole-target-answer.js";
+import {
+  SoleTargetMemory,
+  decideSoleTargetAnswer,
+  soleMandatoryTargetOf,
+  type SoleTargetSituation,
+} from "./sole-target-answer.js";
 
 const option = (id: string) => ({
   optionId: id,
@@ -92,5 +97,44 @@ describe("SoleTargetMemory", () => {
     memory.remember("c12", 5);
     memory.rewoundTo(5);
     expect(memory.has("c12")).toBe(true);
+  });
+});
+
+describe("decideSoleTargetAnswer", () => {
+  const idle: SoleTargetSituation = {
+    leaving: false,
+    villainPhaseOpen: false,
+    replay: false,
+    busy: false,
+    local: true,
+    remembered: false,
+  };
+  const decide = (over: Partial<SoleTargetSituation>) => decideSoleTargetAnswer(choiceOf({}), { ...idle, ...over });
+
+  test("an idle local sole target is answered", () => {
+    expect(decide({})).toEqual({ kind: "answer", optionId: "minion-1" });
+  });
+
+  test("nothing is sent while the board is being left or replaying", () => {
+    expect(decide({ leaving: true })).toEqual({ kind: "hold" });
+    expect(decide({ replay: true })).toEqual({ kind: "hold" });
+  });
+
+  test("the open villain-phase walkthrough leaves the choice to the sheet", () => {
+    expect(decide({ villainPhaseOpen: true })).toEqual({ kind: "manual" });
+  });
+
+  test("a busy store waits and does not answer", () => {
+    expect(decide({ busy: true })).toEqual({ kind: "wait" });
+  });
+
+  test("a remembered (answered or refused) choice opens the sheet", () => {
+    expect(decide({ remembered: true })).toEqual({ kind: "manual" });
+  });
+
+  test("a choice that is not a sole target is never waited on", () => {
+    const two = choiceOf({ options: [option("a"), option("b")] });
+    expect(decideSoleTargetAnswer(two, { ...idle, busy: true })).toEqual({ kind: "manual" });
+    expect(decide({ local: false, busy: true })).toEqual({ kind: "manual" });
   });
 });

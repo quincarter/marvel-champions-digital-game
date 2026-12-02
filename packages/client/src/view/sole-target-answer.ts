@@ -62,7 +62,131 @@ export class SoleTargetMemory {
     for (const [id, at] of [...this.#answered]) if (at > version) this.#answered.delete(id);
   }
 
+  forget(choiceId: string): void {
+    this.#answered.delete(choiceId);
+  }
+
   clear(): void {
     this.#answered.clear();
+  }
+}
+
+/** What the Board does about a pending choice that might be a sole-target pick. */
+export type SoleTargetDecision =
+  /** Send this option now. */
+  | { readonly kind: "answer"; readonly optionId: string }
+  /** It is a sole-target pick but the store is busy: ask nothing, retry on the next sync once idle. */
+  | { readonly kind: "wait" }
+  /** The board is being left or is a read-only view: send nothing and open nothing. */
+  | { readonly kind: "hold" }
+  /** Not ours to answer (or already answered, refused or villain-phase held): the sheet decides. */
+  | { readonly kind: "manual" };
+
+export interface SoleTargetSituation {
+  /** `holdForLeave` ran: no more commands reach the outgoing store. */
+  readonly leaving: boolean;
+  /** The Board shows a replay or a live watch. */
+  readonly replay: boolean;
+  /** The villain-phase walkthrough is open: it controls when its decision shows, so the sheet asks. */
+  readonly villainPhaseOpen: boolean;
+  /** The store has a command in flight (`SessionStore.dispatch` would return false). */
+  readonly busy: boolean;
+  /** The choice is this device's to answer (not another seat's, which is held elsewhere). */
+  readonly local: boolean;
+  /** The choice is being sent, was answered (accepted) or refused: never sent twice. */
+  readonly remembered: boolean;
+}
+
+/**
+ * Decide whether the Board answers `choice` itself. A choice is remembered as answered only once the engine accepted it,
+ * so a busy store (dispatch refuses while a command is in flight) is a "wait", not an answer (#1135 review).
+ */
+export function decideSoleTargetAnswer(choice: PendingChoice, situation: SoleTargetSituation): SoleTargetDecision {
+  if (situation.leaving || situation.replay) return { kind: "hold" };
+  if (situation.remembered) return { kind: "manual" };
+  const only = soleMandatoryTargetOf(choice, situation.local);
+  if (only === null) return { kind: "manual" };
+  if (situation.villainPhaseOpen) return { kind: "manual" };
+  if (situation.busy) return { kind: "wait" };
+  return { kind: "answer", optionId: only };
+}
+
+/** The part of the session store the answerer needs. */
+export interface SoleTargetStore {
+  readonly state: {
+    readonly game: { readonly pendingChoice?: PendingChoice | null } | null;
+    readonly inFlight: boolean;
+  };
+  resolveChoice(selectedOptionIds: readonly string[]): Promise<boolean>;
+}
+
+/** What `SoleTargetAnswerer.sync` did: "sent" and "wait" keep the sheet closed, "hold" touches nothing, "manual" opens it. */
+export type SoleTargetOutcome = "sent" | "wait" | "hold" | "manual";
+
+/**
+ * Runs the auto-answer loop: decides, marks the choice as sending BEFORE the store is asked (a store that refuses
+ * synchronously republishes its state, which calls `sync` again while the choice is still pending), and moves it to
+ * answered or refused when the store settles. A settle from before `clear()` (another game) is ignored. `onRefused`
+ * runs after a refusal so the Board can open the manual sheet.
+ */
+export class SoleTargetAnswerer {
+  readonly #answered = new SoleTargetMemory();
+  readonly #refused = new SoleTargetMemory();
+  readonly #sending = new SoleTargetMemory();
+  #epoch = 0;
+
+  constructor(private readonly onRefused: () => void) {}
+
+  has(choiceId: string): boolean {
+    return this.#answered.has(choiceId) || this.#refused.has(choiceId) || this.#sending.has(choiceId);
+  }
+
+  isAnswered(choiceId: string): boolean {
+    return this.#answered.has(choiceId);
+  }
+
+  sync(
+    choice: PendingChoice,
+    version: number,
+    situation: Omit<SoleTargetSituation, "busy" | "remembered">,
+    store: SoleTargetStore,
+  ): SoleTargetOutcome {
+    if (this.#sending.has(choice.choiceId)) return situation.leaving || situation.replay ? "hold" : "wait";
+    const decision = decideSoleTargetAnswer(choice, {
+      ...situation,
+      busy: store.state.inFlight,
+      remembered: this.#answered.has(choice.choiceId) || this.#refused.has(choice.choiceId),
+    });
+    if (decision.kind === "answer") {
+      const { choiceId } = choice;
+      const epoch = this.#epoch;
+      this.#sending.remember(choiceId, version);
+      const settle = (accepted: boolean): void => {
+        if (epoch !== this.#epoch) return;
+        this.#sending.forget(choiceId);
+        if (accepted) {
+          this.#answered.remember(choiceId, version);
+          return;
+        }
+        this.#refused.remember(choiceId, version);
+        this.onRefused();
+      };
+      store.resolveChoice([decision.optionId]).then(settle, () => settle(false));
+      return "sent";
+    }
+    return decision.kind;
+  }
+
+  rewoundTo(version: number): void {
+    this.#answered.rewoundTo(version);
+    this.#refused.rewoundTo(version);
+    this.#sending.rewoundTo(version);
+  }
+
+  clear(): void {
+    this.#epoch++;
+    this.#answered.clear();
+    this.#refused.clear();
+    this.#sending.clear();
   }
 }
