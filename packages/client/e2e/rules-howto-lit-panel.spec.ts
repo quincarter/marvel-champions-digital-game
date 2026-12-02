@@ -18,6 +18,8 @@ const focusOf = (page: Page, scene: string): Promise<{ focus: string | null; rin
 const CITATION = 'RRG 1.8 p. 47 "Villain Phase"';
 
 const panel = (scene: string) => `#mc-ui [data-scene="${scene}"]`;
+/** How to play is a routed page: it draws in the shell's outlet, not the panel layer. */
+const hub = '#mc-outlet [data-scene="HowToPlay"]';
 
 /** Presses `key` (Down first, Right when Down goes nowhere) until the route's focus is `target`. */
 async function walkTo(page: Page, scene: string, target: string, keys = ["ArrowDown", "ArrowRight"]): Promise<void> {
@@ -39,8 +41,8 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
   expect(await findText(page, "ASPECTS", "HowToPlay"), "the section labels are in the panel").not.toHaveLength(0);
   // The closing band sits below the fold of a list this long: in the panel, not necessarily inside its box.
-  await expect(page.locator(panel("HowToPlay")).getByText("Continue learning")).toHaveCount(1);
-  await expect(page.locator(`${panel("HowToPlay")} .main`)).toHaveCount(1);
+  await expect(page.locator(hub).getByText("Continue learning")).toHaveCount(1);
+  await expect(page.locator(`${hub} .main`)).toHaveCount(1);
 
   // The first arrow press takes the first stop, as it did in Phaser (Back ×, then the lessons).
   await pressKey(page, "ArrowDown");
@@ -66,7 +68,7 @@ test("How to play is a Lit panel: the keyboard walks its rows, Enter on Rules & 
   // Escape again leaves for Title; the panel and its ring go with the screen.
   await pressKey(page, "Escape");
   await waitFor(async () => ((await activeScenes(page)).includes("Title") ? true : null), "back on Title", 10_000);
-  await expect(page.locator(panel("HowToPlay"))).toHaveCount(0);
+  await expect(page.locator(hub)).toHaveCount(0);
   await expect(page.locator("#mc-ui .mc-focus-ring")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -134,8 +136,8 @@ test("How to play and the Rules reference read in Spanish", async ({ page }, inf
   await waitForText(page, "Aprende a jugar", { sceneKey: "HowToPlay" });
   await waitForText(page, "Lo básico", { sceneKey: "HowToPlay" });
   await waitForText(page, "Aspectos", { sceneKey: "HowToPlay" });
-  await expect(page.locator(panel("HowToPlay")).getByText("Reglas y glosario")).toHaveCount(1);
-  await expect(page.locator(panel("HowToPlay")).getByText("Seguir aprendiendo")).toHaveCount(1);
+  await expect(page.locator(hub).getByText("Reglas y glosario")).toHaveCount(1);
+  await expect(page.locator(hub).getByText("Seguir aprendiendo")).toHaveCount(1);
 
   await openApp(page, "screen=rules&unlock=all", { landing: "RulesOverlay" });
   await waitForText(page, "Referencia de reglas", { sceneKey: "RulesOverlay" });
@@ -170,9 +172,9 @@ test("on a phone, the lift that ends a swipe over How to play's rows presses not
   test.setTimeout(120_000);
   await openApp(page, "screen=howtoplay&unlock=all", { landing: "HowToPlay" });
   await waitForText(page, "THE BASICS", { sceneKey: "HowToPlay" });
-  const list = page.locator(`${panel("HowToPlay")} .main`);
-  const first = await centerOf(page, `${panel("HowToPlay")} [data-stop^="lesson:"]`);
-  const rows = page.locator(`${panel("HowToPlay")} [data-stop^="aspect:"]`);
+  const list = page.locator(`${hub} .main`);
+  const first = await centerOf(page, `${hub} [data-stop^="lesson:"]`);
+  const rows = page.locator(`${hub} [data-stop^="aspect:"]`);
   const target = await rows.first().boundingBox();
   // Down the list from a lesson row, lifted over an aspect row: a scroll, and the row under the finger stays unpressed.
   await swipe(page, first, { x: first.x, y: Math.min(780, (target?.y ?? 400) + 30) });

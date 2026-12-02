@@ -363,12 +363,10 @@ export class RoundDebriefScene extends Phaser.Scene {
       this.#data.onReplayLesson();
       return;
     }
-    // Registered as a "screen" (`main.ts`), ahead of this overlay in the render stack — `scene.launch` alone
-    // would start it *underneath* this still-running overlay, invisibly. Stopping first is the same shape
-    // `#nextRound` already uses, and is fine here too: nothing about this default needs the debrief to still be
-    // running once the hub takes over.
-    this.scene.stop();
-    this.scene.launch(SCENES.howToPlay);
+    // The hub is a screen (a routed page): it is started, not launched over the Board, so its route commits. The tutorial
+    // game under this debrief is left, as Settings' "Play the tutorial" leaves it; `scene.start` stops this debrief too.
+    if (this.scene.isActive(SCENES.board) || this.scene.isPaused(SCENES.board)) this.scene.stop(SCENES.board);
+    this.scene.start(SCENES.howToPlay, {});
   }
 
   #nextRound(): void {
