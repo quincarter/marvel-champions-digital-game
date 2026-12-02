@@ -152,13 +152,35 @@ function game(
     heroAbilities: refs,
     alterEgoAbilities: refs,
   });
-  const deps = depsOf(...abilities, BACKLASH, SLIP, PARRY, WATCH, BOMB_WHEN_DEFEATED);
+  const deps = depsOf(
+    ...abilities,
+    BACKLASH,
+    SLIP,
+    PARRY,
+    WATCH,
+    BOMB_WHEN_DEFEATED,
+    SPITE_INTERRUPT,
+    SPITE_OTHER_INTERRUPT,
+  );
   const start = newGame({
     identity,
     deps,
     players: options.players ?? 1,
     ...(options.villain ? { villain: options.villain } : {}),
-    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED, RETALIATOR2, GUARD, SLIPPERY, PARRYING, WATCHER, BOMB],
+    extraCards: [
+      RETALIATOR,
+      PLAIN,
+      DEMON,
+      PUNISHED,
+      RETALIATOR2,
+      GUARD,
+      SLIPPERY,
+      PARRYING,
+      WATCHER,
+      BOMB,
+      SPITE,
+      SPITE_OTHER,
+    ],
     encounterDeck: [first.id, second.id, ...Array.from({ length: 10 }, () => PLAIN.id)],
   });
   const hero = applyCommand(start, { type: "changeForm", playerId: p1 }, deps);
@@ -736,5 +758,98 @@ describe("a divided basic attack's damage group defeats as an attack's damage do
     expect(after.villains[0]!.stageIndex).toBe(1);
     expect(offers).toEqual([{ first: 0, second: 2, hero: 0, inPlay: 2 }]);
     expect(damageOf(after, table.hero)).toBe(1);
+  });
+});
+
+/** "Forced Interrupt: When this minion would take damage from an attack, deal 99 damage to the first player's hero." */
+const SPITE_INTERRUPT = stubAbility(
+  "spite.forced-interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", selfIs: "target", fromAttack: true } },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "identityOf", player: { kind: "id", playerId: p1 } },
+        amount: { kind: "const", value: 99 },
+      },
+    ],
+  }),
+);
+const SPITE = stubMinion({ id: "spite", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [SPITE_INTERRUPT.ref] });
+/** The same, against the second player's hero: a player other than the attacker's is eliminated. */
+const SPITE_OTHER_INTERRUPT = stubAbility(
+  "spite-other.forced-interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", selfIs: "target", fromAttack: true } },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "identityOf", player: { kind: "id", playerId: playerId("p2") } },
+        amount: { kind: "const", value: 99 },
+      },
+    ],
+  }),
+);
+const SPITE_OTHER = stubMinion({
+  id: "spite-other",
+  atk: 0,
+  sch: 0,
+  hp: 9,
+  boostIcons: 0,
+  abilities: [SPITE_OTHER_INTERRUPT.ref],
+});
+
+// PR review (P1): RRG 1.8 "Player Elimination" (p. 34), "If a player is eliminated in the middle of an attack, that
+// attack ends", reaches the shares' damage group too. The damage is simultaneous (FAQ "Wasp (#1C)", p. 61), so a
+// player eliminated in one share's damage interrupt has had none of it placed, and none is.
+describe("a divided basic attack ended by its player's elimination during its damage interrupts deals nothing", () => {
+  it("no share's damage is placed, nothing answers the attack, and the villain at 1 hit point does not fall", () => {
+    const table = game([DIVIDE], { first: WATCHER, second: SPITE, players: 2 });
+    const villain = table.state.villains[0]!.instanceId;
+    const { after } = attack({ ...table, state: withDamage(table.state, { [villain]: 19 }) }, [
+      { targetInstanceId: villain, amount: 1 },
+      { targetInstanceId: table.retaliator, amount: 1 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
+    expect(after.outcome).toBeNull();
+    expect([damageOf(after, villain), damageOf(after, table.retaliator), damageOf(after, table.plain)]).toEqual([
+      19, 0, 0,
+    ]);
+    // The watching minion's "after a character attacks" would hurt the other hero.
+    expect(damageOf(after, after.players[1]!.identity.instanceId)).toBe(0);
+  });
+
+  it("eliminated in the first member's damage interrupt: no later member is dealt either", () => {
+    const table = game([DIVIDE], { first: WATCHER, second: SPITE, players: 2 });
+    const villain = table.state.villains[0]!.instanceId;
+    const { after } = attack({ ...table, state: withDamage(table.state, { [villain]: 19 }) }, [
+      { targetInstanceId: table.plain, amount: 1 },
+      { targetInstanceId: villain, amount: 1 },
+      { targetInstanceId: table.retaliator, amount: 1 },
+    ]);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
+    expect(after.outcome).toBeNull();
+    expect([damageOf(after, villain), damageOf(after, table.plain), damageOf(after, table.retaliator)]).toEqual([
+      19, 0, 0,
+    ]);
+    expect(damageOf(after, after.players[1]!.identity.instanceId)).toBe(0);
+    expect(after.stack).toEqual([]);
+  });
+
+  it("another player eliminated in a damage interrupt does not end the attack: every share is dealt", () => {
+    const table = game([DIVIDE], { first: WATCHER, second: SPITE_OTHER, players: 2 });
+    const villain = table.state.villains[0]!.instanceId;
+    const { after } = attack({ ...table, state: withDamage(table.state, { [villain]: 18 }) }, [
+      { targetInstanceId: villain, amount: 1 },
+      { targetInstanceId: table.retaliator, amount: 1 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    expect(after.players.find((p) => p.playerId === playerId("p2"))?.eliminated).toBe(true);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(false);
+    expect([damageOf(after, villain), damageOf(after, table.retaliator), damageOf(after, table.plain)]).toEqual([
+      19, 1, 1,
+    ]);
+    expect(after.stack).toEqual([]);
   });
 });

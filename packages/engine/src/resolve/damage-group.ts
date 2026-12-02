@@ -9,7 +9,7 @@
  * 3. each member's response window, with its results, so every response sees every instance already dealt.
  */
 
-import { type Ctx, popFrame, pushFrames, setFrame } from "../ctx.js";
+import { type Ctx, findFrame, popFrame, pushFrames, setFrame } from "../ctx.js";
 import { characterProfile, getInstance, villainOf } from "../query.js";
 import { cardsInPlay, sourcePlayerOf } from "../select.js";
 import type { ReportTarget, StackFrame, Vars } from "../stack.js";
@@ -28,7 +28,7 @@ import {
   withUsedStat,
 } from "./event.js";
 import { base, type Frame } from "./frames.js";
-import { endedAttackDamageGroup } from "./eliminated-attack.js";
+import { endedAttackDamageGroup, endedByElimination } from "./eliminated-attack.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 
 type DamageEvent = Extract<TriggerEvent, { kind: "dealDamage" }>;
@@ -52,6 +52,11 @@ export const damageGroupFrame = (
 export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): void {
   // An enemy attack's shares, the attack ended by a player's elimination before they were dealt (RRG 1.8 p. 34).
   if (endedAttackDamageGroup(ctx, frame)) return;
+  // A divided basic attack's shares, the attack ended by its player's elimination (RRG 1.8 "Player Elimination",
+  // p. 34) while their damage interrupts resolved: the damage is simultaneous (FAQ "Wasp (#1C)", p. 61), so none of
+  // it has been placed yet, and none is. The attack's last share ends it (`endEliminatedAttack`): no retaliate, no
+  // "after … attacks". Once placed (`responses`, `done`), the group finishes as usual.
+  if (endedDividedAttackGroup(ctx, frame)) return;
   switch (frame.stage) {
     case "interrupts": {
       const member = frame.members[frame.cursor];
@@ -168,4 +173,15 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       popFrame(ctx);
       return;
   }
+}
+
+/** Takes off the undealt damage group of a divided basic attack its player's elimination ended (see the call). */
+function endedDividedAttackGroup(ctx: Ctx, frame: Frame<"damageGroup">): boolean {
+  if (frame.attackShares !== true || frame.responsesWith === undefined) return false;
+  if (frame.stage !== "interrupts" && frame.stage !== "apply") return false;
+  const leader = findFrame(ctx.state, frame.responsesWith);
+  if (leader?.kind !== "event" || !endedByElimination(leader)) return false;
+  // Logged as the attack's end (`playerAttackEnded`) by its last share, as an enemy attack's undealt shares are.
+  popFrame(ctx);
+  return true;
 }
