@@ -25,12 +25,12 @@ const ENGINE_SLOTS: ReadonlySet<string> = new Set([
 
 /**
  * The option id to answer with when `choice` is a mandatory single-target pick with exactly one candidate that the
- * local player makes, else null. `local`: the choice is this device's to answer (not another seat's, not a watcher's). `canBackOut`: the play that asked can still be backed out (`view/back-out.ts`).
+ * local player makes, else null. `local`: the choice is this device's to answer (not another seat's, not a watcher's).
+ * Answered even right after the play while Back out would show (the owner's call, 2026-12-02, #1135): Undo still takes
+ * it back where Undo is on.
  */
-export function soleMandatoryTargetOf(choice: PendingChoice, local: boolean, canBackOut = false): string | null {
+export function soleMandatoryTargetOf(choice: PendingChoice, local: boolean): string | null {
   if (!local) return null;
-  // A play the owner can still back out keeps its sheet, so a misclicked card with one legal target has a way back.
-  if (canBackOut) return null;
   // A decision made for the encounter side (first-player targets, the enemy team) is the villain phase's to show.
   if (choice.authority !== "player") return null;
   if (choice.prompt.kind !== "chooseTarget" || ENGINE_SLOTS.has(choice.prompt.slot)) return null;

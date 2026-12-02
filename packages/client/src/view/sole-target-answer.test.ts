@@ -58,9 +58,9 @@ describe("soleMandatoryTargetOf", () => {
   });
 });
 
-describe("soleMandatoryTargetOf and Back out", () => {
-  test("a play that can still be backed out keeps its sheet", () => {
-    expect(soleMandatoryTargetOf(choiceOf({}), true, true)).toBeNull();
-    expect(soleMandatoryTargetOf(choiceOf({}), true, false)).toBe("minion-1");
+describe("soleMandatoryTargetOf right after a play", () => {
+  // The owner's call (2026-12-02, #1135): answered even while Back out would show; Undo still takes it back.
+  test("a mandatory single target is picked even when the play could still be backed out", () => {
+    expect(soleMandatoryTargetOf(choiceOf({}), true)).toBe("minion-1");
   });
 });

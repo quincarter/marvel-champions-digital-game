@@ -48,7 +48,7 @@ import {
 import type { RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
 import { localPlayersOf } from "../live/competitive-start.js";
-import { seatContext, seatNoRewind } from "../view/seat-context.js";
+import { seatContext } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
 import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { heldElsewhere } from "../view/seat-gate.js";
@@ -169,8 +169,6 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
-import { backOutTargetOf } from "../view/back-out.js";
-import { roomUndoOffOf } from "../view/room-strict.js";
 import { soleMandatoryTargetOf } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
@@ -1806,12 +1804,9 @@ export class BoardScene extends Phaser.Scene {
     if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return false;
     const seatGame = activeSeat() !== null;
     const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
-    const canBackOut =
-      !!state.perspectiveId &&
-      !roomUndoOffOf(state.config) &&
-      !seatNoRewind() &&
-      backOutTargetOf(state.commandTrail, choice, state.perspectiveId) !== null;
-    const only = soleMandatoryTargetOf(choice, local, canBackOut);
+    // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
+    // takes it back where Undo is on, and the engine's log names the pick.
+    const only = soleMandatoryTargetOf(choice, local);
     if (only === null) return false;
     this.#soleTargetAnswered.add(choice.choiceId);
     void appSession().store.resolveChoice([only]);
