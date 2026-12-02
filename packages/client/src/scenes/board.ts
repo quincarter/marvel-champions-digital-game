@@ -48,7 +48,7 @@ import {
 import type { RoomState } from "../platform/room.js";
 import { activeSeat } from "../platform/seat-play.js";
 import { localPlayersOf } from "../live/competitive-start.js";
-import { seatContext } from "../view/seat-context.js";
+import { seatContext, seatNoRewind } from "../view/seat-context.js";
 import { actingOf, inRoomGame, whoseTurnOf, type TurnLine } from "../view/whose-turn.js";
 import { promptViewOf, roomChatOn, roomPromptsOf, type PromptView } from "../view/room-prompts.js";
 import { heldElsewhere } from "../view/seat-gate.js";
@@ -169,6 +169,9 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
+import { backOutTargetOf } from "../view/back-out.js";
+import { roomUndoOffOf } from "../view/room-strict.js";
+import { soleMandatoryTargetOf } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -351,6 +354,8 @@ export class BoardScene extends Phaser.Scene {
     { readonly log: LogState; readonly cardHistory: CardHistoryLog; readonly refill: RefillTracker }
   >();
   #choiceOpen = false;
+  /** Choices `#answerSoleTarget` has already answered, so a redraw before the engine moves on sends nothing twice. */
+  #soleTargetAnswered = new Set<string>();
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -670,6 +675,7 @@ export class BoardScene extends Phaser.Scene {
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
     this.#unofferedShown = new Set();
+    this.#soleTargetAnswered = new Set();
     this.#hints = new GlyphHints(this, () => [
       ...this.#frame.hitRects.values(),
       ...this.#frame.focusRects.values(),
@@ -1775,6 +1781,7 @@ export class BoardScene extends Phaser.Scene {
    * stays visible underneath while a decision is open.
    */
   #syncChoiceOverlay(state: SessionState): void {
+    if (this.#answerSoleTarget(state)) return;
     // A decision addressed to another seat is theirs: its sheet does not open here (#881). The sheet also asks the Board's
     // own questions (`view/local-choice.ts`): an action's cost that picks cards in play, always this device's own.
     const open = (state.game?.pendingChoice != null && !this.#held(state)) || localChoice() !== null;
@@ -1785,6 +1792,30 @@ export class BoardScene extends Phaser.Scene {
       this.#choiceOpen = false;
       this.scene.stop(SCENES.choice);
     }
+  }
+
+  /**
+   * A mandatory target pick with one candidate, made by a seat this device plays, is answered with it
+   * (`view/sole-target-answer.ts`). The answer goes through `resolveChoice` like a sheet's, so the engine checks and
+   * logs the pick; a guide step, a watcher's replay and another seat's decision keep the sheet. True when it answered.
+   */
+  #answerSoleTarget(state: SessionState): boolean {
+    const choice = state.game?.pendingChoice;
+    if (!choice || this.#replay || localChoice() !== null || this.#soleTargetAnswered.has(choice.choiceId))
+      return false;
+    if (this.#guide?.hasCurrentStep() || this.guidedRunActive()) return false;
+    const seatGame = activeSeat() !== null;
+    const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
+    const canBackOut =
+      !!state.perspectiveId &&
+      !roomUndoOffOf(state.config) &&
+      !seatNoRewind() &&
+      backOutTargetOf(state.commandTrail, choice, state.perspectiveId) !== null;
+    const only = soleMandatoryTargetOf(choice, local, canBackOut);
+    if (only === null) return false;
+    this.#soleTargetAnswered.add(choice.choiceId);
+    void appSession().store.resolveChoice([only]);
+    return true;
   }
 
   #setDebugPad(pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null): void {
