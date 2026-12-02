@@ -36,6 +36,11 @@ export interface ScreenHost {
   /** Leaves for another screen, with the fade a screen change has. */
   leave(key: string, data?: object): void;
   /**
+   * `leave` that says whether the screen change was accepted (false: a competing fade or load refused it, or the screen is
+   * gone, and nothing happened). A host without it is taken to accept (`leaveOutcome`).
+   */
+  leaveAccepted?(key: string, data?: object): boolean;
+  /**
    * Takes the screen's own pointer input away (true) or gives this holder's hold back (false). Holds are leases on the
    * scene, one per `holder` (the host itself unless given): the input comes back only once every holder has let go, so a
    * release by one visit (an async `finally`, a teardown) never gives input back while another visit of the same scene
@@ -66,6 +71,8 @@ interface Launch {
   readonly key: string;
   readonly ticket: LaunchTicket;
   owner: object;
+  /** The claim this launch made on the running overlay when it activated. */
+  entry?: Ownership;
 }
 const launches = new Set<Launch>();
 
@@ -111,40 +118,45 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
     launch: (key, data) => {
       for (const one of [...launches]) if (one.ticket.settled) launches.delete(one);
       const ticket = new LaunchTicket();
-      launches.add({ key, ticket, owner: host });
-      withLaunchTicket(ticket, () => {
-        if (data === undefined) scene.scene.launch(key);
-        else scene.scene.launch(key, data);
+      const launch: Launch = { key, ticket, owner: host };
+      launches.add(launch);
+      // The claim on the running overlay is made only when this launch activates (its ticket is used), never at request
+      // time: a launch taken back first, or one that fails, never owned anything, and the instance already up keeps its owner.
+      ticket.onUse(() => {
+        const entry: Ownership = { owner: launch.owner };
+        launch.entry = entry;
+        owners.set(key, entry);
+        watchClose(entry);
       });
-      const entry: Ownership = { owner: host };
-      owners.set(key, entry);
-      // The overlay closing ends the claim, so a later launch by anyone else is not this host's to stop.
-      const release = (): void => {
-        if (owners.get(key) === entry) owners.delete(key);
-      };
-      const watchClose = (): void => {
+      // The overlay closing ends this instance's claim, so a later launch by anyone else is not this host's to stop.
+      const watchClose = (entry: Ownership): void => {
+        const release = (): void => {
+          if (owners.get(key) === entry) owners.delete(key);
+        };
         const overlay = manager.getScene(key) as Phaser.Scene | null;
         const events = overlay?.events;
         const sys = overlay?.sys;
-        // Launching a scene that is running, paused or asleep restarts it: Phaser's queued start shuts the old run down first
-        // (`SceneManager.start`), and that shutdown is not this launch's overlay closing. Watch for the close after the restart.
+        // Activating a launch of a scene that is running, paused or asleep restarts it: Phaser's start shuts the old run down
+        // first (`SceneManager.start`), and that shutdown is not this launch's overlay closing. Watch for the close after the restart.
         if (sys && (sys.isActive?.() || sys.isPaused?.() || sys.isSleeping?.()))
           events?.once?.("start", () => events.once("shutdown", release));
         else events?.once?.("shutdown", release);
       };
-      // An overlay whose code is still loading has no scene yet: its close is watched when its launch really starts (its
-      // ticket is used); one taken back first never starts, and its claim goes with `stopOwn` or the visit's end.
-      if (manager.getScene(key)) watchClose();
-      else ticket.onUse(watchClose);
+      withLaunchTicket(ticket, () => {
+        if (data === undefined) scene.scene.launch(key);
+        else scene.scene.launch(key, data);
+      });
     },
     stopOwn: (key) => {
       // A launch of this host's still loading or queued never starts, whoever has launched the key since.
       cancelLaunches(key, host);
+      // Only the host that owns the running instance (the one whose launch last activated) may stop it.
       if (owners.get(key)?.owner !== host) return;
       owners.delete(key);
       manager.stop(key);
     },
     leave: (key, data) => void leaveScene(scene, key, data),
+    leaveAccepted: (key, data) => leaveScene(scene, key, data) !== false,
     holdInput: (held, holder = host) => {
       let holders = inputHolds.get(scene);
       if (!holders) inputHolds.set(scene, (holders = new Set()));
@@ -200,12 +212,13 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     launch: (key, data) => {
       if (!alive()) return;
       screen.launch(key, data);
-      // The scene host made the claim; this visit takes it over, so the scene host (shared with the next visit) cannot stop it.
+      // The scene host's launch is pending (or, if it activated at once, has made the claim); this visit takes it over, so the
+      // scene host (shared with the next visit) cannot stop it. Nothing is claimed here: the running instance's owner changes
+      // only when this launch activates.
       const launch = latestLaunch(key);
-      if (launch?.owner === screen) launch.owner = host;
-      const entry = owners.get(key);
-      if (entry) entry.owner = host;
-      else owners.set(key, { owner: host });
+      if (launch?.owner !== screen) return;
+      launch.owner = host;
+      if (launch.entry && owners.get(key) === launch.entry) launch.entry.owner = host;
     },
     stopOwn: (key) => {
       cancelLaunches(key, host);
@@ -219,6 +232,7 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     leave: (key, data) => {
       if (alive()) screen.leave(key, data);
     },
+    leaveAccepted: (key, data) => alive() && leaveOutcome(screen, key, data),
     holdInput: (held, holder = host) => {
       // The hold is this visit's lease on the shared scene. A release always goes through (an `onEnd` teardown gives input
       // back after the visit has ended), but it only ends this visit's lease: a newer visit's hold keeps the input held.
@@ -252,6 +266,13 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     host.holdInput(false);
   });
   return host;
+}
+
+/** Leaves through `host` and says whether the change was accepted; a host that cannot say is taken to have accepted. */
+export function leaveOutcome(host: ScreenHost, key: string, data?: object): boolean {
+  if (host.leaveAccepted) return host.leaveAccepted(key, data);
+  host.leave(key, data);
+  return true;
 }
 
 /** A scene or a host, as a host. */

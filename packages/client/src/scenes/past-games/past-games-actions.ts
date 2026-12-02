@@ -82,12 +82,18 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "stored", gameId: row.id });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.host, host, SCENES.pastGames);
+      if (!(await introReplay(h.host, host, SCENES.pastGames))) this.#refused(visit);
     } catch (cause) {
       h.resumeResizing(visit);
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
     }
+  }
+
+  /** The replay was not handed over (a competing fade or load refused it; it is already closed): this page stays up and usable. */
+  #refused(visit: number): void {
+    this.#h.resumeResizing(visit);
+    this.#h.setBusy(null, visit);
   }
 
   /** The actions' steps (`replay/past-game-actions.ts`), each standing down once `visit` is no longer this one. */
@@ -212,7 +218,7 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "file", bytes: picked });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.host, host, SCENES.pastGames);
+      if (!(await introReplay(h.host, host, SCENES.pastGames))) this.#refused(visit);
     } catch (cause) {
       h.resumeResizing(visit);
       h.setBusy(null, visit);

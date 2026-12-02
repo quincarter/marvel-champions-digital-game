@@ -71,7 +71,24 @@ describe("PastGamesActions Watch", () => {
     expect(s.said).toEqual(["replay.error.damaged"]);
 
     // The retry freezes the layout again for the replay that is accepted this time.
-    mocks.introReplay.mockResolvedValueOnce(undefined);
+    mocks.introReplay.mockResolvedValueOnce(true);
+    s.actions.act(row, "watch");
+    await flush();
+    expect(mocks.introReplay).toHaveBeenCalledTimes(2);
+    expect(s.state.frozen).toBe(true);
+  });
+
+  it("a hand-over a competing transition refuses gives the layout and the buttons back, and can be retried", async () => {
+    const s = setup();
+    // `introReplay` closes the replay itself when it refuses (its own test); here it reports the refusal.
+    mocks.introReplay.mockResolvedValueOnce(false);
+    s.actions.act(row, "watch");
+    await flush();
+    expect(s.state.frozen).toBe(false);
+    expect(s.state.busy).toBeNull();
+    expect(s.said).toEqual([]);
+
+    mocks.introReplay.mockResolvedValueOnce(true);
     s.actions.act(row, "watch");
     await flush();
     expect(mocks.introReplay).toHaveBeenCalledTimes(2);

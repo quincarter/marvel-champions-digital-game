@@ -11,7 +11,7 @@ import type Phaser from "phaser";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { goToScreen } from "../ui/transitions.js";
-import { asHost, type ScreenHost } from "../services/screen-host.js";
+import { asHost, leaveOutcome, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
 import { sceneLoader } from "./scene-loader.js";
 import type { ReplayVersusData } from "./replay-versus.js";
@@ -57,7 +57,7 @@ export async function introReplay(
   screen: Phaser.Scene | ScreenHost,
   host: ReplayHost,
   returnTo: string,
-): Promise<void> {
+): Promise<boolean> {
   const from = asHost(screen);
   try {
     await sceneLoader()?.load(SCENES.replayVersus);
@@ -65,8 +65,17 @@ export async function introReplay(
     host.dispose();
     throw cause;
   }
-  if (!from.alive()) return host.dispose();
-  from.leave(SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData);
+  if (!from.alive()) {
+    host.dispose();
+    return false;
+  }
+  // A competing fade or load can refuse the hand-over: the replay never reached the versus screen, so it is closed here
+  // and the caller (still on its own screen) is told, to take back what it froze.
+  if (!leaveOutcome(from, SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData)) {
+    host.dispose();
+    return false;
+  }
+  return true;
 }
 
 /** Leaves the replay being watched for the screen it was opened from. A no-op when none is up. */
