@@ -5,8 +5,8 @@ import { ISSUE_EVENT, type IssueEvent } from "./issue.types.js";
 /** The feature event name and the payload each of its types carries (the compiler checks it against IssueEvent). */
 export const ISSUE_FEATURE = defineFeature<IssueEvent>(ISSUE_EVENT, {
   back: {},
-  retry: {},
-  reread: {},
   prev: {},
   next: {},
+  retry: {},
+  reread: {},
 });

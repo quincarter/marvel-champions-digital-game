@@ -5,10 +5,10 @@ import { COVER_EVENT, type CoverEvent } from "./cover.types.js";
 /** The feature event name and the payload each of its types carries (the compiler checks it against CoverEvent). */
 export const COVER_FEATURE = defineFeature<CoverEvent>(COVER_EVENT, {
   back: {},
+  retry: {},
   cta: {},
   dossier: {},
   market: {},
   issues: {},
   expert: {},
-  retry: {},
 });

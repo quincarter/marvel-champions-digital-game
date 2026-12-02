@@ -6,8 +6,8 @@ import { REWIND_EVENT, type RewindEvent } from "./rewind.types.js";
 export const REWIND_FEATURE = defineFeature<RewindEvent>(REWIND_EVENT, {
   back: {},
   retry: {},
+  "edit-decks": {},
   rewind: {},
   "same-hands": {},
-  "edit-decks": {},
   saga: {},
 });
