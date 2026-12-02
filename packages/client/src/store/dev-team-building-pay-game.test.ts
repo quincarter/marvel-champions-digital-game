@@ -118,7 +118,7 @@ describe("Team-Building Exercise's payment (issue #569)", () => {
     "a card in play says what it holds (issue #571): The Iliad's mission counters on its exhaust tile",
     async () => {
       const { game, choice } = await opened();
-      const notes = optionCounterNotesOf(game, shownSpendChoice(choice));
+      const notes = optionCounterNotesOf(game, shownSpendChoice(choice), POOL_DEPS);
       expect([...notes.values()].some((note) => note.includes("mission"))).toBe(true);
     },
     TIMEOUT,

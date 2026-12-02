@@ -1464,7 +1464,7 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     const rowHeight = hit.target;
     // An option can carry a second line (Agents of S.H.I.E.L.D.'s "Flips a Board Member"), so rows are not all one height.
-    const rowCounters = state.game ? optionCounterNotesOf(state.game, choice) : new Map<string, string>();
+    const rowCounters = state.game ? optionCounterNotesOf(state.game, choice, gameDeps()) : new Map<string, string>();
     // Two facedown Drones read the same: each minion row says who it is engaged with (issue #1001).
     const rowEngaged = state.game ? optionEngagedNamesOf(state.game, choice) : new Map<string, string>();
     const optionText = (option: (typeof choice.options)[number]): string => {
@@ -2758,7 +2758,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     const barState = this.#sessionState().game;
     this.#tileBars = barState ? choiceTileBarsOf(barState, choice, this.#selected, gameDeps()) : new Map();
-    this.#tileCounters = barState ? optionCounterNotesOf(barState, choice) : new Map();
+    this.#tileCounters = barState ? optionCounterNotesOf(barState, choice, gameDeps()) : new Map();
     this.#tileEngaged = barState ? optionEngagedNamesOf(barState, choice) : new Map();
     this.#tileCaptions = barState?.pendingChoice
       ? spendCaptionsOf(barState, barState.pendingChoice, choice, gameDeps())

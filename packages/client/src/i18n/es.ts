@@ -1957,6 +1957,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "log.status.stunned": "Aturdido",
   "log.status.confused": "Confundido",
   "log.status.tough": "Duro",
+  "choice.alreadyTough": "Ya tiene Duro",
   "credits.title": "Arte y créditos",
   "credits.back": "◂ EXTRAS",
   "credits.shownIn": "Aparece en: {where}",

@@ -32,6 +32,7 @@ import {
   attachmentChipText,
   counterNote,
   handSizeChipText,
+  pipLabel,
   threatNote,
   tuckedLine,
   type CharacterPanel,
@@ -1132,21 +1133,23 @@ function statusEntries(
 function drawStatusPips(ctx: BoardDrawContext, rect: Rect, panel: CharacterPanel, dim: number): void {
   const { scene } = ctx;
   const size = Math.max(16, Math.min(26, Math.round(rect.width * 0.2)));
-  statusEntries(ctx, panel).forEach(({ status, ghost }, index) => {
-    const pip: Rect = {
-      x: rect.x + rect.width - size - 6 - index * (size + 4),
-      y: rect.y + 6,
-      width: size,
-      height: size,
-    };
+  // Pips lay out right to left; a longer label ("E12") widens its pip instead of overflowing it.
+  let cursor = rect.x + rect.width - 6;
+  statusEntries(ctx, panel).forEach(({ status, count, ghost }) => {
+    const label = pipLabel({ status, count });
+    const fontPx = Math.max(9, Math.round(size * (label.length > 1 ? 0.46 : 0.62)));
+    const width = label.length > 1 ? Math.max(size, Math.ceil(label.length * fontPx * 0.62) + 6) : size;
+    cursor -= width;
+    const pip: Rect = { x: cursor, y: rect.y + 6, width, height: size };
+    cursor -= 4;
     const firstDrawn = scene.children.list.length;
     const pg = scene.add.graphics();
     pg.fillStyle(statusTokens[status].hex, dim).fillRect(pip.x, pip.y, pip.width, pip.height);
     pg.lineStyle(2.5, surface.inkOnHue.hex, dim).strokeRect(pip.x, pip.y, pip.width, pip.height);
     scene.add
-      .text(pip.x + pip.width / 2, pip.y + pip.height / 2, status.charAt(0).toUpperCase(), {
+      .text(pip.x + pip.width / 2, pip.y + pip.height / 2, label, {
         ...textStyle(typeRole.statSmall, STATUS_TEXT[status], dim),
-        fontSize: `${Math.round(size * 0.62)}px`,
+        fontSize: `${fontPx}px`,
       })
       .setOrigin(0.5);
 

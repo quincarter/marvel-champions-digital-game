@@ -21,6 +21,7 @@ import {
   type InstanceId,
   type PendingChoice,
 } from "@mc/engine";
+import { t } from "../i18n/translate.js";
 import { counterNote, countersOf, engagedNameOf } from "./board-model.js";
 import { engagedChipWords } from "./engaged-chips.js";
 import { playedCardOf } from "./payment-sheet.js";
@@ -35,14 +36,49 @@ const WORDED_PROMPTS: ReadonlySet<string> = new Set(["divide", "assignIndirectDa
 const refInstanceId = (ref: ChoiceRef): InstanceId | null =>
   ref.kind === "card" || ref.kind === "ability" ? ref.instanceId : null;
 
-/** What each option's card in play holds, by option id; an option with no such card, or no counters, has no entry. */
-export function optionCounterNotesOf(state: GameState, choice: PendingChoice): ReadonlyMap<string, string> {
+/** True when `node`, anywhere in an ability's effect tree, gives a tough status to the answer bound to `slot`. */
+function givesToughTo(node: unknown, slot: string): boolean {
+  if (Array.isArray(node)) return node.some((child) => givesToughTo(child, slot));
+  if (typeof node !== "object" || node === null) return false;
+  const record = node as Record<string, unknown>;
+  const target = record.target as { kind?: unknown; slot?: unknown } | undefined;
+  if (record.kind === "giveStatus" && record.status === "tough" && target?.kind === "slot" && target.slot === slot)
+    return true;
+  return Object.values(record).some((child) => givesToughTo(child, slot));
+}
+
+/**
+ * True when a `chooseTarget` is the pick whose answer then gets a tough status card (Seven Rings of Raggadorr, Luke
+ * Cage, Groot ...): read off the asking ability's own effects, so no card is named here (#1135 item 6).
+ */
+function picksToughTarget(state: GameState, choice: PendingChoice, deps: EngineDeps): boolean {
+  const prompt = choice.prompt;
+  if (prompt.kind !== "chooseTarget") return false;
+  // The engine sends a card's target pick with `abilityId: null`: the asking ability is on its effects frame.
+  const frame = state.stack?.find((candidate) => candidate.frameId === choice.frameId);
+  const abilityId = (frame?.kind === "effects" ? frame.abilityId : undefined) ?? prompt.abilityId;
+  return abilityId ? givesToughTo(deps.abilities[abilityId], prompt.slot) : false;
+}
+
+/**
+ * What each option's card in play holds, by option id; an option with no such card, or no counters, has no entry. A
+ * character that already has a tough status, offered by a pick that gives one, says so (a neutral note: tough status
+ * cards stack, RRG 1.8 "Tough", so it is the player's call).
+ */
+export function optionCounterNotesOf(
+  state: GameState,
+  choice: PendingChoice,
+  deps: EngineDeps,
+): ReadonlyMap<string, string> {
   const notes = new Map<string, string>();
   if (WORDED_PROMPTS.has(choice.prompt.kind)) return notes;
   const inPlay = new Set(cardsInPlay(state));
+  const givesTough = picksToughTarget(state, choice, deps);
   for (const option of choice.options) {
     const id = refInstanceId(option.ref);
-    const note = id && inPlay.has(id) ? counterNote(countersOf(state, id)) : null;
+    const counters = id && inPlay.has(id) ? counterNote(countersOf(state, id)) : null;
+    const tough = givesTough && id && (state.instances[id]?.statuses?.tough ?? 0) > 0 ? t("choice.alreadyTough") : null;
+    const note = [counters, tough].filter(Boolean).join(" · ");
     if (note) notes.set(option.optionId, note);
   }
   return notes;

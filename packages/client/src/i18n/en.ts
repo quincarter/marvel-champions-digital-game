@@ -1931,6 +1931,7 @@ export const en = {
   "log.status.stunned": "Stunned",
   "log.status.confused": "Confused",
   "log.status.tough": "Tough",
+  "choice.alreadyTough": "Already tough",
   "credits.title": "Art & Credits",
   "credits.back": "◂ EXTRAS",
   "credits.shownIn": "Shown in: {where}",

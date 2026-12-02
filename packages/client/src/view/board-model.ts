@@ -1830,6 +1830,16 @@ export function deckAspects(state: GameState, playerId: PlayerId): readonly Aspe
 
 const aspectLabel = (aspect: Aspect): string => aspectName(aspect);
 
+/**
+ * The lettering on a status's corner pip: its initial, and the stacked count after it ("T2", "E4"). Exposed always
+ * shows its count, since the pile is the number the table reads off the card ("E1"); the other statuses show one only
+ * when they stack (#1135 item 5).
+ */
+export function pipLabel(pip: { readonly status: PipStatus; readonly count: number }): string {
+  const initial = pip.status.charAt(0).toUpperCase();
+  return pip.status === "exposed" || pip.count > 1 ? `${initial}${pip.count}` : initial;
+}
+
 function statusPips(instance: CardInstance): readonly StatusPip[] {
   const pips: StatusPip[] = [];
   if (instance.statuses.stunned > 0) pips.push({ status: "stunned", count: instance.statuses.stunned });
