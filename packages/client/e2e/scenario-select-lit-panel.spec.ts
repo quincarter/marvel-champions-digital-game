@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { activeScenes, findText, pressKey, settle, trackPageErrors, waitFor, waitForText } from "./helpers.js";
 import { hook, openApp, type Rect } from "./wave6-helpers-b.js";
 import { clickStop } from "./wave6-helpers-a.js";
+import { expectHoverHoldsThroughRedraws } from "./hover-redraw.js";
 
 /**
  * Scenario select draws as Lit panels over the canvas (Lit elements for the bar, search, chips, Random buttons and the
@@ -190,6 +191,20 @@ test("a right-click inspects a tile and a hover shows the card popover (desktop)
     "Inspect opens",
     10_000,
   );
+});
+
+test.describe("the hover popover through redraws (#1110)", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("stays up without flashing while the mouse sweeps and pauses on a tile (desktop)", async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "a mouse feature");
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await openScreen(page);
+    const rhino = (await stopOf(page, "scenario:rhino"))!;
+    await expectHoverHoldsThroughRedraws(page, DEBUG, rhino, async () => (await stopOf(page, "scenario:klaw"))!);
+    expect(errors).toEqual([]);
+  });
 });
 
 test("a swipe along a shelf that lifts over a tile picks nothing (phone)", async ({ page }, info) => {
