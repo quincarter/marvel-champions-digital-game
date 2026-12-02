@@ -9,6 +9,7 @@ import { html } from "lit";
 import type Phaser from "phaser";
 import "../views/aftermath/mc-aftermath-route/mc-aftermath-route.js";
 import "../views/briefing/mc-briefing-route/mc-briefing-route.js";
+import "../views/cover/mc-cover-route/mc-cover-route.js";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
@@ -132,6 +133,7 @@ export function installRouting(
       ["campaign-roster", () => html`<mc-roster-route></mc-roster-route>`],
       ["campaign-briefing", () => html`<mc-briefing-route></mc-briefing-route>`],
       ["campaign-aftermath", () => html`<mc-aftermath-route></mc-aftermath-route>`],
+      ["campaign-cover", () => html`<mc-cover-route></mc-cover-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
