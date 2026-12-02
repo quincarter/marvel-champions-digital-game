@@ -7506,13 +7506,15 @@ function makeBasicAttack(
         shares,
         pushEvents(
           ctx,
-          shares.map(({ targetInstanceId, amount }) => ({
+          shares.map(({ targetInstanceId, amount }, index) => ({
             kind: "attack" as const,
             attackerInstanceId: command.attackerInstanceId,
             targetInstanceId,
             playerId: command.playerId,
             basic: true,
             amount,
+            // One divided attack is one occurrence: only the first share opens windows that don't name the target.
+            ...(index > 0 ? { dividedFollower: true as const } : {}),
           })),
           consequential,
         ),

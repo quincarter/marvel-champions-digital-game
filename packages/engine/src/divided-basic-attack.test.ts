@@ -108,7 +108,7 @@ function game(
     identity,
     deps,
     players: options.players ?? 1,
-    extraCards: [RETALIATOR, PLAIN, DEMON],
+    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED],
     encounterDeck: [first.id, PLAIN.id, ...Array.from({ length: 10 }, () => PLAIN.id)],
   });
   const hero = applyCommand(start, { type: "changeForm", playerId: p1 }, deps);
@@ -252,5 +252,68 @@ describe("a divided basic attack is divided from the ATK its first share deals (
     expect([damageOf(after, demon), damageOf(after, plain)]).toEqual([0, 0]);
     expect(after.players.filter((p) => !p.eliminated)).toHaveLength(1);
     expect(after.outcome).toBeNull();
+  });
+});
+
+/** "Forced Response: After you attack [shape], deal 1 damage to your hero." */
+const hurtOnAttack = (id: string, on: Extract<AbilityDefinition["trigger"], { kind: "response" }>["on"]) =>
+  stubAbility(
+    `${id}.forced-response`,
+    def({
+      trigger: { kind: "response", forced: true, on },
+      effects: [
+        {
+          kind: "dealDamage",
+          target: { kind: "identityOf", player: { kind: "id", playerId: p1 } },
+          amount: { kind: "const", value: 1 },
+        },
+      ],
+    }),
+  );
+
+/** A minion with "Forced Response: After this minion is attacked, deal 1 damage to your hero." */
+const PUN = hurtOnAttack("punished", { on: "attack", selfIs: "target" });
+const PUNISHED = stubMinion({ id: "punished-minion", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [PUN.ref] });
+
+describe("a divided basic attack is one occurrence for 'after you attack' (#1135, #1012 A)", () => {
+  const split = (table: ReturnType<typeof game>) => [
+    { targetInstanceId: table.retaliator, amount: 2 },
+    { targetInstanceId: table.plain, amount: 1 },
+  ];
+  // The retaliating minion's retaliate 1 is in every run's hero damage.
+  const heroDamage = (abilities: readonly ReturnType<typeof stubAbility>[]) => {
+    const table = game([DIVIDE, ...abilities]);
+    return damageOf(attack(table, split(table)).after, table.hero);
+  };
+
+  it("a pattern naming no enemy is heard once; one naming the attacked enemy is heard on both shares", () => {
+    const base = heroDamage([]);
+    const once = hurtOnAttack("once", { on: "attack", selfIs: "source" });
+    const perEnemy = hurtOnAttack("per-enemy", {
+      on: "attack",
+      selfIs: "source",
+      targetIs: { categories: ["minion"] },
+    });
+    const byResult = hurtOnAttack("by-result", { on: "attack", selfIs: "source", requireResults: { damage: 1 } });
+    const inAnyOf = hurtOnAttack("any-of", {
+      on: "attack",
+      anyOf: [{ on: "attack", selfIs: "source", targetIs: { categories: ["minion"] } }],
+    });
+    expect(heroDamage([once]) - base).toBe(1);
+    expect(heroDamage([perEnemy]) - base).toBe(2);
+    expect(heroDamage([byResult]) - base).toBe(2);
+    expect(heroDamage([inAnyOf]) - base).toBe(2);
+    const atMost = hurtOnAttack("at-most", { on: "attack", selfIs: "source", resultsAtMost: { damage: 5 } });
+    expect(heroDamage([atMost]) - base).toBe(2);
+  });
+
+  it("a response on the attacked minion itself (selfIs target) is heard when it is the second share's target", () => {
+    const table = game([DIVIDE, PUN], { first: PUNISHED });
+    // The punished minion is the second share (the first, the plain one, is the first share's target).
+    const shares = [
+      { targetInstanceId: table.plain, amount: 2 },
+      { targetInstanceId: table.retaliator, amount: 1 },
+    ];
+    expect(damageOf(attack(table, shares).after, table.hero)).toBe(1);
   });
 });

@@ -457,6 +457,20 @@ function matchesRest(
   deps: EngineDeps,
 ): boolean {
   const subjects = eventSubjects(event);
+  // A later share of a divided basic attack is the same attack as the first (#1012 A): "after you attack" is heard on
+  // the first share only; a pattern about the attacked enemy is heard on every share: one that names it (`targetIs`,
+  // `selfIs: "target"`) or reads a result of that enemy's own attack (`requireResults`, `resultsAtMost`: "attack and
+  // defeat/damage an enemy"). An `anyOf` envelope leaves it to its alternatives, each gated the same way.
+  if (
+    event.kind === "attack" &&
+    event.dividedFollower === true &&
+    pattern.anyOf === undefined &&
+    pattern.targetIs === undefined &&
+    pattern.selfIs !== "target" &&
+    pattern.requireResults === undefined &&
+    pattern.resultsAtMost === undefined
+  )
+    return false;
   if (pattern.fromAttack !== undefined) {
     // Damage from an attack, or a defeat by attack damage ("defeated by an enemy attack"; docs/phase7-wave3.md §3.45).
     const fromAttack =
