@@ -1,0 +1,3 @@
+kind: Fixed
+body: Leaving How to play while a lesson loads no longer starts it over the next page, and a replay that fails to open in Past games no longer freezes the list's layout.
+time: 2026-12-02T11:11:10.1364953-05:00

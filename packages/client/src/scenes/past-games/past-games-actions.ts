@@ -45,6 +45,8 @@ export interface ActionsHost {
   rows(): readonly PastGameRow[];
   /** Stops the screen redrawing on a resize: a replay is going onto the board. */
   stopResizing(): void;
+  /** Takes `stopResizing` back for `visit`: the replay did not start, so the page is still the one on screen. */
+  resumeResizing(visit: number): void;
 }
 
 export class PastGamesActions {
@@ -82,6 +84,7 @@ export class PastGamesActions {
       h.stopResizing();
       await introReplay(h.host, host, SCENES.pastGames);
     } catch (cause) {
+      h.resumeResizing(visit);
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
     }
@@ -211,6 +214,7 @@ export class PastGamesActions {
       h.stopResizing();
       await introReplay(h.host, host, SCENES.pastGames);
     } catch (cause) {
+      h.resumeResizing(visit);
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
     }
