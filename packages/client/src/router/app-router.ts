@@ -50,6 +50,7 @@ export type NavigationDriver = (route: RouteDef, data?: object) => boolean;
 export class AppRouter {
   readonly #env: AddressEnv | undefined;
   readonly #listeners = new Set<Listener>();
+  readonly #startFailures = new Set<(sceneKey: string) => void>();
   /** The address as last written, not `location`: after a Back popstate `location` is an older entry's. */
   #parts: () => AddressParts;
   #driver: NavigationDriver | null = null;
@@ -179,6 +180,13 @@ export class AppRouter {
    */
   startFailed(sceneKey: string): void {
     if (this.#pending?.route.scene === sceneKey) this.#pending = null;
+    for (const listener of [...this.#startFailures]) listener(sceneKey);
+  }
+
+  /** Hears each start that failed for good (`startFailed`), by its scene key, routed or not. */
+  onStartFailed(listener: (sceneKey: string) => void): () => void {
+    this.#startFailures.add(listener);
+    return () => this.#startFailures.delete(listener);
   }
 
   /**
