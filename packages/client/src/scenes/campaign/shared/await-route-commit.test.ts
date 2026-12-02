@@ -94,6 +94,31 @@ describe("requestAndAwaitCommit", () => {
     expect(await running).toBe(false);
   });
 
+  it("a queued start whose create never comes ends the wait false one deadline later, and not before", async () => {
+    vi.useFakeTimers();
+    const router = new AppRouter(env);
+    const data = fresh();
+    let opened: boolean | null = null;
+    const running = requestAndAwaitCommit(
+      () => {
+        markStartQueued(data);
+        return true;
+      },
+      SCENES.deckBuilder,
+      { router, data, timeoutMs: 500 },
+    );
+    void running.then((value) => (opened = value));
+    await vi.advanceTimersByTimeAsync(600);
+    router.commit(builder, "start", data);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(opened).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(await running).toBe(false);
+    // A readiness that comes after it gave up changes nothing.
+    noteStartReady(data);
+    expect(opened).toBe(false);
+  });
+
   it("does not resolve on an accepted fade, only when the target commits", async () => {
     const router = new AppRouter(env);
     const data = fresh();

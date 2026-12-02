@@ -106,6 +106,13 @@ export function installSceneBridge(
     );
   }
 
+  /** Opens a page route for a start; a page is usable once opened, so a waiter on its hand-off hears it ready at once. */
+  const openedPage = (route: Parameters<AppRouter["openPage"]>[0], data: unknown): void => {
+    const handoff = typeof data === "object" && data !== null ? data : undefined;
+    router.openPage(route, handoff);
+    if (handoff) noteStartReady(handoff);
+  };
+
   // A route drawn by a Lit page has no scene to start: its scene key opens the page instead. `scene.start(key)` stops the
   // caller first, as it does for a scene.
   wrap(
@@ -118,7 +125,7 @@ export function installSceneBridge(
         if (!router.isPage(route)) return original.apply(this, args);
         onSceneOp();
         (this as { stop?: () => void }).stop?.();
-        router.openPage(route, args[1] as object | undefined);
+        openedPage(route, args[1]);
         return this;
       },
   );
@@ -189,9 +196,26 @@ export function installSceneBridge(
    * same error then reaches both wrappers), and alone from a loader's callback after an asynchronous preload.
    */
   let lastReported: unknown;
+  /** How deep in a start's own calls this is: the de-duplication is per outermost start, never across starts. */
+  let startDepth = 0;
+  const inStart = <T>(run: () => T): T => {
+    if (startDepth === 0) lastReported = undefined;
+    startDepth++;
+    try {
+      return run();
+    } finally {
+      startDepth--;
+    }
+  };
+  /** The readiness hooks a start's hand-off is waiting on (`Systems.start` below), dropped once that start has failed. */
+  const readyHooks = new WeakMap<object, () => void>();
   const reportFailed = (key: string, data: object | undefined, error: unknown): void => {
     if (error === lastReported) return;
     lastReported = error;
+    if (data) {
+      readyHooks.get(data)?.();
+      readyHooks.delete(data);
+    }
     router.startFailed(key, data);
   };
   // `init` / `create` run after `Systems.start` committed the route: a throw there is this start's failure, by its hand-off.
@@ -202,7 +226,7 @@ export function installSceneBridge(
       (original) =>
         function (this: unknown, ...args) {
           try {
-            return original.apply(this, args);
+            return inStart(() => original.apply(this, args));
           } catch (error) {
             const settings = (args[0] as { sys?: SceneLike["sys"] } | undefined)?.sys?.settings;
             const data = settings?.data;
@@ -229,7 +253,7 @@ export function installSceneBridge(
           // The page replaces whatever screen is up.
           for (const scene of game.scene.scenes as unknown as SceneLike[])
             if (routeForScene(scene.sys.settings.key) && scene.sys.isActive()) game.scene.stop(scene.sys.settings.key);
-          router.openPage(route, args[1] as object | undefined);
+          openedPage(route, args[1]);
           return this;
         }
         // `Systems.start` runs inside this call (Phaser's `SceneManager#start`), so the mark lasts exactly as long as it.
@@ -239,10 +263,12 @@ export function installSceneBridge(
           router.startFailed(key, handoff);
           return this;
         }
+        // Past this point the start can no longer be taken back: it commits, creates or fails on its own.
+        markStartQueued(handoff);
         const outer = direct;
         direct = key === overlayTarget ? undefined : key;
         try {
-          const result = original.apply(this, args);
+          const result = inStart(() => original.apply(this, args));
           // A key the manager does not hold (a chunk that never registered): Phaser warns and starts nothing.
           if (manager.isBooted !== false && manager.getScene && !manager.getScene(key))
             router.startFailed(key, handoff);
@@ -287,7 +313,11 @@ export function installSceneBridge(
           try {
             result = original.apply(this, args);
           } catch (error) {
-            router.startFailed(sys.settings.key, handoff);
+            reportFailed(
+              sys.settings.key,
+              typeof handoff === "object" && handoff !== null ? handoff : undefined,
+              error,
+            );
             throw error;
           }
           started(sys, name, handoff);
@@ -306,16 +336,22 @@ export function installSceneBridge(
             // reported by the manager wrappers below (`start-acks.ts`).
             if (typeof handoff === "object" && handoff !== null && events?.once) {
               const key = sys.settings.key;
-              const ready = (): void => {
+              const detach = (): void => {
+                events.off?.("create", ready);
                 events.off?.("shutdown", shut);
+                if (readyHooks.get(handoff) === detach) readyHooks.delete(handoff);
+              };
+              const ready = (): void => {
+                detach();
                 noteStartReady(handoff);
               };
               const shut = (): void => {
-                events.off?.("create", ready);
+                detach();
                 router.startFailed(key, handoff);
               };
               events.once("create", ready);
               events.once("shutdown", shut);
+              readyHooks.set(handoff, detach);
             }
           }
           return result;

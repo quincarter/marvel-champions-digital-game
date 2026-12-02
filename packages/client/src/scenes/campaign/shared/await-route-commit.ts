@@ -44,15 +44,21 @@ export function requestAndAwaitCommit(
     let offFailed = (): void => undefined;
     let offReady = (): void => undefined;
     const timer = setTimeout(() => finish(false), timeoutMs);
+    let backstop: ReturnType<typeof setTimeout> | undefined;
     // `own`: this start's own failure, which ends the wait even once the start is queued.
     const finish = (opened: boolean, own = false): void => {
       if (done) return;
       // Before the caller rolls back, nothing of this start may begin afterwards. A start already in Phaser's queue can no
       // longer be taken back (its source's stop is queued ahead of it), so the wait goes on for its own commit or failure,
-      // which come on Phaser's next step.
-      if (!opened && !own && !cancelStart(data)) return;
+      // which normally come on Phaser's next step. A scene whose create never comes would hold the caller for good, so one
+      // more deadline ends the wait false (the screen it opens late is then the caller's to leave, as after any timeout).
+      if (!opened && !own && !cancelStart(data)) {
+        backstop ??= setTimeout(() => finish(false, true), timeoutMs);
+        return;
+      }
       done = true;
       clearTimeout(timer);
+      clearTimeout(backstop);
       off();
       offFailed();
       offReady();
@@ -62,6 +68,7 @@ export function requestAndAwaitCommit(
       if (done) return;
       done = true;
       clearTimeout(timer);
+      clearTimeout(backstop);
       off();
       offFailed();
       offReady();

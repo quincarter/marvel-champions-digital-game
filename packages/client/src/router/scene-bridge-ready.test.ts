@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { SCENES } from "../scenes/keys.js";
 import { requestAndAwaitCommit } from "../scenes/campaign/shared/await-route-commit.js";
 import { AppRouter } from "./app-router.js";
+import { routeForScene } from "./routes.js";
 import { installSceneBridge, type SceneClasses } from "./scene-bridge.js";
 
 vi.mock("../ui/transitions.js", () => ({ requestScreen: vi.fn(() => true) }));
@@ -112,6 +113,28 @@ describe("a start is ready when its scene's create has returned, against Phaser'
     };
     manager.processQueue();
     expect(await waiting).toBe(false);
+    off();
+  });
+
+  it("a start of a route drawn by a Lit page is ready as soon as the page opens, on both start paths", async () => {
+    const { manager, router, plugin, off } = setup(() => undefined);
+    const offPage = router.registerPage(routeForScene(SCENES.decks)!);
+    const viaPlugin = {};
+    const first = requestAndAwaitCommit(() => (plugin.start(SCENES.decks, viaPlugin), true), SCENES.decks, {
+      router,
+      data: viaPlugin,
+    });
+    expect(await first).toBe(true);
+    expect(router.current.id).toBe("decks");
+
+    router.commit(routeForScene(SCENES.title)!);
+    const viaManager = {};
+    const second = requestAndAwaitCommit(() => (manager.start(SCENES.decks, viaManager), true), SCENES.decks, {
+      router,
+      data: viaManager,
+    });
+    expect(await second).toBe(true);
+    offPage();
     off();
   });
 });
