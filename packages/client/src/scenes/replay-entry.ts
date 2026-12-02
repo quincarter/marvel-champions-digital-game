@@ -13,6 +13,7 @@ import type { ReplayHost } from "../replay/replay-host.js";
 import { goToScreen } from "../ui/transitions.js";
 import { asHost, leaveOutcome, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
+import { leaseReplayHost } from "./replay-handoff.js";
 import { sceneLoader } from "./scene-loader.js";
 import type { ReplayVersusData } from "./replay-versus.js";
 
@@ -75,6 +76,9 @@ export async function introReplay(
     host.dispose();
     return false;
   }
+  // Accepted is not adopted: the source can shut down or the deferred start fail before the versus screen starts, so
+  // the host is leased until that screen takes it (`adoptReplayHost`) and closed on any other end.
+  leaseReplayHost(host);
   return true;
 }
 
