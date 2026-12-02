@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-inspect-chips";
+import { McInspectChipsStyles } from "../mc-inspect-chips.styles.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -45,5 +46,9 @@ describe("mc-inspect-chips", () => {
     document.body.append(el);
     await el.updateComplete;
     expect(el.shadowRoot!.children.length).toBe(0);
+  });
+
+  it("hands its own colour to each chip, not mc-chip's ink host colour (unreadable on the dark Rules panel, #1135)", () => {
+    expect(McInspectChipsStyles.cssText).toMatch(/\.chip\s*\{[^}]*[\s;]color:\s*inherit;/);
   });
 });

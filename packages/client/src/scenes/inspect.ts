@@ -513,6 +513,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       },
       { then: () => this.#afterRender(model.status.playable === true, strip) },
     );
+    // `destroyChildren` took the popover's container with the rest, and the hover still holds it (its hole would stay up
+    // over an empty canvas, #1135): a scan arriving for the hovered card is what rebuilds the sheet mid-hover.
+    this.#hover?.onDraw();
   }
 
   /** The page has laid out: the picture, the guide's stamp and strip go where it left room for them. */
