@@ -82,17 +82,32 @@ describe("introReplay hand-off lease", () => {
     expect(s.dispose).not.toHaveBeenCalled();
   });
 
-  it("closes an older host that was never adopted when a newer replay is introduced", async () => {
+  it("an older accepted request keeps its host until the newer request's start commits, which closes it", async () => {
     const first = setup(true);
     const second = setup(true);
     await introReplay(first.screen, first.replay, "pastGames");
     await introReplay(second.screen, second.replay, "pastGames");
+    expect(first.dispose).not.toHaveBeenCalled();
+    router.commit(VERSUS_ROUTE, "start", second.handoff());
     expect(first.dispose).toHaveBeenCalledTimes(1);
     expect(second.dispose).not.toHaveBeenCalled();
     expect(adoptReplayHost(first.replay)).toBeNull();
     expect(adoptReplayHost(second.replay)).toBe(second.replay);
   });
 
+  it("a competing request refused during an accepted fade never closes the accepted replay", async () => {
+    const accepted = setup(true);
+    const refused = setup(false);
+    expect(await introReplay(accepted.screen, accepted.replay, "pastGames")).toBe(true);
+    // B asks while A's fade runs: refused, and only B's host is closed.
+    expect(await introReplay(refused.screen, refused.replay, "pastGames")).toBe(false);
+    expect(refused.dispose).toHaveBeenCalledTimes(1);
+    expect(accepted.dispose).not.toHaveBeenCalled();
+    // A's fade ends: its start commits and the versus screen adopts its host.
+    router.commit(VERSUS_ROUTE, "start", accepted.handoff());
+    expect(adoptReplayHost(accepted.replay)).toBe(accepted.replay);
+    expect(accepted.dispose).not.toHaveBeenCalled();
+  });
   it("a late failure of a replaced request's start never closes the newer request's host", async () => {
     const first = setup(true);
     const second = setup(true);
