@@ -39,6 +39,7 @@ import { REPORT_ORDER, reportIssueModelOf } from "../view/report-issue-model.js"
 import { SCENES } from "./keys.js";
 import { OverlayScene } from "./overlay/overlay-scene.js";
 import { displayLineOf } from "../platform/screen-settings.js";
+import { layoutLinesOf } from "../platform/layout-snapshot.js";
 import { roomState } from "../platform/room.js";
 import { ReplayTransportOverlay } from "./replay-transport.js";
 
@@ -111,6 +112,7 @@ export class ReportIssueOverlay extends OverlayScene<"mc-report-issue"> {
       viewport: { width, height },
       formFactor: formFactorFor(width, height),
       ...displayLineOf(width, height),
+      layout: layoutLinesOf(this.game),
       play: playLineOf(roomState(), this.#viewing()),
       screens: this.scene.manager
         .getScenes(true)
