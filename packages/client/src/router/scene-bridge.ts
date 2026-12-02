@@ -24,7 +24,7 @@ import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/l
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
 import { isStartCancelled, markStartQueued } from "./cancelled-starts.js";
-import { noteStartReady } from "./start-acks.js";
+import { isReadyHeldForPage, noteStartReady } from "./start-acks.js";
 import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
 import { routeForScene, type RouteDef } from "./routes.js";
 
@@ -343,7 +343,8 @@ export function installSceneBridge(
               };
               const ready = (): void => {
                 detach();
-                noteStartReady(handoff);
+                // A scene that only hosts a page leaves its readiness to that page (`start-acks.ts`, `pageReady`).
+                if (!isReadyHeldForPage(handoff)) noteStartReady(handoff);
               };
               const shut = (): void => {
                 detach();

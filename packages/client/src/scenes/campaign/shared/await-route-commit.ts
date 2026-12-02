@@ -4,7 +4,9 @@
  * fade, a queued start can fail, another navigation can win. The router commits a route only when its scene actually started
  * (`router/app-router.ts`), but that commit comes from `Systems.start`, before the scene's `init` / `create` ran, so this waits for
  * the scene bridge's readiness ack for its data (`router/start-acks.ts`, published after `create` returned) instead; a throw in
- * `init` / `create` or a shutdown before it is the start's failure (`router.startFailed`) and ends the wait false.
+ * `init` / `create` or a shutdown before it is the start's failure (`router.startFailed`) and ends the wait false. A scene that
+ * only hosts a Lit page (the deck builder) leaves that ack to the page, sent once the editor itself is built (`pageReady`); a page
+ * that throws while building it, or whose scene shuts down first, is the start's failure (`pageFailed`).
  *
  * **It waits for this request's own start, not for the scene key.** The caller hands the scene one fresh hand-off object (`data`)
  * and passes the same object here. Phaser keeps the reference through preload, fade, the scene loader's queue and `Systems.start`,
@@ -19,8 +21,8 @@
  * progress, so the wait goes on; only a start that neither commits nor fails within `timeoutMs` is taken as lost.
  */
 import { appRouter, type AppRouter } from "../../../router/app-router.js";
-import { cancelStart } from "../../../router/cancelled-starts.js";
-import { onStartReady } from "../../../router/start-acks.js";
+import { abandonStart, cancelStart } from "../../../router/cancelled-starts.js";
+import { onStartReady, onStartUnready } from "../../../router/start-acks.js";
 
 /** The backstop for a start that reports nothing either way; a failure that is reported ends the wait at once. */
 export const COMMIT_TIMEOUT_MS = 60_000;
@@ -45,15 +47,20 @@ export function requestAndAwaitCommit(
     let offReady = (): void => undefined;
     const timer = setTimeout(() => finish(false), timeoutMs);
     let backstop: ReturnType<typeof setTimeout> | undefined;
+    let offUnready = (): void => undefined;
     // `own`: this start's own failure, which ends the wait even once the start is queued.
     const finish = (opened: boolean, own = false): void => {
       if (done) return;
       // Before the caller rolls back, nothing of this start may begin afterwards. A start already in Phaser's queue can no
       // longer be taken back (its source's stop is queued ahead of it), so the wait goes on for its own commit or failure,
-      // which normally come on Phaser's next step. A scene whose create never comes would hold the caller for good, so one
-      // more deadline ends the wait false (the screen it opens late is then the caller's to leave, as after any timeout).
+      // which normally come on Phaser's next step. A destination that never becomes ready would hold the caller for good, so
+      // one more deadline gives up on it: the start is abandoned before the wait ends false, so a destination that finishes
+      // later leaves instead of initializing over the rolled-back state (`router/cancelled-starts.ts`, `isStartAbandoned`).
       if (!opened && !own && !cancelStart(data)) {
-        backstop ??= setTimeout(() => finish(false, true), timeoutMs);
+        backstop ??= setTimeout(() => {
+          abandonStart(data);
+          finish(false, true);
+        }, timeoutMs);
         return;
       }
       done = true;
@@ -62,6 +69,7 @@ export function requestAndAwaitCommit(
       off();
       offFailed();
       offReady();
+      offUnready();
       resolve(opened);
     };
     const abort = (error: unknown): void => {
@@ -72,6 +80,7 @@ export function requestAndAwaitCommit(
       off();
       offFailed();
       offReady();
+      offUnready();
       cancelStart(data);
       reject(error);
     };
@@ -83,6 +92,10 @@ export function requestAndAwaitCommit(
     });
     offReady = onStartReady((ready) => {
       if (ready === data) finish(true);
+    });
+    // A destination drawn by a page is ready only once the page has initialized; a page that fails is this start failing.
+    offUnready = onStartUnready((failed) => {
+      if (failed === data) finish(false, true);
     });
     offFailed = router.onStartFailed((key, failed) => {
       if (key === sceneKey && failed === data) finish(false, true);

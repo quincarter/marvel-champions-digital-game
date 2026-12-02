@@ -15,7 +15,9 @@ import { PictureLeases } from "../../../dom/picture-leases.js";
 import { onArtChange, onLanguageChange } from "../../../language-change.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
 import { deckBuilderView, rememberDeckBuilderView } from "../../../platform/deck-builder-view.js";
+import { isStartAbandoned } from "../../../router/cancelled-starts.js";
 import { McRoutePage } from "../../../router/route-page.js";
+import { pageFailed, pageReady } from "../../../router/start-acks.js";
 import type { RouteVisit } from "../../../router/route-visit.js";
 import { BuilderActions } from "../../../scenes/deck-builder/builder-actions.js";
 import type { BuilderHost } from "../../../scenes/deck-builder/builder-host.js";
@@ -169,9 +171,34 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#focus.clear();
   }
 
-  #start({ scene, data }: DeckBuilderVisit, visit: RouteVisit): void {
+  /**
+   * Builds the editor for the visit the scene handed over, and tells whoever opened it (`router/start-acks.ts`) once it is
+   * usable, or that it failed. A start its opener gave up on (`router/cancelled-starts.ts`) never builds: the screen leaves
+   * for where it would have returned, so it cannot edit over state the opener already rolled back.
+   */
+  #start(handed: DeckBuilderVisit, visit: RouteVisit): void {
+    const { scene, data } = handed;
+    if (isStartAbandoned(data)) {
+      if (visit.alive && this.visit === visit) {
+        const back = data.campaign?.returnTo ?? data.returnTo;
+        visitScreenHost(hostOfScene(scene), visit).leave(back?.key ?? SCENES.decks, back?.data ?? {});
+      }
+      return;
+    }
+    let built: boolean;
+    try {
+      built = this.#build(handed, visit);
+    } catch (error) {
+      pageFailed(data);
+      throw error;
+    }
+    if (built) pageReady(data);
+  }
+
+  /** The editor itself: false when the visit was already over and nothing was built. */
+  #build({ scene, data }: DeckBuilderVisit, visit: RouteVisit): boolean {
     // Nothing is allocated (a store, picture leases, search workers, a ResizeObserver) for a visit that is already over.
-    if (!visit.alive || !this.isConnected || this.visit !== visit) return;
+    if (!visit.alive || !this.isConnected || this.visit !== visit) return false;
     // Everything this visit starts answers to it: a save, delete or freeze finishing after the player left touches nothing.
     const screen = visitScreenHost(hostOfScene(scene), visit);
     this.#host = screen;
@@ -287,6 +314,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     // The screen shows at once on the void's fade (a Phaser screen fades in the same way).
     this.ready = true;
     this.#fade?.in();
+    return true;
   }
 
   /** What the builder's actions ask of this visit's page: once the visit ends, a redraw or a focus move does nothing. */

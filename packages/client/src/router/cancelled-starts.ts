@@ -37,6 +37,23 @@ export function cancelStart(data: object): boolean {
   return true;
 }
 
+/**
+ * Starts given up on after they could no longer be cancelled (already in Phaser's queue): the start may still run, but what it
+ * opens must not become usable. The screen it opens checks `isStartAbandoned` before it initializes and leaves instead.
+ */
+const abandoned = new WeakSet<object>();
+
+/** Gives up on the start that carries `data` for good, queued or not: it is cancelled if it still can be, and abandoned anyway. */
+export function abandonStart(data: object): void {
+  cancelStart(data);
+  abandoned.add(data);
+}
+
+/** True when the start that carries `data` was abandoned (`abandonStart`): what it opens must leave rather than initialize. */
+export function isStartAbandoned(data: unknown): boolean {
+  return typeof data === "object" && data !== null && abandoned.has(data);
+}
+
 /** True when the start that carries `data` was given up on (`cancelStart`). */
 export function isStartCancelled(data: unknown): boolean {
   return typeof data === "object" && data !== null && cancelled.has(data);

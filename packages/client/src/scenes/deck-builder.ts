@@ -21,6 +21,7 @@ import type { CampaignDeckContext, CampaignGrant } from "@mc/engine";
 import type { DeckBuilderTab } from "../view/deck-builder-tabs.js";
 import { SCENES } from "./keys.js";
 import type { CampaignReturn } from "./campaign/routes.js";
+import { holdReadyForPage, pageFailed } from "../router/start-acks.js";
 
 /**
  * Between-issue deck editing (`scenes/campaign/deck-edit.ts`), a campaign mode over this same screen rather than a second
@@ -75,10 +76,14 @@ export class DeckBuilderScene extends Phaser.Scene {
   }
 
   create(data: DeckBuilderSceneData = {}): void {
+    // The screen is usable once the page has built the editor, not when this returns: the page reports it
+    // (`router/start-acks.ts`), and a visit that ends before it does is a start that failed.
+    holdReadyForPage(data);
     // Phaser reuses this scene: nothing from the last visit carries over.
     visit = { scene: this, data };
     for (const resolve of waiting.splice(0)) resolve(visit);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      pageFailed(data);
       if (visit?.scene === this) visit = null;
     });
   }

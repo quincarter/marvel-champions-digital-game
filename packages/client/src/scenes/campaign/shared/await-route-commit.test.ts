@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "../../../router/app-router.js";
-import { isStartCancelled, markStartQueued } from "../../../router/cancelled-starts.js";
-import { noteStartReady } from "../../../router/start-acks.js";
+import { isStartAbandoned, isStartCancelled, markStartQueued } from "../../../router/cancelled-starts.js";
+import { holdReadyForPage, noteStartReady, pageFailed, pageReady } from "../../../router/start-acks.js";
 import { routeForScene, TITLE_ROUTE } from "../../../router/routes.js";
 import { SCENES } from "../../keys.js";
 import { requestAndAwaitCommit } from "./await-route-commit.js";
@@ -94,6 +94,35 @@ describe("requestAndAwaitCommit", () => {
     expect(await running).toBe(false);
   });
 
+  it("a page-drawn destination: committed and created is not enough, only the page's own ready opens it", async () => {
+    const router = new AppRouter(env);
+    const data = fresh();
+    let done: boolean | null = null;
+    const running = requestAndAwaitCommit(() => Promise.resolve(true), SCENES.deckBuilder, { router, data }).then(
+      (one) => (done = one),
+    );
+    await Promise.resolve();
+    // The scene's create held readiness for its page and returned; the bridge then reports nothing ready.
+    holdReadyForPage(data);
+    router.commit(builder, "start", data);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(done).toBeNull();
+    pageReady(data);
+    expect(await running).toBe(true);
+
+    // The page's initialization throws after the scene succeeded: the start failed.
+    const next = fresh();
+    const failing = requestAndAwaitCommit(() => Promise.resolve(true), SCENES.deckBuilder, { router, data: next });
+    await Promise.resolve();
+    holdReadyForPage(next);
+    router.commit(builder, "start", next);
+    pageFailed(next);
+    // A late ready after the failure changes nothing.
+    pageReady(next);
+    expect(await failing).toBe(false);
+  });
+
   it("a queued start whose create never comes ends the wait false one deadline later, and not before", async () => {
     vi.useFakeTimers();
     const router = new AppRouter(env);
@@ -114,6 +143,8 @@ describe("requestAndAwaitCommit", () => {
     expect(opened).toBeNull();
     await vi.advanceTimersByTimeAsync(200);
     expect(await running).toBe(false);
+    // Given up on for good before the caller rolls back: the destination, if it finishes later, leaves instead of opening.
+    expect(isStartAbandoned(data)).toBe(true);
     // A readiness that comes after it gave up changes nothing.
     noteStartReady(data);
     expect(opened).toBe(false);
