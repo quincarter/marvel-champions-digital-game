@@ -82,14 +82,20 @@ export function playerStatsLooks(leases: PictureLeases): StatsLooks {
 /**
  * Draws the page again when pictures arrive (a card scan, a baked face, a Mod Store hero's or villain's picture read from
  * its pack a moment after the first ask, #966) once per batch, and when older games finish being filled in (#529:
- * the Overview says how far it has got, and the stats reload when it ends). Returns the function that stops listening.
+ * the Overview says how far it has got, and the stats reload when it ends). Returns the functions that stop listening.
+ * `later` runs the batched redraw on the next tick: the scene's clock by default; a routed page passes its visit's timer,
+ * since Phaser's loop sleeps under it.
  */
-export function watchStatsArt(scene: Phaser.Scene, on: { redraw: () => void; reload: () => void }): (() => void)[] {
+export function watchStatsArt(
+  scene: Phaser.Scene,
+  on: { redraw: () => void; reload: () => void },
+  later: (fn: () => void) => void = (fn) => void scene.time.delayedCall(0, fn),
+): (() => void)[] {
   let queued = false;
   const redraw = (): void => {
     if (queued) return;
     queued = true;
-    scene.time.delayedCall(0, () => {
+    later(() => {
       queued = false;
       on.redraw();
     });

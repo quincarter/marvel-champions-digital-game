@@ -1,33 +1,30 @@
 /**
  * Dev e2e hook for Your stats (`window.__mcStatsDebug`; never referenced by product code): which card the hover popover
- * shows and where, the card pictures on screen, the Matchups grid's cursor, pan and readout, and the backdrop's texture.
+ * shows and where, the card pictures on screen, the Matchups grid's cursor, pan and readout, and the backdrop's picture.
+ * The routed page and the overlay the scene mounts each install it with their own popover and their own boxes (viewport
+ * pixels on the page, game coordinates on the overlay: the same on a canvas that fills the window).
  */
-import type { MountedElement } from "../dom/element-region.js";
-import type { HoverPreview } from "../ui/card-hover-preview.js";
-import type { StatsBackdrop } from "./player-stats-backdrop.js";
 import { collectCardPictures, mem } from "./player-stats-state.js";
 
-type Page = MountedElement<HTMLElementTagNameMap["mc-player-stats-page"]>;
+type Box = { x: number; y: number; width: number; height: number };
 
 export function installStatsDebug(deps: {
-  readonly page: () => Page | null;
-  readonly hover: () => HoverPreview | null;
-  readonly backdrop: () => StatsBackdrop;
+  readonly page: () => HTMLElementTagNameMap["mc-player-stats-page"] | null;
+  readonly boxOf: (element: Element) => Box;
+  readonly hoverShown: () => string | null;
+  readonly hoverRect: () => Box | null;
+  /** The backdrop picture's key once it has loaded, null before. */
+  readonly backdrop: () => string | null;
 }): void {
   (window as unknown as { __mcStatsDebug?: unknown }).__mcStatsDebug = {
-    hoverShown: () => deps.hover()?.shownKey ?? null,
-    hoverRect: () => deps.hover()?.shownRect ?? null,
+    hoverShown: deps.hoverShown,
+    hoverRect: deps.hoverRect,
     hoverCards: () => {
-      const mounted = deps.page();
-      return mounted
-        ? collectCardPictures(mounted.element).map(({ cardId, element }) => ({
-            cardId,
-            ...mounted.region.rectOf(element),
-          }))
-        : [];
+      const page = deps.page();
+      return page ? collectCardPictures(page).map(({ cardId, element }) => ({ cardId, ...deps.boxOf(element) })) : [];
     },
     grid: () => {
-      const grid = deps.page()?.element.grid;
+      const grid = deps.page()?.grid;
       const scroller = grid?.scroller;
       return grid && scroller
         ? {
@@ -38,6 +35,6 @@ export function installStatsDebug(deps: {
           }
         : null;
     },
-    backdrop: () => deps.backdrop().drawn,
+    backdrop: deps.backdrop,
   };
 }

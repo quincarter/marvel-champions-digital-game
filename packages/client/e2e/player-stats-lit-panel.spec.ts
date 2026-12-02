@@ -22,7 +22,7 @@ const stopsOf = (
       (window as unknown as { __mcFocusRoutes?: Record<string, () => never[]> }).__mcFocusRoutes?.PlayerStats?.() ?? [],
   );
 
-const panel = '#mc-ui [data-scene="PlayerStats"]';
+const panel = '#mc-outlet [data-scene="PlayerStats"]';
 const SHOTS = process.env.SHOT_DIR ?? "";
 
 async function openStats(page: Page, tab = "overview"): Promise<void> {

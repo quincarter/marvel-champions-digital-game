@@ -12,6 +12,7 @@ import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/mod-store/mc-mod-store-route/mc-mod-store-route.js";
 import "../views/online/mc-online-route/mc-online-route.js";
 import "../views/past-games/mc-past-games-route/mc-past-games-route.js";
+import "../views/player-stats/mc-player-stats-route/mc-player-stats-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
@@ -116,6 +117,7 @@ export function installRouting(
       ["trophies", () => html`<mc-trophy-room-route></mc-trophy-room-route>`],
       ["games", () => html`<mc-past-games-route></mc-past-games-route>`],
       ["mods", () => html`<mc-mod-store-route></mc-mod-store-route>`],
+      ["stats", () => html`<mc-player-stats-route></mc-player-stats-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();

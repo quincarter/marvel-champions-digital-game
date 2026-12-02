@@ -1,20 +1,15 @@
 /**
- * The art behind every tab of Your stats: a title wallpaper over the whole screen under a wash of the ground, lightest at the
- * top and nearly solid at the foot, as the landing page fades its art into the page. The panel is clear over it; the tiles
- * and rows are opaque, so it shows around them and under the tabs, and text on the ground stays readable. Drawn on the
- * canvas behind the panel.
+ * The overlay's backdrop (Your stats over Settings or Pause, mounted by the scene): the title wallpaper over the whole
+ * screen under a wash of the ground, lightest at the top and nearly solid at the foot, drawn on the canvas behind the panel.
+ * The panel is clear over it; the tiles and rows are opaque, so it shows around them and under the tabs. The screen (the
+ * routed page) draws the same in the DOM (`views/player-stats/mc-player-stats-route/stats-backdrop.ts`); the picture and
+ * the wash are chosen in one place (`player-stats-art.ts`).
  */
 import type Phaser from "phaser";
 import { surface } from "../tokens.js";
 import { drawPicture } from "../ui/campaign-chrome.js";
-import { TITLE_ART, pickTitleArtFor, titleArtSizeOf, type TitleArt } from "../art/title-art.js";
-import { drawnDensity } from "../platform/screen-settings.js";
-
-/** How much of the art the wash hides at the top of the screen and at the foot. */
-const WASH_TOP = 0.76;
-const WASH_FOOT = 0.94;
-/** The last visit's backdrop, so the next one shows another while there is a choice. */
-let lastKey: string | null = null;
+import type { TitleArt } from "../art/title-art.js";
+import { ART_FOCUS_Y, WASH_FOOT, WASH_TOP, pickStatsArt } from "./player-stats-art.js";
 
 export class StatsBackdrop {
   readonly #scene: Phaser.Scene;
@@ -25,14 +20,7 @@ export class StatsBackdrop {
 
   constructor(scene: Phaser.Scene) {
     this.#scene = scene;
-    this.#art = pickTitleArtFor(
-      TITLE_ART,
-      titleArtSizeOf,
-      { width: scene.scale.width, height: scene.scale.height },
-      drawnDensity(),
-      lastKey,
-    );
-    lastKey = this.#art?.key ?? null;
+    this.#art = pickStatsArt({ width: scene.scale.width, height: scene.scale.height });
   }
 
   /** The picture's texture key as drawn, or null while it loads (e2e reads it). */
@@ -48,7 +36,7 @@ export class StatsBackdrop {
     const { width, height } = scene.scale.gameSize;
     this.#objects.push(scene.add.rectangle(0, 0, width, height, surface.paper.hex).setOrigin(0, 0).setDepth(-3));
     const picture = drawPicture(scene, this.#art, { x: 0, y: 0, width, height }, onLoaded, {
-      focusY: 0.3,
+      focusY: ART_FOCUS_Y,
       scaleToSlot: true,
     });
     this.#drawn = picture?.texture.key ?? null;
