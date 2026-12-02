@@ -23,11 +23,15 @@ function serviceOf(): { service: HoverService; off: () => void } {
 const popover = (): HTMLElement => document.querySelector<HTMLElement>(".mc-hover-popover")!;
 
 describe("a held Inspect's zoom on a routed page", () => {
-  it("shows the pinned card at once beside its picture, follows the focus, and stays through a key press", () => {
+  it("shows the pinned card beside its picture once its scan is in, follows the focus, and stays through a key press", async () => {
     const { service, off } = serviceOf();
     let target: PinTarget | null = { cardId: "01001a", rect: { x: 100, y: 100, width: 80, height: 112 } };
     service.pin(() => target);
     expect(service.shownFor).toBe("01001a");
+    // Never an empty box before the scan (#1138).
+    expect(popover().style.display).toBe("none");
+    popover().querySelector("img")!.dispatchEvent(new Event("load"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(popover().style.display).toBe("block");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
     expect(service.shownFor).toBe("01001a");

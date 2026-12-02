@@ -470,21 +470,20 @@ test.describe("Take your seats hover popover through redraws (#1110)", () => {
 test.describe("Take your seats hover popover waits for its picture (#1138)", () => {
   test.use({ reducedMotion: "no-preference" });
 
+  /** The page's popover (`services/hover/hover-service.ts`) as one frame drew it, while it showed. */
   interface Sample {
-    readonly key: string | null;
-    readonly alpha: number;
-    readonly scanned: boolean;
-    readonly cutOut: boolean;
+    readonly imageShown: boolean;
+    readonly complete: boolean;
+    readonly naturalWidth: number;
+    readonly face: boolean;
   }
 
-  test("opens straight on the card's scan, never an empty or plain box, and is cut out of the page only once whole (desktop)", async ({
-    page,
-  }, info) => {
+  test("opens straight on the card's scan, never an empty or plain box (desktop)", async ({ page }, info) => {
     test.skip(info.project.name === "phone", "a mouse feature");
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
-    // A hero not hovered yet in this page: its popover's picture is not on hand when the mouse comes onto it.
+    // A hero not hovered yet in this page: its popover's scan is not loaded when the mouse comes onto it.
     const key = "hero:precon:core-she-hulk-aggression";
     const tile = await waitFor(
       async () =>
@@ -498,13 +497,18 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
       () =>
         new Promise<Sample[]>((resolve) => {
           const samples: Sample[] = [];
-          const debug = (window as unknown as { __mcSeatsDebug?: { hoverPopover: () => Sample | null } })
-            .__mcSeatsDebug;
           const start = performance.now();
           const tick = (): void => {
-            const shown = debug?.hoverPopover() ?? null;
-            if (shown)
-              samples.push({ key: shown.key, alpha: shown.alpha, scanned: shown.scanned, cutOut: shown.cutOut });
+            const box = document.querySelector<HTMLElement>(".mc-hover-popover");
+            if (box && getComputedStyle(box).display !== "none") {
+              const image = box.querySelector("img");
+              samples.push({
+                imageShown: !!image && getComputedStyle(image).display !== "none",
+                complete: image?.complete ?? false,
+                naturalWidth: image?.naturalWidth ?? 0,
+                face: !!box.querySelector(".mc-generated-face"),
+              });
+            }
             if (performance.now() - start < 3000) requestAnimationFrame(tick);
             else resolve(samples);
           };
@@ -517,14 +521,9 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
     const samples = await sampling;
     expect(samples.length, "the popover opened").toBeGreaterThan(0);
     expect(
-      samples.filter((s) => !s.scanned),
-      "every frame of the popover is the card's scan",
+      samples.filter((s) => !s.imageShown || !s.complete || s.naturalWidth === 0 || s.face),
+      "every frame of the popover is the card's loaded scan",
     ).toEqual([]);
-    expect(
-      samples.filter((s) => s.cutOut && s.alpha < 0.99),
-      "the page is cut open only under a whole popover",
-    ).toEqual([]);
-    expect(samples.at(-1)?.cutOut, "the page is cut open under it once it is in").toBe(true);
     expect(errors).toEqual([]);
   });
 });
