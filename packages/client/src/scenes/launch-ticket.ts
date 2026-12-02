@@ -14,6 +14,7 @@ export class LaunchTicket {
   #cancelled = false;
   #used = false;
   #onUse: (() => void)[] = [];
+  #onCancel = new Set<() => void>();
 
   /** Taken back: the launch must not start its overlay. */
   get cancelled(): boolean {
@@ -27,7 +28,21 @@ export class LaunchTicket {
 
   /** Takes the launch back, if its overlay has not started yet. */
   cancel(): void {
-    if (!this.#used) this.#cancelled = true;
+    if (this.#used || this.#cancelled) return;
+    this.#cancelled = true;
+    const listeners = [...this.#onCancel];
+    this.#onCancel.clear();
+    for (const fn of listeners) fn();
+  }
+
+  /** Calls `fn` once the launch is taken back (at once if it already was); the returned function stops listening. */
+  onCancel(fn: () => void): () => void {
+    if (this.#cancelled) {
+      fn();
+      return () => undefined;
+    }
+    this.#onCancel.add(fn);
+    return () => void this.#onCancel.delete(fn);
   }
 
   /** Runs `fn` when the start is about to run and was not taken back (never for a launch cancelled first). */
