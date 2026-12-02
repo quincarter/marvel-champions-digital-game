@@ -8,6 +8,7 @@
  * readings for ATK below the number of targets and for an even split re-made are the engine's (authority step 5).
  * RRG 1.8 "Player Elimination" (p. 34): "If a player is eliminated in the middle of an attack, that attack ends".
  */
+import { flat } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition } from "./abilities.js";
 import { applyCommand } from "./engine.js";
@@ -15,7 +16,7 @@ import { playerId, type InstanceId } from "./ids.js";
 import { mustInstance } from "./query.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
-import { stubIdentity, stubMinion } from "./testing/fixtures.js";
+import { stubIdentity, stubMinion, stubVillain } from "./testing/fixtures.js";
 import { defaultPick, newGame, settle } from "./testing/scenario.js";
 
 const p1 = playerId("p1");
@@ -129,7 +130,12 @@ const bonus = (x: number) =>
  */
 function game(
   abilities: readonly ReturnType<typeof stubAbility>[],
-  options: { readonly first?: typeof RETALIATOR; readonly second?: typeof PLAIN; readonly players?: 1 | 2 } = {},
+  options: {
+    readonly first?: typeof RETALIATOR;
+    readonly second?: typeof PLAIN;
+    readonly players?: 1 | 2;
+    readonly villain?: typeof TWO_STAGES;
+  } = {},
 ) {
   const first = options.first ?? RETALIATOR;
   const second = options.second ?? PLAIN;
@@ -146,12 +152,13 @@ function game(
     heroAbilities: refs,
     alterEgoAbilities: refs,
   });
-  const deps = depsOf(...abilities, BACKLASH, SLIP, PARRY, WATCH);
+  const deps = depsOf(...abilities, BACKLASH, SLIP, PARRY, WATCH, BOMB_WHEN_DEFEATED);
   const start = newGame({
     identity,
     deps,
     players: options.players ?? 1,
-    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED, RETALIATOR2, GUARD, SLIPPERY, PARRYING, WATCHER],
+    ...(options.villain ? { villain: options.villain } : {}),
+    extraCards: [RETALIATOR, PLAIN, DEMON, PUNISHED, RETALIATOR2, GUARD, SLIPPERY, PARRYING, WATCHER, BOMB],
     encounterDeck: [first.id, second.id, ...Array.from({ length: 10 }, () => PLAIN.id)],
   });
   const hero = applyCommand(start, { type: "changeForm", playerId: p1 }, deps);
@@ -566,7 +573,8 @@ describe("a divided basic attack's after-attack triggers wait for the whole atta
       { targetInstanceId: table.plain, amount: 1 },
     ]);
     expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
-    expect(damageOf(after, table.retaliator)).toBe(2);
+    // The damage is simultaneous, so none of it was dealt yet when the attack ended: share 1's 2 is not dealt either.
+    expect(damageOf(after, table.retaliator)).toBe(0);
     expect(damageOf(after, after.players[1]!.identity.instanceId)).toBe(0);
   });
 
@@ -576,5 +584,157 @@ describe("a divided basic attack's after-attack triggers wait for the whole atta
     const { after, offers } = attackWatching(table, [{ targetInstanceId: table.retaliator, amount: 3 }], darts);
     expect(offers).toEqual([{ first: 3, second: 0, hero: 1, inPlay: 2 }]);
     expect(damageOf(after, table.hero)).toBe(2);
+  });
+});
+
+/** "Deal 1 damage to each minion." */
+const hitEachMinion: AbilityDefinition["effects"] = [
+  {
+    kind: "dealDamage",
+    target: { kind: "each", query: { categories: ["minion"] } },
+    amount: { kind: "const", value: 1 },
+  },
+];
+/** On the hero: "Forced Response: After a minion is defeated, deal 1 damage to each minion." */
+const AFTER_MINION_DEFEATED = stubAbility(
+  "after-minion-defeated.forced-response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "characterDefeated", targetIs: { categories: ["minion"] } } },
+    effects: hitEachMinion,
+  }),
+);
+/** "When Defeated: Deal 1 damage to each minion." */
+const BOMB_WHEN_DEFEATED = stubAbility(
+  "bomb.when-defeated",
+  def({ trigger: { kind: "whenDefeated" }, effects: hitEachMinion }),
+);
+const BOMB = stubMinion({ id: "bomb", atk: 0, sch: 0, hp: 9, boostIcons: 0, abilities: [BOMB_WHEN_DEFEATED.ref] });
+/** "Forced Response: After you attack and defeat an enemy, deal 1 damage to your hero": counts the enemies attacks defeat. */
+const DEFEATS_BY_ATTACK = hurtOnAttack("defeats-by-attack", {
+  on: "attack",
+  selfIs: "source",
+  requireResults: { defeated: 1 },
+});
+
+// Rules expert (#1135), tier 1: the shares' damage is one simultaneous damage group. RRG 1.8 FAQ "Wasp (#1C)" (p. 61);
+// "Damage" (p. 14) steps; rulings June 2, 2026 (2) #1, Oct 12, 2026 (5) #3, Aug 3, 2026 (2) #2; docs/phase7-wave2.md
+// §3.7, wave 5 Q49 (one defeat sweep).
+describe("a divided basic attack's damage is simultaneous: one damage group, one defeat sweep (#1135)", () => {
+  const split = (table: ReturnType<typeof game>) => [
+    { targetInstanceId: table.retaliator, amount: 2 },
+    { targetInstanceId: table.plain, amount: 1 },
+  ];
+
+  it("an 'after a minion is defeated' response to share 1's enemy resolves after share 2's damage is placed", () => {
+    const table = game([DIVIDE, AFTER_MINION_DEFEATED, DEFEATS_BY_ATTACK], { first: PLAIN });
+    // Share 1 defeats the first minion (8 + 2); share 2 leaves the second at 8 of 9. The response's 1 then defeats it.
+    const staged = withDamage(table.state, { [table.retaliator]: 8, [table.plain]: 7 });
+    const after = attack({ ...table, state: staged }, split(table)).after;
+    expect(after.players[0]!.playArea).not.toContain(table.plain);
+    // Only share 1's attack defeated its enemy. Old code: the response hit the second minion (8) before share 2, whose
+    // 1 then defeated it as the attack's, so two defeats by the attack (hero 2).
+    expect(damageOf(after, table.hero)).toBe(1);
+  });
+
+  it("share 1's enemy's When Defeated sees share 2's damage already placed", () => {
+    const table = game([DIVIDE, DEFEATS_BY_ATTACK], { first: BOMB });
+    const staged = withDamage(table.state, { [table.retaliator]: 8, [table.plain]: 7 });
+    const after = attack({ ...table, state: staged }, split(table)).after;
+    // The second minion took share 2's 1 (8) before the When Defeated's 1 defeated it. Old code: the When Defeated came
+    // first (8) and share 2's 1 defeated it as the attack's (hero 2).
+    expect(after.players[0]!.playArea).not.toContain(table.plain);
+    expect(damageOf(after, table.hero)).toBe(1);
+  });
+
+  it("both enemies brought to 0 are placed first and leave in one defeat sweep", () => {
+    const table = game([DIVIDE], { first: PLAIN });
+    const staged = withDamage(table.state, { [table.retaliator]: 8, [table.plain]: 8 });
+    const result = applyCommand(
+      staged,
+      {
+        type: "basicAttack",
+        playerId: p1,
+        attackerInstanceId: table.hero,
+        targetInstanceId: table.retaliator,
+        divide: split(table),
+      },
+      table.deps,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.state.pendingChoice).toBeNull();
+    const minions = [table.retaliator, table.plain];
+    const steps = result.events.flatMap((e) =>
+      e.type === "damageDealt" && minions.includes(e.targetInstanceId)
+        ? [`damage ${e.targetInstanceId}`]
+        : e.type === "characterDefeated" && minions.includes(e.instanceId)
+          ? [`defeated ${e.instanceId}`]
+          : [],
+    );
+    // Old code: damage, defeat, damage, defeat.
+    expect(steps.slice(0, 2).every((step) => step.startsWith("damage"))).toBe(true);
+    expect(steps.slice(2).every((step) => step.startsWith("defeated"))).toBe(true);
+    expect(steps).toHaveLength(4);
+  });
+});
+
+/** A villain whose first stage has 5 hit points, so a share can make it fall to its second. */
+const TWO_STAGES = stubVillain({
+  id: "two-stages",
+  stages: [
+    { hp: flat(5), atk: 0, sch: 0 },
+    { hp: flat(20), atk: 0, sch: 0 },
+  ],
+});
+/** "Forced Interrupt: When you attack, the attack gains overkill." */
+const GAINS_OVERKILL = stubAbility(
+  "gains-overkill.forced-interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "attack", selfIs: "source" } },
+    effects: [{ kind: "modifyAttack", overkill: true }],
+  }),
+);
+
+// Code review: the shares' damage group spills overkill and reports a villain stage it made fall, as one attack's damage
+// does (`damage-group.ts` `attackShares`; RRG 1.8 "Overkill", p. 31; "Attack (Player Ability Type)", p. 10).
+describe("a divided basic attack's damage group defeats as an attack's damage does (#1135)", () => {
+  it("a share with overkill spills its excess onto the villain, and that share answers 'after you attack the villain'", () => {
+    const hitVillain = respond(
+      "hit-villain",
+      { on: "attack", selfIs: "source", targetIs: { categories: ["villain"] }, requireResults: { damage: 1 } },
+      hurtYou,
+    );
+    const table = game([DIVIDE, GAINS_OVERKILL, hitVillain], { first: PLAIN });
+    const villain = table.state.villains[0]!.instanceId;
+    // Share 1 (2) defeats the first minion at 8 of 9 with 1 excess; share 2 (1) leaves the second at 1.
+    const { after, offers } = attackWatching(
+      { ...table, state: withDamage(table.state, { [table.retaliator]: 8 }) },
+      [
+        { targetInstanceId: table.retaliator, amount: 2 },
+        { targetInstanceId: table.plain, amount: 1 },
+      ],
+      hitVillain,
+    );
+    // The spill is share 1's (the second minion's share has no excess): offered once, after all the damage.
+    expect(damageOf(after, villain)).toBe(1);
+    // The first minion is defeated (gone, its damage cleared); the second took its share.
+    expect(offers).toEqual([{ first: 0, second: 1, hero: 0, inPlay: 1 }]);
+  });
+
+  it("a share that makes a villain stage fall answers 'after you attack and defeat', after both shares' damage", () => {
+    const defeats = respond("defeats", { on: "attack", selfIs: "source", requireResults: { defeated: 1 } }, hurtYou);
+    const table = game([DIVIDE, defeats], { first: PLAIN, villain: TWO_STAGES });
+    const villain = table.state.villains[0]!.instanceId;
+    // The villain at 4 of 5: share 1 (1) makes its stage fall; share 2 (2) hits a minion.
+    const { after, offers } = attackWatching(
+      { ...table, state: withDamage(table.state, { [villain]: 4 }) },
+      [
+        { targetInstanceId: villain, amount: 1 },
+        { targetInstanceId: table.plain, amount: 2 },
+      ],
+      defeats,
+    );
+    expect(after.villains[0]!.stageIndex).toBe(1);
+    expect(offers).toEqual([{ first: 0, second: 2, hero: 0, inPlay: 2 }]);
+    expect(damageOf(after, table.hero)).toBe(1);
   });
 });

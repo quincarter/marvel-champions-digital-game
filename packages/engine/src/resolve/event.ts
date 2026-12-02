@@ -2,9 +2,9 @@
 
 import { declareFriendlyDefender } from "./friendly-attack.js";
 import {
-  holdDividedAttacked,
+  holdDividedShare,
   passFirstShareOn,
-  releaseDividedAttacked,
+  resolveDividedShares,
   settleBasicAttackDivision,
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
@@ -142,6 +142,7 @@ import {
   applyMainSchemeCompleting,
   atZero,
   checkDefeats,
+  type DefeatHint,
   checkMainSchemeCompletion,
   defeatVillainStage,
   eliminatePlayer,
@@ -452,7 +453,7 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         // A cancelled share of a divided basic attack: the next share is heard by "after you attack" in its place, and
         // a cancelled last share still names the enemies the earlier shares attacked.
         if (passFirstShareOn(ctx, frame)) return;
-        if (releaseDividedAttacked(ctx, frame)) return;
+        if (resolveDividedShares(ctx, frame, false)) return;
         // Earlier conditions of the same occurrence did happen: their shared window still opens (RRG 1.8 p. 45).
         if (openJoinedResponses(ctx, frame)) return;
         // "At the end of this attack" delayed effects created before the attack ended (in its "when [enemy] attacks"
@@ -545,9 +546,9 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
         endEliminatedAttack(ctx, frame);
         return;
       }
-      // The last share of a divided basic attack: the attack has dealt all its damage, so each enemy its shares
-      // attacked is named now (retaliate), joining this window (`divided-basic-attack.ts`).
-      if (releaseDividedAttacked(ctx, frame)) return;
+      // A divided basic attack's share: an earlier one waits for the shares' damage; the last one deals it, takes the
+      // earlier ones' events into its window and names each enemy attacked (retaliate) (`divided-basic-attack.ts`).
+      if (resolveDividedShares(ctx, frame, true)) return;
       // An "(attack)" ability's attack waits for the rest of its ability before it finishes (RRG 1.8 "Attack (Player
       // Ability Type)", p. 10: the ability is a single attack; owner ruling Q47, `attack-ability.ts`). Its results go
       // to the instruction that made it now, as the ability's next instructions read them.
@@ -664,7 +665,7 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       if (stepDeferredResponses(ctx, frame)) return;
       // The last share of a divided basic attack that was not made (its enemy left play): the earlier shares' enemies
       // are still named as attacked, joining the window below.
-      if (releaseDividedAttacked(ctx, frame)) return;
+      if (resolveDividedShares(ctx, frame, false)) return;
       // Handed-over conditions this frame's own response window never gathered (it found nothing to do, or deferred).
       if (openJoinedResponses(ctx, frame)) return;
       // "At the end of this attack": run after the response window, before the event is gone.
@@ -2038,13 +2039,6 @@ export function applyDamage(
   if (event.amount <= 0) return;
   if (!inPlay) return;
   const source = event.sourceInstanceId;
-  // The attacker's own keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`).
-  // It does not apply to attack damage dealt to a character the attack is not against (`notAttacked`, §3.36, §4.1 Q18).
-  const attackKeyword = (name: "overkill"): boolean =>
-    event.fromAttack &&
-    event.notAttacked !== true &&
-    (event[name] === true || (source !== null && hasKeyword(ctx.state, source, name, ctx.deps))) &&
-    !attackLost(ctx, event, name);
 
   // RRG "Cannot": "cannot take damage" beats everything, including tough (which then isn't used). RRG 1.8 "Tough"
   // (p. 44) replaces damage the character "would take", and one that cannot take it would take none, so the status
@@ -2212,7 +2206,31 @@ export function applyDamage(
     placeExcessDamageAsThreat(ctx, event, excessDealt);
   }
   if (!sweep) return;
+  const villainBefore = villainOf(ctx.state, event.targetInstanceId);
+  checkDefeats(ctx, damageDefeatHint(ctx, event, frameId, excessDealt));
+  reportVillainStageFall(ctx, event, frameId, villainBefore);
+}
 
+/**
+ * What a defeat sweep after `event`'s damage needs to know about it (`checkDefeats`): its source, whether it was an
+ * attack's, its excess, and the overkill spill that excess makes. Shared by a single damage event (`applyDamage`) and a
+ * divided basic attack's damage group (`damage-group.ts`, `attackShares`). `frameId`: the damage's own event frame,
+ * told of the defeat (none for a group member).
+ */
+export function damageDefeatHint(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "dealDamage" }>,
+  frameId: FrameId | undefined,
+  excessDealt: number,
+): DefeatHint {
+  const source = event.sourceInstanceId;
+  // The attacker's own keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`).
+  // It does not apply to attack damage dealt to a character the attack is not against (`notAttacked`, §3.36, §4.1 Q18).
+  const attackKeyword = (name: "overkill"): boolean =>
+    event.fromAttack &&
+    event.notAttacked !== true &&
+    (event[name] === true || (source !== null && hasKeyword(ctx.state, source, name, ctx.deps))) &&
+    !attackLost(ctx, event, name);
   // Overkill spills the same excess every "excess damage dealt" ability counts (RRG 1.8 "Overkill", p. 31).
   const overkill =
     event.fromAttack && event.notAttacked !== true && (event.overkill === true || attackKeyword("overkill"));
@@ -2223,9 +2241,7 @@ export function applyDamage(
         ? event.targetInstanceId
         : (overkillRecipient(ctx.state, event.targetInstanceId) ?? playerAttackOverkillRecipient(ctx.state, event))
       : null;
-  const villainBefore = villainOf(ctx.state, event.targetInstanceId);
-
-  checkDefeats(ctx, {
+  return {
     targetId: event.targetInstanceId,
     parentFrameId: event.parentFrameId ?? null,
     fromAttack: event.fromAttack,
@@ -2254,13 +2270,21 @@ export function applyDamage(
       ? sourcePlayerOf(ctx.state, { sourceInstanceId: event.redirectedBy })
       : sourcePlayerOf(ctx.state, event),
     sourceInstanceId: event.redirectedBy ?? source,
-    reportFrameId: frameId,
+    ...(frameId !== undefined ? { reportFrameId: frameId } : {}),
     // An overkill spill's defeat is told to its attack (`spillDefeatedKey`), so "attacks and defeats" answers it too.
     ...(!event.parentFrameId && event.spilledFromFrameId ? { spilledFromFrameId: event.spilledFromFrameId } : {}),
     ...(excessDealt > 0 ? { excessDamage: excessDealt } : {}),
     ...(event.consequential === true ? { consequential: true } : {}),
-  });
+  };
+}
 
+/** A villain stage `event`'s damage made fall (`villainBefore`: the villain as it was before the sweep) is reported. */
+export function reportVillainStageFall(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "dealDamage" }>,
+  frameId: FrameId | undefined,
+  villainBefore: ReturnType<typeof villainOf>,
+): void {
   // Allies and minions report their defeat when the defeat event applies; a villain stage falls now.
   const villainAfter = villainOf(ctx.state, event.targetInstanceId);
   if (
@@ -3084,12 +3108,9 @@ function applyPlayerAttack(
     pushEvents(ctx, [damage]);
     return;
   }
-  // A share of a divided basic attack names its enemy as attacked only once the last share's damage has resolved
-  // (`holdDividedAttacked`; RRG 1.8 FAQ "Wasp (#1C)", p. 61, and p. 10 steps 7-8: see `divided-basic-attack.ts`).
-  if (holdDividedAttacked(ctx, frameId, attacked)) {
-    pushEventsJoiningResponses(ctx, [damage], frameId);
-    return;
-  }
+  // A share of a divided basic attack deals its damage with every other share's, and names its enemy as attacked once
+  // all of it has resolved (`holdDividedShare`; RRG 1.8 FAQ "Wasp (#1C)", p. 61, and p. 10 steps 7-8).
+  if (holdDividedShare(ctx, frameId, damage, attacked)) return;
   // Both join the attack's own response window: items 7–8 of RRG 1.8 "Attack (Player Ability Type)" (p. 9) resolve
   // every forced "after … attacks / is attacked" ability (retaliate first, in `characterAttacked`'s apply step) before
   // any non-forced one, "after … deals/takes damage" included (`pushEventsJoiningResponses`).

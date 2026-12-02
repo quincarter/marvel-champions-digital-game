@@ -10,14 +10,17 @@
  */
 
 import { type Ctx, popFrame, pushFrames, setFrame } from "../ctx.js";
-import { characterProfile, getInstance } from "../query.js";
+import { characterProfile, getInstance, villainOf } from "../query.js";
 import { cardsInPlay, sourcePlayerOf } from "../select.js";
 import type { ReportTarget, StackFrame, Vars } from "../stack.js";
+import type { FrameId } from "../ids.js";
 import { EXCESS_AS_DEALT_RESULT, type TriggerEvent } from "../trigger-events.js";
 import { checkDefeats } from "./defeat.js";
 import {
   applyDamage,
   asDamaged,
+  damageDefeatHint,
+  reportVillainStageFall,
   excessAsDealtOf,
   excessDamageOf,
   piercedBeforeInterrupts,
@@ -34,6 +37,8 @@ export const damageGroupFrame = (
   ctx: Ctx,
   events: readonly DamageEvent[],
   reportTo: ReportTarget | null,
+  /** A divided basic attack's shares (`Frame<"damageGroup">.attackShares`, `.responsesWith`). */
+  shares?: { readonly responsesWith: FrameId },
 ): StackFrame => ({
   ...base(ctx),
   kind: "damageGroup",
@@ -41,6 +46,7 @@ export const damageGroupFrame = (
   stage: "interrupts",
   cursor: 0,
   reportTo,
+  ...(shares ? { attackShares: true as const, responsesWith: shares.responsesWith } : {}),
 });
 
 export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): void {
@@ -100,6 +106,18 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
         members.push({ ...member, event, vars: vars as Vars });
       }
       setFrame(ctx, { ...frame, members, stage: "responses" });
+      // A divided basic attack's shares: one defeat sweep, each share's damage defeating, spilling and reporting as an
+      // attack's damage does (`damageDefeatHint`; wave 5 Q49).
+      if (frame.attackShares) {
+        const dealt = members.filter((member) => !member.cancelled);
+        const villainsBefore = dealt.map((member) => villainOf(ctx.state, member.event.targetInstanceId));
+        checkDefeats(
+          ctx,
+          dealt.map((member) => damageDefeatHint(ctx, member.event, undefined, member.vars.excessDealt ?? 0)),
+        );
+        dealt.forEach((member, i) => reportVillainStageFall(ctx, member.event, undefined, villainsBefore[i]));
+        return;
+      }
       // What dealt each member's damage, so a defeat knows its source and whether it was an attack's (an enemy attack
       // that deals indirect damage, docs/phase7-wave3.md §3.16 and §3.45).
       // Each member's excess rides onto its defeat, for "if this minion was defeated with excess damage" (§4.1 Q68).
@@ -141,6 +159,7 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
             slots: (member.vars.amount ?? 0) > 0 ? { damaged: [member.event.targetInstanceId] } : {},
             reportTo: frame.reportTo,
             endEffects: [],
+            ...(frame.responsesWith !== undefined ? { responsesWith: frame.responsesWith } : {}),
           })),
       );
       return;
