@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
+import { setArtLanguage } from "../../art/art-source.js";
 import { routeUnfoldedGame } from "./unfolded-game-route.js";
 
 const store = {
@@ -76,6 +77,27 @@ describe("routeUnfoldedGame under a visit guard", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(requestScreen).not.toHaveBeenCalled();
   });
+  it("words a refusal in the player's language, never an English literal (#1106 review)", async () => {
+    vi.stubGlobal("__CARD_LANGS__", "en,es");
+    setArtLanguage("es");
+    try {
+      store.listSaves.mockResolvedValue([{ id: "g" }]);
+      store.resume.mockResolvedValueOnce(false);
+      expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: async () => true })).toMatchObject({
+        kind: "refused",
+        error: "antes se abrió otra partida",
+      });
+      store.resume.mockResolvedValueOnce(true);
+      expect(await routeUnfoldedGame(scene, record, { alive: () => true, navigate: async () => false })).toMatchObject({
+        kind: "refused",
+        error: "la pantalla de resultados no se abrió",
+      });
+    } finally {
+      setArtLanguage("en");
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("goes to Aftermath through the guard's hand-over, and a refusal is its own result, not 'none'", async () => {
     store.listSaves.mockResolvedValue([{ id: "g" }]);
     store.resume.mockResolvedValue(true);
