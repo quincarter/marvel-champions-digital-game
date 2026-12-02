@@ -243,7 +243,10 @@ export const FALCON_ASPECT_BASIC: AbilityRegistry = defineAbilities({
     putIntoPlay(chosen("found")),
     repeatTimes(
       sum(boostIconsOn(chosen("found")), { kind: "starIcons", cards: chosen("found") }),
-      chooseTarget("character", query("character", { controlledBy: you })),
+      // Only exhausted characters are offered: readying a ready one (Hugin & Munin themselves, who just entered play
+      // ready) changes nothing, so offering it only invites a wasted pick (issue #1135). Engine interpretation: no
+      // source forbids choosing a ready character; RRG 1.8 "Exhausted" (p. 19) only readies an exhausted card.
+      chooseTarget("character", query("character", { controlledBy: you, exhausted: true })),
       ready(chosen("character")),
     ),
   ),

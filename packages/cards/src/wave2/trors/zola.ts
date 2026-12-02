@@ -10,7 +10,6 @@ import {
   confuse,
   constant,
   countersOn,
-  coveredByEngineRule,
   defineAbilities,
   discardEncounterUntil,
   eachPlayer,
@@ -23,8 +22,11 @@ import {
   gainsKeyword,
   gets,
   giveTough,
+  ifThen,
+  isAttached,
   modifyStat,
   moveCards,
+  not,
   on,
   putIntoPlay,
   query,
@@ -37,6 +39,7 @@ import {
   shuffleDeck,
   shuffleEncounterDeck,
   stun,
+  surge,
   theMainScheme,
   theVillain,
   thatPlayer,
@@ -164,21 +167,26 @@ export const ZOLA_SET = defineAbilities({
     modifyStat("atk", countersOn(theMainScheme, TEST), theVillain, "endOfAttack"),
   ),
 
-  // Defensive Programming — Attach to the minion with the most remaining HP without a copy already there (data,
-  // host). Attached minion gets +2 hit points and gains guard.
-  "04117.defensive-programming-constant": constant(gets("hp", 2, query("minion", { hostOfSelf: true }))),
-  "04117.defensive-programming-constant-2": constant(
+  // Defensive Programming / Pain Inhibitors / Neurological Implants — "Attach to the minion with the most remaining
+  // hit points without another copy of X attached. If you cannot, this card gains surge." The host rule is data
+  // (`attachesTo`); the surge is a When Revealed that checks whether the card attached (RRG 1.8 "Attach To", p. 8;
+  // Goblin Glider's shape, `wave1/gob/goblin-gimmicks.ts`, issue #1135). The data carries two ability refs per card,
+  // so the first holds every constant and the second the surge.
+  // Defensive Programming — attached minion gets +2 hit points and gains guard.
+  "04117.defensive-programming-constant": constant(
+    gets("hp", 2, query("minion", { hostOfSelf: true })),
     gainsKeyword({ name: "guard" }, query("minion", { hostOfSelf: true })),
   ),
-  // Pain Inhibitors — same host rule. Attached minion gets +2 hit points and gains retaliate 1.
-  "04118.pain-inhibitors-constant": constant(gets("hp", 2, query("minion", { hostOfSelf: true }))),
-  "04118.pain-inhibitors-constant-2": constant(
+  "04117.defensive-programming-constant-2": whenRevealed(ifThen(not(isAttached(self)), surge())),
+  // Pain Inhibitors — attached minion gets +2 hit points and gains retaliate 1.
+  "04118.pain-inhibitors-constant": constant(
+    gets("hp", 2, query("minion", { hostOfSelf: true })),
     gainsKeyword({ name: "retaliate", value: 1 }, query("minion", { hostOfSelf: true })),
   ),
-  // Neurological Implants — same host rule (data: +2 ATK/+2 SCH). Attached minion also gets +2 hit points. The
-  // second ability ref the data carries has no further printed text (a parser artifact) — stood up empty.
+  "04118.pain-inhibitors-constant-2": whenRevealed(ifThen(not(isAttached(self)), surge())),
+  // Neurological Implants — attached minion gets +2 ATK and +2 SCH (data) and +2 hit points.
   "04119.neurological-implants-constant": constant(gets("hp", 2, query("minion", { hostOfSelf: true }))),
-  "04119.neurological-implants-constant-2": coveredByEngineRule(),
+  "04119.neurological-implants-constant-2": whenRevealed(ifThen(not(isAttached(self)), surge())),
 
   // Mind Ray — When Revealed (Alter-Ego): Zola schemes; you are confused. When Revealed (Hero): Zola attacks you;
   // you are stunned.

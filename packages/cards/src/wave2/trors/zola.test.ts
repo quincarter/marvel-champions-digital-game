@@ -37,6 +37,15 @@ function withoutBioServant(state: GameState): GameState {
   return { ...state, villainArea: state.villainArea.filter((id) => id !== bioServant) };
 }
 
+/** Takes the setup's Bio-Servant out of play altogether (test-only surgery): it sits in the player's play area. */
+function withNoMinionInPlay(state: GameState): GameState {
+  const bioServant = cardsInPlay(state).find((id) => state.instances[id]?.cardId === "04114")!;
+  return {
+    ...state,
+    players: state.players.map((p) => ({ ...p, playArea: p.playArea.filter((id) => id !== bioServant) })),
+  };
+}
+
 describe("Zola scenario", () => {
   it("standalone setup: Hydra Prison is revealed, each player has a Bio-Servant engaged with them, and the game is legal", () => {
     const config = wave2Scenario("zola", {
@@ -159,6 +168,58 @@ describe("Zola scenario", () => {
     ] as const) {
       expect(WAVE2_DEPS.abilities[id], id).toBeDefined();
     }
+  });
+
+  // Issue #1135: "Attach to the minion with the most remaining hit points without another copy of X attached. If
+  // you cannot, this card gains surge." (RRG 1.8 "Attach To", p. 8).
+  it.each([
+    ["04117", "04117.defensive-programming-constant-2"],
+    ["04118", "04118.pain-inhibitors-constant-2"],
+    ["04119", "04119.neurological-implants-constant-2"],
+  ])("%s Tech attachment revealed with no minion in play: it is discarded and gains surge", (code, abilityId) => {
+    const start = stackEncounterDeck(withNoMinionInPlay(zolaVsHeroes()), ADVANCE, code, "04121");
+    const tech = activeEncounterDeck(start).deck[1]!;
+    const { state, events } = driveEvents(WAVE2_DEPS, runWave2(start, toHero()), endTurn());
+    expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === abilityId)).toBe(true);
+    expect(activeEncounterDeck(state).discard).toContain(tech);
+    expect(events.some((e) => e.type === "surgeTriggered" && e.instanceId === tech)).toBe(true);
+    // The surge deals the next card, Technological Enhancements.
+    expect(events.some((e) => e.type === "encounterCardRevealed" && e.cardId === cardId("04121"))).toBe(true);
+  });
+
+  it("Pain Inhibitors with a minion to attach to: it attaches and does not surge", () => {
+    // One boost card for Zola; the engaged Bio-Servant's attack is dealt none here, so Pain Inhibitors is next.
+    const start = stackEncounterDeck(zolaVsHeroes(), ADVANCE, "04118");
+    const bioServant = cardsInPlay(start).find((id) => start.instances[id]?.cardId === "04114")!;
+    const tech = activeEncounterDeck(start).deck[1]!;
+    const { state, events } = driveEvents(WAVE2_DEPS, runWave2(start, toHero()), endTurn());
+    expect(inst(state, bioServant).attachments).toContain(tech);
+    expect(events.some((e) => e.type === "surgeTriggered" && e.instanceId === tech)).toBe(false);
+  });
+
+  it("Pain Inhibitors when the only minion already has a copy: it is discarded and gains surge", () => {
+    const start = stackEncounterDeck(zolaVsHeroes(), ADVANCE, "04118", "04118", "04121");
+    const bioServant = cardsInPlay(start).find((id) => start.instances[id]?.cardId === "04114")!;
+    // The first copy starts attached to the Bio-Servant; the second is the card the player is dealt.
+    const [second, first] = activeEncounterDeck(start).deck.slice(1, 3);
+    const primed = {
+      ...start,
+      encounterDecks: {
+        ...start.encounterDecks,
+        [activeEncounterDeckId(start)]: {
+          ...activeEncounterDeck(start),
+          deck: activeEncounterDeck(start).deck.filter((id) => id !== first),
+        },
+      },
+      instances: {
+        ...start.instances,
+        [bioServant]: { ...inst(start, bioServant), attachments: [first!] },
+        [first!]: { ...inst(start, first!), attachedTo: bioServant },
+      },
+    } as GameState;
+    const { state, events } = driveEvents(WAVE2_DEPS, runWave2(primed, toHero()), endTurn());
+    expect(inst(state, bioServant).attachments).not.toContain(second);
+    expect(events.some((e) => e.type === "surgeTriggered" && e.instanceId === second)).toBe(true);
   });
 
   // Mind Ray's alter-ego branch (`enemyScheme` + `confuse`) shares its DSL shape one-for-one with the hero branch
