@@ -21,6 +21,7 @@ import {
   keepsHoverThroughDraw,
   plainHoverSignature,
   type HoverGate,
+  type PlainHoverInputs,
 } from "./card-hover.js";
 import type { Rect } from "./layout.js";
 
@@ -338,32 +339,55 @@ describe("fieldClipPath", () => {
 });
 
 describe("keepsHoverThroughDraw (#1110)", () => {
-  const plain = { x: 10, y: 20, width: 120, height: 168, cardId: "01094", face: { kind: "villain" } } as never;
+  const inputs: PlainHoverInputs = {
+    cardId: "01094",
+    face: { kind: "villain" },
+    art: { key: "card-art/01094", url: "/card-art/01094.webp" },
+    artKey: "card-art/01094",
+    aspect: 0.716,
+    record: 1,
+    language: "en",
+    onScreen: { width: 120, height: 168 },
+    area: { width: 1440, height: 900 },
+    scale: "2x",
+  };
   const key = hoverKeyOfCardId(hoverSlotOf("01094", "panel"));
-  const area = { width: 1440, height: 900 };
-  const sig = (card: unknown, at = area, scale = "2x"): string => plainHoverSignature(card as never, at, scale);
   const base = {
     alive: true,
     shownKey: key,
     candidateKey: key,
-    shownSignature: sig(plain),
-    signatureNow: sig(plain),
+    shownSignature: plainHoverSignature(inputs),
+    signatureNow: plainHoverSignature(inputs),
   };
+  const now = (change: Partial<PlainHoverInputs>): string => plainHoverSignature({ ...inputs, ...change });
 
   test("keeps a plain card's popover the redraw left in place while the pointer stays on the same picture", () => {
     expect(keepsHoverThroughDraw(base)).toBe(true);
+    // Sub-pixel layout jitter is the same picture.
+    expect(keepsHoverThroughDraw({ ...base, signatureNow: now({ onScreen: { width: 120.3, height: 167.8 } }) })).toBe(
+      true,
+    );
   });
 
-  test("rebuilds when the draw destroyed it, the pointer is on another card or none, or the picture or its size changed", () => {
+  test("rebuilds when the draw destroyed it, or the pointer is on another card or none", () => {
     expect(keepsHoverThroughDraw({ ...base, alive: false })).toBe(false);
     expect(keepsHoverThroughDraw({ ...base, candidateKey: hoverKeyOfCardId("01097@panel") })).toBe(false);
     expect(keepsHoverThroughDraw({ ...base, candidateKey: null })).toBe(false);
-    const flipped = sig({ ...(plain as object), face: { kind: "villain", stage: 2 } });
-    expect(keepsHoverThroughDraw({ ...base, signatureNow: flipped })).toBe(false);
-    const larger = sig({ ...(plain as object), width: 200 });
-    expect(keepsHoverThroughDraw({ ...base, signatureNow: larger })).toBe(false);
-    expect(keepsHoverThroughDraw({ ...base, signatureNow: sig(plain, { width: 1024, height: 768 }) })).toBe(false);
-    expect(keepsHoverThroughDraw({ ...base, signatureNow: sig(plain, area, "1.5x") })).toBe(false);
+    expect(keepsHoverThroughDraw({ ...base, signatureNow: null })).toBe(false);
+  });
+
+  test.each<[string, Partial<PlainHoverInputs>]>([
+    ["another face", { face: { kind: "villain", stage: 2 } }],
+    ["another art source (a promo, a pack's art)", { art: { key: "pack-art/x/01094", url: "blob:1" } }],
+    ["another texture drawn", { artKey: "card-art/01094@full" }],
+    ["the scan arriving", { artKey: null, aspect: null }],
+    ["a replaced card record (a pack installed or updated)", { record: 2 }],
+    ["another card language", { language: "es" }],
+    ["a resized picture", { onScreen: { width: 200, height: 280 } }],
+    ["a resized hover area", { area: { width: 1024, height: 768 } }],
+    ["another Card hover size", { scale: "1.5x" }],
+  ])("rebuilds on %s", (_name, change) => {
+    expect(keepsHoverThroughDraw({ ...base, signatureNow: now(change) })).toBe(false);
   });
 
   test("always rebuilds a card in play, whose popover shows live state", () => {

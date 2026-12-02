@@ -1,3 +1,4 @@
+import type { DebugPopover } from "../../ui/card-hover-preview.js";
 import type { FocusStop } from "../focus-route.js";
 import type { Rect } from "../../view/layout.js";
 import type { ScenarioTiles } from "./tiles.js";
@@ -10,6 +11,8 @@ export interface DebugSources {
   readonly listRect: () => Rect;
   readonly recordText: () => string;
   readonly hoverKey: () => string | null;
+  /** The card hover popover (`HoverPreview.debugPopover`), or null while none shows. */
+  readonly hoverPopover: () => DebugPopover | null;
   readonly stops: () => ReadonlyMap<string, FocusStop>;
 }
 
@@ -24,6 +27,7 @@ export function installDebugHook(sources: DebugSources): void {
     listRect: sources.listRect,
     recordText: sources.recordText,
     hoverKey: sources.hoverKey,
+    hoverPopover: sources.hoverPopover,
     stops: () =>
       [...sources.stops()].map(([key, stop]) => ({
         key,
