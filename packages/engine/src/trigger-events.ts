@@ -1778,6 +1778,11 @@ export type TriggerEventBody =
       readonly playerId: PlayerId | null;
       /** Effect counts only: "count the number of boost icons on that card instead" (`replaceBoostCount`). */
       readonly countFrom?: InstanceId;
+      /**
+       * Effect counts only: `countFrom` was public when it was named (face up, or discarded faceup by the replacing
+       * ability before a deck reset shuffled it back), so a view may name it and give its icons (issue #1098).
+       */
+      readonly countFromSeen?: true;
       /** Effect counts only: "increase or decrease … by 1 for this count" (`adjustBoostCount`), summed. */
       readonly countAdjust?: number;
       /** Effect counts only: the icons counted, floored at 0. Set as the event applies. */

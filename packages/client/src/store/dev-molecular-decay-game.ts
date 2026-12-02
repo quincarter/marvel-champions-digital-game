@@ -6,7 +6,7 @@
  * for both, Advance (0 icons), Caught Off Guard (1) and Shadow of the Past (2) on top of the encounter deck. The Crest
  * is played first, so the window offers both interrupts.
  */
-import type { GameState } from "@mc/engine";
+import type { Command, GameState } from "@mc/engine";
 import { appSession } from "../session.js";
 import { codeOf, ids, nextTurn } from "./dev-game-steps.js";
 import type { SessionStore } from "./session-store.js";
@@ -20,8 +20,11 @@ export function atBoostCountWindow(game: GameState | null): boolean {
   return prompt?.kind === "chooseTriggers" && prompt.event.kind === "boostIconsCounting";
 }
 
-/** Plays a Scarlet Witch game up to the first boost-count window of Molecular Decay. Shared with the view test. */
-export async function playToMolecularDecayWindow(store: SessionStore): Promise<void> {
+/**
+ * Plays a Scarlet Witch game to the turn Molecular Decay is played on, the Crest already in play, and returns the
+ * command that plays it (or null). Shared with the view test, which plays it on variants of that state.
+ */
+export async function toMolecularDecayTurn(store: SessionStore): Promise<Command | null> {
   await store.start({
     scenarioId: "rhino",
     difficulty: "standard",
@@ -51,8 +54,14 @@ export async function playToMolecularDecayWindow(store: SessionStore): Promise<v
   const decay = turn?.legal.find(
     (entry) => entry.action.kind === "playCard" && codeOf(game, entry.action.instanceId) === MOLECULAR_DECAY,
   );
+  return decay?.example ?? null;
+}
+
+/** Plays a Scarlet Witch game up to the first boost-count window of Molecular Decay. Shared with the view test. */
+export async function playToMolecularDecayWindow(store: SessionStore): Promise<void> {
+  const decay = await toMolecularDecayTurn(store);
   if (!decay) return;
-  await store.dispatch(decay.example);
+  await store.dispatch(decay);
   // The enemy to attack and the payment, each answered with its first legal pick, until the count's window opens.
   for (let guard = 0; guard < 20; guard++) {
     const actions = store.state.legal?.actions;

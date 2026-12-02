@@ -294,6 +294,70 @@ describe("Scarlet Witch kit", () => {
     expect(activeEncounterDeck(state).discard.length).toBe(discardBefore + 3);
   });
 
+  // Issue #1098: what a view of the count may name. RRG 1.8 "Encounter Deck" (p. 17): the deck resets at the discard
+  // that empties it, so cards discarded faceup are facedown in the deck again when their icons are counted.
+  /**
+   * Molecular Decay played with the encounter deck holding exactly its top `size` cards (Advance, Caught Off Guard,
+   * Shadow of the Past), the rest in the discard, accepting Chaos Control; each boost-count window's state is kept.
+   */
+  const decayOnShortDeck = (size: number) => {
+    const { state: setUp, villain } = hexBoltSetup();
+    // The Crest in play (declined), so a window opens again after Chaos Control; resources to pay for Molecular Decay.
+    const { state: withCrest } = playFromHand(setUp, "15009", 2);
+    const { state: hexBolt } = moveToHand(withCrest, P1, "15020", "15021", "15022", "15004");
+    const active = activeEncounterDeck(hexBolt);
+    const top = active.deck.slice(0, size);
+    const start: GameState = {
+      ...hexBolt,
+      encounterDecks: Object.fromEntries(
+        Object.entries(hexBolt.encounterDecks).map(([id, piles]) =>
+          piles === active ? [id, { deck: top, discard: [...piles.deck.slice(size), ...piles.discard] }] : [id, piles],
+        ),
+      ),
+    };
+    const windows: GameState[] = [];
+    const recording: Picker = (state) => {
+      const prompt = state.pendingChoice?.prompt;
+      if (prompt?.kind === "chooseTriggers" && prompt.event.kind === "boostIconsCounting") windows.push(state);
+      return accepting("enemy", "15001a.chaos-control")(state);
+    };
+    const { state } = playFromHand(start, "15005", 3, recording);
+    return { damage: inst(state, villain).damage, top, windows };
+  };
+  const recorded = (state: GameState, slot: string) => {
+    const effects = state.stack.find((f) => f.kind === "effects" && f.bindings["d.boostCards"]);
+    return effects?.kind === "effects" ? effects.bindings[slot] : undefined;
+  };
+  const openCount = (state: GameState) => {
+    const frame = state.stack.find((f) => f.kind === "event" && f.stage === "apply");
+    return frame?.kind === "event" ? frame.event : undefined;
+  };
+
+  it("Molecular Decay records the cards it counts as seen when its discard empties the deck and it resets", () => {
+    const { damage, top, windows } = decayOnShortDeck(2);
+    const [advance, caughtOffGuard] = top as [InstanceId, InstanceId];
+    const first = windows[0]!;
+    // Both are facedown in the reset deck as their icons are counted, but were discarded faceup.
+    expect(activeEncounterDeck(first).deck).toEqual(expect.arrayContaining([advance, caughtOffGuard]));
+    expect(recorded(first, "d.boostCards")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(first, "d.boostCardsSeen")).toEqual([advance, caughtOffGuard]);
+    // The outcome is the records' own: Chaos Control discards some card of the new deck, so only bounds are certain.
+    expect(damage).toBeGreaterThanOrEqual(5);
+  });
+
+  it("Chaos Control records its card as seen when its discard empties the deck and it resets", () => {
+    const { damage, top, windows } = decayOnShortDeck(3);
+    const [advance, caughtOffGuard, shadow] = top as [InstanceId, InstanceId, InstanceId];
+    expect(recorded(windows[0]!, "d.boostCards")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(windows[0]!, "d.boostCardsSeen")).toEqual([advance, caughtOffGuard]);
+    // Shadow of the Past (2), the deck's last card, is facedown in the reset deck, yet was seen as it was discarded.
+    const second = windows[1]!;
+    expect(activeEncounterDeck(second).deck).toContain(shadow);
+    expect(openCount(second)).toMatchObject({ countFrom: shadow, countFromSeen: true });
+    // 5 + 2 (Shadow of the Past instead of Advance) + 1, as without the records.
+    expect(damage).toBe(8);
+  });
+
   it("Chaos Control: replaces one of Molecular Decay's two counts", () => {
     const { state: start, villain } = hexBoltSetup();
     // Advance (0) and Caught Off Guard (1) are discarded; Chaos Control then discards Shadow of the Past (2 icons)

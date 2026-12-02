@@ -34,7 +34,7 @@ import type {
 import { facedownUntilLater } from "./facedown-history.js";
 import { beatTextWithStatus, keepsDealtBefore, logLine, type DealtBefore } from "./log-lines.js";
 import { cardName, numberWord, optionLabelOf, playerName, shortSeatName } from "./names.js";
-import { triggerChoiceHeadlineOf } from "./trigger-window-context.js";
+import { activationCountFromOf, triggerChoiceHeadlineOf } from "./trigger-window-context.js";
 
 export type { DealtBefore, EncounterDealSource } from "./log-lines.js";
 
@@ -879,6 +879,12 @@ export function countedBoostOf(
   }
   if (event?.kind !== "boostIconsCounting") return null;
   const instanceId = event.cardInstanceId;
+  // Chaos Control replaced the count (issue #1098): the activation counts that card, whose icons no beat reported.
+  const from = activationCountFromOf(state, event);
+  if (from && from !== instanceId) {
+    const name = `${cardName(state, from)} instead of ${cardName(state, instanceId)}`;
+    return { instanceId, name, icons: null, reason: "counting" };
+  }
   const beat = activation?.boosts.find((boost) => boost.instanceId === instanceId);
   const icons = beat ? (beat.cancelled === "icons" ? 0 : beat.boostIcons) : null;
   return { instanceId, name: cardName(state, instanceId), icons, reason: "counting" };

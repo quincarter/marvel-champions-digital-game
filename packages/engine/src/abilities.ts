@@ -3721,6 +3721,15 @@ export const GRANTED_BY_SLOT = "_grantedBy";
 export const BORROWED_BOOST_ICONS_SLOT = "_borrowedBoostIcons";
 
 /**
+ * The binding slot an effects frame lists, in order, the cards it discarded faceup that a deck reset at once shuffled
+ * back facedown (RRG 1.8 "Encounter Deck", p. 17: the deck resets at the discard that empties it). Their identity was
+ * public the moment they were discarded, though `faceVisible` no longer says so, so a boost count of them may still
+ * name them (`countBoostIcons`'s `<bind>.boostCardsSeen`, `replaceBoostCount`'s `countFromSeen`; issue #1098). Only
+ * such cards are listed: a discarded card still in its discard pile is face up anyway.
+ */
+export const DISCARDED_THEN_SHUFFLED_SLOT = "_discardedThenShuffled";
+
+/**
  * The result an attack records for the labeled abilities resolved during it (docs/phase7-wave9.md §3.2): how many
  * "Preparation" abilities a `resolveSpecials` resolved while that attack was the innermost one on the stack. Kept in
  * the attack's event frame `vars`, so it is in the event's `results` once its response window opens ("if no
