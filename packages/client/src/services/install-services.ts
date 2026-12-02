@@ -4,6 +4,8 @@
  * (`FocusStopsController`), so they name no global. One teardown stops both.
  */
 import { CARDS_BY_ID } from "../content/pool.js";
+import { deepActiveElement } from "../dom/element-stops.js";
+import { isTextEntry } from "../view/keyboard-intent.js";
 import { appSession } from "../session.js";
 import { FocusService } from "./focus/focus-service.js";
 import { FOCUS_SERVICE_EVENT, type FocusServiceRequest } from "./focus/focus-stops.js";
@@ -29,8 +31,11 @@ export function installPageServices(
     cardOf: (cardId) => CARDS_BY_ID.get(cardId),
     scale: () => appSession().settings.cardHoverScale,
     viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
-    allowed,
+    // No card popover while the caret is in a text field (typing a search), nor under a modal overlay.
+    allowed: () => allowed() && !isTextEntry(deepActiveElement()),
   });
+  if (__MC_TEST_HOOKS__)
+    (win as unknown as { __mcPageHover?: () => string | null }).__mcPageHover = () => hover.shownFor;
   const answer = (event: Event): void => {
     (event as FocusServiceRequest).service = focus;
     event.stopPropagation();

@@ -364,3 +364,73 @@ describe("FocusStopsController", () => {
     expect(s.intent("next")).toBe(false);
   });
 });
+
+describe("virtual stops and tabs", () => {
+  it("measures a stop by its own box when it has one, and scrolls it in before the ring is drawn", () => {
+    const s = service();
+    const grid = button("grid", 0, 0, 400, 400);
+    const ensured = vi.fn();
+    const a = stopOf(grid, { id: "card-a", box: () => ({ x: 0, y: 0, width: 50, height: 50 }) });
+    const b = stopOf(grid, {
+      id: "card-b",
+      box: () => ({ x: 100, y: 0, width: 50, height: 50 }),
+      ensureVisible: ensured,
+    });
+    s.register({}, [a, b]);
+    s.focus("card-a");
+    s.intent("right");
+    expect(s.focused).toBe("card-b");
+    expect(ensured).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a placeholder stop no DOM focus, so the list's first control cannot take the ring", () => {
+    const s = service();
+    const first = button("first", 0, 0);
+    const grid = button("grid", 0, 0, 400, 400);
+    const placeholder = stopOf(grid, { id: "card-z", box: () => ({ x: 0, y: 300, width: 50, height: 50 }) });
+    s.register({}, [stopOf(first), placeholder]);
+    s.focus("card-z");
+    expect(s.focused).toBe("card-z");
+    expect(document.activeElement).not.toBe(first);
+    expect(document.activeElement).not.toBe(grid);
+    s.focus("first");
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("steps tabs with the zone keys (R / F) on a page with no View or Expand, and keeps them for one that has", () => {
+    const s = service();
+    const el = button("a", 0, 0);
+    const onTab = vi.fn();
+    s.register({}, [stopOf(el)], { onTab });
+    const off = s.attach(window);
+    const press = (code: string, key: string): void =>
+      void window.dispatchEvent(new KeyboardEvent("keydown", { code, key, cancelable: true }));
+    // The right hand's P and ; are the zone keys, and also View and Expand where a page has those.
+    press("Semicolon", ";");
+    press("KeyP", "p");
+    expect(onTab.mock.calls).toEqual([[1], [-1]]);
+    const onView = vi.fn();
+    const onExpand = vi.fn();
+    s.register({}, [stopOf(el)], { onTab, onView, onExpand });
+    press("KeyP", "p");
+    press("Semicolon", ";");
+    expect(onView).toHaveBeenCalledTimes(1);
+    expect(onExpand).toHaveBeenCalledTimes(1);
+    expect(onTab).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it("sends a pad shoulder button to onTab and the keyboard Page keys to onPage", () => {
+    const s = service();
+    const el = button("a", 0, 0);
+    const onTab = vi.fn();
+    const onPage = vi.fn();
+    s.register({}, [stopOf(el)], { onTab, onPage });
+    s.intent("pageNext");
+    s.intent("pagePrevious");
+    expect(onTab.mock.calls).toEqual([[1], [-1]]);
+    s.intent("pageNext", "key");
+    expect(onPage).toHaveBeenCalledWith(1);
+    expect(onTab).toHaveBeenCalledTimes(2);
+  });
+});

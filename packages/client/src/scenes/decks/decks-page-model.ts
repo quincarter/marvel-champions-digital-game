@@ -1,5 +1,4 @@
 /** The whole Decks & Collection page model: the header, the tab rail, and the three sections, from the screen state. */
-import type Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
 import type { DecksHeaderModel, DecksPageModel, DecksTab } from "../../components/decks/decks.types.js";
 import { currentPool } from "../../content/pool.js";
@@ -18,7 +17,6 @@ import { statsModelOf } from "./decks-stats-model.js";
 const COMPACT_ROW = 28;
 
 export interface PageInput {
-  readonly scene: Phaser.Scene;
   readonly st: DecksState;
   readonly book: DecksBook;
   readonly glyphs: ControlGlyphs;

@@ -346,7 +346,7 @@ test("Decks: Check and Edit a copy are as tall as Duplicate, never under 44px", 
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "decks", "Decks");
   const height = async (stop: string): Promise<number> => {
-    const found = page.locator(`#mc-ui [data-scene="Decks"] [data-stop="${stop}"]`);
+    const found = page.locator(`[data-scene="Decks"] [data-stop="${stop}"]`);
     await expect(found).toHaveCount(1);
     await expect(found).toBeVisible();
     const box = await found.boundingBox();

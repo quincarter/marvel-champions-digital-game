@@ -129,6 +129,37 @@ describe("pollPad", () => {
     r.stop();
   });
 
+  it("reads the owner again for each press: LT after an A that opened an overlay in the same read is not fired", () => {
+    const pad = makePad();
+    let held = false;
+    const triggers: string[] = [];
+    const intents: string[] = [];
+    const win = {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      setInterval: (fn: () => void, ms: number) => setInterval(fn, ms) as unknown as number,
+      clearInterval: (id: number) => clearInterval(id),
+      navigator: { getGamepads: () => [pad] },
+    } as never;
+    const stop = pollPad(win, {
+      held: () => held,
+      onIntent: (intent) => {
+        intents.push(intent);
+        // A opens something that owns the pad from now on.
+        held = true;
+      },
+      onTrigger: (trigger) => triggers.push(trigger),
+      now: () => Date.now(),
+    });
+    vi.advanceTimersByTime(PAD_POLL_MS);
+    pad.buttons[GAMEPAD_BUTTON.a]!.pressed = true;
+    pad.buttons[GAMEPAD_BUTTON.l2]!.pressed = true;
+    vi.advanceTimersByTime(PAD_POLL_MS);
+    expect(intents).toEqual(["activate"]);
+    expect(triggers).toEqual([]);
+    stop();
+  });
+
   it("walks from the D-pad, repeating a held direction after the first wait, and stops when it is let go", () => {
     const pad = makePad();
     const r = rig([pad]);

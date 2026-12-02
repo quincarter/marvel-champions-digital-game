@@ -10,6 +10,8 @@ export const CANVAS_OVERLAYS: ReadonlySet<string> = new Set([
   SCENES.gamesList,
   SCENES.steamUpdate,
   SCENES.syncData,
+  // A screen scene launched over a routed page (the deck builder's "Aspects" tip link): it draws on the canvas.
+  SCENES.aspectLesson,
   // Device sync's "Which copy do you want to keep?" (`scenes/sync-conflict.ts`), raised over the Title once a game is left.
   SCENES.syncConflict,
 ]);

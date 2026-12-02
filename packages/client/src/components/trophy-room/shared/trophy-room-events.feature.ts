@@ -9,7 +9,7 @@ export const TROPHY_ROOM_FEATURE = defineFeature<TrophyRoomEventDetail>(TROPHY_R
   "filters-toggle": {},
   "expand-all": {},
   sort: {
-    sort: oneOfAt<TrophyRoomEventDetail, "sort", "sort">()(["name", "category", "completion", "points"]),
+    sort: oneOfAt<TrophyRoomEventDetail, "sort", "sort">()(["category", "completion", "points", "name"]),
   },
   direction: {
     descending: ["boolean"],

@@ -7,9 +7,9 @@ export const DECKS_FEATURE = defineFeature<DecksEvent>(DECKS_EVENT, {
   action: {
     action: oneOfAt<DecksEvent, "action", "action">()([
       "back",
-      "filters-toggle",
       "player-stats",
       "new-deck",
+      "filters-toggle",
       "ie-paste-toggle",
       "ie-marvelcdb-toggle",
       "ie-export",

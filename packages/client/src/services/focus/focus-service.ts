@@ -16,8 +16,10 @@ import { stepKey } from "../../view/focus.js";
 import { directionOf, type GamepadIntent } from "../../view/gamepad.js";
 import { navIntentOf, peekExpandOf } from "../../view/keyboard-intent.js";
 import { spatialStep } from "../../view/spatial-nav.js";
+import { shortcutsFor } from "../../view/input-shortcuts.js";
 import { isTextEntry } from "../../view/keyboard-intent.js";
-import { deepActiveElement } from "../../dom/element-stops.js";
+import { composedContains, deepActiveElement, focusStopElement } from "../../dom/element-stops.js";
+import { blurFieldLater } from "./focus-caret.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
 
@@ -39,6 +41,10 @@ export interface FocusStop {
   readonly inset?: number;
   /** The scrolling region the stop is seen through: while the stop lies wholly outside it the ring hides. */
   readonly view?: () => Box;
+  /** Where the stop is when it is not its element's own box (a card in a virtual grid, whose row may not be drawn yet). */
+  readonly box?: () => Box;
+  /** Brings the stop on screen (a virtual grid scrolls its row in) before the ring is drawn on it. */
+  readonly ensureVisible?: () => void;
 }
 
 /** What a page asks of the service beyond its stops (the options of `FocusRoute`, for the ones a page uses). */
@@ -72,6 +78,10 @@ export interface FocusHandlers {
   readonly onPause?: () => void;
   /** The right stick, as pixels to scroll (positive down) a frame at a time. */
   readonly onScroll?: (dx: number, dy: number, dtMs: number) => void;
+  /** LB / RB on a pad, and the zone keys (R / F, P / ; and [ / ]): a screen with tabs steps them. Without one the pad pages instead. */
+  readonly onTab?: (direction: 1 | -1) => void;
+  /** LT / RT pressed on a pad. */
+  readonly onTrigger?: (trigger: "lt" | "rt") => void;
 }
 
 const insetBox = (box: Box, by: number): Box =>
@@ -80,16 +90,18 @@ const insetBox = (box: Box, by: number): Box =>
 const overlaps = (a: Box, b: Box): boolean =>
   a.y < b.y + b.height && a.y + a.height > b.y && a.x < b.x + b.width && a.x + a.width > b.x;
 
-const boxOf = (element: HTMLElement): Box => {
+const elementBox = (element: HTMLElement): Box => {
   const r = element.getBoundingClientRect();
   return { x: r.left, y: r.top, width: r.width, height: r.height };
 };
+
+const boxOf = (stop: FocusStop): Box => stop.box?.() ?? elementBox(stop.element);
 
 /** How long the page stays deaf to the pad after what held it went away. */
 const PAD_HELD_GRACE_MS = 80;
 
 export class FocusService {
-  readonly #owners = new Map<object, { stops: readonly FocusStop[]; handlers: FocusHandlers }>();
+  readonly #owners = new Map<object, { stops: readonly FocusStop[]; handlers: FocusHandlers; root: Node | null }>();
   readonly #ring: FocusRingView;
   #focus: string | null = null;
   #ringHidden = false;
@@ -109,9 +121,12 @@ export class FocusService {
     return this.#ring.visible;
   }
 
-  /** Replaces `owner`'s stops and handlers (a page registers all of its own on each render). */
-  register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}): void {
-    this.#owners.set(owner, { stops, handlers });
+  /**
+   * Replaces `owner`'s stops and handlers (a page registers all of its own on each render). `root` is the page element: a
+   * text field inside it is the page's (its caret rules apply); without one, a field inside one of its stops is.
+   */
+  register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}, root: Node | null = null): void {
+    this.#owners.set(owner, { stops, handlers, root });
     // Focus survives a redraw while its stop is still there; otherwise it is dropped.
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
     else this.#draw(false);
@@ -160,6 +175,21 @@ export class FocusService {
     return last?.handlers ?? {};
   }
 
+  /** Whether `field` is on one of the registered pages (never, with none registered: a Phaser-hosted screen's field). */
+  #owns(field: Element): boolean {
+    for (const { stops, root } of this.#owners.values()) {
+      if (root ? composedContains(root, field) : stops.some((stop) => composedContains(stop.element, field)))
+        return true;
+    }
+    return false;
+  }
+
+  /** The text field with the caret, or null. */
+  #typing(): Element | null {
+    const active = deepActiveElement();
+    return active !== null && isTextEntry(active) ? active : null;
+  }
+
   /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
   refresh(): void {
     this.#draw(false);
@@ -188,11 +218,16 @@ export class FocusService {
       return;
     }
     if (moved) {
-      // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret).
-      if (!isTextEntry(stop.element)) stop.element.focus({ preventScroll: true });
-      stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      stop.ensureVisible?.();
+      // Real DOM focus follows the ring, so the two are one (a text field keeps its own caret). A stop with a box of its
+      // own is a placeholder in a virtual list (its element is the list): the list's first control would take focus and
+      // its focusin would send the ring to that card, so the ring is the only focus there.
+      if (!stop.box) {
+        focusStopElement(stop.element);
+        stop.element.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }
     }
-    const box = insetBox(boxOf(stop.element), stop.inset ?? 0);
+    const box = insetBox(boxOf(stop), stop.inset ?? 0);
     if (stop.view && !overlaps(box, stop.view())) this.#ring.hide();
     else this.#ring.show(box, stop.element);
   }
@@ -201,9 +236,20 @@ export class FocusService {
    * One navigation intent, from the keyboard or a pad. Returns whether the service took it, so a caller can let an unclaimed
    * key through.
    */
-  intent(intent: GamepadIntent): boolean {
+  intent(intent: GamepadIntent, source?: "key"): boolean {
     const handlers = this.#handlers();
     if (handlers.blocked?.()) return false;
+    // A field with the caret keeps the keys; B, A and Start (and Escape) take the caret out, and that press is no one else's.
+    // Only a field on one of this service's pages: any other (a Phaser-hosted screen's, its dialog's) is left its keys.
+    const typing = this.#typing();
+    if (typing !== null) {
+      if (!this.#owns(typing)) return false;
+      if (intent === "cancel" || intent === "activate" || intent === "pause") {
+        blurFieldLater(typing, deepActiveElement);
+        return true;
+      }
+      return false;
+    }
     const stops = this.#order();
     if (intent === "cancel") {
       // Without a page handler Escape just drops focus (and the key goes on).
@@ -246,7 +292,7 @@ export class FocusService {
           current.adjust(direction === "left" ? -1 : 1);
           return true;
         }
-        const rects = new Map(stops.map((stop) => [stop.id, boxOf(stop.element)]));
+        const rects = new Map(stops.map((stop) => [stop.id, boxOf(stop)]));
         const fromChrome = this.#focus?.startsWith("chrome:") ?? false;
         // The icon row ends over a panel on a wide screen: Down from it still goes to the menu column.
         const notBelow = new Set(handlers.notBelowChrome ?? []);
@@ -306,6 +352,11 @@ export class FocusService {
         return true;
       case "pagePrevious":
       case "pageNext":
+        // A pad's shoulder buttons step a screen's tabs; the keyboard's Page keys always page.
+        if (handlers.onTab && source !== "key") {
+          handlers.onTab(intent === "pageNext" ? 1 : -1);
+          return true;
+        }
         if (!handlers.onPage) return false;
         handlers.onPage(intent === "pageNext" ? 1 : -1);
         return true;
@@ -335,6 +386,18 @@ export class FocusService {
     return best?.id ?? null;
   }
 
+  /**
+   * LT or RT, from the pad poll: the page's `onTrigger`, under the same owners as every other press (read now, so a press
+   * earlier in the same poll that opened an overlay counts). Nothing while a text field has the caret, the page is blocked
+   * or something above it holds the pad. Returns whether the page took it.
+   */
+  trigger(trigger: "lt" | "rt"): boolean {
+    const handlers = this.#handlers();
+    if (!handlers.onTrigger || handlers.blocked?.() || handlers.padHeld?.() || this.#typing() !== null) return false;
+    handlers.onTrigger(trigger);
+    return true;
+  }
+
   /** The right stick, from the pad poll: handed to the page's `onScroll`. */
   stick(dx: number, dy: number, dtMs: number): void {
     const handlers = this.#handlers();
@@ -352,11 +415,33 @@ export class FocusService {
       let intent = navIntentOf(event, currentKeyboardHand());
       if (intent === null && !event.repeat) {
         // View (the Peek key) and Expand have their own keys: the same two intents a pad's View and R3 send.
+        // A page with neither leaves R / P and F / ; to the zone keys below, which step its tabs.
         const extra = peekExpandOf(event, currentKeyboardHand());
-        intent = extra === "peek" ? "view" : extra;
+        const handlers = this.#handlers();
+        if (extra === "peek" && handlers.onView) intent = "view";
+        else if (extra === "expand" && handlers.onExpand) intent = "expand";
       }
-      if (intent === null) return;
-      if (this.intent(intent)) event.preventDefault();
+      if (intent === null) {
+        // The zone keys step tabs, the keyboard's match for LB / RB.
+        const onTab = this.#handlers().onTab;
+        if (
+          onTab &&
+          !this.#handlers().blocked?.() &&
+          !event.ctrlKey &&
+          !event.altKey &&
+          !event.metaKey &&
+          !event.shiftKey
+        ) {
+          const ids = shortcutsFor(event, currentKeyboardHand());
+          const direction = ids.includes("zoneUp") ? -1 : ids.includes("zoneDown") ? 1 : 0;
+          if (direction !== 0) {
+            event.preventDefault();
+            onTab(direction);
+          }
+        }
+        return;
+      }
+      if (this.intent(intent, "key")) event.preventDefault();
     };
     // The mouse moving hides the ring (it comes back on the same stop at the next key or pad input); so does a touch.
     const off = onInputDeviceChange((state) => {
@@ -376,6 +461,7 @@ export class FocusService {
         return now - heldAt < PAD_HELD_GRACE_MS;
       },
       onIntent: (intent) => void this.intent(intent),
+      onTrigger: (trigger) => void this.trigger(trigger),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });
     const detach = (): void => {
