@@ -87,7 +87,7 @@ export class ComicStage {
     const height = stage.clientHeight;
     if (width <= 0 || height <= 0) return;
     const { step, picture } = input;
-    this.#placeholder = !picture?.src && typeof step.page.note === "string";
+    this.#placeholder = !picture?.src && Boolean(step.page.note);
     if (this.#placeholder) return this.#showPlaceholder(step, width, height);
     if (!picture?.src) return this.#blank();
     const pageChanged = this.#file !== null && this.#file !== step.page.file;
@@ -146,7 +146,16 @@ export class ComicStage {
     this.#settling = false;
   }
 
+  /** Drops the page a crossfade was fading out, so a cut-short or failed turn never leaves it up behind the new beat. */
+  #dropLeaving(): void {
+    this.#leaving?.remove();
+    this.#leaving = null;
+  }
+
   #blank(): void {
+    this.#cancelAnimations();
+    this.#settling = false;
+    this.#dropLeaving();
     if (this.#win) this.#win.style.display = "none";
     this.#content?.replaceChildren();
   }
@@ -155,7 +164,10 @@ export class ComicStage {
     img.onload = () => this.#again();
     // A pack picture whose blob went stale: the screen's leases read it again (`mc-image-error`, `PictureLeases.watch`).
     img.onerror = () => {
-      if (picture.retry) {
+      if (!picture.retry) {
+        // No way to read it again: the previous page must not stay up under the new beat.
+        if (img === this.#img) this.#dropLeaving();
+      } else {
         img.dispatchEvent(
           new CustomEvent("mc-image-error", {
             bubbles: true,
@@ -169,6 +181,9 @@ export class ComicStage {
   }
 
   #newPage(file: string, picture: NonNullable<ComicStageInput["picture"]>, crossfade: boolean): void {
+    // The outgoing picture fades from where it is now (mid-settle or mid-reveal), not from the animation's end.
+    const at = crossfade && this.#img ? this.#currentTransform() : null;
+    if (at && this.#img) this.#img.style.transform = cssTransformOf(at);
     this.#cancelAnimations();
     this.#leaving?.remove();
     this.#leaving = crossfade ? this.#win : null;
@@ -308,6 +323,7 @@ export class ComicStage {
   #showPlaceholder(step: ComicReaderStepView, width: number, height: number): void {
     this.#cancelAnimations();
     this.#settling = false;
+    this.#dropLeaving();
     this.#framing = null;
     this.#file = step.page.file;
     this.#beat = beatKeyOf(step);
