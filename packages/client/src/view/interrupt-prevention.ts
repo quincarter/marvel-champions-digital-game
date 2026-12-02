@@ -168,6 +168,42 @@ function computePreview(
   return { incoming, prevented, hp: hpPreviewOf(state, deps, window, incoming - prevented) };
 }
 
+/**
+ * How much of the damage the target would take the option prevents, 0 included (#1135): "prevented" of "incoming". Both
+ * are measured by what the target takes, after tough, constant reductions and caps, by declining the window on a copy
+ * of the game (`takenIf`), so a Reduce-by-1 rule shows "prevents 2 of 2" for 3 incoming, not 3. Null when the window is
+ * not a damage window, the option has no `preventDamage` effect, the amount is only fixed by playing it, or nothing
+ * would be taken. Unpreventable damage (the engine's `dealDamage.unpreventable`, the MC62 insert's "cannot be reduced
+ * or prevented") takes no prevention, so an option that would prevent it prevents 0.
+ */
+export function preventionAmountOf(
+  state: GameState,
+  deps: EngineDeps,
+  option: { readonly instanceId: InstanceId; readonly abilityId: AbilityId | null },
+): { readonly incoming: number; readonly prevented: number } | null {
+  const window = damageWindowOf(state);
+  if (!window) return null;
+  const { event } = window;
+  const raw = event.amount;
+  if (raw <= 0) return null;
+  const context: EffectContext = {
+    selfInstanceId: option.instanceId,
+    controllerId: window.choice.playerId,
+    event,
+    bindings: {},
+    deps,
+  };
+  const amount = preventAmountOf(state, deps, option.instanceId, option.abilityId, context);
+  if (amount === null) return null;
+  // What the target takes if the window resolves untouched; the raw amount where the engine can't say.
+  const total = takenIf(state, deps, window, raw) ?? raw;
+  if (total <= 0) return null;
+  if (event.unpreventable === true) return { incoming: total, prevented: 0 };
+  const left = amount === "all" ? 0 : Math.max(0, raw - Math.max(0, amount));
+  const taken = takenIf(state, deps, window, left) ?? left;
+  return { incoming: total, prevented: Math.max(0, total - Math.min(total, taken)) };
+}
+
 function hpPreviewOf(state: GameState, deps: EngineDeps, window: DamageWindow, left: number): HpPreview | null {
   const target = window.event.targetInstanceId;
   const now = remainingHitPoints(state, target, deps);
