@@ -19,6 +19,7 @@ import {
   P1,
   P2,
   payWith,
+  type Picker,
   picking,
   play,
   playerOf,
@@ -422,17 +423,23 @@ describe("Spider-Woman kit", () => {
 });
 
 describe("Spider-Woman's obligation and nemesis (Uncertain Loyalties, The Viper)", () => {
-  // Revealed in hero form during the villain phase: Advance (01186, 0 boost icons) is Rhino's boost, then the
-  // obligation is dealt and revealed.
-  const revealUncertainLoyalties = (): GameState => {
-    const hero = runWave2(spiderWomanVsRhino(), toHero());
+  // Revealed during the villain phase: Advance (01186, 0 boost icons) is Rhino's boost, then the obligation is dealt
+  // and revealed. `defend` has Spider-Woman defend Rhino's attack first, which exhausts her before the reveal.
+  const revealUncertainLoyalties = ({ hero = true, defend = false } = {}): GameState => {
+    const start = spiderWomanVsRhino();
+    const ready = hero ? runWave2(start, toHero()) : start;
+    const identity = identityOf(ready);
+    const pick: Picker = (state) =>
+      defend && state.pendingChoice?.prompt.kind === "declareDefender" ? [identity] : firstLegal(state);
     return settleUntil(
-      runWave2(stackEncounterDeck(hero, "01186", "04053"), endTurn()),
+      runWave2(stackEncounterDeck(ready, "01186", "04053"), endTurn()),
       "chooseOption",
-      firstLegal,
+      pick,
       WAVE2_DEPS,
     );
   };
+  const EXHAUST = "Exhaust Jessica Drew → remove this obligation from the game";
+  const THREAT = "Place 3 threat on the main scheme";
 
   it("Uncertain Loyalties: you may flip to alter-ego form, then exhausting Jessica Drew removes it from the game", () => {
     const atFlip = revealUncertainLoyalties();
@@ -440,32 +447,49 @@ describe("Spider-Woman's obligation and nemesis (Uncertain Loyalties, The Viper)
     expect(atFlip.pendingChoice?.options.map((o) => o.label)).toEqual(["Flip to alter-ego form", "Stay in hero form"]);
     const flipped = answer(atFlip, ["0"], WAVE2_DEPS);
     expect(playerOf(flipped, P1).identity.form).toBe("alterEgo");
-    expect(flipped.pendingChoice?.options.map((o) => o.label)).toEqual([
-      "Exhaust Jessica Drew → remove this obligation from the game",
-      "Place 3 threat on the main scheme",
-    ]);
+    expect(flipped.pendingChoice?.options.map((o) => o.label)).toEqual([EXHAUST, THREAT]);
     const removed = settle(answer(flipped, ["0"], WAVE2_DEPS), firstLegal, undefined, WAVE2_DEPS);
     expect(removed.removedFromGame).toContain(instancesOf(removed, "04053")[0]);
     expect(inst(removed, identityOf(removed)).exhausted).toBe(true);
   });
 
-  // Issue #1137: an exhausted Spider-Woman still gets the flip, which comes before the choice; only the threat
-  // option is then open, since the exhaust cost can't be paid (RRG 1.8 "Cost").
-  it("Uncertain Loyalties: an exhausted hero is still offered the flip, then places 3 threat and discards it", () => {
-    // Exhausted as the obligation resolves (the reporter's Spider-Woman was exhausted when it was revealed).
-    const revealed = revealUncertainLoyalties();
-    const atFlip = patchInstance(revealed, identityOf(revealed), { exhausted: true });
+  // Issue #1137: Spider-Woman defends, so she is exhausted when the obligation is revealed. She still gets the flip,
+  // which comes before the choice; the exhaust option's cost can't then be paid (RRG 1.8 "Cost"), so the one option
+  // left (3 threat, discard) resolves without a prompt.
+  it("Uncertain Loyalties: a hero exhausted by defending is still offered the flip, then places 3 threat and discards it", () => {
+    const atFlip = revealUncertainLoyalties({ defend: true });
+    expect(inst(atFlip, identityOf(atFlip)).exhausted).toBe(true);
     expect(atFlip.pendingChoice?.options.map((o) => o.label)).toEqual(["Flip to alter-ego form", "Stay in hero form"]);
     const scheme = atFlip.mainScheme.instanceId;
     const before = inst(atFlip, scheme).threat;
-    // The exhaust option's cost can't be paid, so the one option left resolves without a prompt.
     const flipped = answer(atFlip, ["0"], WAVE2_DEPS);
     expect(playerOf(flipped, P1).identity.form).toBe("alterEgo");
-    expect(flipped.pendingChoice?.options.map((o) => o.label) ?? []).not.toContain(
-      "Exhaust Jessica Drew → remove this obligation from the game",
-    );
+    expect(flipped.pendingChoice?.options.map((o) => o.label) ?? []).not.toContain(EXHAUST);
     expect(inst(flipped, scheme).threat).toBe(before + 3);
     expect(activeEncounterDeck(flipped).discard).toContain(instancesOf(flipped, "04053")[0]);
+  });
+
+  it("Uncertain Loyalties: staying in hero form leaves only the threat option (the exhaust needs an alter-ego)", () => {
+    const atFlip = revealUncertainLoyalties();
+    const scheme = atFlip.mainScheme.instanceId;
+    const before = inst(atFlip, scheme).threat;
+    const stayed = answer(atFlip, ["1"], WAVE2_DEPS);
+    expect(playerOf(stayed, P1).identity.form).toBe("hero");
+    expect(inst(stayed, identityOf(stayed)).exhausted).toBe(false);
+    expect(inst(stayed, scheme).threat).toBe(before + 3);
+    expect(activeEncounterDeck(stayed).discard).toContain(instancesOf(stayed, "04053")[0]);
+  });
+
+  it("Uncertain Loyalties: already in alter-ego form, there is no flip prompt, only the choice", () => {
+    const atChoice = revealUncertainLoyalties({ hero: false });
+    expect(playerOf(atChoice, P1).identity.form).toBe("alterEgo");
+    expect(atChoice.pendingChoice?.options.map((o) => o.label)).toEqual([EXHAUST, THREAT]);
+    const scheme = atChoice.mainScheme.instanceId;
+    const before = inst(atChoice, scheme).threat;
+    const threat = answer(atChoice, ["1"], WAVE2_DEPS);
+    expect(inst(threat, identityOf(threat)).exhausted).toBe(false);
+    expect(inst(threat, scheme).threat).toBe(before + 3);
+    expect(activeEncounterDeck(threat).discard).toContain(instancesOf(threat, "04053")[0]);
   });
 
   it("The Viper: while engaged with you, your hand size is reduced by 1", () => {
