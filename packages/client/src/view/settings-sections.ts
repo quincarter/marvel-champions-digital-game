@@ -17,6 +17,7 @@ export type SettingsItemId =
   | "card-hover"
   | "card-language"
   | "inspect-card"
+  | "long-press-card"
   | "game-volume"
   | "music-volume"
   | "effects-volume"
@@ -87,6 +88,8 @@ export function settingsSectionsOf(input: {
   readonly cardHover: boolean;
   /** A phone: the "Inspect card" row, which picks the portrait Inspect layout (#358). */
   readonly inspectCard?: boolean;
+  /** A touch screen (a phone, a tablet, a touch laptop): the "Long press on a card" row (#1117). */
+  readonly longPress?: boolean;
   /** A bundle that carries more than one card language (the web): the "Card art language" row. */
   readonly cardLanguage?: boolean;
   readonly gameVolume?: boolean;
@@ -152,6 +155,7 @@ export function settingsSectionsOf(input: {
         ...(input.cardLanguage ? (["card-language"] as const) : []),
         ...(input.cardHover ? (["card-hover"] as const) : []),
         ...(input.inspectCard ? (["inspect-card"] as const) : []),
+        ...(input.longPress ? (["long-press-card"] as const) : []),
         "hover-hero",
         "hover-villain",
         "large-card-text",
