@@ -10,6 +10,7 @@
 import type { HeroIdentityCard } from "@mc/content";
 import {
   cardOf,
+  cardsInPlay,
   currentName,
   getInstance,
   getPlayer,
@@ -47,9 +48,30 @@ export function cardName(state: GameState, id: InstanceId, view?: ViewerContext)
     identityNameOf(state, id) ??
     schemeStage ??
     (instance.flipped ? currentName(state, id) : undefined) ??
+    sameNameQualified(state, id) ??
     cardOf(state, id)?.name ??
     "a card"
   );
+}
+
+/** The name a card in play goes by before any qualifier: an identity's face now up, else the printed title. */
+function plainNameInPlay(state: GameState, id: InstanceId): string | undefined {
+  const player = state.players.find((seat) => seat.identity.instanceId === id);
+  if (player && cardOf(state, id)?.type === "hero_identity") return identityFace(state, player).face.faceName;
+  return cardOf(state, id)?.name;
+}
+
+/**
+ * A card with a subtitle, named with it while another card in play shares its title (issue #1135): Otto Octavius's
+ * ally "Spider-Man" beside the Spider-Man hero reads "Spider-Man (Otto Octavius)", so a defender or target picker and
+ * the log line after it say which one. Null when the card has no subtitle, is an identity (`identityNameOf` names
+ * those), or nothing else in play shares its title.
+ */
+export function sameNameQualified(state: GameState, id: InstanceId): string | null {
+  const card = cardOf(state, id);
+  if (!card?.subtitle || card.type === "hero_identity") return null;
+  const clash = cardsInPlay(state).some((other) => other !== id && plainNameInPlay(state, other) === card.name);
+  return clash ? `${card.name} (${card.subtitle})` : null;
 }
 
 /**
@@ -83,7 +105,12 @@ export function optionLabelOf(
   if (!state || (option.ref.kind !== "card" && option.ref.kind !== "ability") || !option.ref.instanceId) {
     return option.label;
   }
-  return identityNameOf(state, option.ref.instanceId) ?? option.label;
+  const id = option.ref.instanceId;
+  return (
+    identityNameOf(state, id) ??
+    (option.label === cardOf(state, id)?.name ? sameNameQualified(state, id) : null) ??
+    option.label
+  );
 }
 
 /**
