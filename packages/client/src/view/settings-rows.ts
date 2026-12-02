@@ -43,6 +43,8 @@ import {
   type CardHoverScale,
   type InspectCard,
   INSPECT_CARD_VALUES,
+  type LongPressCard,
+  LONG_PRESS_CARD_VALUES,
   type CardSize,
   PLAY_AREA_ORDER_VALUES,
   SCHEME_FAN_BACKGROUND_VALUES,
@@ -822,6 +824,33 @@ export function inspectCardRowInfoOf(settings: Settings): InspectCardRowInfo {
 /** `settings` with the Inspect layout set; a value that is not one of the two changes nothing. */
 export function nextSettingsAfterInspectCard(settings: Settings, value: InspectCard): Settings {
   return INSPECT_CARD_VALUES.includes(value) ? { ...settings, inspectCard: value } : settings;
+}
+
+export const longPressCardLabels = (): Readonly<Record<LongPressCard, string>> => ({
+  inspect: t("settings.longPressCard.inspect"),
+  peek: t("settings.longPressCard.peek"),
+});
+
+export interface LongPressCardRowInfo {
+  readonly title: string;
+  readonly detail: string;
+  readonly options: readonly { readonly value: LongPressCard; readonly label: string }[];
+  readonly selected: LongPressCard;
+}
+
+/** What holding a finger on a table card does (#1117): open Inspect, or peek at the card until the finger lifts. */
+export function longPressCardRowInfoOf(settings: Settings): LongPressCardRowInfo {
+  return {
+    title: t("settings.longPressCard.title"),
+    detail: t("settings.longPressCard.detail"),
+    options: LONG_PRESS_CARD_VALUES.map((value) => ({ value, label: longPressCardLabels()[value] })),
+    selected: settings.longPressCard,
+  };
+}
+
+/** `settings` with the long press set; a value that is not one of the two changes nothing. */
+export function nextSettingsAfterLongPressCard(settings: Settings, value: LongPressCard): Settings {
+  return LONG_PRESS_CARD_VALUES.includes(value) ? { ...settings, longPressCard: value } : settings;
 }
 
 export interface CardLanguageRowInfo {

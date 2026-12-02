@@ -249,6 +249,13 @@ describe("parseSettingsOverrides", () => {
     expect(parseSettingsOverrides('{"inspectCard":true}')).toEqual({});
   });
 
+  test("longPressCard: inspect or peek are read, anything else falls back to the default (#1117)", () => {
+    expect(parseSettingsOverrides('{"longPressCard":"peek"}')).toEqual({ longPressCard: "peek" });
+    expect(parseSettingsOverrides('{"longPressCard":"inspect"}')).toEqual({ longPressCard: "inspect" });
+    expect(parseSettingsOverrides('{"longPressCard":"zoom"}')).toEqual({});
+    expect(parseSettingsOverrides('{"longPressCard":1}')).toEqual({});
+  });
+
   test("threatMeterStyle: only the four known styles are read", () => {
     expect(parseSettingsOverrides('{"threatMeterStyle":"beside"}')).toEqual({ threatMeterStyle: "beside" });
     expect(parseSettingsOverrides('{"threatMeterStyle":"huge"}')).toEqual({});

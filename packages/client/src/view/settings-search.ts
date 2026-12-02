@@ -114,6 +114,7 @@ export const SETTINGS_KEYWORDS: Partial<Readonly<Record<SettingsItemId, readonly
   "token-motion": ["first player", "animation"],
   "card-hover": ["mouse", "popover", "preview", "zoom"],
   "inspect-card": ["long press", "zoom", "preview", "portrait"],
+  "long-press-card": ["hold", "touch", "peek", "preview", "zoom", "inspect"],
   "hover-hero": ["mouse", "popover", "preview"],
   "hover-villain": ["mouse", "popover", "preview"],
   "deck-counts-hero": ["cards left", "deck size", "remaining"],
