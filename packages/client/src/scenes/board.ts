@@ -428,6 +428,8 @@ export class BoardScene extends Phaser.Scene {
   #hover: HoverPreview | null = null;
   /** True while Inspect is held past the tap: the focused card shows enlarged (`#setZoom`). */
   #zoomOn = false;
+  /** The finger holding a table card while long-press Peek shows it (`#startPeek`, #1117), until that finger lifts. */
+  #peek: { readonly pointer: Phaser.Input.Pointer; readonly downTime: number } | null = null;
   /** Whose turn (and which round) focus was last put at the start of the hand for (`turnStartFocus`). */
   #turnFocusKey: string | null = null;
 
@@ -718,6 +720,7 @@ export class BoardScene extends Phaser.Scene {
     this.#focus = null;
     this.#turnFocusKey = null;
     this.#zoomOn = false;
+    this.#endPeek();
     this.#controller.setUndoFocus(false);
     // Nothing done on a replay reaches a game: every input mode and dispatch is a no-op (the host refuses commands too).
     this.#controller.setReadOnly(this.#replay !== null);
@@ -962,6 +965,7 @@ export class BoardScene extends Phaser.Scene {
     this.game.events.on("mc-use-ability", this.#onInspectUseAbility, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.#zoomOn = false;
+      this.#endPeek();
       this.#hover?.destroy();
       this.#hover = null;
       this.scale.off("resize", onResize, this);
@@ -1036,8 +1040,19 @@ export class BoardScene extends Phaser.Scene {
         logRect: () => this.#logRect,
         hitRect: (id: string) => this.#frame.hitRects.get(id as InstanceId) ?? null,
         hoverShown: () => this.#hover?.shownKey ?? null,
+        // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows.
+        hoverRect: () => this.#hover?.shownRect ?? null,
         // The focus ring's key (keyboard or pad moved it), null when nothing is focused.
         focusedKey: () => (this.#focus ? focusKey(this.#focus) : null),
+        // Where the focus ring and the hand's tag layer sit in the display list, and each hand tag's lines (#1126).
+        handTagOrder: () => {
+          const layer = this.#frame.handTagLayer[0];
+          return {
+            ring: this.#focusRing ? this.children.getIndex(this.#focusRing.graphics) : -1,
+            tagLayer: layer ? this.children.getIndex(layer) : -1,
+            tags: this.#frame.handTags.map((tag) => tag.getWrappedText()),
+          };
+        },
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -3374,7 +3389,7 @@ export class BoardScene extends Phaser.Scene {
    * The area the card popover may use now, or null when it must not show. `mouse` is false for the held-Inspect zoom,
    * which has no pointer and shows on any form factor (a pad is what holds Y on a handheld).
    */
-  #hoverArea(mouse: boolean): Rect | null {
+  #hoverArea(mouse: boolean, peek = false): Rect | null {
     const { width, height } = this.scale.gameSize;
     // A choice sheet the docked villain phase covers is hidden and inert (`sheetIsCovered`): it is no overlay.
     const manager = this.scene.manager;
@@ -3397,7 +3412,8 @@ export class BoardScene extends Phaser.Scene {
     return hoverArea({
       formFactor: mouse ? formFactorFor(width, height) : "desktop",
       mouse: true,
-      scale: appSession().settings.cardHoverScale,
+      // Long-press Peek is its own setting: the desktop popover's being off does not turn it off.
+      scale: peek ? "2.5x" : appSession().settings.cardHoverScale,
       overlays,
       villainPhaseKey: SCENES.villainPhase,
       dockPanel: this.#villainDockRects?.panel ?? (this.#layout?.tabbed ? null : this.#logRect),
@@ -3405,13 +3421,64 @@ export class BoardScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * A finger held on a table card with Settings ▸ Long press on Peek (#1117): the card shows enlarged just above the
+   * finger (`view/long-press-peek.ts`) until it lifts (`#onTableUp`), instead of Inspect opening. False (Inspect opens
+   * as before) for a mouse, with the setting on Inspect, or while a sheet covers the table.
+   */
+  #startPeek(id: InstanceId, pointer: Phaser.Input.Pointer): boolean {
+    const hover = this.#hover;
+    if (!hover || appSession().settings.longPressCard !== "peek" || isMousePointer(pointer)) return false;
+    // The finger already scrolled the table: the press is the scroll's, neither a peek nor Inspect.
+    if (this.#tableDrag.scrolling) return true;
+    if (!this.#hoverArea(false, true)) return false;
+    const at = { x: pointer.x, y: pointer.y };
+    this.#peek = { pointer, downTime: pointer.downTime };
+    // Read on every Board draw: a card that leaves the table (or a sheet that opens over it) takes the popover down.
+    hover.pin(() => {
+      const rect = this.#cardRect(id);
+      const area = this.#hoverArea(false, true);
+      return rect && area ? { id, rect, area, at } : null;
+    });
+    // Nothing to show (a hidden card): the hold opens Inspect as it always did, rather than doing nothing.
+    if (hover.shownKey === null) {
+      this.#endPeek();
+      return false;
+    }
+    // The peek owns this press now: the table does not scroll under it as the finger drifts.
+    this.#tableDrag.up(pointer.id);
+    this.events.on(Phaser.Scenes.Events.UPDATE, this.#watchPeek, this);
+    return true;
+  }
+
+  /**
+   * A scene drawn over the Board (a sheet that opened mid-hold, a chrome button) can take the lift, so the Board never
+   * hears it: each frame, a finger that is no longer down (or is down on a new press) ends the peek too.
+   */
+  readonly #watchPeek = (): void => {
+    const peek = this.#peek;
+    if (peek && (!peek.pointer.isDown || peek.pointer.downTime !== peek.downTime)) this.#endPeek();
+  };
+
+  #endPeek(): void {
+    this.events.off(Phaser.Scenes.Events.UPDATE, this.#watchPeek, this);
+    if (!this.#peek) return;
+    this.#peek = null;
+    this.#hover?.unpin();
+    // A pad's held Y zoom that the peek took over comes back.
+    if (this.#zoomOn) this.#setZoom(true);
+  }
+
   /** Hold Inspect (Y / E / O) opened or closed the enlarged focused card (`view/inspect-hold.ts`). */
   #setZoom(zooming: boolean): void {
     this.#zoomOn = zooming;
     if (!zooming) {
-      this.#hover?.unpin();
+      // A finger's peek owns the popover until it lifts.
+      if (!this.#peek) this.#hover?.unpin();
       return;
     }
+    // A finger's peek keeps the popover; the zoom shows once it lifts (`#endPeek`).
+    if (this.#peek) return;
     // Read live on every Board draw, so the popover follows the focus as it moves and goes when it is not on a card.
     this.#hover?.pin(() => {
       const card = zoomCardOf(this.#zoomOn, this.#focusRegion === "board" ? this.#focus : null, this.#logFocused);
@@ -3532,7 +3599,10 @@ export class BoardScene extends Phaser.Scene {
     if (delta !== 0 && this.#layout) this.#scrollTableTo(this.#layout.scrollY + delta);
   };
 
-  readonly #onTableUp = (pointer: Phaser.Input.Pointer): void => this.#tableDrag.up(pointer.id);
+  readonly #onTableUp = (pointer: Phaser.Input.Pointer): void => {
+    this.#tableDrag.up(pointer.id);
+    if (this.#peek?.pointer === pointer) this.#endPeek();
+  };
 
   /**
    * The ground and the input shield of the pinned bands on a scrolling table: scrolled content passes under the chrome
@@ -3640,6 +3710,16 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    // On a hand card the ring runs along the card's top edge, where its tag hangs: the ring goes under the tags, over
+    // the cards, so the tag stays readable (#1126). It is then also under what the board draws after the hand (the
+    // tabbed strip's scroll fade, the piles), as the card itself is.
+    const tagLayer = this.#frame.handTagLayer[0];
+    if (
+      focus.kind === "card" &&
+      tagLayer?.active &&
+      this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
+    )
+      this.children.moveBelow(this.#focusRing.graphics, tagLayer);
     return focus.kind === "card" && glyphsFitLayout(this.#layout?.tabbed ?? true) ? rect : null;
   }
 
@@ -3662,6 +3742,7 @@ export class BoardScene extends Phaser.Scene {
         if (modeTap === "own" || !this.#controller.tapInMode(id)) onTap?.();
       },
       onInspect: () => this.#inspect(id),
+      onHoldPeek: (pointer) => this.#startPeek(id, pointer),
       onDrag: drag?.onDrag,
       onDragEnd: drag?.onDragEnd,
       key: id as string,

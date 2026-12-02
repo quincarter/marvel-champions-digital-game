@@ -149,3 +149,36 @@ describe("mc-decks-list scrolling", () => {
     expect(scroller.scrollTop).toBe(0);
   });
 });
+
+describe("mc-decks-list on a short screen (#1120)", () => {
+  const rectOf = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
+  const io = (open: "paste" | "marvelcdb" | null) => ({ ...list().io, open });
+
+  it("scrolls itself to show an Import / Export field that just opened, once, and not while it stays open", async () => {
+    const element = await mount(list());
+    element.getBoundingClientRect = rectOf(0, 250);
+    const box = element.shadowRoot!.querySelector<HTMLElement>(".io")!;
+    box.getBoundingClientRect = rectOf(180, 400);
+    element.model = list({ io: io("marvelcdb") });
+    await element.updateComplete;
+    await (box as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    expect(element.scrollTop).toBe(150);
+    element.scrollTop = 0;
+    element.model = list({ io: { ...io("marvelcdb"), marvelcdbText: "https://marvelcdb.com/decklist/view/1" } });
+    await element.updateComplete;
+    await (box as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    expect(element.scrollTop).toBe(0);
+  });
+
+  it("leaves the section where it is when the opened field already fits", async () => {
+    const element = await mount(list());
+    element.getBoundingClientRect = rectOf(0, 500);
+    const box = element.shadowRoot!.querySelector<HTMLElement>(".io")!;
+    box.getBoundingClientRect = rectOf(180, 400);
+    element.model = list({ io: io("paste") });
+    await element.updateComplete;
+    await (box as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
+    await Promise.resolve();
+    expect(element.scrollTop).toBe(0);
+  });
+});

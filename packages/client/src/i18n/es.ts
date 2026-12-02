@@ -2333,6 +2333,11 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
     "En un teléfono en vertical, Carta grande muestra la carta entera a lo ancho de la hoja con el texto debajo. Lado a lado muestra una imagen pequeña junto al texto.",
   "settings.inspectCard.large": "Carta grande",
   "settings.inspectCard.sideBySide": "Lado a lado",
+  "settings.longPressCard.title": "Pulsación larga en una carta",
+  "settings.longPressCard.detail":
+    "Qué hace mantener el dedo sobre una carta de la mesa. Examinar abre los detalles de la carta. Vistazo al mantener muestra la carta más grande encima del dedo, y al levantarlo desaparece.",
+  "settings.longPressCard.inspect": "Examinar",
+  "settings.longPressCard.peek": "Vistazo al mantener",
   "settings.cardLanguage.title": "Idioma del arte de las cartas",
   "settings.cardLanguage.detail":
     "En qué idioma están impresas las imágenes de las cartas. Las cartas sin imagen traducida siguen en inglés.",

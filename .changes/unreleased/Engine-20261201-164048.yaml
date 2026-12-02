@@ -1,0 +1,3 @@
+kind: Engine
+body: 'The `cardMoved` event carries an optional `why`, set to `{ kind: "playerEliminated" }` on every move of an eliminated player''s cleanup, so the log tells that cleanup from a mill by the move itself (#1118).'
+time: 2026-12-01T16:40:48.2942856-05:00

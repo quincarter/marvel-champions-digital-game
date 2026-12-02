@@ -14,6 +14,7 @@ import {
   type LegalActions,
   type PlayerId,
 } from "@mc/engine";
+import { unpayableTag } from "./hand-reason.js";
 
 /** Whether the shown top card can be played now, and in a few words why not when it cannot. */
 export interface DeckTopStatus {
@@ -45,7 +46,7 @@ export function deckTopStatus(actions: LegalActions | null, topId: InstanceId): 
   if (illegal) {
     const tag =
       illegal.reason === "insufficient_resources"
-        ? "can't afford"
+        ? unpayableTag(illegal.message)
         : illegal.reason === "limit_reached"
           ? "used"
           : "can't play";
