@@ -43,5 +43,6 @@ export function schemeTokenStripsForRoom(
   if (fitsAll || strips.length < 2) return strips;
   const joined = strips.map((strip) => strip.text).join(" · ");
   if (!oneLine(joined)) return strips;
-  return [{ kind: strips.some((strip) => strip.kind === "acceleration") ? "acceleration" : "counter", text: joined }];
+  // The threat-red acceleration tone only when every part is acceleration: a counter in the line keeps it neutral.
+  return [{ kind: strips.every((strip) => strip.kind === "acceleration") ? "acceleration" : "counter", text: joined }];
 }

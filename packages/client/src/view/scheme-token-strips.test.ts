@@ -44,7 +44,7 @@ describe("schemeTokenStripsForRoom", () => {
   });
   it("joins them into one line when the room is short but the width is there", () => {
     expect(schemeTokenStripsForRoom(strips, false, () => true)).toEqual([
-      { kind: "acceleration", text: "TEST COUNTER ×1 · ACCELERATION TOKENS ×2" },
+      { kind: "counter", text: "TEST COUNTER ×1 · ACCELERATION TOKENS ×2" },
     ]);
   });
 });

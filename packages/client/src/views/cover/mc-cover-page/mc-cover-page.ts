@@ -61,6 +61,7 @@ export class McCoverPage extends LitElement {
     const chip = this.renderRoot.querySelector<HTMLElement>(".chip");
     if (!m || !m.phone || !chip) {
       if (this.short) this.short = false;
+      this.#measured = "";
       return;
     }
     // Measured once per chip text and width: the whole chip when it fits beside the toggle, else the code alone.

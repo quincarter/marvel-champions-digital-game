@@ -543,8 +543,9 @@ export function drawScheme(
   }
   // Counters, then acceleration tokens, last and only where the room is left (issue #1135): the area notes and the
   // ability line above matter more to a short row.
-  // The ability line's floor (48px under the text top) is for the tall rows; a phone's Threat-tab row with nothing
-  // above the strips starts them right under the subtitle so they fit where the row has the room.
+  // The ability line's floor (48px under the text top) is for the ability line; with nothing drawn above the strips
+  // (no area note, tucked strip or ability line) they start right under the subtitle, on any row, so a phone's short
+  // Threat-tab row has room for them.
   if (abilityTop === firstLineTop)
     abilityTop = Math.min(abilityTop, subtitleTop + Math.ceil(subtitleText.visible ? subtitleText.height : 0) + 2);
   const allStrips = schemeTokenStrips(scheme);

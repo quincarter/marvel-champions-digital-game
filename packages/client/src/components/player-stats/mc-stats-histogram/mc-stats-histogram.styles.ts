@@ -12,8 +12,8 @@ export const McStatsHistogramStyles = [
     :host {
       display: contents;
     }
-    /* The theme toggle floats at the top centre (a 20px tab on a phone, a 30px button from 600px, \`floatingThemeSlot\`):
-       the popup starts below it instead of under it. */
+    /* The theme toggle floats at the top centre (a 20px tab on a phone, a 30px button from 600px,
+       \`floatingThemeSlot\`): the popup starts below it instead of under it. */
     mc-dialog {
       padding-top: 26px;
     }
