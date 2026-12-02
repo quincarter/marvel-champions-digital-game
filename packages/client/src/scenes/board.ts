@@ -30,7 +30,7 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
-import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { cardArt, type CardArt } from "../art/card-art.js";
@@ -1069,6 +1069,25 @@ export class BoardScene extends Phaser.Scene {
             tagLayer: layer ? this.children.getIndex(layer) : -1,
             tags: this.#frame.handTags.map((tag) => tag.getWrappedText()),
           };
+        },
+        // A mill reveal of `discarded` real cards from the top of the first seat's deck, the first `toHand` of them
+        // returned to hand (a long mill the engine's cards rarely make): draws the strip and its "+N more" tile.
+        millReveal: (discarded: number, toHand: number) => {
+          const game = appSession().store.state.game;
+          const playerId = game?.players[0]?.playerId;
+          if (!game || !playerId) return 0;
+          const picked = Object.keys(game.instances).slice(0, discarded) as InstanceId[];
+          const deck = { kind: "deck", playerId } as ZoneId;
+          const discard = { kind: "discard", playerId } as ZoneId;
+          const hand = { kind: "hand", playerId } as ZoneId;
+          const move = (instanceId: InstanceId, from: ZoneId, to: ZoneId): GameEvent =>
+            ({ type: "cardMoved", instanceId, cardId: game.instances[instanceId]!.cardId, from, to }) as GameEvent;
+          this.#motion.queueMills([
+            ...picked.map((id) => move(id, deck, discard)),
+            ...picked.slice(0, toHand).map((id) => move(id, discard, hand)),
+          ]);
+          this.#draw();
+          return picked.length;
         },
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],

@@ -3887,4 +3887,5 @@ export const en = {
   "divide.wasted": "only {left} threat left, {wasted} wasted",
   // #1135: a mill too long for the strip keeps a tile that opens every card.
   "mill.more": "+{count} more",
+  "mill.viewAll": "View all",
 } as const;

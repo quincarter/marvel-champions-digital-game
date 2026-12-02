@@ -504,23 +504,34 @@ export class BoardMotion {
       onTap(zone, dismiss, `mill-card:${instanceId}`);
       hits.push({ id: instanceId, rect });
     };
-    reveal.discarded.forEach((card, index) => drawCard(card.instanceId, layout.discarded[index]!, surface.paper.hex));
+    reveal.discarded.forEach((card, index) => {
+      // A capped row has fewer rects than cards: the rest are in the "+N more" view.
+      const rect = layout.discarded[index];
+      if (rect) drawCard(card.instanceId, rect, surface.paper.hex);
+    });
     reveal.toHand.forEach((card, index) => {
       const rect = layout.toHand[index];
       if (rect) drawCard(card.instanceId, rect, signal.heal.hex);
     });
     const hiddenCount = millHiddenCount(reveal, layout);
-    // No tile when every card already has a slot (the hand row is complete): it would read "+0 more".
-    if (layout.more && hiddenCount > 0) {
+    // The tile stays whenever a row is capped, even with every card shown across the two rows (a card's return can
+    // be the one without a rect): "+N more" for unseen cards, else "View all".
+    if (layout.more) {
       const rect = layout.more;
       const tile = scene.add.graphics().setDepth(1002);
       tile.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
       tile.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
       const text = scene.add
-        .text(rect.x + 2, rect.y + rect.height / 2, t("mill.more", { count: hiddenCount }), {
-          ...textStyle(typeRole.label, surface.ink.hex),
-          align: "center",
-        })
+        .text(
+          rect.x + 2,
+          rect.y + rect.height / 2,
+          // Two lines ("+17" over "more"): the narrow tile would cut one line short.
+          (hiddenCount > 0 ? t("mill.more", { count: hiddenCount }) : t("mill.viewAll")).replace(" ", "\n"),
+          {
+            ...textStyle(typeRole.label, surface.ink.hex),
+            align: "center",
+          },
+        )
         .setOrigin(0, 0.5)
         .setDepth(1003);
       fitText(text, rect.width - 4, typeRole.label.size);
@@ -556,6 +567,17 @@ export class BoardMotion {
   }
 
   /**
+   * Queues the mill reveals a list of events makes, with no other motion (the `__mcBoardDebug.millReveal` e2e hook,
+   * which feeds it moves of real card instances so the strip draws as in a long mill).
+   */
+  queueMills(events: readonly GameEvent[]): void {
+    // At most the last three wait: a long run of them would be read after the game has moved on.
+    const step = advanceMills(events, this.#openMill);
+    this.#openMill = step.open;
+    this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
+  }
+
+  /**
    * A fresh state landed. Starts its beats now — reduced motion still gets the
    * beat, it just doesn't travel (`drawBeats`) — and holds its moves for the
    * next draw. Also starts every other timed motion this batch of events
@@ -567,10 +589,7 @@ export class BoardMotion {
     this.#beats = beatsFrom(events).map((beat) => ({ beat, startedAt: now }));
     this.#pendingMoves = events;
     this.#holdDrawnCards(events, now);
-    // At most the last three wait: a long run of them would be read after the game has moved on.
-    const step = advanceMills(events, this.#openMill);
-    this.#openMill = step.open;
-    this.#mills = [...this.#mills, ...step.reveals.map((reveal) => ({ reveal, shownAt: null }))].slice(-3);
+    this.queueMills(events);
 
     const transition = phaseTransitionFrom(events);
     if (transition) {

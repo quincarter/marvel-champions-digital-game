@@ -127,7 +127,7 @@ export interface MillStripLayout {
   /** One rect per card shown, in the reveal's order; a card that went to hand is in both lists. */
   readonly discarded: readonly Rect[];
   readonly toHand: readonly Rect[];
-  /** The "+N more" tile after the discarded cards, when not every card fits; it opens the full list. It is drawn only when `millHiddenCount` is above 0. */
+  /** The "+N more" tile after the discarded cards, when not every card fits; it opens the full list. It reads "+N more" while `millHiddenCount` is above 0, else "View all" (every card shows but a row is capped). */
   readonly more: Rect | null;
 }
 

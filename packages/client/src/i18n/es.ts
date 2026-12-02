@@ -3952,4 +3952,5 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "divide.wasted": "solo quedan {left} de amenaza, se pierden {wasted}",
   // #1135: a mill too long for the strip keeps a tile that opens every card.
   "mill.more": "+{count} más",
+  "mill.viewAll": "Ver todo",
 };

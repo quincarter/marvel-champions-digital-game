@@ -178,15 +178,40 @@ describe("millStripLayout", () => {
       expect(inside(layout.panel, rect)).toBe(true);
   });
 
-  test("SE: 7 discarded and all 7 to hand leave nothing hidden, so no tile is due", () => {
+  test("SE: 7 discarded and all 7 to hand hide no card, but the capped discarded row keeps the tile", () => {
     const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 7, 7, true);
     expect(layout.toHand).toHaveLength(7);
     expect(hiddenOf(7, 7, layout)).toBe(0);
+    expect(layout.more).not.toBeNull();
     const rects = [...layout.discarded, ...layout.toHand];
     for (const rect of rects) expect(inside(layout.panel, rect)).toBe(true);
     for (const a of layout.discarded)
       for (const b of rects) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
   });
+
+  test.each([
+    ["B..J then A (A's return is the one cut off)", [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]],
+    ["reversed", [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]],
+    ["mixed", [4, 0, 9, 2, 7, 1, 8, 3, 6, 5]],
+  ])(
+    "SE, 10 discarded and all returned (%s): every id is visible yet the capped hand row keeps the tile",
+    (_name, order) => {
+      const base = revealOf(10, 10);
+      const reveal = { ...base, toHand: order.map((n) => base.discarded[n]!) };
+      const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 10, 10, true);
+      expect(layout.toHand.length).toBeLessThan(10);
+      expect(layout.more).not.toBeNull();
+      const seen = new Set([
+        ...reveal.discarded.slice(0, layout.discarded.length),
+        ...reveal.toHand.slice(0, layout.toHand.length),
+      ]);
+      // Whatever is unseen is counted once; the overflow view still lists and tags all ten.
+      expect(millHiddenCount(reveal, layout)).toBe(10 - seen.size);
+      const view = millOverflowView(reveal, "To hand");
+      expect(view.ids).toHaveLength(10);
+      expect(Object.keys(view.tags)).toHaveLength(10);
+    },
+  );
 
   test("the 40 + 40 strip's N is the distinct cards shown in neither row", () => {
     const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 40, 40, true);
