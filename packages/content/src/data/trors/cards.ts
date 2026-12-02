@@ -1289,8 +1289,8 @@ export const TRORS_CARDS: readonly AnyCard[] = [
     traits: [],
     keywords: [],
     text: {
-      printed: "Give to the Jessica Drew Player.\n• Exhaust Jessica Drew → remove Uncertain Loyalties from the game.\n• Place 3 threat on the main scheme. Discard this obligation.",
-      current: "Give to the Jessica Drew Player.\n• Exhaust Jessica Drew → remove Uncertain Loyalties from the game.\n• Place 3 threat on the main scheme. Discard this obligation.",
+      printed: "Give to the Jessica Drew Player.\nYou may flip to alter-ego form. Choose:\n• Exhaust Jessica Drew → remove Uncertain Loyalties from the game.\n• Place 3 threat on the main scheme. Discard this obligation.",
+      current: "Give to the Jessica Drew Player.\nYou may flip to alter-ego form. Choose:\n• Exhaust Jessica Drew → remove Uncertain Loyalties from the game.\n• Place 3 threat on the main scheme. Discard this obligation.",
     },
     abilities: [{ id: abilityId("04053.obligation") }],
   },
