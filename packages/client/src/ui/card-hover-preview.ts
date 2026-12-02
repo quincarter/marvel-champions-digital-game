@@ -404,6 +404,10 @@ export class HoverPreview {
       return;
     }
     if (this.#keepThroughDraw()) return;
+    // A popover not up yet (its hover delay, or held for its picture) has nothing to rebuild: its timer stays, and
+    // `#show` checks the card is still under the pointer when it fires. Restarting it here would lose it, since right
+    // after a draw the new pictures are not hit-tested yet, and the picture it asked for landing is what redrew (#1138).
+    if (this.#visual === null && this.#pendingId !== null && this.#timer !== null) return;
     const wasShown = this.#shownId !== null;
     this.#clear();
     const pointer = this.#pointer;
