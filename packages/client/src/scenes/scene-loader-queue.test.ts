@@ -35,7 +35,19 @@ const { RUNNING, PENDING: OFF } = CONST;
 
 /** Systems stand-in: the status the manager and bridge read, and how many times the scene really started. */
 class FakeSystems {
-  readonly events = { once: () => {}, on: () => {}, emit: () => {} };
+  private readonly handlers = new Map<string, Set<() => void>>();
+  readonly events = {
+    once: (name: string, fn: () => void) => {
+      if (!this.handlers.has(name)) this.handlers.set(name, new Set());
+      this.handlers.get(name)!.add(fn);
+    },
+    off: (name: string, fn: () => void) => void this.handlers.get(name)?.delete(fn),
+    on: () => {},
+    emit: (name: string) => {
+      for (const fn of [...(this.handlers.get(name) ?? [])]) fn();
+      this.handlers.delete(name);
+    },
+  };
   readonly settings: { key: string; status: number };
   starts = 0;
   game: unknown;
@@ -48,6 +60,7 @@ class FakeSystems {
   isTransitioning = (): boolean => false;
   shutdown(): void {
     this.settings.status = OFF;
+    this.events.emit("shutdown");
   }
   start(): void {
     this.starts++;
@@ -131,6 +144,31 @@ describe("a deferred start whose chunk fails, against Phaser's real queue", () =
       expect(router.pending).toBeNull();
     });
   }
+});
+
+describe("a deferred start whose source scene ends before the chunk lands", () => {
+  it("is dropped: the reopened source is not stopped, nothing starts, the navigation ends and no camera is restored", async () => {
+    let land = (): void => {};
+    chunks.hold.set(SCENES.decks, new Promise<void>((resolve) => (land = resolve)));
+    const { manager, title, router, plugin, sys } = setup();
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    expect(router.pending?.route.id).toBe("decks");
+    // The source's visit ends and a new one begins before the import resolves (a forced direct start, a restart).
+    expect(isStartPending(plugin)).toBe(true);
+    title.sys.shutdown();
+    title.sys.settings.status = RUNNING;
+    // The new visit takes taps at once, not after the old chunk lands.
+    expect(isStartPending(plugin)).toBe(false);
+    land();
+    await settle();
+    manager.processQueue();
+    expect(manager._queue).toEqual([]);
+    expect(title.sys.settings.status).toBe(RUNNING);
+    expect(sys(SCENES.decks)?.starts ?? 0).toBe(0);
+    expect(title.cameras.main.resetFX).not.toHaveBeenCalled();
+    expect(router.pending).toBeNull();
+    expect(isStartPending(plugin)).toBe(false);
+  });
 });
 
 describe("a launch's ticket, carried through the loader and Phaser's queue", () => {
