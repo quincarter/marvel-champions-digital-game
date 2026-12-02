@@ -1,0 +1,517 @@
+{
+  "date": "2026-12-02T06:34:50.177Z",
+  "profile": "phone",
+  "viewport": {
+    "width": 412,
+    "height": 924
+  },
+  "cpuThrottle": 4,
+  "cpuThrottleNote": "CDP CPU throttling simulates main-thread pressure; renderer process CPU % under it includes the throttle's own spinning and is not device CPU or battery use.",
+  "options": {
+    "idleSeconds": 60,
+    "steps": 40,
+    "repeat": 1,
+    "loopsleepRequested": "on",
+    "headed": false
+  },
+  "loopSleepObserved": [
+    "sleeping",
+    "running"
+  ],
+  "provenance": {
+    "checkout": {
+      "sha": "42824d6e364d99deb63af73f2de5e3de1ef1ac21",
+      "dirty": false
+    },
+    "build": {
+      "sha": "42824d6e364d99deb63af73f2de5e3de1ef1ac21",
+      "dirty": false,
+      "builtAt": "2026-12-02T06:20:13.292Z"
+    },
+    "reusedBuild": true,
+    "buildMatchesCheckout": true,
+    "buildMode": "e2e",
+    "buildArgs": [
+      "build",
+      "--mode",
+      "e2e",
+      "--outDir",
+      "dist-bench",
+      "--emptyOutDir"
+    ],
+    "buildId": {
+      "id": "3d95ba72-0d93-42c6-a820-641a9ff6b501"
+    },
+    "launchArgs": [
+      "--use-angle=d3d11",
+      "--enable-gpu",
+      "--ignore-gpu-blocklist"
+    ],
+    "node": "v24.21.0",
+    "machine": "AMD Ryzen 9 9950X3D 16-Core Processor          , 32 threads"
+  },
+  "screens": [
+    {
+      "run": 1,
+      "screen": "title",
+      "scene": "Title",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "loopSleepObserved": "sleeping",
+      "stopCount": 19,
+      "sceneActiveMs": 3441,
+      "readyMs": 3789,
+      "idle": {
+        "seconds": 60.01,
+        "globalRafCallbacksPerSec": 3.43,
+        "phaserLoopTicksPerSec": 3.8,
+        "phaserDrawsPerSec": 0.47,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 0.68,
+        "scriptPct": 0.26,
+        "layoutPct": 0.01,
+        "cpuPctOfOneCore": {
+          "browser": 0.27,
+          "renderer": 100.78,
+          "GPU": 0.12,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.24
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 38.19,
+        "jsHeapTotalMB": 39.73,
+        "domNodes": 2630
+      },
+      "active": {
+        "seconds": 26.87,
+        "globalRafCallbacksPerSec": 60,
+        "phaserLoopTicksPerSec": 60.04,
+        "phaserDrawsPerSec": 1.97,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 5.39,
+        "scriptPct": 2.46,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.98,
+          "renderer": 101.99,
+          "GPU": 0.46,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.21
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 38.61,
+        "jsHeapTotalMB": 41.23,
+        "domNodes": 2630,
+        "work": {
+          "steps": 40,
+          "hovers": 0,
+          "scrolls": 40,
+          "scrollsMoved": 0,
+          "scrollPx": 0,
+          "taps": 0,
+          "tapsMissed": 0
+        },
+        "stepMsP50": 566,
+        "stepMsP95": 571,
+        "sceneBefore": [
+          "Title",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneAfter": [
+          "Title",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneUnchanged": true
+      }
+    },
+    {
+      "run": 1,
+      "screen": "decks",
+      "scene": "Decks",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "loopSleepObserved": "sleeping",
+      "stopCount": 155,
+      "sceneActiveMs": 3205,
+      "readyMs": 3483,
+      "idle": {
+        "seconds": 60.01,
+        "globalRafCallbacksPerSec": 0.83,
+        "phaserLoopTicksPerSec": 1.25,
+        "phaserDrawsPerSec": 0.42,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 0.57,
+        "scriptPct": 0.17,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.27,
+          "renderer": 100.63,
+          "GPU": 0.09,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.23
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 42.3,
+        "jsHeapTotalMB": 43.48,
+        "domNodes": 11552
+      },
+      "active": {
+        "seconds": 28.24,
+        "globalRafCallbacksPerSec": 60.97,
+        "phaserLoopTicksPerSec": 59.41,
+        "phaserDrawsPerSec": 1.98,
+        "longTasks": 5,
+        "longTaskMs": 342,
+        "mainThreadBusyPct": 10.92,
+        "scriptPct": 2.86,
+        "layoutPct": 0.09,
+        "cpuPctOfOneCore": {
+          "browser": 1.03,
+          "renderer": 103.94,
+          "GPU": 0.51,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.21
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 43.94,
+        "jsHeapTotalMB": 53.48,
+        "domNodes": 11926,
+        "work": {
+          "steps": 40,
+          "hovers": 0,
+          "scrolls": 40,
+          "scrollsMoved": 0,
+          "scrollPx": 0,
+          "taps": 10,
+          "tapsMissed": 0
+        },
+        "stepMsP50": 584,
+        "stepMsP95": 673,
+        "sceneBefore": [
+          "Decks",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneAfter": [
+          "Decks",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneUnchanged": true
+      }
+    },
+    {
+      "run": 1,
+      "screen": "deck-builder",
+      "scene": "DeckBuilder",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "loopSleepObserved": "sleeping",
+      "stopCount": 9,
+      "sceneActiveMs": 2738,
+      "readyMs": 3071,
+      "idle": {
+        "seconds": 60.01,
+        "globalRafCallbacksPerSec": 0.72,
+        "phaserLoopTicksPerSec": 1.08,
+        "phaserDrawsPerSec": 0.37,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 0.41,
+        "scriptPct": 0.14,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.27,
+          "renderer": 100.35,
+          "GPU": 0.09,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 38.65,
+        "jsHeapTotalMB": 40.48,
+        "domNodes": 3051
+      },
+      "active": {
+        "seconds": 27.98,
+        "globalRafCallbacksPerSec": 59.89,
+        "phaserLoopTicksPerSec": 59.93,
+        "phaserDrawsPerSec": 1.97,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 9.55,
+        "scriptPct": 2.86,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 1.24,
+          "renderer": 103.27,
+          "GPU": 0.47,
+          "network.mojom.NetworkService": 0.13,
+          "audio.mojom.AudioService": 0.23
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 39.51,
+        "jsHeapTotalMB": 48.23,
+        "domNodes": 3051,
+        "work": {
+          "steps": 40,
+          "hovers": 0,
+          "scrolls": 40,
+          "scrollsMoved": 0,
+          "scrollPx": 0,
+          "taps": 0,
+          "tapsMissed": 10
+        },
+        "stepMsP50": 597,
+        "stepMsP95": 611,
+        "sceneBefore": [
+          "DeckBuilder",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneAfter": [
+          "DeckBuilder",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneUnchanged": true
+      }
+    },
+    {
+      "run": 1,
+      "screen": "seats",
+      "scene": "Seats",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "loopSleepObserved": "sleeping",
+      "stopCount": 104,
+      "sceneActiveMs": 3179,
+      "readyMs": 3602,
+      "idle": {
+        "seconds": 60.01,
+        "globalRafCallbacksPerSec": 0.73,
+        "phaserLoopTicksPerSec": 1.1,
+        "phaserDrawsPerSec": 0.37,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 0.47,
+        "scriptPct": 0.14,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.26,
+          "renderer": 100.48,
+          "GPU": 0.09,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.22
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 42.11,
+        "jsHeapTotalMB": 43.98,
+        "domNodes": 7548
+      },
+      "active": {
+        "seconds": 27.18,
+        "globalRafCallbacksPerSec": 59.97,
+        "phaserLoopTicksPerSec": 60,
+        "phaserDrawsPerSec": 1.99,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 7.41,
+        "scriptPct": 2.78,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 1.02,
+          "renderer": 102.44,
+          "GPU": 0.46,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.21
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 42.51,
+        "jsHeapTotalMB": 46.98,
+        "domNodes": 7548,
+        "work": {
+          "steps": 40,
+          "hovers": 0,
+          "scrolls": 40,
+          "scrollsMoved": 0,
+          "scrollPx": 0,
+          "taps": 0,
+          "tapsMissed": 10
+        },
+        "stepMsP50": 569,
+        "stepMsP95": 584,
+        "sceneBefore": [
+          "Seats",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneAfter": [
+          "Seats",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneUnchanged": true
+      }
+    },
+    {
+      "run": 1,
+      "screen": "pause",
+      "scene": "PauseOverlay",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "loopSleepObserved": "running",
+      "stopCount": 39,
+      "sceneActiveMs": 3301,
+      "readyMs": 3612,
+      "idle": {
+        "seconds": 60,
+        "globalRafCallbacksPerSec": 60.02,
+        "phaserLoopTicksPerSec": 60.02,
+        "phaserDrawsPerSec": 1.97,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 9.98,
+        "scriptPct": 8.39,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.26,
+          "renderer": 103.2,
+          "GPU": 0.63,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.22
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 47.95,
+        "jsHeapTotalMB": 112.89,
+        "domNodes": 3266
+      },
+      "active": {
+        "seconds": 27.1,
+        "globalRafCallbacksPerSec": 60,
+        "phaserLoopTicksPerSec": 60,
+        "phaserDrawsPerSec": 1.99,
+        "longTasks": 0,
+        "longTaskMs": 0,
+        "mainThreadBusyPct": 12.05,
+        "scriptPct": 8.68,
+        "layoutPct": 0,
+        "cpuPctOfOneCore": {
+          "browser": 0.99,
+          "renderer": 103.44,
+          "GPU": 0.74,
+          "network.mojom.NetworkService": 0.01,
+          "audio.mojom.AudioService": 0.21
+        },
+        "processChurn": {},
+        "cpuValid": true,
+        "jsHeapUsedMB": 61.66,
+        "jsHeapTotalMB": 112.89,
+        "domNodes": 3266,
+        "work": {
+          "steps": 40,
+          "hovers": 0,
+          "scrolls": 40,
+          "scrollsMoved": 0,
+          "scrollPx": 0,
+          "taps": 0,
+          "tapsMissed": 10
+        },
+        "stepMsP50": 568,
+        "stepMsP95": 582,
+        "sceneBefore": [
+          "Board",
+          "ChoiceOverlay",
+          "PauseOverlay",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneAfter": [
+          "Board",
+          "ChoiceOverlay",
+          "PauseOverlay",
+          "MusicScene",
+          "ThemeButton",
+          "PowerSavingNotice",
+          "AchievementToast",
+          "SyncPrompt",
+          "LanguageButton",
+          "MusicButton",
+          "ReportButton"
+        ],
+        "sceneUnchanged": true
+      }
+    }
+  ],
+  "switch": {
+    "ok": true,
+    "from": "Title",
+    "to": "Decks",
+    "sceneActiveMs": 834,
+    "readyMs": 1279
+  },
+  "notes": "GPU memory is not exposed by CDP; cpuPctOfOneCore is process CPU time over wall time (100 = one core), counted only for processes present at both ends of the window (cpuValid false on churn or a negative delta)."
+}
