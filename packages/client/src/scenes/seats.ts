@@ -442,6 +442,7 @@ export class SeatsScene extends Phaser.Scene {
       insights: () => built.insights,
       hover: (id) => this.#setHoverDeck(id),
       decksOpen: () => st.decksKey !== null,
+      hoverPopover: () => this.#hover?.debugPopover ?? null,
     });
   }
 
