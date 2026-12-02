@@ -6,9 +6,12 @@
  * is a scene keeps calling them as it always did.
  *
  * A host stops only the overlays it launched itself (`stopOwn`): a scene behind a routed page is shared by every visit to
- * it, so a stop by key alone would let an old visit's cleanup close the overlay the next visit just opened.
+ * it, so a stop by key alone would let an old visit's cleanup close the overlay the next visit just opened. Each launch
+ * carries its own ticket (`scenes/launch-ticket.ts`) through the scene loader's wait for a chunk and Phaser's queue, so
+ * `stopOwn` also takes back a launch of its own still on its way, and never one another host made.
  */
 import type Phaser from "phaser";
+import { LaunchTicket, withLaunchTicket } from "../scenes/launch-ticket.js";
 
 export interface ScreenHost {
   /** The screen's key, handed to an overlay as `from`. */
@@ -24,8 +27,10 @@ export interface ScreenHost {
   /** Launches an overlay over the screen; this host owns it until it closes or another host launches it. */
   launch(key: string, data?: object): void;
   /**
-   * Stops the overlay `key` (up, or still on its way) when this host launched it and no other host has launched it since.
-   * An overlay someone else opened is left alone. Works in an `onEnd` teardown too, for an overlay still on its way.
+   * Stops the overlay `key` when this host launched it and no other host has launched it since. A launch of this host's
+   * still on its way (its chunk loading, or queued for Phaser's next step) is taken back and never starts, while a newer
+   * launch of the same key by another host goes ahead. An overlay someone else opened is left alone. Works in an `onEnd`
+   * teardown too, for an overlay still on its way.
    */
   stopOwn(key: string): void;
   /** Leaves for another screen, with the fade a screen change has. */
@@ -56,12 +61,35 @@ interface Ownership {
 }
 const owners = new Map<string, Ownership>();
 
+/** A launch whose overlay has not started yet, and the host that may take it back. */
+interface Launch {
+  readonly key: string;
+  readonly ticket: LaunchTicket;
+  owner: object;
+}
+const launches = new Set<Launch>();
+
+/** Takes back every launch of `key` that `owner` made and that has not started its overlay yet. */
+function cancelLaunches(key: string, owner: object): void {
+  for (const launch of [...launches]) {
+    if (launch.ticket.settled) launches.delete(launch);
+    else if (launch.key === key && launch.owner === owner) {
+      launch.ticket.cancel();
+      launches.delete(launch);
+    }
+  }
+}
+
+/** The latest launch of `key` still on its way, or undefined. */
+const latestLaunch = (key: string): Launch | undefined => [...launches].reverse().find((one) => one.key === key);
+
 /** Who holds each scene's input (`holdInput`): it is enabled only while nobody does. */
 const inputHolds = new WeakMap<Phaser.Scene, Set<object>>();
 
 /** Tests only: forgets every launch. */
 export function resetOverlayOwnersForTests(): void {
   owners.clear();
+  launches.clear();
 }
 
 /** How a scene leaves for another screen (`ui/transitions.ts#goToScreen`), set once at start so this file imports no scene code. */
@@ -81,8 +109,13 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
     getScene: (key) => manager.getScene(key) as Phaser.Scene | null,
     runningKeys: () => manager.getScenes(true).map((other) => other.sys.settings.key),
     launch: (key, data) => {
-      if (data === undefined) scene.scene.launch(key);
-      else scene.scene.launch(key, data);
+      for (const one of [...launches]) if (one.ticket.settled) launches.delete(one);
+      const ticket = new LaunchTicket();
+      launches.add({ key, ticket, owner: host });
+      withLaunchTicket(ticket, () => {
+        if (data === undefined) scene.scene.launch(key);
+        else scene.scene.launch(key, data);
+      });
       const entry: Ownership = { owner: host };
       owners.set(key, entry);
       // The overlay closing ends the claim, so a later launch by anyone else is not this host's to stop. (An overlay whose
@@ -100,6 +133,8 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       else events?.once?.("shutdown", release);
     },
     stopOwn: (key) => {
+      // A launch of this host's still loading or queued never starts, whoever has launched the key since.
+      cancelLaunches(key, host);
       if (owners.get(key)?.owner !== host) return;
       owners.delete(key);
       manager.stop(key);
@@ -161,11 +196,14 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
       if (!alive()) return;
       screen.launch(key, data);
       // The scene host made the claim; this visit takes it over, so the scene host (shared with the next visit) cannot stop it.
+      const launch = latestLaunch(key);
+      if (launch?.owner === screen) launch.owner = host;
       const entry = owners.get(key);
       if (entry) entry.owner = host;
       else owners.set(key, { owner: host });
     },
     stopOwn: (key) => {
+      cancelLaunches(key, host);
       const entry = owners.get(key);
       if (entry?.owner !== host) return;
       // Handed back to the scene host for the one call that stops it.
@@ -200,6 +238,8 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
   // never gave back ends with it, so the scene's next visit is not left without input.
   visit.add(() => {
     for (const [key, entry] of [...owners]) if (entry.owner === host) owners.delete(key);
+    // Its launches still on their way are no longer its to take back (a screen change has never closed an overlay).
+    for (const launch of [...launches]) if (launch.owner === host || launch.ticket.settled) launches.delete(launch);
     host.holdInput(false);
   });
   return host;
