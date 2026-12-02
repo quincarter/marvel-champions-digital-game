@@ -13,6 +13,7 @@ import "../views/briefing/mc-briefing-route/mc-briefing-route.js";
 import "../views/cover/mc-cover-route/mc-cover-route.js";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
+import "../views/dossier/mc-dossier-route/mc-dossier-route.js";
 import "../views/extras/mc-extras-route/mc-extras-route.js";
 import "../views/how-to-play/mc-how-to-play-route/mc-how-to-play-route.js";
 import "../views/issue/mc-issue-route/mc-issue-route.js";
@@ -142,6 +143,7 @@ export function installRouting(
       ["campaign-market", () => html`<mc-market-route></mc-market-route>`],
       ["campaign-run", () => html`<mc-run-route></mc-run-route>`],
       ["campaign-rewind", () => html`<mc-rewind-route></mc-rewind-route>`],
+      ["campaign-dossier", () => html`<mc-dossier-route></mc-dossier-route>`],
       ["campaign-issue", () => html`<mc-issue-route></mc-issue-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
