@@ -171,6 +171,58 @@ describe("a deferred start whose source scene ends before the chunk lands", () =
   });
 });
 
+describe("a deferred start whose chunk fails after its source scene restarted", () => {
+  for (const [what, failing] of [
+    ["the destination's chunk", SCENES.decks],
+    ["a companion's chunk", SCENES.deckActions],
+  ] as const) {
+    it(`rejects ${what}: the failure is reported but the reopened source's camera is never reset`, async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let fail = (): void => {};
+      chunks.hold.set(failing, new Promise<void>((resolve) => (fail = resolve)));
+      chunks.fail.add(failing);
+      const { manager, title, router, plugin, sys } = setup();
+      const failedKeys = vi.spyOn(router, "startFailed");
+      expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+      // Visit A ends and visit B opens (same key) with its own fade in progress, before the import rejects.
+      title.sys.shutdown();
+      title.sys.settings.status = RUNNING;
+      (title.cameras.main.resetFX as ReturnType<typeof vi.fn>).mockClear();
+      fail();
+      await settle();
+      manager.processQueue();
+      expect(title.cameras.main.resetFX).not.toHaveBeenCalled();
+      expect(manager._queue).toEqual([]);
+      expect(title.sys.settings.status).toBe(RUNNING);
+      expect(sys(SCENES.decks)?.starts ?? 0).toBe(0);
+      // A's navigation is still ended against its destination.
+      expect(failedKeys).toHaveBeenCalledWith(SCENES.decks);
+      expect(router.pending).toBeNull();
+      expect(isStartPending(plugin)).toBe(false);
+    });
+  }
+});
+
+describe("an old deferred start's failure, scoped to its own request", () => {
+  it("does not clear a newer pending request for the same destination", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let fail = (): void => {};
+    chunks.hold.set(SCENES.decks, new Promise<void>((resolve) => (fail = resolve)));
+    chunks.fail.add(SCENES.decks);
+    const { router } = setup();
+    const failedKeys = vi.spyOn(router, "startFailed");
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    fail();
+    // Each deferred call fails in its turn: the older one first, then the newer one.
+    await settle();
+    await settle();
+    // Only the newest request for Decks reports its failure; the older one stays quiet.
+    expect(failedKeys.mock.calls.filter(([key]) => key === SCENES.decks)).toHaveLength(1);
+    expect(router.pending).toBeNull();
+  });
+});
+
 describe("a launch's ticket, carried through the loader and Phaser's queue", () => {
   const launch = (plugin: Phaser.Scenes.ScenePlugin, ticket: LaunchTicket): void =>
     void withLaunchTicket(ticket, () => plugin.launch(SCENES.playerStats));

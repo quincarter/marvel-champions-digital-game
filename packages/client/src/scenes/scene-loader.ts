@@ -96,6 +96,9 @@ export function installSceneLoader(
   const isLazy = (key: unknown): key is string => typeof key === "string" && key in SCENE_LOADERS;
   const missing = (keys: readonly string[]): string[] => keys.filter((key) => isLazy(key) && !isRegistered(key));
 
+  /** The newest deferred call that named each key (as its screen or a companion). */
+  const newest = new Map<string, object>();
+
   const register = (key: string, scene: new () => Phaser.Scene): void => {
     if (isRegistered(key)) return;
     manager.add(key, scene, false);
@@ -129,9 +132,14 @@ export function installSceneLoader(
   };
 
   /** A call for `target` that will never run: the scene it was for failed, and so did each of its missing companions. */
-  const failed = (target: string, keys: readonly string[]): void => {
-    onFailed(target);
-    for (const key of missing(keys)) if (key !== target) onFailed(key);
+  const failed = (request: object | undefined, target: string, keys: readonly string[]): void => {
+    // The router clears a pending navigation by scene key, so only the newest deferred call for a key may report it: an
+    // older call's failure must not end a newer request for the same screen, which settles (or fails) on its own.
+    const report = (key: string): void => {
+      if (request === undefined || newest.get(key) === request) onFailed(key);
+    };
+    report(target);
+    for (const key of missing(keys)) if (key !== target) report(key);
   };
 
   // Deferred calls run one after another in the order they were made.
@@ -149,6 +157,9 @@ export function installSceneLoader(
   }
   const defer = ({ target, keys, run, onDropped, onSettled, stale }: Deferred): void => {
     waiting++;
+    const request = {};
+    const named = [target, ...keys];
+    for (const key of named) newest.set(key, request);
     tail = tail
       .then(() => Promise.all(keys.map(load)))
       .then(
@@ -161,15 +172,13 @@ export function installSceneLoader(
       .then((loaded) => {
         // Any chunk the call needs failed (or did not register its scene): the call is dropped whole, never made against a
         // scene that is not there. A deferred `start` would otherwise queue the caller's stop and leave no screen up.
-        if (!loaded || missing(keys).length > 0) {
-          failed(target, keys);
-          onDropped?.();
-          return;
-        }
+        const broken = !loaded || missing(keys).length > 0;
         // The asking scene shut down while the chunk loaded (a direct manager start, a restart): its `start` / `switch`
-        // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone.
-        if (stale?.()) {
-          failed(target, keys);
+        // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone,
+        // even when the chunk failed (the fade to undo was the old visit's, and the reopened scene's own may be running).
+        if (broken || stale?.()) {
+          failed(request, target, keys);
+          if (broken && !stale?.()) onDropped?.();
           return;
         }
         try {
@@ -180,6 +189,7 @@ export function installSceneLoader(
       })
       .finally(() => {
         waiting--;
+        for (const key of named) if (newest.get(key) === request) newest.delete(key);
         onSettled?.();
       });
   };
@@ -236,7 +246,7 @@ export function installSceneLoader(
           () => original(key, data),
           (error: unknown) => {
             console.error("[mc] loading a screen failed:", error);
-            if (typeof key === "string") failed(key, keys);
+            if (typeof key === "string") failed(undefined, key, keys);
           },
         );
         return manager;
