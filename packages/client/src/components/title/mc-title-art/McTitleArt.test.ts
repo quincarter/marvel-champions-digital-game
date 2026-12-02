@@ -4,15 +4,21 @@ import "./mc-title-art.js";
 import type { McTitleArt } from "./McTitleArt.js";
 
 const bake = vi.hoisted(() => ({
-  calls: [] as { url: string; slot: { width: number; height: number } }[],
+  calls: [] as { url: string; slot: { width: number; height: number }; forPage: boolean | undefined }[],
   fail: false,
   /** When set, a decode waits for it: the test settles decodes in the order it chooses. */
   deferred: new Map<string, (canvas: HTMLCanvasElement) => void>(),
   defer: false,
 }));
 vi.mock("../../../art/picture-bake-client.js", () => ({
-  decodedBakedPicture: async (url: string, slot: { width: number; height: number }) => {
-    bake.calls.push({ url, slot });
+  decodedBakedPicture: async (
+    url: string,
+    slot: { width: number; height: number },
+    _gray: boolean,
+    _pixelate: unknown,
+    forPage?: boolean,
+  ) => {
+    bake.calls.push({ url, slot, forPage });
     if (bake.fail) throw new Error("no worker");
     const canvas = document.createElement("canvas");
     canvas.dataset.url = url;
@@ -49,7 +55,10 @@ afterEach(() => {
 describe("mc-title-art", () => {
   it("draws the ground and the picture the worker decoded, sized to its box", async () => {
     const el = await mount("/art/title/wallpaper-1.jpg");
-    expect(bake.calls).toEqual([{ url: "/art/title/wallpaper-1.jpg", slot: { width: 400, height: 800 } }]);
+    // forPage: a bitmaprenderer canvas on the page crashed the Android WebView, so it asks for a plain 2D one.
+    expect(bake.calls).toEqual([
+      { url: "/art/title/wallpaper-1.jpg", slot: { width: 400, height: 800 }, forPage: true },
+    ]);
     expect(el.shadowRoot!.querySelector(".grid")).not.toBeNull();
     expect(el.shadowRoot!.querySelector("canvas")?.dataset.url).toBe("/art/title/wallpaper-1.jpg");
     expect(el.shadowRoot!.querySelector(".scrim")).toBeNull();

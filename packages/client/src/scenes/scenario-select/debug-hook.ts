@@ -1,3 +1,4 @@
+import type { PageHoverPopover } from "../../services/hover/hover-service.js";
 import type { Rect } from "../../view/layout.js";
 import type { ScenarioTiles } from "./tiles.js";
 
@@ -9,6 +10,8 @@ export interface DebugSources {
   readonly listRect: () => Rect;
   readonly recordText: () => string;
   readonly hoverKey: () => string | null;
+  /** The page's card hover popover (`HoverService.debugPopover`), or null while none shows. */
+  readonly hoverPopover: () => PageHoverPopover | null;
   /** Every stop's box in viewport pixels, by key. */
   readonly boxes: () => ReadonlyMap<string, Rect>;
 }
@@ -25,6 +28,7 @@ export function installDebugHook(sources: DebugSources): void {
     listRect: sources.listRect,
     recordText: sources.recordText,
     hoverKey: sources.hoverKey,
+    hoverPopover: sources.hoverPopover,
     stops: () => [...sources.boxes()].map(([key, box]) => ({ key, ...box })),
   };
 }
