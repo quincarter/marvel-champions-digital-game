@@ -22,7 +22,8 @@ export class CardEvents {
   #current: {
     readonly cardId: string;
     readonly face: unknown;
-    readonly rect: HoverCardIdRect;
+    /** The hovered card without its box: the box is measured each time it is read (`hovered`). */
+    readonly card: Omit<HoverCardIdRect, "x" | "y" | "width" | "height">;
     readonly target: Element;
   } | null = null;
   /** Called with the card to inspect (a press-and-hold on a picture); the scene opens Inspect. */
@@ -49,15 +50,13 @@ export class CardEvents {
   readonly #enter = (event: CustomEvent<CardHoverDetail>): void => {
     const target = event.composedPath()[0];
     if (!(target instanceof Element)) return;
-    const box = this.#region.rectOf(target);
     const { cardId, face } = event.detail;
     const card = this.recordOf(cardId);
     this.#current = {
       target,
       cardId,
       face,
-      rect: {
-        ...box,
+      card: {
         cardId,
         through: true,
         ...(face ? { face: face as never } : {}),
@@ -76,13 +75,28 @@ export class CardEvents {
 
   readonly #inspect = (event: CustomEvent<CardRef>): void => this.onInspect(event.detail.cardId, event.detail.face);
 
-  /** The hovered picture, for `HoverPreviewDeps.cardIds` (empty while the mouse is on no card picture). */
+  /** Whether the mouse rests on a card picture, without measuring it (read once a frame for a popover's hole). */
+  get hasHover(): boolean {
+    return this.#current?.target.isConnected ?? false;
+  }
+
+  /**
+   * The hovered picture, for `HoverPreviewDeps.cardIds` (empty while the mouse is on no card picture). Its box is
+   * measured now, not when the mouse came in: the page reflows under a still mouse (key hints folding, a window
+   * resize), and the popover is sized and kept from where the picture is now (#1110).
+   */
   hovered(): ReadonlyMap<string, HoverCardIdRect> {
+    const current = this.#current;
     // A picture removed from the page (a recycled or filtered row) can no longer say its mouse left.
-    if (this.#current && !this.#current.target.isConnected) this.#current = null;
-    return this.#current
-      ? new Map([[hoverSlotOf(this.#current.cardId, "panel"), this.enrich(this.#current.rect)]])
-      : new Map();
+    if (!current) return new Map();
+    if (!current.target.isConnected) {
+      this.#current = null;
+      return new Map();
+    }
+    const box = this.#region.rectOf(current.target);
+    // A picture hidden for now (display: none, folded away) has no box to hover.
+    if (box.width <= 0 || box.height <= 0) return new Map();
+    return new Map([[hoverSlotOf(current.cardId, "panel"), this.enrich({ ...box, ...current.card })]]);
   }
 
   destroy(): void {

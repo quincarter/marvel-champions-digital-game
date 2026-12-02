@@ -49,3 +49,25 @@ describe("CardEvents hover", () => {
     expect(cards.hovered().size).toBe(0);
   });
 });
+
+describe("CardEvents box (#1110)", () => {
+  it("reports where the hovered picture is now, not where it was when the mouse came in", () => {
+    const page = document.createElement("div");
+    const a = document.createElement("div");
+    page.append(a);
+    document.body.append(page);
+    let box = { x: 10, y: 20, width: 120, height: 168 };
+    const cards = new CardEvents({ element: page, rectOf: () => box });
+    watchCard(a, () => ({ cardId: "X" }));
+    a.dispatchEvent(mouse("pointerenter"));
+    expect([...cards.hovered().values()][0]).toMatchObject({ cardId: "X", x: 10, y: 20, width: 120, height: 168 });
+    // The page reflows under a still mouse (the key hints fold): same card, new box.
+    box = { x: 14, y: 60, width: 150, height: 210 };
+    expect([...cards.hovered().values()][0]).toMatchObject({ cardId: "X", x: 14, y: 60, width: 150, height: 210 });
+    // Hidden for now: nothing to hover until it shows again.
+    box = { x: 0, y: 0, width: 0, height: 0 };
+    expect(cards.hovered().size).toBe(0);
+    box = { x: 14, y: 60, width: 150, height: 210 };
+    expect(cards.hovered().size).toBe(1);
+  });
+});
