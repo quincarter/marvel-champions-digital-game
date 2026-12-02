@@ -1,8 +1,11 @@
 # `@mc/client`
 
 The player-facing client: a 2D tabletop-style board in the mold of _Sentinels of
-the Multiverse_, drawn entirely in **Phaser 4** with **Vite**. There is no DOM UI
-framework — Phaser draws every screen, the table and every overlay.
+the Multiverse_, built with **Vite** in two layers. **Phaser 4** (with rexUI) draws
+the game table, the card overlays and everything animated; the menus, lists,
+settings, lobby, deck and campaign screens are routed pages built from pure
+**Lit** custom elements, drawn over the canvas. See
+[Client: Phaser table, Lit pages](../../docs/project/architecture.md#client-phaser-table-lit-pages).
 
 Run it:
 
@@ -12,7 +15,7 @@ pnpm --filter @mc/client dev
 
 ## The one rule
 
-**Phaser is a view, never an authority.** No game rules, legality checks or game
+**The client is a view, never an authority** (Phaser and Lit alike). No game rules, legality checks or game
 state live in this package. The engine's `GameState` is the only truth, every
 command leaves through one `dispatch`, and every "is this legal?" answer —
 including every "Why illegal?" message — comes from the engine's own
