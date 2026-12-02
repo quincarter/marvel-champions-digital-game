@@ -11,7 +11,7 @@ vi.mock("../../session.js", () => ({
   appSession: () => ({
     settings: { allowExtraModularSets: false },
     store: {
-      start: () => new Promise<void>((resolve) => h.starts.push(resolve)),
+      start: () => new Promise<boolean>((resolve) => h.starts.push(() => resolve(true))),
       get state() {
         return { status: h.status };
       },
@@ -52,6 +52,7 @@ function flowOf() {
   store.st.model = { players: [], deckOptions: [], dealBlocked: null } as unknown as TableModel;
   const flow = new TableSetupFlow({
     host: visitScreenHost(base, visit),
+    signal: visit.signal,
     store,
     leases: {} as never,
     glyphs: {} as never,
