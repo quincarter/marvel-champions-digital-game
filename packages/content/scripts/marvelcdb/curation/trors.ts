@@ -58,6 +58,17 @@ export const TRORS_CURATION: PackCuration = {
       textReplace: { find: "Action::", replace: "Action:" },
     },
     {
+      code: "04053",
+      reason:
+        'MarvelCDB\'s English record for Uncertain Loyalties drops the printed "You may flip to alter-ego form. Choose:" line, so the game never offered the flip (issue #1137).',
+      evidence:
+        "Card scan assets/card-art/bundles/cards/04053.png (Spider-Woman 53), read 2026-12-02; MarvelCDB's Spanish record (es/trors.json 04053) has the line too.",
+      textReplace: {
+        find: "Player.\n•",
+        replace: "Player.\nYou may flip to alter-ego form. Choose:\n•",
+      },
+    },
+    {
       code: "04059",
       reason:
         "MarvelCDB's own transcription typo: Crossbones' When Revealed searches for \"Crossbone's Machine Gun\", but the real card (04064) is titled \"Crossbones' Machine Gun\". Uncorrected, this is a named search that finds nothing.",

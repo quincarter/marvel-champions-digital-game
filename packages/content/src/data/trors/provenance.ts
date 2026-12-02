@@ -171,7 +171,14 @@ export const TRORS_PROVENANCE: readonly CardProvenance[] = [
     corrections: [],
     duplicateOfCardId: cardId("01090"),
   },
-  { cardId: cardId("04053"), cardSetCode: "spider_woman", marvelcdbCodes: ["04053"], corrections: [] },
+  {
+    cardId: cardId("04053"),
+    cardSetCode: "spider_woman",
+    marvelcdbCodes: ["04053"],
+    corrections: [
+      "04053: MarvelCDB's English record for Uncertain Loyalties drops the printed \"You may flip to alter-ego form. Choose:\" line, so the game never offered the flip (issue #1137). [evidence: Card scan assets/card-art/bundles/cards/04053.png (Spider-Woman 53), read 2026-12-02; MarvelCDB's Spanish record (es/trors.json 04053) has the line too.]",
+    ],
+  },
   {
     cardId: cardId("04054"),
     cardSetCode: "spider_woman_nemesis",
