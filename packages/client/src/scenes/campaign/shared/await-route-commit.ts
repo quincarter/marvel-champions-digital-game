@@ -40,14 +40,17 @@ export function requestAndAwaitCommit(
     let off = (): void => undefined;
     let offFailed = (): void => undefined;
     const timer = setTimeout(() => finish(false), timeoutMs);
-    const finish = (opened: boolean): void => {
+    // `own`: this start's own failure, which ends the wait even once the start is queued.
+    const finish = (opened: boolean, own = false): void => {
       if (done) return;
+      // Before the caller rolls back, nothing of this start may begin afterwards. A start already in Phaser's queue can no
+      // longer be taken back (its source's stop is queued ahead of it), so the wait goes on for its own commit or failure,
+      // which come on Phaser's next step.
+      if (!opened && !own && !cancelStart(data)) return;
       done = true;
       clearTimeout(timer);
       off();
       offFailed();
-      // Before the caller rolls back: nothing of this start may begin afterwards.
-      if (!opened) cancelStart(data);
       resolve(opened);
     };
     const abort = (error: unknown): void => {
@@ -62,7 +65,7 @@ export function requestAndAwaitCommit(
     // Subscribed before the request: a start that commits (or fails) synchronously is still heard.
     off = router.onChange((change) => finish(change.data === data));
     offFailed = router.onStartFailed((key, failed) => {
-      if (key === sceneKey && failed === data) finish(false);
+      if (key === sceneKey && failed === data) finish(false, true);
     });
     try {
       Promise.resolve(request()).then((accepted) => {

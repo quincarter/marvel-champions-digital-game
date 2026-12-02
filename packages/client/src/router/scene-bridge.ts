@@ -23,7 +23,7 @@ import type Phaser from "phaser";
 import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/launch-ticket.js";
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
-import { isStartCancelled } from "./cancelled-starts.js";
+import { isStartCancelled, markStartQueued } from "./cancelled-starts.js";
 import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
 import { routeForScene, type RouteDef } from "./routes.js";
 
@@ -157,6 +157,8 @@ export function installSceneBridge(
     (original) =>
       function (this: unknown, ...args) {
         const [op, key] = args;
+        // A queued start can no longer be taken back (`cancelled-starts.ts`): the source's stop is queued just ahead of it.
+        if (op === "start" || op === "run") markStartQueued(args[2]);
         if (typeof op === "string" && op in OVERLAY_OPS && key !== undefined && key === overlayTarget) {
           args[0] = OVERLAY_OPS[op as keyof typeof OVERLAY_OPS];
           // Phaser's start / run ops leave the entry's `data` slot empty: it carries the launch's ticket to the next step.

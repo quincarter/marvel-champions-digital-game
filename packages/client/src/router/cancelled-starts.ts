@@ -7,10 +7,26 @@
  * No imports: the stages that check it sit on both sides of the router.
  */
 const cancelled = new WeakSet<object>();
+/**
+ * Starts already in Phaser's queue. `ScenePlugin.start` queues the source's stop and the target's start as two ops, so by the
+ * time the start is queued the source is about to shut down: refusing the start then would leave no screen up. A queued start
+ * is no longer cancellable; it commits or fails on Phaser's next step.
+ */
+const queued = new WeakSet<object>();
 
-/** Gives up on the start that carries `data`: it must not begin from here on. */
-export function cancelStart(data: object): void {
+/** The start that carries `data` is in Phaser's queue now (the scene bridge's `queueOp`). */
+export function markStartQueued(data: unknown): void {
+  if (typeof data === "object" && data !== null) queued.add(data);
+}
+
+/**
+ * Gives up on the start that carries `data`: it must not begin from here on. False when it is too late (the start is already
+ * queued, so it will commit or fail on its own); the caller then waits for that outcome instead.
+ */
+export function cancelStart(data: object): boolean {
+  if (queued.has(data)) return false;
   cancelled.add(data);
+  return true;
 }
 
 /** True when the start that carries `data` was given up on (`cancelStart`). */

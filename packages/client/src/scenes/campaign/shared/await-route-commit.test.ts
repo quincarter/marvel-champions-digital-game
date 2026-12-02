@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "../../../router/app-router.js";
-import { isStartCancelled } from "../../../router/cancelled-starts.js";
+import { isStartCancelled, markStartQueued } from "../../../router/cancelled-starts.js";
 import { routeForScene, TITLE_ROUTE } from "../../../router/routes.js";
 import { SCENES } from "../../keys.js";
 import { requestAndAwaitCommit } from "./await-route-commit.js";
@@ -16,6 +16,46 @@ const fresh = (): object => ({});
 afterEach(() => vi.useRealTimers());
 
 describe("requestAndAwaitCommit", () => {
+  it("a start already in Phaser's queue is not taken back: past the deadline or another commit, it waits for its own", async () => {
+    vi.useFakeTimers();
+    const router = new AppRouter(env);
+    const data = fresh();
+    let opened: boolean | null = null;
+    const running = requestAndAwaitCommit(
+      () => {
+        // The hand-over queued the source's stop and this start (the scene bridge marks it queued).
+        markStartQueued(data);
+        return true;
+      },
+      SCENES.deckBuilder,
+      { router, data, timeoutMs: 500 },
+    );
+    void running.then((value) => (opened = value));
+    await vi.advanceTimersByTimeAsync(600);
+    router.commit(decks);
+    await Promise.resolve();
+    expect(opened).toBeNull();
+    expect(isStartCancelled(data)).toBe(false);
+    router.commit(builder, "start", data);
+    expect(await running).toBe(true);
+  });
+
+  it("a queued start that then fails ends the wait false", async () => {
+    const router = new AppRouter(env);
+    const data = fresh();
+    const running = requestAndAwaitCommit(
+      () => {
+        markStartQueued(data);
+        return true;
+      },
+      SCENES.deckBuilder,
+      { router, data },
+    );
+    await Promise.resolve();
+    router.startFailed(SCENES.deckBuilder, data);
+    expect(await running).toBe(false);
+  });
+
   it("does not resolve on an accepted fade, only when the target commits", async () => {
     const router = new AppRouter(env);
     const data = fresh();
