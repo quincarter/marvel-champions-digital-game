@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SCENES } from "../keys.js";
 import { epicStarts, LobbyFlows } from "./lobby-start.js";
 import { LobbyState } from "./lobby-state.js";
+import { introReplay } from "../replay-entry.js";
 
 const seat = vi.hoisted(() => ({
   active: null as unknown,
@@ -133,6 +134,28 @@ describe("LobbyFlows opening a seat", () => {
     finish({ state: { game: null } });
     await opening;
     expect(host.leave).toHaveBeenCalledWith(SCENES.board, {});
+  });
+});
+
+describe("LobbyFlows opening a watch", () => {
+  it("a hand-over a competing transition refuses stops saying it is opening and tries again later", async () => {
+    seat.playRoomGame.mockResolvedValue({ ok: true, kind: "watch", host: { dispose: vi.fn() } });
+    vi.mocked(introReplay).mockResolvedValue(false);
+    const { flows, st, later } = setup();
+    Object.assign(st, { room: { ...st.room, mySeats: [], seats: [] } });
+    await flows.openGame();
+    expect(st.opening).toBe(false);
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  it("an accepted hand-over leaves the lobby opening and schedules nothing", async () => {
+    seat.playRoomGame.mockResolvedValue({ ok: true, kind: "watch", host: { dispose: vi.fn() } });
+    vi.mocked(introReplay).mockResolvedValue(true);
+    const { flows, st, later } = setup();
+    Object.assign(st, { room: { ...st.room, mySeats: [], seats: [] } });
+    await flows.openGame();
+    expect(st.opening).toBe(true);
+    expect(later).not.toHaveBeenCalled();
   });
 });
 
