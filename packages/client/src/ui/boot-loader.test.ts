@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { preferredCardLanguage, type CardLanguage } from "../art/card-language.js";
 import { CATALOGS } from "../i18n/translate.js";
+import { BOOT_LINES } from "./boot-lines.js";
 import {
   BOOT_LOADER_FADE_MS,
   BOOT_LOADER_ID,
@@ -28,25 +29,53 @@ function languageScript(): string {
 }
 
 interface Start {
-  /** The build's languages, build language first (`__MC_APP_LANGS__`), or null to leave the placeholder as it is. */
+  /** The build's languages, build language first (`__MC_APP_LANGS__`), or null to leave the placeholders as they are. */
   readonly langs: readonly CardLanguage[] | null;
   readonly saved?: string | null;
   readonly browser?: readonly string[];
   readonly storageThrows?: boolean;
+  /** `Math.random`'s answers in turn (the last repeats); real randomness when absent. */
+  readonly random?: readonly number[];
+}
+
+interface Shown {
+  readonly lang: string | null;
+  readonly line: string;
+  readonly reduced: boolean;
+  readonly live: string | null;
+  readonly backs: readonly string[];
+  /** Runs the line timer once, as the next tick would; false when no timer was set. */
+  readonly tick: () => boolean;
+  readonly disconnect: () => void;
+  readonly timerCleared: () => boolean;
+}
+
+/** The script as `vite.config.ts` serves it: the build's languages and their loading lines written in. */
+function servedScript(langs: readonly CardLanguage[] | null): string {
+  const script = languageScript();
+  if (langs === null) return script;
+  const lines = Object.fromEntries(langs.map((lang) => [lang, BOOT_LINES[lang]]));
+  return script
+    .replace('"__MC_APP_LANGS__"', `"${langs.join(",")}"`)
+    .replace('"__MC_BOOT_LINES__"', () => JSON.stringify(JSON.stringify(lines)));
 }
 
 /** Runs the shipped script and reads what it set on the loader. */
-function runScript(start: Start): { lang: string | null; line: string; reduced: boolean } {
-  const script = languageScript().replace(
-    "__MC_APP_LANGS__",
-    start.langs === null ? "__MC_APP_LANGS__" : start.langs.join(","),
-  );
-  const attributes = new Map<string, string>();
+function runScript(start: Start): Shown {
+  const attributes = new Map<string, string>([["aria-live", "polite"]]);
   const line = { textContent: "Assembling the cards…" };
+  const cards = (["player", "encounter", "player", "encounter"] as const).map((back) => ({
+    style: { backgroundImage: "" },
+    getAttribute: (name: string) => (name === "data-back" ? back : null),
+  }));
   const loader = {
+    isConnected: true,
     setAttribute: (name: string, value: string) => attributes.set(name, value),
     querySelector: (selector: string) => (selector === ".mc-boot-line" ? line : null),
+    querySelectorAll: (selector: string) => (selector === ".mc-boot-card" ? cards : []),
   };
+  let timer: (() => void) | null = null;
+  let cleared = false;
   const win = {
     localStorage: {
       getItem: (key: string) => {
@@ -55,10 +84,43 @@ function runScript(start: Start): { lang: string | null; line: string; reduced: 
       },
     },
     navigator: { languages: start.browser ?? [] },
+    setInterval: (fn: () => void) => {
+      timer = fn;
+      return 1;
+    },
+    clearInterval: () => {
+      cleared = true;
+    },
   };
+  const answers = [...(start.random ?? [])];
+  const math = Object.create(Math) as Math;
+  math.random = () => (answers.length > 1 ? answers.shift()! : (answers[0] ?? Math.random()));
   const doc = { getElementById: (id: string) => (id === "mc-boot-loader" ? loader : null) };
-  new Function("window", "document", script)(win, doc);
-  return { lang: attributes.get("lang") ?? null, line: line.textContent, reduced: attributes.has("data-reduced") };
+  new Function("window", "document", "Math", servedScript(start.langs))(win, doc, math);
+  return {
+    get lang() {
+      return attributes.get("lang") ?? null;
+    },
+    get line() {
+      return line.textContent;
+    },
+    get reduced() {
+      return attributes.has("data-reduced");
+    },
+    get live() {
+      return attributes.get("aria-live") ?? null;
+    },
+    backs: cards.map((card) => card.style.backgroundImage),
+    tick: () => {
+      if (!timer) return false;
+      timer();
+      return true;
+    },
+    disconnect: () => {
+      loader.isConnected = false;
+    },
+    timerCleared: () => cleared,
+  };
 }
 
 /** The app's own pick at start: a saved language, clamped to the bundle (`setArtLanguage`), else the browser's. */
@@ -107,12 +169,63 @@ describe("the first-load loader's language (index.html, before any module runs)"
       const shown = runScript(start);
       const lang = appPick(start);
       expect(shown.lang).toBe(lang);
-      expect(shown.line).toBe(CATALOGS[lang]["boot.assembling"]);
+      if (start.langs === null) expect(shown.line).toBe(CATALOGS[lang]["boot.assembling"]);
+      else expect(BOOT_LINES[lang]).toContain(shown.line);
     });
   }
 
   it("draws the English line before the script runs, as the catalog has it", () => {
     expect(html).toContain(`<p class="mc-boot-line">${CATALOGS.en["boot.assembling"]}</p>`);
+  });
+
+  it("shows a random line from the language's hundred, and another one every few seconds", () => {
+    const shown = runScript({ langs: ["en", "es"], browser: ["es-ES"], random: [0.5, 0.5, 0.1] });
+    expect(shown.line).toBe(BOOT_LINES.es[50]);
+    expect(shown.live).toBe("polite");
+    expect(shown.tick()).toBe(true);
+    // The same pick twice in a row moves on to the next line, so the line always changes.
+    expect(shown.line).toBe(BOOT_LINES.es[51]);
+    // A screen reader heard the first line; the changes after it are not announced.
+    expect(shown.live).toBe("off");
+    shown.tick();
+    expect(shown.line).toBe(BOOT_LINES.es[10]);
+  });
+
+  it("stops changing the line once the loader is gone", () => {
+    const shown = runScript({ langs: ["en"], random: [0.2] });
+    shown.disconnect();
+    const before = shown.line;
+    shown.tick();
+    expect(shown.line).toBe(before);
+    expect(shown.timerCleared()).toBe(true);
+  });
+
+  it("deals the blue player backs and the orange encounter backs, alternating", () => {
+    const backs = runScript({ langs: ["en"] }).backs;
+    expect(backs).toEqual([
+      'url("/card-art/bundles/cards/marvel-player-back.webp")',
+      'url("/card-art/bundles/cards/marvel-encounter-back.webp")',
+      'url("/card-art/bundles/cards/marvel-player-back.webp")',
+      'url("/card-art/bundles/cards/marvel-encounter-back.webp")',
+    ]);
+  });
+});
+
+describe("the loading lines (ui/boot-lines.ts)", () => {
+  it("are a hundred in each language, one for one, none repeated, and start with the catalog's line", () => {
+    for (const lang of ["en", "es"] as const) {
+      expect(BOOT_LINES[lang]).toHaveLength(100);
+      expect(new Set(BOOT_LINES[lang]).size).toBe(100);
+      expect(BOOT_LINES[lang][0]).toBe(CATALOGS[lang]["boot.assembling"]);
+      for (const line of BOOT_LINES[lang]) {
+        expect(line.length, line).toBeLessThanOrEqual(48);
+        expect(line.endsWith("…"), line).toBe(true);
+      }
+    }
+  });
+
+  it("use the official Spanish terms, never the words the reference doesn't use", () => {
+    for (const line of BOOT_LINES.es) expect(line, line).not.toMatch(/frustr|complot|secuaz|comod[ií]n|voltea/i);
   });
 
   it("is a polite status for a screen reader", () => {
