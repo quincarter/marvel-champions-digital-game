@@ -127,17 +127,16 @@ export interface MillStripLayout {
   /** One rect per card shown, in the reveal's order; a card that went to hand is in both lists. */
   readonly discarded: readonly Rect[];
   readonly toHand: readonly Rect[];
-  /** The "+N more" tile after the discarded cards, when not every card fits; it opens the full list. */
+  /** The "+N more" tile after the discarded cards, when not every card fits; it opens the full list. It is drawn only when `millHiddenCount` is above 0. */
   readonly more: Rect | null;
-  /** The N of "+N more": discarded cards with no rect of their own (the pile it opens lists all of them). */
-  readonly hidden: number;
 }
 
 /**
  * The strip along the top of `area` (under whatever `topClear` leaves, the title bar and a phone's tab rail), centered,
  * one row of "Discarded" cards then "To hand" cards, shrinking the cards so the row fits the width. Past `MIN_CARD_W`
  * the cards stop shrinking: the discarded group shows as many as fit and ends in a "+N more" tile, and the cards that
- * went to hand always keep their own rects (capped only when even they cannot all fit), so no rect leaves the panel.
+ * went to hand keep their own rects (capped only when even they cannot all fit), so no rect leaves the panel; the
+ * tile counts whatever either group left without a rect.
  */
 export function millStripLayout(
   area: Rect,
@@ -168,10 +167,13 @@ export function millStripLayout(
     const handWidth = (hand: number): number => (hand > 0 ? GROUP_GAP + hand * cardWidth + (hand - 1) * CARD_GAP : 0);
     shownDiscarded = Math.min(discardedCount, fits(budget - handWidth(shownToHand) - MORE_W - CARD_GAP));
     if (shownDiscarded === discardedCount) {
-      // Every discarded card fits once the tile is gone (a capped hand run alone needed it): give its room back.
-      // Only reachable when more cards went to hand than were discarded shown (hand run > discarded run).
-      more = false;
-      shownToHand = Math.min(toHandCount, fits(budget - GROUP_GAP - groupWidthAt(cardWidth, discardedCount)));
+      // Every discarded card fits once the tile is gone: give its room back, but only if that room lets every
+      // hand card in too. A hand run still capped keeps the tile, so the cards it hides stay reachable.
+      const reclaimed = Math.min(toHandCount, fits(budget - GROUP_GAP - groupWidthAt(cardWidth, discardedCount)));
+      if (reclaimed === toHandCount) {
+        more = false;
+        shownToHand = reclaimed;
+      }
     }
   }
   const cardHeight = Math.round(cardWidth / CARD_ASPECT);
@@ -208,6 +210,45 @@ export function millStripLayout(
     discarded: row(shownDiscarded, startX),
     toHand: row(shownToHand, handX),
     more: more ? { x: moreX, y: cardsY, width: MORE_W, height: cardHeight } : null,
-    hidden: discardedCount - shownDiscarded,
+  };
+}
+
+/** One row of the overflow view: a card of the reveal and whether it went on to the hand. */
+export interface MillOverflowEntry {
+  readonly instanceId: InstanceId;
+  readonly toHand: boolean;
+}
+
+/**
+ * Every card of the reveal for the "+N more" view, in the order they were discarded, each marked when it went to
+ * hand (a returned card is one of the discarded cards, listed once). Nothing is dropped, so every returned card can
+ * be told apart from the ones that stayed in the discard pile.
+ */
+export function millOverflowEntries(reveal: MillReveal): readonly MillOverflowEntry[] {
+  const returned = new Set<InstanceId>(reveal.toHand.map((card) => card.instanceId));
+  return reveal.discarded.map((card) => ({ instanceId: card.instanceId, toHand: returned.has(card.instanceId) }));
+}
+
+/**
+ * The N of "+N more": the cards the overflow view lists that the strip showed in neither row. A card shown in the
+ * to-hand row counts as shown even when it fell off the discarded row; no card is counted twice.
+ */
+export function millHiddenCount(reveal: MillReveal, layout: MillStripLayout): number {
+  const shown = new Set<InstanceId>([
+    ...reveal.discarded.slice(0, layout.discarded.length).map((card) => card.instanceId),
+    ...reveal.toHand.slice(0, layout.toHand.length).map((card) => card.instanceId),
+  ]);
+  return millOverflowEntries(reveal).filter((entry) => !shown.has(entry.instanceId)).length;
+}
+
+/** What the "+N more" view opens: every card of the reveal, with the ones that went to hand tagged. */
+export function millOverflowView(
+  reveal: MillReveal,
+  toHandTag: string,
+): { readonly ids: readonly InstanceId[]; readonly tags: Readonly<Record<string, string>> } {
+  const entries = millOverflowEntries(reveal);
+  return {
+    ids: entries.map((entry) => entry.instanceId),
+    tags: Object.fromEntries(entries.filter((entry) => entry.toHand).map((entry) => [entry.instanceId, toHandTag])),
   };
 }

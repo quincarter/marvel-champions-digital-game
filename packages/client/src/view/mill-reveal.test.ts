@@ -2,7 +2,17 @@ import { describe, expect, test } from "vitest";
 import type { CardId } from "@mc/content";
 import type { GameEvent, InstanceId, PlayerId, ZoneId } from "@mc/engine";
 import type { Rect } from "./layout.js";
-import { advanceMills, millRevealsFrom, millStripLayout, millSummary } from "./mill-reveal.js";
+import {
+  advanceMills,
+  millHiddenCount,
+  millOverflowEntries,
+  millOverflowView,
+  type MillReveal,
+  type MillStripLayout,
+  millRevealsFrom,
+  millStripLayout,
+  millSummary,
+} from "./mill-reveal.js";
 
 const id = (value: string): InstanceId => value as InstanceId;
 const p1 = "p1" as PlayerId;
@@ -104,6 +114,13 @@ describe("millRevealsFrom", () => {
   });
 });
 
+/** A reveal of `d` cards, the first `h` of which went to hand (the hand run of a real reveal is a subset). */
+const revealOf = (d: number, h: number): MillReveal => {
+  const discarded = Array.from({ length: d }, (_, n) => ({ instanceId: id(`i${n}`), cardId: `c${n}` as CardId }));
+  return { playerId: p1, sourceInstanceId: null, discarded, toHand: discarded.slice(0, h) };
+};
+const hiddenOf = (d: number, h: number, layout: MillStripLayout): number => millHiddenCount(revealOf(d, h), layout);
+
 describe("millStripLayout", () => {
   const inside = (outer: Rect, inner: Rect): boolean =>
     inner.x >= outer.x &&
@@ -122,8 +139,8 @@ describe("millStripLayout", () => {
     const layout = millStripLayout(area, 52, d, h, phone);
     expect(inside(area, layout.panel)).toBe(true);
     // Past the narrowest card the rest fold into the "+N more" tile; nothing is lost from the count.
-    expect(layout.discarded.length + layout.hidden).toBe(d);
-    if (layout.hidden === 0) expect(layout.discarded).toHaveLength(d);
+    expect(hiddenOf(d, h, layout)).toBe(d - Math.max(layout.discarded.length, layout.toHand.length));
+    if (hiddenOf(d, h, layout) === 0) expect(layout.toHand).toHaveLength(h);
     expect(layout.toHand).toHaveLength(h);
     for (const card of [...layout.discarded, ...layout.toHand]) expect(inside(layout.panel, card)).toBe(true);
     expect(layout.panel.y).toBe(52);
@@ -147,8 +164,8 @@ describe("millStripLayout", () => {
     if (layout.toHandLabel) expect(inside(layout.panel, layout.toHandLabel)).toBe(true);
     // Both cards that went to hand stay shown; the long run folds into the tile that opens the rest.
     expect(layout.toHand).toHaveLength(2);
-    expect(layout.more === null).toBe(layout.hidden === 0);
-    expect(layout.discarded.length + layout.hidden).toBe(25);
+    expect(layout.more !== null).toBe(hiddenOf(25, 2, layout) > 0);
+    expect(hiddenOf(25, 2, layout)).toBe(25 - layout.discarded.length);
     for (const a of rects)
       for (const b of rects) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
     if (phone) expect(layout.panel.height).toBeLessThanOrEqual(110);
@@ -161,20 +178,60 @@ describe("millStripLayout", () => {
       expect(inside(layout.panel, rect)).toBe(true);
   });
 
-  test("a hand run longer than the discarded run drops the tile and takes its room", () => {
-    const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 1, 40, true);
-    expect(layout.more).toBeNull();
-    expect(layout.hidden).toBe(0);
-    expect(layout.discarded).toHaveLength(1);
-    expect(layout.toHand).toHaveLength(11);
+  test("SE: 7 discarded and all 7 to hand leave nothing hidden, so no tile is due", () => {
+    const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 7, 7, true);
+    expect(layout.toHand).toHaveLength(7);
+    expect(hiddenOf(7, 7, layout)).toBe(0);
     const rects = [...layout.discarded, ...layout.toHand];
     for (const rect of rects) expect(inside(layout.panel, rect)).toBe(true);
-    for (const a of rects)
+    for (const a of layout.discarded)
       for (const b of rects) if (a !== b) expect(a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true);
   });
 
-  test("the 40 + 40 strip counts only discarded cards as hidden", () => {
+  test("the 40 + 40 strip's N is the distinct cards shown in neither row", () => {
     const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 40, 40, true);
-    expect(layout.hidden).toBe(40 - layout.discarded.length);
+    const cards = Array.from({ length: 40 }, (_, n) => ({
+      instanceId: `i${n}` as InstanceId,
+      cardId: `c${n}` as CardId,
+    }));
+    const reveal = { playerId: p1, sourceInstanceId: null, discarded: cards, toHand: cards };
+    const shown = new Set([...cards.slice(0, layout.discarded.length), ...cards.slice(0, layout.toHand.length)]);
+    const n = millHiddenCount(reveal, layout);
+    expect(n).toBe(40 - shown.size);
+    expect(n).toBeLessThanOrEqual(millOverflowEntries(reveal).length - shown.size);
+  });
+});
+
+describe("millOverflowEntries", () => {
+  const card = (n: number): { instanceId: InstanceId; cardId: CardId } => ({
+    instanceId: `i${n}` as InstanceId,
+    cardId: `c${n}` as CardId,
+  });
+  test("lists every discarded card once and marks every returned one", () => {
+    const discarded = Array.from({ length: 40 }, (_, n) => card(n));
+    const toHand = discarded.filter((_, n) => n % 2 === 0);
+    const entries = millOverflowEntries({ playerId: "p1" as PlayerId, sourceInstanceId: null, discarded, toHand });
+    expect(entries.map((entry) => entry.instanceId)).toEqual(discarded.map((c) => c.instanceId));
+    expect(entries.filter((entry) => entry.toHand).map((entry) => entry.instanceId)).toEqual(
+      toHand.map((c) => c.instanceId),
+    );
+    expect(entries.filter((entry) => !entry.toHand)).toHaveLength(20);
+  });
+  test("N for the even-returned case counts each hidden card once", () => {
+    const discarded = Array.from({ length: 40 }, (_, n) => card(n));
+    const toHand = discarded.filter((_, n) => n % 2 === 0);
+    const reveal = { playerId: p1, sourceInstanceId: null, discarded, toHand };
+    const layout = millStripLayout({ x: 0, y: 0, width: 375, height: 667 }, 52, 40, 20, true);
+    const shown = new Set([...discarded.slice(0, layout.discarded.length), ...toHand.slice(0, layout.toHand.length)]);
+    expect(millHiddenCount(reveal, layout)).toBe(40 - shown.size);
+  });
+
+  test("the overflow view carries every id and tags exactly the returned ones", () => {
+    const reveal = revealOf(40, 40);
+    const view = millOverflowView(reveal, "To hand");
+    expect(view.ids).toEqual(reveal.discarded.map((c) => c.instanceId));
+    expect(Object.keys(view.tags).sort()).toEqual([...view.ids].sort());
+    const partial = millOverflowView(revealOf(6, 2), "To hand");
+    expect(partial.tags).toEqual({ i0: "To hand", i1: "To hand" });
   });
 });

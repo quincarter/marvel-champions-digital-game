@@ -83,6 +83,8 @@ import { formFactorFor, type BoardLayout, type Rect } from "../../view/layout.js
 import {
   MILL_REVEAL_HOLD_MS,
   advanceMills,
+  millHiddenCount,
+  millOverflowView,
   millStripLayout,
   millSummary,
   type MillReveal,
@@ -507,13 +509,15 @@ export class BoardMotion {
       const rect = layout.toHand[index];
       if (rect) drawCard(card.instanceId, rect, signal.heal.hex);
     });
-    if (layout.more) {
+    const hiddenCount = millHiddenCount(reveal, layout);
+    // No tile when every card already has a slot (the hand row is complete): it would read "+0 more".
+    if (layout.more && hiddenCount > 0) {
       const rect = layout.more;
       const tile = scene.add.graphics().setDepth(1002);
       tile.fillStyle(surface.parchment.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
       tile.lineStyle(2, surface.paper.hex, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
       const text = scene.add
-        .text(rect.x + 2, rect.y + rect.height / 2, t("mill.more", { count: layout.hidden }), {
+        .text(rect.x + 2, rect.y + rect.height / 2, t("mill.more", { count: hiddenCount }), {
           ...textStyle(typeRole.label, surface.ink.hex),
           align: "center",
         })
@@ -525,7 +529,8 @@ export class BoardMotion {
         .setOrigin(0, 0)
         .setDepth(1004)
         .setInteractive();
-      // Every discarded card in the pile view (as a tucked pile does); the strip closes, the pile stays until dismissed.
+      // Every card of the reveal in the pile view, the ones that went to hand tagged; the strip closes, the pile stays.
+      const overflow = millOverflowView(reveal, t("mill.toHand"));
       onTap(
         zone,
         () => {
@@ -534,7 +539,8 @@ export class BoardMotion {
             scene.scene.launch(SCENES.pileView, {
               from: SCENES.board,
               name: t("mill.discarded"),
-              ids: reveal.discarded.map((card) => card.instanceId),
+              ids: overflow.ids,
+              tags: overflow.tags,
             } satisfies PileViewData);
         },
         "mill-more",

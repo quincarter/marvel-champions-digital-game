@@ -15,7 +15,7 @@ import { artFor } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { appSession } from "../session.js";
 import { cardSizeFactor } from "../settings.js";
-import { ink, surface, typeRole } from "../tokens.js";
+import { ink, signal, surface, typeRole } from "../tokens.js";
 import { GlyphHints } from "../ui/glyph-hints.js";
 import { HoverPreview, isMousePointer, resetHoverCards } from "../ui/card-hover-preview.js";
 import { destroyChildren } from "../ui/destroy-children.js";
@@ -42,6 +42,8 @@ export interface PileViewData {
   readonly name: string;
   /** The pile's cards, most recent first. */
   readonly ids: readonly InstanceId[];
+  /** A short tag under a card's name ("To hand"), by card: the cards of a reveal that went somewhere else. */
+  readonly tags?: Readonly<Record<string, string>>;
 }
 
 export class PileViewOverlay extends Phaser.Scene {
@@ -305,6 +307,19 @@ export class PileViewOverlay extends Phaser.Scene {
         .setOrigin(0.5, 0)
         .setWordWrapWidth(caption.width - 8, true);
       objects.push(name);
+      const tag = this.#data.tags?.[id as string];
+      if (tag) {
+        // A green edge and the words, so the mark is never color alone.
+        const edge = this.add.graphics();
+        edge.lineStyle(3, signal.heal.hex, 1).strokeRect(art.x, art.y, art.width, art.height);
+        objects.push(edge);
+        const mark = this.add
+          .text(art.x + art.width / 2, art.y + art.height - 2, tag, textStyle(typeRole.label, surface.paper.hex))
+          .setOrigin(0.5, 1)
+          .setBackgroundColor(signal.heal.css);
+        fitText(mark, art.width - 4, typeRole.label.size);
+        objects.push(mark);
+      }
       const zone = this.add
         .zone(art.x, art.y, art.width, art.height)
         .setOrigin(0, 0)
