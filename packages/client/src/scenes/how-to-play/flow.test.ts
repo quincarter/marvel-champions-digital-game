@@ -96,6 +96,25 @@ describe("HowToPlayFlow", () => {
     expect(startTutorialGame).toHaveBeenCalledTimes(2);
   });
 
+  it("a lesson started under the visit's signal hands it to the tutorial start, and an aborted visit navigates nowhere", async () => {
+    const st = new HowToPlayState();
+    st.modules = MODULES;
+    const leave = vi.fn();
+    const abort = new AbortController();
+    const flow = new HowToPlayFlow({
+      host: { leave, launch: vi.fn(), alive: () => true } as never,
+      store: new HowToPlayStore(st),
+      signal: abort.signal,
+    });
+    flow.heard({ type: "lesson", id: "your-turn" });
+    expect(startTutorialGame).toHaveBeenCalledWith({ startAtLesson: "your-turn", signal: abort.signal });
+    // The visit ended before the import and the open resolved: the start gives up (false) and nothing navigates.
+    abort.abort();
+    finishSetup(false);
+    await flush();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
   it("Continue learning starts the recommended lesson", async () => {
     const s = setup();
     s.flow.heard({ type: "continue" });

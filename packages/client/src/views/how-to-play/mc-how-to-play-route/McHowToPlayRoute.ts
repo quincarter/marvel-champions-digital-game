@@ -117,7 +117,7 @@ export class McHowToPlayRoute extends SignalWatcher(McRoutePage) {
     const changed = (): void => {
       if (visit.alive) store.changed();
     };
-    this.#flow = new HowToPlayFlow({ host, store });
+    this.#flow = new HowToPlayFlow({ host, store, signal: visit.signal });
     this.#glyphs = new ControlGlyphs(
       {
         now: () => performance.now(),

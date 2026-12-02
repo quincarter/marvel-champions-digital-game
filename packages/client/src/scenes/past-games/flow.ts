@@ -75,6 +75,9 @@ export class PastGamesFlow {
       stopResizing: () => {
         this.#st.resizeStopped = true;
       },
+      resumeResizing: (visit) => {
+        if (this.#current(visit)) this.#st.resizeStopped = false;
+      },
     });
   }
 

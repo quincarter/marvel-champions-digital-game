@@ -115,6 +115,8 @@ export class ModStoreController {
   // database (`onversionchange`), which `IdbPackStore` would have to close on.
   readonly store: PackStorage = sharedPackStore();
   #catalogUrl: string | undefined;
+  /** Bumped for every catalog load and every opening; only the newest load publishes the catalog. */
+  #loadGen = 0;
   /** Bumped for every install; only the newest run writes state, so a stale one finishing late changes nothing. */
   #installToken = 0;
   /**
@@ -138,6 +140,7 @@ export class ModStoreController {
   /** Each opening of the store. The controller is made once, so an install still running from an earlier visit carries on. */
   begin(start: ModStoreStart): void {
     this.#catalogUrl = start.catalogUrl;
+    this.#loadGen++;
     this.packId = start.packId ?? null;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
@@ -170,12 +173,18 @@ export class ModStoreController {
 
   async load(): Promise<void> {
     this.status = "loading";
+    // The catalog asked for is fixed now: a slower load of an earlier visit's (a dev override) that ends after a newer visit
+    // began never publishes its catalog, status or badge over the newer one's.
+    const url = this.#catalogUrl;
+    const gen = ++this.#loadGen;
+    const stale = (): boolean => gen !== this.#loadGen;
     try {
       const [catalog, read] = await Promise.all([
         // A dev override must never overwrite the real catalog's saved copy.
-        loadCatalog(this.#catalogUrl ? { url: this.#catalogUrl, storage: null } : {}),
+        loadCatalog(url ? { url, storage: null } : {}),
         this.#readInstalled(),
       ]);
+      if (stale()) return;
       // `null` when the read failed: the store shows nothing installed, but the Title's count is left as it was.
       const installed = read.installed;
       this.index = catalog.index;
@@ -184,13 +193,15 @@ export class ModStoreController {
       // from it too, never from this older read.
       const current = this.#keep(read.ticket, installed);
       // A dev catalog override is not the real store's, so it never sets the Title's update badge.
-      if (!this.#catalogUrl && installed) {
+      if (!url && installed) {
         notePackUpdates(catalog.index, current ? installed : [...this.installed.values()], catalog.offline);
       }
       this.status = "ready";
     } catch {
+      if (stale()) return;
       // No network and no saved copy: still show what is installed.
       const read = await this.#readInstalled();
+      if (stale()) return;
       this.#keep(read.ticket, read.installed);
       this.status = "failed";
     }

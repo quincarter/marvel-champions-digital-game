@@ -30,6 +30,8 @@ import { buildHowToPlayPage, type HowToPlayPageBuild } from "./how-to-play-page-
 export interface HowToPlayFlowDeps {
   readonly host: ScreenHost;
   readonly store: HowToPlayStore;
+  /** The visit's signal: a lesson's game still being prepared when it aborts is given up, not started over the next page. */
+  readonly signal?: AbortSignal;
 }
 
 export class HowToPlayFlow {
@@ -106,7 +108,11 @@ export class HowToPlayFlow {
     }
     this.#st.starting = true;
     store.changed();
-    const opened = await startTutorialGame({ startAtLesson: lesson.id as TutorialLessonId });
+    const { signal } = this.#deps;
+    const opened = await startTutorialGame({
+      startAtLesson: lesson.id as TutorialLessonId,
+      ...(signal ? { signal } : {}),
+    });
     if (!host.alive()) return;
     // Superseded by a newer open: nothing of this page's opened, so the lesson can start again and nothing navigates.
     if (!opened) {
