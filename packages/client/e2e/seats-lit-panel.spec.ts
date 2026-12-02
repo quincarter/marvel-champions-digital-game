@@ -483,6 +483,14 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await open(page);
+    // A web visit: from here on every picture comes over a slow network, slower than the hover delay, so a popover that
+    // opened before its scan was in would show the empty box (Playwright's routing also turns the HTTP cache off).
+    let delayed = 0;
+    await page.route(/\.(png|jpe?g|webp)(\?|$)/, async (route) => {
+      delayed += 1;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue().catch(() => undefined);
+    });
     // A hero not hovered yet in this page: its popover's scan is not loaded when the mouse comes onto it.
     const key = "hero:precon:core-she-hulk-aggression";
     const tile = await waitFor(
@@ -524,6 +532,7 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
       samples.filter((s) => !s.imageShown || !s.complete || s.naturalWidth === 0 || s.face),
       "every frame of the popover is the card's loaded scan",
     ).toEqual([]);
+    expect(delayed, "the popover's scan came over the slow network").toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 });

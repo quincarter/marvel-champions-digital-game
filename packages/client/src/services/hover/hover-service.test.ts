@@ -258,6 +258,38 @@ describe("HoverService", () => {
     expect(service.shownFor).toBeNull();
   });
 
+  it("opens nothing when something above the page opened while its scan loaded (#1138)", async () => {
+    let open = true;
+    service.destroy();
+    service = new HoverService({
+      cardOf: () => undefined,
+      scale: () => scale,
+      viewport: () => view,
+      allowed: () => open,
+    });
+    service.attach(root);
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    open = false;
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+  });
+
+  it("a scan that loads but does not decode counts as failed: the generated face, never a broken picture (#1138)", async () => {
+    service.destroy();
+    service = new HoverService({ cardOf: () => record, scale: () => scale, viewport: () => view });
+    service.attach(root);
+    const decode = vi.spyOn(HTMLImageElement.prototype, "decode").mockRejectedValue(new Error("EncodingError"));
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    await loaded();
+    expect(popover().style.display).toBe("block");
+    expect(popover().querySelector(".mc-generated-face")).not.toBeNull();
+    expect(popover().querySelector("img")?.style.display).toBe("none");
+    decode.mockRestore();
+  });
+
   it("removes its listeners and its element when destroyed", () => {
     service.destroy();
     expect(document.querySelector(".mc-hover-popover")).toBeNull();

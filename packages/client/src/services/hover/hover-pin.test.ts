@@ -9,10 +9,12 @@ vi.mock("../../art/art-source.js", () => ({
 
 afterEach(() => document.body.replaceChildren());
 
+let scale = "2x";
 function serviceOf(): { service: HoverService; off: () => void } {
+  scale = "2x";
   const service = new HoverService({
     cardOf: () => ({ name: "Rhino" }) as never,
-    scale: () => "2x" as never,
+    scale: () => scale as never,
     viewport: () => ({ width: 1280, height: 800 }),
   });
   const shell = document.createElement("div");
@@ -41,6 +43,13 @@ describe("a held Inspect's zoom on a routed page", () => {
     expect(popover().querySelector("img")!.getAttribute("src")).toBe(src);
     expect(service.shownFor).toBe("01001a");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
+    expect(service.shownFor).toBe("01001a");
+    // The Card hover size changed under the held zoom: it rebuilds at the new size rather than keeping the old one.
+    scale = "3x";
+    service.refreshPin();
+    expect(popover().style.display).toBe("none");
+    popover().querySelector("img")!.dispatchEvent(new Event("load"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(service.shownFor).toBe("01001a");
     target = { cardId: "01002a", rect: { x: 300, y: 100, width: 80, height: 112 } };
     service.refreshPin();

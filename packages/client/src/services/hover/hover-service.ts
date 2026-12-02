@@ -224,12 +224,22 @@ export class HoverService {
       this.#pinShown.x === target.rect.x &&
       this.#pinShown.y === target.rect.y &&
       this.#pinShown.width === target.rect.width &&
-      this.#pinShown.height === target.rect.height;
+      this.#pinShown.height === target.rect.height &&
+      this.#pinShown.scale === this.#deps.scale() &&
+      this.#pinShown.art === (this.#resolve(target.cardId, target.face).art?.url ?? null);
     if (same && this.#deps.scale() !== "off") return;
     this.#clear();
     if (!target || this.#deps.scale() === "off") return;
     const r = target.rect;
-    this.#pinShown = { face: target.face, x: r.x, y: r.y, width: r.width, height: r.height };
+    this.#pinShown = {
+      face: target.face,
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+      scale: this.#deps.scale(),
+      art: this.#resolve(target.cardId, target.face).art?.url ?? null,
+    };
     this.#display(target.cardId, target.face, { left: r.x, top: r.y, width: r.width, height: r.height }, () =>
       zoomPlacement(r, this.#size, { x: 0, y: 0, ...this.#deps.viewport() }),
     );
@@ -258,6 +268,9 @@ export class HoverService {
     readonly y: number;
     readonly width: number;
     readonly height: number;
+    /** The Card hover size and the scan it showed: a setting or a language change rebuilds the zoom. */
+    readonly scale: unknown;
+    readonly art: string | null;
   } | null = null;
   /** The hovered card's picture on the page, so a popover whose page left in its wait never opens. */
   #picture: Node | null = null;
@@ -317,7 +330,8 @@ export class HoverService {
       if (typeof image.decode === "function")
         image.decode().then(
           () => settle(true),
-          () => settle(true),
+          // A decode that fails after the load (a scan the browser can't paint) counts as a scan that failed to load.
+          () => settle(image.complete && image.naturalWidth > 0),
         );
       else settle(true);
     };
@@ -333,7 +347,9 @@ export class HoverService {
 
   /** Shows the popover where it belongs, now that what it shows is whole. */
   #reveal(): void {
-    if (this.#picture !== null && !this.#picture.isConnected) {
+    // The wait is asynchronous: the page may have left, or something above it (an overlay, a dialog) opened meanwhile.
+    const gone = this.#picture !== null && !this.#picture.isConnected;
+    if (gone || (this.#pinned === null && this.#deps.allowed?.() === false)) {
       this.#clear();
       return;
     }
