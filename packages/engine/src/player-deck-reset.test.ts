@@ -18,6 +18,7 @@ import { replay, startSession } from "./engine.js";
 import type { GameEvent } from "./events.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { mustInstance, mustPlayer } from "./query.js";
+import { faceVisible } from "./visibility.js";
 import type { EffectSpec, TargetRef, ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
@@ -157,6 +158,11 @@ describe("§4 Q15: a player deck resets the moment it empties", () => {
     expect(seen(after, "dealtSeen")).toBe(1);
     expect(mustPlayer(after, P1).deck).toEqual(expect.arrayContaining([...set.deck, ...set.discard]));
     expect(mustPlayer(after, P1).discard).toEqual([set.hand[0]]);
+    // The new deck is facedown: the milled cards, discarded faceup, are not face up in it (issue #1098).
+    for (const id of mustPlayer(after, P1).deck) {
+      expect(mustInstance(after, id).faceup).toBe(false);
+      expect(faceVisible(after, id)).toBe(false);
+    }
   });
 
   it("a search that takes the deck's last card resets it at once", () => {

@@ -340,8 +340,38 @@ export function pushEffects(
       ...(spec.eachTimePass ? { eachTimePass: true as const } : {}),
       ...(spec.replacesEvent !== undefined ? { replacesEvent: spec.replacesEvent } : {}),
       ...guardsAtInitiationOf(ctx, spec),
+      ...publicDiscardsOf(ctx, spec),
     },
   ]);
+}
+
+/**
+ * `Frame<"effects">.publicDiscards` for a branch being pushed (issue #1098): a branch of the ability whose frame is
+ * resolving (the frame on top, same ability and card, as `guardsAtInitiationOf` reads it) carries that frame's public
+ * discards, only those among the cards its own bindings name (a branch that inherits its parent's bindings, as Hex
+ * Bolt's `forEachCard` passes do, names every card the ability bound), so a count in it still names a card the ability
+ * discarded faceup before a deck reset shuffled it back. Nothing else is carried: no other discard, no deck position.
+ */
+function publicDiscardsOf(
+  ctx: Ctx,
+  spec: {
+    readonly abilityId?: AbilityId | undefined;
+    readonly selfInstanceId: InstanceId | null;
+    readonly bindings?: Bindings;
+  },
+): { readonly publicDiscards?: readonly InstanceId[] } {
+  const parent = ctx.state.stack[0];
+  if (
+    spec.abilityId === undefined ||
+    parent?.kind !== "effects" ||
+    parent.abilityId !== spec.abilityId ||
+    parent.selfInstanceId !== spec.selfInstanceId ||
+    !parent.publicDiscards
+  )
+    return {};
+  const named = new Set(Object.values(spec.bindings ?? {}).flat());
+  const carried = parent.publicDiscards.filter((id) => named.has(id));
+  return carried.length > 0 ? { publicDiscards: carried } : {};
 }
 
 /**

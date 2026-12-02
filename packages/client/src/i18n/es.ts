@@ -3857,4 +3857,12 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "market.legend.inspect": "Inspeccionar",
   "market.legend.clear": "Vaciar el carrito",
   "market.legend.back": "Atrás",
+  "trigger.boostCount.headline": "Se cuentan los iconos de Aumento de {card}",
+  "trigger.boostCount.instead": "Se cuentan los iconos de Aumento de {card} en lugar de los de {original}",
+  "trigger.boostCount.cards": "{source} cuenta los iconos de Aumento de {cards}",
+  "trigger.boostCount.card_one": "{name} ({count} icono de Aumento)",
+  "trigger.boostCount.card_other": "{name} ({count} iconos de Aumento)",
+  "trigger.boostCount.counted": "{name} (ya contada)",
+  "trigger.boostCount.soFar_one": "Contado hasta ahora: {count} icono de Aumento",
+  "trigger.boostCount.soFar_other": "Contado hasta ahora: {count} iconos de Aumento",
 };
