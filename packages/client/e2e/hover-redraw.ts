@@ -14,6 +14,7 @@ interface Popover {
   readonly build: number;
   readonly alpha: number;
   readonly startAlpha: number;
+  readonly fadedIn: boolean;
   readonly draws: number;
 }
 
@@ -39,6 +40,25 @@ async function hoverUntilShown(page: Page, debug: string, tile: Rect): Promise<P
   );
 }
 
+/** The popover once no rebuild has happened for 600 ms. */
+async function settledPopover(page: Page, debug: string): Promise<Popover> {
+  let last = await popover(page, debug);
+  let since = Date.now();
+  return waitFor(
+    async () => {
+      const now = await popover(page, debug);
+      if (!now || now.build !== last?.build) {
+        last = now;
+        since = Date.now();
+        return null;
+      }
+      return Date.now() - since >= 600 ? now : null;
+    },
+    "the hover popover settles",
+    10_000,
+  );
+}
+
 /**
  * Hovers `tile`, turns the key hints on, then sweeps the mouse to and fro on the same picture with pauses (each start and
  * stop redraws the screen) while sampling the popover: it is the same build at full alpha throughout. Then a window
@@ -51,9 +71,11 @@ export async function expectHoverHoldsThroughRedraws(
   tile: Rect,
   otherOf: () => Promise<Rect>,
 ): Promise<void> {
-  const first = await hoverUntilShown(page, debug, tile);
-  // A new popover fades in.
-  expect(first.startAlpha).toBe(0);
+  await hoverUntilShown(page, debug, tile);
+  // The scan's table copy, then its full-size copy, arrive and rebuild it (at once): start once it has settled.
+  const first = await settledPopover(page, debug);
+  // A new popover fades in (a scan arriving since may have rebuilt it, at once).
+  expect(first.fadedIn).toBe(true);
   await page.keyboard.press("Shift");
   const at = centerOf(tile);
   const samples: Popover[] = [];
@@ -62,12 +84,15 @@ export async function expectHoverHoldsThroughRedraws(
     expect(now, "the popover stays up").not.toBeNull();
     samples.push(now!);
   };
-  for (let sweep = 0; sweep < 3; sweep++) {
-    const dx = sweep % 2 === 0 ? tile.width * 0.3 : -tile.width * 0.3;
-    for (let step = 1; step <= 6; step++) {
-      await page.mouse.move(at.x + (dx * step) / 6, at.y);
+  // To and fro across the middle of the picture in small steps, as a hand moves: the popover follows the pointer.
+  const reach = tile.width * 0.3;
+  let from = at.x;
+  for (const to of [at.x + reach, at.x - reach, at.x + reach]) {
+    for (let step = 1; step <= 10; step++) {
+      await page.mouse.move(from + ((to - from) * step) / 10, at.y);
       await sample();
     }
+    from = to;
     // The pause: the mouse stops, the hints unfold, the screen redraws.
     for (let wait = 0; wait < 8; wait++) {
       await page.waitForTimeout(100);
@@ -103,5 +128,5 @@ export async function expectHoverHoldsThroughRedraws(
   const next = await hoverUntilShown(page, debug, await otherOf());
   expect(next.key).not.toBe(first.key);
   expect(next.build).toBeGreaterThan(rebuilt.build);
-  expect(next.startAlpha).toBe(0);
+  expect(next.fadedIn).toBe(true);
 }

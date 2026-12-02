@@ -203,6 +203,8 @@ export class HoverPreview {
   #builds = 0;
   #startAlpha = 1;
   #draws = 0;
+  /** The card whose popover last faded in: its rebuilds (a scan arriving, a resize) show at once and keep it. */
+  #fadedKey: string | null = null;
   #visual: Phaser.GameObjects.Container | null = null;
   #size: Size = { width: 0, height: 0 };
   /** The pinned target's `minHeight` while its popover is being built. */
@@ -255,8 +257,8 @@ export class HoverPreview {
 
   /**
    * The popover as the e2e debug hooks see it, or null while none shows: its key, which build it is (a redraw that kept
-   * it keeps the number), its alpha now, the alpha it started at (0 when it faded in) and how many screen draws there have
-   * been (#1110).
+   * it keeps the number), its alpha now, the alpha this build started at (0 when it faded in), whether the card's popover
+   * faded in when it first showed, and how many screen draws there have been (#1110).
    */
   get debugPopover(): DebugPopover | null {
     const visual = this.#visual;
@@ -266,6 +268,7 @@ export class HoverPreview {
       build: this.#builds,
       alpha: visual.alpha,
       startAlpha: this.#startAlpha,
+      fadedIn: this.#fadedKey === this.#shownId,
       draws: this.#draws,
     };
   }
@@ -557,6 +560,7 @@ export class HoverPreview {
     this.#startAlpha = 1;
     if (instant || appSession().settings.reducedMotion) return;
     this.#startAlpha = 0;
+    this.#fadedKey = this.#shownId;
     container.setAlpha(0);
     this.scene.tweens.add({ targets: container, alpha: 1, duration: FADE_MS });
   }
@@ -890,6 +894,8 @@ export interface DebugPopover {
   readonly build: number;
   readonly alpha: number;
   readonly startAlpha: number;
+  /** This card's popover faded in when it first showed (its rebuilds since showed at once). */
+  readonly fadedIn: boolean;
   readonly draws: number;
 }
 
