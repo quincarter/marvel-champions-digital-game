@@ -108,7 +108,7 @@ function setup() {
     return { visit, host };
   };
   const starts = (): number => (manager.keys[SCENES.playerStats]?.sys as FakeSystems | undefined)?.starts ?? 0;
-  return { manager, visitHost, starts };
+  return { manager, visitHost, starts, title };
 }
 
 describe("visit teardown takes back an overlay launch still on its way", () => {
@@ -226,6 +226,25 @@ describe("the claim on a lazily loaded overlay", () => {
     expect(starts()).toBe(2);
     a.host.stopOwn(SCENES.playerStats);
     manager.processQueue();
+    expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
+  });
+});
+
+describe("a visit stopping the overlay it owns", () => {
+  it("stops only its running instance: the scene host's own launch of the key still on its way still starts", () => {
+    const { manager, starts, title } = setup();
+    manager.add(SCENES.playerStats);
+    // The visit's own scene host, which the scene keeps using for its own launches.
+    const screen = hostOfScene(title as unknown as Phaser.Scene);
+    const a = { host: visitScreenHost(screen, new RouteVisit()) };
+    a.host.launch(SCENES.playerStats);
+    manager.processQueue();
+    expect(starts()).toBe(1);
+    // Another owner (that scene host itself) queues the key again before the visit closes its instance.
+    screen.launch(SCENES.playerStats);
+    a.host.stopOwn(SCENES.playerStats);
+    manager.processQueue();
+    expect(starts()).toBe(2);
     expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
   });
 });
