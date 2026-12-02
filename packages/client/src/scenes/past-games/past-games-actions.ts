@@ -3,7 +3,7 @@
  * visit it began in: Phaser reuses the scene, so an open still running from an earlier visit (a slow Watch, then Back and
  * in again) checks it after each wait and stands down rather than act on this one.
  */
-import type Phaser from "phaser";
+import type { ScreenHost } from "../../services/screen-host.js";
 import type { PastGameAction, PastGameRow } from "../../view/past-games-model.js";
 import { t } from "../../i18n/translate.js";
 import { detectPlatform } from "../../platform/platform.js";
@@ -30,8 +30,9 @@ const sharedUrls = new Map<string, string>();
 
 /** What the actions need of the scene: its visit, its state and its way to say something. */
 export interface ActionsHost {
-  readonly scene: Phaser.Scene;
-  /** True while `visit` is still this scene's visit and it is neither leaving nor gone. */
+  /** The visit's screen host: a replay is put on the board through it. */
+  readonly host: ScreenHost;
+  /** True while `visit` is still the page's visit and it is neither leaving nor gone. */
   current(visit: number): boolean;
   visit(): number;
   leaving(): boolean;
@@ -79,7 +80,7 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "stored", gameId: row.id });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.scene, host, SCENES.pastGames);
+      await introReplay(h.host, host, SCENES.pastGames);
     } catch (cause) {
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
@@ -208,7 +209,7 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "file", bytes: picked });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.scene, host, SCENES.pastGames);
+      await introReplay(h.host, host, SCENES.pastGames);
     } catch (cause) {
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));

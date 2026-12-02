@@ -10,6 +10,7 @@ import type Phaser from "phaser";
 import "../views/deck-builder/mc-deck-builder-route/mc-deck-builder-route.js";
 import "../views/decks/mc-decks-route/mc-decks-route.js";
 import "../views/online/mc-online-route/mc-online-route.js";
+import "../views/past-games/mc-past-games-route/mc-past-games-route.js";
 import "../views/room-deck-picker/mc-room-deck-picker-route/mc-room-deck-picker-route.js";
 import "../views/room-lobby/mc-room-lobby-route/mc-room-lobby-route.js";
 import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-route.js";
@@ -112,6 +113,7 @@ export function installRouting(
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
       ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],
       ["trophies", () => html`<mc-trophy-room-route></mc-trophy-room-route>`],
+      ["games", () => html`<mc-past-games-route></mc-past-games-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();

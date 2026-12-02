@@ -14,7 +14,7 @@ type FocusStates = Record<string, () => { focus: string | null; ringShown: boole
 const focusOf = (page: Page): Promise<{ focus: string | null; ringShown: boolean }> =>
   page.evaluate(() => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState.PastGames!());
 
-const panel = '#mc-ui [data-scene="PastGames"]';
+const panel = '#mc-outlet [data-scene="PastGames"]';
 const SHOTS = process.env.SHOT_DIR ?? "";
 
 /** A finger drag from `from` to `to`, lifted at `to` (a real touch sequence over CDP). */
