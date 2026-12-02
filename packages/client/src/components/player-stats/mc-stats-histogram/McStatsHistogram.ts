@@ -66,6 +66,7 @@ export class McStatsHistogram extends LitElement implements McStatsHistogramProp
             </li>`,
         )}
       </ul>
+      <div class="fade" aria-hidden="true"></div>
       <div slot="footer" class="footer">
         <mc-button kind="secondary" data-stop="more:close" .label=${more.close} @mc-press=${this.#close}></mc-button>
       </div>

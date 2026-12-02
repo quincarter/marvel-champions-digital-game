@@ -12,6 +12,16 @@ export const McStatsHistogramStyles = [
     :host {
       display: contents;
     }
+    /* The theme toggle floats at the top centre (a 20px tab on a phone, a 30px button from 600px, \`floatingThemeSlot\`):
+       the popup starts below it instead of under it. */
+    mc-dialog {
+      padding-top: 26px;
+    }
+    @media (min-width: 600px) {
+      mc-dialog {
+        padding-top: 42px;
+      }
+    }
     .rows {
       display: flex;
       flex-direction: column;
@@ -19,6 +29,17 @@ export const McStatsHistogramStyles = [
       margin: 0;
       padding: 0;
       list-style: none;
+      /* Room under the last row for the scroll fade, so the end of the list shows whole rows. */
+      padding-bottom: 22px;
+    }
+    /* A fade over the foot of the scrolling body: a row it cuts reads as "scroll for more", never as a clipped row. */
+    .fade {
+      position: sticky;
+      bottom: 0;
+      height: 22px;
+      margin-top: -22px;
+      pointer-events: none;
+      background: linear-gradient(to bottom, transparent, var(--mc-fill-paper));
     }
     .row {
       display: grid;
