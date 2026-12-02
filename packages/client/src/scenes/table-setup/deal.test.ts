@@ -136,9 +136,11 @@ describe("Deal it out through the shared session", () => {
     const visit = new RouteVisit();
     const { deal, base, working } = dealHostOf(visit);
     h.store = { state: { status: "idle" }, start: () => Promise.reject(new Error("host down")) };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await dealIt(deal);
+    errors.mockRestore();
     expect(working).toEqual([true, false]);
-    expect(deal.status).toHaveBeenCalledWith("host down");
+    expect(deal.status).toHaveBeenCalledWith("setup failed");
     expect(base.leave).not.toHaveBeenCalled();
     expect(h.feats).toEqual([]);
   });
