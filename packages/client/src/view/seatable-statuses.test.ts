@@ -121,6 +121,29 @@ describe("the setup screens' seat options are judged in the pool worker", () => 
     expect(optionOf(after, good.id as string)).toMatchObject({ seatable: true });
   });
 
+  test("a seated deck whose check throws is not seatable, and the screen's options still build with the other seat", () => {
+    const transport = new ManualTransport();
+    const statuses = new SeatableStatuses(() => true, vi.fn(), transport);
+    const good = savedDeck();
+    const bad = savedDeck();
+    const contents = bad.cards;
+    let broken = true;
+    Object.defineProperty(bad, "cards", {
+      get: () => {
+        if (broken) throw new Error("corrupt deck");
+        return contents;
+      },
+    });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const options = statuses.optionsOf([bad, good], new Set([bad.id as string, good.id as string]));
+    errors.mockRestore();
+    broken = false;
+    expect(optionOf(options, bad.id as string)).toMatchObject({ seatable: false, legal: false });
+    expect(optionOf(options, bad.id as string)?.checking).toBeFalsy();
+    expect(optionOf(options, good.id as string)).toMatchObject({ seatable: true });
+    expect(optionOf(options, good.id as string)?.checking).toBeFalsy();
+  });
+
   test("a rejected request for a pool that changed is asked again, and that answer redraws", () => {
     const transport = new ManualTransport();
     const changed = vi.fn();

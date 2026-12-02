@@ -8,7 +8,7 @@ import { importedDeckNote, importMarvelCdbDeck } from "../../platform/marvelcdb-
 import { deckStorage } from "../../session.js";
 import { importFromPasteText, type ImportEnv, type ImportOutcome } from "../../view/deck-import-model.js";
 import type { DecksState } from "./decks-state.js";
-import { inDeckWriteOrder } from "./decks-writes.js";
+import { inDeckWriteOrder, readBack, withDeck } from "./decks-writes.js";
 
 export class DecksImport {
   constructor(
@@ -66,8 +66,10 @@ export class DecksImport {
     }
     // In the visit's write order, so a delete pressed meanwhile cannot have its read-back overtaken by this one.
     await inDeckWriteOrder(st, async () => {
+      // A failed put rejects (an import error, nothing kept). A failed read-back after the put went through takes the
+      // known result instead, so the deck shows once, the input clears and a retry cannot save a second copy.
       await deckStorage().put(outcome.deck);
-      st.savedDecks = await deckStorage().list();
+      st.savedDecks = await readBack(st.savedDecks, (decks) => withDeck(decks, outcome.deck));
     });
     st.pasteText = "";
     st.marvelcdbText = "";

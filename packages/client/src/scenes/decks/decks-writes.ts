@@ -64,6 +64,27 @@ export function inDeckWriteOrder(st: DecksState, job: () => Promise<void>): Prom
   return run;
 }
 
+/**
+ * The saved decks read again after a committed write. When only the read fails, the write's known result (`apply` on the
+ * list on screen) stands in, so the player cannot repeat a write that already went through; the next read reconciles.
+ */
+export async function readBack(
+  current: readonly Deck[],
+  apply: (decks: readonly Deck[]) => readonly Deck[],
+): Promise<readonly Deck[]> {
+  try {
+    return await deckStorage().list();
+  } catch (error) {
+    console.error(error);
+    return apply(current);
+  }
+}
+
+/** `apply` for a deck added by id: the list with `deck` once (never twice). */
+export function withDeck(decks: readonly Deck[], deck: Deck): readonly Deck[] {
+  return decks.some((saved) => saved.id === deck.id) ? decks : [...decks, deck];
+}
+
 async function exec(w: DecksWriter, op: Write): Promise<void> {
   const { st, screen } = w;
   let decks: readonly Deck[];
@@ -73,14 +94,7 @@ async function exec(w: DecksWriter, op: Write): Promise<void> {
     } catch (error) {
       return refused(w, error, op.failed);
     }
-    try {
-      decks = await deckStorage().list();
-    } catch (error) {
-      // The write is committed: only the read failed. Keep what is known (the deck gone, the copy added) rather than a
-      // list that would let the player repeat the write.
-      console.error(error);
-      decks = op.apply(st.savedDecks);
-    }
+    decks = await readBack(st.savedDecks, op.apply);
   } finally {
     if (op.busy) st.busy = false;
   }
@@ -115,7 +129,7 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
     busy: true,
     failed,
     put: () => deckStorage().put(copy),
-    apply: (decks) => (decks.some((saved) => saved.id === copy.id) ? decks : [...decks, copy]),
+    apply: (decks) => withDeck(decks, copy),
     done: () => {
       w.st.selectedDeckId = copy.id as string;
       w.st.scrollToDeckId = copy.id as string;
