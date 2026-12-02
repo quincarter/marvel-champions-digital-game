@@ -1466,6 +1466,7 @@ export const en = {
   "room.startResult.lobbyChanged": "The lobby changed while the decks were being checked. Press Start again.",
   "room.startResult.noAnswer": "The room did not hand over the decks. Try Start again.",
   "room.startResult.checkFailed": "The decks could not be checked on this device. Nothing was started.",
+  "seats.deckCheckFailed": "This deck could not be checked on this device.",
   "room.startResult.unfilled": "These seats still have nobody: {seats}.",
   "room.startResult.startFailed": "The game could not be started: {error}",
   "room.startResult.anotherGameOpened": "another game was opened first",

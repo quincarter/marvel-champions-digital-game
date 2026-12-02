@@ -66,7 +66,9 @@ export async function dealIt(h: DealHost): Promise<void> {
     // visit that has ended has nothing to recover.
     if (!h.screen.alive()) return;
     h.working(false);
-    h.status(cause instanceof Error && cause.message !== "" ? cause.message : "setup failed");
+    // The cause is logged, not shown: its text is technical and in English only.
+    console.error("[mc] the game could not be opened:", cause);
+    h.status("setup failed");
     return;
   }
   // The screen was left while the game was being made: nothing here is on screen any more.

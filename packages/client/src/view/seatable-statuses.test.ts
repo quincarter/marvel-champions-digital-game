@@ -92,6 +92,35 @@ describe("the setup screens' seat options are judged in the pool worker", () => 
     expect(transport.sent.filter((sent) => sent.args.decks.includes(deck))).toHaveLength(1);
   });
 
+  test("a deck whose check throws is not seatable and says so, and the other decks are still judged", () => {
+    const transport = new ManualTransport();
+    const changed = vi.fn();
+    const statuses = new SeatableStatuses(() => true, changed, transport);
+    const good = savedDeck();
+    let broken = false;
+    const bad = savedDeck();
+    const contents = bad.cards;
+    Object.defineProperty(bad, "cards", {
+      get: () => {
+        if (broken) throw new Error("corrupt deck");
+        return contents;
+      },
+    });
+    statuses.optionsOf([bad, good]);
+    const asked = transport.sent.find((sent) => sent.args.decks.includes(bad))!;
+    broken = true;
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    asked.fail(new Error("the batch check threw"));
+    errors.mockRestore();
+    broken = false;
+    expect(changed).toHaveBeenCalledTimes(1);
+    const after = statuses.optionsOf([bad, good]);
+    expect(optionOf(after, bad.id as string)).toMatchObject({ seatable: false, legal: false });
+    expect(optionOf(after, bad.id as string)?.checking).toBeFalsy();
+    expect(optionOf(after, good.id as string)?.checking).toBeFalsy();
+    expect(optionOf(after, good.id as string)).toMatchObject({ seatable: true });
+  });
+
   test("a rejected request for a pool that changed is asked again, and that answer redraws", () => {
     const transport = new ManualTransport();
     const changed = vi.fn();
