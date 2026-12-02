@@ -11,10 +11,22 @@ import type { DecksBook } from "./decks-book.js";
 import type { DecksState } from "./decks-state.js";
 
 type Call = { resolve: (value?: unknown) => void; reject: (error: unknown) => void };
-const h = vi.hoisted(() => ({ writes: [] as Call[], stored: [] as unknown[] }));
+const h = vi.hoisted(() => ({
+  writes: [] as Call[],
+  stored: [] as unknown[],
+  lists: [] as Call[],
+  manualList: false,
+}));
 const pending = (): Promise<void> => new Promise<void>((resolve, reject) => h.writes.push({ resolve, reject } as Call));
 vi.mock("../../session.js", () => ({
-  deckStorage: () => ({ remove: pending, put: pending, list: () => Promise.resolve([...h.stored]) }),
+  deckStorage: () => ({
+    remove: pending,
+    put: pending,
+    list: () =>
+      h.manualList
+        ? new Promise((resolve, reject) => h.lists.push({ resolve, reject } as Call))
+        : Promise.resolve([...h.stored]),
+  }),
 }));
 vi.mock("../../view/deck-builder-model.js", () => ({
   duplicateDeck: (deck: Deck, id: string) => ({ ...deck, id, name: `${deck.name} (copy)` }),
@@ -42,6 +54,8 @@ describe("Decks writes when storage refuses", () => {
   let errors: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
     h.writes.length = 0;
+    h.lists.length = 0;
+    h.manualList = false;
     h.stored = [deck];
     errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -113,5 +127,54 @@ describe("Decks writes when storage refuses", () => {
     expect(w.st.busy).toBe(false);
     expect(w.st.status).toBeNull();
     expect(draws()).toBe(0);
+  });
+
+  test("a read-back that fails after a committed delete drops the deck locally", async () => {
+    const { w } = writer();
+    h.manualList = true;
+    const gone = deleteSavedDeck(w, "d1" as DeckId);
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    h.lists[0]!.reject(new Error("read failed"));
+    await gone;
+    expect(w.st.savedDecks).toEqual([]);
+  });
+
+  test("a read-back that fails after a committed duplicate shows exactly one copy", async () => {
+    const { w } = writer();
+    h.manualList = true;
+    const first = duplicateSavedDeck(w, deck);
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    h.lists[0]!.reject(new Error("read failed"));
+    await first;
+    expect(w.st.savedDecks.map((d) => d.id)).toEqual(["d1", w.st.selectedDeckId]);
+    expect(w.st.busy).toBe(false);
+  });
+
+  test("writes and their read-backs run one after another, so the last write has the last word", async () => {
+    const { w } = writer();
+    h.manualList = true;
+    const del1 = deleteSavedDeck(w, "d1" as DeckId);
+    const dup = duplicateSavedDeck(w, deck);
+    const del2 = deleteSavedDeck(w, "d1" as DeckId);
+    expect(h.writes).toHaveLength(1);
+    h.writes[0]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(1));
+    // The second write waits for the first read-back.
+    expect(h.writes).toHaveLength(1);
+    h.lists[0]!.resolve([]);
+    await del1;
+    await vi.waitFor(() => expect(h.writes).toHaveLength(2));
+    h.writes[1]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(2));
+    h.lists[1]!.resolve([{ id: "copy" }]);
+    await dup;
+    await vi.waitFor(() => expect(h.writes).toHaveLength(3));
+    h.writes[2]!.resolve();
+    await vi.waitFor(() => expect(h.lists).toHaveLength(3));
+    h.lists[2]!.resolve([{ id: "copy" }]);
+    await del2;
+    expect(w.st.savedDecks).toEqual([{ id: "copy" }]);
   });
 });
