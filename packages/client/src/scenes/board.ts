@@ -481,6 +481,7 @@ export class BoardScene extends Phaser.Scene {
       this.#guide?.hasCurrentStep()
         ? onConfirm()
         : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
+    guideStepActive: () => this.#guide?.hasCurrentStep() ?? false,
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
     // A "Hold on!" warning never second-guesses an active guide step: while a lesson is telling the player what to
@@ -679,6 +680,7 @@ export class BoardScene extends Phaser.Scene {
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
     this.#unofferedShown = new Set();
     this.#soleTargetAnswered = new Set();
+    this.#controller.resetGuardWarnings();
     this.#hints = new GlyphHints(this, () => [
       ...this.#frame.hitRects.values(),
       ...this.#frame.focusRects.values(),

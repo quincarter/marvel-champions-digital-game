@@ -56,6 +56,7 @@ import {
 import { beginDividePower, divideCommand, dividePanelOf, tapDivideTarget } from "../../view/divide-power.js";
 import { endTurnConfirmOf } from "../../view/end-turn-confirm.js";
 import { exhaustBeforeDefenseOf } from "../../view/exhaust-before-defense.js";
+import { guardAttackWarningOf } from "../../view/guard-attack-warning.js";
 import { smallHandSizeConfirmOf } from "../../view/hand-size-note.js";
 import {
   advanceInPlayCostChoice,
@@ -195,6 +196,8 @@ export interface BoardControllerHost {
     onConfirm: () => void,
     onCancel: () => void,
   ): void;
+  /** True while a guide step is active: `confirmExhaust` then auto-confirms, so the guard warning stays out of it. */
+  guideStepActive?(): boolean;
   /**
    * Guided mode's "Hold on!" safety net (`docs/guided-mode.md` §4 G9b, `scenes/hold-on.ts`): shown instead of
    * sending the command `hint` was raised against. Calls exactly one of `onSafe`/`onAnyway` if the player picks
@@ -388,6 +391,8 @@ export class BoardController {
   #undoNoticeTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while an undo's rewind is in flight; `#undoSettledAt` is when the last one finished. */
   #undoing = false;
+  /** Guard minions the player has been warned about this game (`view/guard-attack-warning.ts`). */
+  readonly #guardWarned = new Set<string>();
   #undoSettledAt = 0;
   /**
    * Set when the board is showing a replayed state rather than the live
@@ -480,6 +485,11 @@ export class BoardController {
    */
   reset(): void {
     this.#selection = { kind: "idle" };
+  }
+
+  /** A new game: every guard minion warns again. */
+  resetGuardWarnings(): void {
+    this.#guardWarned.clear();
   }
 
   /** Backs out of whatever mode is open, and redraws. */
@@ -2520,14 +2530,21 @@ export class BoardController {
     const { game } = appSession().store.state;
     const host = this.#host;
     if (!game || !host.confirmExhaust) return null;
-    const warning = exhaustBeforeDefenseOf(game, gameDeps(), command);
+    const exhaust = exhaustBeforeDefenseOf(game, gameDeps(), command);
+    // RRG 1.8 Guard p.21 (blocks attacks on villains only); Initiating Abilities p.24 step 2 (a valid target must exist
+    // before paying); the target is picked after paying (step 6; ruling #175, May 10, 2024).
+    const guard =
+      exhaust || host.guideStepActive?.() ? null : guardAttackWarningOf(game, gameDeps(), command, this.#guardWarned);
+    // Once per guard minion per game, whether the player confirms or cancels.
+    if (guard) this.#guardWarned.add(guard.guardInstanceId);
+    const warning = exhaust ?? guard;
     if (!warning) return null;
     const ask = host.confirmExhaust.bind(host);
     return new Promise((resolve) => {
       ask(
-        t("confirm.exhaustHeroTitle", { hero: warning.heroName }),
+        exhaust ? t("confirm.exhaustHeroTitle", { hero: exhaust.heroName }) : t("confirm.guardAttackTitle"),
         warning.sentence,
-        t("confirm.exhaustAnyway"),
+        exhaust ? t("confirm.exhaustAnyway") : t("confirm.guardAttackAnyway"),
         () => resolve(true),
         () => resolve(false),
       );

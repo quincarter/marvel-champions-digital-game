@@ -1040,6 +1040,10 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "confirm.exhaustAnyway": "Agotar de todos modos",
   "confirm.exhaustBeforeDefense":
     "El villano va a atacarte, y tienes {card}. Un héroe agotado no puede defender, así que no se quitaría ningún contador de trabajo.",
+  "confirm.guardAttackTitle": "Guardia",
+  "confirm.guardAttackAnyway": "Pagar de todos modos",
+  "confirm.guardAttack":
+    "Guardia: no puedes atacar a {villain} mientras {minion} esté enfrentado a ti. Aún puedes atacar a los esbirros.",
   "confirm.wontCountTitle": "Esta partida no contará",
   "confirm.wontCountWarning":
     "Si sigues adelante, esta partida dejará de contar para tus estadísticas y logros, aunque ganes.",
