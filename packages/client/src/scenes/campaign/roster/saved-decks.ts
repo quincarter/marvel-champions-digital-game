@@ -1,7 +1,7 @@
 /**
  * The player's saved decks as the Roster's picker reads them: reset for every visit (the scene object is reused, so a previous visit's
  * list, or one that was deleted or renamed since, must not show), with the state said explicitly: reading, ready, or failed (the picker
- * says so and offers Try again). The reading itself is the host's visit-scoped load (`CampaignHost.load`), which drops a late or
+ * says so and offers Try again). The reading itself is the host's visit-scoped load (`CampaignScreenHost.load`), which drops a late or
  * superseded answer; this only holds what the answer was.
  */
 import type { Deck } from "@mc/content";

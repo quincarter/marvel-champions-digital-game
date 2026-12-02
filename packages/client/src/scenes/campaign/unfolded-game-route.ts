@@ -36,7 +36,7 @@ export async function routeUnfoldedGame(
   guard?: UnfoldedRouteGuard,
 ): Promise<UnfoldedRoute> {
   if (!record.attempt) return { kind: "none" };
-  // The caller's visit when it has one (`CampaignHost`), else the scene being active: checked after every await, so a visit that
+  // The caller's visit when it has one (`CampaignScreenHost`), else the scene being active: checked after every await, so a visit that
   // ended (or a scene reopened on another run) neither resumes a game nor navigates.
   const alive = (): boolean => (guard ? guard.alive() : scene.sys.isActive());
   const { store } = appSession();
@@ -71,7 +71,7 @@ export async function routeUnfoldedGameOrForce(scene: Phaser.Scene, record: Camp
 /** What a screen with a visit lifetime hands the route: whether its visit is still open, and a hand-over that can be refused. */
 export interface UnfoldedRouteGuard {
   readonly alive: () => boolean;
-  /** The visit's signal (`CampaignHost.scope().signal`): a queued resume of a visit that ended does nothing. */
+  /** The visit's signal (`CampaignScreenHost.scope().signal`): a queued resume of a visit that ended does nothing. */
   readonly signal?: AbortSignal;
   readonly navigate: (go: () => boolean | void | Promise<boolean | void>) => Promise<boolean>;
 }

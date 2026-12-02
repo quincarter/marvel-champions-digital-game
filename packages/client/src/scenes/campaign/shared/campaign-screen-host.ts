@@ -1,7 +1,8 @@
 /**
  * What a campaign screen's own code needs of the page it draws, now that each campaign screen is a routed Lit page
- * (`views/campaign/mc-campaign-route`): the same small contract the scene-side `CampaignHost` (`campaign-host.ts`) gave
- * it, so a screen's model, events, loads and navigation moved from its scene class into its screen module unchanged.
+ * (`views/campaign/mc-campaign-route`): the same small contract the scene-side campaign host gave it before the screens
+ * were routed, so a screen's model, events, loads and navigation moved from its scene class into its screen module
+ * unchanged.
  *
  * - `draw()` asks for a redraw (the route's store says it changed); `after(fn)` runs `fn` once the page has settled.
  * - `signal` is the visit's lifetime: it aborts when the page goes or a hand-over to another screen is accepted.
@@ -15,9 +16,24 @@ import type { ScreenHost } from "../../../services/screen-host.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import type { FocusRouteOptions, FocusStop } from "../../focus-route.js";
 import type { BriefingHints } from "../briefing/hints.js";
-import type { LoadOutcome, VisitScope } from "./campaign-host.js";
 
-export type { LoadOutcome, VisitScope };
+/** What a visit-scoped load came to: its value, "stale" (a newer request of the same key, or the visit ended), or its error. */
+export type LoadOutcome<T> =
+  | { readonly status: "ok"; readonly value: T }
+  | { readonly status: "stale" }
+  | { readonly status: "error"; readonly error: unknown };
+
+/**
+ * What a screen's flow holds of ONE visit: its signal, and a draw, a load and a navigation that act only while that visit is
+ * still current. A callback from visit A that fires after visit B opened must never draw, load for or navigate B: it holds
+ * the scope of A, whose methods then do nothing (`stale` / `false`).
+ */
+export interface VisitScope {
+  readonly signal: AbortSignal;
+  draw(): void;
+  load<T>(key: string, run: (signal: AbortSignal) => Promise<T>): Promise<LoadOutcome<T>>;
+  navigate(go: () => boolean | void | Promise<boolean | void>): Promise<boolean>;
+}
 
 export interface CampaignScreenHost<K extends keyof HTMLElementTagNameMap> {
   /** The visit is open and the scene behind it is up. */

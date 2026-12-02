@@ -41,9 +41,6 @@ export interface OnlineVisit {
 let visit: OnlineVisit | null = null;
 const waiting: ((visit: OnlineVisit) => void)[] = [];
 
-/** The Play online visit while it is up (after `create`), or null. */
-export const onlineVisit = (): OnlineVisit | null => visit;
-
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
 export function whenOnlineVisit(signal?: AbortSignal): Promise<OnlineVisit> {
   if (visit) return Promise.resolve(visit);

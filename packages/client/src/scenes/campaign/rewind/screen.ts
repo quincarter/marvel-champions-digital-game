@@ -66,7 +66,7 @@ export function startRewindScreen(
       status = { kind: "error", message, retry };
       host.draw();
     };
-    // Visit-scoped and latest-wins (`CampaignHost.load`).
+    // Visit-scoped and latest-wins (`CampaignScreenHost.load`).
     const outcome = await host.load("rewind", async () => {
       const service = campaignService();
       const found = await service.load(data.runId);

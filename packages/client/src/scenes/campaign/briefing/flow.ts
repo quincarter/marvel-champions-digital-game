@@ -24,10 +24,10 @@ import { applyIssueMode } from "../../../view/campaign-modes-model.js";
 import { SCENES } from "../../keys.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
 import type { CampaignOpenerData } from "../routes.js";
-import type { LoadOutcome } from "../shared/campaign-host.js";
+import type { LoadOutcome } from "../shared/campaign-screen-host.js";
 import type { BriefingState } from "./context.js";
 
-/** What the flow needs from the screen's host (`shared/campaign-host.ts`). */
+/** What the flow needs from the screen's host (`shared/campaign-screen-host.ts`). */
 export interface BriefingFlowHost {
   /** The visit's lifetime: once it aborts nothing started in it may touch the scene or the state again. */
   readonly signal: AbortSignal;

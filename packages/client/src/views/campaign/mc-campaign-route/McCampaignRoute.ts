@@ -66,8 +66,8 @@ interface Visit<K extends keyof HTMLElementTagNameMap> {
 /**
  * # Campaign route
  * A campaign screen as a routed page of the `mc-app` shell. One subclass per screen names its scene, its page element and
- * its screen module (`campaign`); this base does what every campaign page shares, the way the scene-side `CampaignHost`
- * did over the canvas:
+ * its screen module (`campaign`); this base does what every campaign page shares, the way the scene-side campaign host
+ * did over the canvas before the screens were routed:
  *
  * - **Visit.** Each connect is a new visit: `ready` goes false, and the page starts only when its scene hands it the visit
  *   (`visits.when`, owned by the visit, so a page removed or put back in the same tick starts nothing for the old one).

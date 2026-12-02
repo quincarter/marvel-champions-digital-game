@@ -1,6 +1,6 @@
 /**
  * The campaign screen host of ONE visit to a routed campaign page (`McCampaignRoute`): the contract the screens kept from
- * the scene-side `CampaignHost` (`scenes/campaign/shared/campaign-screen-host.ts`), over the page's visit instead of a
+ * the scene-side campaign host (`CampaignScreenHost`, `scenes/campaign/shared/campaign-screen-host.ts`), over the page's visit instead of a
  * reused scene object. A host is made per visit, so a callback of an old visit holds the old host, whose methods then do
  * nothing (`stale`, `false`): it can never draw, load for or navigate the next visit.
  *

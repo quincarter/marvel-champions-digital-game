@@ -28,9 +28,6 @@ export interface RoomLobbyVisit {
 let visit: RoomLobbyVisit | null = null;
 const waiting: ((visit: RoomLobbyVisit) => void)[] = [];
 
-/** The lobby's visit while it is up (after `create`), or null. */
-export const roomLobbyVisit = (): RoomLobbyVisit | null => visit;
-
 /** Resolves with the visit once the scene has created it; the page mounts as the route commits, which can be just before. */
 export function whenRoomLobbyVisit(signal?: AbortSignal): Promise<RoomLobbyVisit> {
   if (visit) return Promise.resolve(visit);
