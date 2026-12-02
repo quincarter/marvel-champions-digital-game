@@ -17,7 +17,7 @@ import { roomDraft, setRoomDraftListener } from "../view/room-table-setup.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { tablePlanOf } from "../view/room-table-plan.js";
 import type { TablePlan } from "../live/room-state.js";
-import type { MessageKey } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { currentScenarios } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
@@ -692,9 +692,6 @@ async function withHostActivity(base: RoomGameBase, run: () => Promise<RoomStart
   return result;
 }
 
-/** What a room start reports when the store opened nothing: a newer open took the session first (#1106 review). */
-const NOT_OPENED = "another game was opened first";
-
 function roomStartDeps(begin: (config: SessionConfig) => Promise<boolean>, base: RoomGameBase): RoomStartDeps {
   const scenario = base.scenarioId as string | undefined;
   return {
@@ -718,8 +715,9 @@ function roomStartDeps(begin: (config: SessionConfig) => Promise<boolean>, base:
       } catch (cause) {
         return cause instanceof Error ? cause.message : String(cause);
       }
-      // The session holds another request's game: never read its status as this start's.
-      if (!opened) return NOT_OPENED;
+      // The session holds another request's game (a newer open took it first, #1106 review): never read its status
+      // as this start's. The reason is shown in the lobby's start result, in the player's language.
+      if (!opened) return t("room.startResult.anotherGameOpened");
       const { store } = appSession();
       return store.state.status === "failed" ? (store.state.error ?? "failed") : null;
     },

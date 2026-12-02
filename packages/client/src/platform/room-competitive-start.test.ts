@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   gate: null as null | Promise<void>,
   lobbyRev: (): number => 0,
   revealRev: 5,
+  lang: "en" as "en" | "es",
   built: [] as { setup: { seats: { seat: string; player: string }[] }; teams: unknown }[],
 }));
 
@@ -31,6 +32,10 @@ vi.mock("./live-watch.js", () => ({
   setSealedListener: (l: typeof h.sealedListener) => {
     h.sealedListener = l;
   },
+}));
+vi.mock("../art/art-source.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../art/art-source.js")>()),
+  artLanguageNow: () => h.lang,
 }));
 vi.mock("../session.js", () => ({ appSession: () => ({ store: { start: h.start, state: { status: "playing" } } }) }));
 vi.mock("../live/room-deck-check-client.js", () => ({ RoomDeckWorker: class {} }));
@@ -100,6 +105,7 @@ const room = (over: {
 };
 
 beforeEach(() => {
+  h.lang = "en";
   h.commands.length = 0;
   h.start.mockClear();
   h.gate = null;
@@ -116,7 +122,17 @@ describe("startCompetitive when the room moves", () => {
     h.start.mockResolvedValueOnce(false);
     const result = await startCompetitive({ seed: 1 });
     expect(h.start).toHaveBeenCalledOnce();
-    expect(result).toMatchObject({ ok: false, reason: "room", result: { reason: "start-failed" } });
+    expect(result).toMatchObject({
+      ok: false,
+      reason: "room",
+      result: { reason: "start-failed", error: "another game was opened first" },
+    });
+  });
+  it("says why a superseded start failed in the player's language", async () => {
+    h.lang = "es";
+    h.start.mockResolvedValueOnce(false);
+    const result = await startCompetitive({ seed: 1 });
+    expect(result).toMatchObject({ result: { reason: "start-failed", error: "antes se abrió otra partida" } });
   });
   it("does not launch the engine when a team un-readies during the deck validation", async () => {
     let release!: () => void;

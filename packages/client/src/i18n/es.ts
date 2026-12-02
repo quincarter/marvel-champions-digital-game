@@ -1492,6 +1492,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "room.startResult.checkFailed": "No se pudieron comprobar los mazos en este dispositivo. No se empezó nada.",
   "room.startResult.unfilled": "Estos asientos siguen sin nadie: {seats}.",
   "room.startResult.startFailed": "No se pudo empezar la partida: {error}",
+  "room.startResult.anotherGameOpened": "antes se abrió otra partida",
   "room.startResult.decks_one": "No se empezó: se rechazó 1 mazo.",
   "room.startResult.decks_other": "No se empezó: se rechazaron {count} mazos.",
   "room.startResult.seatLine": "{seat}{who}: {title}. {reason}",

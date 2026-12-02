@@ -1468,6 +1468,7 @@ export const en = {
   "room.startResult.checkFailed": "The decks could not be checked on this device. Nothing was started.",
   "room.startResult.unfilled": "These seats still have nobody: {seats}.",
   "room.startResult.startFailed": "The game could not be started: {error}",
+  "room.startResult.anotherGameOpened": "another game was opened first",
   "room.startResult.decks_one": "Start stopped: 1 deck was turned down.",
   "room.startResult.decks_other": "Start stopped: {count} decks were turned down.",
   "room.startResult.seatLine": "{seat}{who}: {title}. {reason}",
