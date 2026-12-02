@@ -1,7 +1,9 @@
 /**
  * The Decks presses that write to deck storage: delete, duplicate, and add a community deck. Each writes, reads the saved
- * decks again and redraws. When storage refuses (an IndexedDB error), busy is cleared, the screen says so, and the list
- * stays as it was. A write that finishes after the player left touches nothing of the page, and no promise rejects.
+ * decks again and redraws, one after another per visit. When a read-back fails after the write went through, the list
+ * takes the write's known result instead. When storage refuses the write (an IndexedDB error), busy is cleared, the
+ * screen says so, and the list stays as it was. A write that finishes after the player left touches nothing of the page,
+ * and no promise rejects.
  */
 import type { Deck, DeckId } from "@mc/content";
 import { POOL_VERSION } from "../../content/pool.js";
@@ -27,13 +29,43 @@ interface Write {
   /** What the screen says when the write is refused. */
   readonly failed: string;
   readonly put: () => Promise<void>;
+  /** The saved decks as this write leaves them, used when the write is committed but the read-back fails. */
+  readonly apply: (decks: readonly Deck[]) => readonly Deck[];
   /** After the decks were read again, on a screen still up. */
   readonly done: () => void;
 }
 
-async function write(w: DecksWriter, op: Write): Promise<void> {
+/**
+ * One chain of writes per Decks visit: each write, with its read-back, starts only after the one before it has finished,
+ * so a later read-back can never be overtaken by an earlier one (a deleted deck coming back, a new copy missing).
+ * Delete stays out of the busy gate (its own two-press confirm guards it); it queues like the rest.
+ */
+const queues = new WeakMap<DecksState, Promise<void>>();
+
+function write(w: DecksWriter, op: Write): Promise<void> {
+  if (op.busy) w.st.busy = true;
+  return inDeckWriteOrder(w.st, () => exec(w, op));
+}
+
+/**
+ * Runs `job` (a deck storage write and its read-back) in this visit's write order: at once with nothing ahead of it (in the
+ * same turn as the press), otherwise after the last one. The import (`decks-import.ts`) goes through it too. Rejects as
+ * `job` does; a rejection does not hold up the writes after it.
+ */
+export function inDeckWriteOrder(st: DecksState, job: () => Promise<void>): Promise<void> {
+  const ahead = queues.get(st);
+  const run = ahead ? ahead.then(job) : job();
+  // One hop after the write, so the chain is clear again before whoever awaited the write carries on.
+  const clear = (): void => {
+    if (queues.get(st) === tail) queues.delete(st);
+  };
+  const tail: Promise<void> = run.then(clear, clear);
+  queues.set(st, tail);
+  return run;
+}
+
+async function exec(w: DecksWriter, op: Write): Promise<void> {
   const { st, screen } = w;
-  if (op.busy) st.busy = true;
   let decks: readonly Deck[];
   try {
     try {
@@ -44,7 +76,10 @@ async function write(w: DecksWriter, op: Write): Promise<void> {
     try {
       decks = await deckStorage().list();
     } catch (error) {
-      return refused(w, error, t("decks.listFailed"));
+      // The write is committed: only the read failed. Keep what is known (the deck gone, the copy added) rather than a
+      // list that would let the player repeat the write.
+      console.error(error);
+      decks = op.apply(st.savedDecks);
     }
   } finally {
     if (op.busy) st.busy = false;
@@ -69,6 +104,7 @@ export function deleteSavedDeck(w: DecksWriter, id: DeckId): Promise<void> {
     busy: false,
     failed: t("decks.deleteFailed"),
     put: () => deckStorage().remove(id),
+    apply: (decks) => decks.filter((saved) => saved.id !== id),
     done: () => {},
   });
 }
@@ -79,6 +115,7 @@ function saveNew(w: DecksWriter, copy: Deck, failed: string, status: () => strin
     busy: true,
     failed,
     put: () => deckStorage().put(copy),
+    apply: (decks) => (decks.some((saved) => saved.id === copy.id) ? decks : [...decks, copy]),
     done: () => {
       w.st.selectedDeckId = copy.id as string;
       w.st.scrollToDeckId = copy.id as string;

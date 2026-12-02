@@ -35,21 +35,54 @@ export interface StartTutorialGameOptions {
   /** Replays straight to this lesson's checkpoint instead of the top of the script (`docs/guided-mode.md` §4
    * G6c). Omit to start from the very top, as every caller before G6c part 2 did. */
   readonly startAtLesson?: TutorialLessonId;
+  /** The asking screen's visit: once it aborts, the start gives up at the next step and leaves the session alone. */
+  readonly signal?: AbortSignal;
 }
 
-/** True when it opened the game; false when a newer open superseded it and nothing was opened. */
+/** The tutorial start that set the run's Full override last: only it clears the override when it gives up. */
+let overrideOwner: object | null = null;
+
+/**
+ * True when it opened the tutorial game and marked it guided. False when it gave up: aborted, or a newer open (by anyone)
+ * took the session, before or after the tutorial's own open reached the host; the session is then left to that open.
+ */
 export async function startTutorialGame(options: StartTutorialGameOptions = {}): Promise<boolean> {
-  setGuideRunLevelOverride("full");
   const { store } = appSession();
+  const { signal } = options;
+  // Noted when called, before the dynamic import: a game asked after this (by anyone, and still wanted) makes this start
+  // stale, even one that reaches the queue first because the import was slow (#1106 review).
+  const asked = store.openCount;
+  const entered = store.enteredCount;
+  const stale = (): boolean => !!signal?.aborted || appSession().store !== store;
   const { TUTORIAL_CONFIG, TUTORIAL_SCRIPT } = await import("./tutorial-config.js");
+  if (stale() || store.openedSince(asked, entered)) return false;
+  const me = {};
+  overrideOwner = me;
+  setGuideRunLevelOverride("full");
+  // Giving up after the override went on takes it off again, unless a newer tutorial start has set it since.
+  const giveUp = (): false => {
+    if (overrideOwner === me) {
+      overrideOwner = null;
+      setGuideRunLevelOverride(null);
+    }
+    return false;
+  };
   // Stamped onto the config itself, not read off `appSession().guidedRun` (which isn't set until after this
   // whole replay finishes, below): `SaveMeta.guided` (guided mode §3.12) needs to be fixed at `create` time, and
   // this call site unambiguously knows it's starting the tutorial. `SessionConfig.guided`'s own doc comment.
   // False: a newer open took the session first, so the game on it is not this run's (#1106 review): it is not marked guided.
-  if (!(await store.start({ ...TUTORIAL_CONFIG, guided: { kind: "tutorial" } }))) return false;
+  const mineAsked = store.openCount + 1;
+  if (!(await store.start({ ...TUTORIAL_CONFIG, guided: { kind: "tutorial" } }, signal ? { signal } : {})))
+    return giveUp();
+  // This open reached the host just now. A newer open (or an abort, or the session going to another store) means the
+  // session is no longer this run's: nothing more is dispatched into it and the guided marks are not written onto it. A host
+  // call that began cannot be undone.
+  const mineEntered = store.enteredCount;
+  const mineStill = (): boolean => !stale() && !store.openedSince(mineAsked, mineEntered);
 
   const prefix = options.startAtLesson ? tutorialCheckpointFor(options.startAtLesson) : 0;
   for (let i = 0; i < prefix; i++) {
+    if (!mineStill()) return giveUp();
     const command = TUTORIAL_SCRIPT[i];
     if (!command) break;
     const ok = await store.dispatch(command);
@@ -59,7 +92,9 @@ export async function startTutorialGame(options: StartTutorialGameOptions = {}):
     // the engine actually reached.
     if (!ok) break;
   }
+  if (!mineStill()) return giveUp();
   if (store.state.game?.pendingChoice) await store.resolveChoice([]);
+  if (!mineStill()) return giveUp();
 
   appSession().guidedRun = true;
   appSession().guidedRunKind = { kind: "tutorial" };

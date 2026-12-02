@@ -38,8 +38,12 @@ type PluginMethod = (this: Phaser.Scenes.ScenePlugin, key: Key, ...rest: unknown
 /** The keys that load on demand. */
 export const LAZY_SCENE_KEYS: readonly string[] = Object.keys(SCENE_LOADERS);
 
-/** Plugins with a `start` waiting on a chunk, so `goToScreen` can ignore a second tap during the wait. */
-const startPending = new WeakSet<Phaser.Scenes.ScenePlugin>();
+/**
+ * Plugins with a `start` waiting on a chunk, so `goToScreen` can ignore a second tap during the wait. Keyed to that one
+ * call: Phaser keeps the plugin across a restart, so the call's own mark is what it takes off (when it settles, or as soon
+ * as the scene that asked shuts down), never a newer visit's.
+ */
+const startPending = new WeakMap<Phaser.Scenes.ScenePlugin, object>();
 
 export function isStartPending(plugin: Phaser.Scenes.ScenePlugin): boolean {
   return startPending.has(plugin);
@@ -49,6 +53,21 @@ export function isStartPending(plugin: Phaser.Scenes.ScenePlugin): boolean {
 function restoreScreen(plugin: Phaser.Scenes.ScenePlugin): void {
   const scene = (plugin as { scene?: Partial<Phaser.Scene> }).scene;
   scene?.cameras?.main?.resetFX?.();
+}
+
+/** Watches the plugin's own scene for the end of its current visit (its `shutdown` event, which a restart also fires). */
+function sourceShutdown(
+  plugin: Phaser.Scenes.ScenePlugin,
+  onEnded: () => void,
+): { hasEnded: () => boolean; release: () => void } {
+  const events = (plugin as { systems?: { events?: Phaser.Events.EventEmitter } }).systems?.events;
+  let ended = false;
+  const onShutdown = (): void => {
+    ended = true;
+    onEnded();
+  };
+  events?.once?.("shutdown", onShutdown);
+  return { hasEnded: () => ended, release: () => events?.off?.("shutdown", onShutdown) };
 }
 
 export interface SceneLoader {
@@ -125,8 +144,10 @@ export function installSceneLoader(
     /** The call was dropped (a chunk failed): undo what asking for it already did to the screen that asked. */
     readonly onDropped?: (() => void) | undefined;
     readonly onSettled?: (() => void) | undefined;
+    /** True once the scene that asked has shut down: its visit is over, so the call is never made (and no fade is undone). */
+    readonly stale?: (() => boolean) | undefined;
   }
-  const defer = ({ target, keys, run, onDropped, onSettled }: Deferred): void => {
+  const defer = ({ target, keys, run, onDropped, onSettled, stale }: Deferred): void => {
     waiting++;
     tail = tail
       .then(() => Promise.all(keys.map(load)))
@@ -143,6 +164,12 @@ export function installSceneLoader(
         if (!loaded || missing(keys).length > 0) {
           failed(target, keys);
           onDropped?.();
+          return;
+        }
+        // The asking scene shut down while the chunk loaded (a direct manager start, a restart): its `start` / `switch`
+        // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone.
+        if (stale?.()) {
+          failed(target, keys);
           return;
         }
         try {
@@ -167,8 +194,16 @@ export function installSceneLoader(
         if (waiting > 0 || missing(keys).length > 0) {
           // The launch's ticket (`launch-ticket.ts`) waits with it: one taken back meanwhile is never made.
           const ticket = currentLaunchTicket();
-          if (name === "start") startPending.add(this);
+          const mark = {};
+          if (name === "start") startPending.set(this, mark);
+          const unmark = (): void => {
+            if (startPending.get(this) === mark) startPending.delete(this);
+          };
+          // Only a call that stops or sleeps the caller depends on the caller's visit lasting until it runs. Its scene's
+          // next visit takes taps at once, not after the old chunk lands.
+          const ends = name === "start" || name === "switch" ? sourceShutdown(this, unmark) : undefined;
           defer({
+            stale: ends?.hasEnded,
             target,
             keys,
             run: () => {
@@ -177,7 +212,10 @@ export function installSceneLoader(
             },
             // The screen that asked stays up: `goToScreen` faded it out for the hand-over, so it fades back in.
             onDropped: name === "start" ? () => restoreScreen(this) : undefined,
-            onSettled: name === "start" ? () => startPending.delete(this) : undefined,
+            onSettled: () => {
+              ends?.release();
+              unmark();
+            },
           });
           return this;
         }

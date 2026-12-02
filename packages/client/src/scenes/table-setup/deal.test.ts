@@ -131,6 +131,35 @@ describe("Deal it out through the shared session", () => {
     expect(h.feats).toEqual([]);
   });
 
+  it("a start that rejects re-enables Deal, reports the failure and leaves nothing behind", async () => {
+    h.feats.length = 0;
+    const visit = new RouteVisit();
+    const { deal, base, working } = dealHostOf(visit);
+    h.store = { state: { status: "idle" }, start: () => Promise.reject(new Error("host down")) };
+    await dealIt(deal);
+    expect(working).toEqual([true, false]);
+    expect(deal.status).toHaveBeenCalledWith("host down");
+    expect(base.leave).not.toHaveBeenCalled();
+    expect(h.feats).toEqual([]);
+  });
+
+  it("a start that rejects after its visit ended touches nothing", async () => {
+    h.feats.length = 0;
+    const visit = new RouteVisit();
+    const { deal, base, working } = dealHostOf(visit);
+    h.store = {
+      state: { status: "idle" },
+      start: () => {
+        visit.end();
+        return Promise.reject(new Error("host down"));
+      },
+    };
+    await dealIt(deal);
+    expect(working).toEqual([true]);
+    expect(deal.status).not.toHaveBeenCalled();
+    expect(base.leave).not.toHaveBeenCalled();
+  });
+
   it("a deal that opens its own game notes the feat and goes to the deal", async () => {
     h.feats.length = 0;
     const landed: string[] = [];

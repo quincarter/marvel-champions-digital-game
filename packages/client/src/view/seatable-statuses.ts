@@ -104,8 +104,19 @@ export class SeatableStatuses {
           unchecked.forEach((deck, at) => primeDeckOption(deck, pool, POOL_VERSION, deps, verdicts[at]!));
           if (!this.#asking && this.#alive()) this.#changed();
         },
-        // It could not be judged: those decks stay "Checking…" (not seatable) rather than being guessed.
-        release,
+        // The worker could not judge them (a transport error): they are judged here instead, by the same engine check the
+        // single-deck path uses, so "Checking…" never outlives the request and nothing is guessed. A pool that changed since
+        // is asked about again instead.
+        () => {
+          release();
+          if (this.#destroyed) return;
+          if (revision !== currentPoolKey()) {
+            if (this.#alive()) this.#ask(unchecked);
+            return;
+          }
+          for (const deck of unchecked) deckOptionOf(deck, pool, POOL_VERSION, deps);
+          if (!this.#asking && this.#alive()) this.#changed();
+        },
       );
     } finally {
       this.#asking = false;
