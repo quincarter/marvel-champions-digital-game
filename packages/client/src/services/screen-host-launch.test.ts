@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Phaser from "phaser";
+import { EventEmitter } from "node:events";
 import { createRequire } from "node:module";
 import { AppRouter } from "../router/app-router.js";
 import { RouteVisit } from "../router/route-visit.js";
@@ -33,11 +34,12 @@ const { RUNNING, PENDING: OFF } = CONST;
 
 /** Systems stand-in: the status the manager and bridge read, and how many times the scene really started. */
 class FakeSystems {
-  readonly events = { once: () => {}, on: () => {}, emit: () => {} };
+  readonly events: EventEmitter;
   readonly settings: { key: string; status: number };
   starts = 0;
   game: unknown;
-  constructor(key: string) {
+  constructor(key: string, events = new EventEmitter()) {
+    this.events = events;
     this.settings = { key, status: OFF };
   }
   isActive = (): boolean => this.settings.status === RUNNING || this.settings.status === CONST.START;
@@ -46,6 +48,7 @@ class FakeSystems {
   isTransitioning = (): boolean => false;
   shutdown(): void {
     this.settings.status = OFF;
+    this.events.emit("shutdown");
   }
   start(): void {
     this.starts++;
@@ -78,10 +81,11 @@ function setup() {
   game.scene = manager;
   manager.isBooted = true;
   const add = (key: string, status = OFF): Record<string, unknown> & { sys: FakeSystems } => {
-    const sys = new FakeSystems(key);
+    const events = new EventEmitter();
+    const sys = new FakeSystems(key, events);
     sys.game = game;
     sys.settings.status = status;
-    const scene = { sys, events: { once: () => {}, off: () => {} }, input: { enabled: true }, game };
+    const scene = { sys, events, input: { enabled: true }, game };
     manager.keys[key] = scene;
     manager.scenes.push(scene);
     return scene;
@@ -97,10 +101,10 @@ function setup() {
   installSceneLoader(game as unknown as Phaser.Game, ScenePlugin, (key) => router.startFailed(key));
   teardown = off;
   /** A visit to the page over Title whose teardown stops its overlay, as a routed page's `onEnd` does. */
-  const visitHost = (): { visit: RouteVisit; host: ScreenHost } => {
+  const visitHost = (stopOnEnd = true): { visit: RouteVisit; host: ScreenHost } => {
     const visit = new RouteVisit();
     const host = visitScreenHost(hostOfScene(title as unknown as Phaser.Scene), visit);
-    host.onEnd(() => host.stopOwn(SCENES.playerStats));
+    if (stopOnEnd) host.onEnd(() => host.stopOwn(SCENES.playerStats));
     return { visit, host };
   };
   const starts = (): number => (manager.keys[SCENES.playerStats]?.sys as FakeSystems | undefined)?.starts ?? 0;
@@ -164,5 +168,64 @@ describe("visit teardown takes back an overlay launch still on its way", () => {
     b.visit.end();
     manager.processQueue();
     expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(false);
+  });
+});
+
+describe("a visit that ends without stopOwn", () => {
+  it("never lets a launch still importing its chunk appear over the next page", async () => {
+    let land = (): void => {};
+    chunks.hold.set(SCENES.playerStats, new Promise<void>((resolve) => (land = resolve)));
+    const { manager, visitHost, starts } = setup();
+    const a = visitHost(false);
+    a.host.launch(SCENES.playerStats);
+    a.visit.end();
+    land();
+    await settle();
+    manager.processQueue();
+    expect(starts()).toBe(0);
+  });
+
+  it("never starts a launch still queued for Phaser's next step", () => {
+    const { manager, visitHost, starts } = setup();
+    manager.add(SCENES.playerStats);
+    const a = visitHost(false);
+    a.host.launch(SCENES.playerStats);
+    a.visit.end();
+    manager.processQueue();
+    expect(starts()).toBe(0);
+  });
+
+  it("leaves an overlay that is already up", () => {
+    const { manager, visitHost, starts } = setup();
+    manager.add(SCENES.playerStats);
+    const a = visitHost(false);
+    a.host.launch(SCENES.playerStats);
+    manager.processQueue();
+    a.visit.end();
+    manager.processQueue();
+    expect(starts()).toBe(1);
+    expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
+  });
+});
+
+describe("the claim on a lazily loaded overlay", () => {
+  it("ends when it closes, so the old host cannot stop a later direct launch of the key", async () => {
+    let land = (): void => {};
+    chunks.hold.set(SCENES.playerStats, new Promise<void>((resolve) => (land = resolve)));
+    const { manager, visitHost, starts } = setup();
+    const a = visitHost(false);
+    a.host.launch(SCENES.playerStats);
+    land();
+    await settle();
+    manager.processQueue();
+    expect(starts()).toBe(1);
+    manager.keys[SCENES.playerStats].sys.shutdown();
+    // Someone opens the same key with no host.
+    manager.keys[SCENES.title].scene.launch(SCENES.playerStats);
+    manager.processQueue();
+    expect(starts()).toBe(2);
+    a.host.stopOwn(SCENES.playerStats);
+    manager.processQueue();
+    expect(manager.keys[SCENES.playerStats].sys.isActive()).toBe(true);
   });
 });
