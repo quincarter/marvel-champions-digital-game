@@ -10,6 +10,7 @@ import { MemoryCampaignStorage, type CampaignRecord } from "../engine/campaign-s
 import type { PackRuntime } from "../packs/pack-runtime.js";
 import { houseRuleNamesOf, houseRulesTagOf } from "../view/house-rules.js";
 import { preconDecks } from "../view/deck-list-model.js";
+import { heroPacksForSeats, openRunPacksNow } from "./run-packs.js";
 import { CampaignService } from "./campaign-service.js";
 
 const POOL = Object.fromEntries(POOL_CARDS.map((card) => [card.id as string, card]));
@@ -29,6 +30,7 @@ const rule = (id: string, name: string, version = "1.0.0", requires: readonly st
     version,
     requires,
     cards: [],
+    decks: [],
     houseRule: { description: `${name} rule`, traitAdditions: [{ cardId: "01001a", traits: ["TEST"] }] },
   }) as unknown as PackRuntime;
 
@@ -39,6 +41,11 @@ function service(installed: () => readonly PackRuntime[], storage = new MemoryCa
     campaignDeps: { pool: POOL },
     engineDeps: POOL_DEPS,
     installedPacks: installed,
+    heroPacksOf: (seats) =>
+      heroPacksForSeats(
+        seats.filter((seat) => Array.isArray(seat.deck.cards)),
+        installed(),
+      ),
     now: () => 1_000,
     newId: () => `run-${++ids}`,
   });
@@ -130,6 +137,89 @@ describe("a run's games play with its rules", () => {
     const loaded = await service(() => [], storage).load(signed.id);
     expect(loaded?.houseRules).toEqual(["lost-traits"]);
     expect(loaded?.houseRulePacks?.[0]?.name).toBe("Lost Traits");
+  });
+});
+
+describe("a deck edit never changes a locked house-rule dependency", () => {
+  const withCards = (pack: PackRuntime, ...ids: string[]): PackRuntime =>
+    ({ ...pack, cards: ids.map((id) => ({ id })) }) as unknown as PackRuntime;
+  const editedWith = (_record: CampaignRecord, cardId: string) => {
+    const deck = ROSTER[0]!.deck;
+    return { ...deck, cards: [...deck.cards, { cardId, quantity: 1 }] } as typeof deck;
+  };
+
+  test("a card only the newer version has is refused, naming the pack and both versions", async () => {
+    let installed: readonly PackRuntime[] = [rule("d", "D", "1.0.0"), rule("r", "R", "1.0.0", ["d"])];
+    const campaigns = service(() => installed);
+    const signed = await start(campaigns, ["r"]);
+    installed = [withCards(rule("d", "D", "2.0.0"), "d-card"), rule("r", "R", "1.0.0", ["d"])];
+    await expect(campaigns.setSeatDeck(signed, 1, editedWith(signed, "d-card"))).rejects.toThrow(
+      /D 2\.0\.0.*D \(1\.0\.0/,
+    );
+  });
+
+  test("the open run's packs, which the deck editor's pool reads, include the locked house-rule packs", async () => {
+    const campaigns = service(() => [rule("d", "D", "1.0.0"), rule("r", "R", "1.0.0", ["d"])]);
+    const signed = await start(campaigns, ["r"]);
+    await campaigns.load(signed.id);
+    expect(openRunPacksNow().map((pack) => `${pack.id}@${pack.version}`)).toEqual(["d@1.0.0", "r@1.0.0"]);
+  });
+
+  test("a card the run already stored does not fail a later write", async () => {
+    let installed: readonly PackRuntime[] = [rule("d", "D", "1.0.0"), rule("r", "R", "1.0.0", ["d"])];
+    const campaigns = service(() => installed);
+    const signed = await start(campaigns, ["r"]);
+    installed = [withCards(rule("d", "D", "2.0.0"), "d-card"), rule("r", "R", "1.0.0", ["d"])];
+    const deck = editedWith(signed, "d-card");
+    const older = {
+      ...signed,
+      seats: signed.seats.map((seat, index) =>
+        index === 0 ? { ...seat, deck: { ...seat.deck, cards: deck.cards } } : seat,
+      ),
+    } as CampaignRecord;
+    expect((await compose(campaigns, older)).houseRulePacks?.map((pack) => pack.version)).toEqual(["1.0.0", "1.0.0"]);
+  });
+
+  test("a hero pack the run carries is not replaced by a card only its newer version has", async () => {
+    let installed: readonly PackRuntime[] = [withCards(rule("h", "H", "1.0.0"), "h-card")];
+    const campaigns = service(() => installed);
+    const seats = [{ ...ROSTER[0]!, deck: editedWith(undefined as never, "h-card") }, ROSTER[1]!];
+    const signed = await campaigns.start({ campaignId: "trors", seats, poolVersion: POOL_VERSION, seed: 7 });
+    expect(signed.heroPacks?.map((pack) => `${pack.id}@${pack.version}`)).toEqual(["h@1.0.0"]);
+    installed = [withCards(rule("h", "H", "2.0.0"), "h-card", "h2-card")];
+    await expect(campaigns.setSeatDeck(signed, 1, editedWith(signed, "h2-card"))).rejects.toThrow(/H 2\.0\.0/);
+  });
+
+  test("a card both versions have is accepted, the locked copy kept and nothing copied in", async () => {
+    let installed: readonly PackRuntime[] = [
+      withCards(rule("d", "D", "1.0.0"), "d-card"),
+      rule("r", "R", "1.0.0", ["d"]),
+    ];
+    const campaigns = service(() => installed);
+    const signed = await start(campaigns, ["r"]);
+    expect(signed.houseRulePacks?.map((pack) => `${pack.id}@${pack.version}`)).toEqual(["d@1.0.0", "r@1.0.0"]);
+    installed = [withCards(rule("d", "D", "2.0.0"), "d-card"), rule("r", "R", "1.0.0", ["d"])];
+    const edited = await campaigns.setSeatDeck(signed, 1, editedWith(signed, "d-card"));
+    expect(edited.heroPacks ?? []).toEqual([]);
+    expect(edited.houseRulePacks?.map((pack) => `${pack.id}@${pack.version}`)).toEqual(["d@1.0.0", "r@1.0.0"]);
+    expect(
+      campaigns.launchConfig(await compose(campaigns, edited)).packs?.map((pack) => `${pack.id}@${pack.version}`),
+    ).toEqual(["d@1.0.0", "r@1.0.0"]);
+  });
+
+  test("a pack that needs another version of the locked dependency is refused", async () => {
+    let installed: readonly PackRuntime[] = [rule("d", "D", "1.0.0"), rule("r", "R", "1.0.0", ["d"])];
+    const campaigns = service(() => installed);
+    const signed = await start(campaigns, ["r"]);
+    installed = [
+      rule("d", "D", "2.0.0"),
+      rule("r", "R", "1.0.0", ["d"]),
+      withCards(rule("e", "E", "1.0.0", ["d"]), "e-card"),
+    ];
+    await expect(campaigns.setSeatDeck(signed, 1, editedWith(signed, "e-card"))).rejects.toThrow(
+      /E needs D 2\.0\.0.*keeps D 1\.0\.0/,
+    );
+    expect((await campaigns.load(signed.id))?.heroPacks ?? []).toEqual([]);
   });
 });
 

@@ -177,6 +177,15 @@ export function rolledBackRecord(record: CampaignRecord): CampaignRecord {
   };
 }
 
+/** What a run carries for every pack check: its own and its heroes' packs (`runPacksOf`) plus its locked house-rule packs. */
+function carriedPacksOf(record: Pick<CampaignRecord, "pack" | "heroPacks" | "houseRulePacks">): readonly PackRuntime[] {
+  const own = runPacksOf(record);
+  const rules = record.houseRulePacks ?? [];
+  if (rules.length === 0) return own;
+  const ids = new Set(own.map((pack) => pack.id));
+  return [...own, ...rules.filter((pack) => !ids.has(pack.id))];
+}
+
 export class CampaignService {
   readonly storage: CampaignStorage;
   readonly #campaignDeps: () => CampaignDeps;
@@ -285,7 +294,7 @@ export class CampaignService {
     };
     const stored = await this.storage.create(record);
     if (pack) rememberRunPack(pack, input.campaignId);
-    setOpenRunPacks(runPacksOf(stored));
+    setOpenRunPacks(carriedPacksOf(stored));
     return stored;
   }
 
@@ -313,7 +322,7 @@ export class CampaignService {
   async load(id: string): Promise<CampaignRecord | null> {
     const record = await this.storage.load(id);
     if (record?.pack) rememberRunPack(record.pack, record.campaignId as string);
-    if (record) setOpenRunPacks(runPacksOf(record));
+    if (record) setOpenRunPacks(carriedPacksOf(record));
     return record ? withRemovedCardsOutOfDecks(record) : null;
   }
 
@@ -322,9 +331,9 @@ export class CampaignService {
    * heroes', `runPacksOf`) swapped in (`poolWithRunPacks`): the run's own copies win over an installed version, and a
    * removed pack's cards are still there for a run that needs them.
    */
-  #depsFor(record: Pick<CampaignRecord, "pack" | "heroPacks">): CampaignDeps {
+  #depsFor(record: Pick<CampaignRecord, "pack" | "heroPacks" | "houseRulePacks">): CampaignDeps {
     const base = this.#campaignDeps();
-    const packs = runPacksOf(record);
+    const packs = carriedPacksOf(record);
     if (packs.length === 0) return base;
     const pool = Array.isArray(base.pool) ? base.pool : Object.values(base.pool);
     // A choice never offers a card of an installed pack that clashes with the run's copies, so no reward copies one in.
@@ -416,17 +425,13 @@ export class CampaignService {
     const config = withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record);
     // A run's game carries the run's own pack content (its campaign's and its heroes'), never what is installed now
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
-    const packs = runPacksOf(record);
+    const packs = carriedPacksOf(record);
     const withPacks = packs.length > 0 ? { ...config, packs } : config;
     // The run's locked house rules: their packs ride with the run's own (the run's copy wins by id), and `houseRules`
     // names them so the game is recorded as played with them (the mod achievements playedHouseRule, wonHouseRule and
     // wonLostTraits, and the tracker export, read it, as for a single game).
     const rules = record.houseRules ?? [];
-    const rulePacks = (record.houseRulePacks ?? []).filter((rule) => !packs.some((carried) => carried.id === rule.id));
-    const withRules =
-      rules.length > 0
-        ? { ...withPacks, houseRules: rules, packs: [...(withPacks.packs ?? []), ...rulePacks] }
-        : withPacks;
+    const withRules = rules.length > 0 ? { ...withPacks, houseRules: rules } : withPacks;
     return record.tableRules ? { ...withRules, tableRules: record.tableRules } : withRules;
   }
 
@@ -695,10 +700,10 @@ export class CampaignService {
    * names and versions for the refusal, or null when the deck adds nothing or everything it adds fits the run's copies.
    */
   #packVersionClash(
-    record: Pick<CampaignRecord, "pack" | "heroPacks">,
+    record: Pick<CampaignRecord, "pack" | "heroPacks" | "houseRulePacks">,
     deckOrPack: Deck | PackRuntime,
     wantedNow?: readonly PackRuntime[],
-    runPacks: readonly PackRuntime[] = runPacksOf(record),
+    runPacks: readonly PackRuntime[] = carriedPacksOf(record),
   ): { readonly pack: string; readonly needs: string; readonly kept: string; readonly wanted: string } | null {
     const carried = new Map(runPacks.map((pack) => [pack.id, pack] as const));
     const wanted = wantedNow ?? ("identityCardId" in deckOrPack ? this.#heroPacksOf([{ deck: deckOrPack }]) : []);
@@ -733,9 +738,10 @@ export class CampaignService {
    */
   #heroPacksAfter(previous: CampaignRecord, log: CampaignLog): readonly PackRuntime[] {
     const had = heroPacksCarriedBy(log) ?? previous.heroPacks ?? [];
-    const carried = new Set(
-      runPacksOf({ ...(previous.pack ? { pack: previous.pack } : {}), heroPacks: had }).map((p) => p.id),
-    );
+    // The locked house-rule packs are carried too: a deck edit never copies in another version of one, and a pack that
+    // needs another version of one is refused below, like any other clash.
+    const carriedNow = carriedPacksOf({ ...previous, heroPacks: had });
+    const carried = new Set(carriedNow.map((p) => p.id));
     // A seat's grants count too: a reward the player left out of the deck (`setSeatRewardIncluded`) is still the run's,
     // so its pack is copied in now, before an update or removal could take its card away.
     const wanted = this.#heroPacksOf(
@@ -746,12 +752,32 @@ export class CampaignService {
         },
       })),
     );
+    // A card the installed pack has but the run's copy of it lacks (a card added by an update) is in no carried pack, so
+    // the next game could not deal it: refused, naming the pack and both versions.
+    const cardsOf = (seats: CampaignLog["seats"]) =>
+      seats.flatMap((seat) => [
+        ...seat.deck.cards.map((entry) => entry.cardId as string),
+        ...(seat.grants ?? []).map((grant) => grant.cardId as string),
+      ]);
+    // Only a card this write adds: one the run already stored (from an older build) is left alone, so composing or
+    // recording a finished game never fails over it.
+    const stored = new Set(cardsOf(previous.seats));
+    const deckCards = new Set(cardsOf(log.seats).filter((cardId) => !stored.has(cardId)));
+    for (const pack of wanted) {
+      const kept = carriedNow.find((candidate) => candidate.id === pack.id);
+      if (!kept || kept === pack) continue;
+      const keptCards = new Set(kept.cards.map((card) => card.id as string));
+      if (pack.cards.some((card) => deckCards.has(card.id as string) && !keptCards.has(card.id as string)))
+        throw new Error(
+          t("campaign.deck.packCardMissing", { pack: pack.name, kept: kept.version, wanted: pack.version }),
+        );
+    }
     const added = wanted.filter((pack) => !carried.has(pack.id));
     if (added.length === 0) return had;
     // The last guard before anything is written, whatever path put the card in a deck (an edit, a fixed grant, a
     // named choice): a pack that needs another version of one the run keeps is never copied in. The write is refused
     // rather than storing a combination that was never checked together.
-    const runPacks = runPacksOf({ ...(previous.pack ? { pack: previous.pack } : {}), heroPacks: had });
+    const runPacks = carriedNow;
     const clashing = packsClashingWithRun(wanted, runPacks);
     const bad = added.find((pack) => clashing.has(pack.id));
     if (bad) {
@@ -759,7 +785,7 @@ export class CampaignService {
       throw new Error(clash ? t("campaign.deck.packVersionClash", clash) : `pack "${bad.id}" clashes with this run`);
     }
     const heroPacks = [...had, ...added];
-    setOpenRunPacks(runPacksOf({ ...(previous.pack ? { pack: previous.pack } : {}), heroPacks }));
+    setOpenRunPacks(carriedPacksOf({ ...previous, heroPacks }));
     return heroPacks;
   }
 
