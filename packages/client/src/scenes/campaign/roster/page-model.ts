@@ -3,7 +3,6 @@
  * (`view/campaign-roster-model.ts`, which owns every rule this screen enforces: one to four seats, unique identities, deck legality).
  * The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import type { RosterNoteModel, RosterPairModel, RosterSeatModel } from "../../../components/roster/roster.types.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../../../art/team-up-art.js";
@@ -15,7 +14,8 @@ import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
-import { campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { ROSTER_SEAT_COUNT } from "../../../view/campaign-roster-model.js";
 import { deckReasonText } from "../../../view/deck-reason.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
@@ -108,7 +108,8 @@ function noteOf(state: RosterState, phone: boolean): RosterNoteModel {
 }
 
 export interface RosterPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly state: RosterState;
   readonly leases: PictureLeases;
   readonly glyphs: { readonly back: HintGlyph | null; readonly sign: HintGlyph | null };
@@ -123,8 +124,7 @@ export interface RosterPageBuild {
 }
 
 export function rosterPageModelOf(input: RosterPageInput): RosterPageBuild {
-  const { scene, state, leases, glyphs } = input;
-  const frame = campaignFrame(scene);
+  const { frame, state, leases, glyphs } = input;
   const phone = frame.phone;
   const story = storyFor(state.campaignId);
   const pairs = seatedTeamUps(state.seats, currentCardsById(), rosterPairCatalog()).slice(0, 3);
