@@ -56,6 +56,8 @@ export function pageHoverPopover(): PageHoverPopover | null {
   );
 }
 
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
 export const HOVER_SERVICE_EVENT = "mc-hover-service";
 
 /** The request a page raises for the shell's hover service (a held Inspect pins the popover); the shell sets `service`. */
@@ -131,19 +133,23 @@ export class HoverService {
     const quiet = (): void => {
       if (this.#pinned === null) this.#clear();
     };
+    // A modifier alone types nothing: Shift shows the key hints, and the popover stays up through that, as on main (#1110).
+    const typed = (event: KeyboardEvent): void => {
+      if (!MODIFIER_KEYS.has(event.key)) quiet();
+    };
     shell.addEventListener("mc-card-hover", enter);
     shell.addEventListener("mc-card-hover-end", leave);
     win.addEventListener("pointermove", move, { passive: true });
     win.addEventListener("pointerdown", quiet, { passive: true, capture: true });
     win.addEventListener("wheel", quiet, { passive: true, capture: true });
-    win.addEventListener("keydown", quiet, { passive: true, capture: true });
+    win.addEventListener("keydown", typed, { passive: true, capture: true });
     const off = (): void => {
       shell.removeEventListener("mc-card-hover", enter);
       shell.removeEventListener("mc-card-hover-end", leave);
       win.removeEventListener("pointermove", move);
       win.removeEventListener("pointerdown", quiet, { capture: true });
       win.removeEventListener("wheel", quiet, { capture: true });
-      win.removeEventListener("keydown", quiet, { capture: true });
+      win.removeEventListener("keydown", typed, { capture: true });
       this.#clear();
       this.#off = null;
     };

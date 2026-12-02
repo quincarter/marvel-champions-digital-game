@@ -187,6 +187,15 @@ describe("HoverService", () => {
     }
   });
 
+  it("stays up through a modifier key alone (Shift shows the key hints, #1110), and counts one showing", () => {
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    const build = service.debugPopover?.build;
+    for (const key of ["Shift", "Control", "Alt", "Meta"]) window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    expect(popover().style.display).toBe("block");
+    expect(service.debugPopover).toEqual({ dom: true, key: "01001a", build });
+  });
+
   it("opens nothing while something above the page does not allow it", () => {
     service.destroy();
     service = new HoverService({
