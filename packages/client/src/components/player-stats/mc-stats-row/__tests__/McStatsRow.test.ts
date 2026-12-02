@@ -73,6 +73,18 @@ describe("mc-stats-row", () => {
     ]);
   });
 
+  it("with real focus on it (the focus service's ring), Enter does what the route's Enter does, once", async () => {
+    const card = await row();
+    const game = await row({ gameId: "g1", cardId: null, picture: null });
+    const seen = heard(card);
+    const games = heard(game);
+    const enter = (): KeyboardEvent => new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true });
+    card.dispatchEvent(enter());
+    game.dispatchEvent(enter());
+    expect(seen.map((d) => [d.action, d.hold])).toEqual([[{ type: "card", cardId: "01001a" }, true]]);
+    expect(games.map((d) => [d.action, d.hold])).toEqual([[{ type: "open-game", gameId: "g1" }, false]]);
+  });
+
   it("draws the why-you-lose bar with its words, and a headline row filled", async () => {
     const el = await row({
       highlight: true,

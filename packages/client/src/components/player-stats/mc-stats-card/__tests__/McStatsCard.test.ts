@@ -49,6 +49,20 @@ describe("mc-stats-card", () => {
     ]);
   });
 
+  it("opens the card on Enter with real focus on it (the focus service's ring), once, and the key goes no further", async () => {
+    const el = await card();
+    const seen = heard(el);
+    let reachedWindow = 0;
+    const onWindow = (): void => void reachedWindow++;
+    window.addEventListener("keydown", onWindow);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true, composed: true }));
+    window.removeEventListener("keydown", onWindow);
+    expect(seen).toEqual([{ action: { type: "card", cardId: "01008" }, hold: true }]);
+    // The plain Enter was this card's alone; the Shift one is not a press and goes on.
+    expect(reachedWindow).toBe(1);
+  });
+
   it("keeps its card hover on a picture the render recreated after the card was cleared", async () => {
     const el = await card();
     const model = el.card;

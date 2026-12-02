@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { McPress } from "@mc/ui";
+import { enterAsClick } from "../shared/enter-as-click.js";
 import { McStatsCardStyles } from "./mc-stats-card.styles.js";
 import type { McStatsCardProps, StatsCardModel } from "./mc-stats-card.types.js";
 
@@ -23,6 +24,8 @@ export class McStatsCard extends McPress implements McStatsCardProps {
   constructor() {
     super();
     this.card = null;
+    // With the ring's DOM focus on it, Enter inspects too (a tap does nothing).
+    enterAsClick(this);
   }
 
   protected override willUpdate(changed: PropertyValues): void {
