@@ -14,6 +14,9 @@
  *  - every render target (`texImage2D` with no pixels, and its stencil `renderbufferStorage`) is allocated `scale`
  *    times larger, so a masked list or a filtered camera draws as sharp as the rest of the table;
  *  - `drawingBufferWidth` / `drawingBufferHeight` report the CSS size the renderer works in.
+ * WebGL may hand the canvas a smaller drawing buffer than its size asks for (WebKit on a large, dense screen may), and
+ * the multiplied viewports would then draw past it, cut off right and bottom (#1112). So after each resize the real
+ * buffer is read back, and the scale is lowered to what the buffer really holds (`scaleForRealBuffer`).
  * Texture uploads with pixels (card art, text) are untouched: they were always sampled at whatever size they draw.
  *
  * FIT mode (the desktop app's fixed resolution, `ui/render-resolution.ts`) is scaled the same way, so a chosen
@@ -35,12 +38,19 @@ let css = { width: 0, height: 0 };
 /** The GPU's largest texture, renderbuffer or viewport side. */
 let maxSide = Number.POSITIVE_INFINITY;
 let game: Phaser.Game | null = null;
+/** The WebGL context's own drawing buffer size, read past the CSS size the wrapper reports; null before the context. */
+let realBuffer: (() => { readonly width: number; readonly height: number }) | null = null;
 /** The GPU's name as the game's own context reports it, for the hardware check (`platform/device-tier.ts`). */
 let gpuName: string | null = null;
 
 /** The GPU's WebGL renderer name, such as "Adreno (TM) 740"; null before the context exists, or under Canvas. */
 export function gpuRendererName(): string | null {
   return gpuName;
+}
+
+/** The drawing buffer WebGL really gave the canvas, in device pixels; null before the context, or under Canvas. */
+export function realDrawingBufferSize(): { readonly width: number; readonly height: number } | null {
+  return realBuffer?.() ?? null;
 }
 
 /** The multiplier the game draws at right now: device pixels per CSS pixel. */
@@ -75,6 +85,25 @@ export function scaleWithinGpu(wanted: number, width: number, height: number, la
   const longest = Math.max(width, height);
   if (wanted <= 1 || longest <= 0) return Math.max(1, wanted);
   return Math.max(1, Math.min(wanted, Math.floor((largest / longest) * 100) / 100));
+}
+
+/**
+ * The scale a canvas of this CSS size really draws at, given the drawing buffer WebGL gave it: `wanted` while the
+ * buffer is the size asked for, otherwise lowered to what the buffer holds on both sides (floored to hundredths, so the
+ * buffer asked for next is never past it), and never under 1. WebGL lets a browser give a smaller buffer than the
+ * canvas's size (#1112).
+ */
+export function scaleForRealBuffer(
+  wanted: number,
+  width: number,
+  height: number,
+  realWidth: number,
+  realHeight: number,
+): number {
+  if (wanted <= 1 || width <= 0 || height <= 0) return Math.max(1, wanted);
+  if (realWidth >= scaledEdge(width, wanted) && realHeight >= scaledEdge(height, wanted)) return wanted;
+  const fits = Math.floor(Math.min(realWidth / width, realHeight / height) * 100) / 100;
+  return Math.max(1, Math.min(wanted, fits));
 }
 
 /**
@@ -131,6 +160,14 @@ function wrapContext(gl: Gl, canvas: { readonly width: number; readonly height: 
   };
   target["renderbufferStorage"] = (kind: number, format: number, width: number, height: number) =>
     renderbufferStorage(kind, format, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  // The real size, from the prototype's getters, before they are hidden below.
+  const proto = Object.getPrototypeOf(gl) as object;
+  const realWidth = Object.getOwnPropertyDescriptor(proto, "drawingBufferWidth")?.get;
+  const realHeight = Object.getOwnPropertyDescriptor(proto, "drawingBufferHeight")?.get;
+  realBuffer = () => ({
+    width: realWidth ? (realWidth.call(gl) as number) : canvas.width,
+    height: realHeight ? (realHeight.call(gl) as number) : canvas.height,
+  });
   // The renderer computes the canvas's scissor box from these (`WebGLRenderer#resize`); it works in CSS pixels.
   Object.defineProperty(gl, "drawingBufferWidth", {
     configurable: true,
@@ -193,7 +230,7 @@ function wrapScaleManager(target: Phaser.Game, resizeMode: number, restoreProtot
     const resize = manager.scaleMode === resizeMode;
     const width = manager.gameSize.width;
     const height = manager.gameSize.height;
-    const next = installed === null ? 1 : scaleWithinGpu(requested, width, height, maxSide);
+    let next = installed === null ? 1 : scaleWithinGpu(requested, width, height, maxSide);
     css = { width, height };
     // RESIZE leaves the canvas's CSS size to its intrinsic size, so it is set here; FIT (the desktop app's fixed
     // resolution, `ui/render-resolution.ts`) sizes and centres it with its own inline styles, left alone.
@@ -201,10 +238,23 @@ function wrapScaleManager(target: Phaser.Game, resizeMode: number, restoreProtot
       canvas.style.width = next === 1 ? "" : `${width}px`;
       canvas.style.height = next === 1 ? "" : `${height}px`;
     }
-    const buffer = canvasBufferOf(width, height, next, resize);
     // Only on a change: setting a canvas's size, even to the same value, clears it.
-    if (buffer !== null && canvas.width !== buffer.width) canvas.width = buffer.width;
-    if (buffer !== null && canvas.height !== buffer.height) canvas.height = buffer.height;
+    // Once lowered, the buffer is always set: a drop to 1x has to shrink the larger one set just before.
+    const sizeBuffer = (lowered = false): void => {
+      const buffer = canvasBufferOf(width, height, next, resize && !lowered);
+      if (buffer !== null && canvas.width !== buffer.width) canvas.width = buffer.width;
+      if (buffer !== null && canvas.height !== buffer.height) canvas.height = buffer.height;
+    };
+    sizeBuffer();
+    // A smaller buffer than asked for (#1112): draw at the scale it holds, so the viewports stay inside it. Twice at
+    // most, in case the lowered size is cut down again.
+    for (let tries = 0; tries < 2 && next > 1 && realBuffer !== null; tries++) {
+      const real = realBuffer();
+      const fits = scaleForRealBuffer(next, width, height, real.width, real.height);
+      if (fits >= next) break;
+      next = fits;
+      sizeBuffer(true);
+    }
     if (next !== scale) {
       scale = next;
       reallocateRenderTargets(target);
