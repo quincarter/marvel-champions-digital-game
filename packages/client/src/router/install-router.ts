@@ -16,6 +16,7 @@ import "../views/scenario-select/mc-scenario-select-route/mc-scenario-select-rou
 import "../views/seats/mc-seats-route/mc-seats-route.js";
 import "../views/table-setup/mc-table-setup-route/mc-table-setup-route.js";
 import "../views/title/mc-title-route/mc-title-route.js";
+import "../views/trophy-room/mc-trophy-room-route/mc-trophy-room-route.js";
 import { onRoomState } from "../platform/room.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
@@ -110,6 +111,7 @@ export function installRouting(
       ["scenario", () => html`<mc-scenario-select-route></mc-scenario-select-route>`],
       ["seats", () => html`<mc-seats-route></mc-seats-route>`],
       ["setup", () => html`<mc-table-setup-route></mc-table-setup-route>`],
+      ["trophies", () => html`<mc-trophy-room-route></mc-trophy-room-route>`],
     ]);
   // The shell showed the router's route as it followed it, before any scene was up: Boot is the screen until one starts.
   syncCanvas();
