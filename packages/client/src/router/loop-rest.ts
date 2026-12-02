@@ -38,9 +38,16 @@ export function sceneBusy(scene: Phaser.Scene): boolean {
  * Whether the loop may rest: a routed panel screen is up and nothing else but quiet chrome is, and none of them is mid
  * animation, load, timer or label paint, and no controller is connected (Phaser polls the pad in its loop).
  */
+/** A Lit page is the current route (no scene draws it): the loop may rest with only quiet chrome up (`router/mc-app.ts`). */
+let pageRouteUp = false;
+
+export function setPageRouteUp(up: boolean): void {
+  pageRouteUp = up;
+}
+
 export function mayRest(game: Phaser.Game): boolean {
   const active = game.scene.getScenes(true);
-  let panelUp = false;
+  let panelUp = pageRouteUp;
   for (const scene of active) {
     const key = scene.sys.settings.key;
     const route = routeForScene(key);

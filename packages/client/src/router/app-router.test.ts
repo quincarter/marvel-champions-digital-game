@@ -215,6 +215,46 @@ describe("AppRouter requests", () => {
   });
 });
 
+describe("AppRouter page routes", () => {
+  it("commits a page route at once, with its data, and tells listeners even for the route already up", () => {
+    const router = new AppRouter(envAt("/decks"));
+    const title = route("/");
+    router.registerPage(title);
+    const seen: string[] = [];
+    router.onChange((change) => seen.push(change.route.id));
+    router.openPage(title, { initialSeatDeckId: "d1" });
+    expect(router.current.id).toBe("title");
+    expect(router.pageData).toEqual({ initialSeatDeckId: "d1" });
+    router.openPage(title, { n: 2 });
+    expect(seen).toEqual(["title", "title"]);
+    expect(router.pageData).toEqual({ n: 2 });
+  });
+
+  it("drops a page's data at a scene start, and keeps it over a wake", () => {
+    const router = new AppRouter(envAt("/"));
+    const title = route("/");
+    router.registerPage(title);
+    router.openPage(title, { replayProblem: "x" });
+    router.commit(title, "wake");
+    expect(router.pageData).toEqual({ replayProblem: "x" });
+    const heard: (object | undefined)[] = [];
+    router.onChange(() => heard.push(router.pageData));
+    router.commit(route("/decks"));
+    expect(router.pageData).toBeUndefined();
+    expect(heard).toEqual([undefined]);
+  });
+
+  it("knows which routes are pages, and forgets one when unregistered", () => {
+    const router = new AppRouter(envAt("/"));
+    const off = router.registerPage(route("/"));
+    expect(router.isPage(route("/"))).toBe(true);
+    expect(router.isPage(route("/decks"))).toBe(false);
+    expect(router.isPage(undefined)).toBe(false);
+    off();
+    expect(router.isPage(route("/"))).toBe(false);
+  });
+});
+
 describe("AppRouter cold start", () => {
   it("hands Boot the screen a cold load names, once", () => {
     const router = new AppRouter(envAt("/decks/builder?lang=es"));

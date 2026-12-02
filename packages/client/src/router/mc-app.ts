@@ -1,10 +1,11 @@
 import { LitElement, html, nothing, type PropertyDeclarations, type TemplateResult } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import type { AppRouter } from "./app-router.js";
+import type { PageCanvas } from "./canvas-overlays.js";
 import { TITLE_ROUTE, type RouteDef } from "./routes.js";
 
 /** What a route draws in the outlet: a Lit template. Later layers register one per screen they move out of Phaser. */
-export type RoutePage = () => TemplateResult;
+export type RoutePage = (data: object | undefined) => TemplateResult;
 
 /**
  * # App shell
@@ -32,11 +33,16 @@ export class McApp extends LitElement {
   static override properties: PropertyDeclarations = {
     routeId: { state: true },
     visit: { state: true },
+    pageShown: { state: true },
   };
 
   declare routeId: string;
   /** The router's visit count for the route shown (`AppRouter#visit`); a new one makes the page afresh. */
   declare visit: number;
+  /** Whether the route's page is drawn: false while its host scene is not up (`setCanvas("shown")`). */
+  declare pageShown: boolean;
+  /** What the page of this visit was opened with (`AppRouter.pageData`). */
+  pageData: object | undefined;
 
   /** The Lit page for each route that has one, by route id. */
   pages: ReadonlyMap<string, RoutePage> = new Map();
@@ -45,6 +51,7 @@ export class McApp extends LitElement {
     super();
     this.routeId = TITLE_ROUTE.id;
     this.visit = 0;
+    this.pageShown = true;
   }
 
   /** The shell draws in the light DOM: Phaser looks `#game` up by id, and the panel layer is a sibling of the canvas. */
@@ -52,25 +59,47 @@ export class McApp extends LitElement {
     return this;
   }
 
-  /** Makes `route` the current one, as visit `visit`. The router's committed change is the only caller. */
-  show(route: RouteDef, visit = this.visit): void {
+  /** Whether `route` is drawn by a Lit page of this shell (and so needs no Phaser scene under it). */
+  hasPage(route: RouteDef): boolean {
+    return this.pages.has(route.id);
+  }
+
+  /** Makes `route` the current one, as visit `visit`, opened with `data`. The router's committed change is the only caller. */
+  show(route: RouteDef, visit = this.visit, data?: object): void {
+    this.pageData = data;
     this.dataset.route = route.id;
     this.dataset.kind = route.kind;
+    // A panel route with a Lit page hides the canvas: nothing Phaser draws is on screen, so its loop can sleep.
+    if (route.kind === "panel" && this.hasPage(route)) this.setCanvas("hidden");
+    else {
+      delete this.dataset.canvas;
+      this.pageShown = true;
+    }
     this.routeId = route.id;
     this.visit = visit;
   }
 
+  /**
+   * Sets what the current page route shows (`canvas-overlays.ts`): `shown` draws no page and leaves the canvas as the
+   * screen, for while the route's host scene is not up (`pageCanvasFor`). The page comes back with the next visit's start.
+   */
+  setCanvas(state: PageCanvas): void {
+    if (state === "shown") delete this.dataset.canvas;
+    else this.dataset.canvas = state;
+    this.pageShown = state !== "shown";
+  }
+
   /** Shows the router's current route now and each committed change after; returns the way to stop. */
   follow(router: AppRouter): () => void {
-    this.show(router.current, router.visit);
-    return router.onChange((change) => this.show(change.route, change.visit));
+    this.show(router.current, router.visit, router.pageData);
+    return router.onChange((change) => this.show(change.route, change.visit, router.pageData));
   }
 
   protected override render(): TemplateResult {
-    const page = this.pages.get(this.routeId);
+    const page = this.pageShown ? this.pages.get(this.routeId) : undefined;
     return html`<div id="game"></div>
       <div id="mc-outlet" data-route=${this.routeId}>
-        ${keyed(`${this.routeId}#${this.visit}`, page ? page() : nothing)}
+        ${keyed(`${this.routeId}#${this.visit}`, page ? page(this.pageData) : nothing)}
       </div>`;
   }
 }

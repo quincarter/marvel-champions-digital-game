@@ -65,6 +65,58 @@ describe("mc-app", () => {
     expect(first?.isConnected).toBe(false);
   });
 
+  it("hides the canvas on a panel route that has a Lit page, and shows it for a route with only a Phaser host", async () => {
+    const app = await mount({ decks: "Decks page" });
+    app.show(route("/decks"));
+    expect(app.dataset.canvas).toBe("hidden");
+    app.show(route("/extras"));
+    expect(app.dataset.canvas).toBeUndefined();
+    expect(app.hasPage(route("/decks"))).toBe(true);
+    expect(app.hasPage(route("/extras"))).toBe(false);
+  });
+
+  it("draws no page and shows the canvas while the page's scene is not up, then draws it afresh at the next start", async () => {
+    // A replay or join link opens on Boot's own screen while the current route is still the Title it starts on: the
+    // canvas is that screen, so neither a hidden canvas nor an empty Title page may cover it.
+    const app = await mount({ title: "Title page" });
+    app.show(route("/"), 0);
+    app.setCanvas("shown");
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBeUndefined();
+    expect(outlet(app).querySelector(".page")).toBeNull();
+    app.show(route("/"), 1);
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBe("hidden");
+    expect(outlet(app).querySelector(".page")?.textContent).toBe("Title page");
+    // A canvas overlay over the page hides the page, but keeps it drawn.
+    app.setCanvas("overlay");
+    await app.updateComplete;
+    expect(app.dataset.canvas).toBe("overlay");
+    expect(outlet(app).querySelector(".page")).not.toBeNull();
+  });
+
+  it("never hides the canvas on the table, even with a page registered", async () => {
+    const app = await mount({ table: "x" });
+    app.show(route("/table"));
+    expect(app.dataset.canvas).toBeUndefined();
+  });
+
+  it("draws a page afresh for each visit, even to the route already up, with the visit's data", async () => {
+    const app = document.createElement("mc-app");
+    app.pages = new Map([["title", (data) => html`<p class="page" data-data=${JSON.stringify(data ?? null)}>t</p>`]]);
+    document.body.append(app);
+    mounted.push(app);
+    await app.updateComplete;
+    app.show(route("/"), 1, { n: 1 });
+    await app.updateComplete;
+    const first = outlet(app).querySelector(".page");
+    app.show(route("/"), 2, { n: 2 });
+    await app.updateComplete;
+    const second = outlet(app).querySelector<HTMLElement>(".page");
+    expect(second).not.toBe(first);
+    expect(second?.dataset.data).toBe('{"n":2}');
+  });
+
   it("marks the table route as the one that keeps the canvas", async () => {
     const app = await mount();
     app.show(route("/table"));

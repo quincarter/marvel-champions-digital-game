@@ -57,6 +57,9 @@ export class AppRouter {
   #pending: PendingNavigation | null = null;
   /** The route the address named at load, until Boot takes it. */
   #cold: RouteDef | null;
+  /** Routes drawn by a Lit page of the shell instead of a Phaser scene (`registerPage`). */
+  readonly #pages = new Set<string>();
+  #pageData: object | undefined;
   #visit = 0;
 
   constructor(env: AddressEnv | undefined = globalThis.location ? { location, history } : undefined) {
@@ -71,6 +74,36 @@ export class AppRouter {
   /** Reads the query and hash to keep from `parts` (the address tracker's record) instead of `location`. */
   follow(parts: () => AddressParts): void {
     this.#parts = parts;
+  }
+
+  /**
+   * Marks `route` as drawn by a Lit page: a `scene.start` of its scene key opens the page instead (`scene-bridge.ts`).
+   * (Not used in production yet: the Title is a Phaser scene identity that a page draws over, so it commits through its
+   * scene start; the first screen with no scene registers here.)
+   */
+  registerPage(route: RouteDef): () => void {
+    this.#pages.add(route.id);
+    return () => this.#pages.delete(route.id);
+  }
+
+  isPage(route: RouteDef | undefined): route is RouteDef {
+    return route !== undefined && this.#pages.has(route.id);
+  }
+
+  /**
+   * The hand-off data of the current visit's page (what a scene would have got in `init`): set by `openPage`, cleared by
+   * any other start, so a scene start never hands an earlier page's data on.
+   */
+  get pageData(): object | undefined {
+    return this.#pageData;
+  }
+
+  /**
+   * Opens a page route: committed at once (there is no scene start to wait for), with its hand-off data, and, like any start, it is
+   * a new visit even when the route is the one already up, so the page is drawn afresh.
+   */
+  openPage(route: RouteDef, data?: object): void {
+    this.#commit(route, "start", data);
   }
 
   /** Who opens a requested route's screen. Returns the way to remove it. */
@@ -157,6 +190,12 @@ export class AppRouter {
    * the current route (a `switch` back to a screen that is up) is no change and notifies no one.
    */
   commit(route: RouteDef, kind: CommitKind = "start"): void {
+    this.#commit(route, kind, undefined);
+  }
+
+  #commit(route: RouteDef, kind: CommitKind, data: object | undefined): void {
+    // A start is a new visit with its own hand-off data (none, for a scene's); a wake keeps the visit and its data.
+    if (kind === "start") this.#pageData = data;
     const previous = this.#current;
     this.#pending = null;
     this.#current = route;

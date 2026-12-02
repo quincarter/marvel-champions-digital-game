@@ -25,7 +25,7 @@ export const LEARN_FEATURE = defineFeature<LearnEventDetail>(LEARN_EVENT, {
   },
   continue: {},
   option: {
-    value: oneOfAt<LearnEventDetail, "option", "value">()(["full", "hints", "off"]),
+    value: oneOfAt<LearnEventDetail, "option", "value">()(["hints", "full", "off"]),
   },
   back: {},
   "suit-up": {},

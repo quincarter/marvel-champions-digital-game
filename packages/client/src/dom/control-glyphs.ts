@@ -10,7 +10,7 @@ import type Phaser from "phaser";
 import type { ControlGlyph, McGlyphGround } from "@mc/ui";
 import { layoutGlyph, measureGlyphText } from "@mc/ui/glyph";
 import { font } from "../tokens.js";
-import { bindInputHints, type InputHints, type InputHintsSnapshot } from "../ui/input-hints.js";
+import { bindInputHints, type HintsHost, type InputHints, type InputHintsSnapshot } from "../ui/input-hints.js";
 import { glyphHeightFor, scaledGlyphHeight, specsSignature } from "../view/glyph-placement.js";
 import { glyphsForShortcut, layerTriggerGlyph, type GlyphSpec } from "../view/input-glyph-model.js";
 import { glyphSetOf, glyphsExpanded } from "../view/input-mode.js";
@@ -49,7 +49,7 @@ export class ControlGlyphs {
   >();
   #drawn = "";
 
-  constructor(scene: Phaser.Scene, redraw: () => void) {
+  constructor(scene: Phaser.Scene | HintsHost, redraw: () => void) {
     this.#redraw = redraw;
     this.#binding = bindInputHints(scene, (snapshot) => {
       this.#snapshot = snapshot;

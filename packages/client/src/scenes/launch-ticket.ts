@@ -13,6 +13,7 @@
 export class LaunchTicket {
   #cancelled = false;
   #used = false;
+  #onUse: (() => void)[] = [];
   #onCancel = new Set<() => void>();
 
   /** Taken back: the launch must not start its overlay. */
@@ -44,10 +45,17 @@ export class LaunchTicket {
     return () => void this.#onCancel.delete(fn);
   }
 
+  /** Runs `fn` when the start is about to run and was not taken back (never for a launch cancelled first). */
+  onUse(fn: () => void): void {
+    if (this.#used) fn();
+    else if (!this.#cancelled) this.#onUse.push(fn);
+  }
+
   /** The start is running now: true when it may go ahead, false when the launch was taken back. */
   use(): boolean {
     if (this.#cancelled) return false;
     this.#used = true;
+    for (const fn of this.#onUse.splice(0)) fn();
     return true;
   }
 }

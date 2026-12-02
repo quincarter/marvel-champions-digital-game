@@ -11,6 +11,7 @@ import type Phaser from "phaser";
 import { activeReplay, enterReplay, leaveReplay } from "../replay/replay-mode.js";
 import type { ReplayHost } from "../replay/replay-host.js";
 import { goToScreen } from "../ui/transitions.js";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { SCENES } from "./keys.js";
 import { sceneLoader } from "./scene-loader.js";
 import type { ReplayVersusData } from "./replay-versus.js";
@@ -52,15 +53,20 @@ export async function watchReplay(
  * the board (`watchReplay`). Exit returns to `returnTo`. The versus screen's code is loaded first; if it can't be, the
  * host is closed and the error passed on for the caller to report.
  */
-export async function introReplay(from: Phaser.Scene, host: ReplayHost, returnTo: string): Promise<void> {
+export async function introReplay(
+  screen: Phaser.Scene | ScreenHost,
+  host: ReplayHost,
+  returnTo: string,
+): Promise<void> {
+  const from = asHost(screen);
   try {
     await sceneLoader()?.load(SCENES.replayVersus);
   } catch (cause) {
     host.dispose();
     throw cause;
   }
-  if (!from.sys.isActive()) return host.dispose();
-  goToScreen(from, SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData);
+  if (!from.alive()) return host.dispose();
+  from.leave(SCENES.replayVersus, { host, returnTo } satisfies ReplayVersusData);
 }
 
 /** Leaves the replay being watched for the screen it was opened from. A no-op when none is up. */

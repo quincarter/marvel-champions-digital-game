@@ -154,7 +154,7 @@ test("after a click, walking with the keys leaves one ring: real focus follows t
   const state = await page.evaluate(() => {
     let active: Element | null = document.activeElement;
     while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
-    const rings = Array.from(document.querySelectorAll<HTMLElement>("#mc-ui .mc-focus-ring")).filter(
+    const rings = Array.from(document.querySelectorAll<HTMLElement>(".mc-focus-ring")).filter(
       (ring) => ring.style.display !== "none",
     ).length;
     const route = (window as unknown as { __mcFocusState: Record<string, () => { focus: string | null }> })

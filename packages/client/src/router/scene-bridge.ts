@@ -23,6 +23,7 @@ import type Phaser from "phaser";
 import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/launch-ticket.js";
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
+import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
 import { routeForScene, type RouteDef } from "./routes.js";
 
 type Key = string | Phaser.Scene | undefined;
@@ -99,6 +100,23 @@ export function installSceneBridge(
     );
   }
 
+  // A route drawn by a Lit page has no scene to start: its scene key opens the page instead. `scene.start(key)` stops the
+  // caller first, as it does for a scene.
+  wrap(
+    classes.ScenePlugin.prototype,
+    "start",
+    (original) =>
+      function (this: unknown, ...args) {
+        const key = (args[0] as Key) ?? (this as { key?: string }).key;
+        const route = typeof key === "string" ? routeForScene(key) : undefined;
+        if (!router.isPage(route)) return original.apply(this, args);
+        onSceneOp();
+        (this as { stop?: () => void }).stop?.();
+        router.openPage(route, args[1] as object | undefined);
+        return this;
+      },
+  );
+
   /*
    * Where a manager start came from. A scene plugin's `launch` and `run` reach `manager.start` through Phaser's queue (a
    * `launch` queues a `start`; a `run` queues a `run`, which starts an inactive scene, or queues a `start` for one still
@@ -168,6 +186,14 @@ export function installSceneBridge(
         onSceneOp();
         const key = args[0] as Key;
         if (typeof key !== "string") return original.apply(this, args);
+        const route = routeForScene(key);
+        if (router.isPage(route)) {
+          // The page replaces whatever screen is up.
+          for (const scene of game.scene.scenes as unknown as SceneLike[])
+            if (routeForScene(scene.sys.settings.key) && scene.sys.isActive()) game.scene.stop(scene.sys.settings.key);
+          router.openPage(route, args[1] as object | undefined);
+          return this;
+        }
         // `Systems.start` runs inside this call (Phaser's `SceneManager#start`), so the mark lasts exactly as long as it.
         const outer = direct;
         direct = key === overlayTarget ? undefined : key;
@@ -218,6 +244,27 @@ export function installSceneBridge(
             throw error;
           }
           started(sys, name);
+          emitSceneLifecycle();
+          // A started scene is not running until its create has finished: tell the listeners again then. A wake runs no
+          // create, so it adds no hook (one per wake would pile up and all fire at the next real start).
+          if (name === "start")
+            (this as { events?: { once?(event: string, fn: () => void): void } }).events?.once?.(
+              "create",
+              emitSceneLifecycle,
+            );
+          return result;
+        },
+    );
+  }
+  // The rest of a scene's life, for what follows which scenes are up (`services/scene-lifecycle.ts`).
+  for (const name of ["shutdown", "sleep", "pause", "resume"]) {
+    wrap(
+      classes.Systems.prototype,
+      name,
+      (original) =>
+        function (this: unknown, ...args) {
+          const result = original.apply(this, args);
+          emitSceneLifecycle();
           return result;
         },
     );

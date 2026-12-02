@@ -97,6 +97,21 @@ test.describe("the loop sleep", () => {
     expect(await awakeFor(page, 1_000), "and it stays awake for the quiet time that follows").toBe(true);
   });
 
+  test("Title rests like Decks: no scene timer or tween keeps the loop awake once it has settled", async ({ page }) => {
+    await installPageHelpers(page);
+    await quietGuide(page);
+    await page.goto("/?unlock=all");
+    await waitForScene(page, "Title");
+    // The one-shot timers Title starts (saves-stuck, next art preload) run out inside ten seconds; after that it is idle.
+    await waitFor(async () => ((await running(page)) ? null : true), "the loop goes to sleep on Title", 30_000);
+    const timers = await page.evaluate(() => {
+      const game = (window as unknown as { __mcGame: { scene: { getScene(key: string): unknown } } }).__mcGame;
+      const title = game.scene.getScene("Title") as { time: { _active: { loop?: boolean }[] } };
+      return title.time._active.filter((timer) => timer.loop).length;
+    });
+    expect(timers, "no looping Phaser timer on Title").toBe(0);
+  });
+
   test("the loop stays awake while a toast is up, and sleeps once it is gone", async ({ page }) => {
     await installPageHelpers(page);
     await quietGuide(page);
