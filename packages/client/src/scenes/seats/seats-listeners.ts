@@ -1,4 +1,4 @@
-/** The events the Take your seats page raises besides its sections' presses, handed to the scene. */
+/** The events the Take your seats page raises besides its sections' presses, handed to the routed page. */
 import type { SeatsEvent } from "../../components/seats/seats.types.js";
 import { refreshPackArt } from "../../art/pack-art.js";
 import { collectStops } from "../../dom/element-stops.js";
@@ -20,15 +20,18 @@ export interface PageHandlers {
   readonly hover: (deckId: string | null) => void;
 }
 
-export function wirePage(element: HTMLElement, on: PageHandlers): void {
-  element.addEventListener("mc-seats", (event) => on.seats(event.detail));
-  element.addEventListener("mc-search-focus", (event) => on.typing(event.detail.focused));
+/** Adds a listener that goes when the page's visit ends (`RouteVisit.listen`). */
+export type Listen = (target: EventTarget, type: string, fn: (event: Event) => void) => void;
+
+export function wirePage(element: HTMLElement, listen: Listen, on: PageHandlers): void {
+  listen(element, "mc-seats", (event) => on.seats((event as CustomEvent<SeatsEvent>).detail));
+  listen(element, "mc-search-focus", (event) => on.typing((event as CustomEvent<{ focused: boolean }>).detail.focused));
   // A pack picture's blob URL went stale before its lazy image loaded: read it again, once.
-  element.addEventListener("mc-image-error", (event) => {
-    const { key, src } = event.detail;
+  listen(element, "mc-image-error", (event) => {
+    const { key, src } = (event as CustomEvent<{ key?: string; src?: string | null }>).detail;
     if (key !== undefined) refreshPackArt(key, src ?? undefined);
   });
-  element.addEventListener("pointerover", (event) => {
+  listen(element, "pointerover", (event) => {
     if ((event as PointerEvent).pointerType !== "mouse") return;
     for (const node of event.composedPath()) {
       const key = node instanceof HTMLElement ? node.dataset.stop : undefined;
@@ -37,7 +40,7 @@ export function wirePage(element: HTMLElement, on: PageHandlers): void {
     }
     on.hover(null);
   });
-  element.addEventListener("pointerleave", () => on.hover(null));
+  listen(element, "pointerleave", () => on.hover(null));
 }
 
 /** The first element named `tag` under `root`, through the open shadow roots. */

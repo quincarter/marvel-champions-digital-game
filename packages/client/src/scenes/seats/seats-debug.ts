@@ -2,12 +2,10 @@
  * Dev e2e hook (never referenced by product code): the screen's facts and every control's current rect, by focus key.
  * The specs read it through `window.__mcSeatsDebug`; it exists only in a dev build.
  */
-import type { DebugPopover } from "../../ui/card-hover-preview.js";
-import type Phaser from "phaser";
+import type { PageHoverPopover } from "../../services/hover/hover-service.js";
 import type { SeatInsights } from "../../view/seat-recommendations.js";
 import type { SetupDraft } from "../../view/setup-draft.js";
 import type { ShelfDrillState } from "../../view/shelf-drill.js";
-import type { FocusStop } from "../focus-route.js";
 import type { SeatsBook } from "./seats-book.js";
 
 export interface SeatsDebugSource {
@@ -15,13 +13,14 @@ export interface SeatsDebugSource {
   readonly book: SeatsBook;
   readonly drill: () => ShelfDrillState;
   readonly folded: () => ReadonlySet<string>;
-  readonly stops: () => ReadonlyMap<string, FocusStop>;
+  /** Every stop's box in viewport pixels, by key. */
+  readonly boxes: () => ReadonlyMap<string, { x: number; y: number; width: number; height: number }>;
   readonly roster: () => HTMLElement | null;
   readonly insights: () => SeatInsights;
   readonly hover: (deckId: string | null) => void;
   readonly decksOpen: () => boolean;
-  /** The card hover popover (`HoverPreview.debugPopover`), or null while none shows. */
-  readonly hoverPopover: () => DebugPopover | null;
+  /** The page's card hover popover (`HoverService.debugPopover`), or null while none shows. */
+  readonly hoverPopover: () => PageHoverPopover | null;
 }
 
 /** Every hero tile's picture box (an `mc-picture-tile`), through the open shadow roots under `root`. */
@@ -35,7 +34,7 @@ function pictureTiles(root: ParentNode): HTMLElement[] {
   return found;
 }
 
-export function installSeatsDebug(_scene: Phaser.Scene, source: SeatsDebugSource): void {
+export function installSeatsDebug(source: SeatsDebugSource): void {
   if (!__MC_TEST_HOOKS__) return;
   (window as unknown as { __mcSeatsDebug?: unknown }).__mcSeatsDebug = {
     folded: () => [...source.folded()],
@@ -43,7 +42,8 @@ export function installSeatsDebug(_scene: Phaser.Scene, source: SeatsDebugSource
     unseatable: () =>
       source.book
         .deckOptions()
-        .filter((o) => !o.seatable)
+        // Judged not seatable; a deck the pool worker is still judging is not counted (it is judged on a press).
+        .filter((o) => !o.seatable && !o.checking)
         .map((o) => o.deck.id as string),
     activeSeat: () => source.draft().activeSeatIndex,
     decksOpen: () => source.decksOpen(),
@@ -56,11 +56,7 @@ export function installSeatsDebug(_scene: Phaser.Scene, source: SeatsDebugSource
     recommended: () => source.insights().recommended.map((r) => ({ deckId: r.deckId, reason: r.reason })),
     pairs: () => source.insights().pairs.map((p) => p.label),
     hover: (deckId: string | null) => source.hover(deckId),
-    stops: () =>
-      [...source.stops()].map(([key, stop]) => ({
-        key,
-        ...(typeof stop.rect === "function" ? stop.rect() : stop.rect),
-      })),
+    stops: () => [...source.boxes()].map(([key, box]) => ({ key, ...box })),
     hoverCards: () => pictureTiles(source.roster() ?? document.body).length,
     heroPictures: () => {
       const root = source.roster();

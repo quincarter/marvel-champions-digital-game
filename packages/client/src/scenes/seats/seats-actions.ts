@@ -2,9 +2,9 @@
  * What a press on Take your seats does: the `mc-seats` events its sections raise, as changes to the draft (`SeatsState`) and
  * the screen changes they cause. Nothing is decided here that the engine's seat options (`SeatsBook`) did not answer: a
  * pick is refused when the roster says the deck is blocked, a locked hero opens the unlock flow, and so on. The scene keeps
- * the parts that need the route, the focus and the leaving flag, and hands them over as `SeatsHost`.
+ * the parts that need the route, the focus and the leaving flag, and hands them over as `SeatsHost`; overlays open and the
+ * screen leaves through its `ScreenHost`, which a routed page binds to its visit.
  */
-import type Phaser from "phaser";
 import type { CardId, CoreAspect } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import type { SeatsEvent } from "../../components/seats/seats.types.js";
@@ -14,10 +14,11 @@ import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
 import { testedEntryOf } from "../../view/community-decks-model.js";
-import type { DeckOption } from "../../view/deck-list-model.js";
+import { CHECKING_REASON, type DeckOption } from "../../view/deck-list-model.js";
 import { reasonLabelOf } from "../../view/deck-status.js";
 import { heroPromoShown, nextHeroArt } from "../../view/hero-art-choice.js";
 import type { HeroDeckGroup } from "../../view/hero-deck-groups.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import { formFactorFor } from "../../view/layout.js";
 import { recommendedStartsCollapsed, saveRecommendedCollapsed } from "../../view/seat-prefs.js";
 import type { ActiveSeatRosterEntry } from "../../view/seat-slots.js";
@@ -57,11 +58,13 @@ export interface SeatsHost {
   focusSearchField(): void;
   /** The route's focused stop key, or null. */
   focusedKey(): string | null;
+  /** The screen's size now, in CSS pixels. */
+  size(): { readonly width: number; readonly height: number };
 }
 
 export class SeatsActions {
   constructor(
-    private readonly scene: Phaser.Scene,
+    private readonly screen: ScreenHost,
     private readonly st: SeatsState,
     private readonly host: SeatsHost,
   ) {}
@@ -107,7 +110,7 @@ export class SeatsActions {
       }
       case "tip-link":
         if (this.st.tipAspect && aspectTipContentOf(this.st.tipAspect))
-          this.scene.scene.launch(SCENES.aspectLesson, {
+          this.screen.launch(SCENES.aspectLesson, {
             aspect: this.st.tipAspect,
             backTo: "previous",
           } satisfies AspectLessonSceneData);
@@ -157,7 +160,7 @@ export class SeatsActions {
       case "deck-check":
         if (this.st.draft.seats.length === 0) return;
         this.host.leave();
-        goToDeckCheckOrTableSetup(this.scene, this.st.draft, this.st.book.deckOptions());
+        goToDeckCheckOrTableSetup(this.screen, this.st.draft, this.st.book.deckOptions());
         return;
       case "random":
         this.#randomHero();
@@ -215,6 +218,14 @@ export class SeatsActions {
   }
 
   #pickHero(option: DeckOption, active: ReadonlyMap<string, ActiveSeatRosterEntry>): void {
+    // A deck the pool worker has not judged yet is judged now, so a quick tap seats it as it always did.
+    if (option.checking) {
+      this.st.book.judgeNow(option.deck);
+      const options = this.st.book.deckOptions();
+      const judged = options.find((o) => o.deck.id === option.deck.id);
+      if (!judged || judged.checking) return this.host.rebuild();
+      return this.#pickHero(judged, this.st.book.activeRoster(options));
+    }
     if (this.#offerUnlock(option)) return;
     if (active.get(option.deck.id as string)?.blockedBy) {
       this.host.rebuild();
@@ -230,15 +241,15 @@ export class SeatsActions {
     if (testedEntryOf(option.deck, testedCatalog()) && !unlocks().heroLock(option.deck.identityCardId as string))
       return false;
     const deckId = option.deck.id as string;
-    unlockOrAsk(this.scene, { kind: "hero", identityCardId: option.deck.identityCardId as string }, () => {
-      if (this.scene.sys.isActive()) this.set(assignToActiveSeat(this.st.draft, deckId));
+    unlockOrAsk(this.screen, { kind: "hero", identityCardId: option.deck.identityCardId as string }, () => {
+      if (this.screen.alive()) this.set(assignToActiveSeat(this.st.draft, deckId));
     });
     return true;
   }
 
   #inspectOption(option: DeckOption, active: ReadonlyMap<string, ActiveSeatRosterEntry>): void {
     const entry = active.get(option.deck.id as string);
-    this.scene.scene.launch(SCENES.inspect, {
+    this.screen.launch(SCENES.inspect, {
       card: { cardId: option.deck.identityCardId as CardId, face: { kind: "hero" } },
       ...(entry?.blockedBy
         ? { note: reasonLabelOf(entry.blockedBy, artLanguageNow()) }
@@ -267,10 +278,30 @@ export class SeatsActions {
 
   /** Random (#911): seats a random hero in the active seat, from the heroes the roster lets the player take right now. */
   #randomHero(): void {
-    const options = this.st.book.deckOptions();
-    const pool = this.st.book.randomCandidates(options, this.st.book.seating(options), this.st.search.rankedFor);
-    const deckId = pool.length === 0 ? null : pool[Math.floor(Math.random() * pool.length)]!.deckId;
-    if (deckId !== null) this.set(assignToActiveSeat(this.st.draft, deckId));
+    const book = this.st.book;
+    let options = book.deckOptions();
+    // A deck the pool worker is still judging counts as takeable for the draw; the one drawn is judged now, and drawn
+    // again if it turns out not to be.
+    const skipped = new Set<string>();
+    for (let tries = 0; tries < 8; tries += 1) {
+      const seating = book.seating(options);
+      const open = new Map(
+        [...seating].map(([id, seat]) => [
+          id,
+          seat.blockedBy === CHECKING_REASON && !skipped.has(id) ? { ...seat, blockedBy: null } : seat,
+        ]),
+      );
+      const pool = book.randomCandidates(options, open, this.st.search.rankedFor);
+      const deckId = pool.length === 0 ? null : pool[Math.floor(Math.random() * pool.length)]!.deckId;
+      if (deckId === null) return;
+      const picked = options.find((o) => (o.deck.id as string) === deckId);
+      if (!picked?.checking) return this.set(assignToActiveSeat(this.st.draft, deckId));
+      book.judgeNow(picked.deck);
+      options = book.deckOptions();
+      if (!book.seating(options).get(deckId)?.blockedBy) return this.set(assignToActiveSeat(this.st.draft, deckId));
+      skipped.add(deckId);
+    }
+    this.host.rebuild();
   }
 
   #toggleRecommended(): void {
@@ -280,7 +311,7 @@ export class SeatsActions {
   }
 
   phone(): boolean {
-    const { width, height } = this.scene.scale.gameSize;
+    const { width, height } = this.host.size();
     return formFactorFor(width, height) === "phone";
   }
 
@@ -316,7 +347,7 @@ export class SeatsActions {
   }
 
   openConflictSheet(): void {
-    openNameConflictSheet(this.scene, {
+    openNameConflictSheet(this.screen, {
       decks: seatedDecksOf(this.st.draft, this.st.book.deckOptions(), false),
       swaps: this.st.draft.deckSwaps,
       kept: this.st.draft.keptConflicts,

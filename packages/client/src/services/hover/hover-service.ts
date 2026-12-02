@@ -18,6 +18,7 @@ import { faceModelOf } from "../../view/generated-face-model.js";
 import { renderGeneratedFace } from "./generated-face.js";
 import type { CardHoverScale } from "../../settings.js";
 import { HOVER_DELAY_MS, hoverCardSize, hoverPlacement, hoverWorthShowing, type Size } from "../../view/card-hover.js";
+import { zoomPlacement } from "../../view/inspect-hold.js";
 import { formFactorFor, type Rect } from "../../view/layout.js";
 
 export interface HoverDeps {
@@ -31,6 +32,58 @@ export interface HoverDeps {
   readonly delayMs?: number;
 }
 
+/** What a held Inspect enlarges: a card, and where its picture is drawn on screen (viewport pixels). */
+export interface PinTarget {
+  readonly cardId: string;
+  readonly face?: unknown;
+  readonly rect: Rect;
+}
+
+/**
+ * The page popover as the e2e debug hooks read it (#1110): the card it shows and which build it is. A build is one
+ * showing; a page redraw that left the pointer on the same picture keeps it. It shows at full strength at once (no fade).
+ */
+export interface PageHoverPopover {
+  readonly dom: true;
+  readonly key: string;
+  readonly build: number;
+}
+
+/** Dev e2e hooks only: the shell's page popover (`installPageServices` puts it on the window in a test build). */
+export function pageHoverPopover(): PageHoverPopover | null {
+  return (
+    (window as unknown as { __mcPageHoverPopover?: () => PageHoverPopover | null }).__mcPageHoverPopover?.() ?? null
+  );
+}
+
+const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock"]);
+
+export const HOVER_SERVICE_EVENT = "mc-hover-service";
+
+/** The request a page raises for the shell's hover service (a held Inspect pins the popover); the shell sets `service`. */
+export class HoverServiceRequest extends Event {
+  service: HoverService | null = null;
+  constructor() {
+    super(HOVER_SERVICE_EVENT, { bubbles: true, composed: true });
+  }
+}
+
+/** The hover service of the shell `from` is in, or null outside one. */
+export function hoverServiceOf(from: EventTarget): HoverService | null {
+  const request = new HoverServiceRequest();
+  from.dispatchEvent(request);
+  return request.service;
+}
+
+/**
+ * A page whose pictures are art rather than the card (a scenario's villain art, a hero's tile) marks itself
+ * `data-hover-large`: its pictures show the card however large they are drawn, as their scene's popover always did.
+ */
+export const HOVER_LARGE_ATTRIBUTE = "data-hover-large";
+
+const showsLargeCards = (event: Event): boolean =>
+  event.composedPath().some((node) => node instanceof HTMLElement && node.hasAttribute(HOVER_LARGE_ATTRIBUTE));
+
 export class HoverService {
   readonly #deps: HoverDeps;
   readonly #popover: HTMLDivElement;
@@ -40,6 +93,8 @@ export class HoverService {
   #shownFor: string | null = null;
   #cursor = { x: 0, y: 0 };
   #off: (() => void) | null = null;
+  /** While Inspect is held: what the zoom shows (read again as focus moves), and it stays up through presses and keys. */
+  #pinned: (() => PinTarget | null) | null = null;
 
   constructor(deps: HoverDeps, root: HTMLElement = document.body) {
     this.#deps = deps;
@@ -64,28 +119,37 @@ export class HoverService {
   /** Listens on `shell` (where the card events bubble to) and on the window for the pointer. Returns the way to stop. */
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
-    const enter = (event: Event): void => this.#enter((event as CustomEvent<CardHoverDetail>).detail);
-    const leave = (): void => this.#clear();
+    const enter = (event: Event): void =>
+      this.#enter((event as CustomEvent<CardHoverDetail>).detail, showsLargeCards(event));
+    const leave = (): void => {
+      if (this.#pinned === null) this.#clear();
+    };
     const move = (event: PointerEvent): void => {
       if (event.pointerType !== "mouse") return;
       this.#cursor = { x: event.clientX, y: event.clientY };
       if (this.#shownFor !== null) this.#place();
     };
     // Anything pressed, scrolled or typed closes it, as it does on the table: a card pressed stays quiet until the mouse moves on.
-    const quiet = (): void => this.#clear();
+    const quiet = (): void => {
+      if (this.#pinned === null) this.#clear();
+    };
+    // A modifier alone types nothing: Shift shows the key hints, and the popover stays up through that, as on main (#1110).
+    const typed = (event: KeyboardEvent): void => {
+      if (!MODIFIER_KEYS.has(event.key)) quiet();
+    };
     shell.addEventListener("mc-card-hover", enter);
     shell.addEventListener("mc-card-hover-end", leave);
     win.addEventListener("pointermove", move, { passive: true });
     win.addEventListener("pointerdown", quiet, { passive: true, capture: true });
     win.addEventListener("wheel", quiet, { passive: true, capture: true });
-    win.addEventListener("keydown", quiet, { passive: true, capture: true });
+    win.addEventListener("keydown", typed, { passive: true, capture: true });
     const off = (): void => {
       shell.removeEventListener("mc-card-hover", enter);
       shell.removeEventListener("mc-card-hover-end", leave);
       win.removeEventListener("pointermove", move);
       win.removeEventListener("pointerdown", quiet, { capture: true });
       win.removeEventListener("wheel", quiet, { capture: true });
-      win.removeEventListener("keydown", quiet, { capture: true });
+      win.removeEventListener("keydown", typed, { capture: true });
       this.#clear();
       this.#off = null;
     };
@@ -93,23 +157,56 @@ export class HoverService {
     return off;
   }
 
+  /** Hold Inspect: the card `read` names is shown enlarged beside its picture until `unpin`, following it as it changes. */
+  pin(read: () => PinTarget | null): void {
+    this.#pinned = read;
+    this.refreshPin();
+  }
+
+  /** Reads the pinned card again (the focus moved while Inspect is held). */
+  refreshPin(): void {
+    const read = this.#pinned;
+    if (!read) return;
+    this.#clear();
+    const target = read();
+    if (!target || this.#deps.scale() === "off") return;
+    const r = target.rect;
+    this.#display(target.cardId, target.face, { left: r.x, top: r.y, width: r.width, height: r.height }, () =>
+      zoomPlacement(r, this.#size, { x: 0, y: 0, ...this.#deps.viewport() }),
+    );
+  }
+
+  unpin(): void {
+    this.#pinned = null;
+    this.#clear();
+  }
+
   /** Whether the popover is showing, and for which card. */
   get shownFor(): string | null {
     return this.#shownFor;
   }
+
+  /** The popover as the e2e debug hooks read it, or null while none shows. */
+  get debugPopover(): PageHoverPopover | null {
+    return this.#shownFor === null ? null : { dom: true, key: this.#shownFor, build: this.#builds };
+  }
+
+  #builds = 0;
 
   destroy(): void {
     this.#off?.();
     this.#popover.remove();
   }
 
-  #enter(detail: CardHoverDetail): void {
+  #enter(detail: CardHoverDetail, large = false): void {
+    // A held Inspect's zoom stays until its release.
+    if (this.#pinned !== null) return;
     this.#clear();
     // Desktop only: a phone or tablet layout has long-press Inspect instead.
     const view = this.#deps.viewport();
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
-    if (!hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.#pending = { detail };
     this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);
@@ -121,6 +218,20 @@ export class HoverService {
     this.#pending = null;
     if (!pending || this.#deps.allowed?.() === false) return;
     const { cardId, face, rect } = pending.detail;
+    this.#display(cardId, face, rect, () => {
+      const view = this.#deps.viewport();
+      return hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
+    });
+  }
+
+  /** Shows `cardId`'s picture (its generated face when it has none), drawn at `rect`, placed by `at`. */
+  #display(
+    cardId: string,
+    face: unknown,
+    rect: { readonly left: number; readonly top: number; readonly width: number; readonly height: number },
+    at: () => { x: number; y: number },
+  ): void {
+    this.#at = at;
     const card = this.#deps.cardOf(cardId);
     const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
     const art = artFor(card, shownFace);
@@ -144,6 +255,7 @@ export class HoverService {
     };
     this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
     this.#shownFor = cardId;
+    this.#builds += 1;
     this.#image.style.display = "block";
     this.#image.onerror = generated;
     if (art) this.#image.src = art.url;
@@ -154,9 +266,11 @@ export class HoverService {
   #size: Size = { width: 0, height: 0 };
   #face: HTMLElement | null = null;
 
+  /** Where the popover goes now: beside the pointer, or beside the pinned card. */
+  #at: () => { x: number; y: number } = () => ({ x: 0, y: 0 });
+
   #place(): void {
-    const view = this.#deps.viewport();
-    const at = hoverPlacement(this.#cursor, this.#size, { x: 0, y: 0, width: view.width, height: view.height });
+    const at = this.#at();
     Object.assign(this.#popover.style, {
       display: "block",
       left: `${at.x}px`,

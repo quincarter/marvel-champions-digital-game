@@ -7,9 +7,10 @@ import { CARDS_BY_ID } from "../content/pool.js";
 import { deepActiveElement } from "../dom/element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
 import { appSession } from "../session.js";
+import { floatingThemeStop } from "./focus/floating-theme.js";
 import { FocusService } from "./focus/focus-service.js";
 import { FOCUS_SERVICE_EVENT, type FocusServiceRequest } from "./focus/focus-stops.js";
-import { HoverService } from "./hover/hover-service.js";
+import { HOVER_SERVICE_EVENT, HoverService, type HoverServiceRequest } from "./hover/hover-service.js";
 
 export interface PageServices {
   readonly focus: FocusService;
@@ -26,7 +27,8 @@ export function installPageServices(
   // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the shell
   // and have their own hover popover and focus route, so a second popover must not open for them.
   const outlet = shell.querySelector<HTMLElement>("#mc-outlet") ?? shell;
-  const focus = new FocusService();
+  // The dark mode button floating alone above a page is reached by Up from the page's top (#735).
+  const focus = new FocusService(undefined, () => floatingThemeStop(win.document));
   const hover = new HoverService({
     cardOf: (cardId) => CARDS_BY_ID.get(cardId),
     scale: () => appSession().settings.cardHoverScale,
@@ -34,13 +36,20 @@ export function installPageServices(
     // No card popover while the caret is in a text field (typing a search), nor under a modal overlay.
     allowed: () => allowed() && !isTextEntry(deepActiveElement()),
   });
-  if (__MC_TEST_HOOKS__)
+  if (__MC_TEST_HOOKS__) {
     (win as unknown as { __mcPageHover?: () => string | null }).__mcPageHover = () => hover.shownFor;
+    (win as unknown as { __mcPageHoverPopover?: () => unknown }).__mcPageHoverPopover = () => hover.debugPopover;
+  }
   const answer = (event: Event): void => {
     (event as FocusServiceRequest).service = focus;
     event.stopPropagation();
   };
+  const answerHover = (event: Event): void => {
+    (event as HoverServiceRequest).service = hover;
+    event.stopPropagation();
+  };
   outlet.addEventListener(FOCUS_SERVICE_EVENT, answer);
+  outlet.addEventListener(HOVER_SERVICE_EVENT, answerHover);
   const stopFocus = focus.attach(win);
   const stopHover = hover.attach(outlet, win);
   return {
@@ -48,6 +57,7 @@ export function installPageServices(
     hover,
     dispose: () => {
       outlet.removeEventListener(FOCUS_SERVICE_EVENT, answer);
+      outlet.removeEventListener(HOVER_SERVICE_EVENT, answerHover);
       stopFocus();
       stopHover();
       focus.destroy();

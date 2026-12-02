@@ -22,78 +22,15 @@ import { composedContains, deepActiveElement, focusStopElement } from "../../dom
 import { blurFieldLater } from "./focus-caret.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
+import { chromeAboveOf, elementBox, insetBox, overlaps } from "./focus-geometry.js";
+import { FloatingThemeWalk } from "./floating-theme.js";
+import { InspectZoom, type InspectInput } from "./inspect-zoom.js";
+import type { PadPress } from "./pad-poll.js";
 
-export interface FocusStop {
-  readonly id: string;
-  /** The control: its box is where the ring goes and what arrows measure from. */
-  readonly element: HTMLElement;
-  /** What Enter does. A control that cannot be used right now does nothing, exactly as a tap on it does. */
-  readonly activate?: () => void;
-  /** Drawn but unusable right now: still a stop, so focus does not jump as it comes and goes. */
-  readonly disabled?: boolean;
-  /** What Inspect does, where the stop shows a card. */
-  readonly inspect?: () => void;
-  /** A slider: Left and Right step it instead of moving focus. */
-  readonly adjust?: (direction: -1 | 1) => void;
-  /** A stop with a cursor of its own: return false at its edge and the arrow moves focus as usual. */
-  readonly steer?: (direction: "up" | "down" | "left" | "right") => boolean;
-  /** The ring sits this many pixels inside the control (a bar that spans the window, so the ring stays on screen). */
-  readonly inset?: number;
-  /** The scrolling region the stop is seen through: while the stop lies wholly outside it the ring hides. */
-  readonly view?: () => Box;
-  /** Where the stop is when it is not its element's own box (a card in a virtual grid, whose row may not be drawn yet). */
-  readonly box?: () => Box;
-  /** Brings the stop on screen (a virtual grid scrolls its row in) before the ring is drawn on it. */
-  readonly ensureVisible?: () => void;
-}
-
-/** What a page asks of the service beyond its stops (the options of `FocusRoute`, for the ones a page uses). */
-export interface FocusHandlers {
-  /** Escape or B. Without one it just drops the ring. */
-  readonly onCancel?: () => void;
-  readonly onPage?: (direction: 1 | -1) => void;
-  readonly onHomeEnd?: (edge: "home" | "end") => void;
-  /** True while something above the page (a sheet, a text field) owns the keyboard and pad. */
-  readonly blocked?: () => boolean;
-  /** True while something above the page answers the pad though it leaves the page its keys (a pop-up from the top row). */
-  readonly padHeld?: () => boolean;
-  /** The key of the primary stop right now (Start, Continue), pressed by Enter with nothing focused. */
-  readonly primary?: () => string | null;
-  /** An arrow that finds nothing in its cone goes to the nearest stop strictly that way. */
-  readonly reachAcross?: boolean;
-  readonly onFocusChange?: (id: string | null) => void;
-  /** The route's order, by id (the screen states it; document order is only the default). Stops not listed are not on the route. */
-  readonly order?: readonly string[];
-  /** Stops that Down from the top bar's buttons (ids starting `chrome:`) never lands on. */
-  readonly notBelowChrome?: readonly string[];
-  /** A bar across the screen above the top row: Up that would land on it goes to the top-row button nearest instead. */
-  readonly barAboveChrome?: string;
-  /** X / G: one extra toggle. */
-  readonly onToggle?: () => void;
-  /** View / Select and the Peek key. */
-  readonly onView?: () => void;
-  /** R3 and the Expand key. */
-  readonly onExpand?: () => void;
-  /** Menu / Start: without one it presses the primary stop, as Enter does with nothing focused. */
-  readonly onPause?: () => void;
-  /** The right stick, as pixels to scroll (positive down) a frame at a time. */
-  readonly onScroll?: (dx: number, dy: number, dtMs: number) => void;
-  /** LB / RB on a pad, and the zone keys (R / F, P / ; and [ / ]): a screen with tabs steps them. Without one the pad pages instead. */
-  readonly onTab?: (direction: 1 | -1) => void;
-  /** LT / RT pressed on a pad. */
-  readonly onTrigger?: (trigger: "lt" | "rt") => void;
-}
-
-const insetBox = (box: Box, by: number): Box =>
-  by === 0 ? box : { x: box.x + by, y: box.y + by, width: box.width - by * 2, height: box.height - by * 2 };
-
-const overlaps = (a: Box, b: Box): boolean =>
-  a.y < b.y + b.height && a.y + a.height > b.y && a.x < b.x + b.width && a.x + a.width > b.x;
-
-const elementBox = (element: HTMLElement): Box => {
-  const r = element.getBoundingClientRect();
-  return { x: r.left, y: r.top, width: r.width, height: r.height };
-};
+import type { FocusHandlers, FocusStop } from "./focus-types.js";
+export type { FocusHandlers, FocusStop } from "./focus-types.js";
+const inputOf = (source: "key" | undefined, pad: PadPress | undefined): InspectInput =>
+  source === "key" ? { source } : pad ? { source: "pad", pad: pad.pad, button: pad.button } : { source: "pad" };
 
 const boxOf = (stop: FocusStop): Box => stop.box?.() ?? elementBox(stop.element);
 
@@ -106,9 +43,21 @@ export class FocusService {
   #focus: string | null = null;
   #ringHidden = false;
   #detach: (() => void) | null = null;
+  /** A held Inspect, bound to the page that took its press: its callbacks go to that page, and it ends when the page loses the input. */
+  readonly #zoom = new InspectZoom<object>({
+    onZoom: (owner) => this.#owners.get(owner)?.handlers.onInspectZoom,
+    enabled: (owner) => this.#owners.get(owner)?.handlers.zoomEnabled?.() !== false,
+    owns: (owner) => this.#top() === owner && this.#owners.get(owner)?.handlers.blocked?.() !== true,
+    // Only while its page still owns the input (owns), so the focused stop is still that page's.
+    inspect: () => (this.#focus === null ? undefined : this.#stop(this.#focus))?.inspect?.(),
+  });
 
-  constructor(ring: FocusRingView = new FocusRingView()) {
+  /** The dark mode button floating alone above the page (`floating-theme.ts`): off the route, reached by Up. */
+  readonly #theme: FloatingThemeWalk;
+
+  constructor(ring: FocusRingView = new FocusRingView(), floating: () => FocusStop | null = () => null) {
     this.#ring = ring;
+    this.#theme = new FloatingThemeWalk(floating, boxOf);
   }
 
   /** The id of the stop with focus, or null. */
@@ -126,7 +75,11 @@ export class FocusService {
    * text field inside it is the page's (its caret rules apply); without one, a field inside one of its stops is.
    */
   register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}, root: Node | null = null): void {
+    // A new page on top replaces the one a held Inspect belongs to: the hold ends on its own page's handlers first.
+    if (!this.#owners.has(owner)) this.#zoom.cancel();
     this.#owners.set(owner, { stops, handlers, root });
+    // The same page drawn again keeps its hold, unless something now blocks it.
+    this.#zoom.check();
     // Focus survives a redraw while its stop is still there; otherwise it is dropped.
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
     else this.#draw(false);
@@ -134,7 +87,10 @@ export class FocusService {
 
   /** A page left: its stops go, and focus with them if it was on one. */
   unregister(owner: object): void {
+    // Its held Inspect ends while its handlers are still there to close the zoom.
+    this.#zoom.cancelFor(owner);
     this.#owners.delete(owner);
+    this.#zoom.check();
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
   }
 
@@ -167,12 +123,18 @@ export class FocusService {
   }
 
   #stop(id: string): FocusStop | undefined {
-    return this.#order().find((stop) => stop.id === id);
+    const own = this.#order().find((stop) => stop.id === id);
+    // Off the route: the floating dark mode button, while it is drawn.
+    return own ?? (this.#owners.size === 0 ? undefined : this.#theme.stopOf(id));
   }
-
   #handlers(): FocusHandlers {
     const last = [...this.#owners.values()].at(-1);
     return last?.handlers ?? {};
+  }
+
+  /** The page on top (the last registered), whose handlers answer the input. */
+  #top(): object | null {
+    return [...this.#owners.keys()].at(-1) ?? null;
   }
 
   /** Whether `field` is on one of the registered pages (never, with none registered: a Phaser-hosted screen's field). */
@@ -192,6 +154,7 @@ export class FocusService {
 
   /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
   refresh(): void {
+    this.#zoom.check();
     this.#draw(false);
   }
 
@@ -236,7 +199,8 @@ export class FocusService {
    * One navigation intent, from the keyboard or a pad. Returns whether the service took it, so a caller can let an unclaimed
    * key through.
    */
-  intent(intent: GamepadIntent, source?: "key"): boolean {
+  intent(intent: GamepadIntent, source?: "key", pad?: PadPress): boolean {
+    this.#zoom.check();
     const handlers = this.#handlers();
     if (handlers.blocked?.()) return false;
     // A field with the caret keeps the keys; B, A and Start (and Escape) take the caret out, and that press is no one else's.
@@ -292,12 +256,15 @@ export class FocusService {
           current.adjust(direction === "left" ? -1 : 1);
           return true;
         }
-        const rects = new Map(stops.map((stop) => [stop.id, boxOf(stop)]));
+        const walk = this.#theme.walk(direction, this.#focus, stops);
+        const rects = new Map(walk.stops.map((stop) => [stop.id, boxOf(stop)]));
         const fromChrome = this.#focus?.startsWith("chrome:") ?? false;
         // The icon row ends over a panel on a wide screen: Down from it still goes to the menu column.
         const notBelow = new Set(handlers.notBelowChrome ?? []);
         const route =
-          direction === "down" && fromChrome && notBelow.size > 0 ? ids.filter((id) => !notBelow.has(id)) : ids;
+          direction === "down" && fromChrome && notBelow.size > 0
+            ? walk.ids.filter((id) => !notBelow.has(id))
+            : walk.ids;
         const next = spatialStep(
           route,
           (id) => rects.get(id),
@@ -305,9 +272,14 @@ export class FocusService {
           direction,
           (handlers.reachAcross ?? false) || fromChrome,
         );
+        const jump = this.#theme.jump(direction, this.#focus, next, ids, walk);
+        if (jump !== null) {
+          this.#set(jump);
+          return true;
+        }
         // Up that would land on the notice bar above the top row goes to the row's button nearest instead.
         if (direction === "up" && handlers.barAboveChrome !== undefined && next === handlers.barAboveChrome) {
-          const above = this.#chromeAbove(ids, rects);
+          const above = chromeAboveOf(this.#focus, ids, rects);
           if (above !== null) {
             this.#set(above);
             return true;
@@ -347,7 +319,11 @@ export class FocusService {
         return true;
       }
       case "inspect":
-        if (!current?.inspect) return false;
+        // A page with a card to enlarge splits Inspect: the release decides between a tap and a hold.
+        if (current?.inspect && this.#zoom.press(inputOf(source, pad), this.#top()!)) return true;
+        // Nothing focused (or a stop with no card): the page's own Inspect, if it has one (Y as the filters' fold).
+        if (!current?.inspect) return handlers.onInspect?.() ?? false;
+
         current.inspect();
         return true;
       case "pagePrevious":
@@ -368,22 +344,6 @@ export class FocusService {
       default:
         return false;
     }
-  }
-
-  /** The top row's button nearest (across) the focused stop and wholly above it, or null. */
-  #chromeAbove(ids: readonly string[], rects: ReadonlyMap<string, Box>): string | null {
-    const from = this.#focus === null ? undefined : rects.get(this.#focus);
-    if (!from || this.#focus === null || this.#focus.startsWith("chrome:")) return null;
-    const centre = from.x + from.width / 2;
-    let best: { id: string; distance: number } | null = null;
-    for (const id of ids) {
-      if (!id.startsWith("chrome:")) continue;
-      const box = rects.get(id);
-      if (!box || box.y + box.height > from.y) continue;
-      const distance = Math.abs(box.x + box.width / 2 - centre);
-      if (!best || distance < best.distance) best = { id, distance };
-    }
-    return best?.id ?? null;
   }
 
   /**
@@ -450,22 +410,38 @@ export class FocusService {
         this.#draw(false);
       }
     });
+    // The release of a held Inspect key ends its zoom (or, for a tap, inspects); the window losing focus drops the hold.
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (navIntentOf(event, currentKeyboardHand()) === "inspect") this.#zoom.release({ source: "key" });
+    };
+    const onBlur = (): void => this.#zoom.cancel();
     win.addEventListener("keydown", onKey);
+    win.addEventListener("keyup", onKeyUp);
+    win.addEventListener("blur", onBlur);
     let heldAt = -Infinity;
     const stopPad = pollPad(win, {
       held: () => {
+        this.#zoom.check();
         const handlers = this.#handlers();
         const now = Date.now();
         if (handlers.blocked?.() || handlers.padHeld?.()) heldAt = now;
         // A pop-up closes on the same press that is still down: it stays held a moment past it, so that press is not also the page's.
         return now - heldAt < PAD_HELD_GRACE_MS;
       },
-      onIntent: (intent) => void this.intent(intent),
+      onIntent: (intent, press) => void this.intent(intent, undefined, press),
+      // Only the pad and button that pressed a held Inspect end it; its pad leaving or its system button drops it.
+      onRelease: (intent, press) => {
+        if (intent === "inspect") this.#zoom.release(inputOf(undefined, press));
+      },
+      onPadInterrupted: (pad) => this.#zoom.cancelPad(pad),
       onTrigger: (trigger) => void this.trigger(trigger),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });
     const detach = (): void => {
       win.removeEventListener("keydown", onKey);
+      win.removeEventListener("keyup", onKeyUp);
+      win.removeEventListener("blur", onBlur);
+      this.#zoom.cancel();
       off();
       stopPad();
       this.#ring.hide();
