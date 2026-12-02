@@ -77,7 +77,7 @@ export class McInspectCard extends LitElement {
         ${
           card.pips
             ? html`<div class="pips">
-                ${card.pips.icons.map((icon) => html`<span class="pip">${icon}</span>`)}
+                ${card.pips.icons.map((icon) => html`<span class="pip" aria-hidden="true">${icon}</span>`)}
                 <span class="pips-label">${card.pips.label}</span>
               </div>`
             : nothing

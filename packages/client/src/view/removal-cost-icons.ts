@@ -7,15 +7,7 @@
  */
 
 import type { AbilityCost } from "@mc/engine";
-
-/** The font's letters (either case draws the same glyph). */
-export const ICON_GLYPH = {
-  physical: "p",
-  mental: "m",
-  energy: "e",
-  wild: "w",
-  hero: "g",
-} as const;
+import { ICON_GLYPH } from "./resource-glyphs.js";
 
 const RESOURCE_ORDER = ["physical", "mental", "energy", "wild"] as const;
 
