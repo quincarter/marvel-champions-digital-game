@@ -1783,6 +1783,12 @@ export type TriggerEventBody =
        * ability before a deck reset shuffled it back), so a view may name it and give its icons (issue #1098).
        */
       readonly countFromSeen?: true;
+      /**
+       * Effect counts only: every card the same `countBoostIcons` covers, in order, and those of them whose identity
+       * was public at the count (face up, or in the counting frame's `publicDiscards`). For views (issue #1098).
+       */
+      readonly batch?: readonly InstanceId[];
+      readonly seen?: readonly InstanceId[];
       /** Effect counts only: "increase or decrease … by 1 for this count" (`adjustBoostCount`), summed. */
       readonly countAdjust?: number;
       /** Effect counts only: the icons counted, floored at 0. Set as the event applies. */

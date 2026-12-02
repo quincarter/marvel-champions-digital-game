@@ -324,9 +324,14 @@ describe("Scarlet Witch kit", () => {
     const { state } = playFromHand(start, "15005", 3, recording);
     return { damage: inst(state, villain).damage, top, windows };
   };
-  const recorded = (state: GameState, slot: string) => {
-    const effects = state.stack.find((f) => f.kind === "effects" && f.bindings["d.boostCards"]);
-    return effects?.kind === "effects" ? effects.bindings[slot] : undefined;
+  // The open count's own record (`boostIconsCounting.batch` / `.seen`), never the effects frame's bindings.
+  const recorded = (state: GameState, field: "batch" | "seen") => {
+    const frame = state.stack.find((f) => f.kind === "event" && f.stage === "apply");
+    const event = frame?.kind === "event" && frame.event.kind === "boostIconsCounting" ? frame.event : undefined;
+    expect(
+      state.stack.some((f) => f.kind === "effects" && Object.keys(f.bindings).some((k) => k.startsWith("d.boost"))),
+    ).toBe(false);
+    return event?.[field];
   };
   const openCount = (state: GameState) => {
     const frame = state.stack.find((f) => f.kind === "event" && f.stage === "apply");
@@ -339,8 +344,8 @@ describe("Scarlet Witch kit", () => {
     const first = windows[0]!;
     // Both are facedown in the reset deck as their icons are counted, but were discarded faceup.
     expect(activeEncounterDeck(first).deck).toEqual(expect.arrayContaining([advance, caughtOffGuard]));
-    expect(recorded(first, "d.boostCards")).toEqual([advance, caughtOffGuard]);
-    expect(recorded(first, "d.boostCardsSeen")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(first, "batch")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(first, "seen")).toEqual([advance, caughtOffGuard]);
     // The outcome is the records' own: Chaos Control discards some card of the new deck, so only bounds are certain.
     expect(damage).toBeGreaterThanOrEqual(5);
   });
@@ -348,8 +353,8 @@ describe("Scarlet Witch kit", () => {
   it("Chaos Control records its card as seen when its discard empties the deck and it resets", () => {
     const { damage, top, windows } = decayOnShortDeck(3);
     const [advance, caughtOffGuard, shadow] = top as [InstanceId, InstanceId, InstanceId];
-    expect(recorded(windows[0]!, "d.boostCards")).toEqual([advance, caughtOffGuard]);
-    expect(recorded(windows[0]!, "d.boostCardsSeen")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(windows[0]!, "batch")).toEqual([advance, caughtOffGuard]);
+    expect(recorded(windows[0]!, "seen")).toEqual([advance, caughtOffGuard]);
     // Shadow of the Past (2), the deck's last card, is facedown in the reset deck, yet was seen as it was discarded.
     const second = windows[1]!;
     expect(activeEncounterDeck(second).deck).toContain(shadow);

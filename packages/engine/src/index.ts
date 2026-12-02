@@ -399,7 +399,6 @@ export {
 export {
   abilityUseKey,
   BORROWED_BOOST_ICONS_SLOT,
-  DISCARDED_THEN_SHUFFLED_SLOT,
   DEFAULT_DEPS,
   fixedResourcesOf,
   GRANTED_BY_SLOT,

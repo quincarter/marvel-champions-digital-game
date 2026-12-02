@@ -160,8 +160,8 @@ export function triggerHeadlineOf(
       const original = event.cardInstanceId;
       if (event.enemyInstanceId !== null) {
         const from = activationCountFromOf(state, event);
-        return from && from !== original
-          ? t("trigger.boostCount.instead", { card: cardName(state, from), original: cardName(state, original) })
+        return from && from.id !== original
+          ? t("trigger.boostCount.instead", { card: from.name, original: cardName(state, original) })
           : t("trigger.boostCount.headline", { card: cardName(state, original) });
       }
       const count = effectCountOf(state, event);
@@ -259,13 +259,19 @@ type EffectsFrame = Extract<StackFrame, { kind: "effects" }>;
 /**
  * The card an activation's boost step counts instead of its boost card (`replaceBoostCount`, Chaos Control during a
  * villain attack or scheme), read off the activation's own frame, which the window's copy of the event never carries
- * (`resolve/enemy-activation.ts` counts `boost.countFrom`). Undefined when nothing replaced it.
+ * (`resolve/enemy-activation.ts` counts `boost.countFrom`), named where its identity was public (`countFromSeen`: a
+ * card Chaos Control discarded faceup stays named after a deck reset shuffles it back). Undefined when nothing
+ * replaced it.
  */
-export function activationCountFromOf(state: GameState, event: BoostCounting): InstanceId | undefined {
+export function activationCountFromOf(
+  state: GameState,
+  event: BoostCounting,
+): { readonly id: InstanceId; readonly name: string } | undefined {
   for (const frame of state.stack) {
     if (frame.kind !== "enemyAttack" && frame.kind !== "enemyScheme") continue;
-    if (frame.enemyInstanceId === event.enemyInstanceId && frame.boost?.instanceId === event.cardInstanceId)
-      return frame.boost.countFrom;
+    if (frame.enemyInstanceId !== event.enemyInstanceId || frame.boost?.instanceId !== event.cardInstanceId) continue;
+    const from = frame.boost.countFrom;
+    return from ? { id: from, name: publicName(state, from, frame.boost.countFromSeen === true) } : undefined;
   }
   return undefined;
 }
@@ -284,16 +290,16 @@ interface EffectCount {
   /** The slot (`countBoostIcons`'s `bind`) of the counting effect's frame its counts report to. */
   readonly report: { readonly frameId: EffectsFrame["frameId"]; readonly prefix: string } | null;
   readonly effects: EffectsFrame | null;
-  /** Every card the counting effect covers, in order (`<bind>.boostCards`), or just this one when not recorded. */
+  /** Every card the counting effect covers, in order (the count's `batch`), or just this one when not recorded. */
   readonly cards: readonly InstanceId[];
-  /** Those of `cards` whose identity was public at the count (`<bind>.boostCardsSeen`). */
+  /** Those of `cards` whose identity was public at the count (the count's `seen`). */
   readonly seen: readonly InstanceId[];
 }
 
 /**
  * A card effect's count of `event`'s card, as the engine has it: the innermost effect count in progress (the first
  * at `apply` from the top of the stack, the one `replaceBoostCount` / `adjustBoostCount` change), when it is this
- * card's, with the batch `countBoostIcons` recorded for it on its effects frame. Null for an activation's count or
+ * card's, with the batch `countBoostIcons` stamped on that count's event. Null for an activation's count or
  * when the open count is another card's.
  */
 function effectCountOf(state: GameState, event: BoostCounting): EffectCount | null {
@@ -310,15 +316,14 @@ function effectCountOf(state: GameState, event: BoostCounting): EffectCount | nu
   const prefix = reportTo?.prefix ?? null;
   const found = reportTo ? state.stack.find((frame) => frame.frameId === reportTo.frameId) : undefined;
   const effects = found?.kind === "effects" ? found : null;
-  const cards = prefix && effects ? effects.bindings[`${prefix}.boostCards`] : undefined;
-  const seen = prefix && effects ? effects.bindings[`${prefix}.boostCardsSeen`] : undefined;
-  const inBatch = cards?.includes(event.cardInstanceId) === true;
+  const { batch, seen } = open.event;
+  const inBatch = batch?.includes(event.cardInstanceId) === true;
   const self = faceVisible(state, event.cardInstanceId) ? [event.cardInstanceId] : [];
   return {
     open,
     report: reportTo && prefix ? { frameId: reportTo.frameId, prefix } : null,
     effects,
-    cards: inBatch && cards ? cards : [event.cardInstanceId],
+    cards: inBatch && batch ? batch : [event.cardInstanceId],
     seen: inBatch ? (seen ?? []) : self,
   };
 }
@@ -340,7 +345,7 @@ function pendingCountOf(state: GameState, count: EffectCount, card: InstanceId):
  * ("Molecular Decay counts the boost icons on Advance (0 boost icons) and Caught Off Guard (1 boost icon)"): Chaos
  * Control and Scarlet Witch's Crest are offered for one card at a time, and whether to use them depends on what the
  * other cards turned up (issue #1098). The cards are the ones the engine recorded for the counting effect
- * (`countBoostIcons`'s `<bind>.boostCards`). A card still waiting shows the count it will get (its replacement after
+ * (`countBoostIcons`'s `batch` on each count). A card still waiting shows the count it will get (its replacement after
  * Chaos Control, the Crest's change); one already counted is gone from the stack, so those are marked counted and their
  * total, the effect's own `<bind>.boostIcons`, is given once. Only cards whose identity was public are listed (a card
  * discarded faceup then shuffled straight back by a deck reset is; one still facedown on a deck, Astral Projection's,

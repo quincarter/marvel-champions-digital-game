@@ -881,8 +881,8 @@ export function countedBoostOf(
   const instanceId = event.cardInstanceId;
   // Chaos Control replaced the count (issue #1098): the activation counts that card, whose icons no beat reported.
   const from = activationCountFromOf(state, event);
-  if (from && from !== instanceId) {
-    const name = `${cardName(state, from)} instead of ${cardName(state, instanceId)}`;
+  if (from && from.id !== instanceId) {
+    const name = `${from.name} instead of ${cardName(state, instanceId)}`;
     return { instanceId, name, icons: null, reason: "counting" };
   }
   const beat = activation?.boosts.find((boost) => boost.instanceId === instanceId);

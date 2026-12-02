@@ -2,6 +2,7 @@ import {
   activeEncounterDeck,
   activeEncounterDeckId,
   applyCommand,
+  cardOf,
   type Command,
   type GameState,
   type InstanceId,
@@ -117,6 +118,19 @@ function deckOfExactly(state: GameState, ...codes: readonly string[]): GameState
     encounterDecks: { ...state.encounterDecks, [activeEncounterDeckId(state)]: { deck: top, discard: rest } },
   };
 }
+
+/** The encounter deck holding exactly `ids`, top first, every other encounter card in its discard pile. */
+function deckOfExactlyIds(state: GameState, ...ids: readonly InstanceId[]): GameState {
+  const piles = activeEncounterDeck(state);
+  const rest = [...piles.deck, ...piles.discard].filter((id) => !ids.includes(id));
+  return {
+    ...state,
+    encounterDecks: { ...state.encounterDecks, [activeEncounterDeckId(state)]: { deck: [...ids], discard: rest } },
+  };
+}
+
+/** A card's printed name, as the test expects a card everyone has seen to be named. */
+const publicCardName = (game: GameState, id: InstanceId) => cardOf(game, id)!.name;
 
 /** `card` moved facedown into the encounter deck, on top or at the bottom. */
 function intoDeck(state: GameState, card: InstanceId, where: "top" | "bottom"): GameState {
@@ -251,9 +265,8 @@ describe("the Molecular Decay dev game", () => {
     const hidden: GameState = {
       ...moved,
       stack: moved.stack.map((frame) => {
-        const seen = frame.kind === "effects" ? frame.bindings["d.boostCardsSeen"] : undefined;
-        if (frame.kind !== "effects" || !seen) return frame;
-        return { ...frame, bindings: { ...frame.bindings, "d.boostCardsSeen": seen.filter((id) => id !== advance) } };
+        if (frame.kind !== "event" || frame.event.kind !== "boostIconsCounting" || !frame.event.seen) return frame;
+        return { ...frame, event: { ...frame.event, seen: frame.event.seen.filter((id) => id !== advance) } };
       }),
     };
     expect(contextOf(hidden).headline).not.toContain("Advance");
@@ -342,17 +355,29 @@ describe("the Molecular Decay dev game", () => {
     expect(store.state.game!.instances[boost!]!.cardId).toBe(SHADOW_OF_THE_PAST);
     expect(contextOf(store.state.game!).headline).toBe("Counting the boost icons on Shadow of the Past");
 
-    const chaos = abilityOption(store.state.game!.pendingChoice!, CHAOS_CONTROL);
-    expect(chaos).toBeDefined();
-    await store.resolveChoice([chaos!.optionId]);
+    const boostStep = (game: GameState) => {
+      const activation = game.stack.find((frame) => frame.kind === "enemyAttack" || frame.kind === "enemyScheme");
+      return activation?.kind === "enemyAttack" || activation?.kind === "enemyScheme" ? activation.boost : undefined;
+    };
+    const atCount = store.state.game!;
+    const game = use(atCount, CHAOS_CONTROL);
     // The Crest's window for the same count: the card Chaos Control discarded is the one counted now.
-    expect(countedCard(store.state.game)).toBe(boost);
-    const game = store.state.game!;
-    const activation = game.stack.find((frame) => frame.kind === "enemyAttack" || frame.kind === "enemyScheme");
-    const from = activation?.kind === "enemyAttack" || activation?.kind === "enemyScheme" ? activation.boost : null;
-    expect(from?.countFrom).toBeDefined();
-    expect(from!.countFrom).not.toBe(boost);
-    expect(contextOf(game).headline).toMatch(/^Counting the boost icons on .+ instead of Shadow of the Past$/);
-    expect(countedBoostOf(game.pendingChoice!, game, null)?.name).toMatch(/^.+ instead of Shadow of the Past$/);
+    expect(countedCard(game)).toBe(boost);
+    const from = boostStep(game)?.countFrom;
+    expect(from).toBeDefined();
+    expect(from).not.toBe(boost);
+    const fromName = game.instances[from!] ? publicCardName(game, from!) : "";
+    expect(contextOf(game).headline).toBe(`Counting the boost icons on ${fromName} instead of Shadow of the Past`);
+    expect(countedBoostOf(game.pendingChoice!, game, null)?.name).toBe(`${fromName} instead of Shadow of the Past`);
+
+    // Chaos Control's discard empties the deck, which resets: its card is facedown in the deck, yet was seen.
+    const onlyCard = activeEncounterDeck(atCount).deck[0]!;
+    const short = deckOfExactlyIds(atCount, onlyCard);
+    const reset = use(short, CHAOS_CONTROL);
+    expect(boostStep(reset)).toMatchObject({ countFrom: onlyCard, countFromSeen: true });
+    expect(activeEncounterDeck(reset).deck).toContain(onlyCard);
+    const name = publicCardName(reset, onlyCard);
+    expect(contextOf(reset).headline).toBe(`Counting the boost icons on ${name} instead of Shadow of the Past`);
+    expect(countedBoostOf(reset.pendingChoice!, reset, null)?.name).toBe(`${name} instead of Shadow of the Past`);
   }, 90_000);
 });
