@@ -2230,6 +2230,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "settings.threatMeterStyle.outline": "Contorneado",
   "settings.randomHeroFrom.title": "El héroe aleatorio sale de",
   "settings.randomHeroFrom.detail":
+    "Entre qué mazos elige el botón Aleatorio de Toma asiento: Cualquiera (todos los mazos de la lista, como siempre), Precons (solo mazos preconstruidos) o Tus mazos (tus mazos, los importados y los de la comunidad, sin precons). Los filtros y la búsqueda de la lista siguen aplicándose.",
   "settings.randomHeroFrom.any": "Cualquiera",
   "settings.randomHeroFrom.precon": "Precons",
   "settings.randomHeroFrom.built": "Tus mazos",

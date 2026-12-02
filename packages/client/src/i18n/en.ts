@@ -2201,6 +2201,7 @@ export const en = {
   "settings.threatMeterStyle.outline": "Outlined",
   "settings.randomHeroFrom.title": "Random hero draws from",
   "settings.randomHeroFrom.detail":
+    "Which decks the Random button on Take your seats picks among: Any (every deck the list shows, as it always has), Precons (only preconstructed decks) or Your decks (your own, imported and community decks, no precons). The list's filters and search still apply.",
   "settings.randomHeroFrom.any": "Any",
   "settings.randomHeroFrom.precon": "Precons",
   "settings.randomHeroFrom.built": "Your decks",
