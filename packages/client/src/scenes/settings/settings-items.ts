@@ -48,6 +48,7 @@ import {
   guideRowDetailOf,
   heroArtRowInfoOf,
   inspectCardRowInfoOf,
+  longPressCardRowInfoOf,
   liveWatchRowInfoOf,
   manualAdjustRowInfoOf,
   musicVolumeRowInfoOf,
@@ -67,6 +68,7 @@ import {
   nextSettingsAfterFrameRate,
   nextSettingsAfterHeroArt,
   nextSettingsAfterInspectCard,
+  nextSettingsAfterLongPressCard,
   nextSettingsAfterMusicVolume,
   nextSettingsAfterPlayAreaOrder,
   nextSettingsAfterRenderScale,
@@ -248,6 +250,9 @@ export class SettingsItems {
     };
     choice("inspect-card", inspectCardRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterInspectCard(appSession().settings, v)),
+    );
+    choice("long-press-card", longPressCardRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterLongPressCard(appSession().settings, v)),
     );
     choice("card-hover", cardHoverRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCardHover(appSession().settings, v)),
