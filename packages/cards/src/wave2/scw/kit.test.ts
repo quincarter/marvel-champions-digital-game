@@ -1,5 +1,6 @@
 import { activeEncounterDeck, cardsInPlay, type GameState, type InstanceId } from "@mc/engine";
 import {
+  answer,
   endTurn,
   firstLegal,
   identityOf,
@@ -300,7 +301,7 @@ describe("Scarlet Witch kit", () => {
    * Molecular Decay played with the encounter deck holding exactly its top `size` cards (Advance, Caught Off Guard,
    * Shadow of the Past), the rest in the discard, accepting Chaos Control; each boost-count window's state is kept.
    */
-  const decayOnShortDeck = (size: number) => {
+  const decayOnShortDeck = (size: number, code = "15005", cost = 3, accepted = ["enemy", "15001a.chaos-control"]) => {
     const { state: setUp, villain } = hexBoltSetup();
     // The Crest in play (declined), so a window opens again after Chaos Control; resources to pay for Molecular Decay.
     const { state: withCrest } = playFromHand(setUp, "15009", 2);
@@ -319,9 +320,9 @@ describe("Scarlet Witch kit", () => {
     const recording: Picker = (state) => {
       const prompt = state.pendingChoice?.prompt;
       if (prompt?.kind === "chooseTriggers" && prompt.event.kind === "boostIconsCounting") windows.push(state);
-      return accepting("enemy", "15001a.chaos-control")(state);
+      return accepting(...accepted)(state);
     };
-    const { state } = playFromHand(start, "15005", 3, recording);
+    const { state } = playFromHand(start, code, cost, recording);
     return { damage: inst(state, villain).damage, top, windows };
   };
   // The open count's own record (`boostIconsCounting.batch` / `.seen`), never the effects frame's bindings.
@@ -348,6 +349,44 @@ describe("Scarlet Witch kit", () => {
     expect(recorded(first, "seen")).toEqual([advance, caughtOffGuard]);
     // The outcome is the records' own: Chaos Control discards some card of the new deck, so only bounds are certain.
     expect(damage).toBeGreaterThanOrEqual(5);
+  });
+
+  it("Hex Bolt's per-card counts name the cards it discarded when its discard empties the deck and it resets", () => {
+    // Hex Bolt counts each discarded card in its own `forEachCard` pass, a branch of its frame: the branch carries the
+    // public discards of the card it names, so each count still marks its card seen (Chaos Control declined).
+    const { top, windows } = decayOnShortDeck(3, "15004", 2, []);
+    expect(windows.length).toBeGreaterThan(0);
+    for (const window of windows) {
+      const batch = recorded(window, "batch")!;
+      expect(batch).toHaveLength(1);
+      expect(top).toContain(batch[0]);
+      expect(activeEncounterDeck(window).deck).toContain(batch[0]);
+      expect(recorded(window, "seen")).toEqual(batch);
+    }
+  });
+
+  it("a count made from a card never public is recorded on Molecular Decay's frame, for its running total", () => {
+    // Chaos Control's card is public (discarded faceup), so its count is not recorded as hidden ...
+    const { windows } = decayOnShortDeck(10);
+    const replaced = windows[1]!;
+    const hiddenAfter = (state: GameState) => {
+      const next = answer(state, [], WAVE2_DEPS);
+      const effects = next.stack.find((f) => f.kind === "effects" && f.vars["d.boostIcons"] !== undefined);
+      return effects?.kind === "effects" ? effects.hiddenBoostCounts : "no frame";
+    };
+    expect(hiddenAfter(replaced)).toBeUndefined();
+    // ... and a count whose replacement was never public is (as if Chaos Control had counted a card left facedown).
+    const unseen: GameState = {
+      ...replaced,
+      stack: replaced.stack.map((f) => {
+        if (f.kind !== "event" || f.event.kind !== "boostIconsCounting") return f;
+        const { countFromSeen: _seen, ...event } = f.event;
+        return { ...f, event };
+      }),
+    };
+    const original = openCount(replaced)!;
+    expect(original.kind === "boostIconsCounting" && original.countFrom).toBeTruthy();
+    expect(hiddenAfter(unseen)).toEqual([original.kind === "boostIconsCounting" ? original.cardInstanceId : null]);
   });
 
   it("Chaos Control records its card as seen when its discard empties the deck and it resets", () => {

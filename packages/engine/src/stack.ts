@@ -669,11 +669,16 @@ export type StackFrame =
        * Cards this frame discarded faceup that a deck reset at once shuffled back facedown (RRG 1.8 "Encounter Deck",
        * p. 17: the deck resets at the discard that empties it). Their identity was public as they were discarded, though
        * `faceVisible` no longer says so, so a boost count of them may still name them (`boostIconsCounting.seen`,
-       * `countFromSeen`; issue #1098). Bookkeeping for views only: no rule reads it, and it stays on this frame (a child
-       * effects frame starts without it, so a count in a nested branch would leave such a card unnamed, never wrongly
-       * named).
+       * `countFromSeen`; issue #1098). Bookkeeping for views only: no rule reads it. A branch of the same ability carries
+       * the ones its bindings name (`pushEffects`), so a count in Hex Bolt's `forEachCard` still names them.
        */
       readonly publicDiscards?: readonly InstanceId[];
+      /**
+       * The cards of this frame's boost counts (`countBoostIcons`) whose count is done and was made from a card whose
+       * identity was never public (its own, or the one `replaceBoostCount` named): a view must not give a total that
+       * includes them (issue #1098). Bookkeeping for views only: no rule reads it.
+       */
+      readonly hiddenBoostCounts?: readonly InstanceId[];
       /**
        * An enemy attack this frame assigns or deals damage for was ended by a player's elimination before that damage
        * was dealt (RRG 1.8 "Player Elimination", p. 34; `markEnemyAttacksUnderway`, `resolve/eliminated-attack.ts`):

@@ -266,12 +266,14 @@ type EffectsFrame = Extract<StackFrame, { kind: "effects" }>;
 export function activationCountFromOf(
   state: GameState,
   event: BoostCounting,
-): { readonly id: InstanceId; readonly name: string } | undefined {
+): { readonly id: InstanceId; readonly name: string; readonly seen: boolean; readonly adjust: number } | undefined {
   for (const frame of state.stack) {
     if (frame.kind !== "enemyAttack" && frame.kind !== "enemyScheme") continue;
     if (frame.enemyInstanceId !== event.enemyInstanceId || frame.boost?.instanceId !== event.cardInstanceId) continue;
     const from = frame.boost.countFrom;
-    return from ? { id: from, name: publicName(state, from, frame.boost.countFromSeen === true) } : undefined;
+    const seen = frame.boost.countFromSeen === true || (from !== undefined && faceVisible(state, from));
+    const adjust = frame.boost.countAdjust ?? 0;
+    return from ? { id: from, name: publicName(state, from, seen), seen, adjust } : undefined;
   }
   return undefined;
 }
@@ -367,6 +369,8 @@ export function boostCountCardsOf(state: GameState, event: TriggerEvent, deps: E
     const live = pendingCountOf(state, count, id);
     if (!live) {
       anyCounted = true;
+      // Counted from a card never public (a replacement no one saw): the total would give its icons away.
+      if (count.effects?.hiddenBoostCounts?.includes(id)) allShown = false;
       if (seen) shown.push(t("trigger.boostCount.counted", { name }));
       continue;
     }

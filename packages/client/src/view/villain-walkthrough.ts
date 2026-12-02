@@ -16,7 +16,14 @@
  */
 
 import type { AbilityId, CardId } from "@mc/content";
-import { activeAbilityRefs, cardOf, ENEMY_TEAM_CHOICE_INSTRUCTION, ENEMY_TEAM_CHOICE_RULE } from "@mc/engine";
+import {
+  activeAbilityRefs,
+  boostIconsFor,
+  cardOf,
+  ENEMY_TEAM_CHOICE_INSTRUCTION,
+  ENEMY_TEAM_CHOICE_RULE,
+  faceVisible,
+} from "@mc/engine";
 import type {
   FacedownRole,
   ChoiceBehalf,
@@ -106,7 +113,13 @@ export interface Pause {
 
 /** The boost card a window is about (`Pause.countedBoost`). */
 export interface CountedBoost {
+  /** The boost card itself (the rail's highlight). */
   readonly instanceId: InstanceId;
+  /**
+   * The card whose icons are counted when it is not the boost card (Chaos Control's), for the "Being counted" strip
+   * and Inspect; null when that card is facedown, so nothing is drawn. Absent: the boost card is the one counted.
+   */
+  readonly source?: InstanceId | null;
   readonly name: string;
   /** The icons its flip reported (0 once cancelled); null when this activation's beats never saw it flip. */
   readonly icons: number | null;
@@ -527,7 +540,7 @@ export function appendWalkthrough(
     noteTable(at);
 
     if (event.type === "choiceRequested") {
-      const pause = pauseFor(event.choice, state, viewer, activation);
+      const pause = pauseFor(event.choice, state, viewer, activation, deps);
       pausedAt = pause;
       push(pause.label, pause);
       continue;
@@ -821,10 +834,11 @@ export function pauseFor(
   state: GameState,
   viewer: PlayerId | null,
   activation: ActivationBeat | null = null,
+  deps?: EngineDeps,
 ): Pause {
   const yours = choice.playerId === viewer;
   const who = shortSeatName(state, choice.playerId, viewer);
-  const counted = countedBoostOf(choice, state, activation);
+  const counted = countedBoostOf(choice, state, activation, deps);
   // What the window is about ("The Break In is about to get 1 threat"), off the prompt's own event: "auto-advance paused
   // for your interrupt" alone left the player deciding on Great Responsibility without the amount or the scheme (#371).
   const about =
@@ -870,6 +884,7 @@ export function countedBoostOf(
   choice: ChoiceLike,
   state: GameState,
   activation: ActivationBeat | null,
+  deps?: EngineDeps,
 ): CountedBoost | null {
   if (choice.prompt.kind !== "chooseTriggers") return null;
   const event = choice.prompt.event;
@@ -879,11 +894,18 @@ export function countedBoostOf(
   }
   if (event?.kind !== "boostIconsCounting") return null;
   const instanceId = event.cardInstanceId;
-  // Chaos Control replaced the count (issue #1098): the activation counts that card, whose icons no beat reported.
+  // Chaos Control replaced the count (issue #1098): the activation counts that card, so the strip shows and inspects it
+  // and the icons are its own (with the count's adjustments) where it was public. A card facedown in the deck again
+  // (a deck reset shuffled it back) is never drawn or inspected: no strip then (`source: null`).
   const from = activationCountFromOf(state, event);
   if (from && from.id !== instanceId) {
     const name = `${from.name} instead of ${cardName(state, instanceId)}`;
-    return { instanceId, name, icons: null, reason: "counting" };
+    const icons =
+      from.seen && deps
+        ? Math.max(0, boostIconsFor(state, deps, from.id, event.playerId ?? undefined) + from.adjust)
+        : null;
+    const source = faceVisible(state, from.id) ? from.id : null;
+    return { instanceId, source, name, icons, reason: "counting" };
   }
   const beat = activation?.boosts.find((boost) => boost.instanceId === instanceId);
   const icons = beat ? (beat.cancelled === "icons" ? 0 : beat.boostIcons) : null;

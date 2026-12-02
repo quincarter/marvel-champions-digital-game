@@ -2,6 +2,7 @@ import {
   activeEncounterDeck,
   activeEncounterDeckId,
   applyCommand,
+  boostIconsFor,
   cardOf,
   type Command,
   type GameState,
@@ -303,6 +304,12 @@ describe("the Molecular Decay dev game", () => {
     );
     expect(contextOf(unseen).headline).toBe("Counting the boost icons on a facedown card instead of Advance");
     expect(contextOf(unseen).whyNow).toBe("Molecular Decay counts the boost icons on Caught Off Guard (1 boost icon)");
+    // Once that count is done, the running total would include the unseen card's icons: it is left out.
+    const next = answer(unseen, []);
+    expect(atBoostCountWindow(next)).toBe(true);
+    expect(contextOf(next).whyNow).toBe(
+      "Molecular Decay counts the boost icons on Advance (counted) and Caught Off Guard (1 boost icon)",
+    );
   }, 60_000);
 
   test("a count of the same card for another effect is not taken for this one's", async () => {
@@ -368,7 +375,15 @@ describe("the Molecular Decay dev game", () => {
     expect(from).not.toBe(boost);
     const fromName = game.instances[from!] ? publicCardName(game, from!) : "";
     expect(contextOf(game).headline).toBe(`Counting the boost icons on ${fromName} instead of Shadow of the Past`);
-    expect(countedBoostOf(game.pendingChoice!, game, null)?.name).toBe(`${fromName} instead of Shadow of the Past`);
+    // The "Being counted" strip shows and inspects the card counted, with its icons; the rail keeps the boost card.
+    const icons = (id: InstanceId) => boostIconsFor(game, POOL_DEPS, id, game.players[0]!.playerId);
+    expect(countedBoostOf(game.pendingChoice!, game, null, POOL_DEPS)).toEqual({
+      instanceId: boost,
+      source: from,
+      name: `${fromName} instead of Shadow of the Past`,
+      icons: icons(from!),
+      reason: "counting",
+    });
 
     // Chaos Control's discard empties the deck, which resets: its card is facedown in the deck, yet was seen.
     const onlyCard = activeEncounterDeck(atCount).deck[0]!;
@@ -378,6 +393,13 @@ describe("the Molecular Decay dev game", () => {
     expect(activeEncounterDeck(reset).deck).toContain(onlyCard);
     const name = publicCardName(reset, onlyCard);
     expect(contextOf(reset).headline).toBe(`Counting the boost icons on ${name} instead of Shadow of the Past`);
-    expect(countedBoostOf(reset.pendingChoice!, reset, null)?.name).toBe(`${name} instead of Shadow of the Past`);
+    // Facedown in the deck now: named and counted, but no strip to draw or inspect.
+    expect(countedBoostOf(reset.pendingChoice!, reset, null, POOL_DEPS)).toEqual({
+      instanceId: boost,
+      source: null,
+      name: `${name} instead of Shadow of the Past`,
+      icons: boostIconsFor(reset, POOL_DEPS, onlyCard, reset.players[0]!.playerId),
+      reason: "counting",
+    });
   }, 90_000);
 });
