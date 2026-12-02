@@ -42,18 +42,19 @@ Card abilities are the long tail of this project — there are hundreds of uniqu
 
 This repo defines specialized subagents under `.claude/agents/` that model the roles a real game studio would staff for this kind of project. Prefer delegating to the matching specialist rather than doing cross-cutting engine/content/UI/AI work all in the main thread:
 
-| Agent                          | Owns                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `game-rules-architect`         | Core state machine, turn/phase structure, the effect/trigger stack, keyword semantics           |
-| `card-data-pipeline`           | Card data schema, ingesting/normalizing card data from source material, versioning by cycle/set |
-| `ability-scripting-engineer`   | Turning printed card text into executable ability definitions via the ability DSL               |
-| `encounter-ai-designer`        | Villain/minion/encounter deck AI decision logic, boost mechanics, modular set behavior          |
-| `game-client-engineer`         | Board UI/UX, zones, drag-and-drop, card rendering, animation, accessibility                     |
-| `multiplayer-netcode-engineer` | Multiplayer state sync, turn/action authority, reconnect handling, 1–4 player co-op             |
-| `rules-qa-engineer`            | Regression tests tied to specific rulings/FAQ entries, scenario replay testing, drift detection |
-| `content-release-tracker`      | Keeping the card pool current as new packs/cycles/errata/taboo changes release                  |
-| `code-reviewer`                | Read-only review of each change before it is committed, against the rules authority order       |
-| `rules-expert`                 | Answers rules questions from the sources in authority order before any go to the owner          |
+| Agent                          | Owns                                                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `game-rules-architect`         | Core state machine, turn/phase structure, the effect/trigger stack, keyword semantics            |
+| `card-data-pipeline`           | Card data schema, ingesting/normalizing card data from source material, versioning by cycle/set  |
+| `ability-scripting-engineer`   | Turning printed card text into executable ability definitions via the ability DSL                |
+| `encounter-ai-designer`        | Villain/minion/encounter deck AI decision logic, boost mechanics, modular set behavior           |
+| `game-client-engineer`         | The Phaser table: board UI/UX, zones, drag-and-drop, card rendering, animation, accessibility    |
+| `lit-expert`                   | The Lit layer: `@mc/ui` and client Lit elements, routed pages, the app router, styles and tokens |
+| `multiplayer-netcode-engineer` | Multiplayer state sync, turn/action authority, reconnect handling, 1–4 player co-op              |
+| `rules-qa-engineer`            | Regression tests tied to specific rulings/FAQ entries, scenario replay testing, drift detection  |
+| `content-release-tracker`      | Keeping the card pool current as new packs/cycles/errata/taboo changes release                   |
+| `code-reviewer`                | Read-only review of each change before it is committed, against the rules authority order        |
+| `rules-expert`                 | Answers rules questions from the sources in authority order before any go to the owner           |
 
 See [PLAN.md](PLAN.md) for the build roadmap and current phase, and [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, CI and the release flow (the README is kept slim: overview, tech stack, community and roadmap, linking out to `docs/project/` for current status, architecture and downloads).
 
@@ -146,6 +147,26 @@ Codex, skip all of this and carry on as normal; nothing else in this file depend
 - **The plugin's stop-time review gate stays off** (`/codex:setup --enable-review-gate`): it runs a Codex review on
   every stop of a Claude turn, chat replies included, and the PR review covers the same ground.
 
+### Lit screens go to the Lit expert (the user, 2026-12-02)
+
+The client's menus, lists, settings, lobby, deck and campaign screens are pure Lit custom elements shown as routed
+pages over the Phaser table (`docs/project/architecture.md`, "Client: Phaser table, Lit pages"). The `lit-expert` agent
+(`.claude/agents/lit-expert.md`) owns that layer and its conventions (one folder per element, constructible style
+layers over the `:root` tokens, no decorators, no builder layer, each element registered once). This applies to
+contributors working with Claude too.
+
+- **Send it** any work that adds, changes or ports a Lit screen, page, section or component (`packages/ui`,
+  `packages/client/src/{components,views,router,shared/stores,dom}`), a route, an overlay drawn over the table (Pause,
+  Inspect), a shared style layer or design token, or keyboard and controller focus on a Lit screen.
+- **Not for** the Phaser table, card animation or rexUI widgets (`game-client-engineer`), and never for game state or
+  legality (the engine's owners). A change that spans both layers is split: the Lit side to `lit-expert`, the canvas
+  side to `game-client-engineer`, as two small tasks with separate files.
+- **Brief it** with the screen or element, the design or screenshot it should match, the files it may touch and the
+  sizes to screenshot. One screen, section or element family per task, like any other agent. Its unit tests run under
+  happy-dom; it does not run the e2e suite unless the brief says so.
+- **Review** its work with `code-reviewer` like any client screen, and ask that review to check the Lit conventions in
+  `lit-expert.md`. Before it builds a new pattern many screens will copy, confirm the shape with the user first.
+
 ### Rules questions go to the rules expert first (the user, 2026-10-19)
 
 The `rules-expert` agent (`.claude/agents/rules-expert.md`) answers a rules question by working it through the
@@ -174,10 +195,10 @@ working with Claude too.
   versioned `commit-msg` hook in `.githooks/` strips those lines from commit messages as a backstop.
 - **Tech stack (decided in Phase 0):**
   - **TypeScript everywhere**, strict mode (`tsconfig.base.json`). _Why:_ hundreds of card-defined effects need a type system that catches shape errors in ability definitions at compile time; one language across engine/content/client avoids serializing game state across a language boundary.
-  - **pnpm workspaces monorepo** with these packages: `@mc/engine` (headless rules engine — no rendering, no I/O), `@mc/content` (card schema + structured card data, no art), `@mc/cards` (card ability scripts), `@mc/client` (the tabletop-style UI), and `@mc/ui` (Lit panel components the client draws over the table; it imports none of the others). _Why:_ the engine/client/content boundary is load-bearing — `game-rules-architect` and `game-client-engineer` should never need to touch each other's internals. Dependency direction is strictly `client → cards → engine → content`; the engine must never import from the cards or client packages.
+  - **pnpm workspaces monorepo** with these packages: `@mc/engine` (headless rules engine — no rendering, no I/O), `@mc/content` (card schema + structured card data, no art), `@mc/cards` (card ability scripts), `@mc/client` (the tabletop-style UI), `@mc/ui` (Lit panel components the client draws over the table; it imports none of the others), `@mc/mod-sdk` (the community pack schema and the `mc-pack` CLI) and `@mc/sync-worker` (the Cloudflare Worker with Durable Objects for device sync, global stats, shared replays and live game rooms). _Why:_ the engine/client/content boundary is load-bearing — `game-rules-architect` and `game-client-engineer` should never need to touch each other's internals. Dependency direction is strictly `client → cards → engine → content`; the engine must never import from the cards or client packages.
   - `@mc/cards` owns the ability DSL (builders that compile to the engine's plain-data `AbilityDefinition`s), one ability module per hero kit / aspect / encounter set, the assembled `AbilityRegistry` passed to the engine via `EngineDeps`, and scenario/deck builders (`coreScenario(...)`). Engine code never names specific cards.
   - **Vitest** for tests, colocated as `src/**/*.test.ts`. _Why:_ the engine is validated primarily through scenario/ruling tests (PLAN.md Phase 6), so the runner is a day-one dependency, and Vitest runs TS directly with no build step.
-  - **Presentation:** a 2D tabletop-style card game in the mold of _Sentinels of the Multiverse_ (digital edition), built as a single cross-platform client — web-first, packageable to desktop/mobile later (Tauri/Capacitor or similar; the specific wrapper is a Phase 8 packaging choice, not a Phase 0 one). Not a 3D Tabletop-Simulator sim. **Client framework (decided at the start of Phase 4): pure Phaser 4, with rexUI (`phaser4-rex-plugins`) as the UI toolkit behind our own `Mc*` widget layer.** It was chosen for a unified game feel, not for performance. **Revised 2026-11-26 (the owner): the text-heavy panel screens (menus, settings, lists, the lobby, the deck screens) move to Lit web components (`packages/ui`, `@mc/ui`) drawn over the canvas, one screen at a time, with the same look; Phaser keeps the table, the card overlays and everything animated.** A panel is mounted by its scene with `src/dom/dom-region.ts`, reads the design tokens as CSS custom properties (`src/dom/ui-layer.ts`), and takes no game state of its own. See PLAN.md Phase 4. Phaser is a view, never an authority: game state lives only in the engine. View models are plain TypeScript tested with Vitest, and scenes stay thin. The full architecture rules are in PLAN.md Phase 4. The client package is a placeholder until Phase 4 work lands.
+  - **Presentation:** a 2D tabletop-style card game in the mold of _Sentinels of the Multiverse_ (digital edition), built as a single cross-platform client — web-first, packageable to desktop/mobile later (Tauri/Capacitor or similar; the specific wrapper is a Phase 8 packaging choice, not a Phase 0 one). Not a 3D Tabletop-Simulator sim. **Client framework (decided at the start of Phase 4): pure Phaser 4, with rexUI (`phaser4-rex-plugins`) as the UI toolkit behind our own `Mc*` widget layer.** It was chosen for a unified game feel, not for performance. **Revised 2026-11-26 (the owner): the text-heavy panel screens (menus, settings, lists, the lobby, the deck screens) move to Lit web components (`packages/ui`, `@mc/ui`) drawn over the canvas, one screen at a time, with the same look; Phaser keeps the table, the card overlays and everything animated.** The panels are pure Lit custom elements (Lit 3, no decorators, constructible stylesheets layered over the design tokens, which they read as CSS custom properties) and take no game state of their own. **Since 2026-12-02 they are routed pages:** `<mc-app>` holds the canvas and the page outlet, `AppRouter` (`src/router/`) owns the route and the URL path, Phaser's loop sleeps while a Lit page is up, and shared state is kept in `@lit-labs/signals` stores. Lit work goes to the `lit-expert` agent (`.claude/agents/lit-expert.md`; see "Lit screens go to the Lit expert" below). Client work that doesn't draw (search, stats, replays, picture baking, pack loading, online rooms) runs in Web Workers. See PLAN.md Phase 4. Phaser is a view, never an authority: game state lives only in the engine. View models are plain TypeScript tested with Vitest, and scenes stay thin. The full architecture rules are in PLAN.md Phase 4. The client package is a placeholder until Phase 4 work lands.
   - **Persistence:** local-only save/resume via serialized engine state until Phase 5; the engine's state is plain serializable data specifically so a backend can be added later without redesign.
   - Run `pnpm test` / `pnpm typecheck` from the root to exercise every package.
   - **Lint and format (added 2026-09-21): oxlint and oxfmt.** `pnpm lint` (`.oxlintrc.json`: the correctness category plus `no-unused-vars` with a `_` escape hatch; `unicorn/no-thenable` is off because the ability DSL's `then:` branches are not promises, and `unicorn/no-useless-spread` is off because the engine's `for (const x of [...list])` loops snapshot a collection on purpose), `pnpm fmt` / `pnpm fmt:check` (`.oxfmtrc.json`: 120 columns, otherwise Prettier defaults; generated card data, the design canvases, the generated card reference, the rulings transcript and changie's own output (`.changes/`, `CHANGELOG.md`, which the release workflow's `fmt:check` gate would otherwise reject) are ignored). `pnpm check` runs both before typecheck, tests and build, and the versioned pre-commit hook in `.githooks/` (installed by `pnpm install` through the root `prepare` script) runs them on the staged files via lint-staged. Write code to the width; don't reflow by hand.
