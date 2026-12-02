@@ -15,6 +15,7 @@ import {
 import {
   communityHeroPackIds,
   communityPreconHero,
+  communityPreconSetupCards,
   communityPreconId,
   serveCatalog,
   stageCatalog,
@@ -43,6 +44,35 @@ const boardPackPictures = (page: Page): Promise<string[]> =>
     };
     for (const child of game.scene.getScene("Board")?.children.list ?? []) walk(child);
     return keys;
+  });
+
+/** The card ids (`x.<pack>.NN`) in the first hero's play area, from the session store the Board draws. */
+const playAreaCardIds = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            game: {
+              players: { playArea: string[] }[];
+              instances: Record<string, { cardId: string }>;
+            };
+          };
+        };
+      };
+    };
+    const game = mod.appSession().store.state.game;
+    return game.players[0]!.playArea.map((id) => game.instances[id]!.cardId);
+  });
+
+/** The game's round and step (`phase:kind`) now. */
+const turnMarker = (page: Page): Promise<{ round: number; step: string }> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { round: number; step: { phase: string; kind: string } } } } };
+    };
+    const game = mod.appSession().store.state.game;
+    return { round: game.round, step: `${game.step.phase}:${game.step.kind}` };
   });
 
 const identityPicture = (keys: readonly string[], face: "a" | "b"): boolean =>
@@ -122,6 +152,10 @@ for (const packId of communityHeroPackIds()) {
     await clickText(page, "Deal it out", { sceneKey: "Setup" });
     await dealToFirstTurn(page);
     expect(await activeScenes(page)).toContain("Board");
+    // The precon's setup ran: every card it puts into play at setup is in the hero's play area.
+    const inPlay = await playAreaCardIds(page);
+    for (const cardId of communityPreconSetupCards(packId))
+      expect(inPlay, `${cardId} is in play after setup`).toContain(cardId);
     // A hero pack with an alter-ego picture (`01b`): the game starts in alter-ego form, so the table draws the 01b
     // picture and not the hero's 01a; flipping to the hero swaps them (the face picks the picture, not only the card).
     if (
@@ -148,7 +182,18 @@ for (const packId of communityHeroPackIds()) {
         15_000,
       );
     }
+    // End turn takes effect: the game moves on from the turn it was in (or a new round starts), not just a press on the Board.
+    const before = await turnMarker(page);
+    expect(before.step).toMatch(/^player:/);
     await pressEndTurn(page);
+    await waitFor(
+      async () => {
+        const now = await turnMarker(page);
+        return now.round > before.round || now.step !== before.step ? true : null;
+      },
+      "End turn ends the player turn",
+      15_000,
+    );
     await settle(page);
     expect(await activeScenes(page)).toContain("Board");
     expect(logged).toEqual([]);

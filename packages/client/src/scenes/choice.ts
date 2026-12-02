@@ -557,6 +557,10 @@ export class ChoiceOverlay extends Phaser.Scene {
         allRects: () =>
           this.#covered() ? [] : [...this.#focusRects.keys()].map((key) => [key, this.#screenRect(key)] as const),
         scrollOffset: () => this.#optionScroll.offsetPx,
+        /** The options picked so far on this sheet, as the sheet holds them (before Confirm sends them). */
+        selected: () => (this.#covered() ? [] : [...this.#selected]),
+        /** The clipped region the options scroll in, or null when they all fit. */
+        optionViewport: () => (this.#covered() ? null : (this.#optionRegion?.rect ?? null)),
         focusKey: () => (this.#focus ? choiceFocusKey(this.#focus) : null),
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,

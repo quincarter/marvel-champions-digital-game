@@ -462,7 +462,78 @@ export async function startMechanicLesson(page: Page, lessonId: string): Promise
 export const boardGuideStep = async (page: Page): Promise<string | null> =>
   hook<string>(page, "__mcBoardDebug", "guideStepId");
 
-/** Answers the open decision sheet: picks option `index` unless one is already selected, then taps Confirm. */
+interface ChoiceInStore {
+  readonly minSelections: number;
+  readonly maxSelections: number;
+  readonly options: readonly { optionId: string }[];
+}
+
+/** The decision the sheet draws, from the session store it reads; null before the live store holds the game. */
+const choiceInStore = (page: Page): Promise<ChoiceInStore | null> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game?: { pendingChoice?: unknown } } } };
+    };
+    return (mod.appSession().store.state.game?.pendingChoice ?? null) as ChoiceInStore | null;
+  });
+
+/**
+ * Picks options on the open sheet until it holds as many as the decision needs (its `minSelections`, at least one):
+ * option `index` first, then the ones after it, then the ones before it, skipping any already picked. Each is
+ * scrolled into the sheet's clipped option region before the press, and a pick the sheet did not take fails here,
+ * not as a disabled Confirm later. (Sentinel's Setup puts all four Components into play: "select 4" of 4.)
+ */
+async function pickEnough(page: Page, index: number): Promise<void> {
+  const selected = async (): Promise<string[]> => (await hook<string[]>(page, "__mcChoiceDebug", "selected")) ?? [];
+  const rectOf = async (key: string): Promise<Rect | null> =>
+    ((await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects")) ?? []).find(([k]) => k === key)?.[1] ?? null;
+  const choice = await choiceInStore(page);
+  let ids: string[];
+  let need: number;
+  if (choice) {
+    if (choice.maxSelections === 0 || choice.options.length === 0) return;
+    ids = choice.options.map((option) => option.optionId);
+    need = Math.min(Math.max(choice.minSelections, 1), ids.length);
+  } else {
+    // Setup deal can ask before the live store holds the game: only the sheet's own option rects say what it offers.
+    ids = ((await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects")) ?? [])
+      .filter(([key]) => key.startsWith("option:"))
+      .map(([key]) => key.slice("option:".length));
+    if (ids.length === 0) return;
+    need = 1;
+  }
+  if (!ids[index]) throw new Error(`the decision sheet has no option ${index} (it offers ${ids.length})`);
+  const order = [...ids.slice(index), ...ids.slice(0, index)];
+  for (const id of order) {
+    const have = await selected();
+    if (have.length >= need) return;
+    if (have.includes(id)) continue;
+    const key = `option:${id}`;
+    const viewport = await hook<Rect>(page, "__mcChoiceDebug", "optionViewport");
+    const rect = viewport
+      ? await scrollRectIntoView(page, viewport, () => rectOf(key), `decision option ${id}`)
+      : await rectOf(key);
+    // The sheet closed under the last press (a pick that was its own answer): nothing is left to pick.
+    if (!rect) {
+      if (!(await activeScenes(page)).includes("ChoiceOverlay")) return;
+      throw new Error(`no rect for decision option ${id}`);
+    }
+    await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await settle(page);
+    if (!(await activeScenes(page)).includes("ChoiceOverlay")) return;
+    // A one-pick sheet is left to Confirm, as before: some sheets answer a press in their own way (a divide sheet
+    // places damage rather than picking). A many-pick sheet must have taken the card.
+    if (need === 1) return;
+    if (!(await selected()).includes(id)) throw new Error(`pressing decision option ${id} did not pick it`);
+  }
+  const have = (await selected()).length;
+  if (need > 1 && have < need) throw new Error(`the decision needs ${need} picks and the sheet holds ${have}`);
+}
+
+/**
+ * Answers the open decision sheet: picks as many options as it needs (option `index` first, keeping any already
+ * picked), then taps Confirm.
+ */
 export async function answerChoice(page: Page, index = 0): Promise<void> {
   await waitFor(
     async () => ((await activeScenes(page)).includes("ChoiceOverlay") ? true : null),
@@ -476,27 +547,7 @@ export async function answerChoice(page: Page, index = 0): Promise<void> {
     await pressAt(page, cover.x, cover.y);
     await settle(page);
   }
-  const preselected = (await findVisibleText(page, "selected ", "ChoiceOverlay")).some((t) =>
-    /^selected \d/i.test(t.text),
-  );
-  if (!preselected) {
-    // A decision that needs more than one card ("select 4": Sentinel's Setup puts all four Components into play) takes
-    // that many, from option `index` on; Confirm stays off until it has them.
-    const rule = (await findVisibleText(page, "select ", "ChoiceOverlay"))
-      .map((t) => /^select (\d+)/i.exec(t.text))
-      .find((match) => match !== null);
-    const need = Math.max(1, Number(rule?.[1] ?? 1));
-    const rects = (await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects")) ?? [];
-    const options = rects.filter(([key]) => key.startsWith("option:"));
-    if (!options[index]) throw new Error("the decision sheet offers no option to pick");
-    for (const [key] of options.slice(index, index + need)) {
-      // Re-read the rect: picking a card can lift it into the picked row and move the rest.
-      const rect = (await hook<[string, Rect][]>(page, "__mcChoiceDebug", "allRects"))?.find(([k]) => k === key)?.[1];
-      if (!rect) continue;
-      await pressAt(page, rect.x + rect.width / 2, rect.y + rect.height / 2);
-      await settle(page);
-    }
-  }
+  await pickEnough(page, index);
   try {
     await clickText(page, "Confirm", { sceneKey: "ChoiceOverlay" });
   } catch (error) {
