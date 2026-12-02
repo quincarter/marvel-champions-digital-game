@@ -31,7 +31,11 @@ import {
   poolDocuments,
   setCampaignMode,
 } from "../../../scenes/deck-builder/pool-data.js";
-import { whenDeckBuilderVisit, type DeckBuilderVisit } from "../../../scenes/deck-builder.js";
+import {
+  whenDeckBuilderVisit,
+  type DeckBuilderSceneData,
+  type DeckBuilderVisit,
+} from "../../../scenes/deck-builder.js";
 import { SCENES } from "../../../scenes/keys.js";
 import { appSession, deckStorage } from "../../../session.js";
 import { cardSizeFactor } from "../../../settings.js";
@@ -60,6 +64,12 @@ import { builderFocusHandlers, builderOverlayUp } from "./deck-builder-route-foc
 const WIDE_MIN_WIDTH = 1000;
 /** Under this height the narrow layout folds the pool's filters behind the Filters chip, as a phone does. */
 const FOLD_FILTERS_BELOW_HEIGHT = 700;
+
+/** Leaves the builder for where it would have returned (a campaign's screen, the opener's, or Decks). */
+function leaveFor(screen: ScreenHost, data: DeckBuilderSceneData): void {
+  const back = data.campaign?.returnTo ?? data.returnTo;
+  screen.leave(back?.key ?? SCENES.decks, back?.data ?? {});
+}
 
 /**
  * # Deck builder route
@@ -106,6 +116,11 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   #windowKey = "";
   #syncQueued = false;
   readonly #scrolls = new BuilderScrolls();
+  /**
+   * The start whose answer is still owed (`router/start-acks.ts`): ready once the editor has first rendered and settled, failed
+   * if that render or its children's updates fail first. A zero-width pass draws nothing and answers nothing.
+   */
+  #readyOwed: DeckBuilderSceneData | null = null;
 
   constructor() {
     super();
@@ -142,6 +157,10 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   override disconnectedCallback(): void {
     // Ends this visit: its timers, listeners and awaits stop, and its screen host neither leaves nor launches any more.
     super.disconnectedCallback();
+    // A visit that ends before its editor was presented is a start that failed.
+    const owed = this.#readyOwed;
+    this.#readyOwed = null;
+    if (owed) pageFailed(owed);
     this.#dropStops();
     this.#syncQueued = false;
     this.#actions?.dispose();
@@ -179,10 +198,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
   #start(handed: DeckBuilderVisit, visit: RouteVisit): void {
     const { scene, data } = handed;
     if (isStartAbandoned(data)) {
-      if (visit.alive && this.visit === visit) {
-        const back = data.campaign?.returnTo ?? data.returnTo;
-        visitScreenHost(hostOfScene(scene), visit).leave(back?.key ?? SCENES.decks, back?.data ?? {});
-      }
+      if (visit.alive && this.visit === visit) leaveFor(visitScreenHost(hostOfScene(scene), visit), data);
       return;
     }
     let built: boolean;
@@ -192,7 +208,21 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       pageFailed(data);
       throw error;
     }
-    if (built) pageReady(data);
+    // Built is not yet presented: the answer waits for the first render that draws the editor and settles (`updated`).
+    if (built) this.#readyOwed = data;
+  }
+
+  /**
+   * Answers the owed start once its first real render settled (`ok`) or failed. A start given up on meanwhile, or one whose
+   * render failed, does not stay up over state its opener rolled back: the screen leaves for where it would have returned.
+   */
+  #answer(ok: boolean): void {
+    const owed = this.#readyOwed;
+    if (!owed) return;
+    this.#readyOwed = null;
+    if (ok && !isStartAbandoned(owed)) return pageReady(owed);
+    pageFailed(owed);
+    if (this.#host) leaveFor(this.#host, owed);
   }
 
   /** The editor itself: false when the visit was already over and nothing was built. */
@@ -410,7 +440,16 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     this.#leases.begin();
     glyphs.reset();
     const env = this.#env();
-    const { model, pool } = pageModel(store.st, env);
+    let built: ReturnType<typeof pageModel>;
+    try {
+      built = pageModel(store.st, env);
+    } catch (error) {
+      // Reported, and the start fails (the screen leaves): nothing half-drawn stays up.
+      console.error("[mc] the deck builder could not draw:", error);
+      this.#answer(false);
+      return nothing;
+    }
+    const { model, pool } = built;
     this.#pool = pool;
     glyphs.settled();
     this.#settling = true;
@@ -437,10 +476,15 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     void settleElements(page, () => turn === this.#wiring && visit.alive && page.isConnected).then((settled) => {
       if (turn !== this.#wiring) return;
       this.#settling = false;
-      if (!settled) return;
+      // Not settled while still this visit's current page: a child's update rejected or it timed out (`settleElements`).
+      if (!settled) {
+        if (visit.alive && page.isConnected) this.#answer(false);
+        return;
+      }
       this.#leases.end();
       this.#scrolls.restore(page.scrollers());
       this.#queueStops();
+      this.#answer(true);
     });
   }
 
