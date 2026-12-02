@@ -67,6 +67,11 @@ export interface InspectSectionsInput {
     readonly heading: string;
     readonly lines: readonly { readonly label: string; readonly value: string }[];
   } | null;
+  /** What else the card is findable by and played with (`progression/card-play.ts`); absent on a page with none. */
+  readonly about?: {
+    readonly heading: string;
+    readonly lines: readonly { readonly label: string; readonly value: string }[];
+  } | null;
   readonly history: InspectHistoryInput | null;
   /** Said when there is nothing else ("No traits, keywords or rules notes on this card."). */
   readonly empty: string | null;

@@ -1,4 +1,5 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { styleMap } from "lit/directives/style-map.js";
 import { tapped } from "../../shared/tapped.js";
 import { PRESS_EVENT, type PressDetail } from "../../shared/press/press.types.js";
 import type { PictureSource } from "../../shared/picture.types.js";
@@ -27,7 +28,9 @@ import { McPoolCardStyles } from "./mc-pool-card.styles.js";
  * @attr highlighted - The heavier frame with no copies (the card the stats pane shows).
  * @attr dimmed - A card the deck cannot hold (another aspect's search match): dimmed, dashed frame.
  * @attr rules - The `deck` variant's strip of rules under the scan.
- * @attr cost-color - The `deck` variant's pip colour (a CSS colour).
+ * @attr cost-color - The cost badge's colour (a CSS colour): the card's aspect. On the `flat` and `boxed` faces the badge
+ *   is a disc over the printed cost, in this colour.
+ * @attr cost-ink - The number's colour on that badge (a CSS colour), for a light one.
  * @attr variant - flat (default) | boxed | deck.
  * @slot controls - Under the face, outside the tap area.
  * @fires mc-pressed - `{ action: <card id>, hold: false }` (`PressDetail`).
@@ -47,6 +50,7 @@ export class McPoolCard extends LitElement {
     showCount: { type: Boolean, attribute: "show-count" },
     rules: { type: String },
     costColor: { type: String, attribute: "cost-color" },
+    costInk: { type: String, attribute: "cost-ink" },
     highlighted: { type: Boolean },
     dimmed: { type: Boolean, reflect: true },
     held: { type: Boolean, reflect: true },
@@ -64,6 +68,7 @@ export class McPoolCard extends LitElement {
   declare showCount: boolean;
   declare rules: string;
   declare costColor: string;
+  declare costInk: string;
   declare highlighted: boolean;
   declare dimmed: boolean;
   declare held: boolean;
@@ -82,6 +87,7 @@ export class McPoolCard extends LitElement {
     this.showCount = false;
     this.rules = "";
     this.costColor = "";
+    this.costInk = "";
     this.highlighted = false;
     this.dimmed = false;
     this.held = false;
@@ -127,6 +133,12 @@ export class McPoolCard extends LitElement {
     this.held = this.copies > 0 || this.highlighted;
   }
 
+  /** The badge's colours as custom properties, when the screen gave the card's aspect (the styles read them). */
+  #badgeStyle(hasCost: boolean) {
+    if (!this.costColor || !hasCost) return styleMap({});
+    return styleMap({ "--mc-cost-fill": this.costColor, ...(this.costInk ? { "--mc-cost-ink": this.costInk } : {}) });
+  }
+
   #deck(id: string) {
     const hasCost = this.cost !== null && this.cost !== undefined;
     return html`<div class="frame">
@@ -137,13 +149,7 @@ export class McPoolCard extends LitElement {
         @pointerdown=${() => (this.#armed = this.cardId)}
       >
         <div class="top">
-          <div
-            class="pip"
-            data-key=${`cost:${id}`}
-            style=${this.costColor && hasCost ? `background:${this.costColor}` : ""}
-          >
-            ${hasCost ? this.cost : ""}
-          </div>
+          <div class="pip" data-key=${`cost:${id}`} style=${this.#badgeStyle(hasCost)}>${hasCost ? this.cost : ""}</div>
           <div class="who">
             <div class="title" data-key=${`name:${id}`}>${this.titleText}</div>
             <div class="line" data-key=${`caption:${id}`}>${this.caption}</div>
@@ -177,7 +183,7 @@ export class McPoolCard extends LitElement {
           ></mc-card-art>
           ${
             this.cost !== null && this.cost !== undefined
-              ? html`<span class="cost" data-key=${`cost:${id}`}>${this.cost}</span>`
+              ? html`<span class="cost" data-key=${`cost:${id}`} style=${this.#badgeStyle(true)}>${this.cost}</span>`
               : nothing
           }
           ${this.showCount && this.copies > 0 ? html`<span class="count">×${this.copies}</span>` : nothing}

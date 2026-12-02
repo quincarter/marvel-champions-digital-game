@@ -138,6 +138,9 @@ const perPlayerOf = (model: InspectModel): InspectSectionsInput["perPlayer"] => 
 const yourPlayOf = (ctx: InspectContext): InspectSectionsInput["yourPlay"] =>
   ctx.yourPlay ? { heading: ctx.yourPlay.title, lines: ctx.yourPlay.lines } : null;
 
+const aboutOf = (ctx: InspectContext): NonNullable<InspectSectionsInput["about"]> | null =>
+  ctx.about ? { heading: ctx.about.title, lines: ctx.about.lines } : null;
+
 const historyOf = (model: InspectModel, heading: string): InspectSectionsInput["history"] =>
   model.history.length > 0
     ? { heading, rows: model.history.map((line) => ({ tag: line.roundTag, text: line.text })) }
@@ -175,6 +178,7 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
     notes: [...countNotes(model, true), ...extraNotesOf(model)],
     chipRows: [...linkRowsOf(model), ...(keywords ? [keywords] : []), ...(traits ? [traits] : [])],
     yourPlay: yourPlayOf(ctx),
+    about: aboutOf(ctx),
     history: historyOf(model, t("inspect.history")),
   };
   return filled;
@@ -191,7 +195,8 @@ export function panelSectionCount(sections: InspectSectionsInput, ctx: InspectCo
     (sections.timing ? 1 : 0) +
     sections.notes.length +
     sections.chipRows.length +
-    (sections.yourPlay ? 1 : 0)
+    (sections.yourPlay ? 1 : 0) +
+    (sections.about ? 1 : 0)
   );
 }
 
@@ -233,6 +238,7 @@ export function sheetSections(ctx: InspectContext): InspectSectionsInput {
           }
         : null,
     yourPlay: yourPlayOf(ctx),
+    about: aboutOf(ctx),
     history: historyOf(model, t("inspect.historyShort")),
   };
 }

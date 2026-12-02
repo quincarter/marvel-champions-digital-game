@@ -343,7 +343,12 @@ export class DeckBuilderScene extends Phaser.Scene {
       // A hold that also taps would open it twice.
       inspect: (cardId, face) => {
         if (this.scene.isActive(SCENES.inspect)) return;
-        this.scene.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
+        const copies = state.deck?.cards.find((line) => (line.cardId as string) === cardId)?.quantity ?? 0;
+        this.scene.launch(SCENES.inspect, {
+          card: { cardId, face: face ?? { kind: "front" } },
+          about: true,
+          ...(state.deck ? { deckCopies: copies } : {}),
+        });
       },
       setDeck: (deck) => {
         const state = this.#state;

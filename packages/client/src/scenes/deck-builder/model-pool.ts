@@ -2,6 +2,7 @@
 import type { AnyCard, Deck } from "@mc/content";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { localizedLabelOf } from "../../view/card-text.js";
+import { costBadgeOf } from "../../view/cost-badge.js";
 import { customCardBadgeOf } from "../../view/custom-content.js";
 import { cardInspectModel } from "../../view/inspect-model.js";
 import { poolRowNote, poolTypeLine, subtitleCutFrom } from "../../view/deck-builder-model.js";
@@ -93,7 +94,14 @@ function cardModel(
     cardId,
     picture: env.scan(artFor(card, { kind: "front" }), localizedLabelOf(card, lang)),
     title: shown,
-    cost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
+    // An X, dash or star cost is stored as 0 with `specialCost`: no disc, rather than a "0" over the printed symbol.
+    cost:
+      "specialCost" in card && card.specialCost
+        ? null
+        : "cost" in card && typeof card.cost === "number"
+          ? card.cost
+          : null,
+    costBadge: costBadgeOf(card),
     caption,
     captionStrong: Boolean(note || campaignRow),
     outside: outsideNote !== null,

@@ -9,6 +9,7 @@ import {
   cardPlayOf,
   deckInsightsOf,
   fromYourGamesOf,
+  oftenWithOf,
   villainsFacedOf,
 } from "./deck-insights.js";
 
@@ -20,6 +21,7 @@ const CARDS: Record<string, { name: string; type: string; aspect?: string }> = {
   tac: { name: "Tackle", type: "event", aspect: "aggression" },
   first: { name: "First Aid", type: "event", aspect: "basic" },
   energy: { name: "Energy", type: "resource", aspect: "basic" },
+  extra: { name: "Extra", type: "event", aspect: "basic" },
 };
 
 const NAMES: StatsNames = {
@@ -284,5 +286,42 @@ describe("room games (#909)", () => {
     expect(Object.keys(heroes).sort()).toEqual(["cap", "spidey"]);
     expect(heroes["cap"]!.games).toBe(1);
     expect(heroes["spidey"]!.games).toBe(1);
+  });
+});
+
+describe("often played with (#1135)", () => {
+  // A deck is its saved deck id: the same deck played twice is still one deck.
+  const deckOf = (deckId: string, ...cards: string[]): SaveMeta =>
+    game(true, seat({ deck: cards }), {
+      config: { ...CONFIG, players: [{ identityCardId: "spidey", aspects: ["justice"], deckId } as never] },
+    });
+
+  test("the top three cards that shared a deck, not heroes' own cards, most decks first", () => {
+    const insights = deckInsightsOf(
+      [
+        deckOf("d1", "tac", "bot", "first", "energy", "webs"),
+        deckOf("d2", "tac", "bot", "first", "energy", "webs"),
+        deckOf("d3", "tac", "bot", "first", "aunt"),
+        deckOf("d4", "tac", "bot", "tac"),
+      ],
+      NAMES,
+    );
+    // Web-Shooter and Aunt May are the hero's own (`hero:spidey`); a card never lists with itself.
+    expect(oftenWithOf(insights, "tac", NAMES).map((entry) => entry.cardId)).toEqual(["bot", "first", "energy"]);
+    expect(oftenWithOf(insights, "tac", NAMES)[0]).toEqual({ cardId: "bot", decks: 4 });
+    expect(oftenWithOf(insights, "tac", NAMES, 2)).toHaveLength(2);
+  });
+
+  test("the same deck played again is still one deck, so it is a coincidence", () => {
+    const insights = deckInsightsOf([deckOf("d1", "tac", "bot"), deckOf("d1", "tac", "bot")], NAMES);
+    expect(oftenWithOf(insights, "tac", NAMES)).toEqual([]);
+    expect(oftenWithOf(insights, "nothing", NAMES)).toEqual([]);
+    expect(oftenWithOf({ heroes: {}, decks: {}, villains: {} }, "tac", NAMES)).toEqual([]);
+  });
+
+  test("keeps only three deck-mates per card, so the fold stays small", () => {
+    const cards = ["tac", "bot", "first", "energy", "extra"];
+    const insights = deckInsightsOf([deckOf("d1", ...cards), deckOf("d2", ...cards)], NAMES);
+    expect(Object.keys(insights.together?.["tac"] ?? {})).toHaveLength(3);
   });
 });

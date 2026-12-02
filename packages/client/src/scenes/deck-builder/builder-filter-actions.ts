@@ -148,7 +148,11 @@ export function handleFilterEvent(host: BuilderHost, detail: DeckBuilderEventDet
       const { primary, secondary } = state.sort;
       const at = Math.max(0, SORT_CYCLE.indexOf(primary));
       const next = SORT_CYCLE[(at + 1) % SORT_CYCLE.length]!;
-      resort(host, { primary: next, secondary: secondary === next ? null : secondary });
+      // Name and Match hide Then (`thenChoicesFor`), so a second key chosen before is dropped with it.
+      resort(host, {
+        primary: next,
+        secondary: secondary === next || thenChoicesFor(next).length === 1 ? null : secondary,
+      });
       return true;
     }
     case "then": {

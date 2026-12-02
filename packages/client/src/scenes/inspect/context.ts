@@ -26,6 +26,8 @@ export interface InspectContext {
   /** The engine lists "play" for this hand card as well as its abilities (Slingshot, #634). */
   readonly playListed: boolean;
   readonly yourPlay: CardPlaySection | null;
+  /** "About this card": search tags, what it is often played with, copies in the deck being built (#1135). */
+  readonly about?: CardPlaySection | null;
   /** Guided mode's "How this works" note shows at Full and Hints, never at Off. */
   readonly howItWorksOn: boolean;
   readonly largeCardText: boolean;

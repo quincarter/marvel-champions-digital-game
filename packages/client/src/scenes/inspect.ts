@@ -34,7 +34,11 @@ import type { ControlSpecs } from "../dom/control-glyphs.js";
 import { collectStops } from "../dom/element-stops.js";
 import { guidePrefs } from "../guide/guide-store.js";
 import { inputDevice, onInputDeviceChange } from "../platform/input-device.js";
-import { cardPlaySectionOf, deckInsightsNow, type CardPlaySection } from "../progression/card-play.js";
+import { cardAboutOf, cardPlaySectionOf, deckInsightsNow, type CardPlaySection } from "../progression/card-play.js";
+import { cardById } from "./inspect/subject.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { localizedLabelOf } from "../view/card-text.js";
+import { packInfos } from "./deck-builder/pool-data.js";
 import { appSession } from "../session.js";
 import { GuideStampGlide } from "../ui/guide-glide-run.js";
 import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
@@ -87,6 +91,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #primary: string | null = null;
   /** "Your play" for this card (#529): what your finished games say about it, once the stats worker has answered. */
   #yourPlay: CardPlaySection | null = null;
+  /** "About this card": its tags and deck copies at once, what it is often played with once the games are read. */
+  #about: CardPlaySection | null = null;
+  #deckCopies: number | null = null;
+  #aboutOn = false;
   /** The card instance the guide wants a `TRY THIS` stamp on (guided mode G7b), set by `BoardGuideMount` via `setGuidePick`. */
   #guidePickInstanceId: InstanceId | null = null;
   /** This opening's `TRY THIS` stamp, gliding in from the board's highlight (#552). */
@@ -107,6 +115,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       data.siblings ??
       (game && data.instanceId && !data.choice && !data.card ? [...tuckedSiblings(game, data.instanceId)] : []);
     this.#choice = data.choice;
+    this.#deckCopies = data.deckCopies ?? null;
+    this.#aboutOn = data.about === true;
     this.#note = data.note;
     this.#expanded = false;
 
@@ -173,17 +183,42 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#rebuild();
   }
 
-  /** Reads "Your play" for the card now shown, and draws it in when it arrives (the sheet may have moved on). */
+  /**
+   * Reads "Your play" and "About this card" for the card now shown, and draws them in when they arrive (the sheet may
+   * have moved on). "About" is opt-in (`InspectData.about`, set by the deck builder only): in-game sheets, some opened
+   * by card id alone, never get it.
+   */
   #loadYourPlay(): void {
     this.#yourPlay = null;
+    this.#about = null;
     const subject = playSubjectOf(this.#subject);
     if (!subject) return;
+    const card = this.#aboutOn ? cardById(subject.cardId) : undefined;
+    const aboutOf = (insights: Parameters<typeof cardAboutOf>[0]["insights"]): CardPlaySection | null =>
+      card
+        ? cardAboutOf({
+            card,
+            packName: packInfos().find((pack) => pack.code === (card.setCode as string))?.name,
+            insights,
+            deckCopies: this.#deckCopies,
+            names: POOL_STATS_NAMES,
+            labelOf: (id) => {
+              const other = cardById(id);
+              return other ? localizedLabelOf(other, artLanguageNow()) : undefined;
+            },
+          })
+        : null;
+    // The tags and the deck's copies need no games: they show at once.
+    this.#about = aboutOf(null);
     void deckInsightsNow(() => appSession().store.listSaves()).then(
       (insights) => {
         const now = playSubjectOf(this.#subject);
         if (!this.sys.isActive() || now?.cardId !== subject.cardId) return;
         this.#yourPlay = cardPlaySectionOf(insights, subject.cardId, subject.identityCardId, POOL_STATS_NAMES);
-        if (this.#yourPlay) this.#rebuild();
+        const about = aboutOf(insights);
+        const changed = JSON.stringify(about) !== JSON.stringify(this.#about);
+        this.#about = about;
+        if (this.#yourPlay || changed) this.#rebuild();
       },
       () => undefined,
     );
@@ -355,6 +390,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       spendableTucked,
       playListed,
       yourPlay: this.#yourPlay,
+      about: this.#about,
       howItWorksOn: guidePrefs().level !== "off",
       largeCardText: appSession().settings.largeCardText,
       siblingCount: this.#siblings.length,
