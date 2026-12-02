@@ -101,6 +101,20 @@ describe("a granted quickstrike at engagement (RRG 1.8 p. 36)", () => {
     expect(revealed(minion(), true, toHero, endTurn)).toBe(1);
   });
 
+  it("the quickstrike attack is marked as one, for the log (issue #1135)", () => {
+    const start = game(minion([{ name: "quickstrike" }]), false);
+    const deck = activeEncounterDeck(start).deck;
+    const swapped = withEncounterPiles(start, { deck: [deck[1]!, deck[0]!, ...deck.slice(2)] });
+    const { events } = runCommands(swapped, deps, toHero, endTurn);
+    const initiated = events.flatMap((e) =>
+      e.type === "triggerEvent" && e.phase === "initiated" && e.event.kind === "enemyAttack" ? [e.event] : [],
+    );
+    const quick = initiated.filter((e) => "keyword" in e && e.keyword === "quickstrike");
+    expect(quick).toHaveLength(1);
+    // The villain's own attack is not marked.
+    expect(initiated.length).toBeGreaterThan(quick.length);
+  });
+
   it("it does not attack a player in alter-ego form", () => {
     expect(revealed(minion(), true, endTurn)).toBe(0);
   });

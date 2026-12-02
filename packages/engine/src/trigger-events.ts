@@ -495,6 +495,8 @@ export type TriggerEventBody =
       readonly deferredBonus?: DeferredActivationBonus;
       /** As on `attack`: a condition derived for a character this attack's overkill damaged. */
       readonly overkillSpill?: true;
+      /** The keyword that made this attack: a minion's quickstrike as it engages (the log says so; issue #1135). */
+      readonly keyword?: "quickstrike";
     }
   /**
    * An enemy attack has reached its damage step (RRG 1.8 "Attack (Enemy Activation)", pp. 8-9: step 2 has declared
