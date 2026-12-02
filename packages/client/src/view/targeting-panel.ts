@@ -277,12 +277,48 @@ export function outcomeLines(
     // The primary target is already named by the tile it's under; a secondary instance the effect also touched
     // (Photon Blast's own "if that enemy is a minion, deal 2 damage to another enemy") is named inline.
     const prefix = id === primaryId ? null : nameOf(id);
+    const redirect = id === primaryId ? null : redirectSource(result.events, primaryId, id);
+    if (redirect) lines.push(`${nameOf(redirect)}: this damage is dealt to ${nameOf(id)} instead.`);
     for (const line of counterOutcome(counter, result.events, breakPoint?.(id) ?? null))
       lines.push(prefix ? `${prefix}: ${line}` : line);
   }
   const caveat = stopCaveat(result.stop);
   if (caveat) lines.push(caveat);
   return lines;
+}
+
+/**
+ * The card that sent the damage somewhere else (Photographic Reflexes: the attack's damage to Taskmaster is prevented
+ * and dealt to the attacker's identity instead), read off the events the preview already carries: the primary target
+ * took no damage because a card prevented it, yet another card took damage from a source that is neither card. Null for an ordinary secondary
+ * hit (Photon Blast's second enemy), where the primary was hurt as well.
+ */
+function redirectSource(events: readonly GameEvent[], primaryId: InstanceId, otherId: InstanceId): InstanceId | null {
+  const primaryHurt = events.some(
+    (event) => event.type === "damageDealt" && event.targetInstanceId === primaryId && event.amount > 0,
+  );
+  if (primaryHurt) return null;
+  // A card's own prevention ("effect", "cancelled") is what a redirect rides on; toughness, a cap or a "cannot take
+  // damage" rule also leave the primary unhurt but send nothing anywhere (Photon Blast at a tough minion).
+  const prevented = events.some(
+    (event) =>
+      event.type === "damagePrevented" &&
+      event.targetInstanceId === primaryId &&
+      (event.reason === "effect" || event.reason === "cancelled"),
+  );
+  if (!prevented) return null;
+  for (const event of events) {
+    if (
+      event.type === "damageDealt" &&
+      event.targetInstanceId === otherId &&
+      event.amount > 0 &&
+      event.sourceInstanceId !== null &&
+      event.sourceInstanceId !== primaryId &&
+      event.sourceInstanceId !== otherId
+    )
+      return event.sourceInstanceId;
+  }
+  return null;
 }
 
 /** One instance's before/after, worded the way `view/log-lines.ts` already words the same facts once they've happened. */

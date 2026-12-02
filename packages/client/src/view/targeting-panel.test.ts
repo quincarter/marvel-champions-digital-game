@@ -134,6 +134,83 @@ describe("outcomeLines", () => {
     expect(outcomeLines(result, nameOf({}), target)).toEqual(["Toughness absorbed it."]);
   });
 
+  test("redirected damage names the card that sent it elsewhere (Photographic Reflexes, #1135)", () => {
+    const target = id("taskmaster");
+    const identity = id("maria-hill");
+    const reflexes = id("reflexes");
+    const result = complete(
+      [
+        { type: "damagePrevented", targetInstanceId: target, amount: 3, reason: "effect" },
+        { type: "damageDealt", targetInstanceId: identity, amount: 3, sourceInstanceId: reflexes },
+      ],
+      [
+        {
+          instanceId: target,
+          before: snapshot({ remainingHitPoints: 20, maxHitPoints: 20 }),
+          after: snapshot({ remainingHitPoints: 20, maxHitPoints: 20 }),
+        },
+        {
+          instanceId: identity,
+          before: snapshot({ remainingHitPoints: 10, maxHitPoints: 10 }),
+          after: snapshot({ remainingHitPoints: 7, maxHitPoints: 10 }),
+        },
+      ],
+    );
+    const names = nameOf({ taskmaster: "Taskmaster", "maria-hill": "Maria Hill", reflexes: "Photographic Reflexes" });
+    expect(outcomeLines(result, names, target)).toEqual([
+      "Photographic Reflexes: this damage is dealt to Maria Hill instead.",
+      "Maria Hill: 10 HP → 7 HP",
+    ]);
+  });
+
+  test("a tough primary that takes nothing while a second enemy is hit is not called a redirect", () => {
+    const target = id("minion");
+    const other = id("b");
+    const result = complete(
+      [
+        { type: "damagePrevented", targetInstanceId: target, amount: 3, reason: "tough" },
+        { type: "damageDealt", targetInstanceId: other, amount: 2, sourceInstanceId: id("photon") },
+      ],
+      [
+        {
+          instanceId: target,
+          before: snapshot({ remainingHitPoints: 9, maxHitPoints: 9 }),
+          after: snapshot({ remainingHitPoints: 9, maxHitPoints: 9 }),
+        },
+        {
+          instanceId: other,
+          before: snapshot({ remainingHitPoints: 5, maxHitPoints: 5 }),
+          after: snapshot({ remainingHitPoints: 3, maxHitPoints: 5 }),
+        },
+      ],
+    );
+    expect(outcomeLines(result, nameOf({ b: "B" }), target)).toEqual(["Toughness absorbed it.", "B: 5 HP → 3 HP"]);
+  });
+
+  test("a second enemy hit while the primary is hurt too is not called a redirect", () => {
+    const target = id("a");
+    const other = id("b");
+    const result = complete(
+      [
+        { type: "damageDealt", targetInstanceId: target, amount: 3, sourceInstanceId: id("photon") },
+        { type: "damageDealt", targetInstanceId: other, amount: 2, sourceInstanceId: id("photon") },
+      ],
+      [
+        {
+          instanceId: target,
+          before: snapshot({ remainingHitPoints: 9, maxHitPoints: 9 }),
+          after: snapshot({ remainingHitPoints: 6, maxHitPoints: 9 }),
+        },
+        {
+          instanceId: other,
+          before: snapshot({ remainingHitPoints: 5, maxHitPoints: 5 }),
+          after: snapshot({ remainingHitPoints: 3, maxHitPoints: 5 }),
+        },
+      ],
+    );
+    expect(outcomeLines(result, nameOf({ b: "B" }), target)).toEqual(["9 HP → 6 HP", "B: 5 HP → 3 HP"]);
+  });
+
   test("a hand card the payment spends is not reported as defeated", () => {
     const host = id("host");
     const spent = id("iceman-in-hand");

@@ -1,4 +1,12 @@
-import { activeEncounterDeck, cardsInPlay, createGame, hasKeyword, type GameState, type InstanceId } from "@mc/engine";
+import {
+  activeEncounterDeck,
+  cardsInPlay,
+  createGame,
+  hasKeyword,
+  preview,
+  type GameState,
+  type InstanceId,
+} from "@mc/engine";
 import { cardId, WAVE2_CARDS } from "@mc/content";
 import {
   endTurn,
@@ -172,6 +180,24 @@ describe("Taskmaster scenario", () => {
     // leave Taskmaster unprotected and 0 prevented, so 0 dealt (synthetic test in
     // packages/engine/src/attack-in-progress-readers.test.ts, "a prevention, then a move of the attack").
     expect(inst(attacked, identity).damage - identityDamageBefore).toBe(prevented[0]);
+  });
+
+  it("Photographic Reflexes: a preview of the attack carries the redirected damage, sourced by the card (#1135)", () => {
+    const start = withPhotographicReflexes(taskmasterVsHeroes());
+    const hero = runWave2(start.state, toHero());
+    const villain = hero.villains[0]!.instanceId;
+    const identity = identityOf(hero);
+    const result = preview(
+      hero,
+      { type: "basicAttack", playerId: P1, attackerInstanceId: identity, targetInstanceId: villain },
+      WAVE2_DEPS,
+    );
+    expect(result.events).toContainEqual(
+      expect.objectContaining({ type: "damagePrevented", targetInstanceId: villain, reason: "effect" }),
+    );
+    const dealt = result.events.filter((e) => e.type === "damageDealt");
+    expect(dealt.some((e) => e.targetInstanceId === villain && e.amount > 0)).toBe(false);
+    expect(dealt).toContainEqual(expect.objectContaining({ targetInstanceId: identity, sourceInstanceId: start.card }));
   });
 
   it("Photographic Reflexes: heard on the attack, so a tough status card on Taskmaster does not pre-empt it (RRG 1.8 p. 14; audit finding 17)", () => {
