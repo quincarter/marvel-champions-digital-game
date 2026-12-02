@@ -34,9 +34,24 @@ export function withoutFocusZoom(content: string): string {
 }
 
 /** True for an element the on-screen keyboard types into: what iOS zooms in on. */
-function isTextEntry(target: EventTarget | null): boolean {
+export function isTextEntry(target: EventTarget | null): boolean {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable;
+}
+
+/**
+ * The element that really has focus: a Lit panel's field sits in its component's shadow root, where the document's
+ * `activeElement` (and a focus event's `target`) is only the component.
+ */
+export function focusedElement(doc: Pick<Document, "activeElement">): Element | null {
+  let element = doc.activeElement;
+  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
+  return element;
+}
+
+/** The element a focus event really came from, inside any shadow root. */
+function originOf(event: Event): EventTarget | null {
+  return event.composedPath?.()[0] ?? event.target;
 }
 
 /**
@@ -64,7 +79,7 @@ export function applyIosInputZoomGuard(doc: Document = document, nav: NavigatorL
   let scaleAtFocus = 1;
   let pinched = false;
   doc.addEventListener("focusin", (event) => {
-    if (!isTextEntry(event.target)) return;
+    if (!isTextEntry(originOf(event))) return;
     scaleAtFocus = scaleNow();
     pinched = false;
   });
@@ -77,13 +92,26 @@ export function applyIosInputZoomGuard(doc: Document = document, nav: NavigatorL
     { capture: true, passive: true },
   );
   doc.addEventListener("focusout", (event) => {
-    if (!isTextEntry(event.target) || !zoomedByFocus(scaleAtFocus, scaleNow(), pinched)) return;
-    // The same content again is not a change, so WebKit would skip it: drop the limit for a frame, then put it back.
-    meta.content = guarded.replace(/,?\s*maximum-scale\s*=\s*[\d.]+/, "");
-    const restore = (): void => {
-      meta.content = guarded;
-    };
-    if (view?.requestAnimationFrame !== undefined) view.requestAnimationFrame(restore);
-    else restore();
+    if (!isTextEntry(originOf(event)) || !zoomedByFocus(scaleAtFocus, scaleNow(), pinched)) return;
+    resetPageScale(meta, view);
   });
+}
+
+/**
+ * Makes WebKit fit the page to the window again, by rewriting the viewport content. The same content again is not a
+ * change, so WebKit would skip it: the limit is dropped for a frame, then put back, and `after` runs once it is back.
+ */
+export function resetPageScale(
+  meta: { content: string },
+  view: Pick<Window, "requestAnimationFrame"> | null | undefined,
+  after?: () => void,
+): void {
+  const guarded = withoutFocusZoom(meta.content);
+  meta.content = guarded.replace(/,?\s*maximum-scale\s*=\s*[\d.]+/, "");
+  const restore = (): void => {
+    meta.content = guarded;
+    after?.();
+  };
+  if (view?.requestAnimationFrame !== undefined) view.requestAnimationFrame(restore);
+  else restore();
 }
