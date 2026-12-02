@@ -106,8 +106,14 @@ export class HowToPlayFlow {
     }
     this.#st.starting = true;
     store.changed();
-    await startTutorialGame({ startAtLesson: lesson.id as TutorialLessonId });
+    const opened = await startTutorialGame({ startAtLesson: lesson.id as TutorialLessonId });
     if (!host.alive()) return;
+    // Superseded by a newer open: nothing of this page's opened, so the lesson can start again and nothing navigates.
+    if (!opened) {
+      this.#st.starting = false;
+      store.changed();
+      return;
+    }
     host.leave(SCENES.board);
   }
 

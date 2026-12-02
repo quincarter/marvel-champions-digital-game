@@ -7,8 +7,11 @@ import { setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { appSession } from "../session.js";
 import { SCENES } from "./keys.js";
 
-/** The screen the resumed game opens on, or null when the save could not be resumed (the host has retired it). */
-export async function resumeLocalSave(gameId: string): Promise<string | null> {
+/**
+ * The screen the resumed game opens on, null when the save could not be resumed (the host has retired it), or false when
+ * this request opened nothing (a newer open took the session first, #1106 review): the caller must not navigate then.
+ */
+export async function resumeLocalSave(gameId: string): Promise<string | null | false> {
   // A reload resume: this device's own save was the one being played, so the before-resume device sync is skipped and
   // nothing waits on the network.
   const session = appSession();
@@ -16,7 +19,7 @@ export async function resumeLocalSave(gameId: string): Promise<string | null> {
   session.guidedRunKind = undefined;
   setGuideRunLevelOverride(null);
   try {
-    await session.store.resume(gameId, { sync: false });
+    if (!(await session.store.resume(gameId, { sync: false }))) return false;
   } catch {
     return null;
   }

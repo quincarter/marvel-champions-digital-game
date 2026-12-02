@@ -66,6 +66,7 @@ import {
 } from "../effects.js";
 import { ANY_COUNTER, anyCounterPickOf, anyCounterTake, landingCounterType } from "../counter-types.js";
 import { BORROWED_BOOST_ICONS_SLOT } from "../abilities.js";
+import { faceVisible } from "../visibility.js";
 import { EngineInvariantError } from "../errors.js";
 import { boundCardTotals, recountDeckDiscardIcons } from "./deck-discard.js";
 import { resolveTuck, tuckInsteadOfLeaving, tuckOrAnnounce } from "./tuck.js";
@@ -1802,7 +1803,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           setFrame(ctx, { ...counting, event: { ...event, countAdjust } });
         } else {
           const [card] = resolveRef(ctx.state, effect.card, context);
-          if (card) setFrame(ctx, { ...counting, event: { ...event, countFrom: card } });
+          if (card) {
+            const { countFromSeen: _was, ...rest } = event;
+            const seen = seenAsCounted(ctx, frame.frameId, card);
+            setFrame(ctx, {
+              ...counting,
+              event: { ...rest, countFrom: card, ...(seen ? { countFromSeen: true } : {}) },
+            });
+          }
         }
         return;
       }
@@ -1825,7 +1833,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         });
       } else {
         const [card] = resolveRef(ctx.state, effect.card, context);
-        if (card) setFrame(ctx, { ...procedure, boost: { ...boost, countFrom: card } });
+        if (card) {
+          const { countFromSeen: _was, ...rest } = boost;
+          const seen = seenAsCounted(ctx, frame.frameId, card);
+          setFrame(ctx, {
+            ...procedure,
+            boost: { ...rest, countFrom: card, ...(seen ? { countFromSeen: true } : {}) },
+          });
+        }
       }
       return;
     }
@@ -1875,13 +1890,19 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       let uncontested = 0;
       const self = context.selfInstanceId;
       const byEncounter = self !== null && !isAPlayersCard(ctx.state, self) ? { byEncounter: true as const } : {};
-      for (const id of resolveRef(ctx.state, effect.cards, context)) {
+      // The cards it covers, and those of them whose identity is public, go on each count for a view of it while its
+      // interrupts wait (issue #1098); no rule reads them.
+      const covered = resolveRef(ctx.state, effect.cards, context);
+      const seen = covered.filter((id) => seenAsCounted(ctx, frame.frameId, id));
+      for (const id of covered) {
         const event: TriggerEvent = {
           kind: "boostIconsCounting",
           enemyInstanceId: null,
           cardInstanceId: id,
           playerId: context.controllerId,
           ...byEncounter,
+          batch: covered,
+          seen,
         };
         if (!isAPlayersCard(ctx.state, id) && heard(ctx.state, ctx.deps, event)) events.push(event);
         else {
@@ -4096,6 +4117,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         effect.facedown === true,
         effect.encounterTop !== undefined ? value(effect.encounterTop) : undefined,
       );
+      if (effect.to === "discard") noteDiscardedThenShuffled(ctx, frame.frameId, now);
       if (effect.shuffleEvenIfEmpty && effect.to === "encounterDeckShuffle" && now.length === 0)
         shuffleEncounterDeck(ctx);
       // An icon of a card this discarded from a deck may count more than once (docs/phase7-wave7.md §3.56).
@@ -4691,6 +4713,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ...(effect.bind ? { boundOn: { frameId: frame.frameId, slot: effect.bind } } : {}),
       });
       const discarded = taken.discarded;
+      noteDiscardedThenShuffled(ctx, frame.frameId, discarded);
       const bind = effect.bind;
       if (bind) {
         updateFrame(ctx, frame.frameId, (f) =>
@@ -4996,4 +5019,30 @@ export function unengagedActivatesAgainst(
   const there = firstPlayerOfAreaHolding(state, enemy);
   if (there === null || controller === null) return controller ?? there;
   return teamOf(state, controller).playerIds.includes(there) ? controller : there;
+}
+
+/**
+ * Lists on effects frame `frameId` (`publicDiscards`) the cards of `ids` it just discarded faceup that a deck reset
+ * shuffled straight back facedown. A card still in a discard pile is face up and is not listed, nor is one a discard
+ * sent facedown somewhere other than a deck (a tuck).
+ */
+function noteDiscardedThenShuffled(ctx: Ctx, frameId: FrameId, ids: readonly InstanceId[]): void {
+  const back = ids.filter((id) => {
+    const zone = locateCard(ctx.state, id)?.kind;
+    return (zone === "encounterDeck" || zone === "deck") && !faceVisible(ctx.state, id);
+  });
+  if (back.length === 0) return;
+  updateFrame(ctx, frameId, (f) =>
+    f.kind === "effects" ? { ...f, publicDiscards: [...(f.publicDiscards ?? []), ...back] } : f,
+  );
+}
+
+/**
+ * Whether `card`'s identity is public as effects frame `frameId` counts it or names it to be counted (issue #1098):
+ * face up to the table, or discarded faceup by that frame before a deck reset shuffled it back (`publicDiscards`).
+ */
+function seenAsCounted(ctx: Ctx, frameId: FrameId, card: InstanceId): boolean {
+  if (faceVisible(ctx.state, card)) return true;
+  const live = ctx.state.stack.find((f) => f.frameId === frameId);
+  return live?.kind === "effects" && (live.publicDiscards ?? []).includes(card);
 }

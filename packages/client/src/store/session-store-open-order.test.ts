@@ -57,15 +57,63 @@ describe("SessionStore opens", () => {
     const store = new SessionStore(stubHost(landed));
     const older = store.resume("old");
     const newer = store.start({ scenarioId: "rhino", difficulty: "standard", players: [], seed: 1 } as never);
-    // The newer open waits behind the older one's sync: nothing has landed.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(landed).toEqual([]);
+    // The older resume's sync never answered: the newer open does not wait for it, and reaches the host at once.
+    expect(await older).toBe(false);
+    expect(await newer).toBe(true);
+    expect(landed).toEqual(["start"]);
+    // The abandoned sync answers late: nothing is installed over the newer game.
     sync.release();
-    // The older resume was superseded before it reached the host: only the newer game lands.
-    expect(await Promise.all([older, newer])).toEqual([false, true]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(landed).toEqual(["start"]);
+    expect(store.state.status).toBe("playing");
+  });
+
+  test("a resume aborted mid-sync frees the queue at once: the next start reaches the host while the sync hangs", async () => {
+    const landed: string[] = [];
+    const sync = deferred();
+    setBeforeResume(async () => sync.promise);
+    const store = new SessionStore(stubHost(landed));
+    const control = new AbortController();
+    const older = store.resume("old", { signal: control.signal });
+    await Promise.resolve();
+    control.abort();
+    expect(await older).toBe(false);
+    // Asked after the abort, so it supersedes nothing: it still runs promptly, the hung sync no longer holds the queue.
+    expect(await store.start({ scenarioId: "rhino", difficulty: "standard", players: [], seed: 1 } as never)).toBe(
+      true,
+    );
+    expect(landed).toEqual(["start"]);
+    sync.release();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(landed).toEqual(["start"]);
   });
 
+  test("a resume superseded by a session swap mid-sync gives up without waiting for the sync", async () => {
+    const landed: string[] = [];
+    setBeforeResume(() => new Promise(() => undefined));
+    const store = new SessionStore(stubHost(landed));
+    const stale = store.resume("old");
+    await Promise.resolve();
+    store.supersedeOpens();
+    expect(await stale).toBe(false);
+    expect(await store.resume("new", { sync: false })).toBe(true);
+    expect(landed).toEqual(["new"]);
+  });
+
+  test("a sync that rejects after its open gave up is not an unhandled rejection and changes nothing", async () => {
+    const landed: string[] = [];
+    let fail!: (cause: Error) => void;
+    const sync = new Promise<void>((_, reject) => (fail = reject));
+    setBeforeResume(async () => sync);
+    const store = new SessionStore(stubHost(landed));
+    const control = new AbortController();
+    const older = store.resume("old", { signal: control.signal });
+    control.abort();
+    expect(await older).toBe(false);
+    fail(new Error("offline"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(landed).toEqual([]);
+  });
   test("a deferred resume left behind by a session swap never lands after the new session operation", async () => {
     const landed: string[] = [];
     const sync = deferred();

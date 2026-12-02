@@ -353,12 +353,15 @@ export class NewInBoxScene extends Phaser.Scene {
   async #startLesson(lesson: BoxLessonRow): Promise<void> {
     if (this.#starting) return;
     this.#starting = true;
+    let opened: boolean;
     try {
-      await startMechanicTryItGame(lesson.id);
+      opened = await startMechanicTryItGame(lesson.id);
     } catch (error) {
       this.#starting = false;
       throw error;
     }
+    // Superseded by a newer open: nothing of this page's opened, so the lesson can start again and nothing navigates.
+    if (!opened) return void (this.#starting = false);
     if (!this.sys.isActive()) return;
     this.scale.off("resize", this.#rebuild, this);
     goToScreen(this, SCENES.board);

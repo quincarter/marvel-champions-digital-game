@@ -150,6 +150,11 @@ export interface BoostInProgress {
   /** "Count the number of boost icons on that card instead" (`replaceBoostCount`): the card whose icons are counted. */
   readonly countFrom?: InstanceId;
   /**
+   * `countFrom` was public when it was named (face up, or discarded faceup by the replacing ability before a deck reset
+   * shuffled it back), so a view may name it (issue #1098). Bookkeeping only: the count never reads it.
+   */
+  readonly countFromSeen?: true;
+  /**
    * Cards its "Boost" ability applied "as if it were a boost card" (`applyAsBoostCard`): each adds its own icons to the
    * count unless they were cancelled in its own turned-faceup window (ruling Sept 5, 2024 #8).
    */
@@ -660,6 +665,20 @@ export type StackFrame =
       readonly kind: "effects";
       readonly effects: readonly EffectSpec[];
       readonly cursor: number;
+      /**
+       * Cards this frame discarded faceup that a deck reset at once shuffled back facedown (RRG 1.8 "Encounter Deck",
+       * p. 17: the deck resets at the discard that empties it). Their identity was public as they were discarded, though
+       * `faceVisible` no longer says so, so a boost count of them may still name them (`boostIconsCounting.seen`,
+       * `countFromSeen`; issue #1098). Bookkeeping for views only: no rule reads it. A branch of the same ability carries
+       * the ones its bindings name (`pushEffects`), so a count in Hex Bolt's `forEachCard` still names them.
+       */
+      readonly publicDiscards?: readonly InstanceId[];
+      /**
+       * The cards of this frame's boost counts (`countBoostIcons`) whose count is done and was made from a card whose
+       * identity was never public (its own, or the one `replaceBoostCount` named): a view must not give a total that
+       * includes them (issue #1098). Bookkeeping for views only: no rule reads it.
+       */
+      readonly hiddenBoostCounts?: readonly InstanceId[];
       /**
        * An enemy attack this frame assigns or deals damage for was ended by a player's elimination before that damage
        * was dealt (RRG 1.8 "Player Elimination", p. 34; `markEnemyAttacksUnderway`, `resolve/eliminated-attack.ts`):

@@ -20,6 +20,7 @@
  * Every wrapper is removed by the returned teardown, so installing twice (a second game) never stacks.
  */
 import type Phaser from "phaser";
+import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/launch-ticket.js";
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
 import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
@@ -128,12 +129,16 @@ export function installSceneBridge(
   };
   const manager = game.scene as unknown as Record<string, Method | undefined> & {
     readonly isBooted?: boolean;
-    readonly _queue?: { op: string }[];
+    readonly _queue?: { op: string; data?: unknown }[];
     getScene?(key: string): unknown;
   };
   for (const [op, overlayOp] of Object.entries(OVERLAY_OPS)) {
-    manager[overlayOp] = function (this: unknown, ...args) {
-      return asOverlay(args[0], () => (manager[op] as Method).apply(this, args));
+    // Phaser calls a queued op as `op(keyA, keyB, data)`; an overlay op's third slot is its launch's ticket.
+    manager[overlayOp] = function (this: unknown, key: unknown, data: unknown, ticket: unknown) {
+      const own = ticket instanceof LaunchTicket ? ticket : undefined;
+      // Taken back while it waited in the queue (`ScreenHost.stopOwn`): this launch never starts its overlay.
+      if (own && !own.use()) return this;
+      return withLaunchTicket(own, () => asOverlay(key, () => (manager[op] as Method).call(this, key, data)));
     };
   }
   wrap(
@@ -144,6 +149,9 @@ export function installSceneBridge(
         const [op, key] = args;
         if (typeof op === "string" && op in OVERLAY_OPS && key !== undefined && key === overlayTarget) {
           args[0] = OVERLAY_OPS[op as keyof typeof OVERLAY_OPS];
+          // Phaser's start / run ops leave the entry's `data` slot empty: it carries the launch's ticket to the next step.
+          const ticket = currentLaunchTicket();
+          if (ticket && args[3] === undefined) args[3] = ticket;
         }
         return original.apply(this, args);
       },
@@ -265,8 +273,19 @@ export function installSceneBridge(
   return () => {
     for (const fn of undo.splice(0).reverse()) fn();
     // An overlay op still queued goes back to Phaser's own name, so the next step does not call a method that is gone.
+    // One taken back is dropped, and the rest leave their ticket behind (Phaser's own ops take no third argument).
+    const queue = manager._queue ?? [];
     for (const [op, overlayOp] of Object.entries(OVERLAY_OPS)) {
-      for (const entry of manager._queue ?? []) if (entry.op === overlayOp) entry.op = op;
+      for (let i = queue.length - 1; i >= 0; i--) {
+        const entry = queue[i]!;
+        if (entry.op !== overlayOp) continue;
+        if (entry.data instanceof LaunchTicket && entry.data.cancelled) {
+          queue.splice(i, 1);
+          continue;
+        }
+        entry.op = op;
+        if (entry.data instanceof LaunchTicket) entry.data = undefined;
+      }
       delete manager[overlayOp];
     }
   };

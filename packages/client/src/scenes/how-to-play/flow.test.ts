@@ -35,10 +35,12 @@ const flush = async (): Promise<void> => {
   for (let i = 0; i < 3; i++) await Promise.resolve();
 };
 
-let finishSetup: () => void = () => undefined;
+let finishSetup: (opened?: boolean) => void = () => undefined;
 beforeEach(() => {
   vi.mocked(startTutorialGame).mockReset();
-  vi.mocked(startTutorialGame).mockImplementation(() => new Promise<void>((resolve) => (finishSetup = resolve)));
+  vi.mocked(startTutorialGame).mockImplementation(
+    () => new Promise<boolean>((resolve) => (finishSetup = (opened = true) => resolve(opened))),
+  );
 });
 
 describe("HowToPlayFlow", () => {
@@ -81,6 +83,17 @@ describe("HowToPlayFlow", () => {
     finishSetup();
     await flush();
     expect(s.leave).not.toHaveBeenCalled();
+  });
+
+  it("a lesson's game superseded by a newer open navigates nowhere, and the lesson can start again", async () => {
+    const s = setup();
+    s.flow.heard({ type: "lesson", id: "your-turn" });
+    finishSetup(false);
+    await flush();
+    expect(s.leave).not.toHaveBeenCalled();
+    expect(s.st.starting).toBe(false);
+    s.flow.heard({ type: "lesson", id: "your-turn" });
+    expect(startTutorialGame).toHaveBeenCalledTimes(2);
   });
 
   it("Continue learning starts the recommended lesson", async () => {

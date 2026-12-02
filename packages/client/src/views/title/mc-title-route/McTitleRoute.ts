@@ -381,7 +381,12 @@ export class McTitleRoute extends SignalWatcher(McRoutePage) {
     setGuideRunLevelOverride(null);
     return visit.spawn(async () => {
       // Cancelled with the visit: a resume still queued when the page leaves never opens (the shared session is untouched).
-      await visit.guard(store.resume(gameId, { signal: visit.signal }));
+      // False: this resume opened nothing (a newer open superseded it), so the session holds another request's game. The
+      // page lets Continue go again and never leaves for a board that is not this save's (#1106 review).
+      if (!(await visit.guard(store.resume(gameId, { signal: visit.signal })))) {
+        visit.run(() => (this.starting = false));
+        return;
+      }
       if (store.state.status === "failed") {
         if (!visit.alive) return;
         this.starting = false;
