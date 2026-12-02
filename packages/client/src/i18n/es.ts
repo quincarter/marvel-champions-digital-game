@@ -3783,4 +3783,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "trait.stat.rec": "REC",
   "trait.stat.hp": "PV",
   "trait.stat.handSize": "tamaño de mano",
+  "extras.tab.mods": "Ajustes de mods",
+  "extras.tabShort.mods": "Mods",
+  "extras.mods.empty": "Ningún mod instalado tiene ajustes.",
 };

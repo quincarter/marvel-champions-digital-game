@@ -36,7 +36,7 @@ test("Extras is a Lit panel: tabs, tiles, the keyboard walks the stops and a tab
   await openApp(page, "screen=extras&unlock=all", { landing: "Extras" });
   await waitForText(page, "EXTRAS", { sceneKey: "Extras" });
   expect(await findText(page, "OPEN", "Extras"), "the summary is in the top bar").not.toHaveLength(0);
-  await expect(page.locator(`${panel("Extras")} [data-stop^="tab:"]`)).toHaveCount(8);
+  await expect(page.locator(`${panel("Extras")} [data-stop^="tab:"]`)).toHaveCount(9);
   await expect(page.locator(`${panel("Extras")} mc-extras-shelf`)).toHaveCount(1);
   await expect(page.locator(`${panel("Extras")} [data-stop^="tile:"]`).first()).toHaveCount(1);
   await expect(page.locator(`${panel("Extras")} [data-stop="tab:stories"]`)).toHaveAttribute("selected", "");

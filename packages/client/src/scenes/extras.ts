@@ -1,7 +1,8 @@
 /**
  * Extras: the comics, rulebooks, artwork, promo cards, hero and villain files and the soundtrack, reached from Title.
- * Eight tabs (Stories, Side Stories, Rulebooks, Heroes, Villains, Artwork, Promo Cards, Music), each a shelf of tiles; a
- * locked tile shows its picture as a gray ghost and says what opens it, an open one reads, views or plays.
+ * Eight tabs (Stories, Side Stories, Rulebooks, Heroes, Villains, Artwork, Promo Cards, Music), each a shelf of tiles,
+ * and a ninth, Mod settings (#1135), listing the switches and choices the loaded packs declare. A locked tile shows
+ * its picture as a gray ghost and says what opens it; an open one reads, views or plays.
  *
  * What is open is `progression/extras.ts`'s (read through `extras()`, refreshed from storage when the screen opens);
  * the tabs and tiles are `view/extras-model.ts`'s. This scene mounts the screen and routes a tap:
@@ -29,10 +30,11 @@ import { campaignFrame } from "../ui/campaign-chrome.js";
 import { cssOf } from "../ui/theme.js";
 import { hasDesktopWindow } from "../platform/desktop-window.js";
 import { fadeScreenIn, goToScreen, holdScreenFor } from "../ui/transitions.js";
-import { EXTRAS_TABS, type ExtrasTab } from "../progression/extras.js";
 import { extras, refreshUnlocks } from "../progression/progression.js";
 import { formFactorFor } from "../view/layout.js";
-import type { ExtrasTileView } from "../view/extras-model.js";
+import { EXTRAS_PAGE_TAB_IDS, type ExtrasPageTab, type ExtrasTileView } from "../view/extras-model.js";
+import { loadedPacks, onLoadedPacksChange } from "../packs/pack-registry.js";
+import { setPackSetting } from "../packs/pack-settings-store.js";
 import { appSession } from "../session.js";
 import { bindRegionCards, type RegionCards } from "../ui/region-card-interaction.js";
 import { ControlGlyphs } from "../dom/control-glyphs.js";
@@ -57,7 +59,7 @@ import { onLanguageChange } from "../language-change.js";
 
 export interface ExtrasSceneData {
   /** The tab to open on: a story read comes back to Stories. Defaults to the tab open last time. */
-  readonly tab?: ExtrasTab;
+  readonly tab?: ExtrasPageTab;
 }
 
 /** Emitted on this scene by the viewer when a promo card is picked or dropped. */
@@ -73,11 +75,11 @@ type Page = MountedElement<HTMLElementTagNameMap["mc-extras-page"]>;
 
 export class ExtrasScene extends Phaser.Scene {
   readonly #render = new SceneRender(() => this.#alive);
-  #tab: ExtrasTab = "stories";
+  #tab: ExtrasPageTab = "stories";
   /** One scroll position per tab, kept across visits (Phaser reuses this scene instance). */
-  readonly #scrolls = new Map<ExtrasTab, number>();
+  readonly #scrolls = new Map<ExtrasPageTab, number>();
   /** The tab the page is showing now, to tell a new tab (read from its own scroll) from a redraw (kept). */
-  #shownTab: ExtrasTab | null = null;
+  #shownTab: ExtrasPageTab | null = null;
   #route: FocusRoute | null = null;
   #redrawQueued = false;
   /** Between `create` and shutdown. Not `sys.isActive()`, which is still false while `create` itself draws. */
@@ -115,6 +117,8 @@ export class ExtrasScene extends Phaser.Scene {
     const offLanguage = onLanguageChange(() => {
       if (this.#alive) this.#compose();
     });
+    // A pack that finishes loading while Extras is open appears on the Mod settings tab.
+    const offPacks = onLoadedPacksChange(() => this.#requestRedraw());
     this.#glyphs = new ControlGlyphs(this, () => this.#compose());
     this.#volume = musicVolume.subscribe(() => this.#requestRedraw());
     this.#route = new FocusRoute(this, {
@@ -145,6 +149,7 @@ export class ExtrasScene extends Phaser.Scene {
       this.events.off(PROMO_CHANGED, this.#requestRedraw, this);
       this.scale.off("resize", this.#compose, this);
       offLanguage();
+      offPacks();
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       this.#volume?.close();
@@ -211,7 +216,7 @@ export class ExtrasScene extends Phaser.Scene {
       case "door":
         return this.#go(detail.id === "trophies" ? SCENES.trophyRoom : SCENES.credits);
       case "tab":
-        return this.#select(detail.id as ExtrasTab);
+        return this.#select(detail.id as ExtrasPageTab);
       case "tile": {
         const view = this.#views.get(detail.id);
         if (view) this.#activate(view);
@@ -223,6 +228,8 @@ export class ExtrasScene extends Phaser.Scene {
         return void this.#volume?.slide(detail.share, detail.commit);
       case "volume-step":
         return void this.#volume?.step(detail.direction);
+      case "mod-setting":
+        return this.#modSetting(detail.pack, detail.setting, detail.value);
     }
   }
 
@@ -255,7 +262,17 @@ export class ExtrasScene extends Phaser.Scene {
     this.#compose();
   }
 
-  #select(tab: ExtrasTab): void {
+  /**
+   * A switch or cell on the Mod settings tab: saved only for a setting a loaded pack declares, with a value it allows.
+   */
+  #modSetting(packId: string, settingId: string, value: boolean | string): void {
+    const setting = loadedPacks()
+      .find((pack) => pack.id === packId)
+      ?.settings?.find((one) => one.id === settingId);
+    if (setting && setPackSetting(packId, setting, value)) this.#compose();
+  }
+
+  #select(tab: ExtrasPageTab): void {
     if (tab === this.#tab) return;
     this.#scrolls.set(this.#tab, this.#page?.element.scroller?.scrollTop ?? 0);
     this.#tab = tab;
@@ -264,11 +281,11 @@ export class ExtrasScene extends Phaser.Scene {
 
   /** LB / RB: the previous or next tab, stopping at the ends like the tab strip itself. */
   #stepTab(direction: 1 | -1): void {
-    const at = EXTRAS_TABS.findIndex((tab) => tab.id === this.#tab);
-    const next = EXTRAS_TABS[at + direction];
+    const at = EXTRAS_PAGE_TAB_IDS.indexOf(this.#tab);
+    const next = EXTRAS_PAGE_TAB_IDS[at + direction];
     if (next) {
-      this.#select(next.id);
-      this.#route?.focusKey(`tab:${next.id}`);
+      this.#select(next);
+      this.#route?.focusKey(`tab:${next}`);
     }
   }
 
@@ -361,9 +378,10 @@ export class ExtrasScene extends Phaser.Scene {
         "back",
         "trophies",
         "credits",
-        ...EXTRAS_TABS.map((tab) => `tab:${tab.id}`),
+        ...EXTRAS_PAGE_TAB_IDS.map((tab) => `tab:${tab}`),
         ...keys.filter((key) => key.startsWith("player:")),
         ...keys.filter((key) => key.startsWith("tile:")),
+        ...keys.filter((key) => key.startsWith("mod:")),
       ].filter((key) => stops.has(key)),
       stops,
     );

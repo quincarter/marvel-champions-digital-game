@@ -31,7 +31,7 @@ import { enterBuilder } from "../view/civil-war-entry.js";
 import type { BuilderStep } from "../view/civil-war-builder-step.js";
 import type { SeatsData } from "./seats.js";
 import type { TableSetupData } from "./table-setup.js";
-import type { ExtrasTab } from "../progression/extras.js";
+import type { ExtrasPageTab } from "../view/extras-model.js";
 import type { StatsTab } from "../view/player-stats-tabs.js";
 import { TUTORIAL_LESSONS } from "../guide/tutorial-lessons.js";
 import type { LessonListEntry } from "../view/lesson-model.js";
@@ -290,7 +290,7 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
   // `?screen=extras[&tab=music]`: the Extras shelf; pair with `&unlock=all` to see every tile open.
   if (screen === "extras") {
     const tab = params.get("tab");
-    return { key: SCENES.extras, data: tab ? { tab: tab as ExtrasTab } : {} };
+    return { key: SCENES.extras, data: tab ? { tab: tab as ExtrasPageTab } : {} };
   }
   // `?screen=trophies`: the Trophy Room; seed saves into IndexedDB first to see earned rows.
   if (screen === "trophies") return { key: SCENES.trophyRoom, data: {} };

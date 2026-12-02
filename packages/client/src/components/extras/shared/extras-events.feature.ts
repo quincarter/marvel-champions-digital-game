@@ -24,4 +24,9 @@ export const EXTRAS_FEATURE = defineFeature<ExtrasEventDetail>(EXTRAS_EVENT, {
   "volume-step": {
     direction: oneOfAt<ExtrasEventDetail, "volume-step", "direction">()([1, -1]),
   },
+  "mod-setting": {
+    pack: ["string"],
+    setting: ["string"],
+    value: ["string", "boolean"],
+  },
 });

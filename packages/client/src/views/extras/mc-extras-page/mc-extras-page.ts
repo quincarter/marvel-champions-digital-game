@@ -5,6 +5,8 @@ import "../../../components/extras/mc-extras-tabs/mc-extras-tabs.js";
 import "../../../components/extras/mc-extras-player/mc-extras-player.js";
 import "../../../components/extras/mc-extras-shelf/mc-extras-shelf.js";
 import "../../../components/extras/mc-extras-tracks/mc-extras-tracks.js";
+import "../../../components/extras/mc-extras-mods/mc-extras-mods.js";
+import type { McExtrasMods } from "../../../components/extras/mc-extras-mods/McExtrasMods.js";
 import type { McExtrasShelf } from "../../../components/extras/mc-extras-shelf/McExtrasShelf.js";
 import type { McExtrasTracks } from "../../../components/extras/mc-extras-tracks/McExtrasTracks.js";
 import type { PlayerProgress } from "../../../components/extras/mc-extras-player/mc-extras-player.types.js";
@@ -16,7 +18,8 @@ import type { ExtrasPageModel } from "./mc-extras-page.types.js";
  * # Extras (page)
  * The whole Extras screen as one element that only composes: the ink top bar, the two doors and the tab rail (the doors
  * over the rail on a phone, beside it on a wide screen), then the tab's body: a shelf of picture tiles, or for Music the
- * player over the song rows. The scene mounts it in a `DomRegion`, sets `model` and listens for `mc-extras`.
+ * player over the song rows, or for Mod settings the packs' switches and choices. The scene mounts it in a
+ * `DomRegion`, sets `model` and listens for `mc-extras`.
  *
  * @element mc-extras-page
  * @prop model - `ExtrasPageModel`.
@@ -52,6 +55,7 @@ export class McExtrasPage extends LitElement {
     return (
       this.renderRoot.querySelector<McExtrasShelf>("mc-extras-shelf")?.scroller ??
       this.renderRoot.querySelector<McExtrasTracks>("mc-extras-tracks")?.scroller ??
+      this.renderRoot.querySelector<McExtrasMods>("mc-extras-mods")?.scroller ??
       null
     );
   }
@@ -99,6 +103,7 @@ export class McExtrasPage extends LitElement {
             ? html`<mc-extras-tracks .tracks=${m.tracks.tracks} .empty=${m.tracks.empty}></mc-extras-tracks>`
             : nothing
         }
+        ${m.mods ? html`<mc-extras-mods .rows=${m.mods.rows} .empty=${m.mods.empty}></mc-extras-mods>` : nothing}
       </div>`;
   }
 }

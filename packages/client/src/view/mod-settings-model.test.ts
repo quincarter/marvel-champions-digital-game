@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import type { PackSetting } from "@mc/content";
+import { modSettingsRowsOf, packsWithSettings } from "./mod-settings-model.js";
+
+const settings: readonly PackSetting[] = [
+  {
+    id: "hard-mode",
+    kind: "toggle",
+    default: false,
+    label: { en: "Hard mode", es: "Modo difícil" },
+    detail: "More threat.",
+  },
+  {
+    id: "art",
+    kind: "choice",
+    default: "classic",
+    label: "Art",
+    options: [
+      { value: "classic", label: { en: "Classic", es: "Clásico" } },
+      { value: "dark", label: "Dark" },
+    ],
+  },
+];
+const withSettings = { id: "moon", name: "Moon Knight", settings };
+const without = { id: "plain", name: "Plain" };
+
+describe("mod settings model", () => {
+  it("lists only the packs that declare settings", () => {
+    expect(packsWithSettings([without, withSettings, { id: "e", name: "E", settings: [] }])).toEqual([withSettings]);
+    expect(modSettingsRowsOf([without], () => undefined, "en")).toEqual([]);
+  });
+
+  it("makes a heading, a switch and a choice with defaults, stops and actions", () => {
+    const rows = modSettingsRowsOf([without, withSettings], () => undefined, "en");
+    expect(rows.map((row) => row.kind)).toEqual(["heading", "switch", "choice"]);
+    expect(rows[0]).toMatchObject({ text: "Moon Knight" });
+    expect(rows[1]).toMatchObject({
+      kind: "switch",
+      stop: "mod:moon:hard-mode",
+      title: "Hard mode",
+      detail: "More threat.",
+      on: false,
+      action: { type: "mod-setting", pack: "moon", setting: "hard-mode", value: true },
+    });
+    const choice = rows[2]!;
+    if (choice.kind !== "choice") throw new Error("choice");
+    expect(choice.options.map((option) => [option.stop, option.label, option.selected])).toEqual([
+      ["mod:moon:art:classic", "Classic", true],
+      ["mod:moon:art:dark", "Dark", false],
+    ]);
+    expect(choice.options[1]!.action).toEqual({ type: "mod-setting", pack: "moon", setting: "art", value: "dark" });
+  });
+
+  it("shows saved values, drops invalid ones, and words the labels in the app's language", () => {
+    const rows = modSettingsRowsOf([withSettings], () => ({ "hard-mode": true, art: "neon" }), "es");
+    expect(rows[1]).toMatchObject({ title: "Modo difícil", on: true, action: { value: false } });
+    const choice = rows[2]!;
+    if (choice.kind !== "choice") throw new Error("choice");
+    expect(choice.options.map((option) => [option.label, option.selected])).toEqual([
+      ["Clásico", true],
+      ["Dark", false],
+    ]);
+  });
+});

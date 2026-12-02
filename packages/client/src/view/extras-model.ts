@@ -14,8 +14,17 @@ import {
 } from "../progression/extras.js";
 import type { Rect } from "./layout.js";
 
+/** The Mod settings tab (#1135): no shelf of tiles, so it is not one of `progression/extras.ts`'s tabs. */
+export const MODS_TAB = "mods";
+
+/** Every tab of the rail: the eight shelves and Mod settings. */
+export type ExtrasPageTab = ExtrasTab | typeof MODS_TAB;
+
+/** The rail's tab ids in order, Mod settings last. */
+export const EXTRAS_PAGE_TAB_IDS: readonly ExtrasPageTab[] = [...EXTRAS_TABS.map((tab) => tab.id), MODS_TAB];
+
 export interface ExtrasTabView {
-  readonly id: ExtrasTab;
+  readonly id: ExtrasPageTab;
   /** "Stories 3/10". */
   readonly label: string;
   /** "Stories": a phone's rail has no room for the count. */
@@ -36,10 +45,12 @@ export interface ExtrasTileView {
 }
 
 export function extrasTabsOf(extras: Extras): readonly ExtrasTabView[] {
-  return EXTRAS_TABS.map((tab) => {
+  const shelves: ExtrasTabView[] = EXTRAS_TABS.map((tab) => {
     const { open, total } = extras.countOf(EXTRAS_ENTRIES[tab.id]);
     return { id: tab.id, label: `${t(`extras.tab.${tab.id}`)} ${open}/${total}`, name: t(`extras.tabShort.${tab.id}`) };
   });
+  // Mod settings has nothing to unlock, so no count.
+  return [...shelves, { id: MODS_TAB, label: t("extras.tab.mods"), name: t("extras.tabShort.mods") }];
 }
 
 const actionOf = (entry: ExtrasEntry): string =>

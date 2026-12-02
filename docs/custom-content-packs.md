@@ -303,6 +303,15 @@ read it with `parsePackSettings(manifest.settings)` (drops malformed entries) an
 `mc-pack validate` checks all of this (`packSettingProblems`) and `mc-pack build` copies `settings` into the built
 `pack.json`.
 
+Where the player changes them, and how the game reads them: Extras has a "Mod settings" tab listing each loaded pack
+that declares settings, with a switch per toggle and a strip of cells per choice, in the app's language
+(`resolvePackText`). The values are kept on the device (`localStorage`, `mc-pack-settings`;
+`packs/pack-settings-store.ts`) by pack id and setting id. A saved value that no longer fits the declaration (wrong
+type, a choice option the pack dropped, a setting the pack removed) is ignored and the declared default holds. The
+client reads a pack's values with `packSettingValues(packId)` (`packs/pack-settings-store.ts`, main thread only), which
+gives every declared setting's value. Packs stay data only: there is no script hook, so a value changes behaviour only
+where the client reads it (e.g. at game setup); this is the one reader to use.
+
 **Picture naming (multi-stage cards).** A card's picture is `cards/<lang>/<code>.webp`. A card with several printed
 pictures letters them in order from its own code, derived from the card record's stage data, with no extra manifest
 field:

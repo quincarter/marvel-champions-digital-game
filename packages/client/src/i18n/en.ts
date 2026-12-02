@@ -3720,4 +3720,7 @@ export const en = {
   "trait.stat.rec": "REC",
   "trait.stat.hp": "HP",
   "trait.stat.handSize": "hand size",
+  "extras.tab.mods": "Mod settings",
+  "extras.tabShort.mods": "Mods",
+  "extras.mods.empty": "No installed mod has settings.",
 } as const;
