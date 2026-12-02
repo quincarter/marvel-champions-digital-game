@@ -97,8 +97,12 @@ export function installSceneLoader(
   const isLazy = (key: unknown): key is string => typeof key === "string" && key in SCENE_LOADERS;
   const missing = (keys: readonly string[]): string[] => keys.filter((key) => isLazy(key) && !isRegistered(key));
 
-  /** The newest deferred call that named each key (as its screen or a companion). */
-  const newest = new Map<string, object>();
+  /**
+   * The newest deferred screen start (`start` / `switch`) that named each key, as its screen or a companion. Only a screen
+   * start is a navigation the router waits on: an overlay `launch` / `run` or a `bringToTop` of the same key never takes
+   * this place, so it can neither hide a start's failure nor settle a navigation it is not.
+   */
+  const newest = new Map<string, { readonly navigates: boolean }>();
 
   const register = (key: string, scene: new () => Phaser.Scene): void => {
     if (isRegistered(key)) return;
@@ -133,12 +137,19 @@ export function installSceneLoader(
   };
 
   /** A call for `target` that will never run: the scene it was for failed, and so did each of its missing companions. */
-  const failed = (request: object | undefined, target: string, keys: readonly string[], data?: object): void => {
-    // The router clears a pending navigation by scene key, so only the newest deferred call for a key may report it: an
-    // older call's failure must not end a newer request for the same screen, which settles (or fails) on its own. (A
-    // waiter on the older call's own hand-off data is settled by the newer call's commit, or by its deadline.)
+  const failed = (
+    request: { readonly navigates: boolean } | undefined,
+    target: string,
+    keys: readonly string[],
+    data?: object,
+  ): void => {
+    // The router clears a pending navigation by scene key, so only the newest deferred screen start for a key may report
+    // it: an older start's failure must not end a newer start of the same screen, which settles (or fails) on its own. A
+    // call that is not a screen start reports only while no screen start for that key is waiting. (A waiter on an older
+    // start's own hand-off data is settled by the newer start's commit, or by its deadline.)
     const report = (key: string): void => {
-      if (request === undefined || newest.get(key) === request) onFailed(key, data);
+      if (request === undefined) onFailed(key, data);
+      else if (request.navigates ? newest.get(key) === request : !newest.has(key)) onFailed(key, data);
     };
     report(target);
     for (const key of missing(keys)) if (key !== target) report(key);
@@ -150,6 +161,8 @@ export function installSceneLoader(
   interface Deferred {
     readonly target: string;
     readonly keys: readonly string[];
+    /** A screen start (`start` / `switch`): a navigation the router waits on. */
+    readonly navigates: boolean;
     /** The hand-off object of a start, by reference: what the router's listeners tell this call's failure or start by. */
     readonly data?: object | undefined;
     readonly run: () => void;
@@ -159,10 +172,10 @@ export function installSceneLoader(
     /** True once the scene that asked has shut down: its visit is over, so the call is never made (and no fade is undone). */
     readonly stale?: (() => boolean) | undefined;
   }
-  const defer = ({ target, keys, data, run, onDropped, onSettled, stale }: Deferred): void => {
+  const defer = ({ target, keys, navigates, data, run, onDropped, onSettled, stale }: Deferred): void => {
     waiting++;
-    const request = {};
-    const named = [target, ...keys];
+    const request = { navigates };
+    const named = navigates ? [target, ...keys] : [];
     for (const key of named) newest.set(key, request);
     tail = tail
       .then(() => Promise.all(keys.map(load)))
@@ -221,6 +234,7 @@ export function installSceneLoader(
             stale: ends?.hasEnded,
             target,
             keys,
+            navigates: name === "start" || name === "switch",
             data: name === "start" ? (rest[0] as object | undefined) : undefined,
             run: () => {
               if (ticket?.cancelled) return;
