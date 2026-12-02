@@ -19,10 +19,12 @@ const h = vi.hoisted(() => ({
   launches: [] as { key: string; data: unknown }[],
   covered: false,
   picker: null as unknown,
+  installed: [] as { id: string; name: string }[],
+  defaults: [] as string[],
 }));
 
 vi.mock("../../../session.js", () => ({
-  appSession: () => ({ settings: {} }),
+  appSession: () => ({ settings: { houseRulesDefault: h.defaults } }),
   deckStorage: () => ({
     list: () => new Promise((resolve, reject) => h.lists.push({ resolve, reject })),
   }),
@@ -39,7 +41,7 @@ vi.mock("../../../content/pool.js", () => ({
   currentPoolKey: () => "key",
 }));
 vi.mock("../../../settings.js", () => ({ tableRulesOf: () => null }));
-vi.mock("../../../packs/game-packs.js", () => ({ installedSetupHouseRules: () => [] }));
+vi.mock("../../../packs/game-packs.js", () => ({ installedSetupHouseRules: () => h.installed }));
 vi.mock("../../../view/campaign-roster-model.js", () => ({
   ROSTER_SEAT_COUNT: 4,
   pickerSearchDocumentsOf: () => [],
@@ -101,6 +103,8 @@ afterEach(() => {
   h.launches.length = 0;
   h.covered = false;
   h.picker = null;
+  h.installed = [];
+  h.defaults = [];
 });
 
 const flush = async (): Promise<void> => {
@@ -114,6 +118,7 @@ interface Painted {
     error: string | null;
     seats: unknown[];
     saved: { status?: string };
+    houseRules: string[];
   };
 }
 
@@ -281,6 +286,34 @@ describe("the Roster screen", () => {
     expect(h.archived).toEqual(["run-3"]);
   });
 
+  it("signs the chosen house rules only when there are some, and drops one no longer installed", async () => {
+    // The signing gate is shared by the scene, so each signing is finished before the next starts.
+    const sign = async (page: ReturnType<typeof open>, index: number): Promise<unknown> => {
+      page.press({ type: "cta" });
+      await flush();
+      const start = h.starts[index]!;
+      start.resolve({ id: `run-${index}` });
+      await flush();
+      return start.input;
+    };
+    expect(await sign(open(), 0)).not.toHaveProperty("houseRules");
+
+    h.installed = [
+      { id: "rule-a", name: "A" },
+      { id: "rule-b", name: "B" },
+    ];
+    h.defaults = ["rule-a", "rule-b"];
+    expect(await sign(open(), 1)).toMatchObject({ houseRules: ["rule-a", "rule-b"] });
+
+    const three = open();
+    h.installed = [{ id: "rule-b", name: "B" }];
+    expect(await sign(three, 2)).toMatchObject({ houseRules: ["rule-b"] });
+
+    const four = open();
+    h.installed = [];
+    expect(await sign(four, 3)).not.toHaveProperty("houseRules");
+  });
+
   it("an unanswered name clash opens the sheet first, and its Continue signs", async () => {
     h.conflicts = [{ card: "x" }];
     const { press, painted } = open();
@@ -326,6 +359,33 @@ describe("the Roster screen", () => {
     expect(view.arrange?.(keys)).toEqual(["back", "seat-1", "seat-2", "cta"]);
     press({ type: "seat", number: 1 });
     expect(view.arrange?.(keys)).toEqual(["pick-close", "pick-search", "pick-row-1"]);
+  });
+
+  it("starts with the default house rules that are still installed", () => {
+    h.installed = [{ id: "rule-a", name: "A" }];
+    h.defaults = ["rule-a", "rule-gone"];
+    const { painted } = open();
+    expect(painted().state.houseRules).toEqual(["rule-a"]);
+  });
+
+  it("a house-rule press toggles the rule on and off and redraws", () => {
+    h.installed = [{ id: "rule-a", name: "A" }];
+    const { painted, press, redraw } = open();
+    expect(painted().state.houseRules).toEqual([]);
+    redraw.mockClear();
+    press({ type: "house-rule", id: "rule-a" });
+    expect(painted().state.houseRules).toEqual(["rule-a"]);
+    expect(redraw).toHaveBeenCalledTimes(1);
+    press({ type: "house-rule", id: "rule-a" });
+    expect(painted().state.houseRules).toEqual([]);
+    press({ type: "house-rule", id: "not-installed" });
+    expect(painted().state.houseRules).toEqual([]);
+  });
+
+  it("the house-rule focus stops sit between the seats and Sign", () => {
+    const { view } = open();
+    const keys = ["cta", "house-rule:b", "seat-2", "back", "house-rule:a", "seat-1", "other"];
+    expect(view.arrange?.(keys)).toEqual(["back", "seat-1", "seat-2", "house-rule:b", "house-rule:a", "cta"]);
   });
 
   it("a read that finishes after the page went writes nothing", async () => {

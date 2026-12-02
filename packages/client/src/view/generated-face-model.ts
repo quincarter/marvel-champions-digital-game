@@ -7,9 +7,6 @@ import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../art/art-source.js";
 import { cardInspectModel, type InspectModel } from "./inspect-model.js";
 
-/** The glyph a resource pip carries, so its type survives colorblindness and a 10 px chip. */
-export const PIP_GLYPH = { physical: "P", mental: "M", energy: "E", wild: "*" } as const;
-
 /** The part of an `InspectModel` the face reads. */
 export type GeneratedFaceModel = Pick<
   InspectModel,
