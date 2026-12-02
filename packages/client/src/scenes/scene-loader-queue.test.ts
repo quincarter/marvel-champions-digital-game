@@ -223,6 +223,27 @@ describe("an old deferred start's failure, scoped to its own request", () => {
   });
 });
 
+describe("only a deferred screen start settles a navigation's failure", () => {
+  it("a later bringToTop of the same screen that succeeds never hides the start's failure: the navigation clears", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let fail = (): void => {};
+    // Decks' own chunk loads; its companion's fails, so the start fails while the bringToTop (Decks only) succeeds.
+    chunks.hold.set(SCENES.deckActions, new Promise<void>((resolve) => (fail = resolve)));
+    chunks.fail.add(SCENES.deckActions);
+    const { router, plugin } = setup();
+    const failedKeys = vi.spyOn(router, "startFailed");
+    expect(router.navigate(routeForPath("/decks")!)).toBe(true);
+    // A non-navigation call for the same key, deferred behind the start.
+    plugin.bringToTop(SCENES.decks);
+    fail();
+    await settle();
+    await settle();
+    expect(failedKeys.mock.calls.some(([key]) => key === SCENES.decks)).toBe(true);
+    expect(router.pending).toBeNull();
+    expect(router.current.id).toBe("title");
+  });
+});
+
 describe("a launch's ticket, carried through the loader and Phaser's queue", () => {
   const launch = (plugin: Phaser.Scenes.ScenePlugin, ticket: LaunchTicket): void =>
     void withLaunchTicket(ticket, () => plugin.launch(SCENES.playerStats));

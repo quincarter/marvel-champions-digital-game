@@ -96,8 +96,12 @@ export function installSceneLoader(
   const isLazy = (key: unknown): key is string => typeof key === "string" && key in SCENE_LOADERS;
   const missing = (keys: readonly string[]): string[] => keys.filter((key) => isLazy(key) && !isRegistered(key));
 
-  /** The newest deferred call that named each key (as its screen or a companion). */
-  const newest = new Map<string, object>();
+  /**
+   * The newest deferred screen start (`start` / `switch`) that named each key, as its screen or a companion. Only a screen
+   * start is a navigation the router waits on: an overlay `launch` / `run` or a `bringToTop` of the same key never takes
+   * this place, so it can neither hide a start's failure nor settle a navigation it is not.
+   */
+  const newest = new Map<string, { readonly navigates: boolean }>();
 
   const register = (key: string, scene: new () => Phaser.Scene): void => {
     if (isRegistered(key)) return;
@@ -132,11 +136,17 @@ export function installSceneLoader(
   };
 
   /** A call for `target` that will never run: the scene it was for failed, and so did each of its missing companions. */
-  const failed = (request: object | undefined, target: string, keys: readonly string[]): void => {
-    // The router clears a pending navigation by scene key, so only the newest deferred call for a key may report it: an
-    // older call's failure must not end a newer request for the same screen, which settles (or fails) on its own.
+  const failed = (
+    request: { readonly navigates: boolean } | undefined,
+    target: string,
+    keys: readonly string[],
+  ): void => {
+    // The router clears a pending navigation by scene key, so only the newest deferred screen start for a key may report
+    // it: an older start's failure must not end a newer start of the same screen, which settles (or fails) on its own. A
+    // call that is not a screen start reports only while no screen start for that key is waiting.
     const report = (key: string): void => {
-      if (request === undefined || newest.get(key) === request) onFailed(key);
+      if (request === undefined) onFailed(key);
+      else if (request.navigates ? newest.get(key) === request : !newest.has(key)) onFailed(key);
     };
     report(target);
     for (const key of missing(keys)) if (key !== target) report(key);
@@ -148,6 +158,8 @@ export function installSceneLoader(
   interface Deferred {
     readonly target: string;
     readonly keys: readonly string[];
+    /** A screen start (`start` / `switch`): a navigation the router waits on. */
+    readonly navigates: boolean;
     readonly run: () => void;
     /** The call was dropped (a chunk failed): undo what asking for it already did to the screen that asked. */
     readonly onDropped?: (() => void) | undefined;
@@ -155,10 +167,10 @@ export function installSceneLoader(
     /** True once the scene that asked has shut down: its visit is over, so the call is never made (and no fade is undone). */
     readonly stale?: (() => boolean) | undefined;
   }
-  const defer = ({ target, keys, run, onDropped, onSettled, stale }: Deferred): void => {
+  const defer = ({ target, keys, navigates, run, onDropped, onSettled, stale }: Deferred): void => {
     waiting++;
-    const request = {};
-    const named = [target, ...keys];
+    const request = { navigates };
+    const named = navigates ? [target, ...keys] : [];
     for (const key of named) newest.set(key, request);
     tail = tail
       .then(() => Promise.all(keys.map(load)))
@@ -216,6 +228,7 @@ export function installSceneLoader(
             stale: ends?.hasEnded,
             target,
             keys,
+            navigates: name === "start" || name === "switch",
             run: () => {
               if (ticket?.cancelled) return;
               withLaunchTicket(ticket, () => original.call(this, key, ...rest));
