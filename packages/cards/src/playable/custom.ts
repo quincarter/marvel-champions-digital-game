@@ -43,6 +43,7 @@ import {
   PLAYABLE_SCENARIO_RECORDS,
   checkModularPickCount,
   chosenModularSetIds,
+  extraModularCardIds,
   modularPickCountProblem,
   modularPickProblem,
 } from "../modular-pool.js";
@@ -380,7 +381,6 @@ function customScenario(
   const unsupported: string[] = [];
   if (options.setAsideModularSetIds && setAsideModularSetCountFor(scenario, options.players.length) === 0)
     unsupported.push("setAsideModularSetIds");
-  if (options.extraModularSetIds?.length) unsupported.push("extraModularSetIds");
   if (options.setupOptions) unsupported.push("setupOptions");
   if (options.mainSchemeStageIds) unsupported.push("mainSchemeStageIds");
   if (options.villainSetId !== undefined || options.villainCardId !== undefined) unsupported.push("the villain choice");
@@ -424,6 +424,20 @@ function customScenario(
   }
   const setAsideModular = customSetAsideModularSetIds(scenario, options, [...modular, ...houseSetIds], sets, custom);
   const ownAndModular = [...scenario.encounterSetIds, ...modular];
+  // An extra modular set (Longshot, MojoMania insert p. 2: "can be included in any scenario") is shuffled in beside the
+  // picks and never counts toward the scenario's modular set count, as `withExtraModularSets` does for a base scenario.
+  const extraModular = options.extraModularSetIds ?? [];
+  if (new Set(extraModular).size !== extraModular.length)
+    throw new Error(`${scenario.name}: an extra modular set is added twice`);
+  // `sets` includes the pack's own sets, so a pack set marked `extraModular` is allowed here, at a pack scenario only, on
+  // purpose; base scenarios take only the base extras (`withExtraModularSets`).
+  for (const id of extraModular) {
+    const set = sets.find((candidate) => candidate.id === id);
+    if (!set?.extraModular || UNSCRIPTED_ENCOUNTER_SET_IDS.has(id))
+      throw new Error(`${scenario.name}: ${id} is not an extra modular set`);
+    if ((ownAndModular as readonly string[]).includes(id))
+      throw new Error(`${scenario.name}: ${id} is already in the game`);
+  }
   // Standard II / III and Expert II stand in for a pack scenario's plain Standard or Expert set under the base game's
   // rule (The Hood insert p. 2, "Alternative Sets"; Q10 = A for Standard III), checked the same way (#786).
   checkPlayableDifficultySets(scenario, options.difficultySets);
@@ -457,6 +471,7 @@ function customScenario(
       // A set-aside card may come from the Standard or Expert set too (`customScenarioProblems` allows it).
       ...dealt(encounterCardsOf(difficultySets, pool)),
       ...modularSetupCardIds(modular, pool),
+      ...extraModularCardIds(extraModular, pool),
     ],
     ...(setAside.length > 0 ? { setAside } : {}),
     ...(setAsideModular.length > 0

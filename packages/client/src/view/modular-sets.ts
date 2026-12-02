@@ -28,7 +28,7 @@
  * scenario's own cap.
  */
 import type { AnyCard, Campaign, EncounterSet, Scenario } from "@mc/content";
-import { POOL_ENCOUNTER_SETS, currentEncounterSets, isPackEncounterSet, isPackScenario } from "../content/pool.js";
+import { POOL_ENCOUNTER_SETS, currentEncounterSets, isPackEncounterSet } from "../content/pool.js";
 import { modularSetCountRangeOf, setAsideModularSetCountFor } from "@mc/content";
 import { modularPickCountProblem } from "@mc/cards";
 import { customBadge } from "./custom-content.js";
@@ -326,8 +326,7 @@ export function modularSetOptionsFor(
 
   // An extra modular set (Longshot) can be added to any scenario and never counts toward a required number.
   let firstExtra = true;
-  // A pack scenario takes none: its builder refuses `extraModularSetIds` (hidden here rather than offered and thrown).
-  for (const set of isPackScenario(scenarioId) ? [] : POOL_ENCOUNTER_SETS) {
+  for (const set of POOL_ENCOUNTER_SETS) {
     if (!set.extraModular || !extraSetIsOffered(set, scope)) continue;
     sets.push({
       kind: "extra",
