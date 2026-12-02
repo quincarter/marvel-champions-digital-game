@@ -853,3 +853,73 @@ describe("a divided basic attack ended by its player's elimination during its da
     expect(after.stack).toEqual([]);
   });
 });
+
+// `damageGroupResolved` (#1135): each share's damage as placed, in share order, so a reader (the client's interrupt
+// preview) need not match `damageDealt` lines to shares by target.
+describe("a divided basic attack's damage group reports each share's damage taken", () => {
+  const make = (table: ReturnType<typeof game>, state: GameState, divide: Parameters<typeof attack>[1]) => {
+    const result = applyCommand(
+      state,
+      {
+        type: "basicAttack",
+        playerId: p1,
+        attackerInstanceId: table.hero,
+        targetInstanceId: divide[0]!.targetInstanceId,
+        divide,
+      },
+      table.deps,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    return result;
+  };
+
+  it("lists every share with the damage it placed, a tough share at 0", () => {
+    const table = game([DIVIDE], { first: PLAIN });
+    const tough: GameState = {
+      ...table.state,
+      instances: {
+        ...table.state.instances,
+        [table.plain]: { ...mustInstance(table.state, table.plain), statuses: { stunned: 0, confused: 0, tough: 1 } },
+      },
+    };
+    const result = make(table, tough, [
+      { targetInstanceId: table.retaliator, amount: 2 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    expect(result.state.pendingChoice).toBeNull();
+    const resolved = result.events.filter((e) => e.type === "damageGroupResolved");
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]).toMatchObject({
+      members: [
+        { targetInstanceId: table.retaliator, taken: 2, cancelled: false },
+        { targetInstanceId: table.plain, taken: 0, cancelled: false },
+      ],
+    });
+    expect(resolved[0]).not.toHaveProperty("aborted");
+  });
+
+  it("an attack ended by its player's elimination reports the group aborted, nothing taken", () => {
+    const table = game([DIVIDE], { first: WATCHER, second: SPITE, players: 2 });
+    const villain = table.state.villains[0]!.instanceId;
+    const result = make(table, table.state, [
+      { targetInstanceId: villain, amount: 1 },
+      { targetInstanceId: table.retaliator, amount: 1 },
+      { targetInstanceId: table.plain, amount: 1 },
+    ]);
+    const after = settle(result.state, defaultPick, table.deps);
+    expect(after.players.find((p) => p.playerId === p1)?.eliminated).toBe(true);
+    const resolved = result.events.filter((e) => e.type === "damageGroupResolved");
+    expect(resolved).toEqual([
+      {
+        type: "damageGroupResolved",
+        frameId: expect.anything(),
+        members: [
+          { targetInstanceId: villain, taken: 0, cancelled: false },
+          { targetInstanceId: table.retaliator, taken: 0, cancelled: false },
+          { targetInstanceId: table.plain, taken: 0, cancelled: false },
+        ],
+        aborted: true,
+      },
+    ]);
+  });
+});

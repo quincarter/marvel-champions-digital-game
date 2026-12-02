@@ -19,8 +19,18 @@ beforeAll(async () => {
   t = Object.assign({}, ...loaded);
 });
 
-/** The hero and an ally in play, a support offering "prevent 2 of that damage" on any character, then 4 indirect damage. */
-function board(options: { readonly tailHit?: boolean; readonly blocker?: boolean } = {}) {
+/**
+ * The hero and an ally in play, a support offering "prevent 2 of that damage" on any character's indirect damage, then 4
+ * indirect damage.
+ */
+function board(
+  options: {
+    readonly tailHit?: boolean;
+    readonly blocker?: boolean;
+    readonly nested?: boolean;
+    readonly echo?: boolean;
+  } = {},
+) {
   const four = t.stubAbility("indirect-4.action", {
     trigger: { kind: "action" },
     effects: [
@@ -39,7 +49,11 @@ function board(options: { readonly tailHit?: boolean; readonly blocker?: boolean
   });
   const fourCard = t.stubEvent({ id: "indirect-4", cost: 0, abilities: [four.ref] });
   const shieldAbility = t.stubAbility("shield.interrupt", {
-    trigger: { kind: "interrupt", forced: false, on: { on: "dealDamage", targetIs: { categories: ["character"] } } },
+    trigger: {
+      kind: "interrupt",
+      forced: false,
+      on: { on: "dealDamage", indirect: true, targetIs: { categories: ["character"] } },
+    },
     effects: [{ kind: "preventDamage", amount: { kind: "const", value: 2 } }],
   });
   const shieldCard = t.stubSupport({ id: "shield", cost: 0, abilities: [shieldAbility.ref] });
@@ -58,8 +72,34 @@ function board(options: { readonly tailHit?: boolean; readonly blocker?: boolean
     ],
   });
   const blockCard = t.stubSupport({ id: "blocker", cost: 0, abilities: [blockAbility.ref] });
-  const deps: EngineDeps = t.depsOf(four, shieldAbility, blockAbility);
-  const extra = [fourCard, shieldCard, blockCard];
+  // "Forced Interrupt: when an identity would take damage, deal 1 damage to your ally": a nested hit on another member's
+  // target, before the group applies.
+  const nestAbility = t.stubAbility("nest.interrupt", {
+    trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { categories: ["identity"] } } },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "each", query: { categories: ["ally"], controller: "you" } },
+        amount: { kind: "const", value: 1 },
+      },
+    ],
+  });
+  const nestCard = t.stubSupport({ id: "nest", cost: 0, abilities: [nestAbility.ref] });
+  // "Forced Response: after an ally takes damage, deal 1 damage to your hero": runs in the group's responses stage,
+  // with no choice, so the copy runs the group to its end.
+  const echoAbility = t.stubAbility("echo.response", {
+    trigger: { kind: "response", forced: true, on: { on: "dealDamage", targetIs: { categories: ["ally"] } } },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "identityOf", player: { kind: "controller" } },
+        amount: { kind: "const", value: 1 },
+      },
+    ],
+  });
+  const echoCard = t.stubSupport({ id: "echo", cost: 0, abilities: [echoAbility.ref] });
+  const deps: EngineDeps = t.depsOf(four, shieldAbility, blockAbility, nestAbility, echoAbility);
+  const extra = [fourCard, shieldCard, blockCard, nestCard, echoCard];
   const p1 = "p1" as never;
   let state: GameState = t.newGame({
     deps,
@@ -83,6 +123,8 @@ function board(options: { readonly tailHit?: boolean; readonly blocker?: boolean
   const ally = into(t.ALLY.id);
   const shield = into("shield");
   if (options.blocker) into("blocker");
+  if (options.nested) into("nest");
+  if (options.echo) into("echo");
   const hero = state.players[0]!.identity.instanceId;
   const given = t.giveCard(state, p1, "indirect-4");
   const played = applyCommand(
@@ -163,5 +205,34 @@ describe("prevention estimate on a damage group's member", () => {
     expect(state.pendingChoice?.prompt.kind).toBe("chooseTriggers");
     // Declining it reaches the hero member's forced pick, a choice outside the group: nothing can be said.
     expect(preventionAmountOf(state, b.deps, b.option)).toBeNull();
+  });
+
+  test("a member that lands 0 is not credited with a response's hit on its target before the group pops", () => {
+    const b = board({ echo: true });
+    const asked = answer(b.state, b.deps, [`${b.ally}#1`, `${b.hero}#1`, `${b.hero}#2`, `${b.hero}#3`]);
+    const last = answer(asked, b.deps, []);
+    // The hero's (last) window is open, and a tough status card turns up on the hero: its member takes 0 (no
+    // `damageDealt`). The ally's damage then answers, in the group's responses stage and with no choice, by hitting the
+    // hero for 1: the only `damageDealt` on the hero. The member took 0, so there is nothing to label; a scan of the
+    // events by target would read that 1 as the member's damage.
+    const instance = last.instances[b.hero]!;
+    const tough = {
+      ...last,
+      instances: { ...last.instances, [b.hero]: { ...instance, statuses: { ...instance.statuses, tough: 1 } } },
+    } as GameState;
+    expect(preventionAmountOf(tough, b.deps, b.option)).toBeNull();
+  });
+
+  test("a nested hit on the member's own target, from a later member's interrupt, is not the member's damage", () => {
+    // Members follow the table's order, the ally's before the hero's, so the nested hit has to come from the later
+    // member: the hero's forced interrupt hits the ally for 1 while the group is still gathering windows.
+    const b = board({ nested: true });
+    const asked = answer(b.state, b.deps, [`${b.ally}#1`, `${b.ally}#2`, `${b.hero}#1`, `${b.hero}#2`]);
+    expect(asked.pendingChoice?.prompt.kind).toBe("chooseTriggers");
+    // Settled for real: the nested 1 and then the member's own 2 make the ally's 3 hit points, and it is defeated.
+    expect(answer(answer(asked, b.deps, []), b.deps, []).players[0]!.playArea).not.toContain(b.ally);
+    // Measured on the ally's window: its own 2 (all of it prevented), where a scan of the events by target would read
+    // the nested 1 first.
+    expect(preventionAmountOf(asked, b.deps, b.option)).toEqual({ incoming: 2, prevented: 2 });
   });
 });

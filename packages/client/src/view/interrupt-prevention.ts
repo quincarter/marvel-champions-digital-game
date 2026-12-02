@@ -108,7 +108,7 @@ function takenIf(state: GameState, deps: EngineDeps, window: DamageWindow, amoun
     }
     return null;
   }
-  return groupMemberTaken(result.state, result.events, deps, group, damage.targetInstanceId);
+  return groupMemberTaken(result.state, result.events, deps, group);
 }
 
 /** The damage group's frame on the stack, if it is still there. */
@@ -131,15 +131,15 @@ function isGroupWindow(state: GameState, groupId: FrameId): boolean {
  * once the last window has closed (`resolve/damage-group.ts`). So the copy goes on declining the group's other members'
  * windows (each lands on its own target, and the real game's later windows are declined the same way on both copies;
  * every group builder makes one member per distinct target) until the group applies, then reads the member's own result
- * (cancelled, or the damage it took: the engine emits no `damageDealt` for a member that lands 0, so a later unrelated
- * hit on the same target must not be mistaken for it). Another choice, or a group that never applies, is unknown, not 0.
+ * (cancelled, or the damage it took: the engine reports it per member, `damageGroupResolved`, 0 included, so a
+ * nested or later hit on the same target is never mistaken for it). Another choice, or a group that never applies, is
+ * unknown, not 0.
  */
 function groupMemberTaken(
   from: GameState,
   firstEvents: readonly GameEvent[],
   deps: EngineDeps,
   group: { readonly frameId: FrameId; readonly index: number },
-  targetId: InstanceId,
 ): number | null {
   let state = from;
   const events = [...firstEvents];
@@ -163,12 +163,11 @@ function groupMemberTaken(
     if (!member) return null;
     return member.cancelled ? 0 : (member.vars.amount ?? 0);
   }
-  // The group is already done and gone (no response window held it open): its own damage came before its frame
-  // popped. A narrow gap remains: a response that damages this same target after a member that landed 0 is not told
-  // from that member's own damage, but only this scan stops before the pop and the group is rarely gone by then.
+  // The group is already done and gone: the engine reports what each member took when it applied (or was aborted).
   for (const e of events) {
-    if (e.type === "framePopped" && e.frameId === group.frameId) return 0;
-    if (e.type === "damageDealt" && e.targetInstanceId === targetId) return e.amount;
+    if (e.type !== "damageGroupResolved" || e.frameId !== group.frameId) continue;
+    if (e.aborted) return 0;
+    return e.members[group.index]?.taken ?? null;
   }
   return null;
 }
