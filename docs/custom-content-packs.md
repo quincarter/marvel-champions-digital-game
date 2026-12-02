@@ -254,6 +254,10 @@ needs a paid Workers plan to survive another Reddit day.
   "tags": ["Symbiote", "Aggression"], // the creator's own store search tags: at most 8, each 1-24 characters, unique ignoring case
   "wave": "cycle5", // the release wave (a Cycle.id) whose shelf the pack's heroes and scenarios sit beside when custom content is mixed in
   "unlock": "wins", // "open" (default) | "points" | "wins": how heroes and scenarios unlock when "Custom content starts unlocked" is off
+  // optional, added 2026-12-02 (#1135): the mod's own user settings, shown under Extras with the pack (see below).
+  "settings": [
+    { "id": "hard-mode", "kind": "toggle", "default": false, "label": { "en": "Hard mode", "es": "Modo difícil" } },
+  ],
   "files": [
     { "path": "cards/x.fan-moon-knight.01a.webp", "bytes": 182044, "sha256": "…" },
     // every file, so a download can be verified and resumed file by file
@@ -282,6 +286,22 @@ needs a paid Workers plan to survive another Reddit day.
 `mc-pack validate` refuses more than 8 tags, a tag over 24 characters or empty, a duplicate tag, a `wave` that is not in
 `PACK_WAVE_IDS` and an `unlock` that is not one of the three modes. `mc-pack build` copies the three fields into the
 built `pack.json`. The registry repo's `scripts/update-index.mjs` writes the catalog's `tags` the same way.
+
+**Mod settings (`settings`; optional, #1135).** A list of the mod's own user settings, shown under Extras with the pack.
+Data only: a setting names a value the player can change and never carries code; any field other than the ones below is
+refused. Added without a `PACK_SCHEMA_VERSION` bump, like `achievements` and `tags`. Type `PackSetting` in `@mc/content`;
+read it with `parsePackSettings(manifest.settings)` (drops malformed entries) and show text with `resolvePackText`.
+
+- A toggle: `{ "id": "hard-mode", "kind": "toggle", "default": false, "label": "Hard mode", "detail": "Optional help." }`.
+- A choice: `{ "id": "art", "kind": "choice", "default": "classic", "label": "Art", "options": [{ "value": "classic", "label": "Classic" }, { "value": "dark", "label": "Dark" }] }`.
+- `id` and option `value`s: lowercase letters, digits and single dashes, at most 48 characters; ids are unique in the
+  list, option values unique in a choice. At most `PACK_SETTINGS_MAX` = 12 settings; a choice has 2 to 8 options.
+- `label` (at most 48 characters, option labels too) and `detail` (optional, at most 200) are a `PackText`: plain text,
+  or `{ "en": "...", "es": "..." }` with `es` optional (the game falls back to `en`). Lengths count after trimming.
+- A toggle's `default` is a boolean; a choice's `default` is one of its option values.
+
+`mc-pack validate` checks all of this (`packSettingProblems`) and `mc-pack build` copies `settings` into the built
+`pack.json`.
 
 **Picture naming (multi-stage cards).** A card's picture is `cards/<lang>/<code>.webp`. A card with several printed
 pictures letters them in order from its own code, derived from the card record's stage data, with no extra manifest

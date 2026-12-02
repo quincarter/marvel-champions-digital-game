@@ -44,6 +44,7 @@ export type PackAuthorManifest = Pick<
   | "cover"
   | "achievements"
   | "tags"
+  | "settings"
   | "wave"
   | "unlock"
 > & { readonly requires: { readonly app: string; readonly packs?: readonly string[] } };
@@ -206,6 +207,7 @@ export function assemblePack(source: PackSource): PackInput {
     ...(author.cover !== undefined ? { cover: author.cover } : {}),
     ...(author.achievements ? { achievements: author.achievements } : {}),
     ...(author.tags ? { tags: author.tags } : {}),
+    ...(author.settings ? { settings: author.settings } : {}),
     ...(author.wave !== undefined ? { wave: author.wave } : {}),
     ...(author.unlock !== undefined ? { unlock: author.unlock } : {}),
     files: listed,

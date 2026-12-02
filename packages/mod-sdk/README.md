@@ -52,6 +52,13 @@ ships it in the pack and writes it as `thumb.webp`, the store tile's picture, in
 filters `hero`, `villain`, `expert` and `houseRule` that name the pack's own content (docs/custom-content-packs.md
 section 11.12). `mc-pack validate` checks them.
 
+`settings` (optional) declares up to 12 settings of your own, data only, that the player changes under Extras with the pack:
+`{ "id": "hard-mode", "kind": "toggle", "default": false, "label": "Hard mode", "detail": { "en": "Adds a threat.", "es": "Añade amenaza." } }`
+or `{ "id": "art-style", "kind": "choice", "default": "classic", "label": "Art", "options": [{ "value": "classic", "label": "Classic" }, { "value": "dark", "label": "Dark" }] }`.
+`id` and option `value`s are lowercase letters, digits and single dashes (at most 48, unique); `label` is at most 48 characters
+and `detail` at most 200, each plain text or `{ "en": ..., "es": ... }` (`es` optional). A toggle's `default` is true or false;
+a choice has 2 to 8 options and its `default` is one of their values. `mc-pack validate` checks them.
+
 `tags`, `wave` and `unlock` (all optional) shape how the pack shows up in the game:
 
 - `tags`: your own search tags for the Mod Store (`["Symbiote", "Aggression", "Spider-Verse"]`). At most 8, each 1 to 24

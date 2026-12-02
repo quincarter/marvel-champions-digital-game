@@ -564,3 +564,35 @@ describe("validatePack: achievements", () => {
     );
   });
 });
+
+describe("validatePack: settings", () => {
+  const withSettings = async (list: unknown) => broken((pack) => void (pack.manifest.settings = list as never));
+  const toggle = { id: "hard-mode", kind: "toggle", default: false, label: "Hard mode" };
+
+  it("accepts a manifest without settings and one with a toggle and a choice", async () => {
+    expect(messages(await broken(() => {}))).toBe("");
+    const choice = {
+      id: "art",
+      kind: "choice",
+      default: "a-one",
+      label: { en: "Art", es: "Arte" },
+      options: [
+        { value: "a-one", label: "One" },
+        { value: "b-two", label: "Two" },
+      ],
+    };
+    expect(messages(await withSettings([toggle, choice]))).toBe("");
+  });
+
+  it("refuses duplicate ids, a default that does not fit, long text and code-shaped fields", async () => {
+    expect(messages(await withSettings([toggle, toggle]))).toContain("pack.json settings: [1] id");
+    expect(messages(await withSettings([{ ...toggle, default: "yes" }]))).toContain("default must be true or false");
+    const choice = { ...toggle, kind: "choice", default: "zzz", options: [{ value: "a", label: "A" }] };
+    expect(messages(await withSettings([choice]))).toContain("default must be the value of one of the options");
+    expect(messages(await withSettings([{ ...toggle, detail: "d".repeat(201) }]))).toContain(
+      "detail is 201 characters, over the 200 limit",
+    );
+    expect(messages(await withSettings([{ ...toggle, script: "x" }]))).toContain("script is not a setting field");
+    expect(messages(await withSettings("nope"))).toContain("must be a list");
+  });
+});

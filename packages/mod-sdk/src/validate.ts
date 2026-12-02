@@ -8,6 +8,7 @@ import {
 import {
   PACK_COVER_MAX_BYTES,
   packAchievementProblems,
+  packSettingProblems,
   packCatalogFieldProblems,
   PACK_HOUSE_RULE_MODES,
   PACK_KINDS,
@@ -326,6 +327,7 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
     });
   }
   checkAchievements(input, cards, packId, add);
+  for (const message of packSettingProblems(input.manifest.settings)) add("pack.json settings", message);
   // Store listing fields: the creator's tags, the wave the pack sits beside, how it unlocks.
   for (const message of packCatalogFieldProblems(input.manifest)) add("pack.json", message);
 }
