@@ -131,6 +131,16 @@ export class McInspectSections extends LitElement {
           </section>`
         : nothing
     }
+    ${
+      s.about
+        ? html`<section>
+            <h4 class="label">${s.about.heading}</h4>
+            ${s.about.lines.map(
+              (line) => html`<div class="play"><span>${line.label}</span><strong>${line.value}</strong></div>`,
+            )}
+          </section>`
+        : nothing
+    }
     ${s.history ? html`<mc-inspect-history .history=${s.history}></mc-inspect-history>` : nothing}
     ${s.empty ? html`<p class="empty">${s.empty}</p>` : nothing}`;
   }

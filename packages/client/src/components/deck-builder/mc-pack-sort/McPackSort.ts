@@ -56,7 +56,7 @@ export class McPackSort extends BuilderElement {
           ?selected=${model.cycle.on}
           @mc-press=${this.send({ type: "cycle-pick" })}
         ></mc-button>
-        <div class="pair">
+        <div class=${model.then ? "pair" : "pair single"}>
           <mc-button
             kind="secondary"
             data-stop="pack:sort"
@@ -64,13 +64,17 @@ export class McPackSort extends BuilderElement {
             ?selected=${model.sort.on}
             @mc-press=${this.send({ type: "sort" })}
           ></mc-button>
-          <mc-button
-            kind="secondary"
-            data-stop="pack:then"
-            .label=${model.then.label}
-            ?selected=${model.then.on}
-            @mc-press=${this.send({ type: "then" })}
-          ></mc-button>
+          ${
+            model.then
+              ? html`<mc-button
+                  kind="secondary"
+                  data-stop="pack:then"
+                  .label=${model.then.label}
+                  ?selected=${model.then.on}
+                  @mc-press=${this.send({ type: "then" })}
+                ></mc-button>`
+              : nothing
+          }
         </div>
       </div>`;
   }

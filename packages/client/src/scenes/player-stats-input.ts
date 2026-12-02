@@ -15,6 +15,8 @@ import type { StatsPageInput } from "../view/player-stats-page-model.js";
 import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import type { MatchupPictures } from "../view/player-stats-matchup-model.js";
 import type { PlayerStats } from "../view/player-stats-model.js";
+import { artLanguageNow } from "../art/art-source.js";
+import { localizedNameOf } from "../view/card-names.js";
 import { SCENES } from "./keys.js";
 import type { StatsLooks } from "./player-stats-looks.js";
 import { cursorOf, mem, sourceSwitchSpecs, triggerSpecs } from "./player-stats-state.js";
@@ -41,6 +43,8 @@ export interface StatsInputEnv {
   readonly width: number;
   readonly glyphs: ControlGlyphs;
   readonly looks: StatsLooks;
+  /** The strip whose "Show more" popup is open. */
+  readonly moreId?: string | null;
   /** Device sync's chip, or null when this device is not synced. */
   readonly sync?: SyncChipInput | null;
 }
@@ -68,6 +72,7 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
     tab: mem.tab,
     hero: mem.hero,
     hideSignature: mem.hideSignature,
+    moreId: env.moreId ?? null,
     filter: mem.filter,
     filtersOpen: mem.filtersOpen,
     global: env.global,
@@ -86,7 +91,15 @@ export function statsInputOf(env: StatsInputEnv): StatsPageInput {
     backLabel: t(env.overlay ? "stats.back.back" : (BACK_LABELS[env.from ?? SCENES.trophyRoom] ?? "stats.back.back")),
     phone: env.phone,
     width: env.width,
-    deps: { ...env.looks.deps, linkGames: !env.overlay },
+    deps: {
+      ...env.looks.deps,
+      linkGames: !env.overlay,
+      cardName: (cardId) => {
+        const english = currentCardsById().get(cardId as never)?.name ?? cardId;
+        const lang = artLanguageNow();
+        return lang === "en" ? english : (localizedNameOf(cardId, lang) ?? english);
+      },
+    },
     matchupPictures: matchupPicturesOf(env.looks),
     glyphs: {
       shortcut: (key, ids): ControlGlyph | undefined => glyphs.glyph(`stats:${key}`, ids, "paper", CONTROL_HEIGHT),

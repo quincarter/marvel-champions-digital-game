@@ -1,4 +1,4 @@
-import type { ControlGlyph, HintGlyph, TabRailTab } from "@mc/ui";
+import type { ControlGlyph, HintGlyph, McSettingsRow, TabRailTab } from "@mc/ui";
 import type { ExtrasPlayerModel } from "../../../components/extras/mc-extras-player/mc-extras-player.types.js";
 import type { ExtrasShelfShape, ExtrasTile } from "../../../components/extras/mc-extras-shelf/mc-extras-shelf.types.js";
 import type { ExtrasTrackItem } from "../../../components/extras/mc-extras-tracks/mc-extras-tracks.types.js";
@@ -37,4 +37,6 @@ export interface ExtrasPageModel {
   } | null;
   /** The Music tab's songs; null on every other tab. */
   readonly tracks: { readonly tracks: readonly ExtrasTrackItem[]; readonly empty: string } | null;
+  /** The Mod settings tab's rows (#1135); null on every other tab. */
+  readonly mods: { readonly rows: readonly McSettingsRow[]; readonly empty: string } | null;
 }

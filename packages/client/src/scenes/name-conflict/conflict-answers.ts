@@ -6,7 +6,7 @@
  */
 import type { AnyCard, Deck, HeroIdentityCard } from "@mc/content";
 import { unscriptedCards, type TableRules } from "@mc/engine";
-import { CARDS_BY_ID, POOL_CARDS, POOL_DEPS } from "../../content/pool.js";
+import { currentCardsById, currentDeps, currentPool } from "../../content/pool.js";
 import { unlocks } from "../../progression/progression.js";
 import {
   applyDeckSwaps,
@@ -63,9 +63,10 @@ export class ConflictAnswers {
     this.#data = data;
     this.#swaps = [...data.swaps];
     this.#kept = [...data.kept];
+    // Cards come from the pool the app runs now (installed packs included), so a custom or mod card clashes too (#1135).
     // The list is taken from the decks as they stand, so every card that still clashes shows, including the ones the
     // player already kept on an earlier visit; a card already replaced is gone from its deck and is not listed.
-    this.entries = nameConflictsOf(this.#effectiveSeats(), CARDS_BY_ID, data.tableRules).map((conflict) => ({
+    this.entries = nameConflictsOf(this.#effectiveSeats(), currentCardsById(), data.tableRules).map((conflict) => ({
       conflict,
     }));
   }
@@ -92,7 +93,7 @@ export class ConflictAnswers {
 
   replacementNameOf(entry: Entry): string {
     const swap = this.#swaps.find((s) => s.deckId === entry.conflict.deckId && s.from === entry.conflict.cardId);
-    return swap ? (CARDS_BY_ID.get(swap.to)?.name ?? swap.to) : "";
+    return swap ? (currentCardsById().get(swap.to)?.name ?? swap.to) : "";
   }
 
   #changed(): void {
@@ -159,9 +160,9 @@ export class ConflictAnswers {
     const deck = applyDeckSwaps(base, others);
     const seatedDecks = this.#effectiveSeats().map((seat) => seat.deck);
     const heroes = seatedDecks
-      .map((d) => CARDS_BY_ID.get(d.identityCardId as string))
+      .map((d) => currentCardsById().get(d.identityCardId as string))
       .filter((card): card is HeroIdentityCard => card?.type === "hero_identity");
-    const identity = CARDS_BY_ID.get(deck.identityCardId as string);
+    const identity = currentCardsById().get(deck.identityCardId as string);
     if (identity?.type !== "hero_identity") return [];
     const unscripted = new Map<string, boolean>();
     const playable = (card: AnyCard): boolean => {
@@ -169,8 +170,8 @@ export class ConflictAnswers {
       if (known === undefined) {
         known = unscriptedCards(
           { identityCardId: identity.id, aspects: deck.aspects, cards: [{ cardId: card.id, quantity: 1 }] },
-          POOL_CARDS,
-          POOL_DEPS,
+          currentPool(),
+          currentDeps(),
         ).includes(card.id);
         unscripted.set(card.id as string, known);
       }
@@ -181,7 +182,7 @@ export class ConflictAnswers {
       fromCardId: conflict.cardId,
       seatedHeroes: heroes,
       identity,
-      pool: POOL_CARDS,
+      pool: currentPool(),
       ...(this.#data.tableRules ? { tableRules: this.#data.tableRules } : {}),
       // The packs the player has open: with everything unlocked (`?unlock=all`) this is every card.
       isUnlocked: (card) => unlocks().waveLock(card.cycleId as string | undefined) === null,

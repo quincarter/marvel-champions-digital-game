@@ -94,6 +94,12 @@ const SHIELD_INTERRUPT = stubAbility("shield.interrupt", {
   effects: [{ kind: "preventDamage", amount: { kind: "const", value: 1 } }],
 });
 const SHIELD = stubSupport({ id: "shield", cost: 0, abilities: [SHIELD_INTERRUPT.ref] });
+/** "Forced Interrupt: when an ally would take damage, deal 1 damage to your hero." */
+const BACKLASH_INTERRUPT = stubAbility("backlash.interrupt", {
+  trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { categories: ["ally"] } } },
+  effects: [{ kind: "dealDamage", target: { kind: "identityOf", player: you }, amount: { kind: "const", value: 1 } }],
+});
+const BACKLASH = stubSupport({ id: "backlash", cost: 0, abilities: [BACKLASH_INTERRUPT.ref] });
 
 const deps: EngineDeps = depsOf(
   TWO.ability,
@@ -105,8 +111,20 @@ const deps: EngineDeps = depsOf(
   SHIELD_INTERRUPT,
   EXHAUST_TWO_ABILITY,
   STRIKE_EXHAUST_ABILITY,
+  BACKLASH_INTERRUPT,
 );
-const EXTRA = [TWO.card, FOUR.card, EACH_TWO.card, WARD, FORTRESS, WATCH, SHIELD, EXHAUST_TWO, STRIKE_EXHAUST];
+const EXTRA = [
+  TWO.card,
+  FOUR.card,
+  EACH_TWO.card,
+  WARD,
+  FORTRESS,
+  WATCH,
+  SHIELD,
+  EXHAUST_TWO,
+  STRIKE_EXHAUST,
+  BACKLASH,
+];
 const copies = (id: CardId, n: number): readonly CardId[] => Array.from({ length: n }, () => id);
 
 function game(players = 1): GameState {
@@ -345,5 +363,80 @@ describe("damage binds the characters it damaged", () => {
 
     const { state: blocked } = play(ready(withDamage(start, hero, 0, true), hero), STRIKE_EXHAUST.id);
     expect(mustInstance(blocked, hero)).toMatchObject({ damage: 0, exhausted: false, statuses: { tough: 0 } });
+  });
+});
+
+/**
+ * `damageGroupResolved` (#1135): what each member of the group placed, in member order, so a reader need not match
+ * `damageDealt` lines to members by target (a member that placed nothing has no `damageDealt`; a nested effect can
+ * damage a member's target before the group applies).
+ */
+describe("an indirect damage group reports each member's damage taken", () => {
+  /** Answers the pending division and returns the command's events. */
+  const divide = (state: GameState, selected: readonly string[]) => {
+    const choice = state.pendingChoice!;
+    const result = applyCommand(
+      state,
+      { type: "resolveChoice", playerId: choice.playerId, choiceId: choice.choiceId, selectedOptionIds: selected },
+      deps,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    return result;
+  };
+  const resolvedOf = (events: readonly GameEvent[]) => events.filter((e) => e.type === "damageGroupResolved");
+
+  it("a member a tough status card stops is listed with 0 taken", () => {
+    const withAlly = inPlay(game(), p1, ALLY.id);
+    const hero = identityOf(withAlly.state);
+    const { state } = play(withDamage(withAlly.state, withAlly.id, 0, true), FOUR.card.id);
+    const result = divide(state, [`${hero}#1`, `${hero}#2`, `${hero}#3`, `${withAlly.id}#1`]);
+    expect(result.state.pendingChoice).toBeNull();
+    const resolved = resolvedOf(result.events);
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0]).toMatchObject({
+      members: [
+        { targetInstanceId: hero, taken: 3, cancelled: false },
+        { targetInstanceId: withAlly.id, taken: 0, cancelled: false },
+      ],
+    });
+    expect(resolved[0]).not.toHaveProperty("aborted");
+  });
+
+  it("a later member's forced interrupt damaging an earlier member's target does not count toward that member", () => {
+    const withAlly = inPlay(game(), p1, ALLY.id);
+    const hero = identityOf(withAlly.state);
+    const primed = inPlay(withAlly.state, p1, BACKLASH.id).state;
+    const { state } = play(primed, FOUR.card.id);
+    const result = divide(state, [`${hero}#1`, `${hero}#2`, `${withAlly.id}#1`, `${withAlly.id}#2`]);
+    const after = settle(result.state, undefined, deps);
+    // 2 from the group and 1 from the ally member's interrupt, dealt before the group placed its damage.
+    expect(mustInstance(after, hero).damage).toBe(3);
+    expect(mustInstance(after, withAlly.id).damage).toBe(2);
+    const heroHits = damageEvents(result.events).filter((e) => e.targetInstanceId === hero);
+    expect(heroHits.map((e) => e.amount)).toEqual([1, 2]);
+    expect(resolvedOf(result.events)).toEqual([
+      {
+        type: "damageGroupResolved",
+        frameId: expect.anything(),
+        members: [
+          { targetInstanceId: hero, taken: 2, cancelled: false },
+          { targetInstanceId: withAlly.id, taken: 2, cancelled: false },
+        ],
+      },
+    ]);
+  });
+
+  it("an interrupt that prevents all of a member's damage leaves it at 0, the rest unchanged", () => {
+    const withAlly = inPlay(game(), p1, ALLY.id);
+    const hero = identityOf(withAlly.state);
+    const shielded = inPlay(withAlly.state, p1, SHIELD.id).state;
+    const { state } = play(shielded, TWO.card.id);
+    const result = divide(state, [`${hero}#1`, `${withAlly.id}#1`]);
+    expect(resolvedOf(result.events)[0]).toMatchObject({
+      members: [
+        { targetInstanceId: hero, taken: 1 },
+        { targetInstanceId: withAlly.id, taken: 0 },
+      ],
+    });
   });
 });

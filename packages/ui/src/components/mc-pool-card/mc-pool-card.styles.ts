@@ -72,26 +72,27 @@ export const McPoolCardStyles = css`
     width: 100%;
     height: 100%;
   }
+  /* A disc right over the printed cost (the scan's top-left corner), in the card's aspect colour when the screen gives
+     one: it repeats the number large enough to read at phone sizes instead of a box beside it. */
   .cost {
     position: absolute;
-    top: 4px;
-    left: 4px;
-    min-width: 18px;
-    padding: 0 6px;
-    line-height: 18px;
-    background: var(--mc-fill-ink);
-    color: var(--mc-text-paper);
-    font-size: var(--mc-small-10, 10px);
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-align: center;
-  }
-  :host([variant="flat"]) .cost {
-    padding: 2px 5px;
-    line-height: normal;
+    top: 3%;
+    left: 3%;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: max(24px, 15%);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--mc-cost-fill, var(--mc-fill-ink));
+    color: var(--mc-cost-ink, var(--mc-text-paper));
+    border: 2px solid var(--mc-text-paper);
     font-family: var(--mc-font-display);
-    font-size: 14px;
-    letter-spacing: 0;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
   }
   .caption {
     flex: none;
@@ -165,8 +166,8 @@ export const McPoolCardStyles = css`
     justify-content: center;
     font-weight: 800;
     font-size: 13px;
-    color: var(--mc-text-paper);
-    background: var(--mc-fill-ink);
+    color: var(--mc-cost-ink, var(--mc-text-paper));
+    background: var(--mc-cost-fill, var(--mc-fill-ink));
   }
   .who {
     min-width: 0;

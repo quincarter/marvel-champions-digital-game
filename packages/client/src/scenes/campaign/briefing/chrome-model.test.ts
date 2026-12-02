@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { newBriefingState, type BriefingState } from "./context.js";
-import { bottomModelOf } from "./chrome-model.js";
+import { bottomModelOf, topBarOf } from "./chrome-model.js";
 
 // The campaign chrome draws with Phaser; the bottom bar needs none of it.
 vi.mock("../../../ui/campaign-chrome.js", () => ({
@@ -66,5 +66,31 @@ describe("the Briefing's bottom bar", () => {
     expect(reason.actionBar.editLabel).toBe("DECKS");
     expect(bottom(state({ inProgress: true }), record(true)).strip).toBeNull();
     expect(bottom(state({ startError: "Could not open." }), record(true)).error).toBe("Could not open.");
+  });
+});
+
+describe("the Briefing's title bar with house rules (#1135)", () => {
+  const frame = { width: 375, phone: true, topBar: 48 };
+  const bar = (extra: Record<string, unknown>) =>
+    topBarOf(
+      state({ record: record(true) }),
+      {
+        ...record(true),
+        modes: {},
+        ...extra,
+      } as never,
+      frame,
+      null,
+    );
+
+  it("says only HOUSE RULE or HOUSE RULES, never the names, so the bar that never wraps still fits", () => {
+    const one = bar({ houseRules: ["a"], houseRulePacks: [{ id: "a", name: "A very long house rule name" }] });
+    expect(one.title).toBe("BRIEFING · ISSUE #3 · HOUSE RULE");
+    expect(one.title).not.toContain("LONG");
+    expect(bar({ houseRules: ["a", "b"] }).title).toBe("BRIEFING · ISSUE #3 · HOUSE RULES");
+  });
+
+  it("is untouched for a run with none", () => {
+    expect(bar({}).title).toBe("BRIEFING · ISSUE #3");
   });
 });

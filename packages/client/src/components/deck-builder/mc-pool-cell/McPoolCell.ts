@@ -74,6 +74,8 @@ export class McPoolCell extends BuilderElement {
       .picture=${model.picture}
       .face=${model.face ? { kind: "flipSide" } : undefined}
       .cost=${model.cost}
+      cost-color=${model.costBadge?.color ?? ""}
+      cost-ink=${model.costBadge?.ink ?? ""}
       .titleText=${model.title}
       .caption=${model.caption}
       .strong=${model.captionStrong}

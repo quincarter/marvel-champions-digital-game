@@ -7,6 +7,7 @@ import { CLIENT_VERSION } from "../version.js";
 import { packCampaignsOf, readPackInput, validatePack, SUPPORTED_DSL_FEATURES } from "@mc/mod-sdk";
 import {
   parsePackAchievements,
+  parsePackSettings,
   parsePackUnlock,
   parsePackWave,
   type AnyCard,
@@ -83,6 +84,8 @@ export function loadPackRuntime(
         // Where the player may mix it in, and how it unlocks when custom content does not start unlocked (issue #734).
         ...(parsePackWave(manifest.wave) ? { wave: parsePackWave(manifest.wave)! } : {}),
         ...(parsePackUnlock(manifest.unlock) !== "open" ? { unlock: parsePackUnlock(manifest.unlock) } : {}),
+        // The mod's own user settings (#1135): declarations only; the player's values are `packSettingValues`.
+        ...(parsePackSettings(manifest.settings).length > 0 ? { settings: parsePackSettings(manifest.settings) } : {}),
       },
     };
   } catch (error) {

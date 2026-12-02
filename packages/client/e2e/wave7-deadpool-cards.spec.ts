@@ -249,11 +249,10 @@ test("Tic-Tac-Toe (44057): pick a damaged character, a resource type, the resour
   expect(before, "Deadpool is damaged").toBeGreaterThan(0);
   await playCard(page, "44057", 0);
   await useInPlay(page, /^tic-tac-toe$/i);
-  const source = await asks(page, "chooseTarget");
-  expect(source.options).toEqual(["Deadpool"]);
-  await shot(page, "tic-tac-toe-prompt");
-  await answer(page);
+  // Deadpool is the only damaged character, so the pick of whom to heal is made for the player (#1135); the first
+  // sheet is the resource type.
   const type = await asks(page, "chooseOption");
+  await shot(page, "tic-tac-toe-prompt");
   expect(type.options.every((o) => /^Spend an \[(energy|mental|physical)\] resource$/.test(o))).toBe(true);
   await answer(page, "option:0");
   await asks(page, "spendResources");

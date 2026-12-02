@@ -518,13 +518,24 @@ describe("53017.hugin-and-munin-response: search the top 10 of the encounter dec
     const out = playedHugin(base, { take: [ID], targets: [identityOf(base), ally.id] });
     expect(inst(out.state, out.id).exhausted).toBe(false); // Hugin & Munin enter ready and were not a target
   });
-  it("the same character may be chosen for both icons (RRG 'For Each')", () => {
+  // Issue #1135: readying a ready character changes nothing, so only exhausted characters are offered — never
+  // Hugin & Munin themselves (they enter ready), nor a character the first icon already readied.
+  it("only exhausted characters are offered: not Hugin & Munin, and not one the first icon readied", () => {
     const g = withMinionAt(SANDMAN, 1);
     const ally = stagedInPlay(g.state, AERO);
     const base = tired(ally.state, identityOf(ally.state), ally.id);
-    const out = playedHugin(base, { take: [ID], targets: [identityOf(base), identityOf(base)] });
-    expect(inst(out.state, identityOf(out.state)).exhausted).toBe(false);
-    expect(inst(out.state, ally.id).exhausted).toBe(true);
+    const seen: NonNullable<Plan["seen"]> = [];
+    const out = playedHugin(base, { take: [ID], targets: [identityOf(base), ally.id], seen });
+    const picks = seen.filter((p) => p.kind === "chooseTarget");
+    expect(picks.map((p) => [...p.options].sort())).toEqual([[identityOf(base), ally.id].sort(), [ally.id]]);
+    expect(picks.some((p) => p.options.includes(out.id))).toBe(false);
+  });
+  it("with no exhausted character, nothing is offered and nothing changes", () => {
+    const g = withMinionAt(SANDMAN, 1);
+    const seen: NonNullable<Plan["seen"]> = [];
+    const out = playedHugin(g.state, { take: [ID], seen });
+    expect(seen.filter((p) => p.kind === "chooseTarget" && p.options.length > 0)).toEqual([]);
+    expect(inst(out.state, g.minion).engagedWith).toBe(P1);
   });
   it("the 10th card is in reach: a minion there is found; the 11th is not", () => {
     const tenth = withMinionAt(MERCENARY, 10);

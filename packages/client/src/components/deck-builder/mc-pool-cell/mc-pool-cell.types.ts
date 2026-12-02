@@ -10,6 +10,8 @@ export interface PoolCardModel {
   readonly title: string;
   /** The printed cost, or null for a card with none (no pip). */
   readonly cost: number | null;
+  /** The cost badge's colours: the card's aspect (`view/cost-badge.ts`), or none. */
+  readonly costBadge?: { readonly color: string; readonly ink: string } | null;
   /** Card view: the line under the name (type, why it is offered, a campaign mark). */
   readonly caption: string;
   /** The caption is a note the player should read (drawn stronger than a plain type line). */

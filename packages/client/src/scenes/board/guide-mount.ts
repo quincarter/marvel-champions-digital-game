@@ -343,6 +343,7 @@ export class BoardGuideMount {
       events,
       level: guidePrefs().level,
       isFinal: allDone,
+      cardPool: this.#observation.game?.cardPool,
       onNextRound: () => this.#scene.requestGuideRedraw(),
     });
   }

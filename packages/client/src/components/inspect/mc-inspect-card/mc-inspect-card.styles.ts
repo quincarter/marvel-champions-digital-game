@@ -154,8 +154,8 @@ export const McInspectCardStyles = [
       height: 18px;
       background: var(--mc-fill-red);
       color: var(--mc-text-paper);
-      font-family: var(--mc-font-display);
-      font-size: 10px;
+      font-family: var(--mc-font-icons, var(--mc-font-display));
+      font-size: 12px;
     }
     .pips-label {
       font-size: var(--mc-small-10, 10px);

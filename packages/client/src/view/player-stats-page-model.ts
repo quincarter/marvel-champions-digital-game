@@ -72,6 +72,8 @@ export interface StatsPageInput {
   /** The screen's width, for what fits where. */
   readonly width: number;
   readonly deps: StatsBlockDeps;
+  /** The strip whose "Show more" popup is open (its block id): only its list is built. */
+  readonly moreId?: string | null;
   readonly matchupPictures: MatchupPictures;
   readonly glyphs: StatsGlyphs;
   /** Back's glyph, the tabs' LB / RB and the source switch's. */
@@ -207,7 +209,7 @@ export function statsPageModelOf(input: StatsPageInput): StatsPageModel {
             : []),
           ...dashboardBlocksOf(stats, input.tab, input.hero, input.hideSignature),
         ];
-    for (const block of dash) blocks.push(blockOf(block, input.deps));
+    for (const block of dash) blocks.push(blockOf(block, input.deps, input.moreId ?? null));
   }
   return {
     header,

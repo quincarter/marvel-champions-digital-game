@@ -1,13 +1,14 @@
 import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
 import { repeat } from "lit/directives/repeat.js";
+import { CardWatchController } from "@mc/ui";
 import { McInspectChipsStyles } from "./mc-inspect-chips.styles.js";
 import type { InspectChipRowInput } from "../shared/inspect.types.js";
 
 /**
  * # Inspect chips
  * A labelled, wrapping row of outlined chips: a card's keywords (a tap opens Rules reference at that term), its traits
- * (plain words in a box) or the cards attached to it (a tap opens that card in place). Each pressable chip is an `mc-chip`
- * that raises `mc-pressed` with its action, a focus stop `chip:<kind>:<id>`.
+ * (plain words in a box) or the cards attached to it (a tap opens that card in place; a card named by id, a linked
+ * card, also opens the hover popover). Each pressable chip is an `mc-chip` that raises `mc-pressed` with its action, a focus stop `chip:<kind>:<id>`.
  *
  * @element mc-inspect-chips
  * @prop row - `InspectChipRowInput`.
@@ -22,6 +23,8 @@ export class McInspectChips extends LitElement {
 
   constructor() {
     super();
+    // A chip that names a card by id (`data-card`) opens the card hover popover under a mouse.
+    new CardWatchController(this, "[data-card]");
     this.row = null;
   }
 
@@ -38,6 +41,7 @@ export class McInspectChips extends LitElement {
               ? html`<mc-chip
                   class="chip"
                   data-stop=${`chip:${chip.action.type}:${chip.action.id}`}
+                  data-card=${chip.action.type === "cardId" ? chip.action.id : nothing}
                   .label=${chip.text}
                   .action=${chip.action}
                 ></mc-chip>`

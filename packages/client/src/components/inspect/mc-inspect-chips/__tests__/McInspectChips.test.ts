@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import "../mc-inspect-chips";
+import { McInspectChipsStyles } from "../mc-inspect-chips.styles.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -25,11 +26,29 @@ describe("mc-inspect-chips", () => {
     expect(root.querySelector(".plain")!.textContent).toBe("Avenger");
   });
 
+  it("marks a card chip named by card id as a hover picture", async () => {
+    const el = document.createElement("mc-inspect-chips");
+    el.row = {
+      heading: "Brings into play",
+      chips: [{ text: "Double-Cross", action: { type: "cardId", id: "63035" } }],
+    };
+    document.body.append(el);
+    await el.updateComplete;
+    const chip = el.shadowRoot!.querySelector("mc-chip")!;
+    expect(chip.getAttribute("data-card")).toBe("63035");
+    expect(chip.getAttribute("data-stop")).toBe("chip:cardId:63035");
+    expect(chip.action).toEqual({ type: "cardId", id: "63035" });
+  });
+
   it("draws nothing for an empty row", async () => {
     const el = document.createElement("mc-inspect-chips");
     el.row = { heading: "traits", chips: [] };
     document.body.append(el);
     await el.updateComplete;
     expect(el.shadowRoot!.children.length).toBe(0);
+  });
+
+  it("hands its own colour to each chip, not mc-chip's ink host colour (unreadable on the dark Rules panel, #1135)", () => {
+    expect(McInspectChipsStyles.cssText).toMatch(/\.chip\s*\{[^}]*[\s;]color:\s*inherit;/);
   });
 });

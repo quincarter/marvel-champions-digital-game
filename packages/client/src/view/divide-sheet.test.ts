@@ -49,12 +49,29 @@ describe("divideSheetOf", () => {
   });
 
   test("keeps a running tally per scheme", () => {
-    expect(divideSheetOf(state, choice, [`${scheme}#1`, `${villain}#1`])!.tally).toBe(
+    const damage = { ...choice, prompt: { kind: "divide", what: "damage", amount: 3 } } as unknown as PendingChoice;
+    expect(divideSheetOf(state, damage, [`${scheme}#1`, `${villain}#1`])!.tally).toBe(
       `${nameOf(scheme)} 1 · ${nameOf(villain)} 1 · 1 to place`,
     );
-    expect(divideSheetOf(state, choice, [`${scheme}#1`, `${scheme}#2`, `${villain}#1`])!.tally).toBe(
+    expect(divideSheetOf(state, damage, [`${scheme}#1`, `${scheme}#2`, `${villain}#1`])!.tally).toBe(
       `${nameOf(scheme)} 2 · ${nameOf(villain)} 1 · all placed`,
     );
+  });
+
+  test("a threat share past what the scheme holds is called out as wasted (#1135)", () => {
+    const loaded = {
+      ...state,
+      instances: { ...state.instances, [scheme]: { ...state.instances[scheme]!, threat: 2 } },
+    };
+    // Within what it holds: no note.
+    expect(divideSheetOf(loaded, choice, [`${scheme}#1`, `${scheme}#2`])!.tally).toBe(
+      `${nameOf(scheme)} 2 · 1 to place`,
+    );
+    // Past it, the tally says how much is wasted, in every form of it.
+    const sheet = divideSheetOf(loaded, choice, [`${scheme}#1`, `${scheme}#2`, `${scheme}#3`])!;
+    for (const form of sheet.tallies) expect(form).toContain("3 (only 2 threat left, 1 wasted)");
+    // A card holding no threat at all (the villain here) takes only waste.
+    expect(divideSheetOf(loaded, choice, [`${villain}#1`])!.tally).toContain("(only 0 threat left, 1 wasted)");
   });
 
   test("other prompts have no divide sheet", () => {
@@ -140,7 +157,11 @@ describe("damage divided among minions engaged with different seats (issue #1001
     // The main scheme offered twice under different ids stands in for two copies of one card.
     const twin = {
       ...state,
-      instances: { ...state.instances, twin: { ...state.instances[scheme]!, instanceId: "twin" } },
+      instances: {
+        ...state.instances,
+        [scheme]: { ...state.instances[scheme]!, threat: 3 },
+        twin: { ...state.instances[scheme]!, instanceId: "twin", threat: 3 },
+      },
     };
     const divide = {
       ...choice,

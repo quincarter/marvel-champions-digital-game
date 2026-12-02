@@ -311,13 +311,12 @@ describe("validatePack: encounter sets and scenarios", () => {
 
 describe("scenarioWithPacks: refusals and options", () => {
   const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
-  it("refuses a pack set at a scenario with a modular set pool, and a pack scenario option it does not offer", () => {
+  it("refuses a pack set at a scenario with a modular set pool, and takes an Extra modular set at a pack scenario", () => {
     expect(() => scenarioWithPacks("thunderbolts", { ...seat, modularSetIds: [GEARS] }, [pack])).toThrow(
       /modular set pool or a side/,
     );
-    expect(() => scenarioWithPacks(SCENARIO, { ...seat, extraModularSetIds: ["longshot"] }, [pack])).toThrow(
-      /not offered at a pack scenario/,
-    );
+    // An Extra set "can be included in any scenario" (MojoMania insert p. 2), a pack's own scenario too (#1135).
+    expect(() => scenarioWithPacks(SCENARIO, { ...seat, extraModularSetIds: ["longshot"] }, [pack])).not.toThrow();
   });
   it("checks a house modular set (#761) as a counted pick: not twice, not also counted, not a pack's own scenario's set", () => {
     const house = (ids: string[], modularSetIds?: string[]) => ({

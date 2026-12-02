@@ -5,6 +5,7 @@
  */
 import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
 import type { GlobalVillainCards } from "@mc/sync-worker/global-protocol";
+import { artLanguageNow } from "../../art/art-source.js";
 import { appSession } from "../../session.js";
 import { campaignPool } from "../../content/campaign-pool.js";
 import { poolSourceOf, poolSpecOf } from "../../content/pool-spec.js";
@@ -347,7 +348,8 @@ export class BuilderState {
         identityId: identity.id as string,
         deck,
         filter,
-        sort: this.sort,
+        // The worker has no card language of its own: Type sorts by the label the card shows.
+        sort: { ...this.sort, typeLang: artLanguageNow() },
         packs: packInfos(),
         held,
         hideSignature: this.rules().signature === "hidden",

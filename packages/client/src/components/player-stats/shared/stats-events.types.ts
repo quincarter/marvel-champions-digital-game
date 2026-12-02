@@ -53,6 +53,9 @@ export const statsEvent = (detail: StatsEventDetail): StatsEvent =>
 /** Not a press, so not guarded: the page finished drawing, and the focus stops may have changed. */
 export const STATS_RENDERED = "mc-player-stats-rendered";
 
+/** The "Show more" popup opened or closed: `detail.id` is the open strip (null once closed), `detail.previous` the one before. */
+export const STATS_MORE_CHANGED = "mc-stats-more-changed";
+
 declare global {
   interface HTMLElementEventMap {
     "mc-player-stats": StatsEvent;

@@ -169,6 +169,8 @@ export interface HeroCardsView {
   readonly groups: readonly {
     readonly id: string;
     readonly title: string;
+    /** How many of `cards` the list shows before "Show more" (after the hidden hero cards are left out). */
+    readonly limit: number;
     readonly cards: readonly {
       readonly cardId: string;
       readonly value: string;
@@ -200,6 +202,8 @@ export interface DeckView {
   readonly detail: string;
   /** Games of the deck that carry card numbers; the cards below come from those only. */
   readonly tracked: number;
+  /** How many of `cards` the Decks tab shows before "Show more". */
+  readonly limit: number;
   /** The deck's most played cards. */
   readonly cards: readonly {
     readonly cardId: string;
@@ -306,6 +310,32 @@ const ASPECTS = new Set(Object.keys(ASPECT_LABELS));
 const UNPLAYED_TYPES: ReadonlySet<string> = new Set(["ally", "event", "support", "upgrade"]);
 /** How many cards a top list shows. */
 const TOP = 5;
+/**
+ * How many cards the model keeps per card list. The page shows the first `limit` after "Hide hero cards" has taken its
+ * own out, so a hidden card is replaced by the next one (#1135), and "Show more" draws the whole list as a histogram.
+ */
+const POOL = 30;
+/** How many cards a list keeps at most, for the page's "Top 30" wording (a list this long may have been cut). */
+export const STATS_POOL = POOL;
+
+/** The most cards a list ever keeps, hero cards and all: what the worker posts stays small however many heroes were played. */
+const POOL_HARD_MAX = POOL * 4;
+
+/**
+ * A filter that keeps a sorted list's cards until `POOL` + 1 of them are not a hero's own (the extra one tells the page the
+ * list was cut), and never more than `POOL_HARD_MAX` in all: the "Hide hero cards" toggle leaves the hero's own out, and a
+ * player with several heroes would otherwise fill the whole pool with them and leave a gap.
+ */
+export function withinPool<T>(names: StatsNames, idOf: (item: T) => string): (item: T) => boolean {
+  let kept = 0;
+  let total = 0;
+  return (item) => {
+    if (kept > POOL || total >= POOL_HARD_MAX) return false;
+    total++;
+    if (!names.cardAspect(idOf(item))?.startsWith("hero:")) kept++;
+    return true;
+  };
+}
 /** A hero, villain or side scheme needs this many games before it can be "best" or "hardest". */
 const MIN_SAMPLE = 3;
 
@@ -925,7 +955,7 @@ function heroCardsOf(identityCardId: string, games: readonly GameFacts[], names:
     const list = [...counts.entries()]
       .filter(([id]) => keep(id))
       .sort(([a, x], [b, y]) => y.total - x.total || y.games - x.games || nameOf(a).localeCompare(nameOf(b)))
-      .slice(0, TOP);
+      .filter(withinPool(names, ([id]) => id));
     if (list.length === 0) return;
     rows.push({ kind: "note", id: `${identityCardId}:${key}:head`, text: label });
     for (const [id, entry] of list) {
@@ -968,7 +998,7 @@ function heroCardsOf(identityCardId: string, games: readonly GameFacts[], names:
       (a, b) =>
         a.playedIn / a.games - b.playedIn / b.games || b.games - a.games || nameOf(a.id).localeCompare(nameOf(b.id)),
     )
-    .slice(0, TOP);
+    .filter(withinPool(names, (entry) => entry.id));
   if (unplayed.length > 0) {
     rows.push({ kind: "note", id: `${identityCardId}:unplayed:head`, text: "Rarely played (not counting resources)" });
     for (const entry of unplayed) {
@@ -1175,14 +1205,34 @@ function overviewTilesOf(
   return { tiles, note: note?.kind === "note" ? note.text : null };
 }
 
+/** A hero's cards section with each card list cut to its first `TOP` rows: what is posted from the worker stays small. */
+export function topOfSection(section: StatsSection): StatsSection {
+  let inGroup = 0;
+  const rows = section.rows.filter((row) => {
+    if (row.kind === "note") {
+      inGroup = 0;
+      return true;
+    }
+    if (!row.cardId) return true;
+    return ++inGroup <= TOP;
+  });
+  return { ...section, rows };
+}
+
 /** A hero's cards section, as the Cards by hero tab draws it: aspect rows, then each group's cards. */
 function heroCardsViewOf(section: StatsSection, identityCardId: string, name: string): HeroCardsView {
   const aspects: { aspect: string; label: string; detail: string }[] = [];
-  const groups: { id: string; title: string; cards: { cardId: string; value: string; detail: string }[] }[] = [];
+  const groups: {
+    id: string;
+    title: string;
+    limit: number;
+    cards: { cardId: string; value: string; detail: string }[];
+  }[] = [];
   let note: string | null = null;
   for (const row of section.rows) {
     if (row.kind === "note") {
-      if (row.id.endsWith(":head")) groups.push({ id: row.id.replace(/:head$/, ""), title: row.text, cards: [] });
+      if (row.id.endsWith(":head"))
+        groups.push({ id: row.id.replace(/:head$/, ""), title: row.text, limit: TOP, cards: [] });
       else note = row.text;
       continue;
     }
@@ -1239,7 +1289,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
   const byName = (a: string, b: string): number => nameOf(a).localeCompare(nameOf(b));
   const groups: HeroCardsView["groups"][number][] = [];
   const group = (id: string, title: string, cards: HeroCardsView["groups"][number]["cards"]): void => {
-    if (cards.length > 0) groups.push({ id, title, cards });
+    if (cards.length > 0) groups.push({ id, title, limit: ALL_TOP, cards });
   };
   group(
     "all:played",
@@ -1247,7 +1297,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     [...plays.entries()]
       .filter(([id]) => played(id))
       .sort(([a, x], [b, y]) => y - x || byName(a, b))
-      .slice(0, ALL_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([id, n]) => ({
         cardId: id,
         value: `${n}×`,
@@ -1259,7 +1309,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     "Most activated",
     [...activations.entries()]
       .sort(([a, x], [b, y]) => y - x || byName(a, b))
-      .slice(0, ALL_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([id, n]) => ({
         cardId: id,
         value: `${n}×`,
@@ -1272,7 +1322,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     [...cameOut.entries()]
       .filter(([id, n]) => played(id) && n >= MIN_SAMPLE)
       .sort(([a, x], [b, y]) => (wonOut.get(b) ?? 0) / y - (wonOut.get(a) ?? 0) / x || y - x || byName(a, b))
-      .slice(0, ALL_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([id, n]) => ({
         cardId: id,
         value: percent(wonOut.get(id) ?? 0, n),
@@ -1293,7 +1343,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
       [...totals.entries()]
         .filter(([, n]) => n > 0)
         .sort(([a, x], [b, y]) => y - x || byName(a, b))
-        .slice(0, ALL_TOP)
+        .filter(withinPool(names, ([id]) => id))
         .map(([card, n]) => ({
           cardId: card,
           value: unit === "damage" ? `${n}` : `${n}×`,
@@ -1313,7 +1363,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     [...paid.entries()]
       .filter(([card]) => played(card))
       .sort(([a, x], [b, y]) => y - x || byName(a, b))
-      .slice(0, ALL_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([card, n]) => ({ cardId: card, value: `${n}×`, detail: `Played ${plays.get(card) ?? 0}×` })),
   );
   group(
@@ -1322,7 +1372,7 @@ function allCardsOf(games: readonly GameFacts[], names: StatsNames): HeroCardsVi
     [...inDeck.entries()]
       .filter(([id, n]) => played(id) && n >= 2 && (cameOut.get(id) ?? 0) / n < 0.5)
       .sort(([a, x], [b, y]) => (cameOut.get(a) ?? 0) / x - (cameOut.get(b) ?? 0) / y || y - x || byName(a, b))
-      .slice(0, ALL_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([id, n]) => ({
         cardId: id,
         value: (cameOut.get(id) ?? 0) === 0 ? "never" : `${cameOut.get(id)} of ${n}`,
@@ -1376,7 +1426,7 @@ function decksOf(games: readonly GameFacts[], names: StatsNames): DeckView[] {
     const cards = [...plays.entries()]
       .filter(([cardId]) => !(names.cardType(cardId) ?? "").includes("identity"))
       .sort(([a, x], [b, y]) => y.total - x.total || y.games - x.games || heroName(a).localeCompare(heroName(b)))
-      .slice(0, DECK_TOP)
+      .filter(withinPool(names, ([id]) => id))
       .map(([cardId, entry]) => ({
         cardId,
         value: `${entry.total}×`,
@@ -1401,6 +1451,7 @@ function decksOf(games: readonly GameFacts[], names: StatsNames): DeckView[] {
         `${percent(wins, entries.length)} won`,
       ].join(" · "),
       tracked: seats.length,
+      limit: DECK_TOP,
       cards,
     };
   });
@@ -1936,7 +1987,8 @@ export function playerStatsOf(saves: readonly SaveMeta[], names: StatsNames, fil
   const heroCards: HeroCardsView[] = [];
   for (const id of heroes) {
     const cards = heroCardsOf(id, games, names);
-    sections.push(cards);
+    // The section the worker posts is cut back to the top few of each list; the cards view keeps the whole pool.
+    sections.push(topOfSection(cards));
     heroCards.push(heroCardsViewOf(cards, id, names.cardName(id) ?? id));
   }
   const villainScenario = (name: string): string | undefined =>

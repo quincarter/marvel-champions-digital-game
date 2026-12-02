@@ -1,0 +1,3 @@
+kind: Changed
+body: Warn before Hercules exhausts while Protect Humanity and an ally are in play, since an exhausted Hercules can't defend the villain's attack and keeps the labor counter (#1135)
+time: 2026-12-02T08:35:10.0619043-05:00

@@ -67,11 +67,19 @@ describe("deck builder view between visits (issue #531)", () => {
       }),
     });
     expect(deckBuilderView(storage)).toEqual({
-      sort: { primary: "match", secondary: "cost" },
+      // Match has no Then (#1135), so the saved second key goes with the unknown first.
+      sort: { primary: "match", secondary: null },
       filter: {},
       poolView: "grid",
       deckSort: "aspect",
     });
+  });
+
+  test("a second key saved under Name or Match is dropped (#1135)", () => {
+    const storage = memory({
+      [DECK_BUILDER_VIEW_KEY]: JSON.stringify({ sort: { primary: "name", secondary: "cost" } }),
+    });
+    expect(deckBuilderView(storage).sort).toEqual({ primary: "name", secondary: null });
   });
 
   test("a single pack or wave an older view kept comes back as a list of one (issue #977)", () => {

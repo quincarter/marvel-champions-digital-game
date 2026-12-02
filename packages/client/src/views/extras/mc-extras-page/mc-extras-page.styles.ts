@@ -46,7 +46,8 @@ export const McExtrasPageStyles = css`
     padding: 14px var(--gutter) var(--gutter);
   }
   mc-extras-shelf,
-  mc-extras-tracks {
+  mc-extras-tracks,
+  mc-extras-mods {
     flex: 1 1 0;
     min-height: 60px;
   }

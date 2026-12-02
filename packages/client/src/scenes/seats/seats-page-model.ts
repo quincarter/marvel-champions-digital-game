@@ -139,6 +139,9 @@ export function buildSeatsPage(input: PageInput): PageBuild {
       tipAspect: st.tipAspect,
       heroArt: book.tileArt.choice,
       randomAvailable: book.randomCandidates(options, seating, st.search.rankedFor).length > 0,
+      randomSettingEmpty:
+        book.randomCandidates(options, seating, st.search.rankedFor).length === 0 &&
+        book.randomCandidates(options, seating, st.search.rankedFor, "any").length > 0,
       rankedFor: st.search.rankedFor,
     }),
     roster: { ...roster, ...input.paging },

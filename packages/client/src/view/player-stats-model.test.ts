@@ -2,7 +2,15 @@ import { describe, expect, test } from "vitest";
 import type { SessionConfig } from "../engine/host.js";
 import { SAVE_SCHEMA, type SaveMeta } from "../engine/game-storage.js";
 import type { GameSummary, SeatSummary } from "../engine/game-summary.js";
-import { playerStatsOf, type StatRow, type StatsNames, type StatsSection } from "./player-stats-model.js";
+import {
+  STATS_POOL,
+  topOfSection,
+  withinPool,
+  playerStatsOf,
+  type StatRow,
+  type StatsNames,
+  type StatsSection,
+} from "./player-stats-model.js";
 
 const CARDS: Record<string, { name: string; type: string; aspect?: string }> = {
   spidey: { name: "Spider-Man", type: "hero_identity" },
@@ -401,6 +409,17 @@ describe("playerStatsOf: the Cards by hero tab", () => {
     expect(su.title).toBe("Most played supports and upgrades");
     expect(su.cards[0]).toMatchObject({ cardId: "webs", value: "2×" });
     expect(spidey.groups.find((g) => g.id === "spidey:unplayed")?.cards.map((c) => c.cardId)).toEqual(["bot", "tac"]);
+  });
+
+  test("a group keeps more cards than it shows, so hiding hero cards can fill the strip (#1135)", () => {
+    const many = Array.from({ length: 12 }, (_, i) => `ally${i}`);
+    const names: StatsNames = { ...NAMES, cardType: (id) => (id.startsWith("ally") ? "ally" : NAMES.cardType(id)) };
+    const plays = Object.fromEntries(many.map((id, i) => [id, 12 - i]));
+    const stats = playerStatsOf([meta({ summary: summary({ seats: [seat({ plays })] }) })], names);
+    const allies = stats.heroCards[0]!.groups.find((g) => g.id === "spidey:ally")!;
+    expect(allies.limit).toBe(5);
+    expect(allies.cards).toHaveLength(12);
+    expect(allies.cards[0]!.cardId).toBe("ally0");
   });
 
   test("a hero with only older games has a note and no groups", () => {
@@ -888,5 +907,52 @@ describe("playerStatsOf: room games (#909)", () => {
     expect(playerStatsOf([a, b], NAMES).header.record).toBe("1–0");
     const other = meta({ roomPlay: room({ role: "guest", gameKey: "r:2", mySeats: ["p1"] }) });
     expect(playerStatsOf([a, b, other], NAMES).header.record).toBe("2–0");
+  });
+});
+
+describe("the card pool (#1135)", () => {
+  const POOL_NAMES: StatsNames = {
+    ...NAMES,
+    cardAspect: (id) => (id.startsWith("own") ? "hero:spidey" : "justice"),
+  };
+
+  test("withinPool keeps hero cards from using up the pool and stops after one card past it", () => {
+    // Ten of the hero's own cards ranked first, then 40 others.
+    const ids = [...Array.from({ length: 10 }, (_, i) => `own${i}`), ...Array.from({ length: 40 }, (_, i) => `x${i}`)];
+    const kept = ids.filter(withinPool(POOL_NAMES, (id: string) => id));
+    const others = kept.filter((id) => !id.startsWith("own"));
+    // All ten own cards stay, and 30 + 1 others: the one extra is how the page knows the list was cut.
+    expect(kept.filter((id) => id.startsWith("own"))).toHaveLength(10);
+    expect(others).toHaveLength(STATS_POOL + 1);
+    expect(kept.at(-1)).toBe(`x${STATS_POOL}`);
+  });
+
+  test("withinPool never keeps more than a hard maximum, even of hero cards", () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `own${i}`);
+    expect(ids.filter(withinPool(POOL_NAMES, (id: string) => id)).length).toBe(STATS_POOL * 4);
+  });
+
+  test("the posted cards:<hero> section keeps 5 card rows a group while heroCards keeps the pool", () => {
+    const many = Array.from({ length: 12 }, (_, i) => `ally${i}`);
+    const names: StatsNames = { ...NAMES, cardType: (id) => (id.startsWith("ally") ? "ally" : NAMES.cardType(id)) };
+    const plays = Object.fromEntries(many.map((id, i) => [id, 12 - i]));
+    const stats = playerStatsOf([meta({ summary: summary({ seats: [seat({ plays })] }) })], names);
+    const posted = stats.sections.find((s) => s.id === "cards:spidey")!;
+    const cardRows = posted.rows.filter((r) => r.kind === "stat" && r.id.startsWith("spidey:ally:"));
+    expect(cardRows).toHaveLength(5);
+    expect(stats.heroCards[0]!.groups.find((g) => g.id === "spidey:ally")!.cards).toHaveLength(12);
+    // topOfSection on its own: a longer group is cut, a note and a row with no card are kept.
+    const rows = [
+      { kind: "note" as const, id: "g:head", text: "G" },
+      ...Array.from({ length: 8 }, (_, i) => ({
+        kind: "stat" as const,
+        id: `g:${i}`,
+        label: "",
+        value: "",
+        detail: "",
+        cardId: `c${i}`,
+      })),
+    ];
+    expect(topOfSection({ id: "cards:x", title: "", count: "", rows }).rows).toHaveLength(6);
   });
 });

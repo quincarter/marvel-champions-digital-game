@@ -9,15 +9,18 @@
  * 3. each member's response window, with its results, so every response sees every instance already dealt.
  */
 
-import { type Ctx, popFrame, pushFrames, setFrame } from "../ctx.js";
-import { characterProfile, getInstance } from "../query.js";
+import { type Ctx, emit, findFrame, popFrame, pushFrames, setFrame } from "../ctx.js";
+import { characterProfile, getInstance, villainOf } from "../query.js";
 import { cardsInPlay, sourcePlayerOf } from "../select.js";
 import type { ReportTarget, StackFrame, Vars } from "../stack.js";
+import type { FrameId } from "../ids.js";
 import { EXCESS_AS_DEALT_RESULT, type TriggerEvent } from "../trigger-events.js";
 import { checkDefeats } from "./defeat.js";
 import {
   applyDamage,
   asDamaged,
+  damageDefeatHint,
+  reportVillainStageFall,
   excessAsDealtOf,
   excessDamageOf,
   piercedBeforeInterrupts,
@@ -25,7 +28,7 @@ import {
   withUsedStat,
 } from "./event.js";
 import { base, type Frame } from "./frames.js";
-import { endedAttackDamageGroup } from "./eliminated-attack.js";
+import { endedAttackDamageGroup, endedByElimination } from "./eliminated-attack.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 
 type DamageEvent = Extract<TriggerEvent, { kind: "dealDamage" }>;
@@ -34,6 +37,8 @@ export const damageGroupFrame = (
   ctx: Ctx,
   events: readonly DamageEvent[],
   reportTo: ReportTarget | null,
+  /** A divided basic attack's shares (`Frame<"damageGroup">.attackShares`, `.responsesWith`). */
+  shares?: { readonly responsesWith: FrameId },
 ): StackFrame => ({
   ...base(ctx),
   kind: "damageGroup",
@@ -41,11 +46,20 @@ export const damageGroupFrame = (
   stage: "interrupts",
   cursor: 0,
   reportTo,
+  ...(shares ? { attackShares: true as const, responsesWith: shares.responsesWith } : {}),
 });
 
 export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): void {
   // An enemy attack's shares, the attack ended by a player's elimination before they were dealt (RRG 1.8 p. 34).
-  if (endedAttackDamageGroup(ctx, frame)) return;
+  if (endedAttackDamageGroup(ctx, frame)) {
+    emitGroupResolved(ctx, frame.frameId, frame.members, true);
+    return;
+  }
+  // A divided basic attack's shares, the attack ended by its player's elimination (RRG 1.8 "Player Elimination",
+  // p. 34) while their damage interrupts resolved: the damage is simultaneous (FAQ "Wasp (#1C)", p. 61), so none of
+  // it has been placed yet, and none is. The attack's last share ends it (`endEliminatedAttack`): no retaliate, no
+  // "after … attacks". Once placed (`responses`, `done`), the group finishes as usual.
+  if (endedDividedAttackGroup(ctx, frame)) return;
   switch (frame.stage) {
     case "interrupts": {
       const member = frame.members[frame.cursor];
@@ -100,6 +114,19 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
         members.push({ ...member, event, vars: vars as Vars });
       }
       setFrame(ctx, { ...frame, members, stage: "responses" });
+      emitGroupResolved(ctx, frame.frameId, members, false);
+      // A divided basic attack's shares: one defeat sweep, each share's damage defeating, spilling and reporting as an
+      // attack's damage does (`damageDefeatHint`; wave 5 Q49).
+      if (frame.attackShares) {
+        const dealt = members.filter((member) => !member.cancelled);
+        const villainsBefore = dealt.map((member) => villainOf(ctx.state, member.event.targetInstanceId));
+        checkDefeats(
+          ctx,
+          dealt.map((member) => damageDefeatHint(ctx, member.event, undefined, member.vars.excessDealt ?? 0)),
+        );
+        dealt.forEach((member, i) => reportVillainStageFall(ctx, member.event, undefined, villainsBefore[i]));
+        return;
+      }
       // What dealt each member's damage, so a defeat knows its source and whether it was an attack's (an enemy attack
       // that deals indirect damage, docs/phase7-wave3.md §3.16 and §3.45).
       // Each member's excess rides onto its defeat, for "if this minion was defeated with excess damage" (§4.1 Q68).
@@ -141,6 +168,7 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
             slots: (member.vars.amount ?? 0) > 0 ? { damaged: [member.event.targetInstanceId] } : {},
             reportTo: frame.reportTo,
             endEffects: [],
+            ...(frame.responsesWith !== undefined ? { responsesWith: frame.responsesWith } : {}),
           })),
       );
       return;
@@ -149,4 +177,38 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       popFrame(ctx);
       return;
   }
+}
+
+/** Takes off the undealt damage group of a divided basic attack its player's elimination ended (see the call). */
+function endedDividedAttackGroup(ctx: Ctx, frame: Frame<"damageGroup">): boolean {
+  if (frame.attackShares !== true || frame.responsesWith === undefined) return false;
+  if (frame.stage !== "interrupts" && frame.stage !== "apply") return false;
+  const leader = findFrame(ctx.state, frame.responsesWith);
+  if (leader?.kind !== "event" || !endedByElimination(leader)) return false;
+  // Logged as the attack's end (`playerAttackEnded`) by its last share, as an enemy attack's undealt shares are.
+  emitGroupResolved(ctx, frame.frameId, frame.members, true);
+  popFrame(ctx);
+  return true;
+}
+
+/**
+ * `damageGroupResolved`: what each member placed, in member order (`vars.amount`, measured as `apply` placed it), so a
+ * reader need not match `damageDealt` lines to members by target. `aborted`: taken off before anything was placed.
+ */
+function emitGroupResolved(
+  ctx: Ctx,
+  frameId: FrameId,
+  members: Frame<"damageGroup">["members"],
+  aborted: boolean,
+): void {
+  emit(ctx, {
+    type: "damageGroupResolved",
+    frameId,
+    members: members.map((member) => ({
+      targetInstanceId: member.event.targetInstanceId,
+      taken: aborted || member.cancelled ? 0 : (member.vars.amount ?? 0),
+      cancelled: member.cancelled,
+    })),
+    ...(aborted ? { aborted: true as const } : {}),
+  });
 }

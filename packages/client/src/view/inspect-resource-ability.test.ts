@@ -114,3 +114,30 @@ describe("describeGeneration, read from the registry's own resource abilities", 
     );
   });
 });
+
+describe("a form-bound resource ability in the other form (issue #1135)", () => {
+  test("says it is hero form only while the owner is in alter-ego form", async () => {
+    const { store, muscles } = await colossusWithMuscles();
+    const state = store.state.game!;
+    const owner = state.players[0]!;
+    const alterEgo = {
+      ...state,
+      players: [{ ...owner, identity: { ...owner.identity, form: "alterEgo" as const } }, ...state.players.slice(1)],
+    };
+    const note = inspectModel(alterEgo, muscles, null, owner.playerId, POOL_DEPS).resourceNote;
+    expect(note).toContain("Hero form only: flip to hero form to use it.");
+    expect(inspectModel(state, muscles, null, owner.playerId, POOL_DEPS).resourceNote).not.toContain("Hero form only");
+  });
+
+  test("an Alter-Ego Resource says alter-ego form only while the owner is in hero form (Banner's Laboratory)", async () => {
+    const { store, muscles } = await colossusWithMuscles();
+    const state = store.state.game!;
+    const owner = state.players[0]!;
+    // Banner's Laboratory (10008) is "Alter-Ego Resource": stand it in for the muscles on the table, owner in hero form.
+    const lab = {
+      ...state,
+      instances: { ...state.instances, [muscles]: { ...state.instances[muscles]!, cardId: "10008" as never } },
+    };
+    expect(inspectModel(lab, muscles, null, owner.playerId, POOL_DEPS).resourceNote).toContain("Alter-ego form only");
+  });
+});

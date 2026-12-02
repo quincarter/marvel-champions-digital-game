@@ -368,6 +368,159 @@ export function parsePackAchievements(data: unknown): readonly PackAchievement[]
   return out;
 }
 
+/** Text a pack shows the player: plain text, or one string per language (`en` required, `es` optional). */
+export type PackText = string | { readonly en: string; readonly es?: string };
+
+/** A yes/no setting a mod declares for itself. */
+export interface PackToggleSetting {
+  /** Stable id (lowercase letters, digits, single dashes); the player's saved value is stored under it. */
+  readonly id: string;
+  readonly kind: "toggle";
+  readonly default: boolean;
+  readonly label: PackText;
+  readonly detail?: PackText;
+}
+
+/** One entry of a choice setting. `value` is what is stored; it follows the id format. */
+export interface PackSettingOption {
+  readonly value: string;
+  readonly label: PackText;
+}
+
+/** A pick-one setting a mod declares for itself. `default` is one of the options' values. */
+export interface PackChoiceSetting {
+  readonly id: string;
+  readonly kind: "choice";
+  readonly default: string;
+  readonly label: PackText;
+  readonly detail?: PackText;
+  readonly options: readonly PackSettingOption[];
+}
+
+/**
+ * One user setting a pack declares in its manifest's optional `settings` list (shown under Extras with the pack).
+ * Data only: it names a value the player can change, never code.
+ */
+export type PackSetting = PackToggleSetting | PackChoiceSetting;
+
+export const PACK_SETTING_KINDS: readonly PackSetting["kind"][] = ["toggle", "choice"];
+export const PACK_SETTINGS_MAX = 12;
+export const PACK_SETTING_ID_MAX = 48;
+export const PACK_SETTING_LABEL_MAX = 48;
+export const PACK_SETTING_DETAIL_MAX = 200;
+export const PACK_SETTING_OPTIONS_MIN = 2;
+export const PACK_SETTING_OPTIONS_MAX = 8;
+
+const SETTING_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function packTextProblems(value: unknown, field: string, max: number): string[] {
+  const check = (text: unknown, name: string): string[] => {
+    if (typeof text !== "string" || text.trim() === "") return [`${name} must be non-empty text`];
+    const length = text.trim().length;
+    return length > max ? [`${name} is ${length} characters, over the ${max} limit`] : [];
+  };
+  if (!isRecordValue(value)) return check(value, field);
+  const problems: string[] = [];
+  for (const key of Object.keys(value))
+    if (key !== "en" && key !== "es") problems.push(`${field}.${key} is not a language (use en, es)`);
+  problems.push(...check(value.en, `${field}.en`));
+  if (value.es !== undefined) problems.push(...check(value.es, `${field}.es`));
+  return problems;
+}
+
+/** The problems with one setting's own shape. Messages start with the field. */
+function settingShapeProblems(entry: unknown): string[] {
+  if (!isRecordValue(entry)) return ["must be an object { id, kind, default, label }"];
+  const problems: string[] = [];
+  const choice = entry.kind === "choice";
+  const allowed = ["id", "kind", "default", "label", "detail", ...(choice ? ["options"] : [])];
+  for (const key of Object.keys(entry)) if (!allowed.includes(key)) problems.push(`${key} is not a setting field`);
+  if (typeof entry.id !== "string" || !SETTING_ID.test(entry.id) || entry.id.length > PACK_SETTING_ID_MAX)
+    problems.push(`id must be lowercase letters, digits and single dashes, at most ${PACK_SETTING_ID_MAX} characters`);
+  if (entry.kind !== "toggle" && entry.kind !== "choice")
+    problems.push(`kind must be one of ${PACK_SETTING_KINDS.join(", ")}`);
+  problems.push(...packTextProblems(entry.label, "label", PACK_SETTING_LABEL_MAX));
+  if (entry.detail !== undefined) problems.push(...packTextProblems(entry.detail, "detail", PACK_SETTING_DETAIL_MAX));
+  if (entry.kind === "toggle") {
+    if (typeof entry.default !== "boolean") problems.push("default must be true or false for a toggle");
+  } else if (choice) {
+    const options = entry.options;
+    const values = new Set<string>();
+    if (!Array.isArray(options)) problems.push("options must be a list of { value, label }");
+    else {
+      if (options.length < PACK_SETTING_OPTIONS_MIN || options.length > PACK_SETTING_OPTIONS_MAX)
+        problems.push(
+          `options has ${options.length} entries; a choice needs ${PACK_SETTING_OPTIONS_MIN} to ${PACK_SETTING_OPTIONS_MAX}`,
+        );
+      (options as unknown[]).forEach((option, index) => {
+        if (!isRecordValue(option)) return void problems.push(`options[${index}] must be an object { value, label }`);
+        for (const key of Object.keys(option))
+          if (key !== "value" && key !== "label") problems.push(`options[${index}].${key} is not an option field`);
+        const value = option.value;
+        if (typeof value !== "string" || !SETTING_ID.test(value) || value.length > PACK_SETTING_ID_MAX)
+          problems.push(
+            `options[${index}].value must be lowercase letters, digits and single dashes, at most ${PACK_SETTING_ID_MAX} characters`,
+          );
+        else if (values.has(value)) problems.push(`options[${index}].value "${value}" is used by two options`);
+        else values.add(value);
+        problems.push(...packTextProblems(option.label, `options[${index}].label`, PACK_SETTING_LABEL_MAX));
+      });
+    }
+    if (typeof entry.default !== "string" || !values.has(entry.default))
+      problems.push("default must be the value of one of the options");
+  }
+  return problems;
+}
+
+/**
+ * Everything wrong with a pack's `settings`, as messages (each starts with its entry, `[0] ...`; the caller adds the
+ * `pack.json settings` path): list shape and size, each entry's shape, ids unique, a default that fits the kind.
+ */
+export function packSettingProblems(settings: unknown): string[] {
+  if (settings === undefined) return [];
+  if (!Array.isArray(settings)) return ["must be a list of { id, kind, default, label }"];
+  const problems: string[] = [];
+  if (settings.length > PACK_SETTINGS_MAX)
+    problems.push(`has ${settings.length} settings, over the ${PACK_SETTINGS_MAX} limit`);
+  const seen = new Set<string>();
+  // Past the cap only the count is reported, so a huge list doesn't flood the output.
+  (settings.slice(0, PACK_SETTINGS_MAX) as unknown[]).forEach((entry, index) => {
+    for (const message of settingShapeProblems(entry)) problems.push(`[${index}] ${message}`);
+    const id = isRecordValue(entry) ? entry.id : undefined;
+    if (typeof id === "string") {
+      if (seen.has(id)) problems.push(`[${index}] id "${id}" is used by two settings`);
+      seen.add(id);
+    }
+  });
+  return problems;
+}
+
+/**
+ * A pack's declared settings from untrusted data (a `pack.json`): the valid entries, in order, with the first of any
+ * repeated id kept and at most `PACK_SETTINGS_MAX`. Invalid entries are dropped, never thrown on; anything but a list
+ * gives `[]`. This is how the client reads `manifest.settings`.
+ */
+export function parsePackSettings(data: unknown): readonly PackSetting[] {
+  if (!Array.isArray(data)) return [];
+  const out: PackSetting[] = [];
+  const seen = new Set<string>();
+  for (const entry of data as unknown[]) {
+    if (out.length >= PACK_SETTINGS_MAX) break;
+    if (settingShapeProblems(entry).length > 0) continue;
+    const one = entry as PackSetting;
+    if (seen.has(one.id)) continue;
+    seen.add(one.id);
+    out.push(structuredClone(one));
+  }
+  return out;
+}
+
+/** `text` in `lang`: a plain string as is; a per-language one in `lang`, else its English. */
+export function resolvePackText(text: PackText, lang: string): string {
+  if (typeof text === "string") return text;
+  return (lang === "es" ? text.es : undefined) ?? text.en;
+}
+
 /** The most search tags one pack may carry, and the longest one (after trimming). */
 export const PACK_TAGS_MAX = 8;
 export const PACK_TAG_MAX_LENGTH = 24;
@@ -502,6 +655,11 @@ export interface PackManifest {
    * `PACK_TAG_MAX_LENGTH` characters, unique ignoring case. The catalog lists them after the pack's kind.
    */
   readonly tags?: readonly string[];
+  /**
+   * The pack's own user settings (`PackSetting`), shown under Extras with the pack. Optional and data only; a pack
+   * without it is unchanged, so adding it needed no `PACK_SCHEMA_VERSION` bump (like `achievements` and `tags`).
+   */
+  readonly settings?: readonly PackSetting[];
   /**
    * The release wave (one of `PACK_WAVE_IDS`, a `Cycle.id`) whose shelf the pack's heroes and scenarios sit beside when
    * the player mixes custom content in with the official content.

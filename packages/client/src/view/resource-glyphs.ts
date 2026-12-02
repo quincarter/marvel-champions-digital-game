@@ -1,0 +1,60 @@
+/**
+ * The one map from a resource type to how it is drawn as a glyph (issue #1135): the Champions icon font's picture
+ * where the font can be used, a plain letter where it cannot (a screen reader's text, a test, a browser that has not
+ * loaded the face). Hand pips, the deck-top strip, the no-scan card face, Inspect and the attachment removal cost all
+ * read it, so a resource looks the same everywhere. The type is never carried by color alone: the glyph says which.
+ */
+import type { ResourceIconType } from "@mc/content";
+import { font, type TypeSpec } from "../tokens.js";
+
+/** The font's letters (either case draws the same glyph; `fonts/champions-icons.css`). */
+export const ICON_GLYPH = {
+  physical: "p",
+  mental: "m",
+  energy: "e",
+  wild: "w",
+  hero: "g",
+} as const;
+
+/** The plain letters, used where the icon font cannot be. */
+export const RESOURCE_LETTER: Readonly<Record<ResourceIconType, string>> = {
+  physical: "P",
+  mental: "M",
+  energy: "E",
+  wild: "W",
+};
+
+/** The icon font's family name, for CSS (`font-family`) and Phaser alike. */
+export const RESOURCE_GLYPH_FAMILY = font.icons;
+
+let iconsLoaded = false;
+
+/**
+ * Whether the icon face is loaded and drawable now. False outside a browser. Once true it stays true (a loaded face
+ * stays loaded), as `documentFontReady` does. `document.fonts.check` also returns true when the family is not
+ * registered at all, which is fine here: the face is declared in `fonts/champions-icons.css`.
+ */
+export function iconFontReady(): boolean {
+  if (iconsLoaded) return true;
+  try {
+    iconsLoaded = typeof document !== "undefined" && document.fonts.check(`12px "${font.icons}"`);
+  } catch {
+    iconsLoaded = false;
+  }
+  return iconsLoaded;
+}
+
+/** Test hook: forget that the face loaded. */
+export function resetIconFontReady(): void {
+  iconsLoaded = false;
+}
+
+/** The text for one resource: the icon font's letter when `useIcons`, else the plain letter. */
+export function resourceGlyph(type: ResourceIconType, useIcons: boolean = iconFontReady()): string {
+  return useIcons ? ICON_GLYPH[type] : RESOURCE_LETTER[type];
+}
+
+/** `base` set in the icon font when `useIcons` (never upper-cased, bold or letter-spaced: one weight, one glyph centred), else unchanged. */
+export function resourceGlyphSpec(base: TypeSpec, useIcons: boolean = iconFontReady()): TypeSpec {
+  return useIcons ? { ...base, family: font.icons, weight: 400, uppercase: false, letterSpacing: 0 } : base;
+}

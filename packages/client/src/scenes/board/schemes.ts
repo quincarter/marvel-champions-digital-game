@@ -15,7 +15,7 @@ import { McScrollRegion } from "../../ui/scroll-region.js";
 import { ink, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitWrapped, label, paintPanel, paintThreatMeter } from "../../ui/widgets.js";
-import { counterNote, scenarioAreaTag, type BoardModel, type SchemePanel } from "../../view/board-model.js";
+import { scenarioAreaTag, type BoardModel, type SchemePanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import {
   focusSliceOf,
@@ -29,6 +29,7 @@ import {
 } from "../../view/scheme-list-layout.js";
 import { VariableListScroll } from "../../view/variable-list-scroll.js";
 import { threatFromValue } from "../../view/threat-motion.js";
+import { schemeTokenStrips, schemeTokenStripsForRoom } from "../../view/scheme-token-strips.js";
 import { drawFootStrip } from "./character-panel.js";
 import { FOOT_STRIP_HEIGHT, footStripLayout } from "../../view/foot-strip-layout.js";
 import type { BoardDrawContext } from "./context.js";
@@ -103,7 +104,8 @@ export function drawSchemes(ctx: BoardDrawContext, rect: Rect, model: BoardModel
  */
 function largeInfoExtra(ctx: BoardDrawContext, scheme: SchemePanel): number {
   let extra = 0;
-  if (counterNote(scheme.counters)) extra += 14;
+  // Strips wrap (`footStripLayout`), so each is reserved at its wrapped height; 160 is a narrow-text estimate.
+  for (const token of schemeTokenStrips(scheme)) extra += footStripLayout(token.text, 160).height + 3;
   extra += (scheme.areaNotes?.length ?? 0) * (FOOT_STRIP_HEIGHT + 3);
   if (scheme.tuckedCount > 0 && scheme.tuckedLabel) extra += (scheme.targetNote ? 14 : 0) + FOOT_STRIP_HEIGHT + 3;
   if (ctx.controller.abilityLine(scheme.instanceId)) extra += FOOT_STRIP_HEIGHT + 2;
@@ -482,11 +484,6 @@ export function drawScheme(
       ? nameText.y + nameText.height
       : text.y;
   const firstLineTop = abilityTop;
-  const counterText = counterNote(scheme.counters);
-  if (counterText && abilityTop + 14 <= meter.y - 2) {
-    label(scene, textLeft, abilityTop, counterText, typeRole.label, surface.ink.hex, ink.meta * dim);
-    abilityTop += 14;
-  }
   // A scenario area the scheme loses on (The Grand Collection's "at least 5 per hero cards in The Collection"): its
   // count against that limit, here beside the scheme rather than only on the encounter piles' column, which a phone
   // keeps on another tab. It comes before the ability line, which gives way when the row is short. Tapping it opens
@@ -542,6 +539,37 @@ export function drawScheme(
       dim,
     );
     textBottom = Math.max(textBottom, abilityTop + abilityHeight);
+    abilityTop += abilityHeight + 3;
+  }
+  // Counters, then acceleration tokens, last and only where the room is left (issue #1135): the area notes and the
+  // ability line above matter more to a short row.
+  // The ability line's floor (48px under the text top) is for the ability line; with nothing drawn above the strips
+  // (no area note, tucked strip or ability line) they start right under the subtitle, on any row, so a phone's short
+  // Threat-tab row has room for them.
+  if (abilityTop === firstLineTop)
+    abilityTop = Math.min(abilityTop, subtitleTop + Math.ceil(subtitleText.visible ? subtitleText.height : 0) + 2);
+  const allStrips = schemeTokenStrips(scheme);
+  const stripRoom = meter.y - 4 - abilityTop;
+  const stripsHeight = allStrips.reduce((sum, strip) => sum + footStripLayout(strip.text, textWidth).height + 3, -3);
+  const rowStrips = schemeTokenStripsForRoom(
+    allStrips,
+    stripsHeight <= stripRoom,
+    (line) => footStripLayout(line, textWidth).height <= FOOT_STRIP_HEIGHT && FOOT_STRIP_HEIGHT <= stripRoom,
+  );
+  for (const token of rowStrips) {
+    const room = meter.y - 4 - abilityTop;
+    if (room < FOOT_STRIP_HEIGHT) break;
+    const height = footStripLayout(token.text, textWidth).height;
+    const stripHeight = height <= room ? height : FOOT_STRIP_HEIGHT;
+    drawFootStrip(
+      scene,
+      { x: textLeft, y: abilityTop, width: textWidth, height: stripHeight },
+      token.text,
+      token.kind === "acceleration" ? "threat" : "note",
+      dim,
+    );
+    textBottom = Math.max(textBottom, abilityTop + stripHeight);
+    abilityTop += stripHeight + 3;
   }
   const tallGrowth = tallGrowthFor(meter.y - textBottom - 2, rect.y + rect.height - 3 - (meter.y + meter.height));
   const mg = scene.add.graphics();

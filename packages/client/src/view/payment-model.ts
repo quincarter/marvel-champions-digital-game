@@ -169,6 +169,12 @@ export interface PaymentSourceView extends PaymentSource {
    * set of cards (`exhaustPickOptionId` maps a tap back to one); the strip shows one tile per card instead.
    */
   readonly exhaustFor?: InstanceId;
+  /**
+   * What spending this resource ability does to a counter pile, "Web-Shooter 2 → 1": the card the cost removes counters
+   * from, and its count before and after this use (`counterNoteOf`). Null for a source whose cost removes no fixed
+   * number of counters, and for a hand card.
+   */
+  readonly counterNote: string | null;
 }
 
 /** The stepper beside the requirement: the chosen X and the range the engine allows right now. */
@@ -276,6 +282,8 @@ export interface PaymentView {
    * ("Helped by Ana: the damage"; `cost-help-model.ts`). Empty for an ordinary payment.
    */
   readonly helperLines: readonly string[];
+  /** One "Web-Shooter 2 → 1" per picked source whose cost removes counters (`PaymentSourceView.counterNote`). */
+  readonly counterNotes: readonly string[];
   /**
    * The command to send, when the engine accepts this exact selection. Null
    * while it does not — with the engine's reason in `blockedBy`.
@@ -645,6 +653,7 @@ export function pickGroupTiles(state: GameState, payment: PaymentState): readonl
         orderNote: null,
         lockedReason: reachable ? null : "the game lists only some sets past eight cards: unpick one first",
         exhaustFor: ways[0]!.instanceId,
+        counterNote: null,
       };
     });
   });
@@ -733,6 +742,7 @@ export function exhaustPickTiles(state: GameState, payment: PaymentState): reado
         orderNote: null,
         lockedReason: reachable ? null : `exhausts up to ${most} cards`,
         exhaustFor: card,
+        counterNote: null,
       };
     });
   });
@@ -851,6 +861,7 @@ export function paymentView(
       spent: picked.includes(source.optionId),
       helperName: helperNameOf(state, playerId, source),
       amountNote: amountNoteOf(source),
+      counterNote: counterNoteOf(state, playerId, source, deps),
       discardOrder: place?.position ?? null,
       onTop,
       underSubject,
@@ -906,6 +917,12 @@ export function paymentView(
     orderNote: sources.find((source) => source.orderNote !== null)?.orderNote ?? null,
     // A helper's cards, then the parts of the cost a helper pays in the user's place (`costSelection.paidBy`).
     helperLines: [...helperLinesOf(sources), ...costHelpLines(state, playerId, payment.costSelection)],
+    counterNotes: counterNotesOf(
+      state,
+      playerId,
+      sources.filter((source) => source.spent),
+      deps,
+    ),
     command: verdict?.command ?? null,
     blockedBy: drawn?.blockedBy ?? null,
     judging: verdict === null,
@@ -1158,6 +1175,7 @@ function notForSources(state: GameState, query: PaymentQuery): readonly PaymentS
       orderNote: null,
       lockedReason: notForReason(card && "text" in card ? card.text.current : ""),
       notFor: true,
+      counterNote: null,
     };
   });
 }
@@ -1176,6 +1194,78 @@ function amountNoteOf(source: PaymentSource): string | null {
   if (selection.damageSelf !== undefined) return `take ${selection.damageSelf} damage`;
   if (selection.removeThreat !== undefined) return `remove ${selection.removeThreat} threat`;
   return null;
+}
+
+/** One use of a counter-removal resource ability: the card holding the counters and its count either side. */
+interface CounterChange {
+  readonly holder: InstanceId;
+  readonly before: number;
+  readonly after: number;
+}
+
+/**
+ * The counters a resource ability's own cost removes (`AbilityCost.spendCounters`, a fixed amount), read before and
+ * after this use. Generic: any ability that pays a counter, never a card. The holder is the ability's own card or the
+ * payer's identity; a cost naming another card says nothing here. The engine names the first use of a repeatable
+ * ability "ability:<id>:<abilityId>" and the n-th "…:<n>" for n from 2 (`resourceAbilityOptionId`), so `:n` starts after
+ * n - 1 uses (Spider-Ham's toon counters). Another copy's use is its own source with its own holder.
+ */
+function counterChangeOf(
+  state: GameState,
+  playerId: PlayerId,
+  source: PaymentSource,
+  deps: EngineDeps,
+): CounterChange | null {
+  if (source.kind !== "resourceAbility" || source.spendsHandCard) return null;
+  const [, , abilityId, use] = source.optionId.split("@")[0]!.split(":");
+  const counters = abilityId ? deps.abilities[abilityId as AbilityId]?.cost?.spendCounters : undefined;
+  if (!counters || typeof counters.amount !== "number" || counters.upTo || counters.all) return null;
+  const target = counters.target;
+  const holder =
+    target === undefined || target === "self"
+      ? source.instanceId
+      : target === "identity"
+        ? state.players.find((player) => player.playerId === playerId)?.identity.instanceId
+        : undefined;
+  const instance = holder ? state.instances[holder] : undefined;
+  if (!holder || !instance) return null;
+  const earlier = use ? Number(use) - 1 : 0;
+  const before =
+    (instance.counters[counters.counterType] ?? 0) - (Number.isFinite(earlier) ? earlier : 0) * counters.amount;
+  return before < counters.amount ? null : { holder, before, after: before - counters.amount };
+}
+
+/** "Web-Shooter 2 → 1": one use's counter change, worded (`PaymentSourceView.counterNote`). */
+export function counterNoteOf(
+  state: GameState,
+  playerId: PlayerId,
+  source: PaymentSource,
+  deps: EngineDeps,
+): string | null {
+  const change = counterChangeOf(state, playerId, source, deps);
+  return change ? `${cardName(state, change.holder)} ${change.before} → ${change.after}` : null;
+}
+
+/** The picked sources' counter changes as one note per holder, first before to last after: "Spider-Ham 3 → 0". */
+function counterNotesOf(
+  state: GameState,
+  playerId: PlayerId,
+  picked: readonly PaymentSource[],
+  deps: EngineDeps,
+): readonly string[] {
+  const byHolder = new Map<InstanceId, { before: number; after: number }>();
+  for (const source of picked) {
+    const change = counterChangeOf(state, playerId, source, deps);
+    if (!change) continue;
+    const seen = byHolder.get(change.holder);
+    byHolder.set(
+      change.holder,
+      seen
+        ? { before: Math.max(seen.before, change.before), after: Math.min(seen.after, change.after) }
+        : { before: change.before, after: change.after },
+    );
+  }
+  return [...byHolder].map(([holder, { before, after }]) => `${cardName(state, holder)} ${before} → ${after}`);
 }
 
 /** "Helped by Ana: 1 energy, 1 mental", one line per helper in seat order of first pick, from the picked sources. */

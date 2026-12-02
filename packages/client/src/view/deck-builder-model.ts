@@ -88,6 +88,8 @@ export type PoolSortKey = "match" | "name" | "cost" | "type" | "aspect" | "pack"
 export interface PoolSort {
   readonly primary: PoolSortKey;
   readonly secondary: PoolSortKey | null;
+  /** The card language Type sorts its shown labels in (a worker has none of its own); the current one when left out. */
+  readonly typeLang?: CardLanguage;
 }
 
 /** Best search match first, so a typed name lands on top; with no search typed that is alphabetical by name. */
@@ -422,7 +424,8 @@ function aspectRank(card: AnyCard): number {
   return at === -1 ? ASPECT_ORDER.length + 1 : at + 1;
 }
 
-const typeLabelOf = (card: AnyCard): string => card.type.replace(/_/g, " ");
+/** The type as the pool shows it ("aliado" in Spanish), so Type sorts in the order a player reads. */
+const typeLabelOf = (card: AnyCard, lang: CardLanguage): string => typeWordOf(card.type, lang);
 
 /** `a - b`, but 0 when they are equal: two costless cards (Infinity each) tie rather than compare NaN. */
 const byNumber = (a: number, b: number): number => (a === b ? 0 : a - b);
@@ -432,6 +435,7 @@ function compareBy(
   key: PoolSortKey,
   packOrder: ReadonlyMap<string, number>,
   relevance: ReadonlyMap<string, number>,
+  lang: CardLanguage,
 ): (a: AnyCard, b: AnyCard) => number {
   switch (key) {
     case "match":
@@ -441,7 +445,7 @@ function compareBy(
     case "cost":
       return (a, b) => byNumber(costOf(a), costOf(b));
     case "type":
-      return (a, b) => typeLabelOf(a).localeCompare(typeLabelOf(b));
+      return (a, b) => typeLabelOf(a, lang).localeCompare(typeLabelOf(b, lang), lang);
     case "aspect":
       return (a, b) => byNumber(aspectRank(a), aspectRank(b));
     case "pack": {
@@ -467,10 +471,14 @@ export function sortPool(
   packs: readonly PackInfo[],
   relevance: ReadonlyMap<string, number> = new Map(),
 ): readonly AnyCard[] {
-  const { primary, secondary } = typeof sort === "string" ? { primary: sort, secondary: null } : sort;
+  const { primary, secondary, typeLang } =
+    typeof sort === "string" ? { primary: sort, secondary: null, typeLang: undefined } : sort;
+  const lang = typeLang ?? artLanguageNow();
   const packOrder = new Map(packs.map((p, i) => [p.code, i]));
-  const keys = [primary, ...(secondary && secondary !== primary ? [secondary] : []), "name" as const];
-  const comparers = keys.map((key) => compareBy(key, packOrder, relevance));
+  // Name and Match leave almost no tie, so the builder offers no Then under them (`thenChoicesFor`): none is applied.
+  const second = secondary && secondary !== primary && primary !== "name" && primary !== "match" ? secondary : null;
+  const keys = [primary, ...(second ? [second] : []), "name" as const];
+  const comparers = keys.map((key) => compareBy(key, packOrder, relevance, lang));
   return cards.slice().sort((a, b) => {
     for (const compare of comparers) {
       const order = compare(a, b);
