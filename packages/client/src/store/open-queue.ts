@@ -94,7 +94,14 @@ export class OpenQueue {
       signal?.addEventListener("abort", check);
       // A prepare that answers after the open gave up changes nothing, and its rejection is not unhandled.
       // A prepare that throws before returning a promise takes the same road as one that rejects, so the check is released.
-      new Promise<void>((done) => done(prepare())).then(
+      // Called directly (not from a further promise), so a prepare that answers at once keeps its timing.
+      let prepared: Promise<void>;
+      try {
+        prepared = prepare();
+      } catch (cause) {
+        prepared = Promise.reject(cause);
+      }
+      prepared.then(
         () => {
           if (!open) return;
           finish();
