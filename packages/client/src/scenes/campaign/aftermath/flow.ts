@@ -42,7 +42,7 @@ import {
 import { resolveComicBeats } from "../../../view/comic-reader-model.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { SCENES } from "../../keys.js";
-import type { CampaignHost } from "../shared/campaign-host.js";
+import type { CampaignScreenHost } from "../shared/campaign-screen-host.js";
 import type { AftermathState } from "./state.js";
 
 const heroNameOfCard = (id: string): string | undefined => {
@@ -56,7 +56,7 @@ type ScreenKey = (typeof SCENES)[keyof typeof SCENES];
 class Superseded extends Error {}
 
 export interface AftermathFlowHost {
-  readonly load: CampaignHost<"mc-aftermath-page">["load"];
+  readonly load: CampaignScreenHost<"mc-aftermath-page">["load"];
   /** The visit's hand-over to another screen: whether it was accepted. */
   readonly go: (key: ScreenKey, data?: object) => Promise<boolean>;
 }
