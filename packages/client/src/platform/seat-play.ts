@@ -236,7 +236,8 @@ export async function enterSeatGame(
   } finally {
     stopAbort();
   }
-  if (seated !== mine || gone()) {
+  // False: the open gave up (a newer open, or the session handed elsewhere): the seat's store shows no game of this entry's.
+  if (seated !== mine || gone() || !(await opening.catch(() => false))) {
     leaveMine();
     throw new SeatEntryAbandoned();
   }

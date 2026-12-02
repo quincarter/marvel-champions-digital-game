@@ -59,8 +59,9 @@ export async function resumeSave(
           : decision.kind === "mechanic"
             ? import("../guide/start-mechanic-tryit.js").then((m) => m.startMechanicTryItGame(decision.mechanic))
             : import("../guide/start-aspect-tryit.js").then((m) => m.startAspectTryItGame(decision.aspect))
-      ).then(() => {
-        if (!scene.alive()) return;
+      ).then((opened) => {
+        // False: a newer open took the session first, so the board would show another request's game (#1106 review).
+        if (!opened || !scene.alive()) return;
         scene.leave(SCENES.board);
       });
     },

@@ -1229,6 +1229,14 @@ export async function devScreenJump(): Promise<{ readonly key: string; readonly 
     return { key: SCENES.board, data: {} };
   }
 
+  // `?screen=board&fixture=molecular-decay`: Scarlet Witch paused on Chaos Control as Molecular Decay counts the boost
+  // icons on the cards it discarded; the sheet lists them with their icons (#1098).
+  if (screen === "board" && params.get("fixture") === "molecular-decay") {
+    const { startDevMolecularDecayGame } = await import("../store/dev-molecular-decay-game.js");
+    await startDevMolecularDecayGame();
+    return { key: SCENES.board, data: {} };
+  }
+
   if (screen === "board" && params.get("fixture") === "jackpot") {
     const { startDevJackpotGame } = await import("../store/dev-jackpot-game.js");
     await startDevJackpotGame();

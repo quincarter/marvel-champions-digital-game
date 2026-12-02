@@ -17,12 +17,15 @@ vi.mock("../sync/save-data-changed.js", () => ({ notifySaveDataChanged }));
 // A test that wants to hold a seat's store open sets `opening.next`; every other test opens at once.
 const opening = vi.hoisted(() => ({
   next: null as null | ((store: { state: { status: string; error?: string } }) => Promise<void>),
+  /** What open answers: false when it gave up and opened nothing. */
+  opened: true,
 }));
 vi.mock("../store/session-store.js", () => ({
   SessionStore: class {
     state: { status: string; error?: string } = { status: "ready" };
     async open() {
       if (opening.next) await opening.next(this);
+      return opening.opened;
     }
     dispose() {}
   },
@@ -199,6 +202,7 @@ describe("a seat entry cleans up only the seat it installed", () => {
   afterEach(() => {
     leaveSeatGame();
     opening.next = null;
+    opening.opened = true;
   });
 
   test("an earlier entry whose game reports failed after a later one replaced it leaves the later seat up", async () => {
@@ -269,6 +273,17 @@ describe("a seat entry cleans up only the seat it installed", () => {
     expect(b.dispose).not.toHaveBeenCalled();
     held[1]!.resolve();
     await expect(second).resolves.toBeDefined();
+  });
+
+  test("an open that gave up while its owner is still here puts the seat away and settles as abandoned (#1106 review)", async () => {
+    // The seat's store opened nothing (the session went to another store first): its state is no game of this entry's.
+    opening.opened = false;
+    const a = seatHost();
+    const visit = new AbortController();
+    await expect(enter(a, { signal: visit.signal })).rejects.toBeInstanceOf(SeatEntryAbandoned);
+    expect(visit.signal.aborted).toBe(false);
+    expect(activeSeat()).toBeNull();
+    expect(a.dispose).toHaveBeenCalledOnce();
   });
 
   test("an owner no longer current once the store opens gets no seat", async () => {

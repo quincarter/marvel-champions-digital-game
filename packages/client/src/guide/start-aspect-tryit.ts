@@ -21,13 +21,15 @@ import { appSession } from "../session.js";
 import { setGuideRunLevelOverride } from "./guide-store.js";
 import { ASPECT_TRYIT_CONFIGS, type AspectTryItId } from "./aspect-tryit-config.js";
 
-export async function startAspectTryItGame(aspect: AspectTryItId): Promise<void> {
+/** True when it opened the game; false when a newer open superseded it and nothing was opened. */
+export async function startAspectTryItGame(aspect: AspectTryItId): Promise<boolean> {
   setGuideRunLevelOverride("full");
   const { store } = appSession();
   const { config } = ASPECT_TRYIT_CONFIGS[aspect];
   // Stamped on the config (guided mode §3.12, `guide/tutorial-resume.ts`), same as `startTutorialGame` — this
   // call site knows it's an aspect run before `appSession().guidedRunKind` is set, below.
-  await store.start({ ...config, guided: { kind: "aspect", aspect } });
+  // False: a newer open took the session first, so the game on it is not this run's (#1106 review): it is not marked guided.
+  if (!(await store.start({ ...config, guided: { kind: "aspect", aspect } }))) return false;
   for (let pending = store.state.game?.pendingChoice; pending; pending = store.state.game?.pendingChoice) {
     const answer = pending.minSelections > 0 ? [pending.options[0]!.optionId] : [];
     const ok = await store.resolveChoice(answer);
@@ -37,4 +39,5 @@ export async function startAspectTryItGame(aspect: AspectTryItId): Promise<void>
   appSession().guidedRun = true;
   appSession().guidedRunKind = { kind: "aspect", aspect };
   appSession().guidedRunAlreadyDone = undefined;
+  return true;
 }

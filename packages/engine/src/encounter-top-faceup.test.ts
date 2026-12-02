@@ -404,6 +404,9 @@ describe("§3.42 the top card of the encounter deck kept faceup", () => {
     expect(hiddenCount(run.events)).toBe(0);
     expect(shown(run.events)).toEqual([deckOf(run.state)[0]]);
     expect(seatsSeeing(run.state, deckOf(run.state)[0]!)).toEqual(ALL);
+    // The new deck is facedown (issue #1098): the discarded card is not face up in it, and only the top card shows.
+    for (const id of deckOf(run.state)) expect(mustInstance(run.state, id).faceup).toBe(false);
+    for (const id of deckOf(run.state).slice(1)) expect(seatsSeeing(run.state, id)).toEqual(NONE);
     expectReplays(run);
   });
 

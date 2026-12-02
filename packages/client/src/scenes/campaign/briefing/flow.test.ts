@@ -76,8 +76,8 @@ beforeEach(() => {
   for (const fn of Object.values(service)) fn.mockReset();
   service.launchConfig.mockReturnValue({ scenarioId: "rhino" });
   store.listSaves.mockReset().mockResolvedValue([]);
-  store.resume.mockReset();
-  store.start.mockReset();
+  store.resume.mockReset().mockResolvedValue(true);
+  store.start.mockReset().mockResolvedValue(true);
   store.state = { status: "ready" };
   goToScreen.mockReset();
   routeUnfolded.mockReset().mockResolvedValue({ kind: "none" });
@@ -285,7 +285,7 @@ describe("opening the issue", () => {
       expect(state.starting, label).toBe(false);
       expect(state.startError, label).not.toBeNull();
       // Retry: Open is pressable again.
-      store.start.mockResolvedValueOnce(undefined);
+      store.start.mockResolvedValueOnce(true);
       store.state = { status: "ready" };
       playing = () => null;
       await flow.openIssue();
@@ -310,6 +310,7 @@ describe("opening the issue", () => {
     const { state, flow } = ready();
     store.start.mockImplementationOnce(async () => {
       store.state = { status: "failed", error: "No such deck" };
+      return true;
     });
     await flow.openIssue();
     expect(state.starting).toBe(false);
@@ -318,15 +319,33 @@ describe("opening the issue", () => {
 
   it("is busy, so the controller's B and the page take no input, from the press until the game is made", async () => {
     const { state, flow } = ready();
-    const start = deferred<void>();
+    const start = deferred<boolean>();
     store.start.mockReturnValueOnce(start.promise);
     const opening = flow.openIssue();
     await vi.waitFor(() => expect(store.start).toHaveBeenCalled());
     expect(briefingBusy(state)).toBe(true);
-    start.resolve();
+    start.resolve(true);
     await opening;
   });
 
+  it("a start or resume superseded while the page stays open gives Open back and goes nowhere (#1106 review)", async () => {
+    for (const label of ["start", "resume"] as const) {
+      goToScreen.mockReset();
+      playing = () => (label === "resume" ? { id: "g" } : null);
+      const { state, flow } = ready();
+      // A newer open took the session first: another request's game is on it, playing, and this open opened nothing.
+      store[label].mockImplementationOnce(async () => {
+        store.state = { status: "playing", game: { step: { phase: "player" } } };
+        return false;
+      });
+      await flow.openIssue();
+      expect(goToScreen, label).not.toHaveBeenCalled();
+      expect(store.start, label).toHaveBeenCalledTimes(label === "start" ? 1 : 0);
+      expect(state.starting, label).toBe(false);
+      expect(state.startError, label).toBeNull();
+      store.start.mockClear();
+    }
+  });
   it("a refused hand-over to the table gives the screen back with an error", async () => {
     const { state, flow } = ready();
     goToScreen.mockReturnValueOnce(false);

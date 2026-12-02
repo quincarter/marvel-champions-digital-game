@@ -11,12 +11,14 @@ import { setGuideRunLevelOverride } from "./guide-store.js";
 import { MECHANIC_TRYIT_CONFIGS } from "./mechanic-tryit-config.js";
 import type { MechanicTryItId } from "./mechanic-tryits.js";
 
-export async function startMechanicTryItGame(mechanic: MechanicTryItId): Promise<void> {
+/** True when it opened the game; false when a newer open superseded it and nothing was opened. */
+export async function startMechanicTryItGame(mechanic: MechanicTryItId): Promise<boolean> {
   setGuideRunLevelOverride("full");
   const { store } = appSession();
   const { config } = MECHANIC_TRYIT_CONFIGS[mechanic];
   // Stamped on the config so `SaveMeta.guided` (§3.12) records it at `create` time, as the aspect run does.
-  await store.start({ ...config, guided: { kind: "mechanic", mechanic } });
+  // False: a newer open took the session first, so the game on it is not this run's (#1106 review): it is not marked guided.
+  if (!(await store.start({ ...config, guided: { kind: "mechanic", mechanic } }))) return false;
   for (let pending = store.state.game?.pendingChoice; pending; pending = store.state.game?.pendingChoice) {
     const answer = pending.minSelections > 0 ? [pending.options[0]!.optionId] : [];
     const ok = await store.resolveChoice(answer);
@@ -26,4 +28,5 @@ export async function startMechanicTryItGame(mechanic: MechanicTryItId): Promise
   appSession().guidedRun = true;
   appSession().guidedRunKind = { kind: "mechanic", mechanic };
   appSession().guidedRunAlreadyDone = undefined;
+  return true;
 }

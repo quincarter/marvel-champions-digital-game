@@ -715,6 +715,10 @@ export function resetEncounterDeckIfEmpty(ctx: Ctx, deckId: EncounterDeckId): bo
     ...ctx.state,
     encounterDecks: { ...ctx.state.encounterDecks, [deckId]: { deck: order, discard: [] } },
   };
+  // Shuffled into a new facedown deck (RRG 1.8 "Encounter Deck", p. 17): the discard pile's faceup cards turn facedown,
+  // so a card in the deck is not read as face up (`faceVisible`) after a reset (issue #1098).
+  for (const id of order)
+    if (ctx.state.instances[id]?.faceup) updateInstance(ctx, id, (i) => ({ ...i, faceup: false }));
   // The new deck's top card shows at once when the deck is kept faceup (docs/phase7-wave9.md §3.42).
   announceDeckTops(ctx);
   // With two teams, on the main scheme of the area this deck is in: each half of the table has its own main scheme
@@ -1123,6 +1127,9 @@ function resetPlayerDeck(ctx: Ctx, playerId: PlayerId): boolean {
   if (player.discard.length === 0) return false;
   const order = shuffleZone(ctx, { kind: "deck", playerId }, player.discard);
   updatePlayer(ctx, playerId, (p) => ({ ...p, deck: order, discard: [] }));
+  // Shuffled into a new facedown deck (RRG 1.8 "Player Deck", p. 33), as the encounter deck's reset does.
+  for (const id of order)
+    if (ctx.state.instances[id]?.faceup) updateInstance(ctx, id, (i) => ({ ...i, faceup: false }));
   emit(ctx, { type: "playerDeckReset", playerId });
   // The new deck's top card shows before the encounter card is dealt (docs/phase7-wave8.md §3.48).
   announceDeckTops(ctx);

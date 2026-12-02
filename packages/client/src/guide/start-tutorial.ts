@@ -37,14 +37,16 @@ export interface StartTutorialGameOptions {
   readonly startAtLesson?: TutorialLessonId;
 }
 
-export async function startTutorialGame(options: StartTutorialGameOptions = {}): Promise<void> {
+/** True when it opened the game; false when a newer open superseded it and nothing was opened. */
+export async function startTutorialGame(options: StartTutorialGameOptions = {}): Promise<boolean> {
   setGuideRunLevelOverride("full");
   const { store } = appSession();
   const { TUTORIAL_CONFIG, TUTORIAL_SCRIPT } = await import("./tutorial-config.js");
   // Stamped onto the config itself, not read off `appSession().guidedRun` (which isn't set until after this
   // whole replay finishes, below): `SaveMeta.guided` (guided mode §3.12) needs to be fixed at `create` time, and
   // this call site unambiguously knows it's starting the tutorial. `SessionConfig.guided`'s own doc comment.
-  await store.start({ ...TUTORIAL_CONFIG, guided: { kind: "tutorial" } });
+  // False: a newer open took the session first, so the game on it is not this run's (#1106 review): it is not marked guided.
+  if (!(await store.start({ ...TUTORIAL_CONFIG, guided: { kind: "tutorial" } }))) return false;
 
   const prefix = options.startAtLesson ? tutorialCheckpointFor(options.startAtLesson) : 0;
   for (let i = 0; i < prefix; i++) {
@@ -64,4 +66,5 @@ export async function startTutorialGame(options: StartTutorialGameOptions = {}):
   appSession().guidedRunAlreadyDone = options.startAtLesson
     ? tutorialLessonsDoneBefore(options.startAtLesson)
     : undefined;
+  return true;
 }
