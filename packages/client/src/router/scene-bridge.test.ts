@@ -273,6 +273,38 @@ describe("the bridge as the router's driver", () => {
   });
 });
 
+describe("the driver's source screen", () => {
+  it("is the committed route's scene, not the first running routed scene, after a direct start beside another", () => {
+    const { manager, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    // A forced manager start commits Decks while Title (first in iteration order) is still running.
+    manager.start(SCENES.decks);
+    expect(router.current.id).toBe("decks");
+    expect(manager.get(SCENES.title).status).toBe("running");
+    requestScreen.mockReturnValueOnce(true);
+    expect(router.navigate(routeForPath("/extras")!)).toBe(true);
+    const from = requestScreen.mock.calls[0]?.[0] as { sys: FakeSystems };
+    expect(from.sys.settings.key).toBe(SCENES.decks);
+  });
+
+  it("falls back to a running routed scene when the committed one is not running", () => {
+    const { manager, classes, game } = rig();
+    for (const key of [SCENES.title, SCENES.decks]) manager.add(key);
+    manager.get(SCENES.title).status = "running";
+    const router = fresh();
+    installSceneBridge(game, router, classes);
+    manager.start(SCENES.decks);
+    manager.get(SCENES.decks).status = "sleeping";
+    requestScreen.mockReturnValueOnce(true);
+    router.navigate(routeForPath("/extras")!);
+    const from = requestScreen.mock.calls[0]?.[0] as { sys: FakeSystems };
+    expect(from.sys.settings.key).toBe(SCENES.title);
+  });
+});
+
 describe("teardown", () => {
   it("restores every prototype, and a second install over a destroyed game stacks nothing", () => {
     const { manager, Plugin, classes, game } = rig();
