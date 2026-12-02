@@ -38,12 +38,27 @@ export type PadWindow = Pick<
   "addEventListener" | "removeEventListener" | "setInterval" | "clearInterval" | "navigator"
 >;
 
+/** Which pad pressed (its index) and which physical button (its raw index, before the Switch-layout swap). */
+export interface PadPress {
+  readonly pad: number;
+  readonly button: number;
+}
+
 export interface PadPollOptions {
   /** True while something else owns the pad (a prompt over the page, the page blocked): nothing is fired, nothing repeats. */
   readonly held: () => boolean;
-  readonly onIntent: (intent: GamepadIntent) => void;
-  /** A button let go, as the intent its press was (a held Inspect ends on it). Told even while the pad is held. */
-  readonly onRelease?: (intent: GamepadIntent) => void;
+  /** A new press, with the pad and button it came from (none for a direction the repeater fires). */
+  readonly onIntent: (intent: GamepadIntent, press?: PadPress) => void;
+  /**
+   * A button let go, as the intent its press was, with the pad and button (a held Inspect ends only on its own release).
+   * Told even while the pad is held.
+   */
+  readonly onRelease?: (intent: GamepadIntent, press: PadPress) => void;
+  /**
+   * Pad pad was unplugged (or is no longer listed), or its system button is down: a gesture it began is dropped, since its
+   * release may never be told.
+   */
+  readonly onPadInterrupted?: (pad: number) => void;
   /** LT or RT pressed (they are layers on the board and have no navigation intent). */
   readonly onTrigger?: (trigger: "lt" | "rt") => void;
   /** The right stick, as pixels to scroll (positive down) for the time since the last read. */
@@ -100,8 +115,10 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     let lean: FocusDirection | null = null;
     let scroll: { dx: number; dy: number } | null = null;
     const liveDown: number[] = [];
+    const seen = new Set<number>();
     for (const pad of pads()) {
       if (!usable(pad)) continue;
+      seen.add(pad.index);
       const identity = padIdentityOf(pad.id);
       const down = new Set<number>();
       pad.buttons.forEach((button, index) => {
@@ -112,8 +129,10 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
       downBefore.set(pad.index, down);
       for (const index of down) liveDown.push(index);
       // A system chord (Guide / Steam / PS) in progress: nothing it presses belongs to the page.
+      // Its releases are not the page's either, so a gesture the pad began is dropped here rather than left waiting for one.
       if (down.has(GAMEPAD_BUTTON.home)) {
         notePadInput(identity);
+        options.onPadInterrupted?.(pad.index);
         continue;
       }
       let touched = false;
@@ -154,14 +173,21 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
           continue;
         }
         const intent = gamepadIntentFor(physicalIndexOf(index, swapOf(identity)));
-        if (intent) options.onIntent(intent);
+        if (intent) options.onIntent(intent, { pad: pad.index, button: index });
       }
       for (const index of before) {
         if (down.has(index) || DPAD_INDICES.has(index) || !options.onRelease) continue;
         const intent = gamepadIntentFor(physicalIndexOf(index, swapOf(identity)));
-        if (intent) options.onRelease(intent);
+        if (intent) options.onRelease(intent, { pad: pad.index, button: index });
       }
       if (touched) notePadInput(identity);
+    }
+    // A pad the browser no longer lists, before (or without) its disconnect event: its held buttons will never be released.
+    for (const index of [...downBefore.keys()]) {
+      if (seen.has(index)) continue;
+      downBefore.delete(index);
+      leftSticks.delete(index);
+      options.onPadInterrupted?.(index);
     }
     if (held) guard.noteHeld(frame, liveDown);
     const fire = repeater.update(direction ?? lean, at, !held);
@@ -188,10 +214,15 @@ export function pollPad(win: PadWindow, options: PadPollOptions): () => void {
     if (gone !== undefined) {
       downBefore.delete(gone);
       leftSticks.delete(gone);
+      options.onPadInterrupted?.(gone);
     }
     const remaining = pads().filter((pad) => pad.index !== gone);
     const present = new Set(remaining.map((pad) => pad.index));
-    for (const index of [...downBefore.keys()]) if (!present.has(index)) downBefore.delete(index);
+    for (const index of [...downBefore.keys()]) {
+      if (present.has(index)) continue;
+      downBefore.delete(index);
+      options.onPadInterrupted?.(index);
+    }
     for (const index of [...leftSticks.keys()]) if (!present.has(index)) leftSticks.delete(index);
     if (remaining.length === 0) stop();
   };
