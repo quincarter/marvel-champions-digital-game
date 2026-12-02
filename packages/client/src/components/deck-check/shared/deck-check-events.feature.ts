@@ -9,7 +9,7 @@ export const DECK_CHECK_FEATURE = defineFeature<DeckCheckEventDetail>(DECK_CHECK
   start: {},
   sort: {},
   tab: {
-    tab: oneOfAt<DeckCheckEventDetail, "tab", "tab">()(["cards", "curve", "aspect"]),
+    tab: oneOfAt<DeckCheckEventDetail, "tab", "tab">()(["cards", "aspect", "curve"]),
   },
   filter: {
     filter: ["string"],
