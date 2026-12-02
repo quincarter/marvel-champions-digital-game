@@ -27,16 +27,25 @@ describe("a held Inspect's zoom on a routed page", () => {
     const { service, off } = serviceOf();
     let target: PinTarget | null = { cardId: "01001a", rect: { x: 100, y: 100, width: 80, height: 112 } };
     service.pin(() => target);
-    expect(service.shownFor).toBe("01001a");
-    // Never an empty box before the scan (#1138).
+    // Never an empty box before the scan, and not reported as showing while it waits (#1138).
+    expect(service.shownFor).toBeNull();
     expect(popover().style.display).toBe("none");
     popover().querySelector("img")!.dispatchEvent(new Event("load"));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(popover().style.display).toBe("block");
+    expect(service.shownFor).toBe("01001a");
+    // The page rewires around the same card in the same place: the zoom stays up, its scan not reloaded.
+    const src = popover().querySelector("img")!.getAttribute("src");
+    service.refreshPin();
+    expect(popover().style.display).toBe("block");
+    expect(popover().querySelector("img")!.getAttribute("src")).toBe(src);
+    expect(service.shownFor).toBe("01001a");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "e" }));
     expect(service.shownFor).toBe("01001a");
     target = { cardId: "01002a", rect: { x: 300, y: 100, width: 80, height: 112 } };
     service.refreshPin();
+    popover().querySelector("img")!.dispatchEvent(new Event("load"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(service.shownFor).toBe("01002a");
     service.unpin();
     expect(service.shownFor).toBeNull();
@@ -68,7 +77,7 @@ describe("a held Inspect's zoom on a routed page", () => {
     service.destroy();
   });
 
-  it("a large picture shows its card only on a page marked data-hover-large", () => {
+  it("a large picture shows its card only on a page marked data-hover-large", async () => {
     vi.useFakeTimers();
     const service = new HoverService({
       cardOf: () => ({ name: "Rhino" }) as never,
@@ -99,6 +108,8 @@ describe("a held Inspect's zoom on a routed page", () => {
     art.setAttribute("data-hover-large", "");
     shell.append(art);
     hoverFrom(art);
+    document.querySelector(".mc-hover-popover img")!.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
     expect(service.shownFor).toBe("01094");
     off();
     service.destroy();

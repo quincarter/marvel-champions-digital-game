@@ -214,10 +214,22 @@ export class HoverService {
   refreshPin(): void {
     const read = this.#pinned;
     if (!read) return;
-    this.#clear();
     const target = read();
+    // The same card in the same place (the page rewired around it): the zoom stays up rather than reloading its scan.
+    const same =
+      target !== null &&
+      this.#pinShown !== null &&
+      this.#shownFor === target.cardId &&
+      this.#pinShown.face === target.face &&
+      this.#pinShown.x === target.rect.x &&
+      this.#pinShown.y === target.rect.y &&
+      this.#pinShown.width === target.rect.width &&
+      this.#pinShown.height === target.rect.height;
+    if (same && this.#deps.scale() !== "off") return;
+    this.#clear();
     if (!target || this.#deps.scale() === "off") return;
     const r = target.rect;
+    this.#pinShown = { face: target.face, x: r.x, y: r.y, width: r.width, height: r.height };
     this.#display(target.cardId, target.face, { left: r.x, top: r.y, width: r.width, height: r.height }, () =>
       zoomPlacement(r, this.#size, { x: 0, y: 0, ...this.#deps.viewport() }),
     );
@@ -228,15 +240,27 @@ export class HoverService {
     this.#clear();
   }
 
-  /** Whether the popover is showing, and for which card. */
+  /** Whether the popover is showing, and for which card: not while it waits, hidden, for its scan. */
   get shownFor(): string | null {
-    return this.#shownFor;
+    return this.#ready ? this.#shownFor : null;
   }
 
   /** The popover as the e2e debug hooks read it, or null while none shows. */
   get debugPopover(): PageHoverPopover | null {
-    return this.#shownFor === null ? null : { dom: true, key: this.#shownFor, build: this.#builds };
+    const key = this.shownFor;
+    return key === null ? null : { dom: true, key, build: this.#builds };
   }
+
+  /** What the held Inspect zoom shows, so a rewire that changes nothing leaves it up. */
+  #pinShown: {
+    readonly face: unknown;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null = null;
+  /** The hovered card's picture on the page, so a popover whose page left in its wait never opens. */
+  #picture: Node | null = null;
 
   #builds = 0;
 
@@ -309,6 +333,10 @@ export class HoverService {
 
   /** Shows the popover where it belongs, now that what it shows is whole. */
   #reveal(): void {
+    if (this.#picture !== null && !this.#picture.isConnected) {
+      this.#clear();
+      return;
+    }
     this.#ready = true;
     this.#place();
   }
@@ -320,6 +348,7 @@ export class HoverService {
     if (!pending || this.#deps.allowed?.() === false) return;
     // The picture went in the delay (its page left): no popover for a screen that is gone.
     if (pending.picture instanceof Node && !pending.picture.isConnected) return;
+    this.#picture = pending.picture instanceof Node ? pending.picture : null;
     const { cardId, face, rect } = pending.detail;
     this.#display(
       cardId,
@@ -350,7 +379,12 @@ export class HoverService {
     const token = this.#token;
     // No picture, or none that loads: the card's own generated face, when its record is known.
     const generated = (): void => {
-      if (!card || token !== this.#token) return;
+      if (token !== this.#token) return;
+      // A scan that failed or is slow, and no record to draw a face from: nothing shows (until the scan lands).
+      if (!card) {
+        if (this.#finish === null) this.#shownFor = null;
+        return;
+      }
       this.#image.style.display = "none";
       this.#face?.remove();
       this.#face = renderGeneratedFace(faceModelOf(card, shownFace), this.#size.width, this.#size.height);
@@ -445,6 +479,8 @@ export class HoverService {
     this.#finish = null;
     this.#pending = null;
     this.#shownFor = null;
+    this.#pinShown = null;
+    this.#picture = null;
     this.#face?.remove();
     this.#face = null;
     this.#image.removeAttribute("src");

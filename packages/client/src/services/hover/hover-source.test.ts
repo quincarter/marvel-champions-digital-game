@@ -46,12 +46,14 @@ function setup() {
 const image = (): HTMLImageElement => document.querySelector<HTMLImageElement>(".mc-hover-popover img")!;
 
 describe("a page's own hover source", () => {
-  it("shows a card no pool has from the page's record and picture", () => {
+  it("shows a card no pool has from the page's record and picture", async () => {
     const s = setup();
     s.hover();
     expect(s.service.shownFor).toBeNull();
     const undo = setHoverSource(s.page, () => ({ art: { key: "p", url: "/preview/pack-1.png" } }));
     s.hover();
+    image().dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
     expect(s.service.shownFor).toBe("pack-1");
     expect(image().getAttribute("src")).toBe("/preview/pack-1.png");
     undo();
@@ -68,6 +70,32 @@ describe("a page's own hover source", () => {
     first();
     s.hover();
     expect(image().getAttribute("src")).toBe("/new.png");
+    s.off();
+    s.service.destroy();
+  });
+
+  it("a picture with no record whose scan fails shows nothing, and is not reported as showing (#1138)", async () => {
+    const s = setup();
+    setHoverSource(s.page, () => ({ art: { key: "p", url: "/p.png" } }));
+    s.hover();
+    image().dispatchEvent(new Event("error"));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(s.service.shownFor).toBeNull();
+    expect(s.service.debugPopover).toBeNull();
+    expect(document.querySelector<HTMLElement>(".mc-hover-popover")!.style.display).toBe("none");
+    s.off();
+    s.service.destroy();
+  });
+
+  it("opens no popover when the page leaves while its scan loads (#1138)", async () => {
+    const s = setup();
+    setHoverSource(s.page, () => ({ art: { key: "p", url: "/p.png" } }));
+    s.hover();
+    s.page.remove();
+    image().dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.service.shownFor).toBeNull();
+    expect(document.querySelector<HTMLElement>(".mc-hover-popover")!.style.display).toBe("none");
     s.off();
     s.service.destroy();
   });
