@@ -1038,6 +1038,15 @@ export class BoardScene extends Phaser.Scene {
         hoverShown: () => this.#hover?.shownKey ?? null,
         // The focus ring's key (keyboard or pad moved it), null when nothing is focused.
         focusedKey: () => (this.#focus ? focusKey(this.#focus) : null),
+        // Where the focus ring and the hand's tag layer sit in the display list, and each hand tag's lines (#1126).
+        handTagOrder: () => {
+          const layer = this.#frame.handTagLayer[0];
+          return {
+            ring: this.#focusRing ? this.children.getIndex(this.#focusRing.graphics) : -1,
+            tagLayer: layer ? this.children.getIndex(layer) : -1,
+            tags: this.#frame.handTags.map((tag) => tag.getWrappedText()),
+          };
+        },
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -3640,6 +3649,16 @@ export class BoardScene extends Phaser.Scene {
     this.#focusRing = new McSelectionRing(this, undefined, true);
     // Static, not pulsing: the ring says "here you are", not "act now".
     this.#focusRing.show(rect, "static", true);
+    // On a hand card the ring runs along the card's top edge, where its tag hangs: the ring goes under the tags, over
+    // the cards, so the tag stays readable (#1126). It is then also under what the board draws after the hand (the
+    // tabbed strip's scroll fade, the piles), as the card itself is.
+    const tagLayer = this.#frame.handTagLayer[0];
+    if (
+      focus.kind === "card" &&
+      tagLayer?.active &&
+      this.#model?.hand.some((card) => card.instanceId === focus.instanceId)
+    )
+      this.children.moveBelow(this.#focusRing.graphics, tagLayer);
     return focus.kind === "card" && glyphsFitLayout(this.#layout?.tabbed ?? true) ? rect : null;
   }
 
