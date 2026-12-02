@@ -11,6 +11,11 @@ import type { FormFactor, Rect } from "./layout.js";
 /** How long the pointer rests on a card before the popover opens, so sweeping across the table flashes nothing. */
 export const HOVER_DELAY_MS = 300;
 /**
+ * How long the pointer rests on a card before its popover's picture is asked for (#1138): early enough to decode
+ * within `HOVER_DELAY_MS`, late enough that sweeping across a row of cards fetches and decodes none of them.
+ */
+export const HOVER_PREFETCH_MS = 100;
+/**
  * How long a popover whose card has no picture on hand yet waits for its scan before it shows the generated face
  * instead (#1138). The scan is asked for as the pointer comes onto the card, so it is usually in by the end of
  * `HOVER_DELAY_MS`; this only covers a slow first fetch.
