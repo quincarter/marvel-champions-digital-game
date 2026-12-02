@@ -39,6 +39,19 @@ const uncheckable = (): DeckVerdict => {
   };
 };
 
+/**
+ * Judges one deck here, never throwing: a deck whose check throws (a malformed saved deck) is primed as not seatable, so
+ * the screen still draws and the player can seat another deck in its place.
+ */
+function judgeHere(deck: Deck, pool: ReturnType<typeof currentPool>, deps: ReturnType<typeof currentDeps>): void {
+  try {
+    deckOptionOf(deck, pool, POOL_VERSION, deps);
+  } catch (error) {
+    console.error("[mc] a deck could not be checked:", error);
+    primeDeckOption(deck, pool, POOL_VERSION, deps, uncheckable());
+  }
+}
+
 /** At most this many decks a screen needs now are judged on the main thread rather than waiting for the worker. */
 export const JUDGED_HERE_MAX = 4;
 
@@ -84,7 +97,7 @@ export class SeatableStatuses {
     for (const deck of decks) {
       if (here >= JUDGED_HERE_MAX || !now.has(deck.id as string)) continue;
       if (cachedDeckOption(deck, pool, POOL_VERSION, deps) !== null) continue;
-      deckOptionOf(deck, pool, POOL_VERSION, deps);
+      judgeHere(deck, pool, deps);
       here += 1;
     }
     this.#ask(decks);
@@ -137,14 +150,7 @@ export class SeatableStatuses {
             if (this.#alive()) this.#ask(unchecked);
             return;
           }
-          for (const deck of unchecked) {
-            try {
-              deckOptionOf(deck, pool, POOL_VERSION, deps);
-            } catch (error) {
-              console.error("[mc] a deck could not be checked:", error);
-              primeDeckOption(deck, pool, POOL_VERSION, deps, uncheckable());
-            }
-          }
+          for (const deck of unchecked) judgeHere(deck, pool, deps);
           if (!this.#asking && this.#alive()) this.#changed();
         },
       );
