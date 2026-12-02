@@ -2,40 +2,74 @@
  * A hand-over that is only done when the target screen is up. `requestScreenAsync` (`ui/transitions.ts`) answers true as soon as a
  * fade begins or a start is queued, which a transaction must not take for the target opening: the source can shut down during the
  * fade, a queued start can fail, another navigation can win. The router commits a route only when its scene actually started
- * (`router/app-router.ts`), so this waits for that commit of `sceneKey`: true when it came; false when the request was refused, a
- * different route committed first (superseded), or the start failed for good (`AppRouter.startFailed`: its chunk did not load,
- * its source ended before it, its scene threw). A slow chunk on a slow network is still a start in progress, so the wait goes
- * on; only a start that neither commits nor fails within `timeoutMs` is taken as lost.
+ * (`router/app-router.ts`), so this waits for that commit.
+ *
+ * **It waits for this request's own start, not for the scene key.** The caller hands the scene one fresh hand-off object (`data`)
+ * and passes the same object here. Phaser keeps the reference through preload, fade, the scene loader's queue and `Systems.start`,
+ * where the scene bridge reports it as `RouteChange.data` and as `startFailed`'s data. So only the commit of that object is true,
+ * and only a failure of that object is false: another start of the same scene (a different deck or run) opens something else and
+ * settles this one false, and a stale failure of an older start of the same key is not this request's.
+ *
+ * **The deadline belongs to the whole request**, preparation included: its timer starts with the call, and settling at any time
+ * (including a request that never answers) is independent of `request()`. A request that ends false for any reason, the deadline
+ * among them, is cancelled (`router/cancelled-starts.ts`) before this returns, so a preload that lands late, a fade or a queued
+ * start does not open the editor of an attempt the caller is rolling back. A slow chunk on a slow network is still a start in
+ * progress, so the wait goes on; only a start that neither commits nor fails within `timeoutMs` is taken as lost.
  */
 import { appRouter, type AppRouter } from "../../../router/app-router.js";
+import { cancelStart } from "../../../router/cancelled-starts.js";
 
 /** The backstop for a start that reports nothing either way; a failure that is reported ends the wait at once. */
 export const COMMIT_TIMEOUT_MS = 60_000;
 
-export async function requestAndAwaitCommit(
+export function requestAndAwaitCommit(
   request: () => boolean | Promise<boolean>,
   sceneKey: string,
-  options: { readonly router?: AppRouter; readonly timeoutMs?: number } = {},
+  options: {
+    /** The hand-off object `request` passes to the scene, by reference: one fresh object per call. */
+    readonly data: object;
+    readonly router?: AppRouter;
+    readonly timeoutMs?: number;
+  },
 ): Promise<boolean> {
+  const { data } = options;
   const router = options.router ?? appRouter();
   const timeoutMs = options.timeoutMs ?? COMMIT_TIMEOUT_MS;
-  let finish: (opened: boolean) => void = () => undefined;
-  const settled = new Promise<boolean>((resolve) => {
-    finish = resolve;
+  return new Promise<boolean>((resolve, reject) => {
+    let done = false;
+    let off = (): void => undefined;
+    let offFailed = (): void => undefined;
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    const finish = (opened: boolean): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      off();
+      offFailed();
+      // Before the caller rolls back: nothing of this start may begin afterwards.
+      if (!opened) cancelStart(data);
+      resolve(opened);
+    };
+    const abort = (error: unknown): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      off();
+      offFailed();
+      cancelStart(data);
+      reject(error);
+    };
+    // Subscribed before the request: a start that commits (or fails) synchronously is still heard.
+    off = router.onChange((change) => finish(change.data === data));
+    offFailed = router.onStartFailed((key, failed) => {
+      if (key === sceneKey && failed === data) finish(false);
+    });
+    try {
+      Promise.resolve(request()).then((accepted) => {
+        if (!accepted) finish(false);
+      }, abort);
+    } catch (error) {
+      abort(error);
+    }
   });
-  // Subscribed before the request: a start that commits (or fails) synchronously is still heard.
-  const off = router.onChange((change) => finish(change.route.scene === sceneKey));
-  const offFailed = router.onStartFailed((key) => {
-    if (key === sceneKey) finish(false);
-  });
-  const timer = setTimeout(() => finish(false), timeoutMs);
-  try {
-    const accepted = await request();
-    if (!accepted) return false;
-    return await settled;
-  } finally {
-    clearTimeout(timer);
-    off();
-    offFailed();
-  }
 }

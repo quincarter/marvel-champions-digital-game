@@ -29,6 +29,7 @@ import {
   needed,
   preloadOrder,
 } from "./scene-order.js";
+import { isStartCancelled } from "../router/cancelled-starts.js";
 import { currentLaunchTicket, withLaunchTicket } from "./launch-ticket.js";
 import { SCENE_LOADERS } from "./scene-table.js";
 
@@ -87,7 +88,7 @@ export function installSceneLoader(
   game: Phaser.Game,
   ScenePlugin: typeof Phaser.Scenes.ScenePlugin,
   /** Told the scene a deferred call was for when its chunk failed to load: the router ends a navigation to it. */
-  onFailed: (key: string) => void = () => {},
+  onFailed: (key: string, data?: object) => void = () => {},
 ): SceneLoader {
   const manager = game.scene;
   const loading = new Map<string, Promise<void>>();
@@ -129,9 +130,9 @@ export function installSceneLoader(
   };
 
   /** A call for `target` that will never run: the scene it was for failed, and so did each of its missing companions. */
-  const failed = (target: string, keys: readonly string[]): void => {
-    onFailed(target);
-    for (const key of missing(keys)) if (key !== target) onFailed(key);
+  const failed = (target: string, keys: readonly string[], data?: object): void => {
+    onFailed(target, data);
+    for (const key of missing(keys)) if (key !== target) onFailed(key, data);
   };
 
   // Deferred calls run one after another in the order they were made.
@@ -140,6 +141,8 @@ export function installSceneLoader(
   interface Deferred {
     readonly target: string;
     readonly keys: readonly string[];
+    /** The hand-off object of a start, by reference: what the router's listeners tell this call's failure or start by. */
+    readonly data?: object | undefined;
     readonly run: () => void;
     /** The call was dropped (a chunk failed): undo what asking for it already did to the screen that asked. */
     readonly onDropped?: (() => void) | undefined;
@@ -147,7 +150,7 @@ export function installSceneLoader(
     /** True once the scene that asked has shut down: its visit is over, so the call is never made (and no fade is undone). */
     readonly stale?: (() => boolean) | undefined;
   }
-  const defer = ({ target, keys, run, onDropped, onSettled, stale }: Deferred): void => {
+  const defer = ({ target, keys, data, run, onDropped, onSettled, stale }: Deferred): void => {
     waiting++;
     tail = tail
       .then(() => Promise.all(keys.map(load)))
@@ -162,14 +165,20 @@ export function installSceneLoader(
         // Any chunk the call needs failed (or did not register its scene): the call is dropped whole, never made against a
         // scene that is not there. A deferred `start` would otherwise queue the caller's stop and leave no screen up.
         if (!loaded || missing(keys).length > 0) {
-          failed(target, keys);
+          failed(target, keys, data);
+          onDropped?.();
+          return;
+        }
+        // The requester gave up on this start while its chunk loaded (`router/cancelled-starts.ts`): it is never made.
+        if (isStartCancelled(data)) {
+          failed(target, keys, data);
           onDropped?.();
           return;
         }
         // The asking scene shut down while the chunk loaded (a direct manager start, a restart): its `start` / `switch`
         // would stop or sleep whatever now holds its key. The navigation is over; the replacement's camera is left alone.
         if (stale?.()) {
-          failed(target, keys);
+          failed(target, keys, data);
           return;
         }
         try {
@@ -206,6 +215,7 @@ export function installSceneLoader(
             stale: ends?.hasEnded,
             target,
             keys,
+            data: name === "start" ? (rest[0] as object | undefined) : undefined,
             run: () => {
               if (ticket?.cancelled) return;
               withLaunchTicket(ticket, () => original.call(this, key, ...rest));
@@ -236,7 +246,7 @@ export function installSceneLoader(
           () => original(key, data),
           (error: unknown) => {
             console.error("[mc] loading a screen failed:", error);
-            if (typeof key === "string") failed(key, keys);
+            if (typeof key === "string") failed(key, keys, data);
           },
         );
         return manager;

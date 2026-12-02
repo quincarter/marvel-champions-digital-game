@@ -161,8 +161,16 @@ export function startDeckEditScreen(
         before,
         targetOf: (current) => builderTargetOf(data, current),
         // Committed only once the editor is up: a fade that began is not the editor opening (`await-route-commit.ts`).
-        open: (target) =>
-          requestAndAwaitCommit(() => requestScreenAsync(scene, SCENES.deckBuilder, target), SCENES.deckBuilder),
+        open: (target) => {
+          // A fresh object per open: it is this hand-over's identity from the preload to the router's commit, so only this
+          // start settles the wait and a deadline can cancel exactly it (`await-route-commit.ts`).
+          const handoff = { ...target };
+          return requestAndAwaitCommit(
+            () => requestScreenAsync(scene, SCENES.deckBuilder, handoff),
+            SCENES.deckBuilder,
+            { data: handoff },
+          );
+        },
       });
       if (result.status === "committed" || result.status === "cancelled" || scope.signal.aborted) return;
       const lost = result.status !== "skipped" && result.compensationErrors.length > 0;

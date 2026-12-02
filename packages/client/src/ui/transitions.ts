@@ -29,6 +29,7 @@
 
 import type Phaser from "phaser";
 import { appSession } from "../session.js";
+import { isStartCancelled } from "../router/cancelled-starts.js";
 import { motion, surface } from "../tokens.js";
 import { isStartPending, LAZY_SCENE_KEYS, sceneLoader } from "../scenes/scene-loader.js";
 import { needed } from "../scenes/scene-order.js";
@@ -489,6 +490,8 @@ export async function requestScreenAsync(
     preloading.delete(scene);
     if (!loaded || missing.some((one) => !loader.isRegistered(one))) return false;
   }
+  // The requester's deadline passed while the chunk loaded (`router/cancelled-starts.ts`): no fade, no start.
+  if (isStartCancelled(data)) return false;
   return leaveScreen(scene, key, data, durationMs);
 }
 
@@ -504,7 +507,11 @@ function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs:
   const camera = scene.cameras.main;
   if (camera.fadeEffect.isRunning && camera.fadeEffect.direction) return false;
   const { r, g, b } = rgbOf(surface.void.hex);
-  camera.once("camerafadeoutcomplete", () => scene.scene.start(key, data));
+  camera.once("camerafadeoutcomplete", () => {
+    // Given up on during the fade: the screen fades back in instead of handing over (`router/cancelled-starts.ts`).
+    if (isStartCancelled(data)) camera.fadeIn(durationMs, r, g, b);
+    else scene.scene.start(key, data);
+  });
   camera.fadeOut(durationMs, r, g, b);
   return true;
 }
