@@ -33,6 +33,7 @@ import { isStartCancelled } from "../router/cancelled-starts.js";
 import { motion, surface } from "../tokens.js";
 import { isStartPending, LAZY_SCENE_KEYS, sceneLoader } from "../scenes/scene-loader.js";
 import { needed } from "../scenes/scene-order.js";
+import { guardedPreload, isPreloading } from "./preload-lock.js";
 import { holdLabelsOnMain, labelsWaitingForPaint, prewarmTextPainter } from "./lazy-text.js";
 
 let onScreenChange: () => void = () => {};
@@ -421,7 +422,7 @@ export function requestScreen(
   data ??= {};
   onScreenChange();
   // The chunk of the screen being left for is still arriving (`scenes/scene-loader.ts`): a second tap must not queue a second start.
-  if (isStartPending(scene.scene) || preloading.has(scene)) return false;
+  if (isStartPending(scene.scene) || isPreloading(scene)) return false;
   // The next screen's labels are painted in the text worker; start it now if it ended, so the fade covers its start.
   prewarmTextPainter();
   // The next screen's code first, while this one is still up and answering: fading out and then waiting on a chunk
@@ -430,22 +431,11 @@ export function requestScreen(
   const loader = sceneLoader();
   const missing = loader ? needed(key).filter((one) => LAZY_SCENE_KEYS.includes(one) && !loader.isRegistered(one)) : [];
   if (loader && missing.length > 0) {
-    preloading.add(scene);
-    let left = false;
-    const leave = (): void => {
-      left = true;
-      preloading.delete(scene);
-    };
-    scene.events.once("shutdown", leave);
-    void Promise.all(missing.map((one) => loader.load(one)))
-      .catch(() => undefined)
-      .finally(() => {
-        // The screen was left (or reopened, as Phaser reuses the instance) meanwhile: that tap no longer applies.
-        if (left) return;
-        scene.events.off("shutdown", leave);
-        preloading.delete(scene);
-        leaveScreen(scene, key, data, durationMs);
-      });
+    void guardedPreload(scene, data, () => Promise.all(missing.map((one) => loader.load(one)))).then((end) => {
+      // The screen was left (or reopened, as Phaser reuses the instance) meanwhile, or the hand-off was given up on: that tap
+      // no longer applies.
+      if (end === "loaded" || end === "failed") leaveScreen(scene, key, data, durationMs);
+    });
     return true;
   }
   return leaveScreen(scene, key, data, durationMs);
@@ -466,29 +456,16 @@ export async function requestScreenAsync(
 ): Promise<boolean> {
   data ??= {};
   onScreenChange();
-  if (isStartPending(scene.scene) || preloading.has(scene)) return false;
+  if (isStartPending(scene.scene) || isPreloading(scene)) return false;
   prewarmTextPainter();
   const loader = sceneLoader();
   const missing = loader ? needed(key).filter((one) => LAZY_SCENE_KEYS.includes(one) && !loader.isRegistered(one)) : [];
   if (loader && missing.length > 0) {
-    preloading.add(scene);
-    let left = false;
-    const leave = (): void => {
-      left = true;
-      preloading.delete(scene);
-    };
-    scene.events.once("shutdown", leave);
-    let loaded = true;
-    try {
-      await Promise.all(missing.map((one) => loader.load(one)));
-    } catch {
-      loaded = false;
-    }
-    // The screen was left (or reopened, as Phaser reuses the instance) meanwhile: that request no longer applies.
-    if (left) return false;
-    scene.events.off("shutdown", leave);
-    preloading.delete(scene);
-    if (!loaded || missing.some((one) => !loader.isRegistered(one))) return false;
+    // Raced against the screen's shutdown and the cancellation of this hand-off (a deadline that passed while the chunk never
+    // arrived): either way only this request's lock and listener are released (`preload-lock.ts`), and the request is refused.
+    const end = await guardedPreload(scene, data, () => Promise.all(missing.map((one) => loader.load(one))));
+    if (end === "left" || end === "cancelled") return false;
+    if (end === "failed" || missing.some((one) => !loader.isRegistered(one))) return false;
   }
   // The requester's deadline passed while the chunk loaded (`router/cancelled-starts.ts`): no fade, no start.
   if (isStartCancelled(data)) return false;
@@ -515,9 +492,6 @@ function leaveScreen(scene: Phaser.Scene, key: string, data: object, durationMs:
   camera.fadeOut(durationMs, r, g, b);
   return true;
 }
-
-/** Screens whose `goToScreen` is waiting on the next screen's code, so a second tap meanwhile is ignored. */
-const preloading = new WeakSet<Phaser.Scene>();
 
 const rgbOf = (hex: number): { r: number; g: number; b: number } => ({
   r: (hex >> 16) & 0xff,

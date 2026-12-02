@@ -24,6 +24,7 @@ import { currentLaunchTicket, LaunchTicket, withLaunchTicket } from "../scenes/l
 import { requestScreen } from "../ui/transitions.js";
 import type { AppRouter, CommitKind } from "./app-router.js";
 import { isStartCancelled, markStartQueued } from "./cancelled-starts.js";
+import { noteStartReady } from "./start-acks.js";
 import { emitSceneLifecycle } from "../services/scene-lifecycle.js";
 import { routeForScene, type RouteDef } from "./routes.js";
 
@@ -55,7 +56,11 @@ const QUEUED_OPS = [
 const OVERLAY_OPS = { start: "mcOverlayStart", run: "mcOverlayRun" } as const;
 
 interface SceneLike {
-  readonly sys: { isActive(): boolean; isPaused(): boolean; readonly settings: { readonly key: string } };
+  readonly sys: {
+    isActive(): boolean;
+    isPaused(): boolean;
+    readonly settings: { readonly key: string; readonly data?: unknown };
+  };
 }
 
 /**
@@ -179,6 +184,36 @@ export function installSceneBridge(
     );
   }
 
+  /**
+   * A start's own throw, reported once: `bootScene` / `create` run inside `manager.start` for a scene without a preload (the
+   * same error then reaches both wrappers), and alone from a loader's callback after an asynchronous preload.
+   */
+  let lastReported: unknown;
+  const reportFailed = (key: string, data: object | undefined, error: unknown): void => {
+    if (error === lastReported) return;
+    lastReported = error;
+    router.startFailed(key, data);
+  };
+  // `init` / `create` run after `Systems.start` committed the route: a throw there is this start's failure, by its hand-off.
+  for (const name of ["bootScene", "create"]) {
+    wrap(
+      manager,
+      name,
+      (original) =>
+        function (this: unknown, ...args) {
+          try {
+            return original.apply(this, args);
+          } catch (error) {
+            const settings = (args[0] as { sys?: SceneLike["sys"] } | undefined)?.sys?.settings;
+            const data = settings?.data;
+            if (settings)
+              reportFailed(settings.key, typeof data === "object" && data !== null ? data : undefined, error);
+            throw error;
+          }
+        },
+    );
+  }
+
   /** The key a manager start not made for an overlay is starting: a screen start whatever else is running. */
   let direct: string | undefined;
   wrap(
@@ -213,7 +248,7 @@ export function installSceneBridge(
             router.startFailed(key, handoff);
           return result;
         } catch (error) {
-          router.startFailed(key, handoff);
+          reportFailed(key, handoff, error);
           throw error;
         } finally {
           direct = outer;
@@ -259,11 +294,30 @@ export function installSceneBridge(
           emitSceneLifecycle();
           // A started scene is not running until its create has finished: tell the listeners again then. A wake runs no
           // create, so it adds no hook (one per wake would pile up and all fire at the next real start).
-          if (name === "start")
-            (this as { events?: { once?(event: string, fn: () => void): void } }).events?.once?.(
-              "create",
-              emitSceneLifecycle,
-            );
+          if (name === "start") {
+            const events = (
+              this as {
+                events?: { once?(event: string, fn: () => void): void; off?(event: string, fn: () => void): void };
+              }
+            ).events;
+            events?.once?.("create", emitSceneLifecycle);
+            // The commit above is not the screen being usable: tell the waiter on this hand-off when `create` has returned
+            // (Phaser's CREATE), or that the start failed when the scene shuts down before it. A throw in `init` / `create` is
+            // reported by the manager wrappers below (`start-acks.ts`).
+            if (typeof handoff === "object" && handoff !== null && events?.once) {
+              const key = sys.settings.key;
+              const ready = (): void => {
+                events.off?.("shutdown", shut);
+                noteStartReady(handoff);
+              };
+              const shut = (): void => {
+                events.off?.("create", ready);
+                router.startFailed(key, handoff);
+              };
+              events.once("create", ready);
+              events.once("shutdown", shut);
+            }
+          }
           return result;
         },
     );

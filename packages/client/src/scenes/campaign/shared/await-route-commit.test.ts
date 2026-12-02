@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "../../../router/app-router.js";
 import { isStartCancelled, markStartQueued } from "../../../router/cancelled-starts.js";
+import { noteStartReady } from "../../../router/start-acks.js";
 import { routeForScene, TITLE_ROUTE } from "../../../router/routes.js";
 import { SCENES } from "../../keys.js";
 import { requestAndAwaitCommit } from "./await-route-commit.js";
@@ -12,6 +13,11 @@ const env = {
 const builder = routeForScene(SCENES.deckBuilder)!;
 const decks = routeForScene(SCENES.decks)!;
 const fresh = (): object => ({});
+/** A start that committed and whose scene's create returned (the bridge's two signals). */
+const opens = (router: AppRouter, data: object): void => {
+  router.commit(builder, "start", data);
+  noteStartReady(data);
+};
 
 afterEach(() => vi.useRealTimers());
 
@@ -36,8 +42,40 @@ describe("requestAndAwaitCommit", () => {
     await Promise.resolve();
     expect(opened).toBeNull();
     expect(isStartCancelled(data)).toBe(false);
-    router.commit(builder, "start", data);
+    opens(router, data);
     expect(await running).toBe(true);
+  });
+
+  it("its own commit alone is not enough: true only once the destination reports ready, false if it fails after committing", async () => {
+    const router = new AppRouter(env);
+    const data = fresh();
+    let done: boolean | null = null;
+    const running = requestAndAwaitCommit(() => Promise.resolve(true), SCENES.deckBuilder, { router, data }).then(
+      (one) => (done = one),
+    );
+    await Promise.resolve();
+    router.commit(builder, "start", data);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(done).toBeNull();
+    // `create` threw after `Systems.start` committed: the bridge reports the failure by the same data.
+    router.startFailed(SCENES.deckBuilder, data);
+    expect(await running).toBe(false);
+
+    const next = fresh();
+    const second = requestAndAwaitCommit(() => Promise.resolve(true), SCENES.deckBuilder, { router, data: next });
+    await Promise.resolve();
+    router.commit(builder, "start", next);
+    noteStartReady(next);
+    expect(await second).toBe(true);
+    // Another start's readiness is not this one's.
+    const third = fresh();
+    const other = requestAndAwaitCommit(() => Promise.resolve(true), SCENES.deckBuilder, { router, data: third });
+    await Promise.resolve();
+    noteStartReady(fresh());
+    await Promise.resolve();
+    router.commit(decks);
+    expect(await other).toBe(false);
   });
 
   it("a queued start that then fails ends the wait false", async () => {
@@ -69,7 +107,7 @@ describe("requestAndAwaitCommit", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(done).toBeNull();
-    router.commit(builder, "start", data);
+    opens(router, data);
     expect(await running).toBe(true);
   });
 
@@ -78,7 +116,7 @@ describe("requestAndAwaitCommit", () => {
     const data = fresh();
     const opened = await requestAndAwaitCommit(
       () => {
-        router.commit(builder, "start", data);
+        opens(router, data);
         return true;
       },
       SCENES.deckBuilder,
@@ -115,7 +153,7 @@ describe("requestAndAwaitCommit", () => {
     // A slow chunk: well past the old 15 s, still waiting, and the commit when it lands counts.
     await vi.advanceTimersByTimeAsync(30_000);
     expect(opened).toBeNull();
-    router.commit(builder, "start", slowData);
+    opens(router, slowData);
     expect(await slow).toBe(true);
 
     const data = fresh();
@@ -151,7 +189,7 @@ describe("requestAndAwaitCommit", () => {
     router.startFailed(SCENES.deckBuilder);
     await Promise.resolve();
     expect(settled.second).toBeUndefined();
-    router.commit(builder, "start", second);
+    opens(router, second);
     await two;
     expect(settled.second).toBe(true);
   });
@@ -197,7 +235,7 @@ describe("requestAndAwaitCommit", () => {
       await preload;
       if (isStartCancelled(data)) return false;
       activated = true;
-      router.commit(builder, "start", data);
+      opens(router, data);
       return true;
     };
     const running = requestAndAwaitCommit(request, SCENES.deckBuilder, { router, data, timeoutMs: 500 });

@@ -4,6 +4,7 @@
  * `RouteChange.data` / `startFailed`'s data). A caller whose deadline passed (`campaign/shared/await-route-commit.ts`) cancels its
  * hand-off here before it rolls back; every stage that could still begin the start (the preload's continuation, the fade's end,
  * the loader's deferred call, the manager's start) checks it and drops the start instead of opening a screen nobody waits for.
+ * A stage that waits (the chunk preload) subscribes with `onStartCancelled` to stop waiting at once.
  * No imports: the stages that check it sit on both sides of the router.
  */
 const cancelled = new WeakSet<object>();
@@ -13,6 +14,7 @@ const cancelled = new WeakSet<object>();
  * is no longer cancellable; it commits or fails on Phaser's next step.
  */
 const queued = new WeakSet<object>();
+const watchers = new WeakMap<object, Set<() => void>>();
 
 /** The start that carries `data` is in Phaser's queue now (the scene bridge's `queueOp`). */
 export function markStartQueued(data: unknown): void {
@@ -25,11 +27,25 @@ export function markStartQueued(data: unknown): void {
  */
 export function cancelStart(data: object): boolean {
   if (queued.has(data)) return false;
+  const first = !cancelled.has(data);
   cancelled.add(data);
+  if (first) {
+    const set = watchers.get(data);
+    watchers.delete(data);
+    for (const fn of [...(set ?? [])]) fn();
+  }
   return true;
 }
 
 /** True when the start that carries `data` was given up on (`cancelStart`). */
 export function isStartCancelled(data: unknown): boolean {
   return typeof data === "object" && data !== null && cancelled.has(data);
+}
+
+/** Calls `fn` once when the start that carries `data` is cancelled (not if it already was: check `isStartCancelled`); returns the unsubscribe. */
+export function onStartCancelled(data: object, fn: () => void): () => void {
+  let set = watchers.get(data);
+  if (!set) watchers.set(data, (set = new Set()));
+  set.add(fn);
+  return () => void watchers.get(data)?.delete(fn);
 }

@@ -2,7 +2,9 @@
  * A hand-over that is only done when the target screen is up. `requestScreenAsync` (`ui/transitions.ts`) answers true as soon as a
  * fade begins or a start is queued, which a transaction must not take for the target opening: the source can shut down during the
  * fade, a queued start can fail, another navigation can win. The router commits a route only when its scene actually started
- * (`router/app-router.ts`), so this waits for that commit.
+ * (`router/app-router.ts`), but that commit comes from `Systems.start`, before the scene's `init` / `create` ran, so this waits for
+ * the scene bridge's readiness ack for its data (`router/start-acks.ts`, published after `create` returned) instead; a throw in
+ * `init` / `create` or a shutdown before it is the start's failure (`router.startFailed`) and ends the wait false.
  *
  * **It waits for this request's own start, not for the scene key.** The caller hands the scene one fresh hand-off object (`data`)
  * and passes the same object here. Phaser keeps the reference through preload, fade, the scene loader's queue and `Systems.start`,
@@ -18,6 +20,7 @@
  */
 import { appRouter, type AppRouter } from "../../../router/app-router.js";
 import { cancelStart } from "../../../router/cancelled-starts.js";
+import { onStartReady } from "../../../router/start-acks.js";
 
 /** The backstop for a start that reports nothing either way; a failure that is reported ends the wait at once. */
 export const COMMIT_TIMEOUT_MS = 60_000;
@@ -39,6 +42,7 @@ export function requestAndAwaitCommit(
     let done = false;
     let off = (): void => undefined;
     let offFailed = (): void => undefined;
+    let offReady = (): void => undefined;
     const timer = setTimeout(() => finish(false), timeoutMs);
     // `own`: this start's own failure, which ends the wait even once the start is queued.
     const finish = (opened: boolean, own = false): void => {
@@ -51,6 +55,7 @@ export function requestAndAwaitCommit(
       clearTimeout(timer);
       off();
       offFailed();
+      offReady();
       resolve(opened);
     };
     const abort = (error: unknown): void => {
@@ -59,11 +64,19 @@ export function requestAndAwaitCommit(
       clearTimeout(timer);
       off();
       offFailed();
+      offReady();
       cancelStart(data);
       reject(error);
     };
-    // Subscribed before the request: a start that commits (or fails) synchronously is still heard.
-    off = router.onChange((change) => finish(change.data === data));
+    // Subscribed before the request: a start that commits (or fails) synchronously is still heard. The router's commit comes
+    // from `Systems.start`, before the scene's `init` / `create` have run, so this start's own commit is not yet the screen
+    // being usable: only the readiness ack of its data is (`router/start-acks.ts`); another route's commit still ends it false.
+    off = router.onChange((change) => {
+      if (change.data !== data) finish(false);
+    });
+    offReady = onStartReady((ready) => {
+      if (ready === data) finish(true);
+    });
     offFailed = router.onStartFailed((key, failed) => {
       if (key === sceneKey && failed === data) finish(false, true);
     });
