@@ -317,7 +317,7 @@ export class DeckBuilderScene extends Phaser.Scene {
     // a popover that is still closing.
     region.setHoles(() => {
       const popover = this.#hover?.shownRect;
-      return popover && (this.#cards?.hovered().size ?? 0) > 0 ? [popover] : [];
+      return popover && this.#cards?.hasHover ? [popover] : [];
     });
     this.#cards = new CardEvents(region);
     this.#cards.onInspect = (cardId, face) =>
