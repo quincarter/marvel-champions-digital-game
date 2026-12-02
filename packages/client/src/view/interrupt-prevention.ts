@@ -102,8 +102,14 @@ function takenIf(state: GameState, deps: EngineDeps, window: DamageWindow, amoun
   if (!result.ok) return null;
   const group = frame.group;
   if (!group) {
+    // The event's own damage, by the frame that applied it: a later forced interrupt in the same window can deal
+    // damage of its own to the same character before this hit lands (#1135), so the target alone does not say which.
+    // Damage the engine reports without its frame is unknown, never guessed by target.
     for (const e of result.events) {
-      if (e.type === "damageDealt" && e.targetInstanceId === damage.targetInstanceId) return e.amount;
+      if (e.type === "damageDealt") {
+        if (e.frameId === undefined) return null;
+        if (e.frameId === eventFrameId) return e.amount;
+      }
       if (e.type === "framePopped" && e.frameId === eventFrameId) return 0;
     }
     return null;

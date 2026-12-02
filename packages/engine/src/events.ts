@@ -914,6 +914,13 @@ export type GameEvent =
       readonly targetInstanceId: InstanceId;
       readonly amount: number;
       readonly sourceInstanceId: InstanceId | null;
+      /**
+       * The frame that applied it: the `dealDamage` event's own frame, or for a member of a damage group the
+       * `damageGroup` frame (shared by its members; `damageGroupResolved` tells them apart). Lets a reader find the
+       * damage one event dealt without matching by target, since a nested hit (a forced "would take damage" interrupt
+       * dealing damage of its own) can land on the same character first (#1135). Absent on events from older logs.
+       */
+      readonly frameId?: FrameId;
       /** No player dealt it although a player controls its source (`TriggerEvent dealDamage.noPlayer`). */
       readonly noPlayer?: true;
       /** Retaliate damage (`TriggerEvent dealDamage.retaliate`), so a log can name the keyword. */

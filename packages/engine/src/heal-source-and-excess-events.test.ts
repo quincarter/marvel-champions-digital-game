@@ -93,6 +93,7 @@ describe("damageDealt.excess (#909)", () => {
       targetInstanceId: minion,
       amount: 5,
       sourceInstanceId: dealt[0]!.sourceInstanceId,
+      frameId: expect.anything(),
       excess: 2,
     });
     // No overkill on this attack: nothing spills, though the excess is still recorded.

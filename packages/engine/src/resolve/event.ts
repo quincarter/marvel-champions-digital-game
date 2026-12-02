@@ -2320,6 +2320,7 @@ function recordDamageTaken(
     targetInstanceId: event.targetInstanceId,
     amount: taken,
     sourceInstanceId: event.sourceInstanceId,
+    frameId,
     ...(event.noPlayer ? { noPlayer: true as const } : {}),
     ...(event.retaliate ? { retaliate: true as const } : {}),
     ...(event.unpreventable ? { unpreventable: true as const } : {}),

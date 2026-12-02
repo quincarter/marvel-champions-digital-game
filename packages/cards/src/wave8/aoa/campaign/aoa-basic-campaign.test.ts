@@ -99,7 +99,13 @@ describe("the campaign allies' Responses when they enter a hand (45172 to 45175)
     expect(resolved(run.events, "45173.blink-response")).toBe(1);
     const dealt = run.events.filter((e) => e.type === "damageDealt" && e.sourceInstanceId === run.ally);
     expect(dealt).toEqual([
-      { type: "damageDealt", targetInstanceId: villainOf(run.before), amount: 2, sourceInstanceId: run.ally },
+      {
+        type: "damageDealt",
+        targetInstanceId: villainOf(run.before),
+        amount: 2,
+        sourceInstanceId: run.ally,
+        frameId: expect.anything(),
+      },
     ]);
   });
 
