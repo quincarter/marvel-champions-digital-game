@@ -166,6 +166,7 @@ export class McTableSetupRoute extends SignalWatcher(McRoutePage) {
     };
     const flow = new TableSetupFlow({
       host,
+      signal: visit.signal,
       store,
       leases: this.#leases,
       glyphs: this.#glyphs,

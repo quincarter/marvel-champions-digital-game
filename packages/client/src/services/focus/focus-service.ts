@@ -23,7 +23,8 @@ import { blurFieldLater } from "./focus-caret.js";
 import { pollPad } from "./pad-poll.js";
 import { FocusRingView, type Box } from "./focus-ring.js";
 import { chromeAboveOf, elementBox, insetBox, overlaps } from "./focus-geometry.js";
-import { InspectZoom } from "./inspect-zoom.js";
+import { InspectZoom, type InspectInput } from "./inspect-zoom.js";
+import type { PadPress } from "./pad-poll.js";
 
 export interface FocusStop {
   readonly id: string;
@@ -92,6 +93,9 @@ export interface FocusHandlers {
   readonly zoomEnabled?: () => boolean;
 }
 
+const inputOf = (source: "key" | undefined, pad: PadPress | undefined): InspectInput =>
+  source === "key" ? { source } : pad ? { source: "pad", pad: pad.pad, button: pad.button } : { source: "pad" };
+
 const boxOf = (stop: FocusStop): Box => stop.box?.() ?? elementBox(stop.element);
 
 /** How long the page stays deaf to the pad after what held it went away. */
@@ -103,10 +107,12 @@ export class FocusService {
   #focus: string | null = null;
   #ringHidden = false;
   #detach: (() => void) | null = null;
-  readonly #zoom = new InspectZoom({
-    onZoom: () => this.#handlers().onInspectZoom,
-    enabled: () => this.#handlers().zoomEnabled?.() !== false,
-    blocked: () => this.#handlers().blocked?.() === true,
+  /** A held Inspect, bound to the page that took its press: its callbacks go to that page, and it ends when the page loses the input. */
+  readonly #zoom = new InspectZoom<object>({
+    onZoom: (owner) => this.#owners.get(owner)?.handlers.onInspectZoom,
+    enabled: (owner) => this.#owners.get(owner)?.handlers.zoomEnabled?.() !== false,
+    owns: (owner) => this.#top() === owner && this.#owners.get(owner)?.handlers.blocked?.() !== true,
+    // Only while its page still owns the input (owns), so the focused stop is still that page's.
     inspect: () => (this.#focus === null ? undefined : this.#stop(this.#focus))?.inspect?.(),
   });
 
@@ -129,7 +135,11 @@ export class FocusService {
    * text field inside it is the page's (its caret rules apply); without one, a field inside one of its stops is.
    */
   register(owner: object, stops: readonly FocusStop[], handlers: FocusHandlers = {}, root: Node | null = null): void {
+    // A new page on top replaces the one a held Inspect belongs to: the hold ends on its own page's handlers first.
+    if (!this.#owners.has(owner)) this.#zoom.cancel();
     this.#owners.set(owner, { stops, handlers, root });
+    // The same page drawn again keeps its hold, unless something now blocks it.
+    this.#zoom.check();
     // Focus survives a redraw while its stop is still there; otherwise it is dropped.
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
     else this.#draw(false);
@@ -137,7 +147,10 @@ export class FocusService {
 
   /** A page left: its stops go, and focus with them if it was on one. */
   unregister(owner: object): void {
+    // Its held Inspect ends while its handlers are still there to close the zoom.
+    this.#zoom.cancelFor(owner);
     this.#owners.delete(owner);
+    this.#zoom.check();
     if (this.#focus !== null && !this.#stop(this.#focus)) this.#set(null);
   }
 
@@ -178,6 +191,11 @@ export class FocusService {
     return last?.handlers ?? {};
   }
 
+  /** The page on top (the last registered), whose handlers answer the input. */
+  #top(): object | null {
+    return [...this.#owners.keys()].at(-1) ?? null;
+  }
+
   /** Whether `field` is on one of the registered pages (never, with none registered: a Phaser-hosted screen's field). */
   #owns(field: Element): boolean {
     for (const { stops, root } of this.#owners.values()) {
@@ -195,6 +213,7 @@ export class FocusService {
 
   /** Draws the ring again (what blocks the page changed: an overlay opened or closed). */
   refresh(): void {
+    this.#zoom.check();
     this.#draw(false);
   }
 
@@ -239,7 +258,8 @@ export class FocusService {
    * One navigation intent, from the keyboard or a pad. Returns whether the service took it, so a caller can let an unclaimed
    * key through.
    */
-  intent(intent: GamepadIntent, source?: "key"): boolean {
+  intent(intent: GamepadIntent, source?: "key", pad?: PadPress): boolean {
+    this.#zoom.check();
     const handlers = this.#handlers();
     if (handlers.blocked?.()) return false;
     // A field with the caret keeps the keys; B, A and Start (and Escape) take the caret out, and that press is no one else's.
@@ -351,7 +371,7 @@ export class FocusService {
       }
       case "inspect":
         // A page with a card to enlarge splits Inspect: the release decides between a tap and a hold.
-        if (current?.inspect && this.#zoom.press(source ?? "pad")) return true;
+        if (current?.inspect && this.#zoom.press(inputOf(source, pad), this.#top()!)) return true;
         // Nothing focused (or a stop with no card): the page's own Inspect, if it has one (Y as the filters' fold).
         if (!current?.inspect) return handlers.onInspect?.() ?? false;
 
@@ -443,7 +463,7 @@ export class FocusService {
     });
     // The release of a held Inspect key ends its zoom (or, for a tap, inspects); the window losing focus drops the hold.
     const onKeyUp = (event: KeyboardEvent): void => {
-      if (navIntentOf(event, currentKeyboardHand()) === "inspect") this.#zoom.release("key");
+      if (navIntentOf(event, currentKeyboardHand()) === "inspect") this.#zoom.release({ source: "key" });
     };
     const onBlur = (): void => this.#zoom.cancel();
     win.addEventListener("keydown", onKey);
@@ -452,16 +472,19 @@ export class FocusService {
     let heldAt = -Infinity;
     const stopPad = pollPad(win, {
       held: () => {
+        this.#zoom.check();
         const handlers = this.#handlers();
         const now = Date.now();
         if (handlers.blocked?.() || handlers.padHeld?.()) heldAt = now;
         // A pop-up closes on the same press that is still down: it stays held a moment past it, so that press is not also the page's.
         return now - heldAt < PAD_HELD_GRACE_MS;
       },
-      onIntent: (intent) => void this.intent(intent),
-      onRelease: (intent) => {
-        if (intent === "inspect") this.#zoom.release("pad");
+      onIntent: (intent, press) => void this.intent(intent, undefined, press),
+      // Only the pad and button that pressed a held Inspect end it; its pad leaving or its system button drops it.
+      onRelease: (intent, press) => {
+        if (intent === "inspect") this.#zoom.release(inputOf(undefined, press));
       },
+      onPadInterrupted: (pad) => this.#zoom.cancelPad(pad),
       onTrigger: (trigger) => void this.trigger(trigger),
       onStick: (dx, dy, dt) => this.stick(dx, dy, dt),
     });

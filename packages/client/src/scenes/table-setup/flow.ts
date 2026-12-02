@@ -34,6 +34,8 @@ export const WIDE_FROM = 900;
 
 export interface TableFlowDeps {
   readonly host: ScreenHost;
+  /** The visit's signal, which cancels a deal still queued behind another open when the visit ends. */
+  readonly signal: AbortSignal;
   readonly store: TableSetupStore;
   readonly leases: PackLeases;
   readonly glyphs: ControlGlyphs;
@@ -176,6 +178,7 @@ export class TableSetupFlow {
     if (!m || st.starting || st.leaving) return;
     await dealIt({
       screen: this.#deps.host,
+      signal: this.#deps.signal,
       draft: st.draft,
       seedText: st.seedText,
       players: m.players,

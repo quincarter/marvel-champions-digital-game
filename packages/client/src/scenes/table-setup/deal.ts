@@ -21,6 +21,11 @@ import type { ScenarioIntroData } from "../scenario-intro.js";
 export interface DealHost {
   /** The screen, bound to its visit: once it is left, dealing goes nowhere. */
   readonly screen: ScreenHost;
+  /**
+   * The visit's signal: an open still queued behind another (SessionStore.start) gives up when the visit ends, so a deal
+   * the player left never reaches the host to make or replace the game.
+   */
+  readonly signal: AbortSignal;
   readonly draft: SetupDraft;
   readonly seedText: string;
   readonly players: readonly ReturnType<typeof corePlayerForSeat>[];
@@ -53,9 +58,15 @@ export async function dealIt(h: DealHost): Promise<void> {
     currentScenarios().find((s) => (s.id as string) === h.draft.scenarioId),
     tableRulesOf(appSession().settings),
   );
-  await store.start(h.watchable ? { ...config, watchable: true } : config);
+  const opened = await store.start(h.watchable ? { ...config, watchable: true } : config, { signal: h.signal });
   // The screen was left while the game was being made: nothing here is on screen any more.
   if (!h.screen.alive()) return;
+  // This deal never reached the host (a newer open superseded it): the game the store holds is not this one, so nothing is
+  // read from it, no feat is noted and the screen stays, ready to deal again.
+  if (!opened) {
+    h.working(false);
+    return;
+  }
   if (store.state.status === "failed") {
     h.working(false);
     const problem = store.state.setupError;
