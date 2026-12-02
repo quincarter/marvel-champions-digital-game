@@ -2,7 +2,8 @@
  * How to play launched over the Board (`HowToPlayData.overlay`): the round debrief's "Replay a lesson" opens the hub over
  * the game, which stays up under it, as it always has. A launch commits no route (`router/scene-bridge.ts`), and over the
  * table there is no routed page to draw, so the scene mounts the page in the panel layer itself, with its own focus route,
- * as the hub did before it was a routed page. Every decision is the routed page's (`HowToPlayFlow`).
+ * as the hub did before it was a routed page, and the same dev e2e hooks (the route's `__mcFocusState` / `__mcFocusRoutes`,
+ * and `__mcHowToPlayDebug`). Every decision is the routed page's (`HowToPlayFlow`).
  *
  * Leaving the hub for a screen (Back to the Title, a lesson's pre-game screen, an aspect, a box page) leaves the game under
  * it too: a routed screen with the Board still running under it would be held inert by it. A lesson's game restarts the
@@ -24,6 +25,7 @@ import { surface } from "../../tokens.js";
 import { cssOf } from "../../ui/theme.js";
 import { fadeScreenIn } from "../../ui/transitions.js";
 import { howToPlayFocusOrder } from "../../view/how-to-play-model.js";
+import { publishHowToPlayDebug } from "../../views/how-to-play/mc-how-to-play-route/how-to-play-debug.js";
 import { FocusRoute } from "../focus-route.js";
 import { SCENES } from "../keys.js";
 import { HowToPlayFlow } from "./flow.js";
@@ -42,6 +44,21 @@ export function overlayHost(scene: Phaser.Scene, base: ScreenHost = hostOfScene(
   };
 }
 
+/**
+ * A stop re-read after the page settles, latest wins: a re-read asked for while an earlier one is still settling (the
+ * state changed again mid-settle) replaces it, rather than being dropped and leaving the stops of the older draw.
+ */
+export function latestSettled(settle: (current: () => boolean) => Promise<boolean>, apply: () => void): () => void {
+  let turn = 0;
+  return () => {
+    const mine = ++turn;
+    const current = (): boolean => mine === turn;
+    void settle(current).then((settled) => {
+      if (settled && current()) apply();
+    });
+  };
+}
+
 /** The ink band behind the bar (the dark mode tab's hole in the panel shows it), as the hub always drew it. */
 const BAR_HEIGHT = 64;
 
@@ -53,7 +70,6 @@ export function openHowToPlayOverlay(scene: Phaser.Scene): void {
   const mounted = mountElement(scene, "mc-how-to-play-page", { x: 0, y: 0, width, height });
   const page = mounted.element;
   let route: FocusRoute | null = null;
-  let syncing = false;
   const store = new (class extends HowToPlayStore {
     override changed(): void {
       super.changed();
@@ -63,19 +79,22 @@ export function openHowToPlayOverlay(scene: Phaser.Scene): void {
   const flow = new HowToPlayFlow({ host: overlayHost(scene), store });
   const glyphs = new ControlGlyphs(scene, () => compose());
 
-  const syncStops = (): void => {
-    if (syncing) return;
-    syncing = true;
-    void settleElements(page, () => alive).then((settled) => {
-      syncing = false;
+  const syncStops = latestSettled(
+    (current) => settleElements(page, () => alive && current()),
+    () => {
       const modules = store.st.modules;
-      if (!settled || !alive || !route || !modules) return;
-      route.set(
-        howToPlayFocusOrder(modules),
-        focusStopsOf(page, (target) => mounted.region.rectOf(target)),
-      );
-    });
-  };
+      if (!alive || !route || !modules) return;
+      const stops = focusStopsOf(page, (target) => mounted.region.rectOf(target));
+      route.set(howToPlayFocusOrder(modules), stops);
+      if (__MC_TEST_HOOKS__)
+        publishHowToPlayDebug({
+          modules,
+          scroller: () => page.scroller,
+          size: () => scene.scale.gameSize,
+          elementOf: (key) => stops.get(key)?.element ?? null,
+        });
+    },
+  );
   /** Sets the page from the guide prefs and the state, at the screen's size. */
   const compose = (): void => {
     if (!alive) return;

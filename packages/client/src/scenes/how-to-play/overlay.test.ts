@@ -10,7 +10,41 @@ vi.mock("../focus-route.js", () => ({}));
 vi.mock("../../dom/control-glyphs.js", () => ({}));
 vi.mock("../../ui/transitions.js", () => ({}));
 
-const { overlayHost } = await import("./overlay.js");
+const { latestSettled, overlayHost } = await import("./overlay.js");
+
+describe("the hub over the Board reads its stops again after each draw settles", () => {
+  /** A settle the test finishes by hand, failing (as `settleElements` does) once its guard says it is not current. */
+  function settles() {
+    const pending: { current: () => boolean; finish: () => void }[] = [];
+    const settle = (current: () => boolean): Promise<boolean> =>
+      new Promise((resolve) => pending.push({ current, finish: () => resolve(current()) }));
+    return { pending, settle };
+  }
+
+  it("a re-read asked for while a settle is pending is not dropped: the latest one reads the stops", async () => {
+    const s = settles();
+    const apply = vi.fn();
+    const sync = latestSettled(s.settle, apply);
+    sync();
+    sync();
+    expect(s.pending).toHaveLength(2);
+    expect(s.pending[0]!.current()).toBe(false);
+    s.pending[0]!.finish();
+    await Promise.resolve();
+    expect(apply).not.toHaveBeenCalled();
+    s.pending[1]!.finish();
+    await Promise.resolve();
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it("a settle that fails reads nothing", async () => {
+    const apply = vi.fn();
+    latestSettled(() => Promise.resolve(false), apply)();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(apply).not.toHaveBeenCalled();
+  });
+});
 const { SCENES } = await import("../keys.js");
 
 function hubOver(boardUp: boolean) {
