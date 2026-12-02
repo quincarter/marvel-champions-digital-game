@@ -4,8 +4,9 @@
  * button. One per scene.
  */
 
-import Phaser from "phaser";
+import type Phaser from "phaser";
 import { onInputDeviceChange, padInputTracked } from "../platform/input-device.js";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 import { appSession } from "../session.js";
 import { filtersBehindButton } from "../view/filters-layout.js";
 import { padModeFor } from "../view/pad-filters.js";
@@ -20,24 +21,25 @@ export class PadFilters {
   #lastBehind: boolean | null = null;
   readonly #memory: FiltersMemory | undefined;
 
-  /** `onChange`: pad mode began or ended, so the scene redraws with or without the chips. */
+  /** `onChange`: pad mode began or ended, so the screen (a scene, or a routed page's host) redraws with or without the chips. */
   constructor(
-    scene: Phaser.Scene,
+    screen: Phaser.Scene | ScreenHost,
     onChange: () => void,
     private readonly breakpoint?: number,
     memory?: FiltersMemory,
   ) {
     this.#memory = memory;
     this.#opened = memory?.opened ?? false;
+    const host = asHost(screen);
     let lastPad = this.padMode;
     const off = onInputDeviceChange(() => {
       const now = this.padMode;
       if (now === lastPad) return;
       lastPad = now;
       this.#set(false);
-      if (scene.sys.isActive()) onChange();
+      if (host.alive()) onChange();
     });
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+    host.onEnd(off);
   }
 
   /** A controller is the input in use (the "Show hints for" setting can pin it). */

@@ -1,5 +1,4 @@
-import type { DebugPopover } from "../../ui/card-hover-preview.js";
-import type { FocusStop } from "../focus-route.js";
+import type { PageHoverPopover } from "../../services/hover/hover-service.js";
 import type { Rect } from "../../view/layout.js";
 import type { ScenarioTiles } from "./tiles.js";
 
@@ -11,13 +10,15 @@ export interface DebugSources {
   readonly listRect: () => Rect;
   readonly recordText: () => string;
   readonly hoverKey: () => string | null;
-  /** The card hover popover (`HoverPreview.debugPopover`), or null while none shows. */
-  readonly hoverPopover: () => DebugPopover | null;
-  readonly stops: () => ReadonlyMap<string, FocusStop>;
+  /** The page's card hover popover (`HoverService.debugPopover`), or null while none shows. */
+  readonly hoverPopover: () => PageHoverPopover | null;
+  /** Every stop's box in viewport pixels, by key. */
+  readonly boxes: () => ReadonlyMap<string, Rect>;
 }
 
 /** Dev e2e hook (never referenced by product code): the tiles drawn, the pick, the folds, the open box, the stops and their rects. */
 export function installDebugHook(sources: DebugSources): void {
+  if (!__MC_TEST_HOOKS__) return;
   sources.tiles.debug.clear();
   (window as unknown as { __mcScenarioSelectDebug?: unknown }).__mcScenarioSelectDebug = {
     tiles: () => [...sources.tiles.debug.values()],
@@ -28,10 +29,6 @@ export function installDebugHook(sources: DebugSources): void {
     recordText: sources.recordText,
     hoverKey: sources.hoverKey,
     hoverPopover: sources.hoverPopover,
-    stops: () =>
-      [...sources.stops()].map(([key, stop]) => ({
-        key,
-        ...(typeof stop.rect === "function" ? stop.rect() : stop.rect),
-      })),
+    stops: () => [...sources.boxes()].map(([key, box]) => ({ key, ...box })),
   };
 }

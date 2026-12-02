@@ -3,8 +3,9 @@
  * button) while a controller is in use shows the chips or folds them away; Y and B move focus between the two areas.
  */
 import type Phaser from "phaser";
-import { AreaJump, type FocusAreas } from "../../view/focus-areas.js";
-import type { FocusRoute } from "../focus-route.js";
+import type { ScreenHost } from "../../services/screen-host.js";
+import type { AfterDraw } from "../../view/draw-waiters.js";
+import { AreaJump, type FocusAreas, type FocusTarget } from "../../view/focus-areas.js";
 import { PadFilters } from "../pad-filters.js";
 
 export class FilterAreas {
@@ -15,13 +16,13 @@ export class FilterAreas {
   /** Whether the last build folded the chips, so Y knows whether it opens or folds them. */
   folded = false;
 
-  constructor(scene: Phaser.Scene, onChange: () => void) {
-    this.pad = new PadFilters(scene, onChange);
+  constructor(screen: Phaser.Scene | ScreenHost, onChange: () => void) {
+    this.pad = new PadFilters(screen, onChange);
     this.pad.reset();
   }
 
   /** Opening moves focus to the first chip, remembering the tile it left; folding from a chip returns to the list. */
-  toggle(route: FocusRoute | null, rebuild: () => void, afterRender: () => Promise<void>): void {
+  toggle(route: FocusTarget | null, rebuild: () => void, afterRender: AfterDraw): void {
     const focus = route?.focused ?? null;
     const opening = this.folded;
     const onChip = focus?.startsWith("hero-chip") ?? false;
@@ -29,7 +30,9 @@ export class FilterAreas {
     rebuild();
     // The ring follows a pad or keyboard user; a mouse press leaves focus alone (no ring appears for it).
     if (focus === null && !this.pad.padMode) return;
-    void afterRender().then(() => {
+    void afterRender().then((drawn) => {
+      // The page went before that draw (left, or restarted): no focus moves for it.
+      if (!drawn) return;
       const target = opening ? this.#jump.toFilters(focus, this.areas) : onChip ? this.#jump.toList(this.areas) : null;
       if (target !== null) route?.focusKey(target);
     });
@@ -37,11 +40,11 @@ export class FilterAreas {
 
   /** Y toggles focus between the filters and the list; B from the list goes to the filters and scrolls the list to its start. */
   jump(
-    route: FocusRoute | null,
+    route: FocusTarget | null,
     fromBack: boolean,
     scroller: HTMLElement | null,
     rebuild: () => void,
-    afterRender: () => Promise<void>,
+    afterRender: AfterDraw,
   ): void {
     const go = (): void => {
       const focus = route?.focused ?? null;
@@ -54,6 +57,6 @@ export class FilterAreas {
     if (!this.folded) return go();
     this.pad.open();
     rebuild();
-    void afterRender().then(go);
+    void afterRender().then((drawn) => drawn && go());
   }
 }

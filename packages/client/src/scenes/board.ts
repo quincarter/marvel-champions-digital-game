@@ -24,6 +24,7 @@
  */
 
 import Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import { POOL_CARDS } from "../content/pool.js";
 import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
@@ -759,10 +760,13 @@ export class BoardScene extends Phaser.Scene {
       villainPhase.events.off(Phaser.Scenes.Events.SHUTDOWN, afterVillainPhase),
     );
     this.cameras.main.setBackgroundColor(cssOf(surface.ink.hex));
+    // A room game (#881): who may act, the whose-turn line and the prompts follow the room's own state. Read before the
+    // store subscription below, whose first call gates the table on it: the instance's own value is the room as it was
+    // when the scene was made (the idle preload can make it on Play online, before a reloaded guest has its seat back),
+    // and a gate taken on that stayed read-only, since the room listener re-gates only when the room changes after this.
+    this.#room = roomState();
     const { store } = appSession();
     this.#unsubscribe = store.subscribe((state) => this.#onState(state));
-    // A room game (#881): who may act, the whose-turn line and the prompts follow the room's own state.
-    this.#room = roomState();
     this.#waiting.clear();
     if (!this.#replay) resetChatRead();
     let roomShown = this.#roomKey();
@@ -3295,7 +3299,7 @@ export class BoardScene extends Phaser.Scene {
   #openPause(): void {
     // A replay has no game to save, concede or rewind: its menu is Settings alone.
     if (this.#replay) {
-      if (!this.scene.isActive(SCENES.settings)) this.scene.launch(SCENES.settings);
+      overlays.openSettings();
       return;
     }
     if (this.scene.isActive(SCENES.pause)) return;

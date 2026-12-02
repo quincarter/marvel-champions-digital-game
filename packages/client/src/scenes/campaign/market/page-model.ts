@@ -3,7 +3,6 @@
  * (`view/campaign-market-model.ts`, which owns what the shelf holds and whether each card can be bought). The page and its elements
  * render this and decide nothing: a card's state is the model's own word for it.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type {
   MarketBarModel,
@@ -19,7 +18,8 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t, tPlural } from "../../../i18n/translate.js";
 import { cardDisplayName } from "../../../view/hero-names.js";
 import { appSession } from "../../../session.js";
-import { artboardPicture, campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { artboardPicture, campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import {
   cartTotalOf,
@@ -218,7 +218,7 @@ function shelfOf(
 }
 
 export interface MarketPageInput {
-  readonly scene: Phaser.Scene;
+  readonly frame: CampaignFrame;
   readonly state: MarketState;
   readonly leases: PictureLeases;
   readonly glyphs: {
@@ -231,8 +231,7 @@ export interface MarketPageInput {
 }
 
 export function marketPageModelOf(input: MarketPageInput): MarketPageModel {
-  const { scene, state, leases, glyphs } = input;
-  const frame = campaignFrame(scene);
+  const { frame, state, leases, glyphs } = input;
   const layout = layoutOf(frame.formFactor);
   const desktop = frame.formFactor === "desktop";
   const { number } = afterIssueOf(state);

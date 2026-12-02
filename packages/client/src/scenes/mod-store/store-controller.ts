@@ -1,7 +1,8 @@
 /**
- * The Mod Store's state and what it does (`scenes/mod-store.ts` only draws it): which tab, filter and pack are showing, the
- * catalog and the installed packs, and the installs, updates and removals in flight. Nothing here touches Phaser or the
- * page: the scene says how to redraw, show the heads-up and move the focus through `ModStoreHooks`.
+ * The Mod Store's state and what it does (the routed page, `views/mod-store/mc-mod-store-route`, only draws it): which tab,
+ * filter and pack are showing, the catalog and the installed packs, and the installs, updates and removals in flight. Nothing
+ * here touches Phaser or the page: the visit says how to redraw, show the heads-up and move the focus through `ModStoreHooks`
+ * (`attach`), and a visit that has ended has given them up.
  *
  * Whether a pack can be installed is `packs/pack-state.ts`'s; which packs a tab shows and what the buttons are is
  * `view/mod-store-model.ts`'s; the install itself, in a worker, is `packs/install-pack.ts`'s.
@@ -56,7 +57,7 @@ export interface InstallState {
   readonly error: string | null;
 }
 
-/** How the controller reaches the scene: redrawing, the heads-up, the focus, and a pause. */
+/** How the controller reaches the visit's page: redrawing, the heads-up and the focus. */
 export interface ModStoreHooks {
   /** Draw now (a press changed what shows). */
   draw(): void;
@@ -69,8 +70,20 @@ export interface ModStoreHooks {
   hasFocus(): boolean;
   /** Leaves the store (Back from the browse view). */
   leave(): void;
-  later(ms: number, run: () => void): void;
 }
+
+/** What the controller reaches while no page is up: nothing is drawn, asked or left. */
+const NO_PAGE: ModStoreHooks = {
+  draw: () => undefined,
+  drawSoon: () => undefined,
+  showNotice: () => undefined,
+  focusKey: () => undefined,
+  hasFocus: () => false,
+  leave: () => undefined,
+};
+
+/** How long a failed read of the installed packs waits before it tries once more. */
+const READ_RETRY_MS = 1000;
 
 export interface ModStoreStart {
   readonly catalogUrl?: string | undefined;
@@ -102,6 +115,8 @@ export class ModStoreController {
   // database (`onversionchange`), which `IdbPackStore` would have to close on.
   readonly store: PackStorage = sharedPackStore();
   #catalogUrl: string | undefined;
+  /** Bumped for every catalog load and every opening; only the newest load publishes the catalog. */
+  #loadGen = 0;
   /** Bumped for every install; only the newest run writes state, so a stale one finishing late changes nothing. */
   #installToken = 0;
   /**
@@ -109,15 +124,23 @@ export class ModStoreController {
    * puts an older list back over a newer one.
    */
   readonly #installedReads = new LatestRead();
-  readonly #hooks: ModStoreHooks;
+  #hooks: ModStoreHooks = NO_PAGE;
 
-  constructor(hooks: ModStoreHooks) {
+  /**
+   * A visit's page takes over the hooks; the returned function gives them up (a visit that has ended draws, asks and leaves
+   * for nothing, though an install it started carries on). A newer visit's hooks are never taken back by an older one.
+   */
+  attach(hooks: ModStoreHooks): () => void {
     this.#hooks = hooks;
+    return () => {
+      if (this.#hooks === hooks) this.#hooks = NO_PAGE;
+    };
   }
 
   /** Each opening of the store. The controller is made once, so an install still running from an earlier visit carries on. */
   begin(start: ModStoreStart): void {
     this.#catalogUrl = start.catalogUrl;
+    this.#loadGen++;
     this.packId = start.packId ?? null;
     // Only a stale failure goes.
     if (this.install?.error) this.install = null;
@@ -150,12 +173,18 @@ export class ModStoreController {
 
   async load(): Promise<void> {
     this.status = "loading";
+    // The catalog asked for is fixed now: a slower load of an earlier visit's (a dev override) that ends after a newer visit
+    // began never publishes its catalog, status or badge over the newer one's.
+    const url = this.#catalogUrl;
+    const gen = ++this.#loadGen;
+    const stale = (): boolean => gen !== this.#loadGen;
     try {
       const [catalog, read] = await Promise.all([
         // A dev override must never overwrite the real catalog's saved copy.
-        loadCatalog(this.#catalogUrl ? { url: this.#catalogUrl, storage: null } : {}),
+        loadCatalog(url ? { url, storage: null } : {}),
         this.#readInstalled(),
       ]);
+      if (stale()) return;
       // `null` when the read failed: the store shows nothing installed, but the Title's count is left as it was.
       const installed = read.installed;
       this.index = catalog.index;
@@ -164,13 +193,15 @@ export class ModStoreController {
       // from it too, never from this older read.
       const current = this.#keep(read.ticket, installed);
       // A dev catalog override is not the real store's, so it never sets the Title's update badge.
-      if (!this.#catalogUrl && installed) {
+      if (!url && installed) {
         notePackUpdates(catalog.index, current ? installed : [...this.installed.values()], catalog.offline);
       }
       this.status = "ready";
     } catch {
+      if (stale()) return;
       // No network and no saved copy: still show what is installed.
       const read = await this.#readInstalled();
+      if (stale()) return;
       this.#keep(read.ticket, read.installed);
       this.status = "failed";
     }
@@ -214,7 +245,8 @@ export class ModStoreController {
     const { ticket, installed } = await this.#readInstalled(true);
     if (installed === null && retry) {
       // A failed read leaves the last list standing (stale): read once more shortly.
-      this.#hooks.later(1000, () => void this.#refreshInstalled(false));
+      // App data, not the page's: it lands whether or not a page is still up (the hooks it draws through are the page's).
+      setTimeout(() => void this.#refreshInstalled(false), READ_RETRY_MS);
       return;
     }
     // A failed read, or one a newer read has already replaced, leaves the list (and the badge) to that one.

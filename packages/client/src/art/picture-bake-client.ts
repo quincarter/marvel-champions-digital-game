@@ -4,6 +4,7 @@
  * `OffscreenCanvas`; elsewhere on the main thread, the same way (`art/grayscale.ts`).
  */
 import { canvasOf } from "./bitmap-canvas.js";
+import { fromSiteRoot } from "../view/site-root.js";
 import { bakedSizeOf, grayscalePixels, type Size } from "./grayscale.js";
 import { pixelatedSizeOf, type PixelateCrop } from "./pixelate.js";
 
@@ -142,17 +143,22 @@ async function bakeOnMain(
  * nothing at all for `BAKE_WORKER_TIMEOUT_MS` (stopped under memory pressure, a fetch that hangs) is not waited on for
  * good: it is retired and the bake moves to the main thread, so the picture's key never stays loading. A worker that
  * answered other bakes meanwhile is only slow, and is given another period rather than moving the work back here.
+ *
+ * `forPage` is for a canvas put on the page itself rather than handed to Phaser: it is always a plain 2D canvas. A
+ * `bitmaprenderer` canvas on screen crashed the Android app's WebView (158, Vulkan, a Pixel) on its first draw: the
+ * RenderThread died on a SIGTRAP in WebView's Vulkan draw, right after the Title art arrived (PR #1093).
  */
 export async function decodedBakedPicture(
   url: string,
   slot: Size,
   gray: boolean,
   pixelate?: PixelateCrop,
+  forPage: boolean = false,
 ): Promise<HTMLCanvasElement | null> {
   const baker = bakeWorker();
   if (!baker) return bakeOnMain(url, slot, gray, pixelate);
   const id = nextId++;
-  const absolute = new URL(url, document.baseURI).href;
+  const absolute = fromSiteRoot(url, document.baseURI);
   const answer = await new Promise<WorkerAnswer>((resolve) => {
     let heard = answers;
     let timer: ReturnType<typeof setTimeout>;
@@ -181,5 +187,7 @@ export async function decodedBakedPicture(
   });
   if (answer === UNAVAILABLE) return bakeOnMain(url, slot, gray, pixelate);
   // The worker's own null is a picture that didn't load (a 404): fetching it again here would fail the same way.
-  return answer ? canvasOf(answer) : null;
+  if (!answer) return null;
+  // bakeOnMain's canvases are plain 2D ones already; only the worker's bitmap needs the copy for the page.
+  return forPage ? canvasOf(answer, true) : canvasOf(answer);
 }

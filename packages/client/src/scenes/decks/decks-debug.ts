@@ -5,12 +5,12 @@
  */
 import { deckStatusOf } from "../../view/deck-status.js";
 import { communityStatusText } from "../../view/community-decks-model.js";
-import type { FocusStop } from "../focus-route.js";
 import type { PageBuild } from "./decks-page-model.js";
 import type { DecksStatus } from "./decks-state.js";
 
 export interface DecksDebugSource {
-  readonly stops: () => ReadonlyMap<string, FocusStop>;
+  /** Every control's current box by focus key, in viewport pixels. */
+  readonly boxes: () => ReadonlyMap<string, { x: number; y: number; width: number; height: number }>;
   readonly build: () => PageBuild | null;
   readonly status: () => DecksStatus | null;
   readonly hoverShown: () => string | null;
@@ -20,11 +20,7 @@ export interface DecksDebugSource {
 export function installDecksDebug(source: DecksDebugSource): void {
   if (!__MC_TEST_HOOKS__) return;
   (window as unknown as { __mcDecksDebug?: unknown }).__mcDecksDebug = {
-    stops: () =>
-      [...source.stops()].map(([key, stop]) => ({
-        key,
-        ...(typeof stop.rect === "function" ? stop.rect() : stop.rect),
-      })),
+    stops: () => [...source.boxes()].map(([key, box]) => ({ key, ...box })),
     community: () =>
       (source.build()?.offers ?? []).map((offer) => ({
         id: offer.option.deck.id as string,

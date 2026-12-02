@@ -56,6 +56,8 @@ async function installPad(page: Page, plugged = true): Promise<void> {
 async function plugPad(page: Page): Promise<void> {
   await page.evaluate(() => {
     (window as unknown as { __padPlugged: boolean }).__padPlugged = true;
+    // As a browser does when a pad is plugged in (or first pressed): the pages' pad poll starts on it.
+    window.dispatchEvent(new Event("gamepadconnected"));
   });
 }
 
@@ -383,20 +385,24 @@ test.describe("a phone held sideways", () => {
     await pressHookStop(page, "__mcSeatsDebug", "seat-details-toggle");
     await waitFor(async () => ((await hasKey(page, "Seats", "clear-seat")) ? true : null), "Clear seat", 10_000);
 
-    const roster = page.locator("#mc-ui [data-scene='Seats'] mc-seats-roster");
+    const roster = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-roster");
     const box = await roster.boundingBox();
     expect(box, "the roster is drawn").not.toBeNull();
     expect(box!.height, "a usable roster height").toBeGreaterThanOrEqual(160);
     // The main column scrolls to what is below; each control can be reached and receives the click (trial: no press).
-    const clear = page.locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-seat-summary [data-stop='clear-seat']");
+    const clear = page.locator(
+      "#mc-outlet [data-scene='Seats'] mc-seats-page mc-seat-summary [data-stop='clear-seat']",
+    );
     await clear.scrollIntoViewIfNeeded();
     await clear.click({ trial: true });
-    const tile = page.locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-hero-tile [data-stop^='hero']").first();
+    const tile = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-hero-tile [data-stop^='hero']").first();
     await tile.scrollIntoViewIfNeeded();
     await tile.click({ trial: true });
-    const play = page.locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-seats-footer .play");
+    const play = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-footer .play");
     await play.click({ trial: true });
-    const toggle = page.locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']");
+    const toggle = page.locator(
+      "#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']",
+    );
     await toggle.click({ trial: true });
     // The page itself never scrolls past the screen.
     const overflow = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -416,7 +422,7 @@ test.describe("long Spanish names on a small phone", () => {
     await waitFor(async () => ((await hasKey(page, "Seats", "team-toggle")) ? true : null), "the bubble", 20_000);
     const rects = await page.evaluate(() => {
       const team = document
-        .querySelector("#mc-ui [data-scene='Seats'] mc-seats-page")!
+        .querySelector("#mc-outlet [data-scene='Seats'] mc-seats-page")!
         .shadowRoot!.querySelector("mc-seats-team")!.shadowRoot!;
       const box = (selector: string) => {
         const element = team.querySelector<HTMLElement>(selector)!;
@@ -461,10 +467,10 @@ test.describe("an avatar on the bubble", () => {
           true,
         );
     });
-    const avatar = page.locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-seats-team mc-seats-avatar").first();
+    const avatar = page.locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-team mc-seats-avatar").first();
     const expanded = () =>
       page
-        .locator("#mc-ui [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']")
+        .locator("#mc-outlet [data-scene='Seats'] mc-seats-page mc-seats-team [data-stop='team-toggle']")
         .getAttribute("aria-expanded");
     const box = (await avatar.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

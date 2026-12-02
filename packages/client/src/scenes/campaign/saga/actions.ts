@@ -2,7 +2,7 @@
  * What the Saga's buttons do: the featured volume's big button and its two smaller ones. Navigation only; the words are
  * `view/campaign-saga-copy.ts`. A hand-over goes through `go` (the scene's `host.navigate`), which can be refused.
  */
-import type Phaser from "phaser";
+import type { ScreenHost } from "../../../services/screen-host.js";
 import type { SagaAlt, SagaCta } from "../../../view/campaign-saga-copy.js";
 import type { SagaVolumeRow } from "../../../view/campaign-saga-model.js";
 import { SCENES } from "../../keys.js";
@@ -12,7 +12,7 @@ import { campaignStartTarget } from "../start-route.js";
 /** Asks for another screen (the scene's `host.navigate(() => requestScreen(...))`). */
 export type Go = (key: string, data: object) => void;
 
-export function pressCta(scene: Phaser.Scene, row: SagaVolumeRow, cta: SagaCta, go: Go, reload: () => void): void {
+export function pressCta(screen: ScreenHost, row: SagaVolumeRow, cta: SagaCta, go: Go, reload: () => void): void {
   switch (cta.action) {
     case "continue":
       go(SCENES.campaignCover, { campaignId: row.volume.campaignId, runId: row.runId });
@@ -24,7 +24,7 @@ export function pressCta(scene: Phaser.Scene, row: SagaVolumeRow, cta: SagaCta, 
       go(SCENES.campaignCover, { campaignId: row.volume.campaignId });
       return;
     case "unlock":
-      unlockOrAsk(scene, { kind: "campaign", campaignId: row.volume.campaignId }, reload);
+      unlockOrAsk(screen, { kind: "campaign", campaignId: row.volume.campaignId }, reload);
       return;
     case "none":
       return;

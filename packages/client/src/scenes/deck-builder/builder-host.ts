@@ -1,11 +1,12 @@
-/** What the builder's action handlers ask of the scene that owns them. */
-import type Phaser from "phaser";
+/** What the builder's action handlers ask of the screen that owns them. */
 import type { Deck } from "@mc/content";
+import type { ScreenHost } from "../../services/screen-host.js";
 import type { BuilderState } from "./builder-state.js";
 
 export interface BuilderHost {
   readonly state: BuilderState;
-  readonly scene: Phaser.Scene;
+  /** The screen: launches the sheets over it, leaves it for another, and says whether it is still up. */
+  readonly screen: ScreenHost;
   /** Sets the page from the state again. */
   compose(): void;
   /** The pool list goes back to its top (a new search, filter or sort). */

@@ -126,15 +126,41 @@ export function activeSeat(): SeatEngineHost | null {
   return seated?.seat ?? null;
 }
 
+/** Who asked for a seat to be entered, so an entry outliving its caller puts away only what it installed. */
+export interface SeatEntryOwner {
+  /** Aborts when the caller is gone (a lobby visit's signal): the seat this entry installed goes at once. */
+  readonly signal?: AbortSignal;
+  /** Read once the seat's store has opened: false puts this entry's seat away instead of handing it on. */
+  readonly isCurrent?: () => boolean;
+}
+
+/** An entry given up because its caller went away or a later entry replaced its seat: nothing to show or retry. */
+export class SeatEntryAbandoned extends Error {
+  constructor() {
+    super("the seat entry was abandoned");
+    this.name = "SeatEntryAbandoned";
+  }
+}
+
 /**
  * Puts an opened seat on the session and publishes its table: a scene started after this (the board) plays the room's
  * game. Replaces a seat already up. `rooms` is the stream of the room's states (the heroes follow it).
+ *
+ * Every cleanup here puts away only the seat THIS call installed: when a later entry replaced it while its store was
+ * opening, a failure of this one leaves the newer seat alone. An entry whose `owner` is gone (aborted, or no longer
+ * current once the store opens) puts its own seat away and rejects with `SeatEntryAbandoned`.
  */
 export async function enterSeatGame(
   host: SeatEngineHost,
   rooms: (listener: (state: RoomState) => void) => () => void = onRoomState,
   finished: (listener: (record: RoomPlayRecord) => void) => () => void = onRoomPlayFinished,
+  owner: SeatEntryOwner = {},
 ): Promise<SessionStore> {
+  const gone = () => owner.signal?.aborted === true || owner.isCurrent?.() === false;
+  if (gone()) {
+    host.dispose();
+    throw new SeatEntryAbandoned();
+  }
   if (seated) leaveSeatGame();
   const store = new SessionStore(host);
   const { gameLog, villainReview } = appSession();
@@ -166,7 +192,7 @@ export async function enterSeatGame(
       })
       .catch(() => undefined);
   });
-  seated = {
+  const mine: Seated = {
     seat: host,
     ...previous,
     gameLog,
@@ -177,19 +203,47 @@ export async function enterSeatGame(
       stopSaved();
     },
   };
+  seated = mine;
+  /** Puts this entry's seat away, never a newer entry's (that one replaced, and so already closed, this seat). */
+  const leaveMine = () => {
+    if (seated === mine) leaveSeatGame();
+  };
   // The Title ends a room's game for a guest too: it puts the seat away through this (`leaveRoomAtTitle`).
   setSeatLeaver(leaveSeatGame);
   setSeatGameUp(true);
+  // The caller going away while the store opens puts the seat away at once and settles this entry, so nothing waits on
+  // an open whose screen is gone.
+  let stopAbort: () => void = () => undefined;
+  const aborted = new Promise<"aborted">((resolve) => {
+    const signal = owner.signal;
+    if (!signal) return;
+    const onAbort = () => {
+      leaveMine();
+      resolve("aborted");
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    stopAbort = () => signal.removeEventListener("abort", onAbort);
+  });
+  // Not `resume`: that syncs a saved game first, and the room's game is no save of this device's.
+  const opening = store.open();
+  // An open that rejects after the entry was given up is not an unhandled rejection.
+  opening.catch(() => undefined);
   try {
-    // Not `resume`: that syncs a saved game first, and the room's game is no save of this device's.
-    await store.open();
+    await Promise.race([opening, aborted]);
   } catch (cause) {
-    leaveSeatGame();
+    leaveMine();
     throw cause;
+  } finally {
+    stopAbort();
+  }
+  // False: the open gave up (a newer open, or the session handed elsewhere): the seat's store shows no game of this entry's.
+  if (seated !== mine || gone() || !(await opening.catch(() => false))) {
+    leaveMine();
+    throw new SeatEntryAbandoned();
   }
   if (store.state.status === "failed") {
     const error = store.state.error ?? "the room's game could not be shown";
-    leaveSeatGame();
+    leaveMine();
     throw new Error(error);
   }
   return store;

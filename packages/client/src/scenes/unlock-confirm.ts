@@ -16,6 +16,7 @@ import { setUnlockPrefs, unlocks } from "../progression/progression.js";
 import { ConfirmScene, type ConfirmContent } from "./overlay/confirm-scene.js";
 import { SCENES } from "./keys.js";
 import type Phaser from "phaser";
+import { asHost, type ScreenHost } from "../services/screen-host.js";
 
 export interface UnlockConfirmData {
   readonly target: UnlockTarget;
@@ -59,11 +60,12 @@ export class UnlockConfirmOverlay extends ConfirmScene {
 }
 
 /** Asks before spending points on `target`, over `scene`, and calls `onUnlocked` once it's been paid for. */
-export function askToUnlock(scene: Phaser.Scene, target: UnlockTarget, onUnlocked?: () => void): void {
-  if (scene.scene.isActive(SCENES.unlockConfirm)) return;
-  scene.scene.launch(SCENES.unlockConfirm, {
+export function askToUnlock(screen: Phaser.Scene | ScreenHost, target: UnlockTarget, onUnlocked?: () => void): void {
+  const host = asHost(screen);
+  if (host.isActive(SCENES.unlockConfirm)) return;
+  host.launch(SCENES.unlockConfirm, {
     target,
-    from: scene.scene.key,
+    from: host.key,
     ...(onUnlocked ? { onUnlocked } : {}),
   } satisfies UnlockConfirmData);
 }
@@ -72,14 +74,14 @@ export function askToUnlock(scene: Phaser.Scene, target: UnlockTarget, onUnlocke
  * Unlocks `target` from wherever the player found it locked: straight away when it costs nothing (already paid
  * for once), otherwise through the confirm.
  */
-export function unlockOrAsk(scene: Phaser.Scene, target: UnlockTarget, onUnlocked: () => void): void {
+export function unlockOrAsk(screen: Phaser.Scene | ScreenHost, target: UnlockTarget, onUnlocked: () => void): void {
   const current = unlocks();
   if (current.chargesFor(target).length === 0) {
     setUnlockPrefs(unlockByHand(current, target));
     onUnlocked();
     return;
   }
-  askToUnlock(scene, target, onUnlocked);
+  askToUnlock(screen, target, onUnlocked);
 }
 
 /** The points `target` would cost right now, for a button's label. */

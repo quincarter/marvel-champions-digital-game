@@ -10,7 +10,6 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
   },
   tab: {
     tab: oneOfAt<StatsEventDetail, "tab", "tab">()([
-      "cards",
       "overview",
       "heroes",
       "villains",
@@ -20,6 +19,7 @@ export const STATS_FEATURE = defineFeature<StatsEventDetail>(STATS_EVENT, {
       "records",
       "all-cards",
       "decks",
+      "cards",
     ]),
   },
   filter: {

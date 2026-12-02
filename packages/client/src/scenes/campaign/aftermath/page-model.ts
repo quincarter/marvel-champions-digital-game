@@ -3,7 +3,6 @@
  * models (`view/campaign-aftermath-model.ts` owns what each column offers, who took what and when the picks can be committed;
  * `view/campaign-collection-picker-model.ts` the picker's rows). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type {
   AftermathBarModel,
@@ -18,7 +17,8 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession, campaignService } from "../../../session.js";
-import { artboardPicture, campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { artboardPicture, campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import {
   aftermathColumns,
   aftermathLogTags,
@@ -304,15 +304,16 @@ function comicOf(state: AftermathState, leases: PictureLeases, glyph: HintGlyph 
 }
 
 export interface AftermathPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size as the campaign screens lay themselves out (`host.frame`, or the route's own at `paint`). */
+  readonly frame: CampaignFrame;
   readonly state: AftermathState;
   readonly leases: PictureLeases;
   readonly glyph: HintGlyph | null;
 }
 
 export function aftermathPageModelOf(input: AftermathPageInput): AftermathPageModel {
-  const { scene, state, leases, glyph } = input;
-  const phone = campaignFrame(scene).phone;
+  const { frame, state, leases, glyph } = input;
+  const phone = frame.phone;
   const record = state.record;
   const finale = record
     ? (CAMPAIGN_RECORDS[record.campaignId as string]?.scenarioIds.at(-1) as string | undefined)

@@ -16,7 +16,6 @@ import { loadGlobalVillainCards } from "../../global-stats/global-stats-client.j
 import { shareFinishedGamesNow } from "../../global-stats/share-now.js";
 import { askAnswerAllowed } from "../../view/global-ask.js";
 import { t } from "../../i18n/translate.js";
-import { goToScreen } from "../../ui/transitions.js";
 import type { DeckCheckSceneData } from "../deck-check.js";
 import type { DeckBuilderCampaignData, DeckBuilderSceneData } from "../deck-builder.js";
 import { SCENES } from "../keys.js";
@@ -25,31 +24,31 @@ import { unsavedLeaveText } from "./model-identity.js";
 
 /** Back to the screen that opened the builder, told which deck was just saved (it reopens on it). */
 function leaveToReturn(host: BuilderHost, withSaved = true): void {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const back = state.returnTo;
   if (!back) return;
   const focusDeckId = withSaved ? state.savedDeckId : null;
-  goToScreen(scene, back.key, { ...back.data, ...(focusDeckId ? { focusDeckId } : {}) });
+  screen.leave(back.key, { ...back.data, ...(focusDeckId ? { focusDeckId } : {}) });
 }
 
 /** Unsaved changes: the first Back says so, the second leaves without saving. */
 export function goBack(host: BuilderHost): void {
-  const { state, scene } = host;
+  const { state, screen } = host;
   if (state.isDirty() && !state.leaveArmed) {
     state.leaveArmed = true;
     state.status = unsavedLeaveText();
     host.compose();
     return;
   }
-  if (state.campaign) goToScreen(scene, state.campaign.returnTo.key, state.campaign.returnTo.data);
+  if (state.campaign) screen.leave(state.campaign.returnTo.key, state.campaign.returnTo.data);
   else if (state.returnTo) leaveToReturn(host);
   // After a Save, Decks opens on the deck just saved (its row selected and in view).
-  else goToScreen(scene, SCENES.decks, state.savedDeckId ? { focusDeckId: state.savedDeckId } : undefined);
+  else screen.leave(SCENES.decks, state.savedDeckId ? { focusDeckId: state.savedDeckId } : undefined);
 }
 
 /** Opens Deck check on the deck as it stands, saved or not; its Back and Edit deck come back here with that deck. */
 export function reviewDeck(host: BuilderHost): void {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const deck = state.deck;
   if (!deck) return;
   const campaign = state.campaign;
@@ -60,7 +59,7 @@ export function reviewDeck(host: BuilderHost): void {
     ...(host.isWide() ? {} : { tab: "deck" as const }),
     ...(campaign && state.savedDeck ? { campaign, savedDeck: state.savedDeck } : {}),
   };
-  goToScreen(scene, SCENES.deckCheck, {
+  screen.leave(SCENES.deckCheck, {
     deck,
     returnTo: { scene: SCENES.deckBuilder, data },
     // Deck check knows nothing of a campaign's grants and removals, so it is told how the campaign judges the deck.
@@ -70,7 +69,7 @@ export function reviewDeck(host: BuilderHost): void {
 
 /** Delete, from the builder: the first press asks, the second removes the saved deck and returns to Decks. */
 export async function deleteDeck(host: BuilderHost): Promise<void> {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const saved = state.savedDeck;
   if (state.busy || !saved || state.campaign) return;
   if (!state.deleteArmed) {
@@ -82,9 +81,23 @@ export async function deleteDeck(host: BuilderHost): Promise<void> {
   }
   state.busy = true;
   host.compose();
-  await deckStorage().remove(saved.id);
+  let removed = false;
+  try {
+    await deckStorage().remove(saved.id);
+    removed = true;
+  } catch (error) {
+    // Storage refused (an IndexedDB error): the deck is still saved. Say so, and Delete asks again before a retry.
+    console.error(error);
+    state.deleteArmed = false;
+    state.status = t("deckBuilder.deleteFailed");
+  } finally {
+    state.busy = false;
+  }
+  // The player left while it was removed: the deck is gone (or not), and nothing of the next visit is touched.
+  if (!screen.alive()) return;
+  if (!removed) return host.compose();
   if (state.returnTo) leaveToReturn(host, false);
-  else goToScreen(scene, SCENES.decks);
+  else screen.leave(SCENES.decks);
 }
 
 /**
@@ -92,7 +105,7 @@ export async function deleteDeck(host: BuilderHost): Promise<void> {
  * `deck-edit.ts` happened to load before handing off, so a save can never write over a run that changed under it.
  */
 async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaignData, deck: Deck): Promise<void> {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const record = await campaignService().load(campaign.runId);
   if (!record) {
     state.busy = false;
@@ -109,7 +122,8 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     return;
   }
   state.busy = false;
-  goToScreen(scene, campaign.returnTo.key, campaign.returnTo.data);
+  // The seat's deck is written either way; only a builder still up goes back (a host bound to its visit: never the next one).
+  if (screen.alive()) screen.leave(campaign.returnTo.key, campaign.returnTo.data);
 }
 
 export async function saveDeck(host: BuilderHost): Promise<void> {
@@ -180,12 +194,13 @@ export async function toggleReward(host: BuilderHost, cardId: CardId, included: 
  * frozen-deck screen the mandatory freeze (MC16) uses.
  */
 export async function freezeDeck(host: BuilderHost): Promise<void> {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const campaign = state.campaign;
   if (!campaign) return;
   const record = await campaignService().load(campaign.runId);
   if (record) await campaignService().optIntoDeckFreeze(record, campaign.seatNumber);
-  goToScreen(scene, SCENES.campaignFrozenDeck, {
+  if (!screen.alive()) return;
+  screen.leave(SCENES.campaignFrozenDeck, {
     runId: campaign.runId,
     seatNumber: campaign.seatNumber,
     returnTo: campaign.returnTo,
@@ -195,19 +210,19 @@ export async function freezeDeck(host: BuilderHost): Promise<void> {
 
 /** Reads everyone's decks against `villain` (on a press only) and redraws when they arrive. */
 export async function loadAgainstGlobal(host: BuilderHost, villain: string): Promise<void> {
-  const { state, scene } = host;
+  const { state, screen } = host;
   const known = state.againstGlobal.get(villain);
   if (known?.kind === "reading" || known?.kind === "ready" || known?.kind === "none") return;
   state.againstGlobal.set(villain, { kind: "reading" });
   // The Worker counts a game against several villains for each; the first stands for the group here.
   const answer = await loadGlobalVillainCards(villain.split(" & ")[0]!);
   state.againstGlobal.set(villain, answer);
-  if (scene.scene.isActive() && host.showsGames()) host.compose();
+  if (screen.alive() && host.showsGames()) host.compose();
 }
 
 /** "Share my games": one press turns sharing on (the games finished so far are never sent). */
 export function shareGames(host: BuilderHost, byFocus: boolean): void {
-  const { state, scene } = host;
+  const { state, screen } = host;
   if (state.shareBusy) return;
   // A tap meant for something else that lands as the button appears is not a press on it.
   if (state.shareShownAt === null || !askAnswerAllowed(state.shareShownAt, performance.now())) return;
@@ -215,7 +230,7 @@ export function shareGames(host: BuilderHost, byFocus: boolean): void {
   void shareFinishedGamesNow().then((saved) => {
     state.shareBusy = false;
     state.shareFailed = !saved;
-    if (!scene.scene.isActive() || !host.showsGames()) return;
+    if (!screen.alive() || !host.showsGames()) return;
     host.compose();
     // A pad or keyboard press: the button is gone, so focus goes to the switch above it.
     if (saved && byFocus) host.focusKey("games:source:everyone");

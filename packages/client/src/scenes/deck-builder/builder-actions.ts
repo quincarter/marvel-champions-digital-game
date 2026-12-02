@@ -133,7 +133,7 @@ export class BuilderActions {
         host.compose();
         break;
       case "tip-link":
-        host.scene.scene.launch(SCENES.aspectLesson, {
+        host.screen.launch(SCENES.aspectLesson, {
           aspect: detail.aspect as CoreAspect,
           backTo: "previous",
         } satisfies AspectLessonSceneData);
@@ -228,7 +228,7 @@ export class BuilderActions {
     }
     search.setDocuments(heroSearchDocuments(), currentPoolKey());
     search.search(text, (ranked) => {
-      if (!this.#host.scene.sys.isActive()) return;
+      if (!this.#host.screen.alive()) return;
       state.heroRanking = new Map(ranked.map((r) => [r.id, r.score]));
       this.#host.resetPool();
       this.#host.compose();

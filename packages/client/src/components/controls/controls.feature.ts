@@ -9,11 +9,11 @@ export const CONTROLS_FEATURE = defineFeature<ControlsEventDetail>(CONTROLS_EVEN
     id: oneOfAt<ControlsEventDetail, "tab", "id">()(["controller", "keyboard"]),
   },
   choose: {
-    row: oneOfAt<ControlsEventDetail, "choose", "row">()(["source", "labels", "hand"]),
+    row: oneOfAt<ControlsEventDetail, "choose", "row">()(["labels", "source", "hand"]),
     value: ["string"],
   },
   toggle: {
-    row: oneOfAt<ControlsEventDetail, "toggle", "row">()(["hints", "nintendo"]),
+    row: oneOfAt<ControlsEventDetail, "toggle", "row">()(["nintendo", "hints"]),
   },
   "hint-slide": {
     share: ["number"],

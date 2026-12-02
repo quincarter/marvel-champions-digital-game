@@ -14,7 +14,7 @@ type FocusStates = Record<string, () => { focus: string | null; ringShown: boole
 const focusOf = (page: Page): Promise<{ focus: string | null; ringShown: boolean }> =>
   page.evaluate(() => (window as unknown as { __mcFocusState: FocusStates }).__mcFocusState.TrophyRoom!());
 
-const panel = '#mc-ui [data-scene="TrophyRoom"]';
+const panel = '#mc-outlet [data-scene="TrophyRoom"]';
 const SHOTS = process.env.SHOT_DIR ?? "";
 
 /** Opens the Trophy Room with the demo games written, so some achievements are earned. */

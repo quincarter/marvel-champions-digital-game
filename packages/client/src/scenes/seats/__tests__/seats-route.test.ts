@@ -4,7 +4,7 @@ import "../../../views/seats/mc-seats-page/mc-seats-page.js";
 import type { McSeatsPage } from "../../../views/seats/mc-seats-page/McSeatsPage.js";
 import { collectStops, focusStopsOf } from "../../../dom/element-stops.js";
 import type { SeatsPageModel } from "../../../components/seats/seats.types.js";
-import { sheetRoute } from "../seats-order.js";
+import { sheetStopsOf } from "../../../views/seats/mc-seats-route/seats-route-focus.js";
 
 afterEach(() => document.body.replaceChildren());
 
@@ -66,18 +66,18 @@ describe("the route while the Pick a deck sheet is up", () => {
     await (sheet as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     const header = page.shadowRoot!.querySelector("mc-top-bar")!;
     await (header as unknown as { updateComplete: Promise<unknown> }).updateComplete;
-    // Read from the whole page, the first `back` is the header's: that is why the scene reads the sheet alone.
+    // Read from the whole page, the first `back` is the header's: that is why the page reads the sheet alone.
     const pageBacks = collectStops(page).filter((stop) => stop.key === "back");
     expect(pageBacks.length).toBe(2);
     const whole = focusStopsOf(page, rect);
     // A page-wide read names no stop for a key two visible controls share (neither is picked by order).
     expect(whole.has("back")).toBe(false);
-    const route = sheetRoute(sheet, rect);
+    const route = sheetStopsOf(sheet);
     expect(route.order.filter((key) => key === "back")).toEqual(["back"]);
     expect(route.order.some((key) => key.startsWith("seat:") || key === "play")).toBe(false);
     expect(collectStops(sheet).filter((stop) => stop.key === "back")).toHaveLength(1);
     // The sheet's Back is the one in the sheet, not the header's.
-    expect(route.stops.get("back")).toBeDefined();
+    expect(route.stops.find((stop) => stop.id === "back")).toBeDefined();
     expect(sheet.shadowRoot!.querySelector('[data-stop="back"]')).not.toBeNull();
     expect(header.shadowRoot!.querySelector('[data-stop="back"]')).not.toBeNull();
   });

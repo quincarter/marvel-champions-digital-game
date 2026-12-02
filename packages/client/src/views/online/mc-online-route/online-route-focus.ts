@@ -1,0 +1,68 @@
+/**
+ * Play online's focus: its stops (read off the page's own `data-stop` parts, in viewport pixels), the order they walk (Back,
+ * the name, Host, the code, Join, then the "Live now" rows as they come) and the rules the old scene route carried (Escape
+ * and B back out, the right stick scrolls), now the `FocusService`'s handlers. A field with the caret keeps the keys, and a
+ * press of Escape or B takes the caret out first: the service does both.
+ */
+import { deepActiveElement, focusStopsOf } from "../../../dom/element-stops.js";
+import { isTextEntry } from "../../../view/keyboard-intent.js";
+import { SCENES } from "../../../scenes/keys.js";
+import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
+import { viewportBox } from "../../../services/focus/focus-hooks.js";
+import { appRouter } from "../../../router/app-router.js";
+import { pageInputOwnedElsewhere } from "../../../services/input-owner.js";
+import type { ScreenHost } from "../../../services/screen-host.js";
+
+/** The fixed stops' order; the "Live now" rows follow. */
+export const ONLINE_ORDER: readonly string[] = ["back", "name", "host", "code", "join"];
+
+export interface OnlineStops {
+  readonly stops: readonly FocusStop[];
+  readonly order: readonly string[];
+}
+
+export function onlineStopsOf(page: ParentNode): OnlineStops {
+  const found = focusStopsOf(page, viewportBox);
+  const stops: FocusStop[] = [];
+  for (const [id, stop] of found) {
+    if (!stop.element) continue;
+    const element = stop.element;
+    stops.push({
+      id,
+      element,
+      activate: () => stop.activate(),
+      view: () => {
+        const view = typeof stop.view === "function" ? stop.view() : stop.view;
+        return view ?? viewportBox(element);
+      },
+    });
+  }
+  const rows = stops.map((stop) => stop.id).filter((id) => id.startsWith("live:"));
+  return { stops, order: [...ONLINE_ORDER, ...rows] };
+}
+
+export interface OnlineFocusHooks {
+  readonly host: ScreenHost;
+  /** Back, as the Back button does (it cancels an opening room first). */
+  readonly back: () => void;
+  readonly scroller: () => HTMLElement | null;
+}
+
+export function onlineFocusHandlers(order: readonly string[], hooks: OnlineFocusHooks): FocusHandlers {
+  const { host } = hooks;
+  return {
+    order,
+    onCancel: hooks.back,
+    // A field with the caret keeps the stick's scroll to itself, as it keeps the keys.
+    onScroll: (_dx, dy) => {
+      if (!isTextEntry(deepActiveElement())) hooks.scroller()?.scrollBy({ top: dy });
+    },
+    // The name prompt and the rejoin sheet are overlays over this page: the page is held while they are up.
+    blocked: () =>
+      pageInputOwnedElsewhere({
+        runningKeys: host.runningKeys(),
+        screenKey: appRouter().current.scene,
+        listHeld: (host.getScene(SCENES.achievementToast) as { listHeld?: boolean } | null)?.listHeld === true,
+      }),
+  };
+}

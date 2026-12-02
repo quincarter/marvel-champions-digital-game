@@ -9,6 +9,7 @@ import type { Deck } from "@mc/content";
 import { currentCardsById } from "../../content/pool.js";
 import { appSession } from "../../session.js";
 import { tableRulesOf } from "../../settings.js";
+import type { ScreenHost } from "../../services/screen-host.js";
 import { goToScreen } from "../../ui/transitions.js";
 import type { DeckOption } from "../../view/deck-list-model.js";
 import { applyDeckSwaps, nameConflictsOf, unresolvedConflicts, type NameConflict } from "../../view/name-conflicts.js";
@@ -43,7 +44,7 @@ export function unresolvedConflictsOf(draft: SetupDraft, deckOptions: readonly D
 
 /** Deck check over the active seat's deck; Start game there continues to Table setup (or back here with a clash open). */
 export function goToDeckCheckOrTableSetup(
-  scene: Phaser.Scene,
+  screen: ScreenHost,
   draft: SetupDraft,
   deckOptions: readonly DeckOption[],
 ): void {
@@ -58,10 +59,12 @@ export function goToDeckCheckOrTableSetup(
   const checkedDeckId = deckCheckDeckId(draft);
   const seated = checkedDeckId ? deckOptions.find((option) => (option.deck.id as string) === checkedDeckId) : undefined;
   if (!seated) {
-    toTableSetup(scene);
+    if (unresolvedConflictsOf(draft, deckOptions).length > 0)
+      screen.leave(SCENES.seats, { draft, promptConflicts: true } satisfies SeatsData);
+    else screen.leave(SCENES.setup, { draft } satisfies TableSetupData);
     return;
   }
-  goToScreen(scene, SCENES.deckCheck, {
+  screen.leave(SCENES.deckCheck, {
     deck: seated.deck,
     returnTo: { scene: SCENES.seats, data: { draft } satisfies SeatsData },
     onStartGame: toTableSetup,
@@ -69,13 +72,13 @@ export function goToDeckCheckOrTableSetup(
 }
 
 /** On to Table setup with the table as drafted. */
-export function goToTableSetup(scene: Phaser.Scene, draft: SetupDraft): void {
-  goToScreen(scene, SCENES.setup, { draft } satisfies TableSetupData);
+export function goToTableSetup(screen: ScreenHost, draft: SetupDraft): void {
+  screen.leave(SCENES.setup, { draft } satisfies TableSetupData);
 }
 
 /** Back to Scenario select, or the Civil War builder the draft came from. The seated saved decks go along, so coming back keeps them seated before the deck list loads (#958). */
 export function goBack(
-  scene: Phaser.Scene,
+  screen: ScreenHost,
   draft: SetupDraft,
   savedDecks: readonly Deck[],
   backTo: SeatsData["backTo"] | null,
@@ -84,8 +87,8 @@ export function goBack(
   const seeds = savedDecks.filter((deck) => seated.has(deck.id as string));
   const seedDecks = seeds.length > 0 ? { seedDecks: seeds } : {};
   if (backTo === "civil-war-builder") {
-    goToScreen(scene, SCENES.civilWarBuilder, { draft, step: 5, ...seedDecks } satisfies CivilWarBuilderData);
+    screen.leave(SCENES.civilWarBuilder, { draft, step: 5, ...seedDecks } satisfies CivilWarBuilderData);
     return;
   }
-  goToScreen(scene, SCENES.scenarioSelect, { draft, ...seedDecks } satisfies ScenarioSelectData);
+  screen.leave(SCENES.scenarioSelect, { draft, ...seedDecks } satisfies ScenarioSelectData);
 }

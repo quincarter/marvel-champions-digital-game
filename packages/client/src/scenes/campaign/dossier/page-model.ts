@@ -2,7 +2,6 @@
  * The Dossier page model: everything `views/dossier/mc-dossier-page` shows, from the scene's state and the dossier view models
  * (`view/campaign-dossier-model.ts` owns every number, note and citation). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import type {
   DossierBodyModel,
@@ -15,7 +14,8 @@ import { campaignCardsById } from "../../../content/campaign-pool.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
-import { campaignCoverPicture, campaignFrame, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import type { CampaignFrame } from "../../../view/campaign-frame.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import { campaignDossierHero } from "../../../view/campaign-dossier-model.js";
 import type { DossierLog } from "../../../view/campaign-dossier-model.js";
@@ -140,15 +140,15 @@ function rightOf(state: DossierState, loaded: LoadedDossier | null): string {
 }
 
 export interface DossierPageInput {
-  readonly scene: Phaser.Scene;
+  /** The page's size, as the campaign screens lay themselves out. */
+  readonly frame: CampaignFrame;
   readonly state: DossierState;
   readonly leases: PictureLeases;
   readonly glyphs: { readonly back: HintGlyph | null; readonly edit: HintGlyph | null };
 }
 
 export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
-  const { scene, state, leases, glyphs } = input;
-  const frame = campaignFrame(scene);
+  const { frame, state, leases, glyphs } = input;
   const loaded = state.loaded;
   const finale = loaded ? (CAMPAIGN_RECORDS[loaded.campaignId]?.scenarioIds.at(-1) as string | undefined) : undefined;
   const heroName = loaded?.overview.seats.find((seat) => seat.seatNumber === state.seatNumber)?.heroName;

@@ -720,12 +720,15 @@ export class AspectLessonScene extends Phaser.Scene {
   }
 
   async #startTryIt(aspect: AspectTryItId): Promise<void> {
+    let opened: boolean;
     try {
-      await startAspectTryItGame(aspect);
+      opened = await startAspectTryItGame(aspect);
     } catch (error) {
       this.#startingTryIt = false;
       throw error;
     }
+    // Superseded by a newer open: nothing of this page's opened, so Try it works again and nothing navigates.
+    if (!opened) return void (this.#startingTryIt = false);
     if (!this.sys.isActive()) return;
     this.scale.off("resize", this.#rebuild, this);
     goToScreen(this, SCENES.board);

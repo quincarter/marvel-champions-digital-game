@@ -12,6 +12,7 @@
  * where it is (`ui/chrome-state.ts`); the Lit chrome layer (`dom/chrome-layer.ts`) draws it and calls `toggle()`.
  */
 import Phaser from "phaser";
+import { overlays } from "../services/overlays.js";
 import { artLanguageNow } from "../art/art-source.js";
 import { availableCardLanguages } from "../art/card-language.js";
 import { setChromeButton } from "../ui/chrome-state.js";
@@ -102,11 +103,7 @@ export class LanguageButtonScene extends Phaser.Scene {
   toggle(focused = false): void {
     const rect = this.#rect;
     if (!rect) return;
-    if (this.scene.isActive(SCENES.languagePopup)) {
-      this.scene.stop(SCENES.languagePopup);
-      return;
-    }
-    this.scene.launch(SCENES.languagePopup, {
+    overlays.toggleLanguage({
       mode: languagePopupMode(availableCardLanguages().length, isNativeShell(), forcedInfo()),
       anchor: rect,
       focused,

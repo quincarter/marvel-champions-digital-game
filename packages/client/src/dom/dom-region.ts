@@ -65,6 +65,27 @@ export function panelZIndex(scenes: readonly { readonly key: string }[], key: st
   return at < 0 ? 0 : (at + 1) * 10;
 }
 
+/** Phaser's scene statuses (`Phaser.Scenes`): CREATING through SLEEPING is a scene that is up, or kept and may come back. */
+const STATUS_CREATING = 4;
+const STATUS_SLEEPING = 7;
+
+/**
+ * The scenes that stack panels, in draw order: those that are up (being made, running, paused or asleep). A scene only
+ * registered (the idle preload adds the lazy screens one by one, `scenes/scene-loader.ts`) or shut down draws no panel, so it
+ * takes no place: registering one under a screen leaves that screen's panel where it is, rather than rewriting its z-index
+ * on every chunk that arrives.
+ */
+export function stackedScenes(
+  scenes: readonly { readonly sys: { readonly settings: { readonly key: string; readonly status: number } } }[],
+): { key: string }[] {
+  const out: { key: string }[] = [];
+  for (const scene of scenes) {
+    const { key, status } = scene.sys.settings;
+    if (status >= STATUS_CREATING && status <= STATUS_SLEEPING) out.push({ key });
+  }
+  return out;
+}
+
 /** The z-index of a scene's focus ring: over its own panel, under the panel of the scene above. */
 export function ringZIndex(scenes: readonly { readonly key: string }[], key: string): number {
   const panel = panelZIndex(scenes, key);
@@ -702,7 +723,7 @@ export class DomRegion<E extends HTMLElement = HTMLElement> {
     }
     // Presses follow the scene's own input: an overlay playing its exit turns its input off (`exitOverlay`), and its
     // panel stops taking taps with it.
-    const scenes = this.#scene.game.scene.scenes.map((other) => ({ key: other.sys.settings.key }));
+    const scenes = stackedScenes(this.#scene.game.scene.scenes);
     const z = panelZIndex(scenes, this.#scene.sys.settings.key);
     if (z !== this.#z) {
       this.#z = z;

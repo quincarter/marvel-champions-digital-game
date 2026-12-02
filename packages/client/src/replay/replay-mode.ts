@@ -42,12 +42,18 @@ export async function enterReplay(replay: ReplayHost): Promise<SessionStore> {
   const { gameLog, villainReview } = appSession();
   const previous = swapSessionHost(replay, store);
   watching = { replay, ...previous, gameLog, villainReview };
+  let opened: boolean;
   try {
     // Not `resume`: that syncs the game first, and a replay is no game of the device's.
-    await store.open();
+    opened = await store.open();
   } catch (cause) {
     leaveReplay();
     throw cause;
+  }
+  // False: the open gave up (the session went to another store first), so this replay is not on the table (#1106 review).
+  if (!opened) {
+    if (watching?.replay === replay) leaveReplay();
+    throw new Error("the replay was closed before it opened");
   }
   // `open` records a failure on the store rather than throwing: the board must not open on a replay that isn't there.
   if (store.state.status === "failed") {

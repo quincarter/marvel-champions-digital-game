@@ -87,9 +87,10 @@ export const RECOVERY_PLACEHOLDER = "ABCDE-FGHJK-MNPQR-STUVW-XYZ23";
 /** The link a QR code carries; the fragment never reaches a server. */
 export function syncLinkUrlOf(
   link: SyncLinkAddress,
-  location: { readonly origin: string; readonly pathname: string },
+  location: { readonly origin: string; readonly pathname?: string },
 ): string {
-  return `${location.origin}${location.pathname}#${linkFragmentOf(link)}`;
+  // The site root, whatever screen's path the page is on (`view/site-root.ts`).
+  return `${location.origin}/#${linkFragmentOf(link)}`;
 }
 
 // ---- wording -------------------------------------------------------------------------------------------------------

@@ -1,0 +1,3 @@
+kind: Added
+body: 'Signal stores (shared/stores): TC39 signals, a persistent signal over IndexedDB, and the Title state as a scene-free signal store.'
+time: 2026-11-30T12:37:22.2528213-05:00

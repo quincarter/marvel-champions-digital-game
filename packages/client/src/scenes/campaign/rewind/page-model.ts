@@ -2,14 +2,13 @@
  * The Rewind page model: everything `views/rewind/mc-rewind-page` shows, from the scene's run and the Rewind view model
  * (`view/campaign-rewind-model.ts`, which owns what the log kept and what it struck). The page and its elements render this and decide nothing.
  */
-import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
 import { issueStoryFor, storyFor, type ComicBeatRef, type ComicPage } from "../../../campaign/story.js";
 import type { RewindPageModel, RewindPanelModel } from "../../../components/rewind/rewind.types.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import type { CampaignRecord } from "../../../engine/campaign-storage.js";
 import { t } from "../../../i18n/translate.js";
-import { campaignFrame, campaignPagePicture, villainPicture } from "../../../ui/campaign-chrome.js";
+import { campaignPagePicture, villainPicture, type CampaignFrame } from "../../../ui/campaign-chrome.js";
 import {
   rewindActionLabelOf,
   rewindHeadlineOf,
@@ -18,7 +17,7 @@ import {
 } from "../../../view/campaign-rewind-model.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { pageArtOf } from "../shared/page-art.js";
-import type { StatusState } from "../status/status.js";
+import type { StatusState } from "../status/status-state.js";
 
 /**
  * A page-based box's (GMW) own last-read panel, resolved against its `pages`: the issue's final `comicBeats` entry — "the page flips back to
@@ -45,7 +44,7 @@ export function lastPanelCropFor(
 }
 
 export interface RewindPageInput {
-  readonly scene: Phaser.Scene;
+  readonly frame: CampaignFrame;
   readonly leases: PictureLeases;
   readonly nodeId: string;
   readonly record: CampaignRecord | null;
@@ -55,8 +54,7 @@ export interface RewindPageInput {
 }
 
 export function rewindPageModelOf(input: RewindPageInput): RewindPageModel {
-  const { scene, record, view, status } = input;
-  const frame = campaignFrame(scene);
+  const { frame, record, view, status } = input;
   const campaignId = (record?.campaignId as string | undefined) ?? "";
   const art = pageArtOf(input.leases, campaignId);
   if (status || !record || !view) {

@@ -1,0 +1,273 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SCENES } from "../keys.js";
+import { ModStoreFlow } from "./flow.js";
+import type { ModStoreHooks } from "./store-controller.js";
+
+// The page model, the pictures, the reference sheet's face and the saved flag draw and read through the UI kit and the
+// browser; nothing here draws.
+vi.mock("./page-model.js", () => ({ buildModStorePage: vi.fn() }));
+vi.mock("./notice-portraits.js", () => ({ preloadPortraits: vi.fn(async () => undefined) }));
+vi.mock("./detail.js", () => ({
+  hoverKeyOf: (cardId: string, face: unknown) => `${cardId}:${(face as { kind?: string } | undefined)?.kind ?? ""}`,
+}));
+vi.mock("../../art/art-source.js", () => ({ defaultFaceFor: () => ({ kind: "front" }) }));
+vi.mock("../../content/pool.js", () => ({ currentCardsById: () => new Map([["pool-card", {}]]) }));
+vi.mock("../../ui/generated-card-face.js", () => ({
+  faceModelOf: (record: { name: string }) => ({ name: record.name, typeLine: "Hero", stats: [], rulesText: "Rules." }),
+  statLineOf: () => "",
+}));
+const seen = vi.hoisted(() => ({ value: false, remembered: vi.fn() }));
+vi.mock("../../platform/mod-notice-seen.js", () => ({
+  modNoticeSeen: () => seen.value,
+  rememberModNoticeSeen: seen.remembered,
+}));
+const report = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("../report-button.js", () => ({ openReportIssue: report.open }));
+
+function setup(data: Record<string, string> = {}) {
+  let hooks: ModStoreHooks | null = null;
+  const detach = vi.fn();
+  const ctl = {
+    filter: { text: "", tags: [], creator: null, sort: "name" },
+    begin: vi.fn(),
+    attach: vi.fn((given: ModStoreHooks) => {
+      hooks = given;
+      return detach;
+    }),
+    load: vi.fn(async () => undefined),
+    back: vi.fn(() => hooks!.leave()),
+    stepTab: vi.fn(),
+    setFilter: vi.fn(),
+    toggleFinders: vi.fn(() => true),
+  };
+  const st = { ctl, notice: null as null | { onClose?: () => void }, detail: null as unknown, leaving: false };
+  const store = { st, changed: vi.fn() };
+  const leave = vi.fn();
+  const launch = vi.fn();
+  let active = false;
+  const focusKey = vi.fn();
+  const focusSearch = vi.fn();
+  const waiting: ((drawn: boolean) => void)[] = [];
+  const afterDraw = vi.fn(() => new Promise<boolean>((resolve) => waiting.push(resolve)));
+  const timers: (() => void)[] = [];
+  const flow = new ModStoreFlow({
+    host: { leave, launch, isActive: () => active } as never,
+    store: store as never,
+    data,
+    pictures: {} as never,
+    focus: { focused: () => null, focusKey },
+    view: { focusSearch, scrollList: vi.fn() },
+    afterDraw,
+    later: (_ms, run) => void timers.push(run),
+  });
+  return {
+    flow,
+    st,
+    ctl,
+    store,
+    leave,
+    launch,
+    focusKey,
+    focusSearch,
+    detach,
+    hooks: () => hooks!,
+    drawn: (value = true) => waiting.splice(0).forEach((resolve) => resolve(value)),
+    fire: () => timers.splice(0).forEach((run) => run()),
+    inspectUp: (value: boolean) => (active = value),
+  };
+}
+
+const flush = async (): Promise<void> => {
+  for (let i = 0; i < 3; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  seen.value = false;
+  seen.remembered.mockClear();
+  report.open.mockClear();
+});
+
+describe("ModStoreFlow", () => {
+  it("opens the controller on the visit's start and hands it the page's hooks, which the visit gives back", () => {
+    const s = setup({ catalogUrl: "https://example.test/catalog.json", packId: "p1" });
+    const off = s.flow.start();
+    expect(s.ctl.begin).toHaveBeenCalledWith({ catalogUrl: "https://example.test/catalog.json", packId: "p1" });
+    expect(s.ctl.attach).toHaveBeenCalledTimes(1);
+    off();
+    expect(s.detach).toHaveBeenCalledTimes(1);
+  });
+
+  it("Back from the list leaves for the Title once, or for the screen that sent the player here", () => {
+    const title = setup();
+    title.flow.start();
+    title.flow.heard({ type: "back" });
+    title.flow.cancel();
+    expect(title.leave).toHaveBeenCalledTimes(1);
+    expect(title.leave).toHaveBeenCalledWith(SCENES.title);
+    const lobby = setup({ returnTo: SCENES.roomLobby });
+    lobby.flow.start();
+    lobby.flow.cancel();
+    expect(lobby.leave).toHaveBeenCalledWith(SCENES.roomLobby);
+  });
+
+  it("presses after Back was pressed do nothing", () => {
+    const s = setup();
+    s.flow.start();
+    s.flow.heard({ type: "back" });
+    s.flow.heard({ type: "tab", tab: "heroes" });
+    s.flow.heard({ type: "about" });
+    s.flow.search("hulk");
+    expect(s.st.notice).toBeNull();
+    expect(s.ctl.setFilter).not.toHaveBeenCalled();
+  });
+
+  it("opens the heads-up once, and gives Got it the focus when the draw that shows it has settled", async () => {
+    const s = setup();
+    s.flow.showNotice();
+    s.flow.showNotice();
+    expect(s.st.notice).not.toBeNull();
+    expect(s.store.changed).toHaveBeenCalledTimes(1);
+    expect(s.focusKey).not.toHaveBeenCalled();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenCalledTimes(1);
+    expect(s.focusKey).toHaveBeenCalledWith("close");
+  });
+
+  it("a heads-up whose page went before the draw moves no focus", async () => {
+    const s = setup();
+    s.flow.showNotice();
+    s.drawn(false);
+    await flush();
+    expect(s.focusKey).not.toHaveBeenCalled();
+  });
+
+  it("answering the heads-up remembers it, runs what it held back, and Report a problem opens the report tool", () => {
+    const s = setup();
+    const onClose = vi.fn();
+    s.flow.showNotice(onClose);
+    s.flow.heard({ type: "notice", answer: "close" });
+    expect(s.st.notice).toBeNull();
+    expect(seen.remembered).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(report.open).not.toHaveBeenCalled();
+    s.flow.showNotice();
+    s.flow.heard({ type: "notice", answer: "report" });
+    expect(report.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("B answers the heads-up before it goes back, and the tabs stay put under it", () => {
+    const s = setup();
+    s.flow.start();
+    s.flow.showNotice();
+    s.flow.stepTab(1);
+    expect(s.ctl.stepTab).not.toHaveBeenCalled();
+    s.flow.cancel();
+    expect(s.st.notice).toBeNull();
+    expect(s.ctl.back).not.toHaveBeenCalled();
+    s.flow.stepTab(-1);
+    expect(s.ctl.stepTab).toHaveBeenCalledWith(-1);
+    s.flow.cancel();
+    expect(s.ctl.back).toHaveBeenCalledTimes(1);
+  });
+
+  it("the first-visit heads-up opens only while it is still unseen, once its portraits are in", () => {
+    const due = setup();
+    expect(due.flow.noticePortraits()).not.toBeNull();
+    due.flow.openFirstNotice();
+    expect(due.st.notice).not.toBeNull();
+    seen.value = true;
+    const answered = setup();
+    expect(answered.flow.noticePortraits()).toBeNull();
+    answered.flow.openFirstNotice();
+    expect(answered.st.notice).toBeNull();
+  });
+
+  it("the search box narrows the grid only when its text changed", () => {
+    const s = setup();
+    s.flow.search("");
+    expect(s.ctl.setFilter).not.toHaveBeenCalled();
+    s.flow.search("hulk");
+    expect(s.ctl.setFilter).toHaveBeenCalledWith(expect.objectContaining({ text: "hulk" }));
+  });
+
+  it("a phone's magnifier puts the caret in the search box once the finders have drawn, and not when the page went", async () => {
+    const s = setup();
+    s.flow.heard({ type: "toggle-finders" });
+    expect(s.focusSearch).not.toHaveBeenCalled();
+    s.drawn();
+    await flush();
+    expect(s.focusSearch).toHaveBeenCalledTimes(1);
+    s.flow.heard({ type: "toggle-finders" });
+    s.drawn(false);
+    await flush();
+    expect(s.focusSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the controller's focus (Back from a pack's page to its tile) waits for the draw and moves nothing for a page that went", async () => {
+    const s = setup();
+    s.flow.start();
+    s.hooks().focusKey("tile:p1");
+    expect(s.focusKey).not.toHaveBeenCalled();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenCalledWith("tile:p1");
+    s.hooks().focusKey("tab:all");
+    s.drawn(false);
+    await flush();
+    expect(s.focusKey).toHaveBeenCalledTimes(1);
+  });
+
+  it("a picture or a progress report redraws once per frame, however many arrive", () => {
+    const s = setup();
+    s.flow.start();
+    s.hooks().drawSoon();
+    s.hooks().drawSoon();
+    s.flow.redrawSoon();
+    expect(s.store.changed).not.toHaveBeenCalled();
+    s.fire();
+    expect(s.store.changed).toHaveBeenCalledTimes(1);
+    s.hooks().drawSoon();
+    s.fire();
+    expect(s.store.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("a tap on a pool card opens Inspect on it; a pack's own card opens a reference sheet", () => {
+    const s = setup();
+    const records = new Map([
+      ["pool-card", { id: "pool-card", name: "Pool" }],
+      ["own-card", { id: "own-card", name: "Own" }],
+    ]);
+    s.st.detail = {
+      records,
+      byKey: new Map([
+        ["a", { cardId: "pool-card" }],
+        ["b", { cardId: "own-card" }],
+      ]),
+      cards: new Map(),
+      artOf: () => null,
+    };
+    s.flow.heard({ type: "card", key: "a" });
+    expect(s.launch).toHaveBeenLastCalledWith(SCENES.inspect, {
+      card: { cardId: "pool-card", face: { kind: "front" } },
+    });
+    s.flow.heard({ type: "card", key: "b" });
+    expect(s.launch).toHaveBeenLastCalledWith(
+      SCENES.inspect,
+      expect.objectContaining({ reference: expect.objectContaining({ title: "Own" }) }),
+    );
+  });
+
+  it("a hold on a picture opens Inspect, and none while Inspect is already up", () => {
+    const s = setup();
+    s.flow.inspectHeld("pool-card", undefined);
+    expect(s.launch).toHaveBeenCalledWith(SCENES.inspect, { card: { cardId: "pool-card", face: { kind: "front" } } });
+    s.launch.mockClear();
+    s.inspectUp(true);
+    s.flow.inspectHeld("pool-card", undefined);
+    expect(s.launch).not.toHaveBeenCalled();
+    s.inspectUp(false);
+    s.flow.inspectHeld("unknown-card", undefined);
+    expect(s.launch).not.toHaveBeenCalled();
+  });
+});

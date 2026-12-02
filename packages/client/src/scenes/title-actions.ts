@@ -3,7 +3,8 @@
  * of the control's stop). Navigation goes through the scene's `leave`, so the redraws a resize makes never run under the
  * fade; the top row's chrome buttons hand over to the chrome scenes' own toggles, which keep their pop-ups' bookkeeping.
  */
-import type Phaser from "phaser";
+import type { ScreenHost } from "../services/screen-host.js";
+import { overlays } from "../services/overlays.js";
 import { artLanguageNow } from "../art/art-source.js";
 import type { SaveMeta } from "../engine/game-storage.js";
 import { hasDesktopWindow, quitToDesktop } from "../platform/desktop-window.js";
@@ -25,7 +26,7 @@ import { openReportIssue } from "./report-button.js";
 import type { ScenarioSelectData } from "./scenario-select.js";
 import type { ThemeButtonScene } from "./theme-button.js";
 import type { TitleBanner } from "./title-banner.js";
-import type { TitleFeeds } from "./title-feeds.js";
+import type { TitleStore } from "../shared/stores/title.store.js";
 import { newGameDraft } from "./title-draft.js";
 import { guidePrefs, setGuideRunLevelOverride } from "../guide/guide-store.js";
 import { isFirstLaunch } from "../guide/guide-prefs.js";
@@ -33,8 +34,8 @@ import { appSession } from "../session.js";
 
 /** What the actions need of the scene. */
 export interface TitleActionHost {
-  readonly scene: Phaser.Scene;
-  readonly feeds: TitleFeeds;
+  readonly scene: ScreenHost;
+  readonly feeds: TitleStore;
   readonly banner: TitleBanner | null;
   /** Goes to another screen. */
   readonly leave: (scene: string, data?: object) => void;
@@ -104,7 +105,7 @@ export function titleActionsOf(
   actions.set("mod-store", goTo(SCENES.modStore));
   actions.set("chrome:mod-store", goTo(SCENES.modStore));
   // W4's Settings is an overlay: launched over this scene, it stops itself on Back (`scenes/settings.ts`).
-  actions.set("settings", () => host.scene.scene.launch(SCENES.settings));
+  actions.set("settings", () => void overlays.openSettings());
   // The desktop app has no browser tab to close, so it offers its own way out (the owner, 2026-10-16).
   if (hasDesktopWindow()) actions.set("quit", () => void quitToDesktop());
   const openDiscord = (): void => openExternal(DISCORD_INVITE_URL);
@@ -116,7 +117,7 @@ export function titleActionsOf(
     ),
   );
   actions.set("release-notice", () => openReleaseReport(feeds.noticeVersion));
-  const chrome = <T>(key: string): T | null => host.scene.scene.manager.getScene(key) as T | null;
+  const chrome = <T>(key: string): T | null => host.scene.getScene(key) as T | null;
   actions.set(CHROME_THEME_STOP, () => chrome<ThemeButtonScene>(SCENES.themeButton)?.toggle());
   // From the keyboard or a pad the list opens with focus on it; a mouse or a touch opens it as a tap always did.
   actions.set(CHROME_LANGUAGE_STOP, () =>

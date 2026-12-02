@@ -110,6 +110,8 @@ export class RejoinOverlay extends OverlayScene<"mc-rejoin-dialog"> {
       clearGameAddress();
       return;
     }
+    // Another request's game took the session first: it is not this rejoin's, so nothing navigates (Cancel still works).
+    if (screen === false) return;
     if (!screen) {
       clearGameAddress();
       goToScreen(this, SCENES.title);

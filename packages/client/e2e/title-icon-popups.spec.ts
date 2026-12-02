@@ -11,7 +11,7 @@ import { openApp } from "./wave6-helpers-b.js";
 
 test.use({ locale: "es-ES" });
 
-const wrap = (page: Page, scene: string) => page.locator(`#mc-ui [data-scene="${scene}"]`);
+const wrap = (page: Page, scene: string) => page.locator(`[data-scene="${scene}"]`);
 const titleMenu = (page: Page) => wrap(page, "Title").locator("mc-title-page");
 
 interface Rect {
@@ -62,7 +62,7 @@ const sceneUp = (page: Page, scene: string, up: boolean) =>
 /** The Title's menu is drawn (its wrapper is not hidden). */
 const menuShown = (page: Page) =>
   page.evaluate(() => {
-    const element = document.querySelector<HTMLElement>('#mc-ui [data-scene="Title"]');
+    const element = document.querySelector<HTMLElement>('[data-scene="Title"]');
     return element !== null && element.style.visibility !== "hidden";
   });
 
@@ -77,7 +77,7 @@ async function titleStillPresses(page: Page): Promise<void> {
 const panelAt = (page: Page, scene: string, x: number, y: number) =>
   page.evaluate(
     ([key, px, py]) =>
-      document.elementFromPoint(px as number, py as number)?.closest(`#mc-ui [data-scene="${key as string}"]`) != null,
+      document.elementFromPoint(px as number, py as number)?.closest(`[data-scene="${key as string}"]`) != null,
     [scene, x, y] as const,
   );
 

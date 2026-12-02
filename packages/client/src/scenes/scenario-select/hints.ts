@@ -6,7 +6,7 @@
  */
 import type Phaser from "phaser";
 import type { HintGlyph } from "@mc/ui";
-import { bindInputHints, type InputHints, type InputHintsSnapshot } from "../../ui/input-hints.js";
+import { bindInputHints, type HintsHost, type InputHints, type InputHintsSnapshot } from "../../ui/input-hints.js";
 import { glyphHeightFor, scaledGlyphHeight, specsSignature } from "../../view/glyph-placement.js";
 import { glyphsForShortcut, type GlyphSpec } from "../../view/input-glyph-model.js";
 import { glyphSetOf, glyphsExpanded } from "../../view/input-mode.js";
@@ -31,8 +31,8 @@ export class ScenarioHints {
   readonly #binding: InputHints;
 
   /** `onChange` redraws the screen when what a glyph shows changed (a new device, a setting), not on every mouse move. */
-  constructor(scene: Phaser.Scene, onChange: () => void) {
-    this.#binding = bindInputHints(scene, (snapshot) => {
+  constructor(screen: Phaser.Scene | HintsHost, onChange: () => void) {
+    this.#binding = bindInputHints(screen, (snapshot) => {
       this.#snapshot = snapshot;
       const now = this.#signatureNow();
       if (now === this.#signature) return;

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { activeScenes, findText, trackPageErrors, waitFor } from "./helpers.js";
+import { activeScenes, findText, guideStepId, trackPageErrors, waitFor } from "./helpers.js";
 import { openApp } from "./wave6-helpers-b.js";
 
 /**
@@ -339,14 +339,14 @@ test("How to win: Start presses Start the fight", async ({ page }) => {
   const errors = trackPageErrors(page);
   await openScreen(page, "screen=howtowin", "HowToWin");
   await waitFor(async () => (await stopsOf(page, "HowToWin")).includes("start-the-fight"), "stops are up", 30_000);
-  await press(page, START, async () => (await findText(page, "Suiting up", "HowToWin")).length > 0);
-  // The button turns into "Suiting up…" the moment the tutorial game is being started (the game itself takes a
-  // while to load on a cold dev server, so this does not wait for the Board).
-  await waitFor(
-    async () => (await findText(page, "Suiting up", "HowToWin")).length > 0,
-    "Start presses Start the fight",
-    30_000,
-  );
+  // The button turns into "Suiting up…" the moment the tutorial game is being started. On a cold dev server the game
+  // takes a while to load, so that label is the proof; once the idle preload has the Board ready, the guided Board can
+  // be up before the label is ever read, and that is the same proof.
+  const started = async () =>
+    (await findText(page, "Suiting up", "HowToWin")).length > 0 ||
+    ((await activeScenes(page)).includes("Board") && (await guideStepId(page)) !== null);
+  await press(page, START, started);
+  await waitFor(started, "Start presses Start the fight", 30_000);
   expect(errors).toEqual([]);
 });
 

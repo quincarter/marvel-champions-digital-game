@@ -8,21 +8,17 @@
  * steps aside while it is up and closes once sync is on (it comes back if the player backs out without turning it on).
  *
  * Any answer is remembered at once (`mcsync.prompted`), so it never comes again. Escape is Not now. While it is up it
- * owns the keyboard and the pad (`conflictPromptOwnsInput`), like the conflict prompt. Every press is an `McButton`
- * (nothing fires on the lift of a swipe) and nothing here scrolls.
+ * owns the keyboard and the pad (`conflictPromptOwnsInput`), like the conflict prompt. The box is `mc-confirm-prompt` in the
+ * DOM (`scenes/overlay/prompt-scene.ts`), a locked ink box; "More information" is a button of it that opens the guide and
+ * leaves the question up.
  *
  * "Not now" launches `SyncSetupNotice`: a few seconds of text along the bottom edge saying where to find sync later. It
  * takes no input, so a tap lands on the screen under it (`CHROME_SCENES`).
  */
 import Phaser from "phaser";
-import { hit, surface, typeRole } from "../tokens.js";
-import { caseOf, textStyle } from "../ui/theme.js";
-import { McButton } from "../ui/widgets.js";
-import { destroyChildren } from "../ui/destroy-children.js";
-import { OverlayMotion } from "../ui/transitions.js";
-import { setToasts } from "../ui/toast-state.js";
 import { appSession } from "../session.js";
-import { formFactorFor, type Rect } from "../view/layout.js";
+import { setToasts } from "../ui/toast-state.js";
+import { formFactorFor } from "../view/layout.js";
 import {
   syncNoticeBody,
   syncNoticeHeading,
@@ -33,22 +29,16 @@ import {
   syncSetupTitle,
   markSyncPromptAnswered,
   syncSetupAnswerOutcome,
-  syncSetupButtonSpan,
   type SyncSetupAnswer,
 } from "../view/sync-setup-prompt.js";
 import { syncService } from "../sync/sync-wiring.js";
-import { drawBetaTagBeside } from "../ui/beta-tag.js";
 import { isNativeShell, openExternal } from "../platform/platform.js";
 import { SYNC_INFO_LABEL, syncInfoUrl } from "../view/sync-info-link.js";
-import { FocusRoute, type FocusStop } from "./focus-route.js";
+import { BETA_TAG_TEXT, SHOW_BETA_TAGS } from "../view/beta-tag.js";
 import { SCENES } from "./keys.js";
+import { PromptScene, type Prompt } from "./overlay/prompt-scene.js";
 import type { SyncDataSceneData } from "./sync-data.js";
 
-const buttonType = { ...typeRole.label, size: 13 };
-/** "More information" is smaller than the three answers. */
-const infoType = { ...typeRole.label, size: 11 };
-const PANEL_MAX = 520;
-const PAD = 20;
 const SOURCE = "sync-setup-notice";
 
 function browserStorage(): Storage | null {
@@ -59,10 +49,7 @@ function browserStorage(): Storage | null {
   }
 }
 
-export class SyncSetupPromptOverlay extends Phaser.Scene {
-  #buttons: McButton[] = [];
-  #route: FocusRoute | null = null;
-  #motion = new OverlayMotion();
+export class SyncSetupPromptOverlay extends PromptScene {
   #answered = false;
 
   constructor() {
@@ -70,28 +57,46 @@ export class SyncSetupPromptOverlay extends Phaser.Scene {
   }
 
   create(): void {
-    this.#motion = new OverlayMotion();
     this.#answered = false;
     this.sys.setVisible(true);
-    const onResize = (): void => this.#draw();
-    this.scale.on("resize", onResize, this);
-    this.#route = new FocusRoute(this, {
-      // The sync screen it opens has its own route and owns Escape while it is up.
-      blocked: () => this.scene.isActive(SCENES.syncData),
-      onCancel: () => this.#answer("not-now"),
-      // Start is "forward": Set up sync.
-      primary: () => "set-up",
-    });
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.scale.off("resize", onResize, this);
-      for (const button of this.#buttons) button.destroy();
-      this.#buttons = [];
-    });
-    this.#draw();
+    // The sync screen it opens has its own route and owns Escape while it is up; Start is "forward": Set up sync.
+    this.begin({ silence: SCENES.title, primary: () => "set-up", blocked: () => this.scene.isActive(SCENES.syncData) });
+  }
+
+  protected prompt(): Prompt {
+    return {
+      heading: syncSetupTitle(),
+      body: `${syncSetupBody()}\n\n${syncSetupLater()}`,
+      buttons: [
+        { key: "set-up", label: syncSetupButtons.setUp, kind: "primary" },
+        { key: "join", label: syncSetupButtons.join, kind: "secondary" },
+        { key: "not-now", label: syncSetupButtons.notNow, kind: "secondary" },
+        // Smaller than the three answers, and not one of them: it opens the guide and the question stays up.
+        { key: "more-info", label: SYNC_INFO_LABEL, kind: "secondary", size: "small" },
+      ],
+      tone: "ink",
+      plain: true,
+      // The small BETA tag beside the heading, behind the one switch every sync screen shares.
+      tag: SHOW_BETA_TAGS ? BETA_TAG_TEXT : "",
+      width: 520,
+      locked: true,
+    };
+  }
+
+  protected pressed(key: string): void {
+    if (key === "more-info") {
+      openExternal(syncInfoUrl(globalThis.location?.href ?? "", isNativeShell()));
+      return;
+    }
+    if (key === "set-up" || key === "join" || key === "not-now") this.#answer(key);
+  }
+
+  protected dismissed(): void {
+    this.#answer("not-now");
   }
 
   #answer(answer: SyncSetupAnswer): void {
-    if (this.#answered || this.#motion.leaving) return;
+    if (this.#answered || this.leaving) return;
     this.#answered = true;
     markSyncPromptAnswered(browserStorage());
     const outcome = syncSetupAnswerOutcome(answer);
@@ -100,7 +105,7 @@ export class SyncSetupPromptOverlay extends Phaser.Scene {
       return;
     }
     if (outcome.notice) this.scene.launch(SCENES.syncSetupNotice);
-    this.#motion.exit(this, () => this.scene.stop());
+    this.close();
   }
 
   /** The sync screen draws its own full-screen panel; this one steps aside until it closes. */
@@ -110,120 +115,16 @@ export class SyncSetupPromptOverlay extends Phaser.Scene {
     this.scene.launch(SCENES.syncData, { start } satisfies SyncDataSceneData);
     this.scene.get(SCENES.syncData)?.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       if (!this.sys.isActive()) return;
+      this.input.enabled = true;
       if (syncService().isOn()) {
-        this.input.enabled = true;
-        this.#motion.exit(this, () => this.scene.stop(), 0);
+        this.close();
         return;
       }
       // Backed out without turning sync on: the question is still open.
       this.#answered = false;
-      this.input.enabled = true;
       this.sys.setVisible(true);
-      this.#draw();
+      this.redrawPrompt();
     });
-  }
-
-  #draw(): void {
-    if (this.#motion.leaving || this.#answered) return;
-    for (const button of this.#buttons) button.destroy();
-    this.#buttons = [];
-    destroyChildren(this);
-    const { width, height } = this.scale.gameSize;
-    const stops = new Map<string, FocusStop>();
-
-    // Swallows taps that land on no control, so none reach Title underneath.
-    const zone = this.add.zone(0, 0, width, height).setOrigin(0, 0).setInteractive();
-    const scrim = this.add.graphics();
-    scrim.fillStyle(surface.void.hex, 0.7).fillRect(0, 0, width, height);
-    const ground = this.add.graphics();
-
-    const panelWidth = Math.min(PANEL_MAX, width - 24);
-    const x = Math.round((width - panelWidth) / 2);
-    const inner = panelWidth - PAD * 2;
-    const buttons = syncSetupButtonSpan(x + PAD, inner);
-
-    type Row = { readonly height: number; readonly place: (y: number) => void };
-    const rows: Row[] = [];
-    const textRow = (
-      value: string,
-      style: Phaser.Types.GameObjects.Text.TextStyle,
-      size: number,
-      gap: number,
-      afterPlace?: (object: Phaser.GameObjects.Text) => void,
-    ): void => {
-      const object = this.add
-        .text(x + PAD, 0, value, style)
-        .setFontSize(size)
-        .setWordWrapWidth(inner)
-        .setLineSpacing(3);
-      rows.push({
-        height: object.height + gap,
-        place: (y) => {
-          object.setY(y);
-          afterPlace?.(object);
-        },
-      });
-    };
-    const infoRow = (): void => {
-      const open = (): void => openExternal(syncInfoUrl(globalThis.location?.href ?? "", isNativeShell()));
-      rows.push({
-        height: hit.target + 10,
-        place: (y) => {
-          // Smaller than the three answers, and not one of them: it opens the guide and the question stays up.
-          const info = syncSetupButtonSpan(buttons.x, buttons.width, 200);
-          const rect: Rect = { x: info.x, y, width: info.width, height: hit.target };
-          this.#buttons.push(
-            new McButton(this, { kind: "secondary", label: SYNC_INFO_LABEL, type: infoType, rect, onClick: open }),
-          );
-          stops.set("more-info", { rect, activate: open });
-        },
-      });
-    };
-    const buttonRow = (id: string, label: string, primary: boolean, answer: SyncSetupAnswer): void => {
-      const onClick = (): void => this.#answer(answer);
-      rows.push({
-        height: hit.primary + 10,
-        place: (y) => {
-          const rect: Rect = { x: buttons.x, y, width: buttons.width, height: hit.primary };
-          this.#buttons.push(
-            new McButton(this, { kind: primary ? "primary" : "secondary", label, type: buttonType, rect, onClick }),
-          );
-          stops.set(id, { rect, activate: onClick });
-        },
-      });
-    };
-
-    textRow(
-      caseOf(typeRole.sectionHeader, syncSetupTitle()),
-      textStyle(typeRole.sectionHeader, surface.paper.hex),
-      20,
-      10,
-      (title) => drawBetaTagBeside(this, title, x + panelWidth - PAD),
-    );
-    textRow(syncSetupBody(), textStyle(typeRole.body, surface.paper.hex, 0.9), 14, 10);
-    textRow(syncSetupLater(), textStyle(typeRole.body, surface.paper.hex, 0.85), 12, 10);
-    infoRow();
-    buttonRow("set-up", syncSetupButtons.setUp, true, "set-up");
-    buttonRow("join", syncSetupButtons.join, false, "join");
-    buttonRow("not-now", syncSetupButtons.notNow, false, "not-now");
-
-    const total = rows.reduce((sum, row) => sum + row.height, 0);
-    const panelHeight = total + PAD * 2;
-    const panelTop = Math.max(8, Math.round((height - panelHeight) / 2));
-    let y = panelTop + PAD;
-    for (const row of rows) {
-      row.place(y);
-      y += row.height;
-    }
-    ground.fillStyle(surface.ink.hex, 1).fillRect(x, panelTop, panelWidth, panelHeight);
-    ground.lineStyle(4, surface.paper.hex, 1).strokeRect(x, panelTop, panelWidth, panelHeight);
-    // Back to front: the tap-swallowing zone, the scrim, the panel ground, then the text and buttons.
-    this.children.sendToBack(ground);
-    this.children.sendToBack(scrim);
-    this.children.sendToBack(zone);
-
-    this.#route?.set(["set-up", "join", "not-now", "more-info"], stops);
-    this.#motion.enter(this, { scrim: [scrim], panels: this.children.list.filter((o) => o !== zone && o !== scrim) });
   }
 }
 

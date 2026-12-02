@@ -53,4 +53,9 @@ export function reasonLabelOf(reason: string, lang: CardLanguage = "en"): string
 }
 
 export const blockedTagOf = (blockedBy: string): string =>
-  blockedBy === NOT_READY_REASON ? t("seats.notReadyTag") : t("seats.atTableTag");
+  blockedBy === NOT_READY_REASON
+    ? t("seats.notReadyTag")
+    : // A deck the pool worker has not judged yet (`view/seatable-statuses.ts`) says so, rather than claim a clash.
+      blockedBy === CHECKING_REASON
+      ? t("seats.checkingTag")
+      : t("seats.atTableTag");

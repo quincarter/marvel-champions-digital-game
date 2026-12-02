@@ -17,7 +17,7 @@ import { roomDraft, setRoomDraftListener } from "../view/room-table-setup.js";
 import type { SetupDraft } from "../view/setup-draft.js";
 import { tablePlanOf } from "../view/room-table-plan.js";
 import type { TablePlan } from "../live/room-state.js";
-import type { MessageKey } from "../i18n/translate.js";
+import { t, type MessageKey } from "../i18n/translate.js";
 import { currentScenarios } from "../content/pool.js";
 import { loadedPacks } from "../packs/pack-registry.js";
 import { startupPacksLoaded, startupPacksPending } from "../packs/startup-packs.js";
@@ -692,7 +692,7 @@ async function withHostActivity(base: RoomGameBase, run: () => Promise<RoomStart
   return result;
 }
 
-function roomStartDeps(begin: (config: SessionConfig) => Promise<void>, base: RoomGameBase): RoomStartDeps {
+function roomStartDeps(begin: (config: SessionConfig) => Promise<boolean>, base: RoomGameBase): RoomStartDeps {
   const scenario = base.scenarioId as string | undefined;
   return {
     state: roomState,
@@ -709,11 +709,15 @@ function roomStartDeps(begin: (config: SessionConfig) => Promise<void>, base: Ro
     mapSeats: seatMappingAt,
     start: async (config) => {
       reportHostActivity("starting", scenarioName(scenario));
+      let opened: boolean;
       try {
-        await begin(config);
+        opened = await begin(config);
       } catch (cause) {
         return cause instanceof Error ? cause.message : String(cause);
       }
+      // The session holds another request's game (a newer open took it first, #1106 review): never read its status
+      // as this start's. The reason is shown in the lobby's start result, in the player's language.
+      if (!opened) return t("room.startResult.anotherGameOpened");
       const { store } = appSession();
       return store.state.status === "failed" ? (store.state.error ?? "failed") : null;
     },
@@ -768,7 +772,7 @@ export async function seatMappingAt(judgedRev: number): Promise<number | null> {
  * Host only: starts the game on this device, watchable, and streams it into the room over the lobby's own socket. The
  * returned promise is the engine's `start` (the UI then moves to the board as for any new game).
  */
-export async function startGame(config: SessionConfig): Promise<void> {
+export async function startGame(config: SessionConfig): Promise<boolean> {
   const playMode = state.settings?.playMode;
   // Seat n plays engine player p<n> (setup's player order is the lobby's seat order): the room keeps it for the
   // proposals it forwards, and drops it from any later seat list that omits it.
@@ -783,7 +787,7 @@ export async function startGame(config: SessionConfig): Promise<void> {
   ) {
     setLobby({ seats: seatMappingOf(state), keep: false });
   }
-  await appSession().store.start({
+  return appSession().store.start({
     ...config,
     watchable: true,
     ...(state.roomId ? { room: state.roomId } : {}),
@@ -910,9 +914,9 @@ export function startEpicGame(): void {
  * seed (made from the start's seed and the table id, so the start is deterministic), the group's place in the pod
  * (its id is the table id) and the room fields, then starts the engine. Resolves with the engine's `start`.
  */
-export async function startEpicTable(config: SessionConfig): Promise<void> {
+export async function startEpicTable(config: SessionConfig): Promise<boolean> {
   const playMode = state.settings?.playMode;
-  await appSession().store.start(
+  return appSession().store.start(
     epicTableConfig(config, state.epic, {
       roomId: state.roomId,
       ...(playMode ? { playMode } : {}),
@@ -1069,7 +1073,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
   // Every seat is on a team by now (`canStart` says so); a seat with none gets no player rather than another seat's.
   const order = competitiveSeatOrder(state);
   const teams = { registration: competitive.teams.registration.seats, resistance: competitive.teams.resistance.seats };
-  const begin = async (config: SessionConfig): Promise<void> => {
+  const begin = async (config: SessionConfig): Promise<boolean> => {
     // The seats' decks were fetched and judged since the reveal: re-check before anything is built or launched.
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
     // The decks were judged at `config.roomLobbyRev`; the room must still be at it.
@@ -1120,7 +1124,7 @@ export async function startCompetitive(options: CompetitiveStartOptions): Promis
     }
     if (stale()) throw new Error("the teams or scenarios changed while the game was starting");
     const playMode = state.settings?.playMode;
-    await appSession().store.start({
+    return appSession().store.start({
       ...built,
       roomLobbyRev: startRev,
       watchable: true,

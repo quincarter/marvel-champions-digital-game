@@ -3,7 +3,7 @@
  * visit it began in: Phaser reuses the scene, so an open still running from an earlier visit (a slow Watch, then Back and
  * in again) checks it after each wait and stands down rather than act on this one.
  */
-import type Phaser from "phaser";
+import type { ScreenHost } from "../../services/screen-host.js";
 import type { PastGameAction, PastGameRow } from "../../view/past-games-model.js";
 import { t } from "../../i18n/translate.js";
 import { detectPlatform } from "../../platform/platform.js";
@@ -30,8 +30,9 @@ const sharedUrls = new Map<string, string>();
 
 /** What the actions need of the scene: its visit, its state and its way to say something. */
 export interface ActionsHost {
-  readonly scene: Phaser.Scene;
-  /** True while `visit` is still this scene's visit and it is neither leaving nor gone. */
+  /** The visit's screen host: a replay is put on the board through it. */
+  readonly host: ScreenHost;
+  /** True while `visit` is still the page's visit and it is neither leaving nor gone. */
   current(visit: number): boolean;
   visit(): number;
   leaving(): boolean;
@@ -44,6 +45,8 @@ export interface ActionsHost {
   rows(): readonly PastGameRow[];
   /** Stops the screen redrawing on a resize: a replay is going onto the board. */
   stopResizing(): void;
+  /** Takes `stopResizing` back for `visit`: the replay did not start, so the page is still the one on screen. */
+  resumeResizing(visit: number): void;
 }
 
 export class PastGamesActions {
@@ -79,11 +82,18 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "stored", gameId: row.id });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.scene, host, SCENES.pastGames);
+      if (!(await introReplay(h.host, host, SCENES.pastGames))) this.#refused(visit);
     } catch (cause) {
+      h.resumeResizing(visit);
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
     }
+  }
+
+  /** The replay was not handed over (a competing fade or load refused it; it is already closed): this page stays up and usable. */
+  #refused(visit: number): void {
+    this.#h.resumeResizing(visit);
+    this.#h.setBusy(null, visit);
   }
 
   /** The actions' steps (`replay/past-game-actions.ts`), each standing down once `visit` is no longer this one. */
@@ -208,8 +218,9 @@ export class PastGamesActions {
       const host = await openReplay({ kind: "file", bytes: picked });
       if (!h.current(visit)) return host.dispose();
       h.stopResizing();
-      await introReplay(h.scene, host, SCENES.pastGames);
+      if (!(await introReplay(h.host, host, SCENES.pastGames))) this.#refused(visit);
     } catch (cause) {
+      h.resumeResizing(visit);
       h.setBusy(null, visit);
       h.sayIn(visit, t(replayErrorKey(cause)));
     }
