@@ -78,6 +78,7 @@ describe("routeUnfoldedGame under a visit guard", () => {
     expect(requestScreen).not.toHaveBeenCalled();
   });
   it("words a refusal in the player's language, never an English literal (#1106 review)", async () => {
+    vi.stubGlobal("__CARD_LANGS__", "en,es");
     setArtLanguage("es");
     try {
       store.listSaves.mockResolvedValue([{ id: "g" }]);
@@ -93,6 +94,7 @@ describe("routeUnfoldedGame under a visit guard", () => {
       });
     } finally {
       setArtLanguage("en");
+      vi.unstubAllGlobals();
     }
   });
 
