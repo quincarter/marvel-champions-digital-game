@@ -36,6 +36,11 @@ export interface ScreenHost {
   /** Leaves for another screen, with the fade a screen change has. */
   leave(key: string, data?: object): void;
   /**
+   * `leave` that says whether the screen change was accepted (false: a competing fade or load refused it, or the screen is
+   * gone, and nothing happened). A host without it is taken to accept (`leaveOutcome`).
+   */
+  leaveAccepted?(key: string, data?: object): boolean;
+  /**
    * Takes the screen's own pointer input away (true) or gives this holder's hold back (false). Holds are leases on the
    * scene, one per `holder` (the host itself unless given): the input comes back only once every holder has let go, so a
    * release by one visit (an async `finally`, a teardown) never gives input back while another visit of the same scene
@@ -145,6 +150,7 @@ export function hostOfScene(scene: Phaser.Scene): ScreenHost {
       manager.stop(key);
     },
     leave: (key, data) => void leaveScene(scene, key, data),
+    leaveAccepted: (key, data) => leaveScene(scene, key, data) !== false,
     holdInput: (held, holder = host) => {
       let holders = inputHolds.get(scene);
       if (!holders) inputHolds.set(scene, (holders = new Set()));
@@ -219,6 +225,7 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     leave: (key, data) => {
       if (alive()) screen.leave(key, data);
     },
+    leaveAccepted: (key, data) => alive() && leaveOutcome(screen, key, data),
     holdInput: (held, holder = host) => {
       // The hold is this visit's lease on the shared scene. A release always goes through (an `onEnd` teardown gives input
       // back after the visit has ended), but it only ends this visit's lease: a newer visit's hold keeps the input held.
@@ -252,6 +259,13 @@ export function visitScreenHost(screen: ScreenHost, visit: VisitScope): ScreenHo
     host.holdInput(false);
   });
   return host;
+}
+
+/** Leaves through `host` and says whether the change was accepted; a host that cannot say is taken to have accepted. */
+export function leaveOutcome(host: ScreenHost, key: string, data?: object): boolean {
+  if (host.leaveAccepted) return host.leaveAccepted(key, data);
+  host.leave(key, data);
+  return true;
 }
 
 /** A scene or a host, as a host. */

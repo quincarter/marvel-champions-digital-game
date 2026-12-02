@@ -27,7 +27,7 @@ import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
 import { setOverlayHost } from "../services/overlays.js";
 import { setSceneLeaver } from "../services/screen-host.js";
-import { goToScreen, setScreenChangeHook } from "../ui/transitions.js";
+import { requestScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installOverlayLayer, overlayUp } from "../services/overlay-layer.js";
@@ -96,7 +96,7 @@ export function installRouting(
       overlays?.sync();
     }),
   );
-  setSceneLeaver(goToScreen);
+  setSceneLeaver((scene, key, data) => requestScreen(scene, key, data));
   // Settings and the top row's pop-ups open through one service, launched over whatever is up (`services/overlays.ts`).
   setOverlayHost({
     isActive: (key) => game.scene.isActive(key),
