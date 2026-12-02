@@ -4,7 +4,7 @@ import "./mc-title-art.js";
 import type { McTitleArt } from "./McTitleArt.js";
 
 const bake = vi.hoisted(() => ({
-  calls: [] as { url: string; slot: { width: number; height: number }; forPage?: boolean }[],
+  calls: [] as { url: string; slot: { width: number; height: number }; forPage: boolean | undefined }[],
   fail: false,
   /** When set, a decode waits for it: the test settles decodes in the order it chooses. */
   deferred: new Map<string, (canvas: HTMLCanvasElement) => void>(),
