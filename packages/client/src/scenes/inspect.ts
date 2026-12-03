@@ -52,7 +52,7 @@ import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { onTap } from "../ui/tap.js";
 import { legalEntriesOf } from "../view/highlights.js";
-import { inspectModeOf, sheetStacked, type ScanSize } from "../view/inspect-mode.js";
+import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
@@ -63,7 +63,7 @@ import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import type { BoardScene } from "./board.js";
-import { artStateOf, scanPictureOf, type ArtState } from "./inspect/art.js";
+import { scanPictureOf, ScanSizes, textureSizeOf } from "./inspect/art.js";
 import { PictureLeases } from "../dom/picture-leases.js";
 import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
@@ -102,7 +102,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #unsubscribe: (() => void) | null = null;
   /** Phone only: "Full rules text" grows the sheet to the full viewport. Resets on step/reopen. */
   #expanded = false;
-  #artState: ArtState = { key: null, scan: null };
+  #scanSizes: ScanSizes | null = null;
   /** Holds the picture's URL while the page shows it (a custom pack's `blob:` URL), from one rebuild to the next. */
   #leases = new PictureLeases();
   /** Whether the last draw worded its close controls for a controller. */
@@ -148,6 +148,10 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#expanded = false;
 
     this.#leases = new PictureLeases();
+    // The scan's own size, read from the image, shapes the picture box: its arrival redraws the page.
+    this.#scanSizes = new ScanSizes(() => {
+      if (this.sys.isActive()) this.#rebuild();
+    });
     // No shield and no route of its own: the page dismisses on its own backdrop zone, and the pad and keyboard are bound below.
     const { element, region } = this.openOverlay({
       tag: "mc-inspect-page",
@@ -182,7 +186,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const { store } = appSession();
     // Only a card in a game can change underneath the sheet.
     if (!this.#subject.card && !this.#subject.reference) this.#unsubscribe = store.subscribe(() => this.#rebuild());
-    // A scan that arrives while the sheet is open should appear in it.
+    // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
     // The same intents the Board and the choice sheet speak, so a pad works here too.
@@ -206,6 +210,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       this.#unsubscribe?.();
       this.#unsubscribe = null;
       this.#leases.dispose();
+      this.#scanSizes?.dispose();
+      this.#scanSizes = null;
       artOff();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
@@ -497,19 +503,16 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // current step is teaching.
     const strip =
       this.#isGuidePick() && isTabbed(formFactor) ? (this.#boardScene()?.inspectStripContent() ?? null) : null;
-    this.#artState = artStateOf(this, model.art);
     this.#leases.begin();
-    const picture =
-      this.#artState.key !== null
-        ? scanPictureOf(this.#leases, model.art, model.hidden ? t("inspect.facedown") : t("inspect.noScan"))
-        : null;
+    const picture = scanPictureOf(this.#leases, model.art, model.hidden ? t("inspect.facedown") : t("inspect.noScan"));
+    const scan = this.#scanSizes?.sizeOf(picture?.src ?? null, textureSizeOf(this, model.art)) ?? null;
     const mode = inspectModeOf({ width, height });
     const built = buildPage(this.#context(model), this.#ops(), {
       mode,
       stacked: sheetStacked({ width, height }, appSession().settings.inspectCard),
       expanded: this.#expanded,
       picture,
-      scan: this.#artState.scan as ScanSize | null,
+      scan,
       desktop: formFactor === "desktop",
       stripHeight: strip ? GUIDE_STRIP_HEIGHT : 0,
     });
