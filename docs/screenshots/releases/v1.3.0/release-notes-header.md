@@ -6,20 +6,20 @@ Every menu, setup and campaign screen is now its own page with its own address, 
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.3.0/index.es.html)**
 
-![The numbers: 96% fewer frames on an idle menu, 60 changes from one report's play notes and 6 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-01-the-numbers.jpg)
+![The numbers: 96% fewer frames on an idle menu, 60 changes from one report's play notes and 8 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-01-the-numbers.jpg)
 
-![Every menu is its own page: the Saga and a campaign cover as routed pages, on desktop and an iPhone SE, and what it buys and costs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-02-every-menu-is-its-own-page.jpg)
+![Every menu is its own page: the Saga and a campaign cover as routed pages, on desktop and an iPhone SE, and what it buys and costs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-02-every-menu-is-its-own-page.jpg)
 
-![Play notes, answered: damage interrupts that say what they prevent, the Guard warning, Black Cat's strip, scheme counters and About this card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-03-play-notes-answered.jpg)
+![Play notes, answered: damage interrupts that say what they prevent, the Guard warning, Black Cat's strip, scheme counters and About this card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-03-play-notes-answered.jpg)
 
-![House rules and mods: Extra modular sets on Set the table and house rules picked when you sign a campaign's roster](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-04-house-rules-and-mods.jpg)
+![House rules, mods and campaigns: Extra modular sets on Set the table, house rules picked when you sign a campaign's roster, and loading a saved deck between scenarios](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-04-house-rules-mods-and-campaigns.jpg)
 
-![Phones and tablets: Peek while held, the iOS fixes, the team bubble on Take your seats and the iPhone card view](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-05-phones-and-tablets.jpg)
+![Phones and tablets: Peek while held, the iOS fixes, the team bubble on Take your seats and the iPhone card view](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-05-phones-and-tablets.jpg)
 
-![You asked, we fixed: the Windows updater, Zola's Tech, Uncertain Loyalties, Molecular Decay, the card hover and the Your deck list](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-06-you-asked-we-fixed.jpg)
+![You asked, we fixed: the Windows updater, Zola's Tech, Uncertain Loyalties, Superhuman Agility, Molecular Decay, the card hover and the Your deck list](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-06-you-asked-we-fixed.jpg)
 
-![Also in v1.3.0: smaller fixes, the menu benchmark, the docs and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-07-also-in-v1-3-0.jpg)
+![Also in v1.3.0: smaller fixes, the menu benchmark, the docs and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-07-also-in-v1-3-0.jpg)
 
-![Thank you to @bluefireF5ran, @FirePenguin17, @kitk007, @kirangp, @andy-xxvii27 and kitkat](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-08-thank-you.jpg)
+![Thank you to @bluefireF5ran, @FirePenguin17, @kitk007, @kirangp, @andy-xxvii27, @milanga, kitkat and LordSkrSkr](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.2.0: 30 pull requests, 1,260 files, 73,917 lines added and 13,352 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-09-code-shipped.jpg)
+![Code shipped since v1.2.0: 35 pull requests, 1,306 files, 76,478 lines added and 13,586 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-09-code-shipped.jpg)

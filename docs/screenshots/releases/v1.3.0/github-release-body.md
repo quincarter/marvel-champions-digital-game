@@ -1,28 +1,28 @@
 ## Lighter Than Vibranium
 
-Every menu, setup and campaign screen is now its own page with its own address, and the game stops drawing frames while you read one, so a menu nobody is touching costs 96% fewer frames (#1076). On the table, @bluefireF5ran's long play notes became about 60 changes: damage interrupts say what they prevent, Guard warns you before you pay, Black Cat shows what she discarded, and house rules and mods get their own settings (#1135). Thanks also to @FirePenguin17 (#1110, #1114, #1137), @kitk007 for the long-press peek (#1117), @kirangp for the iPhone 17 Pro report (#1085), @andy-xxvii27 for Molecular Decay (#1098) and kitkat on Discord (#1104).
+Every menu, setup and campaign screen is now its own page with its own address, and the game stops drawing frames while you read one, so a menu nobody is touching costs 96% fewer frames (#1076). On the table, @bluefireF5ran's long play notes became about 60 changes: damage interrupts say what they prevent, Guard warns you before you pay, Black Cat shows what she discarded, and house rules and mods get their own settings (#1135). Campaigns can also load a saved deck between scenarios (#1150). Thanks also to @FirePenguin17 (#1110, #1114, #1137, #1156), @milanga (#1157), @kitk007 for the long-press peek (#1117), @kirangp for the iPhone 17 Pro report (#1085), @andy-xxvii27 for Molecular Decay (#1098), and kitkat (#1104) and LordSkrSkr (#1150) on Discord.
 
-**[Read the full v1.3.0 report on the site ↗](https://champions-digital-game.com/releases/v1.3.0/)**: the menus as pages and what we measured, the play notes answered, house rules and mods, phones and tablets, and who helped.
+**[Read the full v1.3.0 report on the site ↗](https://champions-digital-game.com/releases/v1.3.0/)**: the menus as pages and what we measured, the play notes answered, house rules, mods and campaigns, phones and tablets, and who helped.
 
 **[Lee el informe completo en español ↗](https://champions-digital-game.com/releases/v1.3.0/index.es.html)**
 
-![The numbers: 96% fewer frames on an idle menu, 60 changes from one report's play notes and 6 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-01-the-numbers.jpg)
+![The numbers: 96% fewer frames on an idle menu, 60 changes from one report's play notes and 8 reporters](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-01-the-numbers.jpg)
 
-![Every menu is its own page: the Saga and a campaign cover as routed pages, on desktop and an iPhone SE, and what it buys and costs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-02-every-menu-is-its-own-page.jpg)
+![Every menu is its own page: the Saga and a campaign cover as routed pages, on desktop and an iPhone SE, and what it buys and costs](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-02-every-menu-is-its-own-page.jpg)
 
-![Play notes, answered: damage interrupts that say what they prevent, the Guard warning, Black Cat's strip, scheme counters and About this card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-03-play-notes-answered.jpg)
+![Play notes, answered: damage interrupts that say what they prevent, the Guard warning, Black Cat's strip, scheme counters and About this card](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-03-play-notes-answered.jpg)
 
-![House rules and mods: Extra modular sets on Set the table and house rules picked when you sign a campaign's roster](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-04-house-rules-and-mods.jpg)
+![House rules, mods and campaigns: Extra modular sets on Set the table, house rules picked when you sign a campaign's roster, and loading a saved deck between scenarios](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-04-house-rules-mods-and-campaigns.jpg)
 
-![Phones and tablets: Peek while held, the iOS fixes, the team bubble on Take your seats and the iPhone card view](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-05-phones-and-tablets.jpg)
+![Phones and tablets: Peek while held, the iOS fixes, the team bubble on Take your seats and the iPhone card view](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-05-phones-and-tablets.jpg)
 
-![You asked, we fixed: the Windows updater, Zola's Tech, Uncertain Loyalties, Molecular Decay, the card hover and the Your deck list](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-06-you-asked-we-fixed.jpg)
+![You asked, we fixed: the Windows updater, Zola's Tech, Uncertain Loyalties, Superhuman Agility, Molecular Decay, the card hover and the Your deck list](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-06-you-asked-we-fixed.jpg)
 
-![Also in v1.3.0: smaller fixes, the menu benchmark, the docs and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-07-also-in-v1-3-0.jpg)
+![Also in v1.3.0: smaller fixes, the menu benchmark, the docs and this report](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-07-also-in-v1-3-0.jpg)
 
-![Thank you to @bluefireF5ran, @FirePenguin17, @kitk007, @kirangp, @andy-xxvii27 and kitkat](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-08-thank-you.jpg)
+![Thank you to @bluefireF5ran, @FirePenguin17, @kitk007, @kirangp, @andy-xxvii27, @milanga, kitkat and LordSkrSkr](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-08-thank-you.jpg)
 
-![Code shipped since v1.2.0: 30 pull requests, 1,260 files, 73,917 lines added and 13,352 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/811751f89214c754329e9d182a5fbfe9ab4aa2a7/docs/screenshots/releases/v1.3.0/v1-3-0-release-09-code-shipped.jpg)
+![Code shipped since v1.2.0: 35 pull requests, 1,306 files, 76,478 lines added and 13,586 removed](https://raw.githubusercontent.com/quincarter/marvel-champions-digital-game/ec0b8cf1eb20cf13fe302abcaafe2e9fc0f317f7/docs/screenshots/releases/v1.3.0/v1-3-0-release-09-code-shipped.jpg)
 
 ---
 
@@ -46,6 +46,7 @@ Every menu, setup and campaign screen is now its own page with its own address, 
 - Settings: a "House rules on by default" switch for each installed house rule turns it on in every new game's setup; you can still change it per game (#1135)
 - Campaigns: pick house rules when you sign the roster; they stay locked for the whole campaign, and the cover and Briefing show them. Older campaign saves load as before, with none (#1135)
 - A "Mod settings" tab under Extras lists each installed mod's own switches and choices, saved on this device, and mods can read them (#1135)
+- Campaigns: Load a deck between scenarios replaces a seat's deck with one of your saved decks or a precon for the same hero, keeping its campaign cards (#1150).
 - The v1.3.0 release report has its own page on the site, at /releases/v1.3.0/
 
 ### Changed
@@ -139,6 +140,10 @@ Every menu, setup and campaign screen is now its own page with its own address, 
 - A very long discard no longer crashes the board, and the discard strip's tile opens the full list whenever a row is cut short, showing "View all" when only returned-to-hand marks are hidden (#1135)
 - A page left open from an earlier version no longer stops at "The game did not start. Reached: page": the game reloads itself once to pick up the current version, and the report names any file that failed to load (#1145).
 - The damage interrupt's "prevents X of Y" label no longer reads a later forced interrupt's separate hit on the same character as the original damage (#1135)
+- Inspect shows the card's picture again when opened from Decks & Collection and the campaign screens, instead of the page behind it (#1148).
+- Hovering a card in Rules or another panel opened over a menu page shows the card popover again, not a hole onto the page behind (#1149).
+- E2e: specs that failed only in the full pre-push run now wait for the Title page itself, re-press an End turn lost under load, and decline Night Thrasher's Drop In before ending the turn (#1154).
+- Spider-Woman's Superhuman Agility now goes off when she plays an aspect player side scheme such as Call for Backup, and Jessica Drew's Apartment can find aspect resources such as The Power of Leadership (#1156).
 
 ### Engine
 
@@ -166,7 +171,9 @@ Every menu, setup and campaign screen is now its own page with its own address, 
 
 - @andy-xxvii27 reported #1098.
 - @bluefireF5ran reported #1135.
-- @FirePenguin17 reported #1110, #1114 and #1137.
+- @FirePenguin17 reported #1110, #1114, #1137 and #1156.
 - @kirangp reported #1085.
 - @kitk007 reported #1117.
+- @milanga reported #1157.
 - kitkat reported #1104 on Discord.
+- LordSkrSkr asked for #1150 on Discord.
