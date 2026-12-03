@@ -46,7 +46,10 @@ const boardPackPictures = (page: Page): Promise<string[]> =>
     return keys;
   });
 
-/** The card ids (`x.<pack>.NN`) in the first hero's play area, from the session store the Board draws. */
+/**
+ * The card ids (`x.<pack>.NN`) the first hero has in play, from the session store the Board draws: the play area and
+ * everything attached, to the identity or to those cards (a Component upgrade attaches to Sentinel).
+ */
 const playAreaCardIds = (page: Page): Promise<string[]> =>
   page.evaluate(async () => {
     const mod = (await import("/src/session.ts")) as unknown as {
@@ -54,15 +57,24 @@ const playAreaCardIds = (page: Page): Promise<string[]> =>
         store: {
           state: {
             game: {
-              players: { playArea: string[] }[];
-              instances: Record<string, { cardId: string }>;
+              players: { playArea: string[]; identity: { instanceId: string } }[];
+              instances: Record<string, { cardId: string; attachments?: string[] }>;
             };
           };
         };
       };
     };
     const game = mod.appSession().store.state.game;
-    return game.players[0]!.playArea.map((id) => game.instances[id]!.cardId);
+    const player = game.players[0]!;
+    const seen = new Set<string>();
+    const walk = (id: string): void => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      for (const child of game.instances[id]?.attachments ?? []) walk(child);
+    };
+    for (const id of [player.identity.instanceId, ...player.playArea]) walk(id);
+    seen.delete(player.identity.instanceId);
+    return [...seen].map((id) => game.instances[id]!.cardId);
   });
 
 /** The game's round and step (`phase:kind`) now. */
