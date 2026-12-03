@@ -290,6 +290,32 @@ describe("HoverService", () => {
     decode.mockRestore();
   });
 
+  it("opens nothing when the hover was turned off or the window became a phone while its scan loaded (#1138)", async () => {
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    scale = "off";
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+    scale = "2x";
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    view = { width: 390, height: 844 };
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+  });
+
+  it("sizes the popover for the window as it is when the scan lands, not when the hover began (#1138)", async () => {
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    view = { width: 1280, height: 720 };
+    await loaded();
+    const box = popover();
+    expect(parseFloat(box.style.left) + parseFloat(box.style.width)).toBeLessThanOrEqual(1280);
+    expect(parseFloat(box.style.top) + parseFloat(box.style.height)).toBeLessThanOrEqual(720);
+  });
+
   it("removes its listeners and its element when destroyed", () => {
     service.destroy();
     expect(document.querySelector(".mc-hover-popover")).toBeNull();

@@ -349,7 +349,13 @@ export class HoverService {
   #reveal(): void {
     // The wait is asynchronous: the page may have left, or something above it (an overlay, a dialog) opened meanwhile.
     const gone = this.#picture !== null && !this.#picture.isConnected;
-    if (gone || (this.#pinned === null && this.#deps.allowed?.() === false)) {
+    // Or the hover was turned off, or the window became a phone or tablet layout (only a held Inspect zoom shows there).
+    const view = this.#deps.viewport();
+    const off =
+      this.#deps.scale() === "off" ||
+      (this.#pinned === null &&
+        (this.#deps.allowed?.() === false || formFactorFor(view.width, view.height) !== "desktop"));
+    if (gone || off) {
       this.#clear();
       return;
     }
@@ -394,6 +400,11 @@ export class HoverService {
     if (!art && !card) return;
     const token = this.#token;
     // No picture, or none that loads: the card's own generated face, when its record is known.
+    // The window as it is when the popover shows: the scan's wait may have spanned a resize.
+    const areaNow = (): Rect => {
+      const now = this.#deps.viewport();
+      return { x: 0, y: 0, width: now.width, height: now.height };
+    };
     const generated = (): void => {
       if (token !== this.#token) return;
       // A scan that failed or is slow, and no record to draw a face from: nothing shows (until the scan lands).
@@ -401,16 +412,15 @@ export class HoverService {
         if (this.#finish === null) this.#shownFor = null;
         return;
       }
+      this.#size = hoverCardSize(onTable, null, this.#deps.scale(), areaNow());
       this.#image.style.display = "none";
       this.#face?.remove();
       this.#face = renderGeneratedFace(faceModelOf(card, shownFace), this.#size.width, this.#size.height);
       this.#popover.append(this.#face);
       this.#reveal();
     };
-    const view = this.#deps.viewport();
-    const area: Rect = { x: 0, y: 0, width: view.width, height: view.height };
     const onTable: Rect = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-    this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
+    this.#size = hoverCardSize(onTable, null, this.#deps.scale(), areaNow());
     this.#shownFor = cardId;
     this.#builds += 1;
     this.#ready = false;
@@ -429,7 +439,7 @@ export class HoverService {
       }
       // The scan's own shape sizes the popover, so a sideways scheme comes up sideways.
       const aspect = this.#image.naturalWidth / Math.max(1, this.#image.naturalHeight);
-      this.#size = hoverCardSize(onTable, aspect, this.#deps.scale(), area);
+      this.#size = hoverCardSize(onTable, aspect, this.#deps.scale(), areaNow());
       this.#face?.remove();
       this.#face = null;
       this.#image.style.display = "block";

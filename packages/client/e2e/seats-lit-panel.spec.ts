@@ -485,10 +485,14 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
     await open(page);
     // A web visit: from here on every picture comes over a slow network, slower than the hover delay, so a popover that
     // opened before its scan was in would show the empty box (Playwright's routing also turns the HTTP cache off).
-    let delayed = 0;
+    // Every picture asked for from here on is held until the test lets it go, so the hovered card's scan is still on its
+    // way when the hover delay ends (Playwright's routing also turns the HTTP cache off).
+    const held = new Set<string>();
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
     await page.route(/\.(png|jpe?g|webp)(\?|$)/, async (route) => {
-      delayed += 1;
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      held.add(route.request().url());
+      await released;
       await route.continue().catch(() => undefined);
     });
     // A hero not hovered yet in this page: its popover's scan is not loaded when the mouse comes onto it.
@@ -526,13 +530,21 @@ test.describe("Take your seats hover popover waits for its picture (#1138)", () 
     const at = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 3 };
     await page.mouse.move(at.x - 6, at.y);
     await page.mouse.move(at.x, at.y, { steps: 3 });
+    // Past the hover delay, inside the scan's wait: the scan is held, and no box shows for it.
+    await page.waitForTimeout(1000);
+    const box = page.locator(".mc-hover-popover");
+    await expect(box).toBeHidden();
+    expect(held.size, "a picture is on its way").toBeGreaterThan(0);
+    release();
+    await expect(box).toBeVisible();
+    const src = await box.locator("img").evaluate((image: HTMLImageElement) => image.src);
+    expect([...held], "the popover's own scan was the one held").toContain(src);
     const samples = await sampling;
     expect(samples.length, "the popover opened").toBeGreaterThan(0);
     expect(
       samples.filter((s) => !s.imageShown || !s.complete || s.naturalWidth === 0 || s.face),
       "every frame of the popover is the card's loaded scan",
     ).toEqual([]);
-    expect(delayed, "the popover's scan came over the slow network").toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 });
