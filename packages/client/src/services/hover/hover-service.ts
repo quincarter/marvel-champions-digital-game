@@ -44,6 +44,8 @@ export interface HoverDeps {
   readonly delayMs?: number;
   /** The popover element's class: `mc-hover-popover` for the page's, another for a second service (#1149). */
   readonly popoverClass?: string;
+  /** Show the card however large its picture is drawn, as if every picture were in a `data-hover-large` page. */
+  readonly anySize?: boolean;
 }
 
 /** What a held Inspect enlarges: a card, and where its picture is drawn on screen (viewport pixels). */
@@ -166,7 +168,7 @@ export class HoverService {
     const enter = (event: Event): void =>
       this.#enter(
         (event as CustomEvent<CardHoverDetail>).detail,
-        showsLargeCards(event),
+        this.#deps.anySize === true || showsLargeCards(event),
         sourceOf(event),
         event.composedPath()[0],
       );

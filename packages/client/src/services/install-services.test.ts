@@ -104,6 +104,29 @@ describe("installPageServices", () => {
     vi.useRealTimers();
   });
 
+  it("shows an overlay's large card picture too, as the canvas popover did (#1149)", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const { app } = shell();
+    const layer = document.createElement("div");
+    app.append(layer);
+    const services = installPageServices(app, window, () => true, { layer, allowed: () => true });
+    layer.dispatchEvent(
+      new CustomEvent("mc-card-hover", {
+        bubbles: true,
+        detail: { cardId: "01001a", rect: { left: 100, top: 100, width: 180, height: 256, x: 100, y: 100 } },
+      }),
+    );
+    vi.advanceTimersByTime(1000);
+    for (const img of document.querySelectorAll(".mc-overlay-hover-popover img")) img.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelector<HTMLElement>(".mc-overlay-hover-popover")!.style.display).toBe("block");
+    services.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it("takes no key when no page has registered a stop, so Phaser-hosted screens keep their keyboard", () => {
     const { app } = shell();
     const services = installPageServices(app);

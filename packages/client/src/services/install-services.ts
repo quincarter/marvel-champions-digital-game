@@ -65,6 +65,8 @@ export function installPageServices(
         viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
         allowed: () => overlays.allowed() && !isTextEntry(deepActiveElement()),
         popoverClass: "mc-overlay-hover-popover",
+        // The canvas popover these panels had showed their pictures at any size (the Rules card list's are ~256px).
+        anySize: true,
       })
     : null;
   const stopOverlayHover = overlays && overlayHover ? overlayHover.attach(overlays.layer, win) : () => {};
