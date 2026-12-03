@@ -53,17 +53,15 @@ async function loadedPicture(page: Page): Promise<{ src: string; onTop: boolean 
 const canvasState = (page: Page): Promise<string | null> =>
   page.evaluate(() => document.querySelector("mc-app")?.getAttribute("data-canvas") ?? null);
 
-async function openInspect(page: Page): Promise<void> {
-  await page.evaluate(() => {
+async function openInspect(page: Page, card: unknown = { cardId: "01001a", face: { kind: "hero" } }): Promise<void> {
+  await page.evaluate((subject) => {
     const game = (
       window as unknown as {
         __mcGame: { scene: { getScene(key: string): { scene: { launch(key: string, data: unknown): void } } } };
       }
     ).__mcGame;
-    game.scene.getScene("Decks").scene.launch("InspectOverlay", {
-      card: { cardId: "01001a", face: { kind: "hero" } },
-    });
-  });
+    game.scene.getScene("Decks").scene.launch("InspectOverlay", { card: subject });
+  }, card);
 }
 
 const closeInspect = (page: Page): Promise<void> =>
@@ -113,5 +111,38 @@ test("issue #1148: Inspect over Decks shows the card's picture with the canvas h
   const again = await loadedPicture(page);
   expect(again.src).toContain("01001a");
   expect(again.onTop).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("issue #1148: a landscape scheme's picture box takes the scan's own shape, read from the image", async ({
+  page,
+}) => {
+  test.setTimeout(150_000);
+  const errors = trackErrors(page);
+  await installWave6Helpers(page);
+  await openApp(page, "screen=decks", { landing: "Decks" });
+  await settle(page);
+  expect(await canvasState(page)).toBe("hidden");
+
+  // Rhino's main scheme: a landscape scan, which no table texture holds here (the canvas is hidden on Decks).
+  await openInspect(page, { cardId: "01097a", face: { kind: "mainSchemeStage", stageIndex: 0, side: "A" } });
+  const picture = await loadedPicture(page);
+  expect(picture.onTop).toBe(true);
+  const shapes = await waitFor(
+    async () => {
+      const state = await page
+        .locator(PICTURE)
+        .first()
+        .evaluate((el: HTMLImageElement) => {
+          const tile = (el.getRootNode() as ShadowRoot).host.getBoundingClientRect();
+          return { box: tile.height / tile.width, scan: el.naturalHeight / el.naturalWidth };
+        });
+      // The box is laid out again once the image's size is read: wait for that.
+      return state.scan < 1 && Math.abs(state.box - state.scan) < 0.08 * state.scan ? state : null;
+    },
+    "the picture box in the scan's landscape shape",
+    20_000,
+  );
+  expect(shapes.box).toBeLessThan(1);
   expect(errors).toEqual([]);
 });

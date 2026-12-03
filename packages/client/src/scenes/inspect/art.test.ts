@@ -53,6 +53,16 @@ describe("ScanSizes", () => {
     expect(onSize).not.toHaveBeenCalled();
   });
 
+  it("redraws when the image's own shape is not the texture hint's", () => {
+    const { probe, pending } = manual();
+    const onSize = vi.fn();
+    const sizes = new ScanSizes(onSize, probe);
+    expect(sizes.sizeOf("/art/b.webp", { width: 750, height: 1050 })).toEqual({ width: 750, height: 1050 });
+    pending.get("/art/b.webp")!({ width: 1050, height: 750 });
+    expect(onSize).toHaveBeenCalledTimes(1);
+    expect(sizes.sizeOf("/art/b.webp", { width: 750, height: 1050 })).toEqual({ width: 1050, height: 750 });
+  });
+
   it("asks once per image, keeps the card shape for one that fails, and stays quiet once disposed", () => {
     const { probe, pending } = manual();
     const onSize = vi.fn();

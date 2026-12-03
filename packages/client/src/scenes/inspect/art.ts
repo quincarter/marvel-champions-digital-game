@@ -28,6 +28,10 @@ export function scanPictureOf(leases: PictureLeases, art: ArtSource | null, miss
   return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
 }
 
+/** Whether two sizes have visibly different shapes (height over width more than 1% apart). */
+const differentShape = (a: ScanSize, b: ScanSize): boolean =>
+  Math.abs(a.height / a.width - b.height / b.width) > 0.01 * (b.height / b.width);
+
 /** Reads an image's natural size: `done` with it once loaded, with null if it fails. */
 export type ImageProbe = (src: string, done: (size: ScanSize | null) => void) => void;
 
@@ -64,7 +68,9 @@ export class ScanSizes {
       this.#probe(src, (size) => {
         if (this.#disposed) return;
         this.#sizes.set(src, size ?? "failed");
-        if (size && !hint) this.#onSize();
+        // A redraw only when the box would change: no hint was laid out by, or the image's shape is not the hint's (a
+        // table copy is a scaled decode, so its proportions can be a little off).
+        if (size && (!hint || differentShape(size, hint))) this.#onSize();
       });
     }
     return typeof known === "object" ? known : hint;
