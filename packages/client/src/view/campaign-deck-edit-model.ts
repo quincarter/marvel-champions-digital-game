@@ -528,3 +528,44 @@ export function withCopies(cards: readonly DeckCardEntry[], extra: readonly Deck
     merged.set(line.cardId as string, (merged.get(line.cardId as string) ?? 0) + line.quantity);
   return [...merged].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
 }
+
+/**
+ * The rewards a loaded draft left out (issue #1150), one entry per copy: an included reward whose copy the draft cut
+ * before or between loads, so `reloadCopies` carried none. The loaded deck may hold its own copy of that title, which
+ * `reconcileRewards` alone would take for the reward on Save: these are marked left out first (`markRewardsLeftOut`).
+ */
+export function rewardsCutByLoad<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  draft: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): CardId[] {
+  const carried = new Map<string, number>();
+  for (const line of reloadCopies(before, draft, grants).copies) carried.set(line.cardId as string, line.quantity);
+  const mustKeep = new Map<string, number>();
+  const rewards = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants)) {
+    const counts = grant.optional === true ? rewards : mustKeep;
+    counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+  }
+  const cut: CardId[] = [];
+  for (const [id, count] of rewards) {
+    const held = Math.max(0, (carried.get(id) ?? 0) - (mustKeep.get(id) ?? 0));
+    for (let n = held; n < count; n += 1) cut.push(id as CardId);
+  }
+  return cut;
+}
+
+/** `grants` with one included reward of each `cut` entry marked left out (the last ones of a title first). */
+export function markRewardsLeftOut(grants: readonly CampaignGrant[], cut: readonly CardId[]): readonly CampaignGrant[] {
+  if (cut.length === 0) return grants;
+  const next = [...grants];
+  for (const cardId of cut) {
+    for (let at = next.length - 1; at >= 0; at -= 1) {
+      const grant = next[at]!;
+      if (grant.cardId !== cardId || grant.optional !== true || grant.leftOut === true) continue;
+      next[at] = { ...grant, leftOut: true };
+      break;
+    }
+  }
+  return next;
+}

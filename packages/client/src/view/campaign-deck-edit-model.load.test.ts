@@ -4,6 +4,9 @@ import type { CardId, DeckContents } from "@mc/content";
 import {
   beforeLoadOf,
   campaignCopiesNow,
+  markRewardsLeftOut,
+  reconcileRewards,
+  rewardsCutByLoad,
   loadIntoCampaignSeat,
   reloadCopies,
   withCopies,
@@ -154,5 +157,46 @@ describe("My deck before the load (issue #1150)", () => {
     ]);
     // "My deck before the load" is still the deck from before the first load.
     expect(withCopies(second.before.deck.cards, campaignCopiesNow(second.before, included))).toEqual(before.cards);
+  });
+});
+
+describe("a reward cut before a load stays out on Save (issue #1150)", () => {
+  const included = [grant("must"), grant("reward", { optional: true })];
+  const draft: DeckContents = {
+    identityCardId: id("hero"),
+    aspects: ["justice"],
+    cards: [
+      { cardId: id("own-a"), quantity: 2 },
+      { cardId: id("must"), quantity: 1 },
+    ],
+  };
+
+  it("names the cut reward, so the loaded deck's own copy of its title is not taken for it", () => {
+    const before = beforeLoadOf(draft, included);
+    const loaded = withCopies(
+      [{ cardId: id("reward"), quantity: 1 }],
+      reloadCopies(before, draft.cards, included).copies,
+    );
+    const cut = rewardsCutByLoad(before, loaded, included);
+    expect(cut).toEqual(["reward"]);
+    const grants = reconcileRewards({ ...draft, cards: loaded }, markRewardsLeftOut(included, cut));
+    expect(grants.find((g) => g.cardId === "reward")?.leftOut).toBe(true);
+    // Without the cut, the own copy would stand in for the reward.
+    expect(reconcileRewards({ ...draft, cards: loaded }, included).find((g) => g.cardId === "reward")?.leftOut).toBe(
+      undefined,
+    );
+  });
+
+  it("names nothing when the draft kept the reward, or a reward included since the load", () => {
+    const kept = { ...draft, cards: [...draft.cards, { cardId: id("reward"), quantity: 1 }] };
+    const before = beforeLoadOf(kept, included);
+    const loaded = withCopies([], reloadCopies(before, kept.cards, included).copies);
+    expect(rewardsCutByLoad(before, loaded, included)).toEqual([]);
+    const leftOut = [grant("must"), grant("reward", { optional: true, leftOut: true })];
+    const cutThen = beforeLoadOf(draft, leftOut);
+    // Including the reward after the load puts its copy in the draft (\`setRewardIncluded\`).
+    const reloaded = withCopies([], reloadCopies(cutThen, draft.cards, leftOut).copies);
+    const withReward = withCopies(reloaded, [{ cardId: id("reward"), quantity: 1 }]);
+    expect(rewardsCutByLoad(cutThen, withReward, included)).toEqual([]);
   });
 });

@@ -11,6 +11,7 @@ import {
   campaignDeckContextWithGrants,
   campaignDeckVerdictOf,
   setRewardIncluded,
+  rewardsCutByLoad,
 } from "../../view/campaign-deck-edit-model.js";
 import { loadGlobalVillainCards } from "../../global-stats/global-stats-client.js";
 import { shareFinishedGamesNow } from "../../global-stats/share-now.js";
@@ -122,7 +123,9 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     return;
   }
   try {
-    await campaignService().setSeatDeck(record, campaign.seatNumber, deck);
+    // A reward the draft cut before a load stays out, even where the loaded deck holds its own copy of the title.
+    const cut = state.beforeLoad ? rewardsCutByLoad(state.beforeLoad, deck.cards, campaign.grants) : [];
+    await campaignService().setSeatDeck(record, campaign.seatNumber, deck, cut);
   } catch (error) {
     state.busy = false;
     state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");

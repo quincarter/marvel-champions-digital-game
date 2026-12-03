@@ -17,7 +17,6 @@ import {
   type PoolFilter,
   type PoolSort,
 } from "../../view/deck-builder-model.js";
-import type { BeforeLoad } from "../../view/campaign-deck-edit-model.js";
 import type { DeckListSort } from "../../view/deck-stats.js";
 import type { DeckBuilderTab } from "../../view/deck-builder-tabs.js";
 import type { DeckInsights } from "../../view/deck-insights.js";
@@ -31,8 +30,11 @@ import {
   campaignRefusesAdd,
   campaignRefusesCut,
   type CampaignDeckEditRow,
+  markRewardsLeftOut,
+  rewardsCutByLoad,
+  type BeforeLoad,
 } from "../../view/campaign-deck-edit-model.js";
-import { aspectOutsideDeck } from "@mc/engine";
+import { aspectOutsideDeck, type CampaignGrant } from "@mc/engine";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
 import { DeckSearchClient } from "../../view/deck-search-client.js";
 import { PoolClient, rankingBlob, type PoolTransport, type Read } from "../../view/pool-client.js";
@@ -168,7 +170,7 @@ export class BuilderState {
     this.campaignChecking = read !== null && !read.fresh;
     this.campaignModel =
       campaign && deck
-        ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants, read?.value ?? { ok: true })
+        ? campaignDeckEditModel(deck, this.pool(), campaign.context, this.draftGrants(), read?.value ?? { ok: true })
         : null;
     this.campaignRows = new Map(this.campaignModel?.rows.map((row) => [row.cardId as string, row]));
   }
@@ -204,7 +206,18 @@ export class BuilderState {
   /** The campaign's model with the engine's verdict worked out here, now: for a press that acts on the verdict. */
   campaignModelNow(): CampaignDeckEditModel | null {
     const { campaign, deck } = this;
-    return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, campaign.grants) : null;
+    return campaign && deck ? campaignDeckEditModel(deck, this.pool(), campaign.context, this.draftGrants()) : null;
+  }
+
+  /**
+   * The seat's grants as the draft stands: a reward cut before a load is left out here as Save will store it
+   * (`rewardsCutByLoad`), so a loaded deck's own copy of the title is counted as the player's, not as the reward.
+   */
+  draftGrants(): readonly CampaignGrant[] {
+    const { campaign, deck, beforeLoad } = this;
+    if (!campaign) return [];
+    if (!deck || !beforeLoad) return campaign.grants;
+    return markRewardsLeftOut(campaign.grants, rewardsCutByLoad(beforeLoad, deck.cards, campaign.grants));
   }
 
   /** The deck-building rule settings (Settings > Gameplay, issue #531). Campaign decks follow their campaign's rules. */

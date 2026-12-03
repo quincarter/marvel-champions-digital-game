@@ -43,7 +43,7 @@ import {
   type PackCampaignRef,
 } from "../engine/campaign-storage.js";
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
-import { reconcileRewards, setRewardIncluded } from "../view/campaign-deck-edit-model.js";
+import { markRewardsLeftOut, reconcileRewards, setRewardIncluded } from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
@@ -538,7 +538,13 @@ export class CampaignService {
    * A reward the edit took out of the list is marked left out (`reconcileRewards`; MC45 p. 24, "They may include"), so
    * the log never names a granted copy the deck does not hold.
    */
-  async setSeatDeck(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
+  async setSeatDeck(
+    record: CampaignRecord,
+    seatNumber: number,
+    deck: Deck,
+    /** Rewards the builder's draft left out though `deck` holds an own copy of the title (`rewardsCutByLoad`). */
+    rewardsCut: readonly CardId[] = [],
+  ): Promise<CampaignRecord> {
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
     if (!seat) throw new Error(`campaign ${record.id} has no seat ${seatNumber}`);
@@ -552,7 +558,7 @@ export class CampaignService {
           ? {
               ...candidate,
               deck: { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: deck.cards },
-              grants: reconcileRewards(deck, candidate.grants),
+              grants: reconcileRewards(deck, markRewardsLeftOut(candidate.grants, rewardsCut)),
             }
           : candidate,
       ),
