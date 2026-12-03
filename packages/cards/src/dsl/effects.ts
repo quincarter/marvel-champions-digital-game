@@ -2293,9 +2293,13 @@ export const ANY_RESOURCE: TargetQuery = { anyPrintedResource: ["physical", "men
  * Any player card type (issue #1156): RRG 1.8 "Aspect Card" (p. 8) defines aspect cards by the aspect printed in the
  * deckbuilding classification area, not by type, and "Basic Card" (p. 10) is its only exclusion. So an aspect player
  * side scheme (Call for Backup 40018) and an aspect resource ("The Power of Leadership"; older FFG ruling, Jessica
- * Drew's Apartment, docs/rulings/rrg-1-0-to-1-4/22-spider-woman.md) count. 'Pool is an aspect in RRG 1.8
- * "Classifications", so its cards count too. Only player cards carry an aspect, so encounter cards and identities
- * never match.
+ * Drew's Apartment, docs/rulings/rrg-1-0-to-1-4/22-spider-woman.md) count.
+ *
+ * 'Pool, a conflict in the sources: the "Aspect Card" sentence (p. 8) names only Aggression, Justice, Leadership and
+ * Protection, but RRG 1.8 "Classifications" (p. 12) lists 'Pool as an aspect, and the Deadpool rules insert says 'Pool
+ * counts as an aspect for all gameplay purposes. The later, more specific wording wins, so 'Pool cards count
+ * (Live Dangerously 44024, `qa-2026-12-03-aspect-card-any-type.test.ts`). Only player cards carry an aspect, so
+ * encounter cards and identities never match.
  */
 export const ANY_ASPECT_CARD: TargetQuery = query([], {
   anyAspect: ["aggression", "justice", "leadership", "protection", "pool"],
@@ -2984,7 +2988,7 @@ export const searchCollection = (
  * "From any aspect" in a collection search: the five aspects, which leaves out basic, identity-specific and
  * campaign cards (the Deadpool insert's FAQ on Armed to the Teeth; §4.1 Q47 = A).
  */
-export const fromAnyAspect: readonly string[] = ["aggression", "justice", "leadership", "protection", "pool"];
+export const fromAnyAspect: readonly string[] = ["aggression", "justice", "leadership", "protection"];
 /**
  * "Search their collection for **a different** Justice ally" (Wiretap, `aos` 50186, and the eight other evidence
  * cards; docs/phase7-wave9.md §3.77, §4.1 Q12 = A): the "a different" half of a collection search filter, spread into
