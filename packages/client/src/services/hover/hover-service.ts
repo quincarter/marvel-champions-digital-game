@@ -42,6 +42,12 @@ export interface HoverDeps {
   /** Whether a popover is allowed over what is up now (an overlay or a dialog above the page closes it). */
   readonly allowed?: () => boolean;
   readonly delayMs?: number;
+  /** The popover element's class: `mc-hover-popover` for the page's, another for a second service (#1149). */
+  readonly popoverClass?: string;
+  /** Whether the player wants a popover for this card at all (the Hero and Villain card popover settings). */
+  readonly shows?: (card: AnyCard | undefined) => boolean;
+  /** Show the card however large its picture is drawn, as if every picture were in a `data-hover-large` page. */
+  readonly anySize?: boolean;
 }
 
 /** What a held Inspect enlarges: a card, and where its picture is drawn on screen (viewport pixels). */
@@ -141,7 +147,7 @@ export class HoverService {
   constructor(deps: HoverDeps, root: HTMLElement = document.body) {
     this.#deps = deps;
     this.#popover = document.createElement("div");
-    this.#popover.className = "mc-hover-popover";
+    this.#popover.className = deps.popoverClass ?? "mc-hover-popover";
     Object.assign(this.#popover.style, {
       position: "fixed",
       pointerEvents: "none",
@@ -158,13 +164,18 @@ export class HoverService {
     root.append(this.#popover);
   }
 
+  /** Closes the popover (and any hover waiting to open) unless a held Inspect pins it: its panel closed or was covered. */
+  dismiss(): void {
+    if (this.#pinned === null) this.#clear();
+  }
+
   /** Listens on `shell` (where the card events bubble to) and on the window for the pointer. Returns the way to stop. */
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
     const enter = (event: Event): void =>
       this.#enter(
         (event as CustomEvent<CardHoverDetail>).detail,
-        showsLargeCards(event),
+        this.#deps.anySize === true || showsLargeCards(event),
         sourceOf(event),
         event.composedPath()[0],
       );
@@ -291,12 +302,24 @@ export class HoverService {
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    // Not this popover's turn (another draws it, or a modal is up): nothing is asked for, the scan included.
+    if (this.#deps.allowed?.() === false) return;
+    if (
+      this.#deps.shows &&
+      !this.#deps.shows(this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).card)
+    )
+      return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.#pending = { detail, ...(source ? { source } : {}), ...(picture ? { picture } : {}) };
     // The scan is asked for once the mouse has rested a moment, so a sweep across a row loads nothing.
     const delay = this.#deps.delayMs ?? HOVER_DELAY_MS;
     const early = Math.min(HOVER_PREFETCH_MS, delay);
     this.#timer = setTimeout(() => {
+      // It may have stopped being this popover's turn while the mouse rested: drop the hover, load nothing.
+      if (this.#deps.allowed?.() === false) {
+        this.#clear();
+        return;
+      }
       const art = this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).art;
       if (art) this.#load(art.url);
       this.#timer = setTimeout(() => this.#show(), delay - early);
