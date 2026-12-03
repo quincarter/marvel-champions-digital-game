@@ -34,6 +34,12 @@ function leaveToReturn(host: BuilderHost, withSaved = true): void {
 /** Unsaved changes: the first Back says so, the second leaves without saving. */
 export function goBack(host: BuilderHost): void {
   const { state, screen } = host;
+  // Back on the Load a deck step goes back to the deck, unchanged (issue #1150).
+  if (state.loadOpen) {
+    state.loadOpen = false;
+    host.compose();
+    return;
+  }
   if (state.isDirty() && !state.leaveArmed) {
     state.leaveArmed = true;
     state.status = unsavedLeaveText();

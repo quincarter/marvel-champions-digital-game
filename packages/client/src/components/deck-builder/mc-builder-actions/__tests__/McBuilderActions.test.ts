@@ -8,6 +8,7 @@ import type { BuilderActionsModel } from "../mc-builder-actions.types.js";
 afterEach(() => document.body.replaceChildren());
 
 const model = (over: Partial<BuilderActionsModel> = {}): BuilderActionsModel => ({
+  load: null,
   precon: { label: "Precon", disabled: null },
   clear: { label: "Clear", disabled: null },
   delete: { label: "Delete", disabled: null },
@@ -26,6 +27,22 @@ describe("mc-builder-actions", () => {
       model: model({ precon: null, clear: null, delete: null, freeze: { label: "Freeze deck", disabled: null } }),
     });
     expect(stopKeys(el)).toEqual(["freeze-deck"]);
+  });
+
+  it("gives a campaign seat Load a deck beside its freeze, and says when it is pressed (issue #1150)", async () => {
+    const el = await mount<McBuilderActions>("mc-builder-actions", {
+      model: model({
+        load: { label: "Load a deck", disabled: null },
+        precon: null,
+        clear: null,
+        delete: null,
+        freeze: { label: "Freeze deck", disabled: null },
+      }),
+    });
+    expect(stopKeys(el)).toEqual(["load-deck", "freeze-deck"]);
+    const seen = builderEvents(el);
+    press(stop(el, "load-deck"));
+    expect(seen.map((s) => s.type)).toEqual(["load"]);
   });
 
   it("says which action was pressed", async () => {

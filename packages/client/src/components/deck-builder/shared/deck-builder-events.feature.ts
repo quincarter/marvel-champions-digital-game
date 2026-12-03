@@ -92,6 +92,7 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   },
   "deck-sort": {},
   review: {},
+  load: {},
   precon: {},
   clear: {},
   delete: {},

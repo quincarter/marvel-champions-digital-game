@@ -70,6 +70,10 @@ export class BuilderState {
   busy = false;
   /** New deck's "Start from" step: the hero picked, while the player chooses an empty deck or one of its precons. */
   startFor: HeroIdentityCard | null = null;
+  /** A campaign seat's "Load a deck" step is up (issue #1150): the seat's saved decks and precons, to load over the deck. */
+  loadOpen = false;
+  /** The saved decks of the campaign seat's hero, for Load a deck; null until storage answers. */
+  loadDecks: readonly Deck[] | null = null;
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;

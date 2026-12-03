@@ -3,6 +3,7 @@
  * number and every verdict is the engine's own (`validateDeck`, `deckStatsOf`), the campaign model's or the rules settings';
  * this decides nothing, it words and arranges.
  */
+import { loadStepModel } from "./model-load.js";
 import type { AnyCard } from "@mc/content";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
 import { t } from "../../i18n/translate.js";
@@ -115,6 +116,18 @@ export function pageModel(
   if (!state.identity || !state.deck)
     return {
       model: { stage: "pick", header, pick: pickerModel(state, env), start: null, build: null, tip: null },
+      pool: [],
+    };
+  if (state.loadOpen)
+    return {
+      model: {
+        stage: "start",
+        header,
+        pick: null,
+        start: loadStepModel(state.identity, state.loadDecks ?? [], env),
+        build: null,
+        tip: null,
+      },
       pool: [],
     };
   state.refreshCampaign();

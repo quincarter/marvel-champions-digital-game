@@ -7,16 +7,16 @@ import type { ActionButtonModel, BuilderActionsModel } from "./mc-builder-action
 
 /**
  * # Builder actions
- * Preconstructed and Clear (and Delete for a saved deck) in one row, and below it a campaign's optional deck freeze (MC27
+ * Preconstructed and Clear (and Delete for a saved deck), or a campaign seat's Load a deck (issue #1150), in one row, and below it a campaign's optional deck freeze (MC27
  * p. 6). A button that does nothing now stays in place, dimmed, with its reason; Delete asks first (its second press, armed,
  * deletes). The scene decides each press.
  *
- * Focus stops: `preconstructed`, `clear`, `delete`, `freeze-deck`.
+ * Focus stops: `load-deck`, `preconstructed`, `clear`, `delete`, `freeze-deck`.
  *
  * @element mc-builder-actions
  * @prop model - The buttons (`BuilderActionsModel`).
  * @attr on-dark - On the ink panel.
- * @fires mc-deck-builder - `precon`, `clear`, `delete`, `freeze`.
+ * @fires mc-deck-builder - `load`, `precon`, `clear`, `delete`, `freeze`.
  */
 export class McBuilderActions extends BuilderElement {
   static override styles = [ThemeStyles, McBuilderActionsStyles];
@@ -51,10 +51,11 @@ export class McBuilderActions extends BuilderElement {
   override render() {
     const model = this.model;
     if (!model) return nothing;
-    const row = [model.precon, model.clear, model.delete].some((b) => b !== null);
+    const row = [model.load, model.precon, model.clear, model.delete].some((b) => b !== null);
     return html`${
       row
         ? html`<div class="row">
+            ${this.#button("load-deck", model.load, { type: "load" })}
             ${this.#button("preconstructed", model.precon, { type: "precon" })}
             ${this.#button("clear", model.clear, { type: "clear" })}
             ${this.#button("delete", model.delete, { type: "delete" })}

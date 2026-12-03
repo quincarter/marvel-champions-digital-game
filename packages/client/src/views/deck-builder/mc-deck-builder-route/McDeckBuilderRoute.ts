@@ -321,6 +321,21 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
         compose();
       });
     }
+    // A campaign seat's Load a deck lists the player's saved decks (issue #1150).
+    if (state.campaign)
+      visit.then(
+        deckStorage().list(),
+        (decks) => {
+          if (!alive()) return;
+          state.loadDecks = decks;
+          compose();
+        },
+        () => {
+          if (!alive()) return;
+          state.loadDecks = [];
+          compose();
+        },
+      );
     state.railTab = data.railTab === "games" ? "games" : "deck";
     state.tab = data.tab ?? startTab(data.railTab);
     this.#glyphs = new ControlGlyphs(

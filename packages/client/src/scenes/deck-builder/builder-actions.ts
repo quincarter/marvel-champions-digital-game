@@ -39,6 +39,9 @@ import {
 } from "./builder-flows.js";
 import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
+import { t } from "../../i18n/translate.js";
+import { loadActionModel, loadChoicesOf } from "./model-load.js";
+import { loadIntoCampaignSeat } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -106,11 +109,19 @@ export class BuilderActions {
         host.inspect(detail.id, null);
         break;
       case "start":
-        this.#start(detail.id);
+        if (state.loadOpen) this.#load(detail.id);
+        else this.#start(detail.id);
         break;
       case "start-back":
         state.startFor = null;
+        state.loadOpen = false;
         host.compose();
+        break;
+      case "load":
+        if (loadActionModel(state)?.disabled === null) {
+          state.loadOpen = true;
+          host.compose();
+        }
         break;
       case "identity-card":
         if (state.identity) host.inspect(state.identity.id as string, { kind: "hero" });
@@ -315,6 +326,30 @@ export class BuilderActions {
   #open(cardId: string, face: string | null): void {
     const card: AnyCard | undefined = cardById().get(cardId);
     if (card) this.#host.inspect(cardId, face ? { kind: "flipSide" } : { kind: "front" });
+  }
+
+  /**
+   * Loads a saved deck or precon over a campaign seat's deck (issue #1150; MC10 p. 3), the campaign's own cards kept. The
+   * deck is only changed in the builder: Save changes writes it through `setSeatDeck`, Back leaves it as the run has it.
+   */
+  #load(id: string | null): void {
+    const { state } = this.#host;
+    state.loadOpen = false;
+    const deck = state.deck;
+    const identity = state.identity;
+    const campaign = state.campaign;
+    const choice =
+      deck && identity && campaign && id !== null
+        ? loadChoicesOf(identity, state.loadDecks ?? []).find((c) => c.option.id === id)
+        : undefined;
+    if (!deck || !choice || !campaign || (state.campaignModel?.editingDisabled ?? false)) {
+      this.#host.compose();
+      return;
+    }
+    const loaded = loadIntoCampaignSeat(deck, choice, campaign.grants);
+    this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
+    state.status = t("deckBuilder.loaded", { name: choice.name });
+    this.#host.compose();
   }
 
   #precon(): void {

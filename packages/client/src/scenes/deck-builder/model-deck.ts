@@ -1,5 +1,6 @@
 /** The deck's own side as the elements take it: aspects, name, verdict, rewards, charts, the list, and the buttons. */
 import { DECK_MIN_CARDS } from "@mc/engine";
+import { loadActionModel } from "./model-load.js";
 import type { Deck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import { cssOf } from "../../ui/theme.js";
@@ -262,6 +263,7 @@ export function actionsModel(state: BuilderState, deck: Deck): BuilderActionsMod
   const canDelete = !campaign && state.savedDeck !== null;
   const precon = !campaign ? resetToPrecon(deck, state.identity!, currentStarterDecks()) : null;
   return {
+    load: loadActionModel(state),
     precon: campaign
       ? null
       : {
