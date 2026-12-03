@@ -2083,7 +2083,10 @@ export const en = {
   "deckBuilder.loadPrecon": "The {aspects} precon",
   "deckBuilder.loadBack": "Keep my deck",
   "deckBuilder.loadReadFailed": "Your saved decks couldn't be read just now. Press Load a deck to try again.",
-  "deckBuilder.loaded": "Loaded {name}, with your campaign cards kept. Save changes to keep it.",
+  "deckBuilder.loaded":
+    "Loaded {name}, with your campaign cards kept. Save changes to keep it, or Load a deck to get your deck back.",
+  "deckBuilder.loadUndo": "My deck before the load",
+  "deckBuilder.loadUndone": "Your deck is back as it was before the load, unsaved changes and all.",
   "deckBuilder.readCard": "Read card ›",
   "deckBuilder.identity": "identity",
   "deckBuilder.gamesReading": "Reading your games…",

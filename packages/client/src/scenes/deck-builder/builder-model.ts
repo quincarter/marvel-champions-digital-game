@@ -124,7 +124,7 @@ export function pageModel(
         stage: "start",
         header,
         pick: null,
-        start: loadStepModel(state.identity, state.loadDecks ?? [], env),
+        start: loadStepModel(state.identity, state.loadDecks ?? [], env, state.beforeLoad !== null),
         build: null,
         tip: null,
       },

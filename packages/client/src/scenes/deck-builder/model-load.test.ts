@@ -75,4 +75,11 @@ describe("Load a deck's button (issue #1150)", () => {
     state.loadDecksFailed = true;
     expect(loadActionModel(state, [])?.disabled).toBeNull();
   });
+
+  test("is live with nothing else to load once there is a deck from before a load to take back", () => {
+    const state = campaignState(withPrecon);
+    state.loadDecks = [];
+    state.beforeLoad = state.deck;
+    expect(loadActionModel(state, [])?.disabled).toBeNull();
+  });
 });

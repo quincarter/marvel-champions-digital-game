@@ -126,6 +126,19 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await settle(page);
   // The status line sits under the deck's legality lines (here a long list: the copy keeps the seat's Justice cards).
   expect(await statusText(page)).toContain(`Loaded ${SAVED_NAME}`);
+
+  // The deck before the load is offered back first, then the saved deck is loaded again.
+  await clickStop(page, "load-deck", "DeckBuilder");
+  await settle(page);
+  expect(await stopKeys(page)).toContain("start:before-load");
+  await clickStop(page, "start:before-load", "DeckBuilder");
+  await settle(page);
+  expect(await statusText(page)).toContain("back as it was before the load");
+  await clickStop(page, "load-deck", "DeckBuilder");
+  await settle(page);
+  expect(await stopKeys(page)).not.toContain("start:before-load");
+  await clickStop(page, `start:saved:${SAVED_ID}`, "DeckBuilder");
+  await settle(page);
   await clickStop(page, "save", "DeckBuilder");
   await waitForScene(page, "CampaignBriefing", 20_000);
   await settle(page);

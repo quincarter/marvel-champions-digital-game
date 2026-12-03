@@ -41,7 +41,7 @@ import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
-import { loadActionModel, loadChoicesOf } from "./model-load.js";
+import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
 import { loadIntoCampaignSeat } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
@@ -341,6 +341,15 @@ export class BuilderActions {
     const deck = state.deck;
     const identity = state.identity;
     const campaign = state.campaign;
+    if (id === BEFORE_LOAD_ID && state.beforeLoad) {
+      const before = state.beforeLoad;
+      state.beforeLoad = null;
+      this.#host.resetScrolls();
+      this.#host.setDeck(before);
+      state.status = t("deckBuilder.loadUndone");
+      this.#host.compose();
+      return;
+    }
     const choice =
       deck && identity && campaign && id !== null
         ? loadChoicesOf(identity, state.loadDecks ?? []).find((c) => c.option.id === id)
@@ -350,6 +359,8 @@ export class BuilderActions {
       return;
     }
     const loaded = loadIntoCampaignSeat(deck, choice, campaign.grants);
+    // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID).
+    state.beforeLoad ??= deck;
     this.#host.resetScrolls();
     this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });

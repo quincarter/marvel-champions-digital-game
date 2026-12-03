@@ -80,7 +80,10 @@ export function loadActionModel(
   const identity = state.identity;
   if (!state.campaign || !identity || (state.campaignModel?.editingDisabled ?? false)) return null;
   if (state.loadDecks === null) return { label: t("deckBuilder.loadDeck"), disabled: true };
-  const none = !state.loadDecksFailed && loadChoicesOf(identity, state.loadDecks, starters).length === 0;
+  const none =
+    !state.loadDecksFailed &&
+    state.beforeLoad === null &&
+    loadChoicesOf(identity, state.loadDecks, starters).length === 0;
   return {
     label: t("deckBuilder.loadDeck"),
     disabled: none ? t("deckBuilder.loadNone", { hero: qualifiedHeroName(identity) }) : state.busy ? true : null,
@@ -88,12 +91,23 @@ export function loadActionModel(
 }
 
 /** The Load a deck step, drawn by the "Start from" element. */
-export function loadStepModel(identity: HeroIdentityCard, saved: readonly Deck[], env: ModelEnv): StartFromModel {
+/** The step's id for "the deck before the load": a load replaces unsaved edits, so they can always be had back. */
+export const BEFORE_LOAD_ID = "before-load";
+
+export function loadStepModel(
+  identity: HeroIdentityCard,
+  saved: readonly Deck[],
+  env: ModelEnv,
+  canUndo = false,
+): StartFromModel {
   return {
     label: t("deckBuilder.loadFrom", { hero: qualifiedHeroName(identity) }),
     cardId: identity.id as string,
     picture: env.heroPicture(identity),
-    options: loadChoicesOf(identity, saved).map((choice) => choice.option),
+    options: [
+      ...(canUndo ? [{ id: BEFORE_LOAD_ID, label: t("deckBuilder.loadUndo") }] : []),
+      ...loadChoicesOf(identity, saved).map((choice) => choice.option),
+    ],
     backLabel: t("deckBuilder.loadBack"),
   };
 }
