@@ -1,4 +1,4 @@
-# v1.3.0: Rest and Recharge
+# v1.3.0: Lighter Than Vibranium
 
 Every menu is its own page, and a stack of play notes answered.
 
@@ -21,7 +21,7 @@ Downloads: https://champions-digital-game.com/#download
 
 ---
 
-# v1.3.0: Descanso y recarga
+# v1.3.0: Más ligero que el vibranio
 
 Cada menú es su propia página, y un montón de notas de juego atendidas.
 
