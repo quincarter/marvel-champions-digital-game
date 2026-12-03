@@ -71,5 +71,25 @@ export async function handleGameRequest(
   }
   // Anything else that reaches the script (a request no asset matched that isn't a page navigation) goes back to the
   // assets, which answer with the game's page (`not_found_handling: "single-page-application"`).
-  return env.ASSETS.fetch(request);
+  const response = await env.ASSETS.fetch(request);
+  return isBuildFile(pathname) && isPage(response) ? missingBuildFile() : response;
+}
+
+/** Vite's hashed build output: scripts, styles, fonts and sounds, never a route inside the game. */
+export const BUILD_FILES = "/assets/";
+
+const isBuildFile = (pathname: string): boolean => pathname.startsWith(BUILD_FILES);
+const isPage = (response: Response): boolean => (response.headers.get("content-type") ?? "").includes("text/html");
+
+/**
+ * Issue #1145: a build file that isn't there (a page from an earlier deploy asking for its scripts) must fail as a
+ * 404, not get the game's page. As the page, the browser's module loader rejects it quietly, so the start never runs
+ * ("Reached: page, Errors: none"), and `_headers` marks it immutable for a year under the script's own address.
+ * `no-store` so the miss is never kept: the next request for it asks again.
+ */
+function missingBuildFile(): Response {
+  return new Response("Not found", {
+    status: 404,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }

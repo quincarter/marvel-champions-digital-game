@@ -3,6 +3,189 @@
   <head>
     <meta charset="utf-8" />
     <!--
+      Issue #157: the last-resort report when the game never reaches a screen. A plain script, written for the oldest
+      browser, so it runs even when the game's module cannot load or parse; `ui/startup-watchdog.ts` moves
+      `__mcBoot.stage` along (page, module, game, frame, screen) and covers the failures it can see itself.
+      Issue #871: `__mcBoot.waiting` names what Boot is still waiting on, the panel offers a Reload, and it goes away
+      by itself if the game reaches a screen after all (a slow start is not a failed one).
+      Issue #1145: a script or preload that fails to load fires no error on `window`, only on its own element, so this
+      listens in the capture phase and names it. Before the game's module runs, such a failure is most likely a page
+      from an earlier deploy asking for files that are gone: the page reloads itself once to pick up the current one,
+      and shows the report at once if it fails again (or offline, where a reload only finds the browser's own error
+      page). The 30 seconds count only while the page is on screen (a tab opened in the background loads slowly or not
+      at all), and a start whose files are still arriving gets up to 90 before it is called stuck: a slow connection
+      right after a deploy, with the edge cache cold, took 23 seconds just to fetch the game's scripts. The report says
+      how many of the game's files arrived.
+      It sits first in <head>, before the tags Vite adds for the game's module and its preloads, so a failure of any of
+      them is heard; the panel goes on <html> when <body> isn't parsed yet. `src/ui/startup-report.test.ts` runs it.
+    -->
+    <script id="mc-startup-report">
+      (function () {
+        var WAIT_MS = 30000;
+        var SLOW_WAIT_MS = 90000;
+        var PROGRESS_MS = 10000;
+        var RELOAD_KEY = "mc-boot-reloaded";
+        var boot = (window.__mcBoot = { stage: "page", errors: [], waiting: null, failed: [], hidden: false });
+        var shown = 0;
+        var report = null;
+        var reloading = false;
+        var lastCount = -1;
+        var lastProgress = 0;
+        // Failed script and preload addresses, absolute, each once: the count below leaves them out by address.
+        var failedUrls = {};
+        // A game script that failed (the entry or a module preload, not a picture or a stylesheet): it ends the wait
+        // for a slow start, and before the module runs it reloads the page.
+        var scriptFailed = false;
+        function isGameScript(el, url) {
+          if (url.indexOf("/assets/") < 0) return false;
+          if (el.tagName === "SCRIPT") return true;
+          return String(el.rel).toLowerCase() === "modulepreload";
+        }
+        // Named and registered on one line: a trailing comma in a wrapped call would not parse in an old browser.
+        function onError(event) {
+          var el = event.target;
+          if (el && el !== window && (el.tagName === "SCRIPT" || el.tagName === "LINK")) {
+            var url = el.src || el.href || "";
+            if (url && !failedUrls[url]) {
+              failedUrls[url] = true;
+              boot.failed.push(url.replace(location.origin, ""));
+            }
+            if (isGameScript(el, url)) {
+              scriptFailed = true;
+              if (boot.stage === "page") reloadOnce();
+            }
+            render();
+            return;
+          }
+          if (el === window || !el || !el.tagName) {
+            boot.errors.push(String((event.error && event.error.message) || event.message));
+            render();
+          }
+        }
+        window.addEventListener("error", onError, true);
+        window.addEventListener("unhandledrejection", function (event) {
+          if (boot.stage === "screen") return;
+          var reason = event.reason;
+          boot.errors.push(String((reason && reason.message) || reason));
+          render();
+        });
+        function reloadOnce() {
+          if (reloading) return;
+          if (navigator.onLine === false) return show();
+          var done = null;
+          try {
+            done = sessionStorage.getItem(RELOAD_KEY);
+            if (!done) sessionStorage.setItem(RELOAD_KEY, "1");
+          } catch (e) {
+            done = "no storage";
+          }
+          if (done) return show();
+          reloading = true;
+          window.location.reload();
+        }
+        /** The game's scripts that arrived, and how many it asks for ({ done, total }); null with none to count. */
+        function arrived() {
+          var wanted = {};
+          var total = 0;
+          var nodes = document.querySelectorAll('script[type="module"][src], link[rel="modulepreload"][href]');
+          for (var i = 0; i < nodes.length; i++) {
+            var url = nodes[i].src || nodes[i].href;
+            if (url && !wanted[url]) {
+              wanted[url] = true;
+              total++;
+            }
+          }
+          var done = 0;
+          var entries =
+            (window.performance && performance.getEntriesByType && performance.getEntriesByType("resource")) || [];
+          for (var j = 0; j < entries.length; j++) {
+            var entry = entries[j];
+            var status = entry.responseStatus;
+            // A file that came back as something else (the page, not a script) still has a timing entry.
+            if (wanted[entry.name] && !failedUrls[entry.name] && entry.responseEnd > 0 && !(status >= 400)) {
+              wanted[entry.name] = false;
+              done++;
+            }
+          }
+          return total ? { done: done, total: total } : null;
+        }
+        /** The report's lines as things stand. */
+        function reportText() {
+          var files = arrived();
+          return [
+            "The game did not start.",
+            "Reached: " + boot.stage + (boot.waiting ? " (waiting on " + boot.waiting + ")" : ""),
+            boot.errors.length ? "Errors: " + boot.errors.slice(-5).join(" | ") : "Errors: none",
+          ]
+            .concat(boot.failed.length ? ["Could not load: " + boot.failed.slice(-5).join(" | ")] : [])
+            .concat(files ? ["Game files loaded: " + files.done + " of " + files.total] : [])
+            .concat(navigator.onLine === false ? ["Network: offline"] : [])
+            .concat(boot.hidden ? ["The page was in the background while it loaded"] : [])
+            .concat([
+              "Screen: " +
+                window.innerWidth +
+                "x" +
+                window.innerHeight +
+                " at device pixel ratio " +
+                window.devicePixelRatio,
+              "Browser: " + navigator.userAgent,
+            ])
+            .join("\n");
+        }
+        /** Brings a report already on screen up to date: an error or a failed file that comes after it is added. */
+        function render() {
+          if (report && report.firstChild) report.firstChild.textContent = reportText();
+        }
+        function show() {
+          if (report || boot.stage === "screen" || document.getElementById("mc-startup-failure")) return;
+          var panel = document.createElement("div");
+          panel.id = "mc-startup-failure";
+          panel.setAttribute("role", "alert");
+          panel.style.cssText =
+            "position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;overflow:auto;padding:24px 16px;" +
+            "background:#0e0c0a;color:#f3ead8;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-word";
+          var text = document.createElement("div");
+          text.textContent = reportText();
+          panel.appendChild(text);
+          var reload = document.createElement("button");
+          reload.textContent = "Reload";
+          reload.style.cssText = "display:block;margin-top:16px;padding:10px 20px;font:inherit";
+          reload.addEventListener("click", function () {
+            window.location.reload();
+          });
+          panel.appendChild(reload);
+          (document.body || document.documentElement).appendChild(panel);
+          report = panel;
+        }
+        var tick = setInterval(function () {
+          if (boot.stage === "screen") {
+            clearInterval(tick);
+            try {
+              sessionStorage.removeItem(RELOAD_KEY);
+            } catch (e) {}
+            if (report && report.parentNode) report.parentNode.removeChild(report);
+            return;
+          }
+          if (document.visibilityState === "hidden") {
+            boot.hidden = true;
+            return;
+          }
+          shown += 1000;
+          if (shown < WAIT_MS) return;
+          // Still downloading: wait while files keep arriving, up to SLOW_WAIT_MS on screen.
+          var files = boot.stage === "page" && !scriptFailed ? arrived() : null;
+          if (files && files.done < files.total) {
+            if (files.done !== lastCount) {
+              lastCount = files.done;
+              lastProgress = shown;
+            }
+            if (shown - lastProgress < PROGRESS_MS && shown < SLOW_WAIT_MS) return;
+          }
+          show();
+        }, 1000);
+      })();
+    </script>
+    <!--
       The game draws its own light and dark themes (the moon button), and its panels are DOM over the canvas: a
       page-recoloring extension such as Dark Reader would repaint them (paper text on a paper panel). This tells Dark
       Reader to leave the page alone; the meta is its documented opt-out.
@@ -313,57 +496,6 @@
       })();
     </script>
     <mc-app></mc-app>
-    <!--
-      Issue #157: the last-resort report when the game never reaches a screen. A plain script, written for the oldest
-      browser, so it runs even when the game's module cannot load or parse; `ui/startup-watchdog.ts` moves
-      `__mcBoot.stage` along (page, module, game, frame, screen) and covers the failures it can see itself.
-      Issue #871: `__mcBoot.waiting` names what Boot is still waiting on, the panel offers a Reload, and it goes away
-      by itself if the game reaches a screen after all (a slow start is not a failed one).
-    -->
-    <script>
-      (function () {
-        var boot = (window.__mcBoot = { stage: "page", errors: [], waiting: null });
-        window.addEventListener("error", function (event) {
-          boot.errors.push(String((event.error && event.error.message) || event.message));
-        });
-        setTimeout(function () {
-          if (boot.stage === "screen" || document.getElementById("mc-startup-failure")) return;
-          var panel = document.createElement("div");
-          panel.id = "mc-startup-failure";
-          panel.setAttribute("role", "alert");
-          panel.style.cssText =
-            "position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;overflow:auto;padding:24px 16px;" +
-            "background:#0e0c0a;color:#f3ead8;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-word";
-          var text = document.createElement("div");
-          text.textContent = [
-            "The game did not start.",
-            "Reached: " + boot.stage + (boot.waiting ? " (waiting on " + boot.waiting + ")" : ""),
-            boot.errors.length ? "Errors: " + boot.errors.slice(-5).join(" | ") : "Errors: none",
-            "Screen: " +
-              window.innerWidth +
-              "x" +
-              window.innerHeight +
-              " at device pixel ratio " +
-              window.devicePixelRatio,
-            "Browser: " + navigator.userAgent,
-          ].join("\n");
-          panel.appendChild(text);
-          var reload = document.createElement("button");
-          reload.textContent = "Reload";
-          reload.style.cssText = "display:block;margin-top:16px;padding:10px 20px;font:inherit";
-          reload.addEventListener("click", function () {
-            window.location.reload();
-          });
-          panel.appendChild(reload);
-          document.body.appendChild(panel);
-          var late = setInterval(function () {
-            if (boot.stage !== "screen") return;
-            clearInterval(late);
-            if (panel.parentNode) panel.parentNode.removeChild(panel);
-          }, 1000);
-        }, 30000);
-      })();
-    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
