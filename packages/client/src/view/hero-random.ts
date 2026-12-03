@@ -6,6 +6,7 @@
  * hero with many saved decks is no likelier than one with a single precon, then one of that hero's decks, a
  * preconstructed one when it has one. `random` returns a number in [0, 1), like `Math.random`.
  */
+import type { RandomHeroFrom } from "../settings.js";
 import type { DeckOption } from "./deck-list-model.js";
 import { isCommunityDeckId } from "./community-deck-id.js";
 import { heroSourceMatches, type RosterFilter } from "./roster-filter.js";
@@ -58,7 +59,8 @@ export function searchPending(filter: RosterFilter, rankedFor: string | null): b
 
 /**
  * What Random may seat: the takeable decks the roster shows, minus the active seat's own hero so a press always changes
- * it. None while a search is pending (`searchPending`).
+ * it. None while a search is pending (`searchPending`). `from` (the Random hero setting, #1135) narrows to preconstructed
+ * decks or to the rest (built, imported, community); "any" leaves the roster's decks as they are.
  */
 export function randomHeroCandidatesOf(
   deckOptions: readonly DeckOption[],
@@ -67,10 +69,12 @@ export function randomHeroCandidatesOf(
   ranking: ReadonlyMap<string, number> | null,
   ownIdentityCardId: string | undefined,
   rankedFor: string | null = null,
+  from: RandomHeroFrom = "any",
 ): readonly RandomHeroCandidate[] {
   if (searchPending(filter, rankedFor)) return [];
   return takeableHeroesOf(deckOptions, blockedBy, filter, ranking, false)
     .filter(({ shown, option }) => shown && (option.deck.identityCardId as string) !== ownIdentityCardId)
+    .filter(({ option }) => from === "any" || (option.deck.source.kind === "precon") === (from === "precon"))
     .map(({ option }) => ({
       deckId: option.deck.id as string,
       identityCardId: option.deck.identityCardId as string,

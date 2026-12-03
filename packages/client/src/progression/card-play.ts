@@ -4,7 +4,10 @@
  * stepping through a hand of cards asks the worker once, and asked again after a game may have finished.
  */
 import type { SaveMeta } from "../engine/game-storage.js";
-import { cardPlayOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
+import type { AnyCard } from "@mc/content";
+import { t } from "../i18n/translate.js";
+import { cardSearchDocumentOf } from "../view/card-search-document.js";
+import { cardPlayOf, oftenWithOf, type CardPlayLine, type DeckInsights } from "../view/deck-insights.js";
 import { loadDeckInsights } from "../view/player-stats-client.js";
 import type { StatsNames } from "../view/player-stats-model.js";
 
@@ -58,4 +61,49 @@ export function cardPlaySectionOf(
   if (!lines) return null;
   const hero = identityCardId ? (names.cardName(identityCardId) ?? identityCardId).replace(/ \(.*\)$/, "") : null;
   return { title: hero ? `Your play with ${hero}` : "Your play", lines };
+}
+
+/**
+ * The words the pool's free-text search reads on a card besides its name (its traits, type, aspect and pack): taken from
+ * the very document the search ranks (`cardSearchDocumentOf`), so what is listed here is what a search finds, in the
+ * words the search holds them in (English ones; the rules text is the weakest field and is not listed).
+ */
+export function searchTagsOf(card: AnyCard, packName?: string): readonly string[] {
+  return [...new Set(cardSearchDocumentOf(card, packName).secondary ?? [])];
+}
+
+export interface CardAboutInput {
+  readonly card: AnyCard;
+  readonly packName?: string | undefined;
+  /** What the player's finished games say, once read; null before then or with no games. */
+  readonly insights: DeckInsights | null;
+  /** Copies in the deck being built, or null when Inspect was not opened from a deck. */
+  readonly deckCopies: number | null;
+  readonly names: StatsNames;
+  /** A card's name as shown (in the card language); the stats names' English one when left out. */
+  readonly labelOf?: (cardId: string) => string | undefined;
+}
+
+/**
+ * "About this card" (#1135): the rows that fill Inspect's Rules & state box when a card has no game around it: the
+ * words a search finds it by, the three cards it most often came to a game with, and its copies in the deck being
+ * built. Everything is local data. Null when there is nothing to say.
+ */
+export function cardAboutOf(input: CardAboutInput): CardPlaySection | null {
+  const { card, insights, deckCopies, names } = input;
+  const lines: CardPlayLine[] = [];
+  const tags = searchTagsOf(card, input.packName);
+  if (tags.length > 0) lines.push({ label: t("inspect.aboutTags"), value: tags.join(", ") });
+  const often = insights ? oftenWithOf(insights, card.id as string, names) : [];
+  if (often.length > 0) {
+    const label = (id: string): string => input.labelOf?.(id) ?? names.cardName(id) ?? id;
+    lines.push({ label: t("inspect.aboutOften"), value: often.map((entry) => label(entry.cardId)).join(", ") });
+  }
+  if (deckCopies !== null) {
+    lines.push({
+      label: t("inspect.aboutInDeck"),
+      value: deckCopies > 0 ? t("inspect.aboutCopies", { count: deckCopies }) : t("inspect.aboutNotInDeck"),
+    });
+  }
+  return lines.length > 0 ? { title: t("inspect.about"), lines } : null;
 }

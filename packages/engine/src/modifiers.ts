@@ -1,3 +1,4 @@
+import type { AbilityId } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { cardOf, identityFace, isMinion, mainSchemeStageMatches, mainSchemeStateOf } from "./query.js";
@@ -18,7 +19,7 @@ import {
   reachOf,
   ruleKindMayApply,
 } from "./select.js";
-import type { SchemeValueName, StatName } from "./spec.js";
+import type { SchemeValueName, StatName, ValueSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 
 /**
@@ -45,6 +46,20 @@ export interface ActiveModifier {
   readonly origin: "attachment" | "constant" | "lasting" | "rule";
   /** Replaces the printed base value instead of adding to it ("has a base ATK of 1"). */
   readonly setBase?: boolean;
+  /**
+   * View only, never read by the engine: the constant ability that produced this modifier, so a client can say where
+   * a stat comes from. Set for `origin: "constant"`; absent otherwise (a lasting effect does not record the ability
+   * that created it, and an attachment's stat box or a rule has none of its own here).
+   */
+  readonly abilityId?: AbilityId;
+  /**
+   * View only, never read by the engine: the amount as the ability defines it, before it was resolved into `amount`
+   * (`ifElse(hasTrait AERIAL, 2, 1)` on Captain Marvel's Helmet), so a client can explain the number ("+1 DEF from
+   * Aerial"). Set when the amount is an expression: a constant modifier whose amount is not a plain number, or a
+   * lasting effect whose amount is not a `const` (a `const` there may be a value already resolved when the effect was
+   * made, such as a boost card's icon count, so no spec is claimed for it). Absent for attachments and rules.
+   */
+  readonly amountSpec?: ValueSpec;
 }
 
 /**
@@ -163,6 +178,8 @@ export function modifiersFor(
           amount,
           origin: "constant",
           ...(modifier.setBase ? { setBase: true } : {}),
+          abilityId: ref.id,
+          ...(typeof modifier.amount === "number" ? {} : { amountSpec: modifier.amount }),
         });
       }
     }
@@ -175,7 +192,13 @@ export function modifiersFor(
     const context = lastingContext(effect.scope, deps);
     const reading = { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [targetId] } };
     const amount = resolveValue(state, effect.amount, reading, deps);
-    found.push({ sourceInstanceId: effect.scope.selfInstanceId, stat: effect.stat, amount, origin: "lasting" });
+    found.push({
+      sourceInstanceId: effect.scope.selfInstanceId,
+      stat: effect.stat,
+      amount,
+      origin: "lasting",
+      ...(effect.amount.kind === "const" ? {} : { amountSpec: effect.amount }),
+    });
   }
   return found;
 }

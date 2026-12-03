@@ -10,7 +10,6 @@ vi.mock("../../art/art-source.js", () => ({
 }));
 
 vi.mock("../../view/generated-face-model.js", () => ({
-  PIP_GLYPH: { physical: "P", mental: "M", energy: "E", wild: "*" },
   faceScaleOf: (width: number) => Math.max(0.62, Math.min(1.8, width / 150)),
   statLineOf: (stats: { label: string; value: string }[]) =>
     stats.map((stat) => stat.label + " " + stat.value).join(" / "),

@@ -251,7 +251,13 @@ describe("The Poison (16125)", () => {
     const first = toNextTurn(attached);
     expect(inst(first.state, poison).counters.poison).toBe(1);
     expect(fromPoison(first.events)).toEqual([
-      { type: "damageDealt", targetInstanceId: identity, amount: 1, sourceInstanceId: poison },
+      {
+        type: "damageDealt",
+        targetInstanceId: identity,
+        amount: 1,
+        sourceInstanceId: poison,
+        frameId: expect.anything(),
+      },
     ]);
     // It is an interrupt to the turn beginning: its window opens after the turn start is initiated and before the
     // turn start resolves (docs/phase7-wave3.md §3.46).

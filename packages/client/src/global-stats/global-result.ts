@@ -47,8 +47,10 @@ export function globalResultOf(meta: SaveMeta, names: StatsNames, id: string): G
   if (meta.config.modes?.skirmish) return null;
   // A competitive game counts as played only, never a win or a loss (the owner, 2026-11-20; issue #883).
   if (isCompetitiveSave(meta)) return null;
-  // A game with extra modular sets (the house rule, #761) is a harder deck than the scenario prints, so it stays out too.
-  if (meta.config.houseModularSetIds && meta.config.houseModularSetIds.length > 0) return null;
+  // A game with two or more extra modular sets (the house rule, #761) is a different deck than the scenario prints, so it
+  // stays out; one extra still counts (the owner, 2026-12-02; #1006, #1135). The 1-2 card extra sets
+  // (`extraModularSetIds`, Longshot) are not house sets and never leave a game out.
+  if (meta.config.houseModularSetIds && meta.config.houseModularSetIds.length > 1) return null;
   const summary = meta.summary;
   if (!summary || (summary.version ?? 1) < MIN_SUMMARY_VERSION || !summary.seats) return null;
   const villain = villainNameOf(meta, names);

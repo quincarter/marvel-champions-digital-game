@@ -20,6 +20,8 @@ export interface SetTileInput {
   /** The scenario may not use it: faded, and a tap does nothing. */
   readonly barred: boolean;
   readonly dim: boolean;
+  /** An extra set (Longshot, or one added past the scenario's count): drawn in the caution hue with an EXTRA tag, so it is never read as one of the scenario's modular sets. */
+  readonly extra?: boolean;
   readonly picture: SetPicture | null;
   /** The set's cards as a small overlapped fan (the Civil War builder's tile shows up to three), first in front; `picture` is its first. */
   readonly fan?: readonly SetPicture[];

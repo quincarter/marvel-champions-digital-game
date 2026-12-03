@@ -19,6 +19,8 @@ export const McInspectChipsStyles = css`
     gap: 6px;
   }
   .chip {
+    /* mc-chip's own host colour is ink text; currentColor below must be the row's (cream on the dark Rules panel). */
+    color: inherit;
     --chip-fill: transparent;
     --chip-color: currentColor;
     --chip-line: currentColor;

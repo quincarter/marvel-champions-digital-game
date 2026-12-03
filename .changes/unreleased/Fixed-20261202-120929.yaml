@@ -1,0 +1,3 @@
+kind: Fixed
+body: A target picked for you no longer gets sent twice when the game refuses it, and isn't picked while you're leaving the table or the villain phase is showing (#1135)
+time: 2026-12-02T12:09:29.9769897-05:00

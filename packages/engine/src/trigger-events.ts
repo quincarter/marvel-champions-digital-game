@@ -315,6 +315,14 @@ export type TriggerEventBody =
         readonly shareFrameIds: readonly FrameId[];
         readonly evenly?: true;
       };
+      /**
+       * A later share of a divided basic attack (not the first): the same attack occurrence as the first share's event
+       * (issue #1012 decision A, #1135; FAQ "Wasp (#1C)"), made per target so retaliate and "attacked" answers run per
+       * enemy. A pattern with none of `targetIs`, `selfIs: "target"`, `requireResults` or `resultsAtMost` (an `anyOf`
+       * alternative counts on its own) is heard on the first share only, so "after you attack" opens once; those
+       * four still open per enemy ("after you attack an enemy", "attack and defeat/damage an enemy").
+       */
+      readonly dividedFollower?: true;
       readonly basic?: boolean;
       readonly overkill?: boolean;
       /** "This attack gains piercing/ranged": keywords this attack has that its attacker need not (`AttackKeyword`). */
@@ -495,6 +503,8 @@ export type TriggerEventBody =
       readonly deferredBonus?: DeferredActivationBonus;
       /** As on `attack`: a condition derived for a character this attack's overkill damaged. */
       readonly overkillSpill?: true;
+      /** The keyword that made this attack: a minion's quickstrike as it engages (the log says so; issue #1135). */
+      readonly keyword?: "quickstrike";
     }
   /**
    * An enemy attack has reached its damage step (RRG 1.8 "Attack (Enemy Activation)", pp. 8-9: step 2 has declared

@@ -914,6 +914,13 @@ export type GameEvent =
       readonly targetInstanceId: InstanceId;
       readonly amount: number;
       readonly sourceInstanceId: InstanceId | null;
+      /**
+       * The frame that applied it: the `dealDamage` event's own frame, or for a member of a damage group the
+       * `damageGroup` frame (shared by its members; `damageGroupResolved` tells them apart). Lets a reader find the
+       * damage one event dealt without matching by target, since a nested hit (a forced "would take damage" interrupt
+       * dealing damage of its own) can land on the same character first (#1135). Absent on events from older logs.
+       */
+      readonly frameId?: FrameId;
       /** No player dealt it although a player controls its source (`TriggerEvent dealDamage.noPlayer`). */
       readonly noPlayer?: true;
       /** Retaliate damage (`TriggerEvent dealDamage.retaliate`), so a log can name the keyword. */
@@ -2388,6 +2395,26 @@ export type GameEvent =
    */
   | { readonly type: "playedUpgradeHasNoHost"; readonly instanceId: InstanceId; readonly playerId: PlayerId }
   | { readonly type: "lastingEffectAdded"; readonly effect: LastingEffect }
+  /**
+   * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at
+   * once; `resolve/damage-group.ts`) has placed its members' damage, or was taken off before placing any. One entry
+   * per member, in member order: `taken` is the damage actually placed on that member's target (0 included: a tough
+   * status card, a prevention to 0, a cancelled member), measured as the group applied it, so it is that member's
+   * alone even when another member, or a nested effect, damaged the same character. `aborted`: the group was taken off
+   * before its damage was placed (an attack ended by a player's elimination, RRG 1.8 p. 34), so every `taken` is 0.
+   * Logged before the group's defeat sweep and response windows. Informational only: nothing in the engine reads it
+   * back.
+   */
+  | {
+      readonly type: "damageGroupResolved";
+      readonly frameId: FrameId;
+      readonly members: readonly {
+        readonly targetInstanceId: InstanceId;
+        readonly taken: number;
+        readonly cancelled: boolean;
+      }[];
+      readonly aborted?: true;
+    }
   /**
    * A sequential damage pool has finished (`EffectSpec assignDamage.sequential`, docs/phase7-wave8.md §3.37): of
    * `pool` damage, `dealt` was dealt, one character at a time (each a `damageDealt` of its own, before this), and

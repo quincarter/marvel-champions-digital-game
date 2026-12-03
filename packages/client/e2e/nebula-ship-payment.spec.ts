@@ -42,6 +42,13 @@ for (const size of SIZES) {
       });
       // The ship gains its first evasion counter when the villain phase begins.
       await endRound(page);
+      // Shadow of the Past's "Discarded:" mill strip sits over the ship and closes itself after 6 s (a press only
+      // dismisses it), so wait for it.
+      await waitFor(
+        async () => ((await visibleTexts(page)).some((t) => /Discarded:/.test(t.text)) ? null : true),
+        "the mill strip clears",
+        15_000,
+      );
       const [ship] = await idsOf(page, SHIP, "play");
       const [milano] = await idsOf(page, MILANO, "play");
       expect(ship, "Nebula's Ship is in play").toBeDefined();

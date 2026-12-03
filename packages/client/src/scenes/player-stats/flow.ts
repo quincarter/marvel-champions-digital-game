@@ -47,6 +47,12 @@ export interface StatsFocus {
 /** What the flow reads of the drawn page: the Matchups grid (paging and Home / End walk its cells) and the list. */
 export interface StatsFlowPage extends StatsListPage {
   readonly grid: { page(direction: 1 | -1): void; edge(edge: "home" | "end"): void } | null;
+  /** A strip's open "Show more" popup (#1135), or null. */
+  readonly more?: unknown;
+  /** Closes the popup; false when none was open. */
+  closeMore?(): boolean;
+  /** The popup's scrolling body while it is open: paging and Home / End move it, not the list under it. */
+  readonly moreScroller?: HTMLElement | null;
 }
 
 export interface PlayerStatsFlowDeps {
@@ -75,6 +81,8 @@ export interface StatsPageBuild {
 
 export class PlayerStatsFlow {
   readonly #deps: PlayerStatsFlowDeps;
+  /** The strip whose "Show more" popup is open; the page builds only its list. */
+  #moreId: string | null = null;
 
   constructor(deps: PlayerStatsFlowDeps) {
     this.#deps = deps;
@@ -160,6 +168,7 @@ export class PlayerStatsFlow {
       glyphs: env.glyphs,
       looks: playerStatsLooks(env.leases),
       sync: env.sync,
+      moreId: this.#moreId,
     });
     return { model: statsPageModelOf(input), mode: phone ? "phone" : "wide" };
   }
@@ -212,6 +221,8 @@ export class PlayerStatsFlow {
 
   /** Back and B: the overlay closes; the screen goes back where it was opened from (the Trophy Room by default). */
   back(): void {
+    // A "Show more" popup open over the list closes first (Esc, B): Back leaves the screen only with none.
+    if (this.#deps.page()?.closeMore?.()) return;
     const data = this.#st.data;
     if (data.overlay) return this.#deps.close();
     this.#deps.host.leave(data.from ?? SCENES.trophyRoom, data.backData ?? {});
@@ -219,6 +230,7 @@ export class PlayerStatsFlow {
 
   /** LB / RB and the zone keys: the next or previous tab, focused. */
   stepTab(direction: 1 | -1): void {
+    if (this.moreOpen()) return;
     const tabs = this.#tabs();
     if (tabs.length === 0) return;
     const at = Math.max(0, tabs.indexOf(mem.tab));
@@ -227,12 +239,14 @@ export class PlayerStatsFlow {
 
   /** LT / RT: on Matchups the heroes or modulars grid; on Cards by hero the previous or next hero. */
   trigger(trigger: "lt" | "rt"): void {
+    if (this.moreOpen()) return;
     if (mem.tab === "matchups") this.#setGrid(trigger === "lt" ? "heroes" : "modulars", true);
     else this.#stepHero(trigger === "lt" ? -1 : 1, true);
   }
 
   /** View on a pad and Shift+B / Shift+N: the other side of the You / Everyone switch. */
   toggleSource(): void {
+    if (this.moreOpen()) return;
     this.chooseSource(mem.source === "you" ? "everyone" : "you", true);
   }
 
@@ -249,6 +263,7 @@ export class PlayerStatsFlow {
 
   /** X (G / H): to the filter chips, opening them on a phone (on Everyone, which has none, to the You / Everyone chips). */
   focusFilters(): void {
+    if (this.moreOpen()) return;
     const { focus } = this.#deps;
     if (focus.has("filter:toggle") && !mem.filtersOpen) {
       mem.filtersOpen = true;
@@ -264,6 +279,11 @@ export class PlayerStatsFlow {
   pageFocus(direction: 1 | -1): void {
     const page = this.#deps.page();
     if (!page) return;
+    const popup = page.moreScroller;
+    if (popup) {
+      popup.scrollBy({ top: direction * popup.clientHeight * 0.9 });
+      return;
+    }
     if (page.grid) {
       page.grid.page(direction);
       this.#deps.focus.focusKey("grid:cell");
@@ -276,6 +296,11 @@ export class PlayerStatsFlow {
   /** Home / End: the grid's first or last cell; a list's first or last stop. */
   focusEdge(edge: "home" | "end"): void {
     const page = this.#deps.page();
+    const popup = page?.moreScroller;
+    if (popup) {
+      popup.scrollTo({ top: edge === "home" ? 0 : popup.scrollHeight });
+      return;
+    }
     if (page?.grid) {
       page.grid.edge(edge);
       this.#deps.focus.focusKey("grid:cell");
@@ -284,6 +309,21 @@ export class PlayerStatsFlow {
     const keys = page ? listKeysOf(page) : [];
     const key = edge === "home" ? keys[0] : keys.at(-1);
     if (key) this.#deps.focus.focusKey(key);
+  }
+
+  /** Whether a strip's "Show more" popup is open over the page (#1135). */
+  moreOpen(): boolean {
+    return this.#deps.page()?.more != null;
+  }
+
+  /** The popup opened or closed: keeps which strip (only that one's list is built) and, on keys, moves the focus ring. */
+  moreChanged(id: string | null, previous: string | null): void {
+    if (this.#moreId === id) return;
+    this.#moreId = id;
+    // Keys in use: the ring goes into the popup's Close, and back to the strip's button when it closes.
+    const wanted = id ? "more:close" : previous ? `more:${previous}` : null;
+    if (wanted && this.#deps.byKeys()) this.#focusAfterDraw(wanted);
+    this.#changed();
   }
 
   /** One press turns sharing on, as the Settings row does; only games finished from now on are ever shared. */

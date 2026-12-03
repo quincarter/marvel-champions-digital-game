@@ -44,8 +44,11 @@ export const QUICK_FILTERS: readonly {
 /** The Sort button's cycle (the primary key); the Then button cycles "None" and the rest but `match` and the primary. */
 export const SORT_CYCLE: readonly PoolSortKey[] = ["match", "name", "aspect", "type", "cost", "pack"];
 
-/** The Then button's choices under `primary`: none first, then every key but `match` and the primary itself. */
-export const thenChoicesFor = (primary: PoolSortKey): readonly (PoolSortKey | null)[] => [
-  null,
-  ...SORT_CYCLE.filter((key) => key !== "match" && key !== primary),
-];
+/**
+ * The Then button's choices under `primary`: none first, then every key but `match` and the primary itself. Under Name
+ * and Match a second key almost never has a tie to break, so only "none" is left and the button is hidden (#1135).
+ */
+export const thenChoicesFor = (primary: PoolSortKey): readonly (PoolSortKey | null)[] =>
+  primary === "name" || primary === "match"
+    ? [null]
+    : [null, ...SORT_CYCLE.filter((key) => key !== "match" && key !== primary)];

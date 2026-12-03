@@ -68,6 +68,20 @@ describe("worthRemembering heuristics", () => {
     expect(blockedWithAllyLine(events)).toBeNull();
   });
 
+  // #1135: a custom ally lives only in the game's own card pool, never in the built-in cards.
+  test("blockedWithAllyLine: a custom ally from the game's card pool is recognized", () => {
+    const custom = { ...BLACK_CAT_CARD, id: "custom-ally-1135", name: "Custom Ally" } as typeof BLACK_CAT_CARD;
+    const events: readonly GameEvent[] = [
+      cardPlayed(instanceId("ally:9"), "custom-ally-1135", 2),
+      { type: "defenderDeclared", attackInstanceId: ATTACK_ID, defenderInstanceId: instanceId("ally:9"), playerId: P1 },
+    ];
+    expect(blockedWithAllyLine(events)).toBeNull();
+    expect(blockedWithAllyLine(events, { [custom.id as string]: custom })).toBe(
+      "You blocked with Custom Ally — good call. That's what allies are for.",
+    );
+    expect(worthRemembering(events, { [custom.id as string]: custom })).toContain("Custom Ally");
+  });
+
   test("tookDamageWithoutDefendingLine: fires on defenseDeclined", () => {
     const events: readonly GameEvent[] = [{ type: "defenseDeclined", attackInstanceId: ATTACK_ID, playerId: P1 }];
     expect(tookDamageWithoutDefendingLine(events)).toContain("without defending");

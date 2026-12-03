@@ -5,13 +5,14 @@ vi.mock("phaser", () => ({ default: { Scene: class {}, Scenes: { Events: {} } } 
 import { SCENES } from "../keys.js";
 import { PlayerStatsState, PlayerStatsStore } from "../../shared/stores/player-stats.store.js";
 import type { PlayerStats } from "../../view/player-stats-model.js";
+import { statsInputOf } from "../player-stats-input.js";
 import { mem } from "../player-stats-state.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 import { PlayerStatsFlow, type StatsFlowPage } from "./flow.js";
 
 // The page model words everything through the card pool and the UI kit; nothing here draws.
 vi.mock("../../view/player-stats-page-model.js", () => ({ SIDE_LIST_MIN_SCREEN: 720, statsPageModelOf: () => ({}) }));
-vi.mock("../player-stats-input.js", () => ({ statsInputOf: () => ({}) }));
+vi.mock("../player-stats-input.js", () => ({ statsInputOf: vi.fn(() => ({})) }));
 // The glyph specs draw through Phaser's glyph widget.
 vi.mock("../../ui/glyph-hints.js", () => ({ specsForShortcuts: () => null }));
 vi.mock("../player-stats-looks.js", () => ({ playerStatsLooks: () => ({}) }));
@@ -295,5 +296,171 @@ describe("PlayerStatsFlow: leaving and launching", () => {
     s.drawn();
     await flush();
     expect(s.focusKey).toHaveBeenCalledWith("source:you");
+  });
+});
+
+describe("PlayerStatsFlow: the Show more popup (#1135)", () => {
+  const popupPage = (over: Partial<StatsFlowPage> = {}): StatsFlowPage => ({ grid: null, list: null, ...over });
+
+  it("Back closes an open popup first and leaves the screen only when none was open", () => {
+    const s = setup({ from: SCENES.decks });
+    const closeMore = vi.fn(() => true);
+    s.setPage(popupPage({ closeMore }));
+    s.flow.back();
+    expect(closeMore).toHaveBeenCalledTimes(1);
+    expect(s.leave).not.toHaveBeenCalled();
+    expect(s.close).not.toHaveBeenCalled();
+    closeMore.mockReturnValue(false);
+    s.flow.back();
+    expect(s.leave).toHaveBeenCalledTimes(1);
+  });
+
+  it("Back over an overlay closes the popup, not the overlay", () => {
+    const s = setup({ overlay: true });
+    s.setPage(popupPage({ closeMore: () => true }));
+    s.flow.back();
+    expect(s.close).not.toHaveBeenCalled();
+  });
+
+  it("moreOpen follows the page's popup", () => {
+    const s = setup();
+    expect(s.flow.moreOpen()).toBe(false);
+    s.setPage(popupPage());
+    expect(s.flow.moreOpen()).toBe(false);
+    s.setPage(popupPage({ more: {} }));
+    expect(s.flow.moreOpen()).toBe(true);
+  });
+
+  it("LB / RB do nothing while the popup is open, and step the tab when it is closed", () => {
+    const s = setup();
+    s.st.stats = stats();
+    s.setPage(popupPage({ more: {} }));
+    s.flow.stepTab(1);
+    expect(mem.tab).toBe("overview");
+    expect(s.changed).not.toHaveBeenCalled();
+    s.setPage(popupPage());
+    s.flow.stepTab(1);
+    expect(mem.tab).toBe("heroes");
+  });
+
+  it("LT / RT do nothing while the popup is open, and move the grid when it is closed", () => {
+    const s = setup();
+    s.st.stats = stats();
+    mem.tab = "matchups";
+    s.setPage(popupPage({ more: {} }));
+    s.flow.trigger("rt");
+    expect(mem.grid).toBe("heroes");
+    s.setPage(popupPage());
+    s.flow.trigger("rt");
+    expect(mem.grid).toBe("modulars");
+  });
+
+  it("View does not flip You / Everyone while the popup is open, and does when it is closed", () => {
+    const s = setup();
+    s.st.stats = stats();
+    s.setPage(popupPage({ more: {} }));
+    s.flow.toggleSource();
+    expect(mem.source).toBe("you");
+    s.setPage(popupPage());
+    s.flow.toggleSource();
+    expect(mem.source).toBe("everyone");
+  });
+
+  it("X does not move to the filters while the popup is open, and does when it is closed", () => {
+    const s = setup({}, ["filter:hero"]);
+    s.setPage(popupPage({ more: {} }));
+    s.flow.focusFilters();
+    expect(s.focusKey).not.toHaveBeenCalled();
+    s.setPage(popupPage());
+    s.flow.focusFilters();
+    expect(s.focusKey).toHaveBeenCalledWith("filter:hero");
+  });
+
+  it("PageUp / PageDown and Home / End scroll the popup, not the grid or list under it", () => {
+    const s = setup();
+    const grid = { page: vi.fn(), edge: vi.fn() };
+    const scroller = { clientHeight: 200, scrollHeight: 900, scrollBy: vi.fn(), scrollTo: vi.fn() };
+    s.setPage(popupPage({ grid, moreScroller: scroller as unknown as HTMLElement }));
+    s.flow.pageFocus(1);
+    s.flow.pageFocus(-1);
+    expect(scroller.scrollBy).toHaveBeenNthCalledWith(1, { top: 180 });
+    expect(scroller.scrollBy).toHaveBeenNthCalledWith(2, { top: -180 });
+    s.flow.focusEdge("home");
+    s.flow.focusEdge("end");
+    expect(scroller.scrollTo).toHaveBeenNthCalledWith(1, { top: 0 });
+    expect(scroller.scrollTo).toHaveBeenNthCalledWith(2, { top: 900 });
+    expect(grid.page).not.toHaveBeenCalled();
+    expect(grid.edge).not.toHaveBeenCalled();
+    expect(s.focusKey).not.toHaveBeenCalled();
+  });
+
+  it("moreChanged with the same strip does nothing", () => {
+    const s = setup();
+    s.keys();
+    s.flow.moreChanged(null, null);
+    expect(s.changed).not.toHaveBeenCalled();
+    s.flow.moreChanged("a", null);
+    s.flow.moreChanged("a", null);
+    expect(s.changed).toHaveBeenCalledTimes(1);
+  });
+
+  const build = (s: ReturnType<typeof setup>) =>
+    s.flow.build({ width: 1280, height: 720 }, {
+      leases: { begin: vi.fn() },
+      glyphs: {},
+      sync: null,
+    } as unknown as Parameters<PlayerStatsFlow["build"]>[1]);
+
+  it("moreChanged redraws with the new strip's id, and with none once it closes", () => {
+    const s = setup();
+    build(s);
+    expect(vi.mocked(statsInputOf).mock.lastCall?.[0]).toMatchObject({ moreId: null });
+    s.flow.moreChanged("a", null);
+    expect(s.changed).toHaveBeenCalledTimes(1);
+    build(s);
+    expect(vi.mocked(statsInputOf).mock.lastCall?.[0]).toMatchObject({ moreId: "a" });
+    s.flow.moreChanged(null, "a");
+    expect(s.changed).toHaveBeenCalledTimes(2);
+    build(s);
+    expect(vi.mocked(statsInputOf).mock.lastCall?.[0]).toMatchObject({ moreId: null });
+  });
+
+  it("on keys the ring goes into Close once the popup draws, and back to the strip's button on close", async () => {
+    const s = setup();
+    s.keys();
+    s.flow.moreChanged("a", null);
+    expect(s.focusKey).not.toHaveBeenCalled();
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith("more:close");
+    s.flow.moreChanged(null, "a");
+    s.drawn();
+    await flush();
+    expect(s.focusKey).toHaveBeenLastCalledWith("more:a");
+    expect(s.focusKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("with a finger or a mouse, opening and closing the popup moves no focus", async () => {
+    const s = setup();
+    s.flow.moreChanged("a", null);
+    s.drawn();
+    s.flow.moreChanged(null, "a");
+    s.drawn();
+    await flush();
+    expect(s.focusKey).not.toHaveBeenCalled();
+    expect(s.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it("closing with no previous strip focuses nothing", async () => {
+    const s = setup();
+    s.keys();
+    s.flow.moreChanged("a", null);
+    s.drawn();
+    await flush();
+    s.focusKey.mockClear();
+    s.flow.moreChanged(null, null);
+    s.drawn();
+    await flush();
+    expect(s.focusKey).not.toHaveBeenCalled();
   });
 });

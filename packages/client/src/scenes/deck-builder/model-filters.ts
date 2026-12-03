@@ -77,7 +77,10 @@ export function packSortModel(state: BuilderState): PackSortModel {
       on: Boolean(state.filter.cycleIds?.length),
     },
     sort: { label: t("deckBuilder.sortBy", { name: sortName(primary) }), on: primary !== DEFAULT_POOL_SORT.primary },
-    then: { label: t("deckBuilder.thenBy", { name: sortName(secondary) }), on: secondary !== null },
+    then:
+      thenChoicesFor(primary).length > 1
+        ? { label: t("deckBuilder.thenBy", { name: sortName(secondary) }), on: secondary !== null }
+        : null,
   };
 }
 

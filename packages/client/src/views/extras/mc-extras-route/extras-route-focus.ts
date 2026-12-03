@@ -8,7 +8,7 @@ import { focusStopsOf } from "../../../dom/element-stops.js";
 import { appRouter } from "../../../router/app-router.js";
 import { SCENES } from "../../../scenes/keys.js";
 import type { ExtrasFlow } from "../../../scenes/extras/flow.js";
-import { EXTRAS_TABS } from "../../../progression/extras.js";
+import { EXTRAS_PAGE_TAB_IDS } from "../../../view/extras-model.js";
 import type { FocusHandlers, FocusStop } from "../../../services/focus/focus-service.js";
 import { viewportBox } from "../../../services/focus/focus-hooks.js";
 import { padHeldByTopRowPopup, pageInputOwnedElsewhere } from "../../../services/input-owner.js";
@@ -49,9 +49,10 @@ export function extrasStopsOf(page: ParentNode): ExtrasStops {
     "back",
     "trophies",
     "credits",
-    ...EXTRAS_TABS.map((tab) => `tab:${tab.id}`),
+    ...EXTRAS_PAGE_TAB_IDS.map((tab) => `tab:${tab}`),
     ...keys.filter((key) => key.startsWith("player:")),
     ...keys.filter((key) => key.startsWith("tile:")),
+    ...keys.filter((key) => key.startsWith("mod:")),
   ].filter((key) => has.has(key));
   return { stops, order };
 }

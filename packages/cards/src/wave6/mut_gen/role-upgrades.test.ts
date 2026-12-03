@@ -683,8 +683,13 @@ describe("Determined Defense (32189 Defender): the attack removes threat instead
     return end < 0 ? events : events.slice(0, end + 1);
   }
   const resolvedAttack = (events: readonly GameEvent[]) => events.find((e) => e.type === "attackResolved");
+  // Without the frame that applied it (`damageDealt.frameId`), so runs that push different frames compare equal.
   const damageTo = (events: readonly GameEvent[], target: InstanceId) =>
-    events.filter((e) => e.type === "damageDealt" && e.targetInstanceId === target);
+    events.flatMap((e) => {
+      if (e.type !== "damageDealt" || e.targetInstanceId !== target) return [];
+      const { frameId: _frame, ...rest } = e;
+      return [rest];
+    });
   const paidFromHand = (events: readonly GameEvent[]) =>
     events.filter((e) => e.type === "cardDiscardedFromHand" && e.playerId === P1).length;
 

@@ -1,0 +1,3 @@
+kind: Engine
+body: A stat modifier now also carries the ability it comes from and its unresolved amount, for the board to explain it (#1135)
+time: 2026-12-02T08:57:02.7855728-05:00

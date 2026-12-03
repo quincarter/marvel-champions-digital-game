@@ -1,0 +1,3 @@
+kind: Fixed
+body: The "+N more" tile on a long deck discard opens every card of it with the ones that went to hand tagged "To hand", counts only cards the strip doesn't show, and is left out when nothing is hidden (#1135)
+time: 2026-12-02T16:42:21.0537377-05:00

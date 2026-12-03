@@ -1,6 +1,7 @@
 import { CW_CARDS } from "@mc/content";
 import {
   applyCommand,
+  createGame,
   hasKeyword,
   maxHitPoints,
   remainingHitPoints,
@@ -23,10 +24,11 @@ import {
   patchInstance,
   payWith,
   play,
+  settle,
   stackEncounterDeck,
   type Picker,
 } from "../../../testing/harness.js";
-import { defeatWithAttack, driveEventsPicking } from "../../../testing/staging.js";
+import { defeatWithAttack, driveEventsPicking, withForm } from "../../../testing/staging.js";
 import { choosing, withShieldOn } from "../../../dsl/wave10-caps-shield.testing.js";
 import { attachToHost } from "../../../wave6/mut_gen/project-wideawake-testing.js";
 import { attacksBy, codeOf, heroAttacks, heroForm, heroThwarts, piles, schemesBy } from "../../../wave9/testing.js";
@@ -34,12 +36,15 @@ import { WAVE10_CARDS } from "../../cards.js";
 import {
   CAPTAIN_AMERICA_SCENARIO,
   WAVE10_DEPS,
+  civilWarConfig,
+  withoutLeaderSideScheme,
   civilWarGame,
   engageMinion,
   stagedInPlay,
   type CivilWarGameOptions,
 } from "../../testing.js";
 import { LEADERS_CAPTAIN_AMERICA, LEADERS_CAPTAIN_AMERICA_SKIPPED } from "./captain-america.js";
+import { wave2StarterDeckSetup } from "../../../wave2/setup.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -806,6 +811,49 @@ describe("the leader's stage text and the Shield together", () => {
     const withMinion = engageMinion(setStatus(held, leaderOf(held), "stunned", 1), CAPE_KILLER, P1);
     const run = villainPhase(withMinion, firstLegal, ADVANCE, FEARLESS);
     expect(attacksBy(run.state, run.events, CAPE_KILLER)).toHaveLength(1);
+    expect(holder(run.state)).toBe(hero(run.state));
+  });
+});
+
+// Issue #1135 item 8, #1012 decision A: Giant Wasp's divided basic attack is one attack, but the Shield reads the damage
+// each attacked enemy took, so it is heard on the share that damages its holder, not only on the first share.
+describe("Cap's Shield (56143): a divided basic attack (Giant Wasp) that damages him on a later share takes it", () => {
+  /** The Civil War game with the first seat swapped for Wasp's precon, in Giant form. */
+  function waspGame(): GameState {
+    const wasp = wave2StarterDeckSetup("wsp-aggression");
+    const config = civilWarConfig(CAPTAIN_AMERICA_SCENARIO, { leaderSideScheme: "discarded" });
+    const seated = {
+      ...config,
+      requireLegalDecks: false,
+      players: [
+        {
+          identityCardId: wasp.identityCardId,
+          deck: wasp.deck,
+          ...(wasp.aspects ? { aspects: wasp.aspects } : {}),
+        },
+        ...config.players.slice(1),
+      ],
+    };
+    const created = createGame(seated, WAVE10_DEPS);
+    if (!created.ok) throw new Error(created.error.message);
+    const played = settle(created.state, firstLegal, (s) => s.step.phase === "player", WAVE10_DEPS);
+    return withForm(withoutLeaderSideScheme(played), { heroForm: 1 });
+  }
+
+  it("1 to a minion first, 1 to Captain America second: he takes 1, the Shield moves to Wasp", () => {
+    const start = bare(ready(engageMinion(waspGame(), MODOK, "target")));
+    const leader = leaderOf(start);
+    const run = driveEventsPicking(WAVE10_DEPS, start, firstLegal, {
+      type: "basicAttack",
+      playerId: P1,
+      attackerInstanceId: hero(start),
+      targetInstanceId: "target" as InstanceId,
+      divide: [
+        { targetInstanceId: "target" as InstanceId, amount: 1 },
+        { targetInstanceId: leader, amount: 1 },
+      ],
+    });
+    expect(damageOn(run.state, leader)).toBe(1);
     expect(holder(run.state)).toBe(hero(run.state));
   });
 });

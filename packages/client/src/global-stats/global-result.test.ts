@@ -41,12 +41,15 @@ describe("globalResultOf", () => {
     expect(globalResultOf(meta({ guided: { kind: "tutorial" } as never }), NAMES, ID)).toBeNull();
   });
 
-  test("a Skirmish game and a game with house-rule extra modular sets are not sent", () => {
+  test("a Skirmish game and a game with two or more house-rule extra modular sets are not sent; one extra still counts", () => {
     const m = meta();
     expect(globalResultOf({ ...m, config: { ...m.config, modes: { skirmish: {} } } } as never, NAMES, ID)).toBeNull();
     expect(
-      globalResultOf({ ...m, config: { ...m.config, houseModularSetIds: ["under_attack"] } }, NAMES, ID),
+      globalResultOf({ ...m, config: { ...m.config, houseModularSetIds: ["under_attack", "bomb_scare"] } }, NAMES, ID),
     ).toBeNull();
+    expect(
+      globalResultOf({ ...m, config: { ...m.config, houseModularSetIds: ["under_attack"] } }, NAMES, ID),
+    ).not.toBeNull();
     expect(globalResultOf({ ...m, config: { ...m.config, houseModularSetIds: [] } }, NAMES, ID)).not.toBeNull();
   });
 

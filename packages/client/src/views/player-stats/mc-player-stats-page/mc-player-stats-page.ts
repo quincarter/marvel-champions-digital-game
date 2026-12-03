@@ -8,7 +8,7 @@
  * In: `model` (`StatsPageModel`) and `mode`. Out: `mc-player-stats` (`StatsEventDetail`) from the parts, `mc-image-error`
  * and the card hover and Inspect events from the card pictures, and `mc-player-stats-rendered` when a part drew.
  */
-import { html, LitElement, nothing, type PropertyDeclarations } from "lit";
+import { html, LitElement, nothing, type PropertyDeclarations, type PropertyValues } from "lit";
 import { ThemeStyles } from "@mc/ui";
 import { isBarOwnPress } from "../../../dom/top-bar-press.js";
 import type { StatsMode } from "../../../components/player-stats/shared/stats-events.types.js";
@@ -16,7 +16,13 @@ import "../../../components/player-stats/mc-stats-credited/mc-stats-credited.js"
 import "../../../components/player-stats/mc-stats-matchup-legend/mc-stats-matchup-legend.js";
 import "../../../components/player-stats/mc-stats-source-switch/mc-stats-source-switch.js";
 import { hintGlyphOf } from "../../../dom/hint-glyph.js";
-import { statsEvent } from "../../../components/player-stats/shared/stats-events.types.js";
+import {
+  STATS_MORE_CHANGED,
+  STATS_RENDERED,
+  statsEvent,
+} from "../../../components/player-stats/shared/stats-events.types.js";
+import "../../../components/player-stats/mc-stats-histogram/mc-stats-histogram.js";
+import type { StatsMoreModel } from "../../../components/player-stats/mc-stats-histogram/mc-stats-histogram.types.js";
 import "../../../components/player-stats/mc-stats-tabs/mc-stats-tabs.js";
 import "../../../components/sync/mc-sync-chip/mc-sync-chip.js";
 import "../../../components/player-stats/mc-stats-controls/mc-stats-controls.js";
@@ -35,15 +41,54 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
   static override properties: PropertyDeclarations = {
     model: { attribute: false },
     mode: { type: String, reflect: true },
+    moreId: { state: true },
   };
 
   declare model: StatsPageModel | null;
   declare mode: StatsMode;
+  /** The strip whose "Show more" popup is open (its block id), or null (#1135). */
+  declare moreId: string | null;
 
   constructor() {
     super();
     this.model = null;
     this.mode = "wide";
+    this.moreId = null;
+  }
+
+  /** The open popup's list: null when none is open, or its strip is no longer on the page (another tab, another hero). */
+  get more(): StatsMoreModel | null {
+    const body = this.model?.body;
+    if (!this.moreId || body?.kind !== "list") return null;
+    const block = body.blocks.find((b) => b.kind === "cards" && b.id === this.moreId);
+    return block?.kind === "cards" ? (block.more ?? null) : null;
+  }
+
+  /** Closes the "Show more" popup; false when none was open (the screen's Back then leaves as it always did). */
+  closeMore(): boolean {
+    if (!this.more) return false;
+    this.moreId = null;
+    return true;
+  }
+
+  /** The popup's scrolling body while it is open: the pad's stick and paging move it, not the list under it. */
+  get moreScroller(): HTMLElement | null {
+    return this.more ? (this.renderRoot.querySelector("mc-stats-histogram")?.scroller ?? null) : null;
+  }
+
+  protected override willUpdate(): void {
+    // A popup whose strip left the page (another tab or hero) is gone for good: it must not come back with the strip.
+    if (this.moreId !== null && !this.more) this.moreId = null;
+  }
+
+  protected override updated(changed: PropertyValues): void {
+    if (!changed.has("moreId")) return;
+    // The popup brought its own focus stops in, and took the page's out: the route reads them again.
+    this.dispatchEvent(new CustomEvent(STATS_RENDERED, { bubbles: true, composed: true }));
+    const previous = (changed.get("moreId") as string | null | undefined) ?? null;
+    this.dispatchEvent(
+      new CustomEvent(STATS_MORE_CHANGED, { detail: { id: this.moreId, previous }, bubbles: true, composed: true }),
+    );
   }
 
   /** The tab's list, when the body is one: the pad's stick and paging move its scroller. */
@@ -69,7 +114,14 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
       case "list":
         return html`<div class="content">
           ${body.side ? html`<mc-stats-matchup-side .rows=${body.side}></mc-stats-matchup-side>` : nothing}
-          <mc-stats-list .blocks=${body.blocks} scroll-key=${body.scrollKey}></mc-stats-list>
+          <mc-stats-list
+            .blocks=${body.blocks}
+            scroll-key=${body.scrollKey}
+            @mc-stats-more-open=${(event: CustomEvent<{ id: string }>) => {
+              event.stopPropagation();
+              this.moreId = event.detail.id;
+            }}
+          ></mc-stats-list>
         </div>`;
     }
   }
@@ -78,7 +130,9 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
     const model = this.model;
     if (!model) return nothing;
     const head = model.header;
+    const more = this.more;
     return html`<mc-top-bar
+        ?inert=${more !== null}
         ?compact=${this.mode === "phone"}
         .heading=${head.title}
         .backLabel=${head.backLabel}
@@ -87,6 +141,7 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
           // Only the bar's own Back: the source switch slotted into the bar is its own, never Back.
           if (!isBarOwnPress(event)) return;
           event.stopPropagation();
+          if (this.closeMore()) return;
           this.dispatchEvent(statsEvent({ type: "back" }));
         }}
       >
@@ -104,7 +159,7 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
             : nothing
         }
       </mc-top-bar>
-      <div class="body">
+      <div class="body" ?inert=${more !== null}>
         ${
           head.sync
             ? html`<mc-sync-chip
@@ -135,7 +190,17 @@ export class McPlayerStatsPage extends LitElement implements McPlayerStatsPagePr
             : nothing
         }
         ${this.#body(model.body)}
-      </div>`;
+      </div>
+      ${
+        more
+          ? html`<mc-stats-histogram
+              .more=${more}
+              @mc-stats-more-close=${() => {
+                this.moreId = null;
+              }}
+            ></mc-stats-histogram>`
+          : nothing
+      }`;
   }
 }
 

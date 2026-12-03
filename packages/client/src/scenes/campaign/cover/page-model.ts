@@ -8,17 +8,11 @@ import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
-import type { CoverModel } from "../../../view/campaign-cover-model.js";
+import { chipOf, type CoverModel } from "../../../view/campaign-cover-model.js";
 import { coverTitleSize } from "../../../view/campaign-cover-title.js";
 import { balancedTwoLines } from "../../../view/campaign-cover-title.js";
 import { sourcePicture } from "../briefing/pictures.js";
 import { ctaOf } from "./actions.js";
-
-/** The box chip, with the run's "Balanced" marker when it was signed on the house rule (issue #609). */
-const chipOf = (model: CoverModel): string =>
-  model.balancedTag
-    ? t("cover.chipBalanced", { box: model.boxCode, tag: model.balancedTag })
-    : t("cover.chip", { box: model.boxCode });
 
 export function actionsModelOf(model: CoverModel, cta: HintGlyph | null): CoverActionsModel {
   const button = ctaOf(model);

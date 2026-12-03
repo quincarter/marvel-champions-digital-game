@@ -9,6 +9,7 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
  * - `seat`: a seat card, which opens that seat's deck picker.
  * - `pick`: a deck row of the picker (by the deck's id); `close-picker` (the close button, or a tap on the scrim, never the lift
  *   of a drag), `remove-seat` and `search` (the field's text after its typing pause).
+ * - `house-rule`: a house rule's switch on the roster (by the rule's pack id), which flips it for this campaign.
  * - `inspect`: a hold on a seat or a picker row (or the route's Inspect), which opens the hero's identity card.
  */
 export const ROSTER_EVENT = "mc-roster";
@@ -22,7 +23,8 @@ export type RosterEvent =
   | { readonly type: "remove-seat" }
   | { readonly type: "search"; readonly value: string }
   | { readonly type: "retry-decks" }
-  | { readonly type: "inspect"; readonly cardId: string };
+  | { readonly type: "inspect"; readonly cardId: string }
+  | { readonly type: "house-rule"; readonly id: string };
 
 declare global {
   interface FeatureEvents {
@@ -61,6 +63,27 @@ export interface RosterPairModel {
   /** Whether each partner's card is in the strip's reach (a phone's bottom row is not): its stem is drawn. */
   readonly reach: readonly [boolean, boolean];
   readonly picture: PictureSource | null;
+}
+
+/** One installed house rule's switch. */
+export interface RosterHouseRuleModel {
+  readonly id: string;
+  /** The focus stop's key (`house-rule:<id>`). */
+  readonly stop: string;
+  readonly name: string;
+  /** What the rule changes, in the pack's own words. */
+  readonly description: string;
+  /** "ON" / "OFF": the state in words. */
+  readonly state: string;
+  readonly on: boolean;
+}
+
+/** The campaign's house rules, picked as the roster is signed and locked for the whole run. */
+export interface RosterHouseRulesModel {
+  readonly heading: string;
+  /** "Locked for the whole campaign once you sign." */
+  readonly note: string;
+  readonly rules: readonly RosterHouseRuleModel[];
 }
 
 export interface RosterNoteModel {

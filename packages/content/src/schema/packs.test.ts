@@ -12,6 +12,10 @@ import {
   isPackCoverPath,
   packAchievementProblems,
   parsePackAchievements,
+  packSettingProblems,
+  parsePackSettings,
+  resolvePackText,
+  PACK_SETTINGS_MAX,
   PACK_ACHIEVEMENTS_MAX,
   PACK_TAG_MAX_LENGTH,
   PACK_TAGS_MAX,
@@ -253,5 +257,68 @@ describe("pack tags, wave and unlock", () => {
     expect(bad).toMatch(/wave "cycle2" is not a known wave/);
     expect(bad).toMatch(/unlock "later" is not a known mode/);
     expect(packCatalogFieldProblems({ tags: "x" })).toEqual(["tags must be a list of text"]);
+  });
+});
+
+describe("pack settings", () => {
+  const toggle = { id: "hard-mode", kind: "toggle", default: false, label: "Hard mode" };
+  const choice = {
+    id: "art-style",
+    kind: "choice",
+    default: "classic",
+    label: { en: "Art", es: "Arte" },
+    detail: { en: "Which art." },
+    options: [
+      { value: "classic", label: "Classic" },
+      { value: "dark", label: { en: "Dark", es: "Oscuro" } },
+    ],
+  };
+
+  it("accepts no settings, a toggle and a choice", () => {
+    expect(packSettingProblems(undefined)).toEqual([]);
+    expect(packSettingProblems([toggle, choice])).toEqual([]);
+    expect(parsePackSettings([toggle, choice])).toEqual([toggle, choice]);
+  });
+
+  it("refuses bad shapes with clear messages", () => {
+    const bad = packSettingProblems([
+      { ...toggle, default: "no" },
+      { ...toggle, id: "Bad Id" },
+      { ...choice, default: "light" },
+      { ...choice, options: [choice.options[0]] },
+      { ...choice, options: [choice.options[0], choice.options[0]] },
+      { ...toggle, kind: "slider" },
+      { ...toggle, label: "x".repeat(49), extra: 1 },
+      { ...toggle, detail: { en: "" } },
+    ]).join("; ");
+    expect(bad).toMatch(/\[0\] default must be true or false/);
+    expect(bad).toMatch(/\[1\] id must be lowercase/);
+    expect(bad).toMatch(/\[2\] default must be the value of one of the options/);
+    expect(bad).toMatch(/\[3\] options has 1 entries/);
+    expect(bad).toMatch(/\[4\] options\[1\].value "classic" is used by two options/);
+    expect(bad).toMatch(/\[5\] kind must be one of toggle, choice/);
+    expect(bad).toMatch(/\[6\] label is 49 characters, over the 48 limit/);
+    expect(bad).toMatch(/\[6\] extra is not a setting field/);
+    expect(bad).toMatch(/\[7\] detail.en must be non-empty text/);
+    expect(packSettingProblems("x")).toHaveLength(1);
+  });
+
+  it("refuses a repeated id and too many settings", () => {
+    expect(packSettingProblems([toggle, toggle]).join()).toMatch(/\[1\] id "hard-mode" is used by two settings/);
+    const many = Array.from({ length: PACK_SETTINGS_MAX + 1 }, (_, i) => ({ ...toggle, id: `s-${i}` }));
+    expect(packSettingProblems(many).join()).toMatch(/over the 12 limit/);
+  });
+
+  it("parses leniently: drops invalid and repeated entries, never throws", () => {
+    expect(parsePackSettings([toggle, { ...toggle, default: 1 }, toggle, choice, 7])).toEqual([toggle, choice]);
+    expect(parsePackSettings("x")).toEqual([]);
+    expect(parsePackSettings(undefined)).toEqual([]);
+  });
+
+  it("resolves text by language, falling back to English", () => {
+    expect(resolvePackText("Plain", "es")).toBe("Plain");
+    expect(resolvePackText({ en: "Art", es: "Arte" }, "es")).toBe("Arte");
+    expect(resolvePackText({ en: "Art" }, "es")).toBe("Art");
+    expect(resolvePackText({ en: "Art", es: "Arte" }, "en")).toBe("Art");
   });
 });

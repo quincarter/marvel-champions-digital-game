@@ -4,7 +4,12 @@
  * The page and its elements render this and decide nothing.
  */
 import type { HintGlyph, PictureSource } from "@mc/ui";
-import type { RosterNoteModel, RosterPairModel, RosterSeatModel } from "../../../components/roster/roster.types.js";
+import type {
+  RosterHouseRulesModel,
+  RosterNoteModel,
+  RosterPairModel,
+  RosterSeatModel,
+} from "../../../components/roster/roster.types.js";
 import { TEAM_UP_ART, teamUpArtFor } from "../../../art/team-up-art.js";
 import { CAMPAIGN_RECORDS } from "../../../campaign/campaign-service.js";
 import { rosterBannerIn, rosterNoteIn } from "../../../campaign/campaign-text.js";
@@ -13,6 +18,7 @@ import { currentCardsById } from "../../../content/pool.js";
 import { heroPictureOf } from "../../../dom/hero-picture.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
+import { installedSetupHouseRules } from "../../../packs/game-packs.js";
 import { appSession } from "../../../session.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import type { CampaignFrame } from "../../../view/campaign-frame.js";
@@ -107,6 +113,27 @@ function noteOf(state: RosterState, phone: boolean): RosterNoteModel {
   };
 }
 
+/** The campaign's house rules: one switch per installed rule, on as the pick stands; null when none is installed. */
+function houseRulesOf(state: RosterState): RosterHouseRulesModel | null {
+  const installed = installedSetupHouseRules();
+  if (installed.length === 0) return null;
+  return {
+    heading: t("roster.houseRules.heading"),
+    note: t("roster.houseRules.detail"),
+    rules: installed.map((rule) => {
+      const on = state.houseRules.includes(rule.id);
+      return {
+        id: rule.id,
+        stop: `house-rule:${rule.id}`,
+        name: rule.name,
+        description: rule.description,
+        state: on ? t("settings.toggleOn") : t("settings.toggleOff"),
+        on,
+      };
+    }),
+  };
+}
+
 export interface RosterPageInput {
   /** The page's size, as the campaign screens lay themselves out. */
   readonly frame: CampaignFrame;
@@ -153,6 +180,7 @@ export function rosterPageModelOf(input: RosterPageInput): RosterPageBuild {
     pairs: pairs.map((pair) => pairModelOf(pair, phone, leases)),
     seats: Array.from({ length: ROSTER_SEAT_COUNT }, (_, index) => seatModelOf(state, index + 1, pairs, phone, leases)),
     note: noteOf(state, phone),
+    houseRules: houseRulesOf(state),
     sign: {
       label: state.signing ? t("roster.signing") : t("roster.sign"),
       enabled,

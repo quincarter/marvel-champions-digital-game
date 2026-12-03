@@ -12,6 +12,7 @@ import {
   type EncounterSet,
   type PackAchievement,
   type PackHouseRule,
+  type PackSetting,
   type Scenario,
   type StarterDeck,
 } from "@mc/content";
@@ -47,6 +48,8 @@ export interface PackRuntime {
   readonly wave?: string;
   /** How its heroes and scenarios unlock when new custom content does not start unlocked (issue #734); absent: open. */
   readonly unlock?: "open" | "points" | "wins";
+  /** The user settings the pack declares (§5, issue #1135), shown under Extras; absent when it declares none. */
+  readonly settings?: readonly PackSetting[];
 }
 
 /** Whether a pack is a house rule (changes official cards, adds none). */

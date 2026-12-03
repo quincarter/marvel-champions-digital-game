@@ -4,6 +4,7 @@
  * shown as the windowed grid. Read-only browsing: editing a deck contents is the deck builder job.
  */
 import type { AnyCard, CoreAspect, Deck, HeroIdentityCard } from "@mc/content";
+import { costBadgeOf } from "../../view/cost-badge.js";
 import type { DecksCardsModel, DecksPoolCard, FilterChip } from "../../components/decks/decks.types.js";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { currentCardsById, currentPool, currentPoolKey, packNameOf } from "../../content/pool.js";
@@ -148,10 +149,14 @@ export function poolCardView(st: DecksState, card: AnyCard, deck: Deck): DecksPo
       missing: t("deckCheck.noScan"),
     },
     title,
+    // An X, dash or star cost is stored as 0 with `specialCost`: no disc, rather than a "0" over the printed symbol.
     cost:
-      "cost" in card && typeof (card as unknown as { cost: unknown }).cost === "number"
-        ? (card as unknown as { cost: number }).cost
-        : null,
+      "specialCost" in card && (card as unknown as { specialCost?: unknown }).specialCost
+        ? null
+        : "cost" in card && typeof (card as unknown as { cost: unknown }).cost === "number"
+          ? (card as unknown as { cost: number }).cost
+          : null,
+    costBadge: costBadgeOf(card),
     caption: limit !== null ? `${typeLabel} · ${t("decks.poolInDeck", { have, limit })}` : typeLabel,
     quantity: have,
     shown: st.paneCard !== null && (st.paneCard.id as string) === cardId,

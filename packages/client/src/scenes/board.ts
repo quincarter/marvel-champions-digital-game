@@ -30,7 +30,7 @@ import { gameScenarios } from "../content/game-deps.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import type { AbilityId } from "@mc/content";
 import type { CardId } from "@mc/content";
-import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId } from "@mc/engine";
+import { cardOf, type GameEvent, type GameState, type InstanceId, type PlayerId, type ZoneId } from "@mc/engine";
 import type { VillainPhaseLaunchData, VillainPhaseOverlay } from "./villain-phase.js";
 import { NO_REFILL, trackRefill, type EndOfTurnDraws, type RefillTracker } from "../view/villain-end-of-turn.js";
 import { cardArt, type CardArt } from "../art/card-art.js";
@@ -170,6 +170,7 @@ import { drawDealtPile } from "./board/dealt-pile.js";
 import { dealtCaption, dealtReasonsOf } from "../view/dealt-pile.js";
 import { drawChrome, drawPhoneTabs } from "./board/chrome.js";
 import { liveStatus, onLiveStatus } from "../platform/live-watch.js";
+import { SoleTargetAnswerer, soleTargetAnswerHeld, type SoleTargetOutcome } from "../view/sole-target-answer.js";
 import { watchBadgeOf, watchToastOf, type WatchShareOutcome } from "../view/live-watch-ui.js";
 import { livePillKey, livePillOf } from "../view/live-pill.js";
 import { deliverReplayLink } from "../replay/replay-share.js";
@@ -352,6 +353,10 @@ export class BoardScene extends Phaser.Scene {
     { readonly log: LogState; readonly cardHistory: CardHistoryLog; readonly refill: RefillTracker }
   >();
   #choiceOpen = false;
+  /** Sole-target picks sent, answered or refused, so a redraw or a refusal's republish never sends one twice. */
+  #soleTarget = new SoleTargetAnswerer(() => {
+    if (!this.#leaving && this.sys.isActive()) this.#syncChoiceOverlay(appSession().store.state);
+  });
   /** The hold layer LT / RT has the pad in (`view/pad-layers.ts`), its ability page, and the sheet drawn for it. */
   #padLayer: PadLayer | null = null;
   #layerPage = 0;
@@ -474,6 +479,12 @@ export class BoardScene extends Phaser.Scene {
       if (pair) this.#openTeamUpInfo(pair);
     },
     confirmEndTurn: (sentence, onConfirm, title) => askToEndTurn(this, sentence, onConfirm, title),
+    // Like "Hold on!", an active guide step wins: its instruction goes out without the exhaust warning.
+    confirmExhaust: (title, sentence, confirmLabel, onConfirm, onCancel) =>
+      this.#guide?.hasCurrentStep()
+        ? onConfirm()
+        : askToConfirm(this, title, sentence, confirmLabel, onConfirm, onCancel),
+    guideStepActive: () => this.#guide?.hasCurrentStep() ?? false,
     confirmAdjustGame: (sentence, confirmLabel, onConfirm, onCancel) =>
       askToAdjustGame(this, sentence, confirmLabel, onConfirm, onCancel),
     // A "Hold on!" warning never second-guesses an active guide step: while a lesson is telling the player what to
@@ -671,6 +682,8 @@ export class BoardScene extends Phaser.Scene {
     this.#replayBarTop = false;
     // A scene is reused from game to game: each game shows its own first "not offered" notices.
     this.#unofferedShown = new Set();
+    this.#soleTarget.clear();
+    this.#controller.resetGuardWarnings();
     this.#hints = new GlyphHints(this, () => [
       ...this.#frame.hitRects.values(),
       ...this.#frame.focusRects.values(),
@@ -1058,6 +1071,25 @@ export class BoardScene extends Phaser.Scene {
             tags: this.#frame.handTags.map((tag) => tag.getWrappedText()),
           };
         },
+        // A mill reveal of `discarded` real cards from the top of the first seat's deck, the first `toHand` of them
+        // returned to hand (a long mill the engine's cards rarely make): draws the strip and its "+N more" tile.
+        millReveal: (discarded: number, toHand: number) => {
+          const game = appSession().store.state.game;
+          const playerId = game?.players[0]?.playerId;
+          if (!game || !playerId) return 0;
+          const picked = Object.keys(game.instances).slice(0, discarded) as InstanceId[];
+          const deck = { kind: "deck", playerId } as ZoneId;
+          const discard = { kind: "discard", playerId } as ZoneId;
+          const hand = { kind: "hand", playerId } as ZoneId;
+          const move = (instanceId: InstanceId, from: ZoneId, to: ZoneId): GameEvent =>
+            ({ type: "cardMoved", instanceId, cardId: game.instances[instanceId]!.cardId, from, to }) as GameEvent;
+          this.#motion.queueMills([
+            ...picked.map((id) => move(id, deck, discard)),
+            ...picked.slice(0, toHand).map((id) => move(id, discard, hand)),
+          ]);
+          this.#draw();
+          return picked.length;
+        },
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
@@ -1176,6 +1208,8 @@ export class BoardScene extends Phaser.Scene {
 
     // Fold this command's events onto the log before the state replaces it.
     const fresh = state.version !== this.#version;
+    // Undo rewinds the engine's choice ids: an answer to a choice asked after the version it went back to is gone.
+    if (fresh && state.version < this.#version) this.#soleTarget.rewoundTo(state.version);
     // A replay seek (its update carries the history up to there and no events; position 0 has an empty one) starts the
     // log, the refill and the table's motion over from that history, not on top of wherever the replay was before.
     if (replay && fresh && (state.resumedHistory.length > 0 || replay.position === 0)) this.#resetForSeek();
@@ -1780,6 +1814,18 @@ export class BoardScene extends Phaser.Scene {
    * stays visible underneath while a decision is open.
    */
   #syncChoiceOverlay(state: SessionState): void {
+    // A seat being put away takes no more input: no automatic answer, and no sheet opens over the teardown.
+    if (this.#leaving) return;
+    const outcome = this.#answerSoleTarget(state);
+    if (outcome === "hold") return;
+    if (outcome === "sent" || outcome === "wait") {
+      // The sheet of an earlier choice may still be up: close it rather than flash a one-option sheet.
+      if (this.#choiceOpen) {
+        this.#choiceOpen = false;
+        this.scene.stop(SCENES.choice);
+      }
+      return;
+    }
     // A decision addressed to another seat is theirs: its sheet does not open here (#881). The sheet also asks the Board's
     // own questions (`view/local-choice.ts`): an action's cost that picks cards in play, always this device's own.
     const open = (state.game?.pendingChoice != null && !this.#held(state)) || localChoice() !== null;
@@ -1790,6 +1836,33 @@ export class BoardScene extends Phaser.Scene {
       this.#choiceOpen = false;
       this.scene.stop(SCENES.choice);
     }
+  }
+
+  /**
+   * A mandatory target pick with one candidate, made by a seat this device plays, is answered with it
+   * (`view/sole-target-answer.ts`). The answer goes through `resolveChoice` like a sheet's, so the engine checks and
+   * logs the pick; a guide step, another seat's decision and the open villain-phase walkthrough (which controls when its
+   * own decision shows) keep the sheet, and a leave or a replay sends nothing. "manual" means the sheet decides.
+   */
+  #answerSoleTarget(state: SessionState): SoleTargetOutcome {
+    const choice = state.game?.pendingChoice;
+    if (!choice || localChoice() !== null) return "manual";
+    if (this.#guide?.hasCurrentStep() || this.guidedRunActive() || soleTargetAnswerHeld(state.gameId)) return "manual";
+    const seatGame = activeSeat() !== null;
+    const local = !this.#held(state) && !heldElsewhere(this.#room, choice.playerId, seatGame);
+    // The owner's call (2026-12-02, #1135): picked even right after the play, where Back out would show; Undo still
+    // takes it back where Undo is on, and the engine's log names the pick.
+    return this.#soleTarget.sync(
+      choice,
+      state.version,
+      {
+        leaving: this.#leaving,
+        replay: this.#replay !== null,
+        villainPhaseOpen: this.#villainPhaseOpen,
+        local,
+      },
+      appSession().store,
+    );
   }
 
   #setDebugPad(pad: { sideSchemes?: number; minions?: number; environments?: number; playArea?: number } | null): void {

@@ -11,7 +11,7 @@ import type {
   InspectSectionsInput,
 } from "../../components/inspect/shared/inspect.types.js";
 import type { InspectModel } from "../../view/inspect-model.js";
-import type { InspectContext } from "./context.js";
+import type { InspectContext, LinkedChips } from "./context.js";
 
 /** "Playable. Cost 3 — you have 2 resources committed, 1 short. Legal targets: …": the engine's own sentence, never this scene's invention. */
 export function rightNowSentence(model: InspectModel): string {
@@ -57,6 +57,17 @@ function linkRowsOf(model: InspectModel): readonly InspectChipRowInput[] {
     ...(links.host ? [{ heading: t("inspect.attachedTo"), chips: [chip(links.host)] }] : []),
     ...(links.attachments.length > 0 ? [{ heading: t("inspect.attached"), chips: links.attachments.map(chip) }] : []),
   ];
+}
+
+/** "Brings into play" and "Linked to": each linked card a chip that opens it by card id (#1135). */
+export function linkedRowsOf(ctx: InspectContext): readonly InspectChipRowInput[] {
+  const linked = ctx.linked;
+  if (!linked) return [];
+  const row = (heading: string, cards: LinkedChips["brings"]): readonly InspectChipRowInput[] =>
+    cards.length === 0
+      ? []
+      : [{ heading, chips: cards.map((c) => ({ text: c.name, action: { type: "cardId" as const, id: c.cardId } })) }];
+  return [...row(t("inspect.aboutBrings"), linked.brings), ...row(t("inspect.aboutBroughtBy"), linked.broughtBy)];
 }
 
 function keywordChips(model: InspectModel, heading: string): InspectChipRowInput | null {
@@ -138,6 +149,9 @@ const perPlayerOf = (model: InspectModel): InspectSectionsInput["perPlayer"] => 
 const yourPlayOf = (ctx: InspectContext): InspectSectionsInput["yourPlay"] =>
   ctx.yourPlay ? { heading: ctx.yourPlay.title, lines: ctx.yourPlay.lines } : null;
 
+const aboutOf = (ctx: InspectContext): NonNullable<InspectSectionsInput["about"]> | null =>
+  ctx.about ? { heading: ctx.about.title, lines: ctx.about.lines } : null;
+
 const historyOf = (model: InspectModel, heading: string): InspectSectionsInput["history"] =>
   model.history.length > 0
     ? { heading, rows: model.history.map((line) => ({ tag: line.roundTag, text: line.text })) }
@@ -173,8 +187,14 @@ export function panelSections(ctx: InspectContext): InspectSectionsInput {
           }
         : null,
     notes: [...countNotes(model, true), ...extraNotesOf(model)],
-    chipRows: [...linkRowsOf(model), ...(keywords ? [keywords] : []), ...(traits ? [traits] : [])],
+    chipRows: [
+      ...linkRowsOf(model),
+      ...linkedRowsOf(ctx),
+      ...(keywords ? [keywords] : []),
+      ...(traits ? [traits] : []),
+    ],
     yourPlay: yourPlayOf(ctx),
+    about: aboutOf(ctx),
     history: historyOf(model, t("inspect.history")),
   };
   return filled;
@@ -191,7 +211,8 @@ export function panelSectionCount(sections: InspectSectionsInput, ctx: InspectCo
     (sections.timing ? 1 : 0) +
     sections.notes.length +
     sections.chipRows.length +
-    (sections.yourPlay ? 1 : 0)
+    (sections.yourPlay ? 1 : 0) +
+    (sections.about ? 1 : 0)
   );
 }
 
@@ -203,7 +224,7 @@ export function sheetHeader(ctx: InspectContext): InspectSectionsInput {
     ...baseSections("paper"),
     perPlayer: perPlayerOf(model),
     notes: [...countNotes(model, false), ...extraNotesOf(model).map((note) => ({ title: "", text: note.text }))],
-    chipRows: [...linkRowsOf(model), ...(keywords ? [keywords] : [])],
+    chipRows: [...linkRowsOf(model), ...linkedRowsOf(ctx), ...(keywords ? [keywords] : [])],
   };
 }
 
@@ -233,6 +254,7 @@ export function sheetSections(ctx: InspectContext): InspectSectionsInput {
           }
         : null,
     yourPlay: yourPlayOf(ctx),
+    about: aboutOf(ctx),
     history: historyOf(model, t("inspect.historyShort")),
   };
 }

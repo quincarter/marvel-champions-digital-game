@@ -21,7 +21,9 @@ export type ExtrasEventDetail =
   /** The volume slider's track was pressed or dragged: 0 to 1 along it, `commit` on release. */
   | { readonly type: "volume"; readonly share: number; readonly commit: boolean }
   /** The volume slider's minus (-1) or plus (1). */
-  | { readonly type: "volume-step"; readonly direction: -1 | 1 };
+  | { readonly type: "volume-step"; readonly direction: -1 | 1 }
+  /** A mod setting on the Mod settings tab: a toggle's new state, or the chosen option's value (#1135). */
+  | { readonly type: "mod-setting"; readonly pack: string; readonly setting: string; readonly value: boolean | string };
 
 export type ExtrasEvent = CustomEvent<ExtrasEventDetail>;
 

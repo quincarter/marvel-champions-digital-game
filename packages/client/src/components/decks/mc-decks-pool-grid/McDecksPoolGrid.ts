@@ -111,6 +111,8 @@ export class McDecksPoolGrid extends LitElement {
         .picture=${card.picture}
         .titleText=${card.title}
         .cost=${card.cost}
+        cost-color=${card.costBadge?.color ?? ""}
+        cost-ink=${card.costBadge?.ink ?? ""}
         .caption=${card.caption}
         .copies=${card.quantity}
         .highlighted=${card.shown}

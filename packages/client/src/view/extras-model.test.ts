@@ -24,7 +24,9 @@ describe("extras tabs and tiles", () => {
       "art",
       "promos",
       "music",
+      "mods",
     ]);
+    expect(tabs.at(-1)).toMatchObject({ id: "mods", label: "Mod settings", name: "Mods" });
     expect(tabs[0]!.label).toBe(`Stories 0/${EXTRAS_ENTRIES.stories.length}`);
   });
 

@@ -22,6 +22,7 @@ import { pauseStatusOf } from "../view/pause-model.js";
 import { presenceGameOf } from "../view/discord-presence-game.js";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { MemoryGameStorage } from "../engine/game-storage.js";
+import { rulesPageModelOf } from "../scenes/rules/page-model.js";
 import { modularCandidatesFor } from "../view/modular-candidates.js";
 import { modularSetOptionsFor } from "../view/modular-sets.js";
 import { initialSetupDraft, toSessionConfig, type SetupDraft } from "../view/setup-draft.js";
@@ -122,12 +123,12 @@ describe("a scenario pack in the pickers", () => {
     expect(options.find((o) => o.id === "bomb_scare")?.descriptor?.startsWith("MOD PACK") ?? false).toBe(false);
   });
 
-  it("offers the pack scenario its own set as the recommendation, and no extras or options it would refuse", async () => {
+  it("offers the pack scenario its own set as the recommendation and the extra modular sets (#1135)", async () => {
     await installed();
     const scenario = currentScenarios().find((s) => s.id === SCENARIO_ID)!;
     expect(modularCandidatesFor(scenario)[0]).toMatchObject({ id: GEARS, recommended: true });
     const draft = draftAt(SCENARIO_ID);
-    expect(modularSetOptionsFor(draft, scenario, currentCardsById()).some((o) => o.kind === "extra")).toBe(false);
+    expect(modularSetOptionsFor(draft, scenario, currentCardsById()).some((o) => o.kind === "extra")).toBe(true);
     // The easier start is Apocalypse's own: not offered.
     const offer = offerOf(draft);
     expect(offer.easierStart).toBe(false);
@@ -174,6 +175,56 @@ describe("a game at a pack scenario or with a pack modular set", () => {
     // The base precon's hero keeps its own scan and needs no codes.
     expect(game.heroArt).toMatch(/^\/card-art\//);
     expect(game.heroArtCodes).toBeNull();
+  });
+
+  it("lists the pack's own sets under IN THIS GAME in the Rules reference, with the pack removed (#1135)", async () => {
+    await installed();
+    const update = await new LocalEngineHost(new MemoryGameStorage()).start({
+      scenarioId: SCENARIO_ID,
+      difficulty: "standard",
+      players: [PRECON],
+      seed: 5,
+      modularSetIds: [GEARS],
+    });
+    setLoadedPacks([]);
+    setGamePacks(update.config?.packs);
+    const { model } = rulesPageModelOf({
+      game: update.state,
+      scope: "table",
+      tab: "cardList",
+      query: "",
+      backGlyph: null,
+      cardScale: 1,
+      caption: 12,
+      image: () => ({ src: null }),
+      inspectRef: () => {},
+      inspectPool: () => {},
+    });
+    const setIds = (model.cards?.items ?? []).flatMap((item) => (item.kind === "set" ? [item.set.setId] : []));
+    expect(setIds).toContain(SCENARIO_ID);
+    expect(setIds).toContain(GEARS);
+  });
+
+  it("shuffles an extra modular set into the pack scenario's encounter deck (#1135)", async () => {
+    await installed();
+    const base = { scenarioId: SCENARIO_ID, difficulty: "standard" as const, players: [PRECON], seed: 5 };
+    const deckSize = async (extra: readonly string[]): Promise<number> => {
+      const { state } = await new LocalEngineHost(new MemoryGameStorage()).start({
+        ...base,
+        ...(extra.length > 0 ? { extraModularSetIds: extra } : {}),
+      });
+      return Object.values(state.encounterDecks).reduce((sum, d) => sum + d.deck.length, 0);
+    };
+    expect(await deckSize(["longshot"])).toBe((await deckSize([])) + 1);
+  });
+
+  it("refuses a set that isn't an extra modular set, or one added twice, at the pack scenario (#1135)", async () => {
+    await installed();
+    const base = { scenarioId: SCENARIO_ID, difficulty: "standard" as const, players: [PRECON], seed: 5 };
+    const start = (extraModularSetIds: readonly string[]) =>
+      new LocalEngineHost(new MemoryGameStorage()).start({ ...base, extraModularSetIds });
+    await expect(start(["crime"])).rejects.toThrow(/not an extra modular set/);
+    await expect(start(["longshot", "longshot"])).rejects.toThrow(/added twice/);
   });
 
   it("starts the pack's scenario with a base precon through the client's own host and resumes it with no packs loaded", async () => {

@@ -6,7 +6,8 @@
  * No Phaser and no worker: text is the browser's own.
  */
 import { signal, surface } from "../../tokens.js";
-import { PIP_GLYPH, faceScaleOf, statLineOf, type GeneratedFaceModel } from "../../view/generated-face-model.js";
+import { faceScaleOf, statLineOf, type GeneratedFaceModel } from "../../view/generated-face-model.js";
+import { RESOURCE_GLYPH_FAMILY, iconFontReady, resourceGlyph } from "../../view/resource-glyphs.js";
 
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
 const INK = `var(--mc-text-ink, ${css(surface.ink.hex)})`;
@@ -122,11 +123,13 @@ export function renderGeneratedFace(model: GeneratedFaceModel, width: number, he
 
   if (model.resourceIcons.length > 0) {
     const pip = Math.round(Math.max(10, 13 * s));
+    // The Champions resource icons, as on the canvas face (#1135); the letters only until the icon font has loaded.
+    const useIcons = iconFontReady();
     const pips = document.createElement("div");
     Object.assign(pips.style, { flex: "none", display: "flex", gap: "3px", padding: `${pad}px 0` });
     for (const icon of model.resourceIcons.slice(0, 6)) {
       const el = document.createElement("div");
-      el.textContent = PIP_GLYPH[icon];
+      el.textContent = resourceGlyph(icon, useIcons);
       Object.assign(el.style, {
         width: `${pip}px`,
         height: `${pip}px`,
@@ -136,7 +139,8 @@ export function renderGeneratedFace(model: GeneratedFaceModel, width: number, he
         background: COST,
         color: PAPER,
         fontWeight: "700",
-        fontSize: `${Math.round(8 * s)}px`,
+        fontSize: `${useIcons ? pip : Math.round(8 * s)}px`,
+        ...(useIcons ? { fontFamily: RESOURCE_GLYPH_FAMILY, fontWeight: "400" } : {}),
       });
       pips.append(el);
     }

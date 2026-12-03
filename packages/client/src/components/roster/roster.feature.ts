@@ -21,4 +21,7 @@ export const ROSTER_FEATURE = defineFeature<RosterEvent>(ROSTER_EVENT, {
   inspect: {
     cardId: ["string"],
   },
+  "house-rule": {
+    id: ["string"],
+  },
 });

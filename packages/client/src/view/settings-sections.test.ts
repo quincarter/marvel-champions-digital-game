@@ -30,6 +30,7 @@ describe("settingsSectionsOf", () => {
       "extra-modular-sets",
       "deck-list-on-open",
       "show-precon-decks",
+      "random-hero-from",
       "faded-campaign-art",
       "fade-color",
       "villain-auto",

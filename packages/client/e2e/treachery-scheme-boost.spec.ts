@@ -72,6 +72,30 @@ const boostedBeat = (page: Page): Promise<BoostedBeat | null> =>
       ).__mcVillainPhaseDebug?.boostedBeat?.() ?? null,
   );
 
+/**
+ * The one recorded command the Board now answers itself: "c2" picks Rhino, the only enemy, a mandatory pick with one
+ * candidate that the Board sends the moment it opens (`view/sole-target-answer.ts`, #1135). Every other command still
+ * has to replay as recorded.
+ */
+const SOLE_PICK = "c2";
+
+/** True once the engine has moved past `choiceId` (the Board answered it): waits briefly for the Board's own answer. */
+async function boardAnswered(page: Page, choiceId: string): Promise<boolean> {
+  const pendingId = (): Promise<string | null> =>
+    page.evaluate(async () => {
+      const { appSession } = (await import("/src/session.ts")) as unknown as {
+        appSession: () => { store: { state: { game?: { pendingChoice?: { choiceId: string } | null } } } };
+      };
+      return appSession().store.state.game?.pendingChoice?.choiceId ?? null;
+    });
+  try {
+    await waitFor(async () => ((await pendingId()) !== choiceId ? true : null), `the Board answers ${choiceId}`, 5_000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function dispatch(page: Page, command: unknown): Promise<boolean> {
   return page.evaluate(async (c) => {
     const { appSession } = (await import("/src/session.ts")) as unknown as {
@@ -115,7 +139,9 @@ test("issue #370: a treachery's scheme shows its boost card and breakdown, not t
   await settle(page);
 
   for (const [index, command] of COMMANDS.entries()) {
-    expect(await dispatch(page, command), `command ${index} replays`).toBe(true);
+    const sole = (command as { choiceId?: string }).choiceId === SOLE_PICK;
+    if (!(sole && (await boardAnswered(page, SOLE_PICK))))
+      expect(await dispatch(page, command), `command ${index} replays`).toBe(true);
     await settle(page);
     // The phase waits on START VILLAIN PHASE before it shows anything.
     const start = await villainDebugRect(page, "startRect");

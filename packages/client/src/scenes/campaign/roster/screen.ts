@@ -10,6 +10,7 @@ import { POOL_VERSION, currentCardsById, currentPool, currentPoolKey } from "../
 import { gatePanels } from "../../../dom/busy-gate.js";
 import { t } from "../../../i18n/translate.js";
 import { onLoadedPacksChange } from "../../../packs/pack-registry.js";
+import { installedSetupHouseRules } from "../../../packs/game-packs.js";
 import { appSession, campaignService, deckStorage } from "../../../session.js";
 import { tableRulesOf } from "../../../settings.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
@@ -27,6 +28,7 @@ import {
   unresolvedConflicts,
   type NameConflict,
 } from "../../../view/name-conflicts.js";
+import { seedHouseRules, toggledHouseRules } from "../../../view/house-rules.js";
 import { rollSeed } from "../../../view/seed.js";
 import "../../../views/roster/mc-roster-page/mc-roster-page.js";
 import { SCENES } from "../../keys.js";
@@ -66,6 +68,8 @@ export function startRosterScreen(
     balanced: data.balanced ?? null,
     campaignId: data.campaignId,
     expertCampaign: data.expertCampaign ?? false,
+    // "House rules on by default" pre-selects the installed rules it names; the player can change them until they sign.
+    houseRules: seedHouseRules(appSession().settings.houseRulesDefault, installedSetupHouseRules()),
     pickerSeat: null,
     search: new PickerSearch(worker, () => host.draw()),
     pickerRecs: null,
@@ -198,6 +202,8 @@ export function startRosterScreen(
     const seats = effectiveDecks().map((deck) => ({ identityCardId: deck.identityCardId, deck }));
     const tableRules = tableRulesOf(appSession().settings);
     const { campaignId, expertCampaign, balanced } = state;
+    // Locked from here: only a rule still installed is signed in, and the run keeps its own copy.
+    const houseRules = seedHouseRules(state.houseRules, installedSetupHouseRules());
     void signRun(
       {
         start: () =>
@@ -209,6 +215,7 @@ export function startRosterScreen(
             poolVersion: POOL_VERSION,
             seed: rollSeed(),
             ...(tableRules ? { tableRules } : {}),
+            ...(houseRules.length > 0 ? { houseRules } : {}),
           }),
         abandon: (id) => archiveRunOf(campaignService(), id),
         navigate: (record) =>
@@ -286,6 +293,9 @@ export function startRosterScreen(
         return void loadSavedDecks();
       case "inspect":
         return inspectIdentity(detail.cardId);
+      case "house-rule":
+        state.houseRules = toggledHouseRules(state.houseRules, detail.id, installedSetupHouseRules());
+        return host.draw();
     }
   };
 
@@ -329,9 +339,12 @@ export function startRosterScreen(
             ...PICKER_HEAD.filter((key) => keys.includes(key)),
             ...keys.filter((key) => key.startsWith("pick-") && !PICKER_HEAD.includes(key)),
           ]
-        : ["back", ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`), "cta"].filter((key) =>
-            keys.includes(key),
-          ),
+        : [
+            "back",
+            ...Array.from({ length: ROSTER_SEAT_COUNT }, (_, i) => `seat-${i + 1}`),
+            ...keys.filter((key) => key.startsWith("house-rule:")),
+            "cta",
+          ].filter((key) => keys.includes(key)),
     hoverBlocked: () => typing,
     focus: () => ({
       // Not while typing: a field with the caret already keeps the keys, and B / A / Start take the caret out (the focus

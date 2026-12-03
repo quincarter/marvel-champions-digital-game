@@ -450,6 +450,7 @@ export function quickstrikeAttack(ctx: Ctx, id: InstanceId): TriggerEvent | null
     attackedPlayerId: player.playerId,
     targetPlayerId: player.playerId,
     targetInstanceId: player.identity.instanceId,
+    keyword: "quickstrike",
   };
 }
 
