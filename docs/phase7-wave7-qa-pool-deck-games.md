@@ -31,6 +31,14 @@ characters are ready (before, only "take 3 damage" was). The Spider-Man 'Pool / 
 96 (seed 3, hero-ready, explore 3, 7 rounds), which is that pairing's `PINS` entry now; its `LONG_PINS` game (seed 6,
 explore 0, 11 rounds) ends `loss:cardAbility`.
 
+**Re-pin 2026-12-03 (#1156):** "an aspect card" now counts every player card type with an aspect, 'Pool included, so
+Spider-Woman's Superhuman Agility also goes off for 'Pool player side schemes, and the Spider-Woman 'Pool games play out
+differently. A rescan of that fixture (both defense modes, explore 0-3) found Rhino 1/96 wins (seed 12, balanced,
+explore 0, in 15 rounds), Morlock Siege 0/96 and Mister Sinister 0/96. Re-pinned from it: the Morlock Siege fast pin
+(seed 11, hero-ready, explore 2: all players defeated in 5), and all three long pins (Rhino seed 6 explore 1 main scheme
+in 16; Morlock Siege seed 1 explore 1 main scheme in 11; Mister Sinister seed 12 explore 2 card ability in 9; all
+hero-ready). The Rhino and Mister Sinister fast pins did not change.
+
 ## 2. Pinned games (`PINS`, 21, hero-ready unless noted)
 
 One game per pairing with every invariant of `built-deck-games.qa.test.ts` on every command (no refusal, no soft lock, no card in two zones, unique rule, attack/scheme arithmetic,
