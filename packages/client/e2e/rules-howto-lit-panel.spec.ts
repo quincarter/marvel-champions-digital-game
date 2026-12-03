@@ -234,9 +234,12 @@ test("on a desktop, a card picture in the Rules reference shows the hover popove
   await page.mouse.move(at.x, at.y);
   await waitFor(
     () =>
-      page.evaluate(() =>
-        document.querySelector<HTMLElement>(".mc-overlay-hover-popover")?.style.display === "block" ? true : null,
-      ),
+      page.evaluate(() => {
+        // Shown, with its scan loaded (a popover never opens on an empty box).
+        const popover = document.querySelector<HTMLElement>(".mc-overlay-hover-popover");
+        const img = popover?.querySelector("img");
+        return popover?.style.display === "block" && img?.complete && img.naturalWidth > 0 ? true : null;
+      }),
     "the hover popover shows",
     10_000,
   );

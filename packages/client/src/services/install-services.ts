@@ -4,6 +4,7 @@
  * (`FocusStopsController`), so they name no global. One teardown stops both.
  */
 import { CARDS_BY_ID } from "../content/pool.js";
+import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import { deepActiveElement } from "../dom/element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
 import { appSession } from "../session.js";
@@ -60,7 +61,9 @@ export function installPageServices(
   // A second popover for the overlays: only one of the two hears a card, as an overlay's pictures are not in the outlet.
   const overlayHover = overlays
     ? new HoverService({
-        cardOf: (cardId) => CARDS_BY_ID.get(cardId),
+        // The same cards and settings as the canvas popover these panels had: a custom pack's cards, a game's own pool.
+        cardOf: hoverCardOf,
+        shows: (card) => hoverKindShown(card, appSession().settings),
         scale: () => appSession().settings.cardHoverScale,
         viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
         allowed: () => overlays.allowed() && !isTextEntry(deepActiveElement()),

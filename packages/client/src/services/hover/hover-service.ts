@@ -44,6 +44,8 @@ export interface HoverDeps {
   readonly delayMs?: number;
   /** The popover element's class: `mc-hover-popover` for the page's, another for a second service (#1149). */
   readonly popoverClass?: string;
+  /** Whether the player wants a popover for this card at all (the Hero and Villain card popover settings). */
+  readonly shows?: (card: AnyCard | undefined) => boolean;
   /** Show the card however large its picture is drawn, as if every picture were in a `data-hover-large` page. */
   readonly anySize?: boolean;
 }
@@ -295,6 +297,11 @@ export class HoverService {
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    if (
+      this.#deps.shows &&
+      !this.#deps.shows(this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).card)
+    )
+      return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.#pending = { detail, ...(source ? { source } : {}), ...(picture ? { picture } : {}) };
     // The scan is asked for once the mouse has rested a moment, so a sweep across a row loads nothing.

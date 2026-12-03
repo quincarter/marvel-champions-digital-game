@@ -23,8 +23,8 @@ import {
   type CardFace,
 } from "../art/art-source.js";
 import { artKeyFor, cardArt, drawArt } from "../art/card-art.js";
-import { gameDeps, gameCardsById } from "../content/game-deps.js";
-import { currentCardsById } from "../content/pool.js";
+import { gameDeps } from "../content/game-deps.js";
+import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import type { FacedownHover } from "../scenes/board/context.js";
 import { SCENES } from "../scenes/keys.js";
 import { appSession } from "../session.js";
@@ -528,8 +528,7 @@ export class HoverPreview {
       // The Hero card popover and Villain card popover settings turn those two kinds off.
       const game = tableGame(appSession().store.state.game);
       const type = game ? cardOf(game, id)?.type : undefined;
-      if (type === "hero_identity" && !settings.hoverHeroCard) return null;
-      if (type === "villain" && !settings.hoverVillainCard) return null;
+      if (!hoverKindShown(type ? { type } : undefined, settings)) return null;
       // Every popover is the same size now, so even the hero panel gets one (the owner, 2026-10-14); skipping a card
       // already drawn large is opt-in.
       return this.deps.skipLarge !== true || hoverWorthShowing(rect) ? id : null;
@@ -540,8 +539,7 @@ export class HoverPreview {
     const cardId = slot === null ? undefined : plain.get(slot)?.cardId;
     if (slot === null || cardId === undefined) return null;
     const type = (plain.get(slot)?.card ?? hoverCardOf(cardId))?.type;
-    if (type === "hero_identity" && !settings.hoverHeroCard) return null;
-    if (type === "villain" && !settings.hoverVillainCard) return null;
+    if (!hoverKindShown(type ? { type } : undefined, settings)) return null;
     return hoverKeyOfCardId(slot);
   }
 
@@ -1105,17 +1103,6 @@ function recordIdOf(card: AnyCard): number {
     recordIds.set(card, id);
   }
   return id;
-}
-
-/**
- * A card named by id: the game on the table's own pool while a game is on, else what is installed now (the Mod Store's
- * gallery, the hero select), with the other as the fallback.
- */
-function hoverCardOf(cardId: string): AnyCard | undefined {
-  const inGame = tableGame(appSession().store.state.game) !== null;
-  return inGame
-    ? (gameCardsById().get(cardId) ?? currentCardsById().get(cardId))
-    : (currentCardsById().get(cardId) ?? gameCardsById().get(cardId));
 }
 
 const EMPTY_RECTS: ReadonlyMap<InstanceId, Rect> = new Map();
