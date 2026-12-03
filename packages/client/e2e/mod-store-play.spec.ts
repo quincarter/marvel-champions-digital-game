@@ -7,6 +7,7 @@ import {
   findText,
   focusRect,
   installPageHelpers,
+  isSceneUp,
   pressEndTurn,
   settle,
   trackPageErrors,
@@ -86,6 +87,29 @@ const turnMarker = (page: Page): Promise<{ round: number; step: string }> =>
     const game = mod.appSession().store.state.game;
     return { round: game.round, step: `${game.step.phase}:${game.step.kind}` };
   });
+
+/** Whether the game waits on a decision (a response window, a choice). */
+const choicePending = (page: Page): Promise<boolean> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game?: { pendingChoice?: unknown } } } };
+    };
+    return mod.appSession().store.state.game?.pendingChoice != null;
+  });
+
+/** Declines every optional response waiting on the player (a few at most), the way a player who wants none would. */
+async function declinePendingResponses(page: Page): Promise<void> {
+  for (let i = 0; i < 5 && (await choicePending(page)); i++) {
+    await waitForScene(page, "ChoiceOverlay");
+    await settle(page);
+    await clickText(page, "Decline", {
+      sceneKey: "ChoiceOverlay",
+      until: async () => !(await isSceneUp(page, "ChoiceOverlay")),
+    });
+    await settle(page);
+  }
+  expect(await choicePending(page), "no decision left open before End turn").toBe(false);
+}
 
 const identityPicture = (keys: readonly string[], face: "a" | "b"): boolean =>
   keys.some((key) => key.endsWith(`.01${face}.webp`));
@@ -194,6 +218,10 @@ for (const packId of communityHeroPackIds()) {
         15_000,
       );
     }
+    // A response the flip or the deal opened (Night Thrasher's Drop In, "after you change to hero form", when it is in
+    // the opening hand) is declined first: End turn is not offered while it waits, and `pressEndTurn` would read its
+    // sheet as the turn ending (#1154).
+    await declinePendingResponses(page);
     // End turn takes effect: the game moves on from the turn it was in (or a new round starts), not just a press on the Board.
     const before = await turnMarker(page);
     expect(before.step).toMatch(/^player:/);

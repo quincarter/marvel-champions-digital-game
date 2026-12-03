@@ -279,6 +279,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     state.deck =
       given && !state.campaign ? editableDeckOf(given, `deck-${crypto.randomUUID()}`, new Date().toISOString()) : given;
     state.savedDeck = state.campaign ? (data.savedDeck ?? given) : null;
+    state.beforeLoad = state.campaign ? (data.beforeLoad ?? null) : null;
     // One worker holds the pool and the search documents: the search ranks in it and the page's lists come from it.
     const searchClient = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
     state.poolSearch = new CardPoolSearch(
@@ -321,6 +322,24 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
         compose();
       });
     }
+    // A campaign seat's Load a deck lists the player's saved decks (issue #1150).
+    if (state.campaign)
+      visit.then(
+        deckStorage().list(),
+        (decks) => {
+          if (!alive()) return;
+          state.loadDecks = decks;
+          state.loadDecksFailed = false;
+          compose();
+        },
+        () => {
+          // Not "no saved decks": Load a deck stays live and reads storage again when pressed.
+          if (!alive()) return;
+          state.loadDecks = [];
+          state.loadDecksFailed = true;
+          compose();
+        },
+      );
     state.railTab = data.railTab === "games" ? "games" : "deck";
     state.tab = data.tab ?? startTab(data.railTab);
     this.#glyphs = new ControlGlyphs(
@@ -387,6 +406,9 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       compose,
       resetPool: () => {
         if (visit.alive) this.#resetPool();
+      },
+      resetScrolls: () => {
+        if (visit.alive) this.#scrolls.resetAll();
       },
       focusKey: (key) => {
         // A key or pad press keeps the ring where it was; a mouse press leaves it off.

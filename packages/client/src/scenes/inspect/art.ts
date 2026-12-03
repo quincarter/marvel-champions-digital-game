@@ -1,52 +1,83 @@
 /**
- * Inspect's picture, the one part that stays in the canvas: the scan (full size once it arrives) on a parchment ground,
- * drawn at the box the page leaves empty (`mc-inspect-card` / `mc-inspect-sheet`'s `artArea`) and shown through the
- * region's hole. The page asks `artStateOf` first (is there a scan, how tall is its box), the scene draws the picture
- * after the page has laid out.
+ * Inspect's picture: the scan, on a parchment ground, drawn whole as an image in the page's picture box
+ * (`mc-inspect-card` / `mc-inspect-sheet`). It used to be drawn in the canvas through a hole in the page, which showed
+ * the page underneath over a routed page, whose canvas is hidden (#1148). The picture now owes the canvas nothing: the
+ * image loads on its own, and its natural size (`ScanSizes`) decides the box's shape. A scan the table already holds as a
+ * texture gives that size at once, as a hint; Inspect never asks for one.
  */
 import type Phaser from "phaser";
 import type { ArtSource } from "../../art/art-source.js";
-import { cardArt, drawArt } from "../../art/card-art.js";
-import { surface } from "../../tokens.js";
-import type { Rect } from "../../view/layout.js";
+import type { PictureSource } from "@mc/ui";
+import type { PictureLeases } from "../../dom/picture-leases.js";
 import type { ScanSize } from "../../view/inspect-mode.js";
 
-export interface ArtState {
-  /** The texture key the scan is held under, or null when there is none to draw. */
-  readonly key: string | null;
-  readonly scan: ScanSize | null;
+/** The scan's size from a texture the table already loaded for it, without asking for one; null when there is none. */
+export function textureSizeOf(scene: Phaser.Scene, art: ArtSource | null): ScanSize | null {
+  if (!art || !scene.textures.exists(art.key)) return null;
+  const image = scene.textures.get(art.key).getSourceImage();
+  return image.width > 0 && image.height > 0 ? { width: image.width, height: image.height } : null;
 }
 
-/** Requests the scan (a redraw asks again every time) and says whether it is loaded and how big it is. */
-export function artStateOf(scene: Phaser.Scene, art: ArtSource | null): ArtState {
-  const key = cardArt(scene).request(scene, art);
-  if (!key || !scene.textures.exists(key)) return { key: null, scan: null };
-  const image = scene.textures.get(key).getSourceImage();
-  return { key, scan: { width: image.width, height: image.height } };
+/**
+ * The scan as the page draws it, an image in the picture box: its URL, held by `leases` while it is mounted (a custom
+ * pack's `blob:` URL), and the key to read it again by if it fails to load; null when there is no scan.
+ */
+export function scanPictureOf(leases: PictureLeases, art: ArtSource | null, missing: string): PictureSource | null {
+  const held = leases.image(art);
+  if (held.src === null) return null;
+  return { src: held.src, missing, ...(held.retry !== undefined ? { retry: held.retry } : {}) };
 }
 
-export class ArtLayer {
-  #objects: Phaser.GameObjects.GameObject[] = [];
-  readonly #scene: Phaser.Scene;
+/** Whether two sizes have visibly different shapes (height over width more than 1% apart). */
+const differentShape = (a: ScanSize, b: ScanSize): boolean =>
+  Math.abs(a.height / a.width - b.height / b.width) > 0.01 * (b.height / b.width);
 
-  constructor(scene: Phaser.Scene) {
-    this.#scene = scene;
+/** Reads an image's natural size: `done` with it once loaded, with null if it fails. */
+export type ImageProbe = (src: string, done: (size: ScanSize | null) => void) => void;
+
+const probeImage: ImageProbe = (src, done) => {
+  const image = new Image();
+  image.decoding = "async";
+  image.onload = () => done(image.naturalWidth > 0 ? { width: image.naturalWidth, height: image.naturalHeight } : null);
+  image.onerror = () => done(null);
+  image.src = src;
+};
+
+/**
+ * The natural size of each scan the page shows, read from the image itself, so the picture box takes the scan's shape
+ * (a landscape scheme, a portrait card) with no texture behind it. A size not yet known starts a read and is null
+ * (the box keeps its card shape); `onSize` is called when one arrives, so the scene redraws.
+ */
+export class ScanSizes {
+  readonly #sizes = new Map<string, ScanSize | "reading" | "failed">();
+  readonly #onSize: () => void;
+  readonly #probe: ImageProbe;
+  #disposed = false;
+
+  constructor(onSize: () => void, probe: ImageProbe = probeImage) {
+    this.#onSize = onSize;
+    this.#probe = probe;
   }
 
-  /** Draws the scan, `contain`ed in `rect`, over parchment; `alpha` follows the page's fade, `dy` its slide. */
-  draw(key: string | null, rect: Rect | null, alpha: number, dy: number): void {
-    this.clear();
-    if (!key || !rect || rect.width <= 0 || rect.height <= 0) return;
-    const at: Rect = { ...rect, y: rect.y + dy };
-    const ground = this.#scene.add.graphics();
-    ground.fillStyle(surface.parchment.hex, 1).fillRect(at.x, at.y, at.width, at.height).setAlpha(alpha);
-    const image = drawArt(this.#scene, key, at);
-    image?.setAlpha(alpha);
-    this.#objects = image ? [ground, image] : [ground];
+  /** The size to lay `src` out by: the image's own once read, else `hint` (a texture's), else null for now. */
+  sizeOf(src: string | null, hint: ScanSize | null = null): ScanSize | null {
+    if (src === null) return hint;
+    const known = this.#sizes.get(src);
+    if (known === undefined) {
+      this.#sizes.set(src, "reading");
+      this.#probe(src, (size) => {
+        if (this.#disposed) return;
+        this.#sizes.set(src, size ?? "failed");
+        // A redraw only when the box would change: no hint was laid out by, or the image's shape is not the hint's (a
+        // table copy is a scaled decode, so its proportions can be a little off).
+        if (size && (!hint || differentShape(size, hint))) this.#onSize();
+      });
+    }
+    return typeof known === "object" ? known : hint;
   }
 
-  clear(): void {
-    for (const object of this.#objects) object.destroy();
-    this.#objects = [];
+  dispose(): void {
+    this.#disposed = true;
+    this.#sizes.clear();
   }
 }

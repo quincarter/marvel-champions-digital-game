@@ -114,6 +114,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "settings-lit-panel.spec.ts",
+        "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
         "popups-lit-panel.spec.ts",
         "popup-swipe-dismiss.spec.ts",
@@ -137,6 +138,7 @@ export default defineConfig({
         "miles-morales-alter-ego-shuffle.spec.ts",
         "holdon.spec.ts",
         "campaign-deck-edit-parity.spec.ts",
+        "campaign-load-deck.spec.ts",
         "saga-phone-page.spec.ts",
         "campaign-cover-lit-panel.spec.ts",
         "campaign-roster-lit-panel.spec.ts",

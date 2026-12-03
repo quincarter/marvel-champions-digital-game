@@ -9,6 +9,7 @@ import { poolRowNote, poolTypeLine, subtitleCutFrom } from "../../view/deck-buil
 import { poolGridGeometry } from "../../view/deck-pool-grid.js";
 import { t } from "../../i18n/translate.js";
 import { bringsIndexFor, bringsLineOf } from "../../view/linked-cards.js";
+import { campaignRefusesCut } from "../../view/campaign-deck-edit-model.js";
 import { cardById } from "./pool-data.js";
 import type { PoolCardModel } from "../../components/deck-builder/mc-pool-cell/mc-pool-cell.types.js";
 import { PHONE_POOL_COLUMNS, POOL_MAX_COLUMNS } from "../../components/deck-builder/mc-pool-list/McPoolList.js";
@@ -91,7 +92,7 @@ function cardModel(
   const plusRefused = state.ruleRefusal(deck, card.id, 1);
   // A save in flight: the deck being written must not change under it.
   const saving = state.busy;
-  const minusOff = saving || !(quantity > 0 && !(campaignRow?.locked ?? false) && !frozen && minusRefused === null);
+  const minusOff = saving || !(quantity > 0 && !campaignRefusesCut(campaignRow, frozen) && minusRefused === null);
   const minusReason = frozen ? frozenReason : (campaignRow?.lockedReason ?? minusRefused ?? undefined);
   const plusOff = saving || (campaignRow?.refused ?? false) || frozen || plusRefused !== null || outsideNote !== null;
   const plusReason = frozen ? frozenReason : (campaignRow?.refusedReason ?? plusRefused ?? outsideNote ?? undefined);

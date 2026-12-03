@@ -176,6 +176,8 @@ export interface DeckBuilderFocusInput {
   readonly identityExtraIds?: readonly string[];
   /** A deck already saved can be deleted from the builder: its Delete button follows Clear. */
   readonly showDelete?: boolean;
+  /** A campaign seat's "Load a deck" (issue #1150). */
+  readonly showLoad?: boolean;
   /** Stops drawn on the pool search's own row after the field (its clear button, the grid/list view toggle). */
   readonly filterExtraIds?: readonly string[];
   /** The filters sit behind the "Filters" chip (a tablet), and whether it is open. Otherwise they are always shown. */
@@ -217,6 +219,7 @@ export function deckBuilderFocusOrder(input: DeckBuilderFocusInput): readonly st
     ...(input.chartIds ?? []),
     ...((input.showName ?? true) ? ["name"] : []),
     ...(input.deckListIds ?? []),
+    ...(input.showLoad ? ["load-deck"] : []),
     ...((input.showPreconClear ?? true) ? ["preconstructed", "clear"] : []),
     ...(input.showDelete ? ["delete"] : []),
     ...(input.rewardIds ?? []).map((id) => `reward:${id}`),

@@ -90,6 +90,10 @@ export const McInspectCardStyles = [
       border-bottom: 4px solid var(--mc-line-ink);
       margin-bottom: 0;
     }
+    .art mc-picture-tile {
+      position: absolute;
+      inset: 0;
+    }
     .missing {
       font-size: var(--mc-small-10, 10px);
       font-weight: 800;

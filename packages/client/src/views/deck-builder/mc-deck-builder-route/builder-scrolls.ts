@@ -17,6 +17,12 @@ export class BuilderScrolls {
     this.#offsets.delete("identity");
   }
 
+  /** Every list goes back to its top after the next draw (a whole deck loaded over the one being edited). */
+  resetAll(): void {
+    this.#toTop = true;
+    this.#offsets.clear();
+  }
+
   /** Reads where the drawn page's lists are, before it draws again. */
   remember(page: McDeckBuilderPage | null): void {
     const scrollers = page?.scrollers();

@@ -3,7 +3,7 @@
  * this, and draws the answer. The decisions are the model's and the engine's (`addCard`, `legalityOf`, the rule settings'
  * refusals, the campaign's): nothing is decided in an element, and a press an element let through is checked again here.
  */
-import type { AnyCard, CardId, CoreAspect, HeroIdentityCard, StarterDeck } from "@mc/content";
+import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard, StarterDeck } from "@mc/content";
 import { POOL_VERSION, currentPool, currentPoolKey, currentStarterDecks } from "../../content/pool.js";
 import {
   addCard,
@@ -39,6 +39,10 @@ import {
 } from "./builder-flows.js";
 import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
+import { t } from "../../i18n/translate.js";
+import { deckStorage } from "../../session.js";
+import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
+import { campaignDeckContextWithGrants, loadOverDraft, undoLoad } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -106,11 +110,29 @@ export class BuilderActions {
         host.inspect(detail.id, null);
         break;
       case "start":
-        this.#start(detail.id);
+        if (state.loadOpen) this.#load(detail.id);
+        else this.#start(detail.id);
         break;
       case "start-back":
         state.startFor = null;
+        state.loadOpen = false;
         host.compose();
+        break;
+      case "load":
+        if (loadActionModel(state)?.disabled !== null) break;
+        // The deck before a load is in memory and the precons ship with the game: the step opens with them whether or
+        // not the saved decks can be read, and a failed read is tried again alongside.
+        if (state.loadDecksFailed) {
+          const offline = state.beforeLoad !== null || (state.identity && loadChoicesOf(state.identity, []).length > 0);
+          void this.#rereadSavedDecks(Boolean(offline));
+          if (offline) {
+            state.loadOpen = true;
+            host.compose();
+          }
+        } else {
+          state.loadOpen = true;
+          host.compose();
+        }
         break;
       case "identity-card":
         if (state.identity) host.inspect(state.identity.id as string, { kind: "hero" });
@@ -315,6 +337,90 @@ export class BuilderActions {
   #open(cardId: string, face: string | null): void {
     const card: AnyCard | undefined = cardById().get(cardId);
     if (card) this.#host.inspect(cardId, face ? { kind: "flipSide" } : { kind: "front" });
+  }
+
+  /**
+   * Loads a saved deck or precon over a campaign seat's deck (issue #1150; MC10 p. 3), the campaign's own cards kept. The
+   * deck is only changed in the builder: Save changes writes it through `setSeatDeck`, Back leaves it as the run has it.
+   */
+  #load(id: string | null): void {
+    const { state } = this.#host;
+    state.loadOpen = false;
+    const deck = state.deck;
+    const identity = state.identity;
+    const campaign = state.campaign;
+    if (id === BEFORE_LOAD_ID && state.beforeLoad && deck && campaign) {
+      // The campaign's copies come back as the draft held them, moved by any reward choice made since the load.
+      const undone = undoLoad(state.beforeLoad, campaign.grants);
+      state.beforeLoad = null;
+      if (undone.grants !== campaign.grants)
+        state.campaign = {
+          ...campaign,
+          grants: undone.grants,
+          context: campaignDeckContextWithGrants(campaign.context, undone.grants),
+        };
+      this.#host.resetScrolls();
+      this.#host.setDeck(undone.deck);
+      state.status = t("deckBuilder.loadUndone");
+      this.#host.compose();
+      return;
+    }
+    const choice =
+      deck && identity && campaign && id !== null
+        ? loadChoicesOf(identity, state.loadDecks ?? []).find((c) => c.option.id === id)
+        : undefined;
+    if (!deck || !choice || !campaign || (state.campaignModel?.editingDisabled ?? false)) {
+      this.#host.compose();
+      return;
+    }
+    // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID). The campaign's
+    // copies are the draft's from then (MC10 p. 3), never counted again from a loaded deck's own copies of a title.
+    // A later load carries on from the draft as it stands: a reward cut after the first load stays cut. A reward the
+    // draft cut is left out of the builder's grants here, as the reward strip, the counts and the verdict should show
+    // it, so a loaded deck's own copy of the title is the player's; Save stores it so (`setSeatDeck`).
+    const load = loadOverDraft(state.beforeLoad, deck, choice.cards, campaign.grants);
+    if (load.grants !== campaign.grants)
+      state.campaign = {
+        ...campaign,
+        grants: load.grants,
+        context: campaignDeckContextWithGrants(campaign.context, load.grants),
+      };
+    state.beforeLoad = load.before;
+    this.#host.resetScrolls();
+    this.#host.setDeck({ ...deck, aspects: [...choice.aspects], cards: load.cards });
+    state.status = t("deckBuilder.loaded", { name: choice.name });
+    this.#host.compose();
+  }
+
+  /** The saved decks' first read failed: read them again, then open the step, or say storage could not be read. */
+  async #rereadSavedDecks(stepOpen = false): Promise<void> {
+    const host = this.#host;
+    const { state } = host;
+    if (!stepOpen) {
+      state.loadDecks = null;
+      host.compose();
+    }
+    let decks: readonly Deck[] | null = null;
+    try {
+      decks = await deckStorage().list();
+    } catch {
+      decks = null;
+    }
+    if (!host.screen.alive()) return;
+    state.loadDecks = decks ?? [];
+    state.loadDecksFailed = decks === null;
+    // The step is already open on the precons: it gains the saved decks, or says they couldn't be read.
+    if (stepOpen) {
+      if (decks === null) state.status = t("deckBuilder.loadReadFailed");
+      host.compose();
+      return;
+    }
+    // Read, the list may still hold nothing to load: say so (the button's own reason) rather than open an empty step.
+    const none = decks === null ? null : loadActionModel(state)?.disabled;
+    if (decks === null) state.status = t("deckBuilder.loadReadFailed");
+    else if (typeof none === "string") state.status = none;
+    else state.loadOpen = true;
+    host.compose();
   }
 
   #precon(): void {

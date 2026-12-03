@@ -121,6 +121,7 @@ const build = (over: Partial<BuildModel> = {}): BuildModel => ({
     note: null,
   },
   actions: {
+    load: null,
     precon: { label: "Precon", disabled: null },
     clear: { label: "Clear", disabled: null },
     delete: null,

@@ -18,6 +18,7 @@
 import Phaser from "phaser";
 import type { Deck } from "@mc/content";
 import type { CampaignDeckContext, CampaignGrant } from "@mc/engine";
+import type { BeforeLoad } from "../view/campaign-deck-edit-model.js";
 import type { DeckBuilderTab } from "../view/deck-builder-tabs.js";
 import { SCENES } from "./keys.js";
 import type { CampaignReturn } from "./campaign/routes.js";
@@ -48,6 +49,8 @@ export interface DeckBuilderSceneData {
   readonly campaign?: DeckBuilderCampaignData;
   /** Campaign mode: the deck as the run stores it, when `deck` already holds unsaved edits (back from Deck check). */
   readonly savedDeck?: Deck;
+  /** Campaign mode: the deck before a load this visit made (issue #1150), kept through Deck check so it can be had back. */
+  readonly beforeLoad?: BeforeLoad<Deck>;
   /** Open on the deck rail's From your games tab (Decks & Collection's "Build my own from this" / "Edit with these"). */
   readonly railTab?: "deck" | "games";
   /** Open on this narrow tab: coming back from Deck check, on the Deck tab that opened it. */

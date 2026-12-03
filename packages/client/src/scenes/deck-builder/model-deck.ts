@@ -1,12 +1,17 @@
 /** The deck's own side as the elements take it: aspects, name, verdict, rewards, charts, the list, and the buttons. */
 import { DECK_MIN_CARDS } from "@mc/engine";
+import { loadActionModel } from "./model-load.js";
 import type { Deck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import { cssOf } from "../../ui/theme.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
 import { SELECTABLE_ASPECTS, aspectCountFor, resetToPrecon } from "../../view/deck-builder-model.js";
-import { campaignDeckSizeLabel, campaignDeckSizeSplit } from "../../view/campaign-deck-edit-model.js";
+import {
+  campaignDeckSizeLabel,
+  campaignDeckSizeSplit,
+  campaignRefusesCut,
+} from "../../view/campaign-deck-edit-model.js";
 import {
   costCurveBars,
   deckCountText,
@@ -226,7 +231,7 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
     const cardId = entry.cardId as string;
     const row = state.campaignRowFor(cardId);
     const refused = state.ruleRefusal(deck, entry.cardId, -1);
-    const off = (row?.locked ?? false) || frozen || refused !== null;
+    const off = campaignRefusesCut(row, frozen) || refused !== null;
     return {
       cardId,
       name: entry.name,
@@ -262,6 +267,7 @@ export function actionsModel(state: BuilderState, deck: Deck): BuilderActionsMod
   const canDelete = !campaign && state.savedDeck !== null;
   const precon = !campaign ? resetToPrecon(deck, state.identity!, currentStarterDecks()) : null;
   return {
+    load: loadActionModel(state),
     precon: campaign
       ? null
       : {

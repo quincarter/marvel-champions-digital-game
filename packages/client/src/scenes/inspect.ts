@@ -7,11 +7,12 @@
  *
  * **The screen is one page element**, `mc-inspect-page` (`views/inspect/`), in two shapes chosen by
  * `view/inspect-mode.ts`: the card panel beside an ink "Rules & state" panel (every non-phone form factor, tablet
- * included), or P14's bottom sheet (a phone). The page is CSS only; the scene gives it what the engine, the glossary and
- * the card's history say (`scenes/inspect/page-model.ts`), listens for its one `mc-inspect-page` event and keeps the pad and
- * keyboard (the arrows step through the hand, Enter presses the primary button, Esc closes). The card's picture is the one
- * part that stays in the canvas (`scenes/inspect/art.ts`), shown through a hole at the page's picture box, as are the
- * guided mode's `TRY THIS` stamp and strip. This scene decides nothing: it asks and shows the answer.
+ * included), or P14's bottom sheet (a phone). The page is CSS only; the scene gives it what the engine, the glossary
+ * and the card's history say (`scenes/inspect/page-model.ts`), listens for its one `mc-inspect-page` event and keeps
+ * the pad and keyboard (the arrows step through the hand, Enter presses the primary button, Esc closes). The card's
+ * picture is an image in the page (`scenes/inspect/art.ts`), so it shows over a routed page, whose canvas is hidden
+ * (#1148); the guided mode's `TRY THIS` stamp and strip stay in the canvas, shown through holes in the page (they only
+ * come up over the board). This scene decides nothing: it asks and shows the answer.
  *
  * Z-ORDER VS. THE PENDING-CHOICE OVERLAY (`scenes/choice.ts`)
  * ---------------------------------------------------------------------------
@@ -51,7 +52,7 @@ import { drawGuideStrip, GUIDE_STRIP_HEIGHT } from "../ui/guide-strip.js";
 import { destroyChildren } from "../ui/destroy-children.js";
 import { onTap } from "../ui/tap.js";
 import { legalEntriesOf } from "../view/highlights.js";
-import { inspectModeOf, sheetStacked, type ScanSize } from "../view/inspect-mode.js";
+import { inspectModeOf, sheetStacked } from "../view/inspect-mode.js";
 import { glyphsForShortcut } from "../view/input-glyph-model.js";
 import { glyphSetOf } from "../view/input-mode.js";
 import type { ShortcutId } from "../view/input-shortcuts.js";
@@ -62,7 +63,9 @@ import { POOL_STATS_NAMES } from "../view/player-stats-names.js";
 import { tableGame } from "../view/table-game.js";
 import { bindGamepad, bindKeyboard } from "./board/input.js";
 import type { BoardScene } from "./board.js";
-import { ArtLayer, artStateOf, type ArtState } from "./inspect/art.js";
+import { scanPictureOf, ScanSizes, textureSizeOf } from "./inspect/art.js";
+import { PictureLeases } from "../dom/picture-leases.js";
+import { t } from "../i18n/translate.js";
 import type { InspectData } from "./inspect/data.js";
 import type { InspectContext, InspectOps } from "./inspect/context.js";
 import { buildPage } from "./inspect/page-model.js";
@@ -99,9 +102,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
   #unsubscribe: (() => void) | null = null;
   /** Phone only: "Full rules text" grows the sheet to the full viewport. Resets on step/reopen. */
   #expanded = false;
-  #art!: ArtLayer;
-  #artState: ArtState = { key: null, scan: null };
-  #unscroll: (() => void) | null = null;
+  #scanSizes: ScanSizes | null = null;
+  /** Holds the picture's URL while the page shows it (a custom pack's `blob:` URL), from one rebuild to the next. */
+  #leases = new PictureLeases();
   /** Whether the last draw worded its close controls for a controller. */
   #padWording = false;
   /** What each button's id runs this rebuild, and what Enter presses. */
@@ -144,11 +147,15 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     this.#note = data.note;
     this.#expanded = false;
 
-    this.#art = new ArtLayer(this);
+    this.#leases = new PictureLeases();
+    // The scan's own size, read from the image, shapes the picture box: its arrival redraws the page.
+    this.#scanSizes = new ScanSizes(() => {
+      if (this.sys.isActive()) this.#rebuild();
+    });
     // No shield and no route of its own: the page dismisses on its own backdrop zone, and the pad and keyboard are bound below.
     const { element, region } = this.openOverlay({
       tag: "mc-inspect-page",
-      motion: () => this.#placeArt(),
+      motion: true,
       glyphs: true,
       shield: false,
       route: null,
@@ -159,6 +166,8 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     element.addEventListener("mc-inspect-page", (event) => {
       if (this.takePress()) this.#heard(event.detail);
     });
+    // A pack scan that fails to load is read again; its arrival redraws the page.
+    this.#leases.watch(element);
     // The card hover popover is drawn in the canvas (its box a hole in the panel); a linked-card chip raises the events.
     const hover = new HoverPreview(this, {
       cardIds: () => this.#cards?.hovered() ?? new Map(),
@@ -177,7 +186,7 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     const { store } = appSession();
     // Only a card in a game can change underneath the sheet.
     if (!this.#subject.card && !this.#subject.reference) this.#unsubscribe = store.subscribe(() => this.#rebuild());
-    // A scan that arrives while the sheet is open should appear in it.
+    // A card's picture source can change while the sheet is open (an art language or pack change): redraw with the new one.
     const artOff = cardArt(this).onArrived(() => this.#rebuild());
 
     // The same intents the Board and the choice sheet speak, so a pad works here too.
@@ -200,7 +209,9 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       this.#cards = null;
       this.#unsubscribe?.();
       this.#unsubscribe = null;
-      this.#unscroll?.();
+      this.#leases.dispose();
+      this.#scanSizes?.dispose();
+      this.#scanSizes = null;
       artOff();
       // Clear the headless click-through hook with the scene, or a script polling it would believe the sheet is still open.
       if (__MC_TEST_HOOKS__) delete (window as unknown as { __mcInspectDebug?: unknown }).__mcInspectDebug;
@@ -478,7 +489,6 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // Re-claimed every rebuild so a later villain-phase/choice claim in the same tick never wins.
     this.scene.bringToTop(SCENES.inspect);
     destroyChildren(this);
-    this.#art.clear();
     this.#padWording = this.#padInUse();
     this.#lastPlayRect = null;
 
@@ -493,14 +503,16 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     // current step is teaching.
     const strip =
       this.#isGuidePick() && isTabbed(formFactor) ? (this.#boardScene()?.inspectStripContent() ?? null) : null;
-    this.#artState = artStateOf(this, model.art);
+    this.#leases.begin();
+    const picture = scanPictureOf(this.#leases, model.art, model.hidden ? t("inspect.facedown") : t("inspect.noScan"));
+    const scan = this.#scanSizes?.sizeOf(picture?.src ?? null, textureSizeOf(this, model.art)) ?? null;
     const mode = inspectModeOf({ width, height });
     const built = buildPage(this.#context(model), this.#ops(), {
       mode,
       stacked: sheetStacked({ width, height }, appSession().settings.inspectCard),
       expanded: this.#expanded,
-      hasArt: this.#artState.key !== null,
-      scan: this.#artState.scan as ScanSize | null,
+      picture,
+      scan,
       desktop: formFactor === "desktop",
       stripHeight: strip ? GUIDE_STRIP_HEIGHT : 0,
     });
@@ -511,25 +523,22 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
       (page) => {
         page.input = built.input;
       },
-      { then: () => this.#afterRender(model.status.playable === true, strip) },
+      {
+        then: () => {
+          // The new picture is mounted: the last pass's holds can go.
+          this.#leases.end();
+          this.#afterRender(model.status.playable === true, strip);
+        },
+      },
     );
     // `destroyChildren` took the popover's container with the rest, and the hover still holds it (its hole would stay
     // up over an empty canvas, #1135): a scan arriving for the hovered card is what rebuilds the sheet mid-hover.
     this.#hover?.onDraw();
   }
 
-  /** The page has laid out: the picture, the guide's stamp and strip go where it left room for them. */
+  /** The page has laid out: the guide's stamp and strip go where it left room for them. */
   #afterRender(playable: boolean, strip: ReturnType<BoardScene["inspectStripContent"]>): void {
     const page = this.overlay!.element;
-    this.#placeArt();
-    // The sheet's body scrolls under its picture: the picture follows.
-    this.#unscroll?.();
-    const scroller = page.input?.mode === "sheet" ? page.scroller : null;
-    if (scroller) {
-      const follow = (): void => this.#placeArt();
-      scroller.addEventListener("scroll", follow, { passive: true });
-      this.#unscroll = () => scroller.removeEventListener("scroll", follow);
-    }
     const area = page.stripArea;
     if (strip && area) drawGuideStrip(this, this.overlay!.region.rectOf(area), strip);
     const play = this.#stopRect("play");
@@ -545,38 +554,11 @@ export class InspectOverlay extends OverlayScene<"mc-inspect-page"> {
     return stop && mounted ? mounted.region.rectOf(stop.element) : null;
   }
 
-  /** The picture box in game coordinates as the page has it now (sliding with the entrance), clipped to the sheet's scroller. */
-  #artRect(): Rect | null {
-    const mounted = this.overlay;
-    const page = mounted?.element;
-    const area = page?.artArea;
-    if (!mounted || !page || !area || !page.isConnected) return null;
-    const rect = mounted.region.rectOf(area);
-    const scroller = page.input?.mode === "sheet" ? page.scroller : null;
-    if (!scroller) return rect;
-    const view = mounted.region.rectOf(scroller);
-    const x = Math.max(rect.x, view.x);
-    const y = Math.max(rect.y, view.y);
-    const right = Math.min(rect.x + rect.width, view.x + view.width);
-    const bottom = Math.min(rect.y + rect.height, view.y + view.height);
-    return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
-  }
-
-  #placeArt(): void {
-    const mounted = this.overlay;
-    const area = mounted?.element.artArea;
-    if (!area || this.#artState.key === null) return this.#art.clear();
-    // Drawn at the whole box (so a scrolled-off part is simply cut by the page above it), shown through the visible part.
-    this.#art.draw(this.#artState.key, mounted!.region.rectOf(area), this.alpha, 0);
-  }
-
-  /** What shows through the page: the picture, the guide's stamp and the guide's strip. */
+  /** What shows through the page: the guide's stamp, the card hover popover and the guide's strip. */
   #holes(): readonly Rect[] {
     const mounted = this.overlay;
     if (!mounted) return [];
     const holes: Rect[] = [];
-    const art = this.#artState.key !== null ? this.#artRect() : null;
-    if (art) holes.push(art);
     // The stamp's own box, not the Play button it sits on: the button is the panel's, and a hole over it would erase it.
     const stamp = this.#guideStamp.stampRect(this);
     if (stamp) holes.push(stamp);
