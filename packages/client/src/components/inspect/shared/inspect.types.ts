@@ -1,4 +1,4 @@
-import type { ControlGlyph, PopupButton } from "@mc/ui";
+import type { ControlGlyph, PictureSource, PopupButton } from "@mc/ui";
 
 /** Which of Inspect's two shapes the page draws: the card beside Rules & state, or the phone's bottom sheet. */
 export type InspectMode = "panels" | "sheet";
@@ -115,6 +115,11 @@ export interface InspectCardInput {
   readonly pips: { readonly icons: readonly string[]; readonly label: string } | null;
   readonly footerLeft: string;
   readonly footerRight: string;
+  /**
+   * The scan, drawn in the picture box as an image (a leased URL, `dom/picture-leases.ts`); null when there is none to
+   * show. It is in the page, not the canvas, so it shows over a routed page, whose canvas is hidden (#1148).
+   */
+  readonly picture: PictureSource | null;
   /** Said where the picture would be when the scene has none ("no scan", "facedown"); null while a picture shows. */
   readonly artMissing: string | null;
   /** The picture box's height over its width. */

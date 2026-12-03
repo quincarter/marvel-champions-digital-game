@@ -1,8 +1,9 @@
 /**
- * The card face the page draws, from the view model: the words under their translated labels. The picture is the scene's
- * (`art.ts`); this only says whether there is one (`artMissing`) and how tall its box is (`artAspect`).
+ * The card face the page draws, from the view model: the words under their translated labels, the scan the scene hands
+ * over (`picture`), or what to say in its place (`artMissing`), and how tall its box is (`artAspect`).
  */
 import type { ResourceIconType } from "@mc/content";
+import type { PictureSource } from "@mc/ui";
 import { t } from "../../i18n/translate.js";
 import { resourceGlyph } from "../../view/resource-glyphs.js";
 import { statLineOf } from "../../view/inspect-model.js";
@@ -18,8 +19,8 @@ export function resourcePipLabel(model: InspectModel): string {
 }
 
 export interface CardFaceOptions {
-  /** Whether the scene has a scan to draw; false says "no scan" (or "facedown") in its place. */
-  readonly hasArt: boolean;
+  /** The scan to draw, once the scene has it; null says "no scan" (or "facedown") in its place. */
+  readonly picture: PictureSource | null;
   readonly artAspect: number;
   readonly largeText: boolean;
 }
@@ -46,7 +47,8 @@ export function cardFaceOf(model: InspectModel, options: CardFaceOptions): Inspe
         : null,
     footerLeft: model.footerLeft,
     footerRight: model.footerRight,
-    artMissing: options.hasArt ? null : model.hidden ? t("inspect.facedown") : t("inspect.noScan"),
+    picture: options.picture,
+    artMissing: options.picture ? null : model.hidden ? t("inspect.facedown") : t("inspect.noScan"),
     artAspect: options.artAspect,
     largeText: options.largeText,
   };
