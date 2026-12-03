@@ -39,7 +39,7 @@
       "Borja (@javgoro) reported progress syncing slowly between devices on Discord."
     ],
     "v1.2.0": ["@kirangp reported the iOS app stopping at launch, on #1085."],
-    "v1.3.0": ["kitkat reported #1104 on Discord."]
+    "v1.3.0": ["kitkat reported #1104 on Discord.", "LordSkrSkr asked for #1150 on Discord."]
   },
   "exclude": []
 }

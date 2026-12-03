@@ -684,7 +684,7 @@
         </div>
         <div class="tile">
           <h4>Reporters</h4>
-          <div class="n">6</div>
+          <div class="n">8</div>
           <p>players whose reports and ideas shaped this release.</p>
         </div>
       </section>
@@ -847,8 +847,8 @@
 
       <!-- ============ HOUSE RULES ============ -->
       <div class="band">
-        <h2>House rules and mods</h2>
-        <div class="lab">Issue #1135 · PR #1136</div>
+        <h2>House rules, mods and campaigns</h2>
+        <div class="lab">Issues #1135, #1150 · PRs #1136, #1152</div>
       </div>
       <div class="shots s2">
         <figure class="a">
@@ -883,6 +883,27 @@
           </li>
           <li>A "Mod settings" tab under Extras lists each installed mod's own switches and choices.</li>
         </ul>
+      </div>
+      <div class="shots s-phone">
+        <div class="box">
+          <h3>Load a deck between scenarios</h3>
+          <p>
+            <b>Between scenarios, a campaign seat can load one of your saved decks</b> or a precon for the same hero,
+            instead of editing the current deck card by card. The campaign's own cards, such as obligations and rewards,
+            carry over. A deck frozen by an expert campaign can't be swapped. Asked for by LordSkrSkr on Discord
+            (#1150).
+          </p>
+        </div>
+        <figure class="a">
+          <img
+            src="img/load-deck-phone.webp"
+            alt="Choosing a deck for Spider-Man's seat in The Rise of Red Skull on an iPhone SE-size screen: two saved decks, the Justice precon or Keep my deck"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>Load a deck, between scenarios</figcaption>
+        </figure>
       </div>
 
       <!-- ============ PHONES ============ -->
@@ -953,7 +974,9 @@
       <!-- ============ YOU ASKED ============ -->
       <div class="band">
         <h2>You asked, we fixed</h2>
-        <div class="lab">Issues #1098, #1110, #1114, #1135, #1137 · PRs #1116, #1127, #1130, #1136, #1139</div>
+        <div class="lab">
+          Issues #1098, #1110, #1114, #1135, #1137, #1156 · PRs #1116, #1127, #1130, #1136, #1139, #1158
+        </div>
       </div>
       <div class="shots s-phone">
         <div class="cards">
@@ -975,11 +998,19 @@
             </p>
           </div>
           <div class="paper">
-            <div class="eb">#1137 · reported by @FirePenguin17</div>
+            <div class="eb">#1137, #1157 · reported by @FirePenguin17 and @milanga</div>
             <h3>Uncertain Loyalties flips</h3>
             <p>
               Spider-Woman's obligation <b>offers the flip to alter-ego form</b> when it is revealed, as the printed
               card says.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1156 · reported by @FirePenguin17</div>
+            <h3>Superhuman Agility, on schemes</h3>
+            <p>
+              Spider-Woman's Superhuman Agility <b>goes off when she plays an aspect player side scheme</b> such as Call
+              for Backup, and Jessica Drew's Apartment can find aspect resources such as The Power of Leadership.
             </p>
           </div>
           <div class="paper">
@@ -1022,16 +1053,23 @@
       <!-- ============ ALSO ============ -->
       <div class="band">
         <h2>Also in v1.3.0</h2>
-        <div class="lab">PRs #1073, #1105, #1119, #1121, #1124, #1128, #1141, #1142, #1143, #1144</div>
+        <div class="lab">
+          PRs #1073, #1105, #1119, #1121, #1124, #1128, #1141, #1142, #1143, #1144, #1151, #1153, #1155
+        </div>
       </div>
       <div class="box">
         <ul class="ck">
           <li>The card hover waits for the card's picture, instead of opening on an empty box first (#1138).</li>
+          <li>Inspect shows the card's picture again over Decks &amp; Collection and the campaign screens (#1148).</li>
+          <li>Hovering a card in Rules or another panel over a menu page shows the card popover again (#1149).</li>
           <li>What Doesn't Kill Me says "nothing to heal" instead of "Can't afford" when there's nothing to heal.</li>
           <li>When a hero is defeated, the log no longer lists their whole deck as discarded from the top.</li>
           <li>A hand card's tag stays readable under the focus ring on phones.</li>
           <li>On Decks, the Import / Export buttons no longer cover the MarvelCDB link field.</li>
-          <li>A benchmark for the menu screens, the docs on the current tech stack, and Lit named in Credits.</li>
+          <li>
+            A benchmark for the menu screens, the docs on the current tech stack, Lit named in Credits, and steadier e2e
+            tests.
+          </li>
           <li>The README's download buttons point at v1.2.0, and this report, in English and Spanish.</li>
         </ul>
       </div>
@@ -1051,7 +1089,7 @@
           </div>
           <div class="person">
             <h3>@FirePenguin17</h3>
-            <p>Reported <b>#1110</b>, <b>#1114</b> and <b>#1137</b>.</p>
+            <p>Reported <b>#1110</b>, <b>#1114</b>, <b>#1137</b> and <b>#1156</b>.</p>
           </div>
           <div class="person">
             <h3>@kitk007</h3>
@@ -1066,8 +1104,16 @@
             <p>Reported Molecular Decay's hidden cards, <b>#1098</b>.</p>
           </div>
           <div class="person wide">
+            <h3>@milanga</h3>
+            <p>Reported Uncertain Loyalties' missing flip too, <b>#1157</b>.</p>
+          </div>
+          <div class="person">
             <h3>kitkat</h3>
             <p>Reported the iPhone card view's buttons on Discord, <b>#1104</b>.</p>
+          </div>
+          <div class="person">
+            <h3>LordSkrSkr</h3>
+            <p>Asked on Discord to load a saved deck into a campaign, <b>#1150</b>.</p>
           </div>
         </div>
       </section>
@@ -1080,22 +1126,22 @@
       <section class="stats" aria-label="Code shipped since v1.2.0">
         <div class="tile">
           <h4>Pull requests</h4>
-          <div class="n">30</div>
+          <div class="n">35</div>
           <p>merged into main.</p>
         </div>
         <div class="tile">
           <h4>Files changed</h4>
-          <div class="n">1,260</div>
+          <div class="n">1,306</div>
           <p>across the client, the engine, the cards and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines added</h4>
-          <div class="n c-green">73,917</div>
+          <div class="n c-green">76,478</div>
           <p>the routed pages, the play notes, their tests and this report.</p>
         </div>
         <div class="tile">
           <h4>Lines removed</h4>
-          <div class="n c-red">13,352</div>
+          <div class="n c-red">13,586</div>
           <p>across the same pull requests.</p>
         </div>
       </section>
