@@ -30,6 +30,7 @@ import {
   type GameEvent,
   type GameState,
   type TableRules,
+  type CampaignGrant,
 } from "@mc/engine";
 import type { SessionConfig, SavedGame } from "../engine/host.js";
 import type { SaveMeta } from "../engine/game-storage.js";
@@ -43,7 +44,12 @@ import {
   type PackCampaignRef,
 } from "../engine/campaign-storage.js";
 import { sameToken, tokenOf } from "../engine/campaign-token.js";
-import { markRewardsLeftOut, reconcileRewards, setRewardIncluded } from "../view/campaign-deck-edit-model.js";
+import {
+  markRewardsLeftOut,
+  reconcileRewards,
+  rewardsLeftOutSince,
+  setRewardIncluded,
+} from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
 import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
@@ -542,8 +548,8 @@ export class CampaignService {
     record: CampaignRecord,
     seatNumber: number,
     deck: Deck,
-    /** Rewards the builder's draft left out though `deck` holds an own copy of the title (`rewardsCutByLoad`). */
-    rewardsCut: readonly CardId[] = [],
+    /** The builder's grants: a reward they leave out stays out, though `deck` holds an own copy of its title (issue #1150). */
+    draftGrants: readonly CampaignGrant[] = [],
   ): Promise<CampaignRecord> {
     if (record.attempt) throw new Error("discard the composed issue before editing a deck");
     const seat = record.seats.find((candidate) => candidate.seatNumber === seatNumber);
@@ -558,7 +564,10 @@ export class CampaignService {
           ? {
               ...candidate,
               deck: { identityCardId: deck.identityCardId, aspects: deck.aspects, cards: deck.cards },
-              grants: reconcileRewards(deck, markRewardsLeftOut(candidate.grants, rewardsCut)),
+              grants: reconcileRewards(
+                deck,
+                markRewardsLeftOut(candidate.grants, rewardsLeftOutSince(candidate.grants, draftGrants)),
+              ),
             }
           : candidate,
       ),

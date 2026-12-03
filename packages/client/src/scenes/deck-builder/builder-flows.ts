@@ -11,7 +11,7 @@ import {
   campaignDeckContextWithGrants,
   campaignDeckVerdictOf,
   setRewardIncluded,
-  rewardsCutByLoad,
+  unmarkLoadCut,
 } from "../../view/campaign-deck-edit-model.js";
 import { loadGlobalVillainCards } from "../../global-stats/global-stats-client.js";
 import { shareFinishedGamesNow } from "../../global-stats/share-now.js";
@@ -123,9 +123,8 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     return;
   }
   try {
-    // A reward the draft cut before a load stays out, even where the loaded deck holds its own copy of the title.
-    const cut = state.beforeLoad ? rewardsCutByLoad(state.beforeLoad, deck.cards, campaign.grants) : [];
-    await campaignService().setSeatDeck(record, campaign.seatNumber, deck, cut);
+    // A reward a load left out (the draft had cut it) stays out, even where the loaded deck holds its own copy of the title.
+    await campaignService().setSeatDeck(record, campaign.seatNumber, deck, campaign.grants);
   } catch (error) {
     state.busy = false;
     state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");
@@ -189,6 +188,9 @@ export async function toggleReward(host: BuilderHost, cardId: CardId, included: 
     return;
   }
   const edit = setRewardIncluded(deck, campaign.grants, cardId, included);
+  // A reward a load left out and the player put back is theirs now: undo no longer takes that mark back.
+  if (included && state.beforeLoad && edit.grants !== campaign.grants)
+    state.beforeLoad = unmarkLoadCut(state.beforeLoad, cardId);
   state.campaign = {
     ...campaign,
     grants: edit.grants,

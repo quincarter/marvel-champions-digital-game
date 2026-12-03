@@ -4,9 +4,14 @@ import type { CardId, DeckContents } from "@mc/content";
 import {
   beforeLoadOf,
   campaignCopiesNow,
+  loadOverDraft,
+  setRewardIncluded,
+  undoLoad,
+  unmarkLoadCut,
   markRewardsLeftOut,
   reconcileRewards,
   rewardsCutByLoad,
+  rewardsLeftOutSince,
   loadIntoCampaignSeat,
   reloadCopies,
   withCopies,
@@ -198,5 +203,67 @@ describe("a reward cut before a load stays out on Save (issue #1150)", () => {
     const reloaded = withCopies([], reloadCopies(cutThen, draft.cards, leftOut).copies);
     const withReward = withCopies(reloaded, [{ cardId: id("reward"), quantity: 1 }]);
     expect(rewardsCutByLoad(cutThen, withReward, included)).toEqual([]);
+  });
+});
+
+describe("rewardsLeftOutSince", () => {
+  it("names each reward the builder left out that storage still includes, and nothing storage already left out", () => {
+    const stored = [grant("r1", { optional: true }), grant("r2", { optional: true, leftOut: true })];
+    const draft = [grant("r1", { optional: true, leftOut: true }), grant("r2", { optional: true, leftOut: true })];
+    expect(rewardsLeftOutSince(stored, draft)).toEqual(["r1"]);
+    expect(rewardsLeftOutSince(stored, stored)).toEqual([]);
+  });
+});
+
+describe("load and undo over a reward (issue #1150)", () => {
+  const R = id("reward");
+  const stored = [grant("must"), grant("reward", { optional: true })];
+  const base: DeckContents = {
+    identityCardId: id("hero"),
+    aspects: ["justice"],
+    cards: [
+      { cardId: id("own-a"), quantity: 2 },
+      { cardId: id("must"), quantity: 1 },
+    ],
+  };
+  const keptR: DeckContents = { ...base, cards: [...base.cards, { cardId: R, quantity: 1 }] };
+  const withOwnR = [
+    { cardId: id("own-b"), quantity: 1 },
+    { cardId: R, quantity: 1 },
+  ];
+  /** What Save stores (`setSeatDeck`): the builder's left-out rewards first, then `reconcileRewards`. */
+  const saved = (deck: DeckContents, draftGrants: readonly CampaignGrant[]) =>
+    reconcileRewards(deck, markRewardsLeftOut(stored, rewardsLeftOutSince(stored, draftGrants)));
+  const leftOut = (grants: readonly CampaignGrant[]) => grants.find((g) => g.cardId === R)?.leftOut === true;
+
+  it("cut, then load a deck holding the title: Save stores the reward left out, the own copy counted as the player's", () => {
+    const load = loadOverDraft(null, base, withOwnR, stored);
+    expect(leftOut(load.grants)).toBe(true);
+    expect(leftOut(saved({ ...base, cards: load.cards }, load.grants))).toBe(true);
+  });
+
+  it("cut, load, then put the reward back on the strip: Save keeps it included", () => {
+    const load = loadOverDraft(null, base, withOwnR, stored);
+    const edit = setRewardIncluded({ ...base, cards: load.cards }, load.grants, R, true);
+    expect(leftOut(edit.grants)).toBe(false);
+    expect(unmarkLoadCut(load.before, R).loadCut).toEqual([]);
+    expect(leftOut(saved(edit.deck, edit.grants))).toBe(false);
+  });
+
+  it("keep, load, cut, load again, undo: the reward comes back, included", () => {
+    const first = loadOverDraft(null, keptR, [{ cardId: id("own-b"), quantity: 1 }], stored);
+    const cut = first.cards.filter((line) => line.cardId !== R);
+    const second = loadOverDraft(first.before, { ...keptR, cards: cut }, withOwnR, first.grants);
+    expect(leftOut(second.grants)).toBe(true);
+    const undone = undoLoad(second.before, second.grants);
+    expect(leftOut(undone.grants)).toBe(false);
+    expect(undone.deck.cards).toEqual(keptR.cards);
+  });
+
+  it("cut, load, undo: the strip shows the reward as it was before the load", () => {
+    const load = loadOverDraft(null, base, withOwnR, stored);
+    const undone = undoLoad(load.before, load.grants);
+    expect(undone.grants).toEqual(stored);
+    expect(undone.deck.cards).toEqual(base.cards);
   });
 });

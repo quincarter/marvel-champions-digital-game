@@ -453,6 +453,11 @@ export interface BeforeLoad<T extends Pick<DeckContents, "aspects" | "cards">> {
   readonly grants: readonly CampaignGrant[];
   /** The campaign's copies the latest load put in the draft, and the grants then: what the next load carries on from. */
   readonly carried: Pick<BeforeLoad<T>, "campaignCopies" | "grants">;
+  /**
+   * Rewards the loads left out in the builder because the draft had cut them (`rewardsCutByLoad`), one entry per copy,
+   * less any the player has put back since (`unmarkLoadCut`): only the builder holds these, and undo takes them back.
+   */
+  readonly loadCut: readonly CardId[];
 }
 
 const includedCounts = (grants: readonly CampaignGrant[]): Map<string, number> => {
@@ -480,6 +485,7 @@ export function beforeLoadOf<T extends Pick<DeckContents, "aspects" | "cards">>(
     campaignCopies,
     grants: [...grants],
     carried: { campaignCopies, grants: [...grants] },
+    loadCut: [],
   };
 }
 
@@ -568,4 +574,80 @@ export function markRewardsLeftOut(grants: readonly CampaignGrant[], cut: readon
     }
   }
   return next;
+}
+
+/** One entry per reward `draft` leaves out beyond what `stored` does, title by title: what Save still has to mark. */
+export function rewardsLeftOutSince(stored: readonly CampaignGrant[], draft: readonly CampaignGrant[]): CardId[] {
+  const leftOut = (grants: readonly CampaignGrant[]) => {
+    const counts = new Map<string, number>();
+    for (const grant of grants)
+      if (grant.optional === true && grant.leftOut === true)
+        counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+    return counts;
+  };
+  const then = leftOut(stored);
+  const cut: CardId[] = [];
+  for (const [id, count] of leftOut(draft)) for (let n = then.get(id) ?? 0; n < count; n += 1) cut.push(id as CardId);
+  return cut;
+}
+
+/**
+ * A load over a campaign seat's draft (issue #1150): the loaded cards plus the campaign's copies carried on from the
+ * draft (`reloadCopies`), the builder's grants with any reward the draft had cut left out (so a loaded deck's own copy
+ * of the title is the player's, in the counts, the verdict and on Save), and the snapshot to keep for undo.
+ */
+export function loadOverDraft<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T> | null,
+  draft: T,
+  loaded: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): { readonly before: BeforeLoad<T>; readonly grants: readonly CampaignGrant[]; readonly cards: DeckCardEntry[] } {
+  const start = before ?? beforeLoadOf(draft, grants);
+  const cut = rewardsCutByLoad(start, draft.cards, grants);
+  const marked = markRewardsLeftOut(grants, cut);
+  const reload = reloadCopies(start, draft.cards, marked);
+  return {
+    before: { ...reload.before, loadCut: [...start.loadCut, ...cut] },
+    grants: marked,
+    cards: withCopies(loaded, reload.copies),
+  };
+}
+
+/**
+ * "My deck before the load": the loads' own left-out marks taken back (the reward choices the player made since are
+ * kept, being stored already), and the draft's cards with the campaign's copies moved only by those choices.
+ */
+export function undoLoad<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  grants: readonly CampaignGrant[],
+): { readonly grants: readonly CampaignGrant[]; readonly deck: T } {
+  let restored = grants;
+  for (const cardId of before.loadCut) {
+    // The last left-out grant of the title, the one `markRewardsLeftOut` would have marked (several rewards of one title
+    // are rare, and carry nothing else that differs between them).
+    let at = restored.length - 1;
+    while (
+      at >= 0 &&
+      !(restored[at]!.cardId === cardId && restored[at]!.optional === true && restored[at]!.leftOut === true)
+    )
+      at -= 1;
+    if (at < 0) continue;
+    const next = [...restored];
+    const { leftOut: _leftOut, ...grant } = next[at]!;
+    next[at] = grant;
+    restored = next;
+  }
+  return {
+    grants: restored,
+    deck: { ...before.deck, cards: withCopies(before.deck.cards, campaignCopiesNow(before, restored)) },
+  };
+}
+
+/** The player put a reward back after a load: one load-made mark of it is theirs to keep now, not undo's to take back. */
+export function unmarkLoadCut<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  cardId: CardId,
+): BeforeLoad<T> {
+  const at = before.loadCut.indexOf(cardId);
+  return at < 0 ? before : { ...before, loadCut: before.loadCut.filter((_, n) => n !== at) };
 }

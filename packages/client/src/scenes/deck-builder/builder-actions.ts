@@ -42,7 +42,7 @@ import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
-import { beforeLoadOf, campaignCopiesNow, reloadCopies, withCopies } from "../../view/campaign-deck-edit-model.js";
+import { campaignDeckContextWithGrants, loadOverDraft, undoLoad } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -351,13 +351,16 @@ export class BuilderActions {
     const campaign = state.campaign;
     if (id === BEFORE_LOAD_ID && state.beforeLoad && deck && campaign) {
       // The campaign's copies come back as the draft held them, moved by any reward choice made since the load.
-      const before = state.beforeLoad;
+      const undone = undoLoad(state.beforeLoad, campaign.grants);
       state.beforeLoad = null;
+      if (undone.grants !== campaign.grants)
+        state.campaign = {
+          ...campaign,
+          grants: undone.grants,
+          context: campaignDeckContextWithGrants(campaign.context, undone.grants),
+        };
       this.#host.resetScrolls();
-      this.#host.setDeck({
-        ...before.deck,
-        cards: withCopies(before.deck.cards, campaignCopiesNow(before, campaign.grants)),
-      });
+      this.#host.setDeck(undone.deck);
       state.status = t("deckBuilder.loadUndone");
       this.#host.compose();
       return;
@@ -372,15 +375,19 @@ export class BuilderActions {
     }
     // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID). The campaign's
     // copies are the draft's from then (MC10 p. 3), never counted again from a loaded deck's own copies of a title.
-    // A later load carries on from the draft as it stands: a reward cut after the first load stays cut.
-    const reload = reloadCopies(state.beforeLoad ?? beforeLoadOf(deck, campaign.grants), deck.cards, campaign.grants);
-    state.beforeLoad = reload.before;
+    // A later load carries on from the draft as it stands: a reward cut after the first load stays cut. A reward the
+    // draft cut is left out of the builder's grants here, as the reward strip, the counts and the verdict should show
+    // it, so a loaded deck's own copy of the title is the player's; Save stores it so (`setSeatDeck`).
+    const load = loadOverDraft(state.beforeLoad, deck, choice.cards, campaign.grants);
+    if (load.grants !== campaign.grants)
+      state.campaign = {
+        ...campaign,
+        grants: load.grants,
+        context: campaignDeckContextWithGrants(campaign.context, load.grants),
+      };
+    state.beforeLoad = load.before;
     this.#host.resetScrolls();
-    this.#host.setDeck({
-      ...deck,
-      aspects: [...choice.aspects],
-      cards: withCopies(choice.cards, reload.copies),
-    });
+    this.#host.setDeck({ ...deck, aspects: [...choice.aspects], cards: load.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });
     this.#host.compose();
   }
