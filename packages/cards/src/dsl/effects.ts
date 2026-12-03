@@ -2988,7 +2988,7 @@ export const searchCollection = (
  * "From any aspect" in a collection search: the five aspects, which leaves out basic, identity-specific and
  * campaign cards (the Deadpool insert's FAQ on Armed to the Teeth; §4.1 Q47 = A).
  */
-export const fromAnyAspect: readonly string[] = ["aggression", "justice", "leadership", "protection"];
+export const fromAnyAspect: readonly string[] = ["aggression", "justice", "leadership", "protection", "pool"];
 /**
  * "Search their collection for **a different** Justice ally" (Wiretap, `aos` 50186, and the eight other evidence
  * cards; docs/phase7-wave9.md §3.77, §4.1 Q12 = A): the "a different" half of a collection search filter, spread into
