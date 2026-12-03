@@ -13,8 +13,8 @@ import { McInspectSheetStyles } from "./mc-inspect-sheet.styles.js";
  * name, type line and live stats, the notes and chips, the card's words, then Team-Up, campaign and Right now callouts,
  * the keyword definitions, Your play and the history. The footer has the primary row (Play and Pay with, a choice, or the
  * abilities) over a quiet row (Full rules text or Collapse, Close, the side toggle). Full rules text grows the sheet to
- * the whole screen. The picture box (`artArea`) is left for the scene to draw the scan through the region's hole; the
- * scene reads `scroller` to follow the body's scroll.
+ * the whole screen. The scan is drawn whole in the picture box (`artArea`) as an image (`mc-picture-tile`), and scrolls
+ * with the body; the pad's stick scrolls the body through `scroller`.
  *
  * @element mc-inspect-sheet
  * @prop input - `InspectSheetInput`.
@@ -42,12 +42,12 @@ export class McInspectSheet extends LitElement {
     this.stacked = false;
   }
 
-  /** The body's scroller: the scene follows it with the picture, and the pad's stick scrolls it. */
+  /** The body's scroller: the pad's stick scrolls it. */
   get scroller(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".body");
   }
 
-  /** The picture's box, for the scene to draw the scan in. */
+  /** The picture's box. */
   get artArea(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".art");
   }
@@ -116,6 +116,16 @@ export class McInspectSheet extends LitElement {
       <div class="body scroller">
         <div class="top">
           <div class="art" role="img" aria-label=${card.name}>
+            ${
+              card.picture
+                ? html`<mc-picture-tile
+                    fit="contain"
+                    ground="parchment"
+                    .frame=${0}
+                    .picture=${card.picture}
+                  ></mc-picture-tile>`
+                : nothing
+            }
             ${card.artMissing ? html`<span class="missing">${card.artMissing}</span>` : nothing}
           </div>
           <div class="col">

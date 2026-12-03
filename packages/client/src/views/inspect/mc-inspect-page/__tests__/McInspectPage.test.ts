@@ -37,6 +37,7 @@ const card: InspectCardInput = {
   pips: null,
   footerLeft: "Core Set · 004",
   footerRight: "",
+  picture: null,
   artMissing: null,
   artAspect: 1,
   largeText: false,

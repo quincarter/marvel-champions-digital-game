@@ -2,6 +2,7 @@
  * Everything `mc-inspect-page` shows, assembled from the view model, the scene's state and the table's answers. The
  * scene sets the result on the page; the page decides nothing and measures nothing.
  */
+import type { PictureSource } from "@mc/ui";
 import { t } from "../../i18n/translate.js";
 import type { InspectPageInput, InspectRulesInput } from "../../components/inspect/shared/inspect.types.js";
 import {
@@ -22,8 +23,8 @@ export interface PageOptions {
   readonly stacked: boolean;
   /** The sheet's Full rules text was pressed. */
   readonly expanded: boolean;
-  /** The scene has a scan to draw in the picture box. */
-  readonly hasArt: boolean;
+  /** The scan for the picture box, once the scene has it (null: none yet, or none at all). */
+  readonly picture: PictureSource | null;
   readonly scan: ScanSize | null;
   readonly desktop: boolean;
   /** The guide's strip the canvas draws at the foot, px (0: none). */
@@ -69,7 +70,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
   if (options.mode === "sheet") {
     const built = sheetActions(ctx, ops);
     const card = cardFaceOf(ctx.model, {
-      hasArt: options.hasArt,
+      picture: options.picture,
       artAspect: sheetArtAspect(options.scan, options.stacked),
       largeText,
     });
@@ -103,7 +104,7 @@ export function buildPage(ctx: InspectContext, ops: InspectOps, options: PageOpt
     input: {
       mode: "panels",
       card: cardFaceOf(ctx.model, {
-        hasArt: options.hasArt,
+        picture: options.picture,
         artAspect: panelArtAspect(options.scan, options.desktop),
         largeText,
       }),
