@@ -10,6 +10,10 @@
  *
  * A card with no scan (a pack that ships none, a scan that does not load) shows its generated face instead
  * (`generated-face.ts`, the DOM twin of the Phaser drawing), from the card's own record.
+ *
+ * The popover opens only once its scan is loaded and decoded (#1138): never as an empty box the picture pops into. The
+ * scan starts loading once the mouse has rested `HOVER_PREFETCH_MS` on the card, so it is usually in by the end of the
+ * delay; one slower than `HOVER_SCAN_WAIT_MS` shows the generated face until it arrives.
  */
 import type { AnyCard } from "@mc/content";
 import type { CardHoverDetail } from "@mc/ui";
@@ -17,7 +21,15 @@ import { artFor, defaultFaceFor, type ArtSource, type CardFace } from "../../art
 import { faceModelOf } from "../../view/generated-face-model.js";
 import { renderGeneratedFace } from "./generated-face.js";
 import type { CardHoverScale } from "../../settings.js";
-import { HOVER_DELAY_MS, hoverCardSize, hoverPlacement, hoverWorthShowing, type Size } from "../../view/card-hover.js";
+import {
+  HOVER_DELAY_MS,
+  HOVER_PREFETCH_MS,
+  HOVER_SCAN_WAIT_MS,
+  hoverCardSize,
+  hoverPlacement,
+  hoverWorthShowing,
+  type Size,
+} from "../../view/card-hover.js";
 import { zoomPlacement } from "../../view/inspect-hold.js";
 import { formFactorFor, type Rect } from "../../view/layout.js";
 
@@ -162,7 +174,7 @@ export class HoverService {
     const move = (event: PointerEvent): void => {
       if (event.pointerType !== "mouse") return;
       this.#cursor = { x: event.clientX, y: event.clientY };
-      if (this.#shownFor !== null) this.#place();
+      if (this.#shownFor !== null && this.#ready) this.#place();
     };
     // Anything pressed, scrolled or typed closes it, as it does on the table: a card pressed stays quiet until the mouse moves on.
     const quiet = (): void => {
@@ -202,10 +214,32 @@ export class HoverService {
   refreshPin(): void {
     const read = this.#pinned;
     if (!read) return;
-    this.#clear();
     const target = read();
+    // The same card in the same place (the page rewired around it): the zoom stays up rather than reloading its scan.
+    const same =
+      target !== null &&
+      this.#pinShown !== null &&
+      this.#shownFor === target.cardId &&
+      this.#pinShown.face === target.face &&
+      this.#pinShown.x === target.rect.x &&
+      this.#pinShown.y === target.rect.y &&
+      this.#pinShown.width === target.rect.width &&
+      this.#pinShown.height === target.rect.height &&
+      this.#pinShown.scale === this.#deps.scale() &&
+      this.#pinShown.art === (this.#resolve(target.cardId, target.face).art?.url ?? null);
+    if (same && this.#deps.scale() !== "off") return;
+    this.#clear();
     if (!target || this.#deps.scale() === "off") return;
     const r = target.rect;
+    this.#pinShown = {
+      face: target.face,
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+      scale: this.#deps.scale(),
+      art: this.#resolve(target.cardId, target.face).art?.url ?? null,
+    };
     this.#display(target.cardId, target.face, { left: r.x, top: r.y, width: r.width, height: r.height }, () =>
       zoomPlacement(r, this.#size, { x: 0, y: 0, ...this.#deps.viewport() }),
     );
@@ -216,15 +250,30 @@ export class HoverService {
     this.#clear();
   }
 
-  /** Whether the popover is showing, and for which card. */
+  /** Whether the popover is showing, and for which card: not while it waits, hidden, for its scan. */
   get shownFor(): string | null {
-    return this.#shownFor;
+    return this.#ready ? this.#shownFor : null;
   }
 
   /** The popover as the e2e debug hooks read it, or null while none shows. */
   get debugPopover(): PageHoverPopover | null {
-    return this.#shownFor === null ? null : { dom: true, key: this.#shownFor, build: this.#builds };
+    const key = this.shownFor;
+    return key === null ? null : { dom: true, key, build: this.#builds };
   }
+
+  /** What the held Inspect zoom shows, so a rewire that changes nothing leaves it up. */
+  #pinShown: {
+    readonly face: unknown;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    /** The Card hover size and the scan it showed: a setting or a language change rebuilds the zoom. */
+    readonly scale: unknown;
+    readonly art: string | null;
+  } | null = null;
+  /** The hovered card's picture on the page, so a popover whose page left in its wait never opens. */
+  #picture: Node | null = null;
 
   #builds = 0;
 
@@ -244,7 +293,74 @@ export class HoverService {
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
     this.#cursor = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     this.#pending = { detail, ...(source ? { source } : {}), ...(picture ? { picture } : {}) };
-    this.#timer = setTimeout(() => this.#show(), this.#deps.delayMs ?? HOVER_DELAY_MS);
+    // The scan is asked for once the mouse has rested a moment, so a sweep across a row loads nothing.
+    const delay = this.#deps.delayMs ?? HOVER_DELAY_MS;
+    const early = Math.min(HOVER_PREFETCH_MS, delay);
+    this.#timer = setTimeout(() => {
+      const art = this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).art;
+      if (art) this.#load(art.url);
+      this.#timer = setTimeout(() => this.#show(), delay - early);
+    }, early);
+  }
+
+  /** The record and the picture a card's popover shows: the page's own first (a card no pool has), then the pool's. */
+  #resolve(
+    cardId: string,
+    face: unknown,
+    sourced?: HoverSourced,
+  ): { readonly card: AnyCard | undefined; readonly shownFace: CardFace; readonly art: ArtSource | null } {
+    const card = sourced?.card ?? this.#deps.cardOf(cardId);
+    const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
+    return { card, shownFace, art: sourced?.art ?? artFor(card, shownFace) ?? null };
+  }
+
+  /** Starts `url` loading into the (hidden) popover image; `#settled` hears how it went once it is decoded. */
+  #load(url: string): void {
+    if (this.#image.getAttribute("src") === url) return;
+    const token = this.#token;
+    this.#loaded = null;
+    const settle = (ok: boolean): void => {
+      if (token !== this.#token || this.#image.getAttribute("src") !== url) return;
+      this.#loaded = { url, ok };
+      this.#settled();
+    };
+    this.#image.onload = (): void => {
+      // Decoded too, so the first frame it shows in is the whole picture rather than one still being painted.
+      const image = this.#image;
+      if (typeof image.decode === "function")
+        image.decode().then(
+          () => settle(true),
+          // A decode that fails after the load (a scan the browser can't paint) counts as a scan that failed to load.
+          () => settle(image.complete && image.naturalWidth > 0),
+        );
+      else settle(true);
+    };
+    this.#image.onerror = (): void => settle(false);
+    this.#image.src = url;
+  }
+
+  /** A popover waiting for its scan finishes once it has settled (loaded, or failed). */
+  #settled(): void {
+    const loaded = this.#loaded;
+    if (loaded && this.#finish) this.#finish(loaded.ok);
+  }
+
+  /** Shows the popover where it belongs, now that what it shows is whole. */
+  #reveal(): void {
+    // The wait is asynchronous: the page may have left, or something above it (an overlay, a dialog) opened meanwhile.
+    const gone = this.#picture !== null && !this.#picture.isConnected;
+    // Or the hover was turned off, or the window became a phone or tablet layout (only a held Inspect zoom shows there).
+    const view = this.#deps.viewport();
+    const off =
+      this.#deps.scale() === "off" ||
+      (this.#pinned === null &&
+        (this.#deps.allowed?.() === false || formFactorFor(view.width, view.height) !== "desktop"));
+    if (gone || off) {
+      this.#clear();
+      return;
+    }
+    this.#ready = true;
+    this.#place();
   }
 
   #show(): void {
@@ -254,6 +370,7 @@ export class HoverService {
     if (!pending || this.#deps.allowed?.() === false) return;
     // The picture went in the delay (its page left): no popover for a screen that is gone.
     if (pending.picture instanceof Node && !pending.picture.isConnected) return;
+    this.#picture = pending.picture instanceof Node ? pending.picture : null;
     const { cardId, face, rect } = pending.detail;
     this.#display(
       cardId,
@@ -267,7 +384,10 @@ export class HoverService {
     );
   }
 
-  /** Shows `cardId`'s picture (its generated face when it has none), drawn at `rect`, placed by `at`. */
+  /**
+   * Shows `cardId`'s picture (its generated face when it has none), drawn at `rect`, placed by `at`: once the picture is
+   * loaded and decoded, or its wait ran out (#1138).
+   */
   #display(
     cardId: string,
     face: unknown,
@@ -276,37 +396,78 @@ export class HoverService {
     sourced?: HoverSourced,
   ): void {
     this.#at = at;
-    // The page's own record and picture first (a card no pool has), then the pool's.
-    const card = sourced?.card ?? this.#deps.cardOf(cardId);
-    const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
-    const art = sourced?.art ?? artFor(card, shownFace);
+    const { card, shownFace, art } = this.#resolve(cardId, face, sourced);
+    if (!art && !card) return;
+    const token = this.#token;
     // No picture, or none that loads: the card's own generated face, when its record is known.
+    // The window as it is when the popover shows: the scan's wait may have spanned a resize.
+    const areaNow = (): Rect => {
+      const now = this.#deps.viewport();
+      return { x: 0, y: 0, width: now.width, height: now.height };
+    };
     const generated = (): void => {
-      if (!card || this.#shownFor !== cardId) return;
+      if (token !== this.#token) return;
+      // A scan that failed or is slow, and no record to draw a face from: nothing shows (until the scan lands).
+      if (!card) {
+        if (this.#finish === null) this.#shownFor = null;
+        return;
+      }
+      this.#size = hoverCardSize(onTable, null, this.#deps.scale(), areaNow());
       this.#image.style.display = "none";
       this.#face?.remove();
       this.#face = renderGeneratedFace(faceModelOf(card, shownFace), this.#size.width, this.#size.height);
       this.#popover.append(this.#face);
+      this.#reveal();
     };
-    if (!art && !card) return;
-    const view = this.#deps.viewport();
-    const area: Rect = { x: 0, y: 0, width: view.width, height: view.height };
     const onTable: Rect = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-    this.#image.onload = (): void => {
-      // The scan's own shape sizes the popover, so a sideways scheme comes up sideways.
-      const aspect = this.#image.naturalWidth / Math.max(1, this.#image.naturalHeight);
-      this.#size = hoverCardSize(onTable, aspect, this.#deps.scale(), area);
-      this.#place();
-    };
-    this.#size = hoverCardSize(onTable, null, this.#deps.scale(), area);
+    this.#size = hoverCardSize(onTable, null, this.#deps.scale(), areaNow());
     this.#shownFor = cardId;
     this.#builds += 1;
-    this.#image.style.display = "block";
-    this.#image.onerror = generated;
-    if (art) this.#image.src = art.url;
-    else generated();
-    this.#place();
+    this.#ready = false;
+    if (!art) {
+      generated();
+      return;
+    }
+    const finish = (ok: boolean): void => {
+      if (token !== this.#token) return;
+      this.#finish = null;
+      if (this.#wait !== null) clearTimeout(this.#wait);
+      this.#wait = null;
+      if (!ok) {
+        generated();
+        return;
+      }
+      // The scan's own shape sizes the popover, so a sideways scheme comes up sideways.
+      const aspect = this.#image.naturalWidth / Math.max(1, this.#image.naturalHeight);
+      this.#size = hoverCardSize(onTable, aspect, this.#deps.scale(), areaNow());
+      this.#face?.remove();
+      this.#face = null;
+      this.#image.style.display = "block";
+      this.#reveal();
+    };
+    this.#finish = finish;
+    this.#load(art.url);
+    const loaded = this.#loaded;
+    if (loaded?.url === art.url) {
+      finish(loaded.ok);
+      return;
+    }
+    // A slow scan: the generated face stands in meanwhile, and the scan replaces it when it lands (`#finish` stays).
+    this.#wait = setTimeout(() => {
+      this.#wait = null;
+      if (token === this.#token && !this.#ready) generated();
+    }, HOVER_SCAN_WAIT_MS);
   }
+
+  /** Bumped by every `#clear`: a load or a wait from an earlier hover finds it changed and does nothing. */
+  #token = 0;
+  /** The popover's contents are whole (its scan decoded, or its face drawn): it may show. */
+  #ready = false;
+  /** How the image's current `src` settled, once it has. */
+  #loaded: { readonly url: string; readonly ok: boolean } | null = null;
+  /** What finishes a popover waiting for its scan. */
+  #finish: ((ok: boolean) => void) | null = null;
+  #wait: ReturnType<typeof setTimeout> | null = null;
 
   #size: Size = { width: 0, height: 0 };
   #face: HTMLElement | null = null;
@@ -336,8 +497,16 @@ export class HoverService {
   #clear(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
+    if (this.#wait !== null) clearTimeout(this.#wait);
+    this.#wait = null;
+    this.#token += 1;
+    this.#ready = false;
+    this.#loaded = null;
+    this.#finish = null;
     this.#pending = null;
     this.#shownFor = null;
+    this.#pinShown = null;
+    this.#picture = null;
     this.#face?.remove();
     this.#face = null;
     this.#image.removeAttribute("src");

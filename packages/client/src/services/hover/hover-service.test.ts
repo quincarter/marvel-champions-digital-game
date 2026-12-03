@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HoverService } from "./hover-service.js";
+import { HOVER_SCAN_WAIT_MS } from "../../view/card-hover.js";
 
 const art = vi.hoisted(() => ({ url: "/card-art/01001a.png" as string | null }));
 vi.mock("../../art/art-source.js", () => ({
@@ -50,6 +51,11 @@ const end = (target: HTMLElement): void => {
 };
 
 const popover = (): HTMLElement => document.querySelector<HTMLElement>(".mc-hover-popover")!;
+/** The popover's scan finishes loading (and decoding). */
+const loaded = async (): Promise<void> => {
+  popover().querySelector("img")!.dispatchEvent(new Event("load"));
+  await vi.advanceTimersByTimeAsync(0);
+};
 const small = { left: 100, top: 100, width: 80, height: 112 };
 
 let scale: "off" | "2x" = "2x";
@@ -73,19 +79,23 @@ afterEach(() => {
 });
 
 describe("HoverService", () => {
-  it("shows the card's scan beside the picture after the delay, and not before", () => {
+  it("shows the card's scan beside the picture after the delay, and not before", async () => {
     hover(root, small);
     vi.advanceTimersByTime(299);
     expect(popover().style.display).toBe("none");
     vi.advanceTimersByTime(1);
+    // Not until the scan is in (#1138): no empty box for it to pop into.
+    expect(popover().style.display).toBe("none");
+    await loaded();
     expect(popover().style.display).toBe("block");
     expect(popover().querySelector("img")?.getAttribute("src")).toBe("/card-art/01001a.png");
     expect(service.shownFor).toBe("01001a");
   });
 
-  it("is bigger than the picture it hovers and stays inside the window", () => {
+  it("is bigger than the picture it hovers and stays inside the window", async () => {
     hover(root, { left: 1900, top: 1060, width: 80, height: 112 });
     vi.advanceTimersByTime(300);
+    await loaded();
     const left = parseFloat(popover().style.left);
     const top = parseFloat(popover().style.top);
     const width = parseFloat(popover().style.width);
@@ -96,9 +106,10 @@ describe("HoverService", () => {
     expect(top + height).toBeLessThanOrEqual(1080);
   });
 
-  it("follows the mouse", () => {
+  it("follows the mouse", async () => {
     hover(root, small);
     vi.advanceTimersByTime(300);
+    await loaded();
     const before = parseFloat(popover().style.top);
     window.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", clientX: 600, clientY: 700 }));
     expect(parseFloat(popover().style.top)).not.toBe(before);
@@ -172,7 +183,42 @@ describe("HoverService", () => {
     expect(popover().querySelector(".mc-generated-face")).toBeNull();
   });
 
-  it("closes on a press, a wheel turn or a key", () => {
+  it("asks for the scan once the mouse rests on the card, and opens straight on it when it is in by the delay's end (#1138)", async () => {
+    hover(root, small);
+    vi.advanceTimersByTime(99);
+    expect(popover().querySelector("img")?.getAttribute("src")).toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(popover().querySelector("img")?.getAttribute("src")).toBe("/card-art/01001a.png");
+    await loaded();
+    expect(popover().style.display).toBe("none");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(popover().style.display).toBe("block");
+  });
+
+  it("a sweep across the card asks for nothing (#1138)", () => {
+    hover(root, small);
+    vi.advanceTimersByTime(50);
+    end(root);
+    vi.advanceTimersByTime(1000);
+    expect(popover().querySelector("img")?.getAttribute("src")).toBeNull();
+  });
+
+  it("a slow scan: the generated face stands in once the wait runs out, and the scan replaces it when it lands (#1138)", async () => {
+    service.destroy();
+    service = new HoverService({ cardOf: () => record, scale: () => scale, viewport: () => view });
+    service.attach(root);
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    expect(popover().style.display).toBe("none");
+    vi.advanceTimersByTime(HOVER_SCAN_WAIT_MS);
+    expect(popover().style.display).toBe("block");
+    expect(popover().querySelector(".mc-generated-face")).not.toBeNull();
+    await loaded();
+    expect(popover().querySelector(".mc-generated-face")).toBeNull();
+    expect(popover().querySelector("img")?.style.display).toBe("block");
+  });
+
+  it("closes on a press, a wheel turn or a key", async () => {
     for (const make of [
       () => new PointerEvent("pointerdown", { pointerType: "mouse" }),
       () => new WheelEvent("wheel"),
@@ -180,15 +226,17 @@ describe("HoverService", () => {
     ]) {
       hover(root, small);
       vi.advanceTimersByTime(300);
+      await loaded();
       expect(popover().style.display).toBe("block");
       window.dispatchEvent(make());
       expect(popover().style.display).toBe("none");
     }
   });
 
-  it("stays up through a modifier key alone (Shift shows the key hints, #1110), and counts one showing", () => {
+  it("stays up through a modifier key alone (Shift shows the key hints, #1110), and counts one showing", async () => {
     hover(root, small);
     vi.advanceTimersByTime(300);
+    await loaded();
     const build = service.debugPopover?.build;
     for (const key of ["Shift", "Control", "Alt", "Meta"]) window.dispatchEvent(new KeyboardEvent("keydown", { key }));
     expect(popover().style.display).toBe("block");
@@ -207,6 +255,64 @@ describe("HoverService", () => {
     hover(root, small);
     vi.advanceTimersByTime(1000);
     expect(service.shownFor).toBeNull();
+  });
+
+  it("opens nothing when something above the page opened while its scan loaded (#1138)", async () => {
+    let open = true;
+    service.destroy();
+    service = new HoverService({
+      cardOf: () => undefined,
+      scale: () => scale,
+      viewport: () => view,
+      allowed: () => open,
+    });
+    service.attach(root);
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    open = false;
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+  });
+
+  it("a scan that loads but does not decode counts as failed: the generated face, never a broken picture (#1138)", async () => {
+    service.destroy();
+    service = new HoverService({ cardOf: () => record, scale: () => scale, viewport: () => view });
+    service.attach(root);
+    const decode = vi.spyOn(HTMLImageElement.prototype, "decode").mockRejectedValue(new Error("EncodingError"));
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    await loaded();
+    expect(popover().style.display).toBe("block");
+    expect(popover().querySelector(".mc-generated-face")).not.toBeNull();
+    expect(popover().querySelector("img")?.style.display).toBe("none");
+    decode.mockRestore();
+  });
+
+  it("opens nothing when the hover was turned off or the window became a phone while its scan loaded (#1138)", async () => {
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    scale = "off";
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+    scale = "2x";
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    view = { width: 390, height: 844 };
+    await loaded();
+    expect(service.shownFor).toBeNull();
+    expect(popover().style.display).toBe("none");
+  });
+
+  it("sizes the popover for the window as it is when the scan lands, not when the hover began (#1138)", async () => {
+    hover(root, small);
+    vi.advanceTimersByTime(300);
+    view = { width: 1280, height: 720 };
+    await loaded();
+    const box = popover();
+    expect(parseFloat(box.style.left) + parseFloat(box.style.width)).toBeLessThanOrEqual(1280);
+    expect(parseFloat(box.style.top) + parseFloat(box.style.height)).toBeLessThanOrEqual(720);
   });
 
   it("removes its listeners and its element when destroyed", () => {

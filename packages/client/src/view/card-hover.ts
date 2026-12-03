@@ -10,6 +10,39 @@ import type { FormFactor, Rect } from "./layout.js";
 
 /** How long the pointer rests on a card before the popover opens, so sweeping across the table flashes nothing. */
 export const HOVER_DELAY_MS = 300;
+/**
+ * How long the pointer rests on a card before its popover's picture is asked for (#1138): early enough to decode
+ * within `HOVER_DELAY_MS`, late enough that sweeping across a row of cards fetches and decodes none of them.
+ */
+export const HOVER_PREFETCH_MS = 100;
+/**
+ * How long a popover whose card has no picture on hand yet waits for its scan before it shows the generated face
+ * instead (#1138). The scan is asked for as the pointer comes onto the card, so it is usually in by the end of
+ * `HOVER_DELAY_MS`; this only covers a slow first fetch.
+ */
+export const HOVER_SCAN_WAIT_MS = 2000;
+/** How long it waits for the full-size copy when the table copy could already draw it (a softer copy, same card). */
+export const HOVER_FULL_WAIT_MS = 700;
+
+/**
+ * Whether a popover about to open waits for its picture rather than show what it has (#1138): nothing until the card
+ * can be drawn whole, so the hover never opens on an empty or half-drawn box and then pops. A scan the server has
+ * none of shows the generated face at once; one that is slow shows it once its wait runs out.
+ */
+export function hoverWaitsForArt(input: {
+  /** The key the popover would be redrawn from when it lands (`waitingFor` of a build), or null for none. */
+  readonly waitingFor: string | null;
+  /** The popover drew a scan (the table copy, the full one on its way); false: the generated face stands in. */
+  readonly scanned: boolean;
+  /** The server has said it has no scan for `waitingFor`. */
+  readonly missing: boolean;
+  /** How long this card's popover has waited already. */
+  readonly waitedMs: number;
+}): boolean {
+  if (input.waitingFor === null || input.missing) return false;
+  return input.waitedMs < (input.scanned ? HOVER_FULL_WAIT_MS : HOVER_SCAN_WAIT_MS);
+}
+
 /** Gap between the pointer and the popover's near edge. */
 export const HOVER_CURSOR_OFFSET = 22;
 /** The popover never comes closer than this to the edge of its area. */

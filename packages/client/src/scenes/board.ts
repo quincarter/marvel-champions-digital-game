@@ -1057,7 +1057,8 @@ export class BoardScene extends Phaser.Scene {
         logRect: () => this.#logRect,
         hitRect: (id: string) => this.#frame.hitRects.get(id as InstanceId) ?? null,
         hoverShown: () => this.#hover?.shownKey ?? null,
-        // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows.
+        // Where the popover is drawn (the long-press Peek's sits above the finger, #1117), null while none shows or it
+        // is still fading in (#1138).
         hoverRect: () => this.#hover?.shownRect ?? null,
         // The focus ring's key (keyboard or pad moved it), null when nothing is focused.
         focusedKey: () => (this.#focus ? focusKey(this.#focus) : null),

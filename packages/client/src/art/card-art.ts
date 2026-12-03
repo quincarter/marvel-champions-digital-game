@@ -243,6 +243,15 @@ export class CardArt {
     return this.#requested.has(full) && !this.#resident.has(full) ? full : null;
   }
 
+  /**
+   * Whether `key` (a table copy or a full one) has been asked for and is still being fetched or decoded: not in yet,
+   * not known to be missing, not dropped (a failed or unneeded full copy). The hover preview holds a popover back
+   * while this is true (#1138), and builds nothing meanwhile.
+   */
+  onTheWay(textures: Phaser.Textures.TextureManager, key: string): boolean {
+    return this.#requested.has(key) && !this.#missing.has(key) && !textures.exists(key);
+  }
+
   /** Tells every screen showing art to redraw, as an arrival does (a card language switch). */
   redrawAll(): void {
     this.#fireListeners("all");

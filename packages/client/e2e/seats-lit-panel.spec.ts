@@ -466,3 +466,85 @@ test.describe("Take your seats hover popover through redraws (#1110)", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe("Take your seats hover popover waits for its picture (#1138)", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  /** The page's popover (`services/hover/hover-service.ts`) as one frame drew it, while it showed. */
+  interface Sample {
+    readonly imageShown: boolean;
+    readonly complete: boolean;
+    readonly naturalWidth: number;
+    readonly face: boolean;
+  }
+
+  test("opens straight on the card's scan, never an empty or plain box (desktop)", async ({ page }, info) => {
+    test.skip(info.project.name === "phone", "a mouse feature");
+    test.setTimeout(120_000);
+    const errors = trackPageErrors(page);
+    await open(page);
+    // A web visit: from here on every picture comes over a slow network, slower than the hover delay, so a popover that
+    // opened before its scan was in would show the empty box (Playwright's routing also turns the HTTP cache off).
+    // Every picture asked for from here on is held until the test lets it go, so the hovered card's scan is still on its
+    // way when the hover delay ends (Playwright's routing also turns the HTTP cache off).
+    const held = new Set<string>();
+    let release: () => void = () => undefined;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\.(png|jpe?g|webp)(\?|$)/, async (route) => {
+      held.add(route.request().url());
+      await released;
+      await route.continue().catch(() => undefined);
+    });
+    // A hero not hovered yet in this page: its popover's scan is not loaded when the mouse comes onto it.
+    const key = "hero:precon:core-she-hulk-aggression";
+    const tile = await waitFor(
+      async () =>
+        ((await hook<(Rect & { key: string })[]>(page, "__mcSeatsDebug", "stops")) ?? []).find((s) => s.key === key) ??
+        null,
+      "the She-Hulk tile",
+      20_000,
+    );
+    // Every frame from the mouse coming onto the tile until the popover has been up a while.
+    const sampling = page.evaluate(
+      () =>
+        new Promise<Sample[]>((resolve) => {
+          const samples: Sample[] = [];
+          const start = performance.now();
+          const tick = (): void => {
+            const box = document.querySelector<HTMLElement>(".mc-hover-popover");
+            if (box && getComputedStyle(box).display !== "none") {
+              const image = box.querySelector("img");
+              samples.push({
+                imageShown: !!image && getComputedStyle(image).display !== "none",
+                complete: image?.complete ?? false,
+                naturalWidth: image?.naturalWidth ?? 0,
+                face: !!box.querySelector(".mc-generated-face"),
+              });
+            }
+            if (performance.now() - start < 3000) requestAnimationFrame(tick);
+            else resolve(samples);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    const at = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 3 };
+    await page.mouse.move(at.x - 6, at.y);
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    // Past the hover delay, inside the scan's wait: the scan is held, and no box shows for it.
+    await page.waitForTimeout(1000);
+    const box = page.locator(".mc-hover-popover");
+    await expect(box).toBeHidden();
+    expect(held.size, "a picture is on its way").toBeGreaterThan(0);
+    release();
+    await expect(box).toBeVisible();
+    const src = await box.locator("img").evaluate((image: HTMLImageElement) => image.src);
+    expect([...held], "the popover's own scan was the one held").toContain(src);
+    const samples = await sampling;
+    expect(samples.length, "the popover opened").toBeGreaterThan(0);
+    expect(
+      samples.filter((s) => !s.imageShown || !s.complete || s.naturalWidth === 0 || s.face),
+      "every frame of the popover is the card's loaded scan",
+    ).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
