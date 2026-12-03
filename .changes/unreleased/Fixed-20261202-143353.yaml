@@ -1,3 +1,0 @@
-kind: Fixed
-body: When a hero has more attachments than the panel shows, the count row leads with "must use" for an owed Forced Action so it is never clipped (#1135)
-time: 2026-12-02T14:33:53.0257168-05:00

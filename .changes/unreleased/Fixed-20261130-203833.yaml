@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'On an iPhone, the card view''s buttons no longer close it or press End turn on the board under it: a tap on a panel stays on that panel, and Safari''s after-touch mouse events are ignored (#1104, reported by kitkat).'
-time: 2026-11-30T20:38:33.8812265-05:00

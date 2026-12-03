@@ -1,3 +1,0 @@
-kind: Content
-body: Mods can declare their own settings (toggles and choices) in pack.json, validated and kept by mc-pack, for the game to show under Extras (#1135)
-time: 2026-12-02T09:14:57.4826377-05:00

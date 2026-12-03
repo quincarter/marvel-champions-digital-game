@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'E2e: specs that failed only in the full pre-push run now wait for the Title page itself, re-press an End turn lost under load, and decline Night Thrasher''s Drop In before ending the turn (#1154).'
-time: 2026-12-03T06:29:44.6187959-05:00

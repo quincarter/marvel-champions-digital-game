@@ -1,3 +1,0 @@
-kind: Fixed
-body: The damage interrupt's "prevents X of Y" label no longer reads a later forced interrupt's separate hit on the same character as the original damage (#1135)
-time: 2026-12-02T18:27:09.0873987-05:00

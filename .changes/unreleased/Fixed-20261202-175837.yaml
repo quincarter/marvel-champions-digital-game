@@ -1,3 +1,0 @@
-kind: Fixed
-body: A very long discard no longer crashes the board, and the discard strip's tile opens the full list whenever a row is cut short, showing "View all" when only returned-to-hand marks are hidden (#1135)
-time: 2026-12-02T17:58:37.013107-05:00
