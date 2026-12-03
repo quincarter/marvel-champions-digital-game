@@ -232,6 +232,12 @@ describe("the startup report (index.html)", () => {
     document.head.querySelectorAll("link").forEach((link) => link.remove());
   });
 
+  it("is the first script in <head>, so Vite's script and preload tags come after its listener", () => {
+    const head = html.slice(html.indexOf("<head>"), html.indexOf("</head>"));
+    const firstTag = /<(script|link)\b[^>]*>/.exec(head)?.[0];
+    expect(firstTag).toBe('<script id="mc-startup-report">');
+  });
+
   it("is written for the oldest browsers: no trailing comma in a call", () => {
     expect(reportScript()).not.toMatch(/,\s*\)/);
   });
