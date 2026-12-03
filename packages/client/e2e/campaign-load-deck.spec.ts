@@ -198,6 +198,14 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await settle(page);
   expect(await statusText(page)).toContain(`Loaded ${SAVED_NAME}`);
 
+  // A trip to Deck check and back keeps the deck before the load on offer.
+  await clickStop(page, "deck-review", "DeckBuilder");
+  await waitForScene(page, "DeckCheck");
+  await settle(page);
+  await clickStop(page, "edit-deck", "DeckCheck");
+  await waitForScene(page, "DeckBuilder");
+  await settle(page);
+
   // The deck before the load is offered back first, then the saved deck is loaded again.
   await clickStop(page, "load-deck", "DeckBuilder");
   await settle(page);

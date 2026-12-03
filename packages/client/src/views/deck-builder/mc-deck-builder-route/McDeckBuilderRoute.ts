@@ -279,6 +279,7 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
     state.deck =
       given && !state.campaign ? editableDeckOf(given, `deck-${crypto.randomUUID()}`, new Date().toISOString()) : given;
     state.savedDeck = state.campaign ? (data.savedDeck ?? given) : null;
+    state.beforeLoad = state.campaign ? (data.beforeLoad ?? null) : null;
     // One worker holds the pool and the search documents: the search ranks in it and the page's lists come from it.
     const searchClient = new DeckSearchClient(undefined, POOL_WORKER_IDLE_MS);
     state.poolSearch = new CardPoolSearch(

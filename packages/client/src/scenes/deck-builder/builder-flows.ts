@@ -64,6 +64,8 @@ export function reviewDeck(host: BuilderHost): void {
     deck,
     ...(host.isWide() ? {} : { tab: "deck" as const }),
     ...(campaign && state.savedDeck ? { campaign, savedDeck: state.savedDeck } : {}),
+    // "My deck before the load" survives the trip, so unsaved edits a load replaced can still be had back (issue #1150).
+    ...(campaign && state.beforeLoad ? { beforeLoad: state.beforeLoad } : {}),
   };
   screen.leave(SCENES.deckCheck, {
     deck,
