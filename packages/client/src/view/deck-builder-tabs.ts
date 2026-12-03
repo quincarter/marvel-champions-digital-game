@@ -89,6 +89,8 @@ export interface DeckBuilderNarrowFocusInput {
   readonly rewardIds: readonly string[];
   readonly showDelete: boolean;
   readonly showFreeze: boolean;
+  /** A campaign seat's "Load a deck" (issue #1150). */
+  readonly showLoad?: boolean;
   /** From your games' Cut / Add stops, in the order drawn. */
   readonly gamesIds: readonly string[];
 }
@@ -137,6 +139,7 @@ export function deckBuilderNarrowFocusOrder(input: DeckBuilderNarrowFocusInput):
     ...input.oddsIds,
     "deck-sort",
     "deck-review",
+    ...(input.showLoad ? ["load-deck"] : []),
     ...(input.campaign ? [] : ["preconstructed", "clear"]),
     ...(input.showDelete ? ["delete"] : []),
     ...(input.showFreeze ? ["freeze-deck"] : []),

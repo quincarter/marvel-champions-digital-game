@@ -1,6 +1,6 @@
 # mc-start-from
 
-New deck second step for a hero with a published precon: the hero picture, then an empty deck or the player's own copy of a precon, in the aspect colors.
+New deck second step for a hero with a published precon: the hero picture, then an empty deck or the player's own copy of a precon, in the aspect colors. A campaign seat's Load a deck (issue #1150) uses it too: the seat's saved decks and the hero's precons.
 
 ```html
 <mc-start-from></mc-start-from>

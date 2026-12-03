@@ -68,6 +68,7 @@ export type DeckBuilderEventDetail =
   | { readonly type: "reward"; readonly cardId: string; readonly included: boolean }
   | { readonly type: "deck-sort" }
   | { readonly type: "review" }
+  | { readonly type: "load" }
   | { readonly type: "precon" }
   | { readonly type: "clear" }
   | { readonly type: "delete" }

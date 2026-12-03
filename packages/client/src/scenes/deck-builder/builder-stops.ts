@@ -96,24 +96,25 @@ export function buildStops(
   // An open aspect tip's "Aspects" link is the first stop.
   const tipLink = stops.has("aspect-tip-link") ? ["aspect-tip-link"] : [];
 
-  if (!state.identity) {
-    const order = state.startFor
-      ? deckBuilderFocusOrder({
-          identityChosen: false,
-          identityIds: [],
-          identityExtraIds: keysWith(stops, "start:"),
-          aspectIds: [],
-          typeFilterIds: [],
-          poolCardIds: [],
-        })
-      : deckBuilderFocusOrder({
-          identityChosen: false,
-          identityExtraIds: ["identity-search"],
-          identityIds: keysWith(stops, "identity:").map((key) => key.slice("identity:".length)),
-          aspectIds: [],
-          typeFilterIds: [],
-          poolCardIds: [],
-        });
+  if (!state.identity || state.loadOpen) {
+    const order =
+      state.startFor || state.loadOpen
+        ? deckBuilderFocusOrder({
+            identityChosen: false,
+            identityIds: [],
+            identityExtraIds: keysWith(stops, "start:"),
+            aspectIds: [],
+            typeFilterIds: [],
+            poolCardIds: [],
+          })
+        : deckBuilderFocusOrder({
+            identityChosen: false,
+            identityExtraIds: ["identity-search"],
+            identityIds: keysWith(stops, "identity:").map((key) => key.slice("identity:".length)),
+            aspectIds: [],
+            typeFilterIds: [],
+            poolCardIds: [],
+          });
     return out(order);
   }
 
@@ -128,6 +129,7 @@ export function buildStops(
         poolCardIds,
         deckListIds: ["deck-sort", "deck-review"],
         showName: !state.campaign,
+        showLoad: stops.has("load-deck"),
         showPreconClear: !state.campaign,
         showDelete: !state.campaign && state.savedDeck !== null,
         railIds: keysWith(stops, "rail:", "games:"),
@@ -156,6 +158,7 @@ export function buildStops(
         rewardIds,
         showDelete: !state.campaign && state.savedDeck !== null,
         showFreeze: state.campaign?.optionalFreeze?.eligible === true,
+        showLoad: stops.has("load-deck"),
         gamesIds: keysWith(stops, "games:"),
       });
   return out([...tipLink, ...order]);

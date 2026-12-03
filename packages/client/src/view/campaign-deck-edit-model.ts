@@ -132,6 +132,12 @@ export interface CampaignDeckEditRow {
   readonly locked: boolean;
   readonly lockedReason: string | null;
   /**
+   * How many copies of a `locked` line are the campaign's must-keep grants (MC10 p. 3); the rest are the player's own and
+   * can be cut (issue #1150: a loaded deck may hold its own copies of a granted title). Absent: the whole line, as a row
+   * built before this field read.
+   */
+  readonly keptCopies?: number;
+  /**
    * How many copies of this line are a campaign reward the player may leave out (MC45 p. 24, "They may include 1
    * copy of that card in their deck"); 0 for every other line. The other copies of the line are the player's own.
    */
@@ -220,9 +226,12 @@ export function campaignDeckEditModel(
   /** The copies of a line that are a reward the player may leave out: never more than the line holds. */
   const rewardCopiesOf = (cardId: string, quantity: number): number =>
     Math.min(quantity, countOf(context.optionalGrantCardIds, cardId));
-  /** A line is locked when the campaign granted a copy of it that must stay (MC10 p. 3). */
-  const mustKeep = (cardId: string): boolean =>
-    countOf(context.grantedCardIds, cardId) > countOf(context.optionalGrantCardIds, cardId);
+  /** The copies of a line the campaign granted and that must stay (MC10 p. 3): a line holding any is `locked`. */
+  const mustKeepCopies = (cardId: string, quantity: number): number =>
+    Math.min(
+      quantity,
+      Math.max(0, countOf(context.grantedCardIds, cardId) - countOf(context.optionalGrantCardIds, cardId)),
+    );
   const faceByCardId = new Map(
     grants.filter((grant) => grant.face !== undefined).map((grant) => [grant.cardId, grant.face!]),
   );
@@ -235,13 +244,15 @@ export function campaignDeckEditModel(
   }
   const rows: readonly CampaignDeckEditRow[] = deck.cards.map((line) => {
     const refusedReason = refusedReasonByCardId.get(line.cardId as string) ?? null;
-    const locked = mustKeep(line.cardId);
-    const rewardCopies = locked ? 0 : rewardCopiesOf(line.cardId, line.quantity);
+    const keptCopies = mustKeepCopies(line.cardId, line.quantity);
+    const locked = keptCopies > 0;
+    const rewardCopies = rewardCopiesOf(line.cardId, line.quantity - keptCopies);
     return {
       cardId: line.cardId,
       quantity: line.quantity,
       locked,
       lockedReason: locked ? GRANT_REASON : null,
+      keptCopies,
       rewardCopies,
       rewardNote: rewardCopies > 0 ? REWARD_ROW_NOTE : null,
       refused: refusedReason !== null,
@@ -345,35 +356,32 @@ export function campaignDeckSizeSplit(model: CampaignDeckEditModel): CampaignDec
   let pinned = 0;
   let rewards = 0;
   for (const row of model.rows) {
-    if (row.locked) pinned += row.quantity;
-    else {
-      counted += row.quantity - row.rewardCopies;
-      rewards += row.rewardCopies;
-    }
+    // The campaign's must-keep copies are pinned; the player's own copies of the same title count (validateDeck agrees).
+    const kept = row.locked ? (row.keptCopies ?? row.quantity) : 0;
+    pinned += kept;
+    counted += row.quantity - kept - row.rewardCopies;
+    rewards += row.rewardCopies;
   }
   return { counted, pinned, rewards };
 }
 
 /**
  * A seat's stored deck split for the Briefing's and the Dossier's "N + M pinned": the cards that count toward the 40,
- * and the campaign's copies beside them. A line with a must-keep grant is pinned whole, as it always was; a reward
- * (an optional grant, MC45 p. 24) is pinned copy by copy, so the player's own copies of its title still count, and a
- * reward left out of the deck pins nothing.
+ * and the campaign's copies beside them, copy by copy as `validateDeck` counts them: each must-keep grant and each
+ * reward (MC45 p. 24) still in the deck pins one copy, so the player's own copies of the same title still count (issue
+ * #1150), and a reward left out of the deck pins nothing.
  */
 export function seatDeckSizeSplit(seat: {
   readonly deck: Pick<DeckContents, "cards">;
   readonly grants: readonly CampaignGrant[];
 }): { readonly counted: number; readonly pinned: number } {
   const included = includedGrantsOf(seat.grants);
-  const mustKeep = new Set(included.filter((grant) => grant.optional !== true).map((grant) => grant.cardId));
   let counted = 0;
   let pinned = 0;
   for (const line of seat.deck.cards) {
-    const rewards = mustKeep.has(line.cardId)
-      ? line.quantity
-      : Math.min(line.quantity, included.filter((grant) => grant.cardId === line.cardId).length);
-    pinned += rewards;
-    counted += line.quantity - rewards;
+    const campaignCopies = Math.min(line.quantity, included.filter((grant) => grant.cardId === line.cardId).length);
+    pinned += campaignCopies;
+    counted += line.quantity - campaignCopies;
   }
   return { counted, pinned };
 }
@@ -400,9 +408,9 @@ export function campaignRefusesAdd(row: CampaignDeckEditRow | null, frozen: bool
   return frozen || (row?.refused ?? false);
 }
 
-/** Whether the campaign refuses taking a copy off this line: a must-keep grant, or a frozen deck. */
+/** Whether the campaign refuses taking a copy off this line: only its must-keep granted copies are left, or a frozen deck. */
 export function campaignRefusesCut(row: CampaignDeckEditRow | null, frozen: boolean): boolean {
-  return frozen || (row?.locked ?? false);
+  return frozen || (row !== null && row.locked && row.quantity <= (row.keptCopies ?? row.quantity));
 }
 
 /** The deck builder's count in words: "40 cards", "40 cards + 2 pinned", "40 cards + 1 reward". */
@@ -410,4 +418,236 @@ export function campaignDeckSizeLabel(split: CampaignDeckSizeSplit): string {
   const pinned = split.pinned > 0 ? ` + ${split.pinned} pinned` : "";
   const rewards = split.rewards > 0 ? ` + ${split.rewards} ${split.rewards === 1 ? "reward" : "rewards"}` : "";
   return `${split.counted} cards${pinned}${rewards}`;
+}
+
+/**
+ * Another deck loaded over a campaign seat's deck between games (issue #1150): MC10 p. 3 lets each player "change aspects
+ * and alter the contents of their deck" between scenarios, so the loaded deck's aspects and cards replace the seat's own.
+ * The campaign's copies in `current` carry over on top of the loaded deck's own copies of their titles, because "Cards
+ * added to the deck as part of a campaign" stay for the rest of the campaign (MC10 p. 3): one copy per included grant
+ * (a must-keep grant or a reward still in the deck), never the player's own copies of that title, so a `thisGame` role
+ * card (MC32 p. 5) expiring later never takes a loaded copy with it. A reward left out stays out. The identity is the
+ * seat's, whatever `loaded` says (a campaign identity is locked).
+ */
+export function loadIntoCampaignSeat(
+  current: DeckContents,
+  loaded: Pick<DeckContents, "aspects" | "cards">,
+  grants: readonly CampaignGrant[],
+): DeckContents {
+  return {
+    identityCardId: current.identityCardId,
+    aspects: [...loaded.aspects],
+    cards: withCopies(loaded.cards, beforeLoadOf(current, grants).campaignCopies),
+  };
+}
+
+/**
+ * "My deck before the load" (issue #1150): the draft's own cards (`deck`, without the campaign's copies) and the
+ * campaign's copies the draft held then (`campaignCopies`, one per included grant of the title, at most the copies it
+ * had: an optional reward the player cut stays cut), with the grants as they stood (`grants`). Reward choices are
+ * stored at once, so `campaignCopiesNow` follows any made since; the draft's other edits are only ever its own.
+ */
+export interface BeforeLoad<T extends Pick<DeckContents, "aspects" | "cards">> {
+  readonly deck: T;
+  readonly campaignCopies: readonly DeckCardEntry[];
+  readonly grants: readonly CampaignGrant[];
+  /** The campaign's copies the latest load put in the draft, and the grants then: what the next load carries on from. */
+  readonly carried: Pick<BeforeLoad<T>, "campaignCopies" | "grants">;
+  /**
+   * Rewards the loads left out in the builder because the draft had cut them (`rewardsCutByLoad`), one entry per copy,
+   * less any the player has put back since (`unmarkLoadCut`): only the builder holds these, and undo takes them back.
+   */
+  readonly loadCut: readonly CardId[];
+}
+
+const includedCounts = (grants: readonly CampaignGrant[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants))
+    counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+  return counts;
+};
+
+/** The draft as it stands before a load, split into its own cards and the campaign's copies. */
+export function beforeLoadOf<T extends Pick<DeckContents, "aspects" | "cards">>(
+  deck: T,
+  grants: readonly CampaignGrant[],
+): BeforeLoad<T> {
+  const granted = includedCounts(grants);
+  const own: DeckCardEntry[] = [];
+  const campaignCopies: DeckCardEntry[] = [];
+  for (const line of deck.cards) {
+    const kept = Math.min(line.quantity, granted.get(line.cardId as string) ?? 0);
+    if (kept > 0) campaignCopies.push({ ...line, quantity: kept });
+    if (line.quantity > kept) own.push({ ...line, quantity: line.quantity - kept });
+  }
+  return {
+    deck: { ...deck, cards: own },
+    campaignCopies,
+    grants: [...grants],
+    carried: { campaignCopies, grants: [...grants] },
+    loadCut: [],
+  };
+}
+
+/**
+ * Another load over a draft already loaded once: the campaign's copies it carries are the last load's, moved by reward
+ * choices since and capped at the copies the draft still holds (a reward cut after that load stays cut). Returns the
+ * copies and the snapshot to keep, whose `deck` and `campaignCopies` (for "My deck before the load") never change.
+ */
+export function reloadCopies<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  draft: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): { readonly copies: DeckCardEntry[]; readonly before: BeforeLoad<T> } {
+  const held = new Map<string, number>();
+  for (const line of draft) held.set(line.cardId as string, (held.get(line.cardId as string) ?? 0) + line.quantity);
+  const copies = campaignCopiesNow(before.carried, grants)
+    .map((line) => ({ ...line, quantity: Math.min(line.quantity, held.get(line.cardId as string) ?? 0) }))
+    .filter((line) => line.quantity > 0);
+  return { copies, before: { ...before, carried: { campaignCopies: copies, grants: [...grants] } } };
+}
+
+/**
+ * The campaign's copies a loaded or restored deck carries: the draft's own from before the load, moved by each reward
+ * included (+1) or left out (-1) since, never below none.
+ */
+export function campaignCopiesNow(
+  before: { readonly campaignCopies: readonly DeckCardEntry[]; readonly grants: readonly CampaignGrant[] },
+  grants: readonly CampaignGrant[],
+): DeckCardEntry[] {
+  const then = includedCounts(before.grants);
+  const now = includedCounts(grants);
+  const copies = new Map<string, number>();
+  for (const line of before.campaignCopies)
+    copies.set(line.cardId as string, (copies.get(line.cardId as string) ?? 0) + line.quantity);
+  for (const id of new Set([...then.keys(), ...now.keys()]))
+    copies.set(id, Math.max(0, (copies.get(id) ?? 0) + (now.get(id) ?? 0) - (then.get(id) ?? 0)));
+  return [...copies]
+    .filter(([, quantity]) => quantity > 0)
+    .map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
+}
+
+/** `cards` with `extra` added on top, line by line. */
+export function withCopies(cards: readonly DeckCardEntry[], extra: readonly DeckCardEntry[]): DeckCardEntry[] {
+  const merged = new Map<string, number>();
+  for (const line of [...cards, ...extra])
+    merged.set(line.cardId as string, (merged.get(line.cardId as string) ?? 0) + line.quantity);
+  return [...merged].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
+}
+
+/**
+ * The rewards a loaded draft left out (issue #1150), one entry per copy: an included reward whose copy the draft cut
+ * before or between loads, so `reloadCopies` carried none. The loaded deck may hold its own copy of that title, which
+ * `reconcileRewards` alone would take for the reward on Save: these are marked left out first (`markRewardsLeftOut`).
+ */
+export function rewardsCutByLoad<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  draft: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): CardId[] {
+  const carried = new Map<string, number>();
+  for (const line of reloadCopies(before, draft, grants).copies) carried.set(line.cardId as string, line.quantity);
+  const mustKeep = new Map<string, number>();
+  const rewards = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants)) {
+    const counts = grant.optional === true ? rewards : mustKeep;
+    counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+  }
+  const cut: CardId[] = [];
+  for (const [id, count] of rewards) {
+    const held = Math.max(0, (carried.get(id) ?? 0) - (mustKeep.get(id) ?? 0));
+    for (let n = held; n < count; n += 1) cut.push(id as CardId);
+  }
+  return cut;
+}
+
+/** `grants` with one included reward of each `cut` entry marked left out (the last ones of a title first). */
+export function markRewardsLeftOut(grants: readonly CampaignGrant[], cut: readonly CardId[]): readonly CampaignGrant[] {
+  if (cut.length === 0) return grants;
+  const next = [...grants];
+  for (const cardId of cut) {
+    for (let at = next.length - 1; at >= 0; at -= 1) {
+      const grant = next[at]!;
+      if (grant.cardId !== cardId || grant.optional !== true || grant.leftOut === true) continue;
+      next[at] = { ...grant, leftOut: true };
+      break;
+    }
+  }
+  return next;
+}
+
+/** One entry per reward `draft` leaves out beyond what `stored` does, title by title: what Save still has to mark. */
+export function rewardsLeftOutSince(stored: readonly CampaignGrant[], draft: readonly CampaignGrant[]): CardId[] {
+  const leftOut = (grants: readonly CampaignGrant[]) => {
+    const counts = new Map<string, number>();
+    for (const grant of grants)
+      if (grant.optional === true && grant.leftOut === true)
+        counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+    return counts;
+  };
+  const then = leftOut(stored);
+  const cut: CardId[] = [];
+  for (const [id, count] of leftOut(draft)) for (let n = then.get(id) ?? 0; n < count; n += 1) cut.push(id as CardId);
+  return cut;
+}
+
+/**
+ * A load over a campaign seat's draft (issue #1150): the loaded cards plus the campaign's copies carried on from the
+ * draft (`reloadCopies`), the builder's grants with any reward the draft had cut left out (so a loaded deck's own copy
+ * of the title is the player's, in the counts, the verdict and on Save), and the snapshot to keep for undo.
+ */
+export function loadOverDraft<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T> | null,
+  draft: T,
+  loaded: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): { readonly before: BeforeLoad<T>; readonly grants: readonly CampaignGrant[]; readonly cards: DeckCardEntry[] } {
+  const start = before ?? beforeLoadOf(draft, grants);
+  const cut = rewardsCutByLoad(start, draft.cards, grants);
+  const marked = markRewardsLeftOut(grants, cut);
+  const reload = reloadCopies(start, draft.cards, marked);
+  return {
+    before: { ...reload.before, loadCut: [...start.loadCut, ...cut] },
+    grants: marked,
+    cards: withCopies(loaded, reload.copies),
+  };
+}
+
+/**
+ * "My deck before the load": the loads' own left-out marks taken back (the reward choices the player made since are
+ * kept, being stored already), and the draft's cards with the campaign's copies moved only by those choices.
+ */
+export function undoLoad<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  grants: readonly CampaignGrant[],
+): { readonly grants: readonly CampaignGrant[]; readonly deck: T } {
+  let restored = grants;
+  for (const cardId of before.loadCut) {
+    // The last left-out grant of the title, the one `markRewardsLeftOut` would have marked (several rewards of one title
+    // are rare, and carry nothing else that differs between them).
+    let at = restored.length - 1;
+    while (
+      at >= 0 &&
+      !(restored[at]!.cardId === cardId && restored[at]!.optional === true && restored[at]!.leftOut === true)
+    )
+      at -= 1;
+    if (at < 0) continue;
+    const next = [...restored];
+    const { leftOut: _leftOut, ...grant } = next[at]!;
+    next[at] = grant;
+    restored = next;
+  }
+  return {
+    grants: restored,
+    deck: { ...before.deck, cards: withCopies(before.deck.cards, campaignCopiesNow(before, restored)) },
+  };
+}
+
+/** The player put a reward back after a load: one load-made mark of it is theirs to keep now, not undo's to take back. */
+export function unmarkLoadCut<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  cardId: CardId,
+): BeforeLoad<T> {
+  const at = before.loadCut.indexOf(cardId);
+  return at < 0 ? before : { ...before, loadCut: before.loadCut.filter((_, n) => n !== at) };
 }

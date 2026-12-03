@@ -2104,6 +2104,19 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.startEmpty": "Mazo vacío: solo cartas del héroe",
   "deckBuilder.startPrecon": "Copia del mazo preconstruido de {aspects}",
   "deckBuilder.startBack": "Elegir otro héroe",
+  "deckBuilder.loadDeck": "Cargar un mazo",
+  "deckBuilder.loadNone":
+    "No hay ningún mazo de {hero} guardado ni preconstruido que cargar. Importa o crea uno en Mazos y colección.",
+  "deckBuilder.loadFrom": "sustituir tu mazo de {hero} por",
+  "deckBuilder.loadSaved": "{name} ({aspects})",
+  "deckBuilder.loadPrecon": "El mazo preconstruido de {aspects}",
+  "deckBuilder.loadBack": "Mantener mi mazo",
+  "deckBuilder.loadReadFailed":
+    "No se han podido leer tus mazos guardados. Pulsa Cargar un mazo para volver a intentarlo.",
+  "deckBuilder.loaded":
+    "{name} cargado, con tus cartas de campaña. Guarda los cambios para conservarlo, o pulsa Cargar un mazo para recuperar tu mazo.",
+  "deckBuilder.loadUndo": "Mi mazo de antes de cargar",
+  "deckBuilder.loadUndone": "Tu mazo vuelve a estar como antes de cargar, con sus cambios sin guardar.",
   "deckBuilder.readCard": "Leer carta ›",
   "deckBuilder.identity": "identidad",
   "deckBuilder.gamesReading": "Leyendo tus partidas…",

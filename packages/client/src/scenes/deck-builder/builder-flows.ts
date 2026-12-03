@@ -11,6 +11,7 @@ import {
   campaignDeckContextWithGrants,
   campaignDeckVerdictOf,
   setRewardIncluded,
+  unmarkLoadCut,
 } from "../../view/campaign-deck-edit-model.js";
 import { loadGlobalVillainCards } from "../../global-stats/global-stats-client.js";
 import { shareFinishedGamesNow } from "../../global-stats/share-now.js";
@@ -34,6 +35,12 @@ function leaveToReturn(host: BuilderHost, withSaved = true): void {
 /** Unsaved changes: the first Back says so, the second leaves without saving. */
 export function goBack(host: BuilderHost): void {
   const { state, screen } = host;
+  // Back on the Load a deck step goes back to the deck, unchanged (issue #1150).
+  if (state.loadOpen) {
+    state.loadOpen = false;
+    host.compose();
+    return;
+  }
   if (state.isDirty() && !state.leaveArmed) {
     state.leaveArmed = true;
     state.status = unsavedLeaveText();
@@ -58,6 +65,8 @@ export function reviewDeck(host: BuilderHost): void {
     deck,
     ...(host.isWide() ? {} : { tab: "deck" as const }),
     ...(campaign && state.savedDeck ? { campaign, savedDeck: state.savedDeck } : {}),
+    // "My deck before the load" survives the trip, so unsaved edits a load replaced can still be had back (issue #1150).
+    ...(campaign && state.beforeLoad ? { beforeLoad: state.beforeLoad } : {}),
   };
   screen.leave(SCENES.deckCheck, {
     deck,
@@ -114,7 +123,8 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
     return;
   }
   try {
-    await campaignService().setSeatDeck(record, campaign.seatNumber, deck);
+    // A reward a load left out (the draft had cut it) stays out, even where the loaded deck holds its own copy of the title.
+    await campaignService().setSeatDeck(record, campaign.seatNumber, deck, campaign.grants);
   } catch (error) {
     state.busy = false;
     state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");
@@ -178,6 +188,9 @@ export async function toggleReward(host: BuilderHost, cardId: CardId, included: 
     return;
   }
   const edit = setRewardIncluded(deck, campaign.grants, cardId, included);
+  // A reward a load left out and the player put back is theirs now: undo no longer takes that mark back.
+  if (included && state.beforeLoad && edit.grants !== campaign.grants)
+    state.beforeLoad = unmarkLoadCut(state.beforeLoad, cardId);
   state.campaign = {
     ...campaign,
     grants: edit.grants,

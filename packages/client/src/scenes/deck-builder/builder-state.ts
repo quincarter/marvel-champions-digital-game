@@ -30,6 +30,7 @@ import {
   campaignRefusesAdd,
   campaignRefusesCut,
   type CampaignDeckEditRow,
+  type BeforeLoad,
 } from "../../view/campaign-deck-edit-model.js";
 import { aspectOutsideDeck } from "@mc/engine";
 import { CardPoolSearch } from "../../view/card-pool-search.js";
@@ -70,6 +71,14 @@ export class BuilderState {
   busy = false;
   /** New deck's "Start from" step: the hero picked, while the player chooses an empty deck or one of its precons. */
   startFor: HeroIdentityCard | null = null;
+  /** A campaign seat's "Load a deck" step is up (issue #1150): the seat's saved decks and precons, to load over the deck. */
+  loadOpen = false;
+  /** The saved decks of the campaign seat's hero, for Load a deck; null until storage answers. */
+  loadDecks: readonly Deck[] | null = null;
+  /** Storage refused the read of the saved decks: Load a deck reads them again when pressed, rather than listing none. */
+  loadDecksFailed = false;
+  /** The deck as it stood before this visit's first load, unsaved edits and all: Load a deck offers it back first. */
+  beforeLoad: BeforeLoad<Deck> | null = null;
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;
@@ -283,7 +292,9 @@ export class BuilderState {
 
   /** The open deck differs from what storage holds (or was never saved), so leaving would lose something. */
   isDirty(): boolean {
-    return this.deck !== null && this.identity !== null && hasUnsavedChanges(this.deck, this.savedDeck);
+    if (this.deck === null || this.identity === null) return false;
+    // A reward a load left out is only in the builder until Save, even where the cards match the saved deck (issue #1150).
+    return hasUnsavedChanges(this.deck, this.savedDeck) || (this.beforeLoad?.loadCut.length ?? 0) > 0;
   }
 
   /** Cards this screen must never offer to *add*: RRG 1.8 p. 29 removals from the campaign; null outside campaign mode. */
