@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The iOS app sets up the iPhone''s safe area before its first layout, aimed at New game''s button being cut off below the screen on an iPhone 17 Pro; and its music and sounds now play with the silent switch on while a song is playing (issue #1085, reported by @kirangp).'
-time: 2026-11-30T11:58:00.000000+00:00

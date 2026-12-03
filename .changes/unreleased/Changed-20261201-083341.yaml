@@ -1,3 +1,0 @@
-kind: Changed
-body: Take your seats is a routed page drawn without the game canvas, its deck checks run in the pool worker, and a held Y still zooms a card on the routed setup pages
-time: 2026-12-01T08:33:41.5957547-05:00

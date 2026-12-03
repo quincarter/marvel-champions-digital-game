@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'When a hero is defeated, the log no longer lists every card of their deck as "discarded from the top of their deck", which read as the last card revealed (Channeling Trance in Ebony Maw) milling the deck. The "out of the game" line now says the hand, deck and discard pile went with them.'
-time: 2026-12-01T16:53:00.000000+00:00

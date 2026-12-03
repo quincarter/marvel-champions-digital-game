@@ -1,3 +1,0 @@
-kind: Changed
-body: A scheme's counters (Zola's test counters and any other kind) show as their own strips on its row, and acceleration tokens as an ACCELERATION TOKENS ×N strip (#1135)
-time: 2026-12-02T08:55:37.4961757-05:00

@@ -1,3 +1,0 @@
-kind: Fixed
-body: A long hand tag ("nothing to heal") stays on one line when a slightly smaller size fits, and the focus ring no longer hides a hand card's tag on phones (#1126)
-time: 2026-12-01T18:45:26.8330747-05:00

@@ -1,3 +1,0 @@
-kind: Changed
-body: The Title screen now rests when idle, so the frame loop can sleep on it like on Decks.
-time: 2026-11-30T12:37:15.4118783-05:00
