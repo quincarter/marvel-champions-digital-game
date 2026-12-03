@@ -201,6 +201,37 @@ describe("the startup report (index.html)", () => {
     expect(panel()).toContain("Could not load: /assets/lazy-X.js");
   });
 
+  it("keeps waiting for arriving scripts when only a picture preload fails, and never reloads for it", () => {
+    const urls = ["main-A.js", "src-B.js"].map((file) => `http://localhost:3000/assets/${file}`);
+    for (const url of urls) {
+      const link = document.createElement("link");
+      link.rel = "modulepreload";
+      link.href = url;
+      document.head.append(link);
+    }
+    let came = 0;
+    vi.spyOn(performance, "getEntriesByType").mockImplementation(
+      () => urls.slice(0, came).map((name) => ({ name, responseEnd: 1 })) as unknown as PerformanceEntryList,
+    );
+    run();
+    // As index.html's card backs load: a picture preload under /assets/, which fails.
+    const picture = document.createElement("link");
+    picture.rel = "preload";
+    picture.setAttribute("as", "image");
+    picture.href = "http://localhost:3000/assets/card-back.webp";
+    document.head.append(picture);
+    picture.dispatchEvent(new Event("error"));
+    expect(reload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(25_000);
+    came = 1;
+    vi.advanceTimersByTime(10_000);
+    expect(panel()).toBeNull();
+    vi.advanceTimersByTime(10_000);
+    expect(panel()).toContain("Could not load: /assets/card-back.webp");
+    expect(panel()).toContain("Game files loaded: 1 of 2");
+    document.head.querySelectorAll("link").forEach((link) => link.remove());
+  });
+
   it("is written for the oldest browsers: no trailing comma in a call", () => {
     expect(reportScript()).not.toMatch(/,\s*\)/);
   });

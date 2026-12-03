@@ -343,6 +343,14 @@
         var lastProgress = 0;
         // Failed script and preload addresses, absolute, each once: the count below leaves them out by address.
         var failedUrls = {};
+        // A game script that failed (the entry or a module preload, not a picture or a stylesheet): it ends the wait
+        // for a slow start, and before the module runs it reloads the page.
+        var scriptFailed = false;
+        function isGameScript(el, url) {
+          if (url.indexOf("/assets/") < 0) return false;
+          if (el.tagName === "SCRIPT") return true;
+          return String(el.rel).toLowerCase() === "modulepreload";
+        }
         // Named and registered on one line: a trailing comma in a wrapped call would not parse in an old browser.
         function onError(event) {
           var el = event.target;
@@ -352,7 +360,10 @@
               failedUrls[url] = true;
               boot.failed.push(url.replace(location.origin, ""));
             }
-            if (boot.stage === "page" && url.indexOf("/assets/") >= 0) reloadOnce();
+            if (isGameScript(el, url)) {
+              scriptFailed = true;
+              if (boot.stage === "page") reloadOnce();
+            }
             render();
             return;
           }
@@ -472,7 +483,7 @@
           shown += 1000;
           if (shown < WAIT_MS) return;
           // Still downloading: wait while files keep arriving, up to SLOW_WAIT_MS on screen.
-          var files = boot.stage === "page" && !boot.failed.length ? arrived() : null;
+          var files = boot.stage === "page" && !scriptFailed ? arrived() : null;
           if (files && files.done < files.total) {
             if (files.done !== lastCount) {
               lastCount = files.done;
