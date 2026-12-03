@@ -70,6 +70,10 @@ export const McInspectSheetStyles = [
       width: 100%;
       max-height: none;
     }
+    .art mc-picture-tile {
+      position: absolute;
+      inset: 0;
+    }
     .missing {
       font-size: var(--mc-small-10, 10px);
       font-weight: 800;

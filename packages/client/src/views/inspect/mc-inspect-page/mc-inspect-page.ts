@@ -8,12 +8,12 @@ import type { InspectPageInput } from "../../../components/inspect/shared/inspec
 import { McInspectPageStyles } from "./mc-inspect-page.styles.js";
 
 /**
- * # Inspect (page)
- * The whole Inspect overlay as one element that only composes: the scrim, then either the card panel beside the ink
- * Rules & state panel with the hint row under them (every form factor but a phone), or the bottom sheet (a phone). The
- * card's picture is drawn in the canvas and shown through the hole the scene leaves at `artArea`; the guide's strip, when
- * one is up, is the canvas's too, at `stripArea`. A tap on the scrim dismisses. The scene mounts it in an overlay
- * `DomRegion` (`dom/element-popup.ts`), sets `input` and listens for `mc-inspect-page`.
+ * # Inspect (page) The whole Inspect overlay as one element that only composes: the scrim, then either the card panel
+ * beside the ink Rules & state panel with the hint row under them (every form factor but a phone), or the bottom sheet
+ * (a phone). The card's picture is an image in the card or sheet (`artArea`), so it shows over a routed page whose
+ * canvas is hidden; the guide's strip, when one is up, is the canvas's, at `stripArea`. A tap on the scrim dismisses.
+ * The scene mounts it in an overlay `DomRegion` (`dom/element-popup.ts`), sets `input` and listens for
+ * `mc-inspect-page`.
  *
  * @element mc-inspect-page
  * @prop input - `InspectPageInput`.

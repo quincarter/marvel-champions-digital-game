@@ -34,6 +34,7 @@ const input = (over: Partial<InspectSheetInput> = {}): InspectSheetInput => ({
     pips: null,
     footerLeft: "",
     footerRight: "",
+    picture: null,
     artMissing: null,
     artAspect: 1.4,
     largeText: false,
@@ -73,6 +74,23 @@ describe("mc-inspect-sheet", () => {
     expect(el.hasAttribute("stacked")).toBe(true);
     expect(el.artArea).not.toBeNull();
     expect(el.scroller).not.toBeNull();
+  });
+
+  it("draws the scan in the picture box as an image inside the scrolling body (#1148)", async () => {
+    const base = input();
+    const el = await sheet({
+      ...base,
+      card: { ...base.card, picture: { src: "/art/photon.webp", missing: "no scan" } },
+    });
+    const tile = el.artArea!.querySelector("mc-picture-tile")!;
+    expect(tile.picture?.src).toBe("/art/photon.webp");
+    await tile.updateComplete;
+    expect(tile.shadowRoot!.querySelector("img")!.getAttribute("style")).toContain("object-fit:contain");
+    expect(el.scroller!.contains(el.artArea)).toBe(true);
+    document.body.replaceChildren();
+    const none = await sheet(input({ card: { ...base.card, artMissing: "no scan" } }));
+    expect(none.artArea!.querySelector("mc-picture-tile")).toBeNull();
+    expect(none.artArea!.textContent).toContain("no scan");
   });
 
   it("adds the side toggle as a third quiet button, and only Close for a facedown card", async () => {
