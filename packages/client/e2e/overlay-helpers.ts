@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { activeScenes, clickFocus, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
+import { activeScenes, clickFocus, focusRect, pressAt, settle, tapFocus, waitFor } from "./helpers.js";
 import { answerChoiceSheet } from "./wave6-helpers-a.js";
 import type { Rect } from "./wave6-helpers-b.js";
 
@@ -68,13 +68,64 @@ export const overlayControls = (page: Page): Promise<Rect[]> =>
       .map((o) => ({ x: o.x, y: o.y, width: o.width, height: o.height }));
   });
 
+/** Any of these up means End turn was taken (or is being asked about). */
+const REACTED = ["EndTurnConfirmOverlay", "ChoiceOverlay", "VillainPhaseOverlay"];
+/** How long a press on End turn may show nothing before it counts as lost. */
+const REPRESS_MS = 5000;
+
+/** The game's round, step and active seat (`phase:kind:seat`), and whether a decision waits, from the session store. */
+const turnOf = (page: Page): Promise<{ round: number; step: string; pending: boolean }> =>
+  page.evaluate(async () => {
+    const { appSession } = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            game?: {
+              round: number;
+              step: { phase: string; kind: string; activePlayerId?: unknown; ended?: boolean };
+              pendingChoice?: unknown;
+            };
+          };
+        };
+      };
+    };
+    const game = appSession().store.state.game;
+    return {
+      round: game?.round ?? -1,
+      // The seat too: in a game with more than one hero, End turn hands the same step to the next player.
+      step: game
+        ? `${game.step.phase}:${game.step.kind}:${String(game.step.activePlayerId)}${game.step.ended ? ":ended" : ""}`
+        : "",
+      pending: game?.pendingChoice != null,
+    };
+  });
+
 /** Ends the turn and answers every prompt until the recap's last step (CONTINUE showing) is up. */
 export async function reachVillainRecap(page: Page, phone: boolean): Promise<void> {
   const endTurn = (): Promise<unknown> => (phone ? tapFocus : clickFocus)(page, "basic:endTurn");
+  const start = await turnOf(page);
   await endTurn();
+  let pressedAt = Date.now();
+  let seen = "";
   await waitFor(
     async () => {
       const scenes = await activeScenes(page);
+      const turn = await turnOf(page);
+      seen = `round ${turn.round}, step ${turn.step}, scenes ${scenes.join(" ")}`;
+      // A press on End turn that lands while the board redraws is lost on a loaded runner (#1154): the game stays in the
+      // same player turn with nothing open, and nothing here would ever press again. Pressed again after a while.
+      if (
+        turn.round === start.round &&
+        turn.step === start.step &&
+        !turn.pending &&
+        !REACTED.some((key) => scenes.includes(key)) &&
+        Date.now() - pressedAt > REPRESS_MS &&
+        (await focusRect(page, "basic:endTurn"))
+      ) {
+        await endTurn();
+        pressedAt = Date.now();
+        return null;
+      }
       if (scenes.includes("EndTurnConfirmOverlay")) {
         const rect = await page.evaluate(
           () =>
@@ -115,6 +166,8 @@ export async function reachVillainRecap(page: Page, phone: boolean): Promise<voi
     },
     "the villain-phase recap's last step",
     90_000,
-  );
+  ).catch((error: unknown) => {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; last seen: ${seen}`);
+  });
   await settle(page);
 }

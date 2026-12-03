@@ -14,6 +14,7 @@ import {
   pressKey,
   settle,
   waitFor,
+  waitForTitleDrawn,
 } from "./helpers.js";
 
 /**
@@ -249,7 +250,10 @@ export async function clickStop(page: Page, key: string, sceneKey?: string, time
 }
 
 export async function waitForScene(page: Page, scene: string, timeoutMs = 20000): Promise<void> {
+  const start = Date.now();
   await waitFor(async () => ((await activeScenes(page)).includes(scene) ? true : null), `scene ${scene}`, timeoutMs);
+  // The Title scene is active before its page has drawn the menu (#1154).
+  if (scene === "Title") await waitForTitleDrawn(page, Math.max(timeoutMs - (Date.now() - start), 5_000));
 }
 
 /** Console errors and page errors for the whole test. Failed resource loads are skipped: a missing card scan is a
