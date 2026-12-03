@@ -26,6 +26,7 @@ export type SettingsItemId =
   | "deck-signature"
   | "undo-past-turn"
   | "deck-list-on-open"
+  | "random-hero-from"
   | "display-mode"
   | "resolution"
   | "couch-mode"
@@ -52,6 +53,7 @@ export type SettingsItemId =
   | "hero-art"
   | "online-name"
   | "custom-placement"
+  | `house-rule-default:${string}`
   | "achievement-popup-size";
 
 export type SettingsSectionId =
@@ -113,6 +115,8 @@ export function settingsSectionsOf(input: {
   readonly steamInstall?: boolean;
   /** The desktop app with Steam installed and the game not in it yet: an Add to Steam row under More (#844). */
   readonly steamAdd?: boolean;
+  /** The installed house rules' ids: one "on by default" switch each, under Custom content. */
+  readonly houseRuleIds?: readonly string[];
   /** False for a seated guest in a room game (#904): the Cheats section is left out. Defaults to shown. */
   readonly cheats?: boolean;
 }): readonly SettingsSection[] {
@@ -128,6 +132,7 @@ export function settingsSectionsOf(input: {
         "deck-copy-limits",
         "deck-list-on-open",
         "show-precon-decks",
+        "random-hero-from",
         "extra-modular-sets",
       ],
     },
@@ -226,7 +231,15 @@ export function settingsSectionsOf(input: {
       title: t("settings.section.achievements"),
       items: ["achievement-popup-time", "achievement-popup-place", "achievement-popup-size"],
     },
-    { id: "custom", title: t("settings.section.custom"), items: ["custom-placement", "custom-unlocked"] },
+    {
+      id: "custom",
+      title: t("settings.section.custom"),
+      items: [
+        "custom-placement",
+        ...(input.houseRuleIds ?? []).map((id) => `house-rule-default:${id}` as const),
+        "custom-unlocked",
+      ],
+    },
     // Every setting that can stop a game counting toward stats, achievements and champion points, in one place (#899,
     // the owner, 2026-11-20): off by default, each with a warning before it turns on. A new setting that marks a game
     // Adjusted (`isAdjustedSave`) belongs here.

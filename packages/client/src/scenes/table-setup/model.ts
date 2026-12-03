@@ -235,7 +235,8 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
           pickedSetCount(modularOptions),
           settings.allowExtraModularSets && houseModularAllowed(scenario) ? houseSetCount(modularOptions) : null,
         ),
-    pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions) + houseSetCount(modularOptions),
+    // Extra sets (house rule or Longshot-style) are not the scenario's modular sets, so the footer's count leaves them out.
+    pickedCount: cw ? cw.setCount : pickedSetCount(modularOptions),
     randomSets: !cw && offersRandomModularSets(scenario, draft.seats.length),
     seats: seatCellsOf(draft, deckOptions),
   };

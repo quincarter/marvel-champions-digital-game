@@ -3,6 +3,7 @@
  * (`scenes/settings.ts`) and Pause's search (`scenes/pause.ts`), which finds a Settings row under the tab Settings
  * would draw it on, and leaves out a row Settings would not draw here.
  */
+import { installedSetupHouseRules } from "../packs/game-packs.js";
 import type Phaser from "phaser";
 import { availableCardLanguages } from "../art/card-language.js";
 import type { Settings } from "../settings.js";
@@ -23,6 +24,7 @@ import {
   couchModeRowInfoOf,
   discordRowInfoOf,
   liveWatchRowInfoOf,
+  houseRuleDefaultRowInfoOf,
   displayModeRowInfoOf,
   frameRateRowInfoOf,
   gameVolumeRowInfoOf,
@@ -144,6 +146,11 @@ export function settingsDeviceRowsFor(
     add(discord.id, { title: discord.title, detail: discord.unavailable ?? discord.detail });
   }
   add("live-watch", liveWatchRowInfoOf(settings));
+  // Only where Settings draws it: a result must land on a row that is there.
+  for (const rule of installedSetupHouseRules()) {
+    const row = houseRuleDefaultRowInfoOf(settings, rule);
+    add(row.id, row);
+  }
   add("steam-deck", { title: "Steam Deck", detail: steamDeckDetail() });
   add("steam-install", { title: steamInstallRowTitle(), detail: steamInstallRowDetail() });
   add("steam-add", { title: t("steamAdd.row.title"), detail: t("steamAdd.row.detail") });
@@ -182,6 +189,7 @@ export function settingsTabsFor(
       canReadPowerSaving(detectPlatform(), globalThis.navigator?.userAgent ?? "") || powerSavingState().detected,
     screenSettings: screenSettingsShown(),
     controls: controlsShown(),
+    houseRuleIds: installedSetupHouseRules().map((rule) => rule.id),
     cheats: !seatNoRewind(),
   });
 }

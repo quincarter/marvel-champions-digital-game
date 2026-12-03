@@ -104,6 +104,20 @@ export interface CampaignRecord extends CampaignLog {
    * that is also the campaign's own (`pack`) is listed there, not here.
    */
   readonly heroPacks?: readonly PackRuntime[];
+  /**
+   * The house rules this run was signed with (the owner, 2026-12-02), as pack ids: locked for the whole campaign, so
+   * every issue's game is created with them (`SessionConfig.houseRules`, `CampaignService.launchConfig`). Chosen at the
+   * roster, seeded from the "House rules on by default" setting, and never changed afterwards. Absent for a run with
+   * none, and for every record written before house rules reached campaigns: those read as "no house rules" and load
+   * as they always did.
+   */
+  readonly houseRules?: readonly string[];
+  /**
+   * Each rule's pack as it was when the run was signed (the rule and whatever it requires), copied in once like
+   * `heroPacks`, so removing or updating the pack never changes the run: its games carry this copy. Absent with
+   * `houseRules`.
+   */
+  readonly houseRulePacks?: readonly PackRuntime[];
 }
 
 /**

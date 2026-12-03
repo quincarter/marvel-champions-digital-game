@@ -97,7 +97,14 @@ export function deckBuilderView(storage: PrefStorage | null = browserStorage()):
       hideBasic: f["hideBasic"] === true,
     });
     return {
-      sort: { primary, secondary: secondary === primary || secondary === "match" ? null : secondary },
+      // Name and Match offer no Then (#1135): a second key saved under them is dropped.
+      sort: {
+        primary,
+        secondary:
+          secondary === primary || secondary === "match" || primary === "name" || primary === "match"
+            ? null
+            : secondary,
+      },
       filter,
       poolView: parsed.poolView === "list" ? "list" : "grid",
       deckSort: DECK_LIST_SORTS.find((sort) => sort === parsed.deckSort) ?? DEFAULT_DECK_LIST_SORT,

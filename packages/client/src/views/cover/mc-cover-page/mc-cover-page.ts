@@ -61,19 +61,23 @@ export class McCoverPage extends LitElement {
     const chip = this.renderRoot.querySelector<HTMLElement>(".chip");
     if (!m || !m.phone || !chip) {
       if (this.short) this.short = false;
+      this.#measured = "";
       return;
     }
     // Measured once per chip text and width: the whole chip when it fits beside the toggle, else the code alone.
     const key = `${m.chip}|${this.clientWidth}`;
     if (key === this.#measured) return;
     this.#measured = key;
-    const fitsWhole = (): boolean => chip.offsetWidth <= this.clientWidth - 16 - TOGGLE_ROOM;
-    if (this.short) {
-      this.short = false;
-      void this.updateComplete.then(() => {
-        if (!fitsWhole()) this.short = true;
-      });
-    } else if (!fitsWhole()) this.short = true;
+    // Measured once the stamp has drawn its label: before that it is 0 wide and a long chip (a run's house rules,
+    // #1135) would read as fitting and sit across Back.
+    const measure = async (): Promise<void> => {
+      await this.updateComplete;
+      const stamp = this.renderRoot.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>(".chip");
+      await stamp?.updateComplete;
+      if (stamp && stamp.offsetWidth > this.clientWidth - 16 - TOGGLE_ROOM) this.short = true;
+    };
+    if (this.short) this.short = false;
+    void measure();
   }
 
   override render() {

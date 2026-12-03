@@ -7,8 +7,8 @@
  */
 
 import type { ChoiceRef, GameState, InstanceId, PendingChoice } from "@mc/engine";
-import { threatOnCard } from "./board-model.js";
 import { engagedNoteForms, minionEngagedName } from "./choice-tile-notes.js";
+import { t } from "../i18n/translate.js";
 import { cardName } from "./names.js";
 
 export interface DivideOptionLabel {
@@ -142,8 +142,17 @@ export function divideSheetOf(
     const engaged = engagedBy.get(instanceId);
     return `${named(instanceId)}${engaged ? ` (vs ${engaged})` : ""}`;
   };
-  const full = picked.map((instanceId) => `${fullOf(instanceId)} ${counts.get(instanceId)}`);
-  const brief = picked.map((instanceId) => `${briefOf(instanceId)} ${counts.get(instanceId)}`);
+  // Threat past what a scheme holds is wasted (a removal can't take it below 0), and the player may still place it
+  // there (the split is the player's choice; the engine does not cap a threat division), so the tally says so instead
+  // of hiding it (#1135: Gunboat Diplomacy put 6 on a scheme holding 4 while another scheme needed it).
+  const wasteNote = (instanceId: InstanceId): string => {
+    if (what !== "threat") return "";
+    const held = threatHeld(state, instanceId);
+    const placed = counts.get(instanceId) ?? 0;
+    return placed > held ? ` (${t("divide.wasted", { left: held, wasted: placed - held })})` : "";
+  };
+  const full = picked.map((instanceId) => `${fullOf(instanceId)} ${counts.get(instanceId)}${wasteNote(instanceId)}`);
+  const brief = picked.map((instanceId) => `${briefOf(instanceId)} ${counts.get(instanceId)}${wasteNote(instanceId)}`);
   const tally = `${full.join(" · ")} · ${leftWords}`;
   const tallies = [...new Set([tally, [leftWords, ...full].join(" · "), [leftWords, ...brief].join(" · ")])];
   return { labels, tally, tallies };
@@ -163,8 +172,12 @@ export function copyNumbers(keys: readonly string[]): readonly (number | null)[]
   });
 }
 
+/** The threat a card holds now: a scheme's (main or side) included, which `threatOnCard` leaves out. */
+const threatHeld = (state: GameState, instanceId: InstanceId): number =>
+  Math.max(0, state.instances[instanceId]?.threat ?? 0);
+
 function holdsOf(state: GameState, instanceId: InstanceId, what: string): string {
-  if (what === "threat") return `Threat ${threatOnCard(state, instanceId)}`;
+  if (what === "threat") return `Threat ${threatHeld(state, instanceId)}`;
   if (what === "damage" || what === "heal") return `Damage ${state.instances[instanceId]?.damage ?? 0}`;
   return "";
 }

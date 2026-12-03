@@ -155,6 +155,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   damageReduced: [ALLOWED, "damage and healing, face up"],
   damagePlaced: [ALLOWED, "damage and healing, face up"],
   damagePoolResolved: [ALLOWED, "damage and healing, face up"],
+  damageGroupResolved: [ALLOWED, "damage and healing, face up"],
   damagePrevented: [ALLOWED, "damage and healing, face up"],
   deckDiscardCostSettled: [STOPS, "a deck's top card was discarded"],
   deckDiscardNotCounted: [STOPS, "a deck's top card was discarded"],

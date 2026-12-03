@@ -146,7 +146,9 @@ export const LEADERS_CAPTAIN_AMERICA: AbilityRegistry = defineAbilities({
     attacksLoseKeywords(["piercing"], { target: { hostOfSelf: true } }),
   ),
   "56143.caps-shield-forced-response": forcedResponse(
-    on.either(on.attacks(query("hero")), on.enemyAttacks(CAPTAIN_AMERICA)),
+    // The hero alternative reads the damage its attack dealt (`damages`, a per-enemy result), so a divided basic attack (Giant Wasp) is
+    // heard on the share that damages him, not only on its first (#1135, #1012 A).
+    on.either(on.attacks(query("hero"), { damages: true }), on.enemyAttacks(CAPTAIN_AMERICA)),
     { while: allOf(attackUsedAtk(), eventDamageTaken(host)) },
     attachCard(self, eventSource),
   ),

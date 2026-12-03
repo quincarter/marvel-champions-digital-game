@@ -18,6 +18,9 @@ export const McPackSortStyles = [
       grid-template-columns: 1fr 1fr;
       gap: 6px;
     }
+    .pair.single {
+      grid-template-columns: 1fr;
+    }
     mc-button {
       height: 44px;
       min-width: 0;

@@ -10,6 +10,7 @@
 import type { HeroIdentityCard } from "@mc/content";
 import {
   cardOf,
+  cardsInPlay,
   currentName,
   getInstance,
   getPlayer,
@@ -47,9 +48,30 @@ export function cardName(state: GameState, id: InstanceId, view?: ViewerContext)
     identityNameOf(state, id) ??
     schemeStage ??
     (instance.flipped ? currentName(state, id) : undefined) ??
+    sameNameQualified(state, id) ??
     cardOf(state, id)?.name ??
     "a card"
   );
+}
+
+/** The name a card in play goes by before any qualifier: an identity's face now up, else the printed title. */
+function plainNameInPlay(state: GameState, id: InstanceId): string | undefined {
+  const player = state.players.find((seat) => seat.identity.instanceId === id);
+  if (player && cardOf(state, id)?.type === "hero_identity") return identityFace(state, player).face.faceName;
+  return cardOf(state, id)?.name;
+}
+
+/**
+ * A card with a subtitle, named with it while another card in play shares its title (issue #1135): Otto Octavius's
+ * ally "Spider-Man" beside the Spider-Man hero reads "Spider-Man (Otto Octavius)", so a defender or target picker and
+ * the log line after it say which one. Null when the card has no subtitle, is an identity (`identityNameOf` names
+ * those), or nothing else in play shares its title.
+ */
+export function sameNameQualified(state: GameState, id: InstanceId): string | null {
+  const card = cardOf(state, id);
+  if (!card?.subtitle || card.type === "hero_identity") return null;
+  const clash = cardsInPlay(state).some((other) => other !== id && plainNameInPlay(state, other) === card.name);
+  return clash ? `${card.name} (${card.subtitle})` : null;
 }
 
 /**
@@ -58,8 +80,8 @@ export function cardName(state: GameState, id: InstanceId, view?: ViewerContext)
  * the hero side and every additional hero form — Spectrum's energy/density/mass, Ant-Man's Giant — are the live
  * one, never a client guess). Null when `id` is not a seated player's identity card. The hero side is qualified
  * ("Spider-Man (Peter Parker)") the way every other hero name is. Art goes through `board-model`'s `faceOf`, which
- * reads the same `form`/`heroFormIndex`. `cardName` answers with this for an identity, so the engine's own option
- * labels (`card.name`, always the hero side) are not what a log line, a prompt or a thumbnail prints.
+ * reads the same `form`/`heroFormIndex`. `cardName` answers with this for an identity, so a log line, a prompt or a
+ * thumbnail prints the qualified face (the engine's own option labels name the face showing, unqualified).
  */
 export function identityNameOf(state: GameState, id: InstanceId): string | null {
   const player = state.players.find((seat) => seat.identity.instanceId === id);
@@ -70,11 +92,12 @@ export function identityNameOf(state: GameState, id: InstanceId): string | null 
 }
 
 /**
- * What to print for a pending choice's option. The engine labels every card option with `card.name` (`resolve/
- * window.ts`'s `candidateOption`, the target and card pickers), which for a hero identity is always the hero side —
- * "She-Hulk" for Jennifer Walters' "I Object!" while she is in alter-ego form. A card or ability option names the
- * card the way `cardName` does (the face in play); a seat is named by `playerOptionLabel`'s own callers; everything
- * else keeps the engine's own label ("Remove 1 threat counter", a branch).
+ * What to print for a pending choice's option. The engine labels every card option with `displayNameOf` (`resolve/
+ * window.ts`'s `candidateOption`, the target and card pickers): the face or stage up now ("Assault on NORAD", "Improved
+ * Thwart Upgrade", "Jennifer Walters"; issue #1135), but without the qualifiers the client adds. A card or ability
+ * option names the card the way `cardName` does (an identity's qualified face, a shared title's subtitle); a seat is
+ * named by `playerOptionLabel`'s own callers; everything else keeps the engine's own label ("Remove 1 threat counter",
+ * a branch).
  */
 export function optionLabelOf(
   state: GameState | null | undefined,
@@ -83,7 +106,12 @@ export function optionLabelOf(
   if (!state || (option.ref.kind !== "card" && option.ref.kind !== "ability") || !option.ref.instanceId) {
     return option.label;
   }
-  return identityNameOf(state, option.ref.instanceId) ?? option.label;
+  const id = option.ref.instanceId;
+  return (
+    identityNameOf(state, id) ??
+    (option.label === cardOf(state, id)?.name ? sameNameQualified(state, id) : null) ??
+    option.label
+  );
 }
 
 /**

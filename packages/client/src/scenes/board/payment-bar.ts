@@ -142,7 +142,9 @@ export function drawPaymentBar(ctx: BoardDrawContext, rect: Rect, payment: Payme
   const over = payment.overpaidNote ? ` ${payment.overpaidNote}.` : "";
   const held = payment.lockedNote ? ` ${payment.lockedNote}.` : "";
   const helped = payment.helperLines.map((line) => ` ${line}.`).join("");
-  const prose = `${payment.headline}.${note}${search} Tap cards to spend.${outstanding}`;
+  // A counter spent as a cost, before and after ("Web-Shooter 2 → 1"): after the instruction and the still-needs note, which the 2-line box must not clamp off.
+  const counters = payment.counterNotes.map((line) => ` ${line}.`).join("");
+  const prose = `${payment.headline}.${note}${search} Tap cards to spend.${outstanding}${counters}`;
   words(layout.prose, layout.inlineNotes ? `${prose}${over}${held}${helped}` : prose, 2);
   if (layout.over && payment.overpaidNote) words(layout.over, `${payment.overpaidNote}.`, 1);
   if (layout.lock && payment.lockedNote) words(layout.lock, `${payment.lockedNote}.`, 2);

@@ -117,6 +117,35 @@ export const McSetTileStyles = [
     mc-check-row.fanned {
       --mc-check-row-end: calc((var(--tile-height, 66px) - 24px) * (1 + 0.46 * (var(--fan, 1) - 1)) + 34px);
     }
+    /* An extra set: a caution-hue stripe of its own (above the card's opaque fill) and, wide, an EXTRA tag top right
+       that the name and count keep clear of; on a phone the tag leads the meta line. */
+    .extra-stripe {
+      position: absolute;
+      z-index: 2;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 5px;
+      background: var(--mc-fill-caution);
+      pointer-events: none;
+    }
+    .copy.extra {
+      padding-right: 52px;
+    }
+    .extra-tag {
+      position: absolute;
+      z-index: 2;
+      top: 4px;
+      right: 4px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: var(--mc-fill-caution);
+      color: var(--mc-text-ink-on-hue, #111);
+      font-size: var(--mc-small-10, 10px);
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      pointer-events: none;
+    }
     .dimmed .pic {
       opacity: 0.6;
     }

@@ -3,7 +3,11 @@ import { html, nothing, type PropertyDeclarations, type TemplateResult } from "l
 import "@mc/ui";
 import "../mc-player-stats-page/mc-player-stats-page.js";
 import type { McPlayerStatsPage } from "../mc-player-stats-page/mc-player-stats-page.js";
-import { STATS_RENDERED, type StatsEventDetail } from "../../../components/player-stats/shared/stats-events.types.js";
+import {
+  STATS_MORE_CHANGED,
+  STATS_RENDERED,
+  type StatsEventDetail,
+} from "../../../components/player-stats/shared/stats-events.types.js";
 import { ControlGlyphs } from "../../../dom/control-glyphs.js";
 import { deepActiveElement } from "../../../dom/element-stops.js";
 import { settleElements } from "../../../dom/element-settle.js";
@@ -215,6 +219,11 @@ export class McPlayerStatsRoute extends SignalWatcher(McRoutePage) {
     visit.listen(this, "mc-player-stats", (event) => flow.heard((event as CustomEvent<StatsEventDetail>).detail));
     // A part drew on its own (a list's rows): its stops may have changed.
     visit.listen(this, STATS_RENDERED, () => this.#wire());
+    // A "Show more" popup opened or closed (#1135): the flow builds only that strip's list and moves the ring.
+    visit.listen(this, STATS_MORE_CHANGED, (event) => {
+      const { id, previous } = (event as CustomEvent<{ id: string | null; previous: string | null }>).detail;
+      flow.moreChanged(id, previous);
+    });
     // A hold or right-click on a card picture: the card's own Inspect sheet.
     visit.listen(this, "mc-card-inspect", (event) => {
       const { cardId, face } = (event as CustomEvent<{ cardId: string; face?: unknown }>).detail;

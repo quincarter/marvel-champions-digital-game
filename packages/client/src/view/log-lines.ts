@@ -931,8 +931,10 @@ function describe(
       if (event.phase !== "initiated" || started.kind !== "enemyAttack" || !burst) return null;
       const began = attackBegan(burst, started.enemyInstanceId, started.attackedPlayerId);
       if (began === "ownActivation") return null;
+      // A quickstrike attack says so (issue #1135): it comes as the minion engages, with no activation to explain it.
+      const why = started.keyword === "quickstrike" ? " (Quickstrike)" : "";
       return {
-        text: `${card(started.enemyInstanceId)} attacks ${who(started.attackedPlayerId)}${began === "again" ? " again" : ""}.`,
+        text: `${card(started.enemyInstanceId)} attacks ${who(started.attackedPlayerId)}${began === "again" ? " again" : ""}${why}.`,
         voice: "villain",
       };
     }

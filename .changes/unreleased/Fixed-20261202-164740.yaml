@@ -1,0 +1,3 @@
+kind: Fixed
+body: Damage-interrupt tiles say how much they prevent for indirect damage and Giant Wasp's divided attack too, and show nothing rather than a wrong figure when the result can't be measured (#1135)
+time: 2026-12-02T16:47:40.5381315-05:00

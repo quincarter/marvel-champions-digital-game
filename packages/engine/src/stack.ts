@@ -332,6 +332,31 @@ export type StackFrame =
       /** Events handed over by frames whose `responsesWith` is this one; this frame's response window gathers them. */
       readonly joinedResponses?: readonly TriggerEvent[];
       /**
+       * A share of a divided basic attack (Giant Wasp; `resolve/divided-basic-attack.ts`): the frame of its last share,
+       * which every share's frame names (the last one itself). The shares are one attack (RRG 1.8 FAQ "Wasp (#1C)",
+       * p. 61): every earlier share's responses join the last share's window (`responsesWith`), and no share names its
+       * enemy as attacked (`characterAttacked`, retaliate) until the last share's damage has resolved
+       * (`dividedAttacked`).
+       */
+      readonly dividedAttackLeader?: FrameId;
+      /**
+       * On the last share of a divided basic attack (`dividedAttackLeader`): the `characterAttacked` of each share whose
+       * damage has been dealt, in share order, held until the last share's damage has resolved and then pushed to join
+       * its response window (`resolveDividedShares`).
+       */
+      readonly dividedAttacked?: readonly Extract<TriggerEvent, { kind: "characterAttacked" }>[];
+      /**
+       * On the last share of a divided basic attack: each share's damage, in share order, held until every share has
+       * reached its damage and then dealt together as one `damageGroup` (`resolveDividedShares`; the damage is
+       * simultaneous, RRG 1.8 FAQ "Wasp (#1C)", p. 61).
+       */
+      readonly dividedDamage?: readonly Extract<TriggerEvent, { kind: "dealDamage" }>[];
+      /**
+       * An earlier share of a divided basic attack whose damage is held: `waiting` beneath its last share until that
+       * damage has been dealt, then `returned` above it to hand its results on (`resolveDividedShares`).
+       */
+      readonly dividedWait?: "waiting" | "returned";
+      /**
        * The response windows a sentence held (`Frame<"effects">.heldSentenceResponses`, one entry per occurrence) and
        * handed to this event, the attack or thwart of the "(attack)"/"(thwart)" ability that sentence ended: they join
        * this event's own response window, each as a triggering condition group of its own (`Frame<"window">
@@ -507,6 +532,13 @@ export type StackFrame =
        * the attack's damage it still holds is not dealt. Absent otherwise.
        */
       readonly enemyAttackEndedByElimination?: true;
+      /**
+       * The shares of a divided basic attack (`resolve/divided-basic-attack.ts`): the sweep after their damage spills
+       * each member's overkill and reports a villain stage it made fall, as one attack's damage does (`applyDamage`).
+       */
+      readonly attackShares?: true;
+      /** Each member's response window joins this event frame's (`Frame<"event">.responsesWith`). */
+      readonly responsesWith?: FrameId;
       readonly stage: "interrupts" | "apply" | "responses" | "done";
       readonly cursor: number;
       readonly reportTo: ReportTarget | null;

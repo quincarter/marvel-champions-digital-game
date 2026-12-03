@@ -47,6 +47,9 @@ export const McRosterPageStyles = css`
     gap: 12px;
     min-height: 330px;
   }
+  mc-roster-house-rules {
+    margin-top: 12px;
+  }
   mc-roster-note {
     margin-top: 12px;
   }

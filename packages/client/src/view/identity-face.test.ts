@@ -72,7 +72,8 @@ describe("She-Hulk's I Object! (an alter-ego interrupt in the villain phase)", (
     expect(panel.typeLine).toMatch(/alter-ego/i);
 
     expect(optionLabelOf(state, option)).toBe("Jennifer Walters");
-    expect(option.label).toBe("She-Hulk"); // the engine's own label is the hero side: that is the bug being guarded
+    // The engine's own label names the face that is up too (`displayNameOf` reads `currentName`, issue #1135).
+    expect(option.label).toBe("Jennifer Walters");
     expect(pauseFor(choice, state, viewer).offer).toContain("Jennifer Walters");
     expect(pauseFor(choice, state, viewer).offer).not.toContain("She-Hulk");
     expect(identityNameOf(state, identityId)).toBe("Jennifer Walters");

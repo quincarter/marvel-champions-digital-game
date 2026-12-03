@@ -9,7 +9,8 @@
 import Phaser from "phaser";
 import { signal, surface, typeRole } from "../tokens.js";
 import type { Rect } from "../view/layout.js";
-import { PIP_GLYPH, faceScaleOf, statLineOf, type GeneratedFaceModel } from "../view/generated-face-model.js";
+import { faceScaleOf, statLineOf, type GeneratedFaceModel } from "../view/generated-face-model.js";
+import { iconFontReady, resourceGlyph, resourceGlyphSpec } from "../view/resource-glyphs.js";
 import { textStyle } from "./theme.js";
 import { fitText, fitWrapped } from "./widgets.js";
 
@@ -71,15 +72,21 @@ export function drawGeneratedFace(
   // Resource pips along the foot; the rules text takes what is left above them.
   const pip = Math.round(Math.max(10, 13 * s));
   const pipsH = model.resourceIcons.length > 0 ? pip + pad : 0;
+  const useIcons = iconFontReady();
   model.resourceIcons.slice(0, 6).forEach((icon, index) => {
     const x = rect.x + pad + index * (pip + 3);
     const y0 = rect.y + rect.height - pad - pip;
     g.fillStyle(signal.cost.hex, 1).fillRect(x, y0, pip, pip);
     objects.push(
       scene.add
-        .text(x + pip / 2, y0 + pip / 2, PIP_GLYPH[icon], textStyle(typeRole.label, surface.paper.hex))
+        .text(
+          x + pip / 2,
+          y0 + pip / 2,
+          resourceGlyph(icon, useIcons),
+          textStyle(resourceGlyphSpec(typeRole.label, useIcons), surface.paper.hex),
+        )
         .setOrigin(0.5)
-        .setFontSize(Math.round(8 * s)),
+        .setFontSize(useIcons ? pip : Math.round(8 * s)),
     );
   });
   const rulesH = rect.y + rect.height - pad - pipsH - y;

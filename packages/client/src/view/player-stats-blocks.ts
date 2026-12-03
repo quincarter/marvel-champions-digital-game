@@ -13,6 +13,7 @@ import type {
   StatRow,
   StatsSection,
 } from "./player-stats-model.js";
+import { STATS_POOL } from "./player-stats-model.js";
 import { heroAt, type StatsTab } from "./player-stats-tabs.js";
 
 /** The sections a list tab shows, in order; a tab with more than one heads each. */
@@ -38,8 +39,37 @@ export type DashBlock =
   /** The Aspects tab's donut: each aspect's share of your games, in its own color, with a legend. */
   | { readonly kind: "donut"; readonly id: string; readonly shares: readonly AspectShare[] }
   | { readonly kind: "aspects"; readonly id: string; readonly aspects: HeroCardsView["aspects"] }
-  /** A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card>`. */
-  | { readonly kind: "cards"; readonly id: string; readonly cards: readonly DashCard[] };
+  /**
+   * A strip of card pictures. Its id is `<group>:strip:0`: the card stops are `card:<id>:<card>`. `more` is the whole
+   * list under the strip's title, for the "Show more" histogram; null when the strip already shows every card.
+   */
+  | {
+      readonly kind: "cards";
+      readonly id: string;
+      readonly cards: readonly DashCard[];
+      readonly more: {
+        readonly title: string;
+        /** At most `STATS_POOL` cards. */
+        readonly cards: readonly DashCard[];
+        /** The list was longer than `cards` (the popup says "top N"). */
+        readonly cut: boolean;
+      } | null;
+    };
+
+/** A strip's cards (the first `limit` of those left after hiding), and the full list when there are more. */
+export function stripOf(
+  id: string,
+  title: string,
+  all: readonly DashCard[],
+  limit: number,
+): Extract<DashBlock, { kind: "cards" }> {
+  return {
+    kind: "cards",
+    id,
+    cards: all.slice(0, limit),
+    more: all.length > limit ? { title, cards: all.slice(0, STATS_POOL), cut: all.length > STATS_POOL } : null,
+  };
+}
 
 /** One tab's blocks. `heroIndex` picks the hero on Cards by hero (wrapped into range). */
 export function dashboardBlocksOf(
@@ -79,7 +109,7 @@ export function dashboardBlocksOf(
         },
       });
       const cards = shown(deck.cards);
-      if (cards.length > 0) blocks.push({ kind: "cards", id: `deck:${deck.id}:strip:0`, cards });
+      if (cards.length > 0) blocks.push(stripOf(`deck:${deck.id}:strip:0`, deck.name, cards, deck.limit));
       else
         blocks.push({
           kind: "note",
@@ -120,7 +150,7 @@ function groupBlocksOf(
     const cards = shown(group.cards);
     if (cards.length === 0) continue;
     blocks.push({ kind: "heading", id: `${group.id}:head`, title: group.title });
-    blocks.push({ kind: "cards", id: `${group.id}:strip:0`, cards });
+    blocks.push(stripOf(`${group.id}:strip:0`, group.title, cards, group.limit));
   }
   return blocks;
 }

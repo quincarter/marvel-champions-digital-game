@@ -229,6 +229,7 @@ import {
 } from "./resolve/target-validity.js";
 import { moveCardsTo } from "./resolve/cards.js";
 import { addFrameSlots, eventFrame } from "./resolve/frames.js";
+import { markDividedAttackShares } from "./resolve/divided-basic-attack.js";
 import {
   deferUsingAfterWould,
   pushCharacterBoost,
@@ -7473,6 +7474,17 @@ function basicAttackPaying(
   return null;
 }
 
+/** The event frames of a divided basic attack's shares, marked as one attack (`markDividedAttackShares`). */
+function pushDividedShares(
+  ctx: Ctx,
+  events: readonly TriggerEvent[],
+  reportTo: Parameters<typeof pushEvents>[2],
+): readonly FrameId[] {
+  const frameIds = pushEvents(ctx, events, reportTo);
+  markDividedAttackShares(ctx, frameIds);
+  return frameIds;
+}
+
 /** A basic attack whose costs are paid and which nothing has replaced: its events and announcements. */
 function makeBasicAttack(
   ctx: Ctx,
@@ -7496,23 +7508,26 @@ function makeBasicAttack(
           consequential,
         ),
       ]
-    : // "Wasp is considered to attack each target affected by her divided basic attack" (FAQ "Wasp (#1C)"): one attack
-      // per target, in the order given, so each retaliate resolves in the order of her choice.
+    : // "Wasp is considered to attack each target affected by her divided basic attack" (FAQ "Wasp (#1C)"): one event
+      // per target, in the order given, so each retaliate resolves in the order of her choice. They are one attack:
+      // what follows the damage waits for the last share (`markDividedAttackShares`, `divided-basic-attack.ts`).
       // The first share settles the division as it deals its damage, from the ATK it has then (`divisionToChoose`;
       // issue #1012 §5): a "+2 to that power for this use" from the power's interrupt window is divided too.
       markDivision(
         ctx,
         command.attackerInstanceId,
         shares,
-        pushEvents(
+        pushDividedShares(
           ctx,
-          shares.map(({ targetInstanceId, amount }) => ({
+          shares.map(({ targetInstanceId, amount }, index) => ({
             kind: "attack" as const,
             attackerInstanceId: command.attackerInstanceId,
             targetInstanceId,
             playerId: command.playerId,
             basic: true,
             amount,
+            // One divided attack is one occurrence: only the first share opens windows that don't name the target.
+            ...(index > 0 ? { dividedFollower: true as const } : {}),
           })),
           consequential,
         ),

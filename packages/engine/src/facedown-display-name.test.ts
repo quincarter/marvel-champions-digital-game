@@ -25,10 +25,8 @@ const copies = (id: CardId, n: number): readonly CardId[] => Array.from({ length
 const HIDDEN_NAME = "Hidden Printed Name";
 const HIDDEN_ID = "hidden-printed-id";
 const SECRET = { ...stubEvent({ id: HIDDEN_ID, cost: 0 }), name: HIDDEN_NAME };
-const VILLAIN = {
-  ...stubVillain({ id: "villain", stages: [{ hp: flat(30), atk: 0, sch: 0 }] }),
-  name: "Faceup Villain",
-};
+// Named through the stub, so its side A carries the name too: the table reads the side that is up (`currentName`).
+const VILLAIN = stubVillain({ id: "villain", name: "Faceup Villain", stages: [{ hp: flat(30), atk: 0, sch: 0 }] });
 const SCHEME = stubMainScheme({
   id: "scheme",
   stages: [{ startingThreat: flat(0), targetThreat: flat(40), acceleration: flat(0) }],

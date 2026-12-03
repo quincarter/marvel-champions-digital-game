@@ -77,20 +77,24 @@ export class McSetTile extends LitElement {
       ? html`<mc-hit-area class="over" .action=${cards}></mc-hit-area>
           <mc-chip link class="tab" label=${t("tableSetup.cardsTab")} .action=${cards}></mc-chip>`
       : nothing;
+    // Wide: a tag at the top right (the name keeps clear of it). Phone: the tag leads the meta line, clear of the picture.
+    const stripe = tile.extra ? html`<span class="extra-stripe"></span>` : nothing;
+    const tag = tile.extra && !phone ? html`<span class="extra-tag">${t("tableSetup.extraTag")}</span>` : nothing;
     if (phone) {
       return html`<mc-check-row
-          class=${fan ? "fanned" : tile.picture ? "pictured" : ""}
+          class=${[fan ? "fanned" : tile.picture ? "pictured" : "", tile.extra ? "extra" : ""].join(" ").trim()}
           style=${fan ? `--fan: ${fan.length}` : ""}
           .stop=${`${this.stopPrefix}${id}`}
           name=${tile.name}
-          meta=${tile.label}
+          meta=${tile.extra ? `${t("tableSetup.extraTag")} · ${tile.label}` : tile.label}
           ?checked=${tile.selected}
           .action=${toggle}
           .holdAction=${cards}
         ></mc-check-row
-        >${picture}${hits}`;
+        >${stripe}${picture}${hits}`;
     }
     return html`<mc-press-card
+        class=${tile.extra ? "extra" : ""}
         .stop=${`${this.stopPrefix}${id}`}
         ?selected=${tile.selected}
         ?dim=${tile.dim}
@@ -98,7 +102,7 @@ export class McSetTile extends LitElement {
         .holdAction=${cards}
       >
         <div
-          class=${fan ? "copy fanned" : "copy"}
+          class=${[fan ? "copy fanned" : "copy", tile.extra ? "extra" : ""].join(" ").trim()}
           style=${`${tile.picture ? "" : "--pic-room:0px"}${fan ? `--fan: ${fan.length}` : ""}`}
         >
           <div class="name">${tile.name}</div>
@@ -106,6 +110,6 @@ export class McSetTile extends LitElement {
         </div>
       </mc-press-card>
       <div class=${tile.dim ? "dimmed" : ""}>${picture}</div>
-      ${hits}`;
+      ${stripe}${tag}${hits}`;
   }
 }

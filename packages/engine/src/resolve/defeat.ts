@@ -544,7 +544,7 @@ export function advanceMainScheme(
 }
 
 /** The damage that triggered a defeat sweep, so that character's defeat can carry attack context. */
-interface DefeatHint {
+export interface DefeatHint {
   readonly targetId: InstanceId;
   readonly parentFrameId: FrameId | null;
   readonly overkill: Extract<TriggerEvent, { kind: "characterDefeated" }>["overkill"];

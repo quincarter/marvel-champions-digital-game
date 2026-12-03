@@ -95,6 +95,11 @@ describe("extrasStopsOf", () => {
     ]);
   });
 
+  it("puts the Mod settings tab's stops (mod:) after the tiles", () => {
+    const { order } = extrasStopsOf(page(["mod:p:hard", "tile:music:a", "tab:mods", "back", "mod:p:mode"]));
+    expect(order).toEqual(["back", "tab:mods", "tile:music:a", "mod:p:hard", "mod:p:mode"]);
+  });
+
   it("names the player's controls and the slider's steps as the player's, and leaves the rest as they are", () => {
     expect(extrasStopKey("volume-down")).toBe("player:volume-down");
     expect(extrasStopKey("shuffle")).toBe("player:shuffle");

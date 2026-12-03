@@ -76,7 +76,15 @@ import { withoutSealedFields } from "./campaign/log.js";
 import { hiddenPileOf, hiddenPileSizesOf } from "./hidden-pile-state.js";
 import { otherFaceVisible, standInOf } from "./hidden-reverse.js";
 import type { EngineDeps } from "./abilities.js";
-import { activeEncounterDeck, activeEncounterDeckId, cardOf, getInstance, getPlayer, locateCard } from "./query.js";
+import {
+  activeEncounterDeck,
+  activeEncounterDeckId,
+  cardOf,
+  currentName,
+  getInstance,
+  getPlayer,
+  locateCard,
+} from "./query.js";
 import type { EncounterDeckId, InstanceId, PlayerId } from "./ids.js";
 import { activeRules, rulePlayers, shownDeckTop, shownEncounterTop } from "./select.js";
 import type { GameState, ZoneId } from "./state.js";
@@ -471,7 +479,8 @@ const FACEDOWN_CARD_NAME = "Facedown card";
 
 /**
  * The name the table calls a card by: what every option label, ref text and event field that names a card is built
- * from. The printed name, except for a card that is in play facedown as something else (`CardInstance.facedownAs`)
+ * from. The name showing now (`currentName`: a main scheme's current stage, a flipped card's other face, a villain's
+ * or identity's side up), except for a card that is in play facedown as something else (`CardInstance.facedownAs`)
  * and whose face no player may read (`faceVisible` with no viewer): that one is named for what it is treated as, its
  * role's traits and type ("Drone minion", "Controlled minion"), or "Facedown minion" / "Facedown card" when the role
  * has no trait.
@@ -496,7 +505,9 @@ export function displayNameOf(state: GameState, id: InstanceId): string {
     if (role.kind !== "minion") return traits || FACEDOWN_CARD_NAME;
     return traits ? `${traits} minion` : FACEDOWN_MINION_NAME;
   }
-  return cardOf(state, id)?.name ?? id;
+  // The face or stage showing now (`currentName`), so a main scheme that advanced or a card that flipped is offered by
+  // the name the log and the table use, not its first face's (issue #1135).
+  return currentName(state, id) ?? cardOf(state, id)?.name ?? id;
 }
 
 export { otherFaceVisible };

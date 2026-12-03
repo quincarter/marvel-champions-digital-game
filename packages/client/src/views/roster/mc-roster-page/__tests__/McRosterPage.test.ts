@@ -2,7 +2,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "@mc/ui";
 import { findAll, mount, row, wordsOf } from "../../../../components/roster/test-support.js";
-import type { RosterEvent, RosterSeatModel } from "../../../../components/roster/roster.types.js";
+import type {
+  RosterEvent,
+  RosterHouseRulesModel,
+  RosterSeatModel,
+} from "../../../../components/roster/roster.types.js";
 import type { McRosterPage } from "../mc-roster-page.js";
 import type { RosterPageModel } from "../mc-roster-page.types.js";
 import "../mc-roster-page.js";
@@ -35,6 +39,7 @@ const model = (phone: boolean, picker = false): RosterPageModel => ({
     free: { word: "Free", detail: "Aspects and deck, between issues." },
     cast: null,
   },
+  houseRules: null,
   sign: { label: "Sign & open issue #1", enabled: true, reason: null, glyph: null },
   error: null,
   picker: picker
@@ -124,6 +129,29 @@ describe("mc-roster-page", () => {
     findAll(el, "[data-stop='back']")[0]!.click();
     findAll(el, "[data-stop='cta']")[0]!.click();
     expect(seen).toEqual([{ type: "seat", number: 2 }, { type: "back" }, { type: "cta" }]);
+  });
+
+  it("draws the house rules between the seats and the note, and raises one typed event per switch (#1135)", async () => {
+    const houseRules: RosterHouseRulesModel = {
+      heading: "House rules",
+      note: "Locked for the whole campaign once you sign.",
+      rules: [
+        {
+          id: "lost-traits",
+          stop: "house-rule:lost-traits",
+          name: "Lost Traits",
+          description: "x",
+          state: "OFF",
+          on: false,
+        },
+      ],
+    };
+    const el = await mount("mc-roster-page", { model: { ...model(false), houseRules } });
+    expect(stops(el)).toContain("house-rule:lost-traits");
+    const seen: RosterEvent[] = [];
+    el.addEventListener("mc-roster", (event) => seen.push((event as CustomEvent<RosterEvent>).detail));
+    findAll(el, "[data-stop='house-rule:lost-traits']")[0]!.click();
+    expect(seen).toEqual([{ type: "house-rule", id: "lost-traits" }]);
   });
 
   it("presses nothing from a sign button that cannot be pressed", async () => {

@@ -397,7 +397,12 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       // A hold that also taps would open it twice.
       inspect: (cardId, face) => {
         if (screen.isActive(SCENES.inspect)) return;
-        screen.launch(SCENES.inspect, { card: { cardId, face: face ?? { kind: "front" } } });
+        const copies = state.deck?.cards.find((line) => (line.cardId as string) === cardId)?.quantity ?? 0;
+        screen.launch(SCENES.inspect, {
+          card: { cardId, face: face ?? { kind: "front" } },
+          about: true,
+          ...(state.deck ? { deckCopies: copies } : {}),
+        });
       },
       setDeck: (deck) => {
         state.deck = deck;

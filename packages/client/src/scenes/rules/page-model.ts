@@ -10,7 +10,8 @@ import type { RulesEntryModel } from "../../components/rules/mc-rules-entry/mc-r
 import type { RulesStepModel } from "../../components/rules/mc-rules-step/mc-rules-step.types.js";
 import type { RulesCardListItem } from "../../components/rules/mc-rules-card-list/mc-rules-card-list.types.js";
 import type { RulesTile } from "../../components/rules/shared/rules-tile.js";
-import { CARDS_BY_ID, POOL_CARDS, POOL_DEPS, POOL_ENCOUNTER_SETS } from "../../content/pool.js";
+import { currentCardsById, currentEncounterSets, currentPool } from "../../content/pool.js";
+import { gameCards, gameCardsById, gameDeps, gameEncounterSets } from "../../content/game-deps.js";
 import { artFor, defaultFaceFor, CARD_BACKS, type ArtSource, type CardFace } from "../../art/art-source.js";
 import { faceOf } from "../../view/board-model.js";
 import { t, tPlural, type MessageKey } from "../../i18n/translate.js";
@@ -67,7 +68,7 @@ export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
   const byCard = new Map<string, () => void>();
   const picture = (source: ArtSource | null): PictureSource => input.image(source);
   const cardOf = (ref: RulesCardRef): AnyCard | undefined =>
-    game && ref.instanceId ? game.cardPool[ref.cardId] : CARDS_BY_ID.get(ref.cardId);
+    game && ref.instanceId ? game.cardPool[ref.cardId] : (game ? gameCardsById() : currentCardsById()).get(ref.cardId);
   const faceOfRef = (ref: RulesCardRef): CardFace =>
     game && ref.instanceId ? faceOf(game, ref.instanceId as InstanceId) : defaultFaceFor(cardOf(ref));
 
@@ -122,8 +123,8 @@ export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
   if (tab === "glossary") {
     const entries =
       input.scope === "table" && game
-        ? rulesGlossaryOf(game, POOL_DEPS, input.query, { includeConcepts: true })
-        : rulesGlossaryPoolOf(POOL_CARDS, input.query);
+        ? rulesGlossaryOf(game, gameDeps(), input.query, { includeConcepts: true })
+        : rulesGlossaryPoolOf(game ? gameCards() : currentPool(), input.query);
     glossary = { entries: entries.map(entryOf), empty: t("rules.glossary.empty") };
   } else if (tab === "villainPhase") {
     villain = {
@@ -141,13 +142,17 @@ export function rulesPageModelOf(input: RulesModelInput): RulesModelResult {
       citation: t("rules.villain.citation"),
     };
   } else {
-    const groups = rulesCardListOf(game, POOL_CARDS, POOL_ENCOUNTER_SETS);
+    const groups = rulesCardListOf(
+      game,
+      game ? gameCards() : currentPool(),
+      game ? gameEncounterSets() : currentEncounterSets(),
+    );
     const visible = input.scope === "table" ? groups.filter((group) => group.inGame) : groups;
     const items: RulesCardListItem[] = [];
     let sawInGame = false;
     let sawNotInGame = false;
     const poolCard = (card: RulesCardListCard): AnyCard | undefined =>
-      game?.cardPool[card.cardId] ?? CARDS_BY_ID.get(card.cardId);
+      game?.cardPool[card.cardId] ?? (game ? gameCardsById() : currentCardsById()).get(card.cardId);
     for (const group of visible) {
       if (group.inGame && !sawInGame) {
         items.push({ kind: "label", text: t("rules.cardList.inGame") });

@@ -45,6 +45,7 @@ import { drawHandTagLayer, fitHandTag } from "./hand-tags.js";
 import { drawPaymentBar } from "./payment-bar.js";
 import { drawMyPiles } from "./piles.js";
 import { focusKey } from "./selection.js";
+import { RESOURCE_LETTER, iconFontReady, resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import { setMask } from "../../ui/rex.js";
 import { bindDragSurface } from "../../ui/hold-target.js";
 import { addTapTarget } from "./tap-target.js";
@@ -480,11 +481,11 @@ function tableTag(
   fitText(tag, tile.width - 6, typeRole.label.size);
 }
 
-/** What a source adds, with the type carried by its glyph: "+1M", "+1*". */
+/** What a source adds, with the type carried by its glyph: "+1M", "+1W". */
 function poolText(pool: Readonly<Record<ResourceIconType, number>>): string {
-  const parts = (Object.keys(RESOURCE_GLYPH) as ResourceIconType[])
+  const parts = (Object.keys(RESOURCE_LETTER) as ResourceIconType[])
     .filter((type) => pool[type] > 0)
-    .map((type) => `${pool[type]}${RESOURCE_GLYPH[type]}`);
+    .map((type) => `${pool[type]}${RESOURCE_LETTER[type]}`);
   return parts.length > 0 ? `+${parts.join(" ")}` : "+0";
 }
 
@@ -843,6 +844,7 @@ function drawHandCardFallback(scene: Phaser.Scene, slot: Rect, card: HandCardVie
   // One color for every resource, with the type carried by a glyph rather
   // than a hue: the palette has one "resource" signal, and an indicator must
   // never rely on color alone (PLAN.md Phase 4, accessibility).
+  const useIcons = iconFontReady();
   card.resourceIcons.forEach((icon, iconIndex) => {
     const box: Rect = { x: slot.x + 3 + iconIndex * 15, y: slot.y + slot.height - 15, width: 12, height: 12 };
     if (box.x + box.width > slot.x + slot.width - 2) return;
@@ -852,9 +854,10 @@ function drawHandCardFallback(scene: Phaser.Scene, slot: Rect, card: HandCardVie
       .text(
         box.x + box.width / 2,
         box.y + box.height / 2,
-        RESOURCE_GLYPH[icon],
-        textStyle(typeRole.label, surface.paper.hex, alpha),
+        resourceGlyph(icon, useIcons),
+        textStyle(resourceGlyphSpec(typeRole.label, useIcons), surface.paper.hex, alpha),
       )
+      .setFontSize(useIcons ? box.height : typeRole.label.size)
       .setOrigin(0.5);
   });
 }
@@ -873,17 +876,6 @@ function villainTagGround(kind: VillainHandTagKind): number {
       return surface.ink.hex;
   }
 }
-
-/**
- * The type of a resource, as a glyph. Color says "resource"; the glyph says
- * which one, so the distinction survives colorblindness and a 12px pip.
- */
-const RESOURCE_GLYPH: Readonly<Record<ResourceIconType, string>> = {
-  physical: "P",
-  mental: "M",
-  energy: "E",
-  wild: "*",
-};
 
 /**
  * The engine's reason as a tag that fits on a card corner. The full sentence

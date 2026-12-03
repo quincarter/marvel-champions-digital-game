@@ -32,6 +32,8 @@ export interface StatsRoutePage extends ParentNode {
       })
     | null;
   readonly list: { readonly scroller?: HTMLElement | null } | null;
+  /** The open "Show more" popup's scrolling body (#1135). */
+  readonly moreScroller?: HTMLElement | null;
 }
 
 export interface PlayerStatsStops {
@@ -91,6 +93,8 @@ export function playerStatsFocusHandlers(order: readonly string[], hooks: Player
     onHomeEnd: (edge) => flow.focusEdge(edge),
     onScroll: (dx, dy) => {
       const page = hooks.page();
+      const popup = page?.moreScroller;
+      if (popup) return scrollRegionBy(popup, { top: dy });
       page?.grid?.scroller?.scrollBy({ left: dx, top: dy });
       const column = page?.list?.scroller;
       if (column) scrollRegionBy(column, { top: dy });

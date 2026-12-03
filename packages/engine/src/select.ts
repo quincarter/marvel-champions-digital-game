@@ -2993,7 +2993,9 @@ function resolveRefAnywhere(state: GameState, ref: TargetRef, context: EffectCon
       return cardsInPlay(state).includes(enemy) && categoriesOf(state, enemy).includes("enemy") ? [enemy] : [];
     }
     case "attackedCharacter": {
-      // The innermost attack (by one of `attacker`, when given), as `PlayerRef attackedPlayer` finds it.
+      // The innermost attack (by one of `attacker`, when given), as `PlayerRef attackedPlayer` finds it. While a
+      // divided basic attack's damage group resolves (`resolve/divided-basic-attack.ts`) that is its last share, the
+      // earlier ones waiting beneath it, whichever share's damage is being dealt (no card reads it there today).
       const attackers = ref.attacker ? resolveRef(state, ref.attacker, context) : null;
       for (const f of state.stack) {
         // A keyword's attack waiting for its ability (`awaitingAbility`) is skipped, as `defendingCharacter` skips it.

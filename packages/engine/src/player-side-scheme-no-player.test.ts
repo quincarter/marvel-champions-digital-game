@@ -218,6 +218,7 @@ describe("Q2: 'the player who defeated this scheme deals damage' when no player 
         targetInstanceId: villain(after.state),
         amount: 10,
         sourceInstanceId: trap.id,
+        frameId: expect.anything(),
         noPlayer: true,
       },
     ]);
@@ -263,7 +264,13 @@ describe("Q2: 'the player who defeated this scheme deals damage' when no player 
       (event) => event.type === "damageDealt" && event.targetInstanceId === villain(after.state),
     );
     expect(dealt).toEqual([
-      { type: "damageDealt", targetInstanceId: villain(after.state), amount: 10, sourceInstanceId: trap.id },
+      {
+        type: "damageDealt",
+        targetInstanceId: villain(after.state),
+        amount: 10,
+        sourceInstanceId: trap.id,
+        frameId: expect.anything(),
+      },
     ]);
   });
 

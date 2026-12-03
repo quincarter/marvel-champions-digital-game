@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
 import type { PackManifest } from "@mc/content";
-import { buildPack, PackBuildError } from "./build.js";
+import { assemblePack, buildPack, loadPackSource, PackBuildError } from "./build.js";
 import { TINY_PACK_DIR } from "./fixtures/load.js";
 import { readPackInput, validatePack } from "./validate.js";
 
@@ -54,6 +54,16 @@ describe("buildPack", () => {
     const out = tmp();
     const { manifest } = await buildPack(TINY_PACK_DIR, out);
     expect(JSON.parse(readFileSync(join(out, "pack.json"), "utf8"))).toEqual(manifest);
+  });
+
+  it("keeps a declared setting in the built manifest", async () => {
+    const settings = [
+      { id: "hard-mode", kind: "toggle", default: false, label: { en: "Hard mode", es: "Modo difícil" } },
+    ] as const;
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const built = assemblePack({ ...source, author: { ...source.author, settings } });
+    expect(built.manifest.settings).toEqual(settings);
+    expect(validatePack(built)).toEqual([]);
   });
 
   it("refuses a pack that fails validation", async () => {

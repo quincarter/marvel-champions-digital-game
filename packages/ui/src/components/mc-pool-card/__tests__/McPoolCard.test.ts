@@ -101,3 +101,17 @@ describe("mc-pool-card", () => {
     });
   });
 });
+
+describe("mc-pool-card cost badge", () => {
+  it("wears the card's aspect colour and ink over the printed cost", async () => {
+    const element = await mount({ costColor: "#c62828", costInk: "#ffffff" });
+    const badge = element.shadowRoot!.querySelector<HTMLElement>(".cost")!;
+    expect(badge.style.getPropertyValue("--mc-cost-fill")).toBe("#c62828");
+    expect(badge.style.getPropertyValue("--mc-cost-ink")).toBe("#ffffff");
+  });
+
+  it("keeps the plain badge when no colour is given", async () => {
+    const element = await mount();
+    expect(element.shadowRoot!.querySelector<HTMLElement>(".cost")!.getAttribute("style") ?? "").toBe("");
+  });
+});

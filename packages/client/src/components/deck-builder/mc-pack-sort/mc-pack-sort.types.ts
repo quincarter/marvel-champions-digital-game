@@ -14,5 +14,6 @@ export interface PackSortModel {
   readonly pack: ChoiceButtonModel;
   readonly cycle: ChoiceButtonModel;
   readonly sort: ChoiceButtonModel;
-  readonly then: ChoiceButtonModel;
+  /** Null under Name and Match: a tie there is rare, so the second key is not offered. */
+  readonly then: ChoiceButtonModel | null;
 }

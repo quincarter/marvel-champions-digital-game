@@ -8,18 +8,29 @@ import type { ExtrasTrackItem } from "../../components/extras/mc-extras-tracks/m
 import type { ExtrasPlayerModel } from "../../components/extras/mc-extras-player/mc-extras-player.types.js";
 import { PROMO_SETS } from "../../art/promo-art.js";
 import { t } from "../../i18n/translate.js";
-import type { Extras, ExtrasTab } from "../../progression/extras.js";
+import type { Extras } from "../../progression/extras.js";
+import { artLanguageNow } from "../../art/art-source.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
+import { savedPackSettings } from "../../packs/pack-settings-store.js";
+import { modSettingsRowsOf } from "../../view/mod-settings-model.js";
 import { appSession } from "../../session.js";
-import { extrasSummaryOf, extrasTabsOf, extrasTilesOf, type ExtrasTileView } from "../../view/extras-model.js";
+import {
+  extrasSummaryOf,
+  extrasTabsOf,
+  extrasTilesOf,
+  MODS_TAB,
+  type ExtrasPageTab,
+  type ExtrasTileView,
+} from "../../view/extras-model.js";
 import { earnedSongsOf, nowPlayingTitleOf } from "../../view/music-player.js";
 import type { ExtrasPageModel } from "../../views/extras/mc-extras-page/mc-extras-page.types.js";
 
-/** A rail with eight tabs and the doors beside it needs this much width to print every tab whole. */
-export const DOORS_BESIDE_MIN = 1400;
+/** A rail with nine tabs and the doors beside it needs this much width to print every tab whole. */
+export const DOORS_BESIDE_MIN = 1560;
 
 export interface ExtrasModelInput {
   readonly extras: Extras;
-  readonly tab: ExtrasTab;
+  readonly tab: ExtrasPageTab;
   readonly width: number;
   readonly phone: boolean;
   /** The Music tab's slider shows (a desktop form factor). */
@@ -31,9 +42,9 @@ export interface ExtrasModelInput {
   readonly onViews: (views: readonly ExtrasTileView[]) => void;
 }
 
-const PORTRAIT_TABS: ReadonlySet<ExtrasTab> = new Set(["heroes", "villains", "promos"]);
+const PORTRAIT_TABS: ReadonlySet<ExtrasPageTab> = new Set(["heroes", "villains", "promos"]);
 
-function tileOf(view: ExtrasTileView, tab: ExtrasTab): ExtrasTile {
+function tileOf(view: ExtrasTileView, tab: ExtrasPageTab): ExtrasTile {
   const set = tab === "promos" ? PROMO_SETS.find((one) => `promo:${one.id}` === view.id) : undefined;
   return {
     id: view.id,
@@ -98,7 +109,8 @@ function playerOf(input: ExtrasModelInput): ExtrasPlayerModel {
 
 export function extrasPageModelOf(input: ExtrasModelInput): ExtrasPageModel {
   const { extras, tab, phone } = input;
-  const views = extrasTilesOf(extras, tab, appSession().settings.promoArt);
+  const mods = tab === MODS_TAB;
+  const views = mods ? [] : extrasTilesOf(extras, tab, appSession().settings.promoArt);
   input.onViews(views);
   const back = phone ? "◂" : t("extras.back");
   const music = tab === "music";
@@ -120,13 +132,17 @@ export function extrasPageModelOf(input: ExtrasModelInput): ExtrasPageModel {
       hint: input.tabsHint,
     },
     player: music ? playerOf(input) : null,
-    shelf: music
-      ? null
-      : {
-          shape: tab === "promos" ? "card" : PORTRAIT_TABS.has(tab) ? "portrait" : "landscape",
-          tiles: views.map((view) => tileOf(view, tab)),
-          empty: t("extras.empty"),
-        },
+    shelf:
+      music || mods
+        ? null
+        : {
+            shape: tab === "promos" ? "card" : PORTRAIT_TABS.has(tab) ? "portrait" : "landscape",
+            tiles: views.map((view) => tileOf(view, tab)),
+            empty: t("extras.empty"),
+          },
+    mods: mods
+      ? { rows: modSettingsRowsOf(loadedPacks(), savedPackSettings, artLanguageNow()), empty: t("extras.mods.empty") }
+      : null,
     tracks: music ? { tracks: views.map((view) => trackOf(view, playing)), empty: t("extras.empty") } : null,
   };
 }

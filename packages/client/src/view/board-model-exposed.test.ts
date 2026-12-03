@@ -10,7 +10,7 @@ import type { GameState } from "@mc/engine";
 import { LocalEngineHost } from "../engine/local-host.js";
 import { SessionStore } from "../store/session-store.js";
 import type { SessionConfig } from "../engine/host.js";
-import { characterPanel, countersOf } from "./board-model.js";
+import { characterPanel, countersOf, pipLabel } from "./board-model.js";
 
 const RHINO: SessionConfig = {
   scenarioId: "rhino",
@@ -43,5 +43,13 @@ describe("Exposed counters on the board", () => {
     const panel = characterPanel(exposed, villain, CORE_DEPS);
     expect(panel.statuses).toContainEqual({ status: "exposed", count: 3 });
     expect(countersOf(exposed, villain)).toEqual([]);
+  });
+
+  test("the corner pip reads E + the stack for Exposed, the initial (plus a stack) for the others", () => {
+    expect(pipLabel({ status: "exposed", count: 4 })).toBe("E4");
+    expect(pipLabel({ status: "stunned", count: 1 })).toBe("S");
+    expect(pipLabel({ status: "tough", count: 1 })).toBe("T");
+    expect(pipLabel({ status: "tough", count: 2 })).toBe("T2");
+    expect(pipLabel({ status: "exposed", count: 1 })).toBe("E1");
   });
 });

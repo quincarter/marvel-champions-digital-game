@@ -1,0 +1,3 @@
+kind: Changed
+body: The payment bar shows the counter change when a resource is paid by removing counters, e.g. "Web-Shooter 2 → 1" (#1135)
+time: 2026-12-02T08:36:24.0271252-05:00

@@ -21,6 +21,8 @@ export interface StatsBlockDeps {
   readonly heroPicture: (identityId: string) => PictureSource | null;
   /** A scenario's villain picture, leased. */
   readonly villainPicture: (scenarioId: string) => PictureSource | null;
+  /** A card's name, for the "Show more" histogram (the card id when absent). */
+  readonly cardName?: (cardId: string) => string;
   /** Whether a record's "View game" link shows (it names a game, and the screen is a screen, not an overlay). */
   readonly linkGames: boolean;
 }
@@ -100,8 +102,16 @@ const lossParts = (
 ): readonly SegmentBarPart[] =>
   parts.map((part) => ({ count: part.count, color: LOSS_COLORS[part.cause], label: `${part.label} ${part.count}` }));
 
+/** The number a strip's figure stands for ("12×" is 12, "71%" is 71, "3 of 5" is the share 0.6); 0 for "never" and the like. */
+export function figureOf(value: string): number {
+  const share = /(\d+(?:\.\d+)?) of (\d+(?:\.\d+)?)/.exec(value);
+  if (share) return Number(share[2]) > 0 ? Number(share[1]) / Number(share[2]) : 0;
+  const match = /\d+(?:\.\d+)?/.exec(value);
+  return match ? Number(match[0]) : 0;
+}
+
 /** One dashboard block, worded for its element. */
-export function blockOf(block: DashBlock, deps: StatsBlockDeps): StatsBlock {
+export function blockOf(block: DashBlock, deps: StatsBlockDeps, moreId: string | null = null): StatsBlock {
   switch (block.kind) {
     case "tiles":
       return { kind: "tiles", id: block.id, tiles: block.tiles.map((tile) => tileOf(tile, deps)) };
@@ -169,7 +179,11 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps): StatsBlock {
           };
         }),
       };
-    case "cards":
+    case "cards": {
+      const more = block.more;
+      // Only the open strip's popup is built (its rows lease pictures); a closed one carries just its button.
+      const open = more !== null && moreId === block.id;
+      const largest = open ? Math.max(1e-9, ...more.cards.map((card) => figureOf(card.value))) : 1;
       return {
         kind: "cards",
         id: block.id,
@@ -180,6 +194,26 @@ export function blockOf(block: DashBlock, deps: StatsBlockDeps): StatsBlock {
           detail: card.detail,
           picture: deps.cardPicture(card.cardId),
         })),
+        more: more
+          ? {
+              title: more.title,
+              button: t(more.cut ? "stats.more.buttonTop" : "stats.more.button", {
+                n: more.cards.length,
+              }),
+              close: t("stats.more.close"),
+              summary: t("stats.more.summary", { title: more.title, n: more.cards.length }),
+              entries: (open ? more.cards : []).map((card) => ({
+                key: `more:${block.id}:${card.cardId}`,
+                cardId: card.cardId,
+                label: deps.cardName?.(card.cardId) ?? card.cardId,
+                value: card.value,
+                detail: card.detail,
+                ratio: figureOf(card.value) / largest,
+                picture: deps.cardPicture(card.cardId),
+              })),
+            }
+          : null,
       };
+    }
   }
 }

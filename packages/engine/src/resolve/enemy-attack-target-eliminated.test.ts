@@ -457,6 +457,12 @@ describe("an enemy attack whose damage is assigned (indirect, divided evenly) en
     expect(mustInstance(state, twig!).damage).toBe(0);
     expect(mustInstance(state, heroOf(state, P1)).damage).toBe(0);
     expect(resolvedAttacked(events)).toEqual([]);
+    // `damageGroupResolved` (#1135): the group taken off unplaced reports every share at 0, aborted.
+    const groups = of(events, "damageGroupResolved");
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ aborted: true });
+    expect(groups[0]!.members.map((m) => m.taken)).toEqual([0, 0]);
+    expect(groups[0]!.members.map((m) => m.targetInstanceId).sort()).toEqual([twig!, heroOf(state, P1)].sort());
     expect([P1, P2].map((p) => mustPlayer(state, p).eliminated)).toEqual([false, false]);
     expect(state.outcome).toBeNull();
   });
