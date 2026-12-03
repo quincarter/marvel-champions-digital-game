@@ -347,6 +347,7 @@ export class BuilderActions {
       return;
     }
     const loaded = loadIntoCampaignSeat(deck, choice, campaign.grants);
+    this.#host.resetScrolls();
     this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });
     this.#host.compose();

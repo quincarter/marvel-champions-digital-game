@@ -403,6 +403,9 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
       resetPool: () => {
         if (visit.alive) this.#resetPool();
       },
+      resetScrolls: () => {
+        if (visit.alive) this.#scrolls.resetAll();
+      },
       focusKey: (key) => {
         // A key or pad press keeps the ring where it was; a mouse press leaves it off.
         if (visit.alive) this.#pendingFocus = key;

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { findText, settle, waitFor } from "./helpers.js";
+import { settle, waitFor } from "./helpers.js";
 import { clickStop, installWave6Helpers, routeStops, trackErrors, waitForScene } from "./wave6-helpers-a.js";
 
 /**
@@ -70,6 +70,21 @@ async function openSeatDeck(page: Page, narrow: boolean): Promise<void> {
   if (narrow) await clickStop(page, "tab:deck", "DeckBuilder");
 }
 
+/** The builder's status line, read through the page's shadow roots whether or not it is scrolled into view. */
+const statusText = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const walk = (root: Document | ShadowRoot): string | null => {
+      const hit = root.querySelector<HTMLElement>("p.status[data-key=status]");
+      if (hit) return hit.textContent ?? "";
+      for (const element of root.querySelectorAll<HTMLElement>("*")) {
+        const found = element.shadowRoot ? walk(element.shadowRoot) : null;
+        if (found !== null) return found;
+      }
+      return null;
+    };
+    return walk(document) ?? "";
+  });
+
 const stopKeys = async (page: Page): Promise<string[]> =>
   ((await routeStops(page, "DeckBuilder"))?.stops ?? []).map((stop) => stop.key);
 
@@ -109,7 +124,8 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await settle(page);
   await clickStop(page, `start:saved:${SAVED_ID}`, "DeckBuilder");
   await settle(page);
-  expect((await findText(page, `Loaded ${SAVED_NAME}`, "DeckBuilder")).length).toBeGreaterThan(0);
+  // The status line sits under the deck's legality lines (here a long list: the copy keeps the seat's Justice cards).
+  expect(await statusText(page)).toContain(`Loaded ${SAVED_NAME}`);
   await clickStop(page, "save", "DeckBuilder");
   await waitForScene(page, "CampaignBriefing", 20_000);
   await settle(page);

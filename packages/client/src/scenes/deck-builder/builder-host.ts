@@ -11,6 +11,8 @@ export interface BuilderHost {
   compose(): void;
   /** The pool list goes back to its top (a new search, filter or sort). */
   resetPool(): void;
+  /** Every list goes back to its top: a whole new deck was loaded (issue #1150), so its status and aspects show first. */
+  resetScrolls(): void;
   /** The focus route puts its ring on `key` (after the page has drawn it). */
   focusKey(key: string): void;
   /** True from the wide layout's width up: three columns. */
