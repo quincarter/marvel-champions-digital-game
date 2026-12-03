@@ -292,7 +292,9 @@ export class BuilderState {
 
   /** The open deck differs from what storage holds (or was never saved), so leaving would lose something. */
   isDirty(): boolean {
-    return this.deck !== null && this.identity !== null && hasUnsavedChanges(this.deck, this.savedDeck);
+    if (this.deck === null || this.identity === null) return false;
+    // A reward a load left out is only in the builder until Save, even where the cards match the saved deck (issue #1150).
+    return hasUnsavedChanges(this.deck, this.savedDeck) || (this.beforeLoad?.loadCut.length ?? 0) > 0;
   }
 
   /** Cards this screen must never offer to *add*: RRG 1.8 p. 29 removals from the campaign; null outside campaign mode. */

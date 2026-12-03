@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Deck } from "@mc/content";
+import type { CardId, Deck } from "@mc/content";
 import { POOL_CARDS, POOL_VERSION, currentStarterDecks } from "../../content/pool.js";
 import { identityOptions, newDeck, preconsFor } from "../../view/deck-builder-model.js";
 import { beforeLoadOf } from "../../view/campaign-deck-edit-model.js";
@@ -89,5 +89,15 @@ describe("Load a deck's button (issue #1150)", () => {
     state.loadDecks = null;
     state.beforeLoad = beforeLoadOf(state.deck!, []);
     expect(loadActionModel(state, [])?.disabled).toBeNull();
+  });
+});
+
+describe("unsaved after a load (issue #1150)", () => {
+  test("a reward a load left out counts as unsaved, even with the cards as saved", () => {
+    const state = campaignState(withPrecon);
+    state.savedDeck = state.deck;
+    expect(state.isDirty()).toBe(false);
+    state.beforeLoad = { ...beforeLoadOf(state.deck!, []), loadCut: ["reward" as CardId] };
+    expect(state.isDirty()).toBe(true);
   });
 });
