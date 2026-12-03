@@ -5,13 +5,12 @@ import type { InspectCardInput } from "../shared/inspect.types.js";
 import { McInspectCardStyles } from "./mc-inspect-card.styles.js";
 
 /**
- * # Inspect card
- * The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the name in Bangers
- * and the type line, the picture, the live stats, the rules text, the printed text an erratum superseded, the flavor, the
- * resource pips ("generates 2 energy when spent") and the set and collector line. The picture is the canvas's: its box
- * (`artArea`) is left empty for the scene to draw the scan through the region's hole, and says "no scan" or "facedown"
- * itself only when there is none. The text scrolls natively when it outgrows the panel. The panel carries no controls, so
- * a tap on it dismisses like the scrim does.
+ * # Inspect card The paper card panel of Inspect: a Hero Red cost block (with "2 per player" under a scaled price), the
+ * name in Bangers and the type line, the picture, the live stats, the rules text, the printed text an erratum
+ * superseded, the flavor, the resource pips ("generates 2 energy when spent") and the set and collector line. The
+ * picture is the scene's scan, drawn whole in its box (`artArea`) as an image (`mc-picture-tile`), and the box says "no
+ * scan" or "facedown" when there is none. The text scrolls natively when it outgrows the panel. The panel carries no
+ * controls, so a tap on it dismisses like the scrim does.
  *
  * @element mc-inspect-card
  * @prop card - `InspectCardInput`.
@@ -29,7 +28,7 @@ export class McInspectCard extends LitElement {
     this.card = null;
   }
 
-  /** The picture's box, for the scene to draw the scan in. */
+  /** The picture's box. */
   get artArea(): HTMLElement | null {
     return this.renderRoot.querySelector<HTMLElement>(".art");
   }
@@ -60,6 +59,16 @@ export class McInspectCard extends LitElement {
         </div>
       </header>
       <div class="art" role="img" aria-label=${card.name}>
+        ${
+          card.picture
+            ? html`<mc-picture-tile
+                fit="contain"
+                ground="parchment"
+                .frame=${0}
+                .picture=${card.picture}
+              ></mc-picture-tile>`
+            : nothing
+        }
         ${card.artMissing ? html`<span class="missing">${card.artMissing}</span>` : nothing}
       </div>
       ${card.stats ? html`<p class="stats">${card.stats}</p>` : nothing}
