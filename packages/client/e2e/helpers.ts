@@ -172,6 +172,31 @@ export async function activeScenes(page: Page): Promise<string[]> {
   return page.evaluate(() => (window as unknown as { __mcActiveScenes: () => string[] }).__mcActiveScenes());
 }
 
+/**
+ * Whether the Title is drawn and can be read or pressed (#1154). The `Title` scene draws nothing: the menu is a routed Lit
+ * page (`views/title/mc-title-route`) that starts only after the scene's `create`, publishes its stops
+ * (`__mcFocusRoutes.Title`) as it starts, and stays hidden until its reads land. The scene is active up to a second and
+ * more before that on a loaded runner, so a spec that waits for the scene alone and then reads the menu races the page.
+ */
+export async function titleDrawn(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const route = document.querySelector("#mc-outlet mc-title-route") as (HTMLElement & { ready?: boolean }) | null;
+    if (!route?.ready) return false;
+    // An overlay opened at the start of the visit (the renderer notice, a sync prompt, Settings from a link) holds the page,
+    // and a held page reads no stops until it closes: the Title is drawn under it all the same.
+    if (route.closest("[inert]") || route.closest('[data-canvas="overlay"]')) return true;
+    const stops = (
+      window as unknown as { __mcFocusRoutes?: Record<string, () => { key: string }[]> }
+    ).__mcFocusRoutes?.Title?.();
+    return stops?.some((stop) => stop.key === "new-game") ?? false;
+  });
+}
+
+/** Waits for the Title page itself (`titleDrawn`), not only its scene. */
+export async function waitForTitleDrawn(page: Page, timeoutMs = 30_000): Promise<void> {
+  await waitFor(async () => ((await titleDrawn(page)) ? true : null), "the Title page is drawn", timeoutMs);
+}
+
 export async function findText(page: Page, substr: string, sceneKey?: string): Promise<TextMatch[]> {
   return page.evaluate(
     ({ substr, sceneKey }) =>
