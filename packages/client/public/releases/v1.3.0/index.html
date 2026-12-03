@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>v1.3.0 · Marvel Champions: Digital Edition</title>
+    <meta
+      name="description"
+      content="What's new in v1.3.0 of the fan-made Marvel Champions digital game: every menu and campaign screen is its own page and lets the game rest while you read it, and a long list of play notes is answered on the table, in house rules and in mods."
+    />
+    <meta property="og:title" content="Marvel Champions: Digital Edition v1.3.0" />
+    <meta
+      property="og:description"
+      content="Rest and Recharge: every menu is its own page, and a stack of play notes answered."
+    />
+    <meta property="og:image" content="https://champions-digital-game.com/releases/v1.3.0/img/og.jpg" />
+    <style>
+      @font-face {
+        font-family: "Bangers";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/bangers-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-400-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 700;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-700-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Public Sans";
+        font-weight: 800;
+        font-display: swap;
+        src: url("../../fonts/public-sans-latin-800-normal.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+      }
+      html {
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #15110e;
+      }
+      body {
+        margin: 0;
+      }
+      img {
+        max-width: 100%;
+      }
+      /* Layout: the v1.3.0 release report, a comic page in the game's own house style. Self-contained like
+   sync-info.html: no scripts and no outside hosts, the game's own fonts from public/fonts/. Ink pages in dark, paper pages in light,
+   red and gold bands per feature, screenshots framed like panels. */
+      :root {
+        --bg: #15110e;
+        --bg2: #211b17;
+        --fg: #f2ede1;
+        --muted: #b9b0a2;
+        --line: #3a322b;
+        --panel: #f2ede1;
+        --panel-fg: #15110e;
+        --panel-muted: #4a423b;
+        --shadow: #3a322b;
+        --gold: #f0b42a;
+        --gold-ink: #15110e;
+        --red: #c8102e;
+        --red-fg: #f2ede1;
+        --blue: #6f9cf0;
+        --green: #4fbf73;
+        --frame: #f2ede1;
+        color-scheme: dark;
+        --d: "Bangers", Impact, "Arial Black", sans-serif;
+        --b: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+        --m: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font: 400 17px/1.6 var(--b);
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding-block: 48px 64px;
+        padding-left: max(16px, env(safe-area-inset-left, 0px));
+        padding-right: max(16px, env(safe-area-inset-right, 0px));
+      }
+      b,
+      strong {
+        font-weight: 700;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .kick {
+        font: 700 12px var(--b);
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      h1 {
+        font: 400 clamp(54px, 9vw, 112px)/0.92 var(--d);
+        margin: 14px 0 0;
+        letter-spacing: 0.01em;
+        text-wrap: balance;
+      }
+      h1 .g {
+        color: var(--gold);
+      }
+      h1 .g.sub {
+        display: block;
+        margin-top: 8px;
+        font-size: 0.5em;
+        line-height: 1;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 20px 40px;
+        justify-content: space-between;
+        align-items: flex-end;
+        border-bottom: 3px solid var(--fg);
+        padding-bottom: 26px;
+      }
+      .top > div {
+        min-width: 0;
+      }
+      .meta {
+        font: 13px/2 var(--m);
+        color: var(--muted);
+      }
+      .meta .v {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .notice {
+        display: flex;
+        gap: 14px;
+        align-items: flex-start;
+        border: 2px dashed var(--gold);
+        padding: 14px 18px;
+        margin: 28px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+      }
+      .notice .tag {
+        flex: none;
+        background: var(--gold);
+        color: var(--gold-ink);
+        font: 700 11px var(--b);
+        letter-spacing: 0.2em;
+        padding: 4px 8px;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+      .intro {
+        display: grid;
+        grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+        gap: 34px;
+        align-items: center;
+        margin: 36px 0 40px;
+      }
+      .pill {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        border: 3px solid var(--gold);
+        border-radius: 60px;
+        padding: 16px 22px;
+        background: var(--bg2);
+      }
+      .star {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: var(--gold);
+        color: var(--gold-ink);
+        display: grid;
+        place-items: center;
+        font-size: 21px;
+        flex: none;
+      }
+      .pill.feat {
+        display: inline-flex;
+        border-width: 2px;
+        padding: 10px 18px 10px 12px;
+        margin: 0 0 24px;
+        max-width: 100%;
+      }
+      .pill.feat .star {
+        width: 34px;
+        height: 34px;
+        font-size: 16px;
+      }
+      .pill.feat span {
+        font-size: 18px;
+      }
+      .pill small {
+        display: block;
+        font: 700 11px var(--b);
+        letter-spacing: 0.24em;
+        color: var(--gold);
+        text-transform: uppercase;
+      }
+      .pill span {
+        font: 700 22px/1.2 var(--b);
+      }
+      .intro p {
+        font-size: 19px;
+        line-height: 1.7;
+        color: var(--muted);
+        margin: 0;
+        max-width: 66ch;
+      }
+      .intro p b {
+        color: var(--fg);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+        margin-bottom: 20px;
+      }
+      .tile {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 22px 24px;
+        box-shadow: 8px 8px 0 var(--shadow);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .tile h4 {
+        font: 700 12px var(--b);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin: 0 0 6px;
+      }
+      .tile .n {
+        font: 400 58px/1 var(--d);
+        margin: 4px 0 10px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tile p {
+        margin: 0;
+        font-size: 15.5px;
+        line-height: 1.5;
+        color: var(--panel-muted);
+      }
+      .tile.big {
+        grid-column: span 2;
+        background: var(--red);
+        color: var(--red-fg);
+        box-shadow: 8px 8px 0 var(--gold);
+      }
+      .tile.big p {
+        color: var(--red-fg);
+      }
+      .tile.big .n {
+        font-size: 96px;
+      }
+      .c-red {
+        color: #c8102e;
+      }
+      .c-blue {
+        color: #1d4fb0;
+      }
+      .c-green {
+        color: #1f7a3b;
+      }
+      .band {
+        background: var(--red);
+        color: var(--red-fg);
+        padding: 18px 26px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        justify-content: space-between;
+        align-items: flex-end;
+        margin: 64px 0 24px;
+      }
+      .band h2 {
+        font: 400 clamp(38px, 5.4vw, 62px)/1 var(--d);
+        margin: 0;
+        text-wrap: balance;
+      }
+      .band .lab {
+        font: 700 12px/1.6 var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .band.gold {
+        background: var(--gold);
+        color: var(--gold-ink);
+      }
+      .lead {
+        font-size: 20px;
+        line-height: 1.65;
+        color: var(--muted);
+        max-width: 68ch;
+        margin: 0 0 26px;
+      }
+      .lead b {
+        color: var(--fg);
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .box {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 24px 26px;
+        min-width: 0;
+      }
+      .box h3 {
+        font: 400 30px/1.05 var(--d);
+        color: var(--gold);
+        margin: 0 0 12px;
+        letter-spacing: 0.02em;
+      }
+      .box p {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .box p b,
+      ul.ck b {
+        color: var(--fg);
+      }
+      ul.ck {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 10px;
+      }
+      ul.ck li {
+        color: var(--muted);
+        padding-left: 26px;
+        position: relative;
+        line-height: 1.5;
+      }
+      ul.ck li:before {
+        content: "✔";
+        color: var(--gold);
+        position: absolute;
+        left: 0;
+      }
+      .shots {
+        display: grid;
+        gap: 20px;
+        margin: 0 0 26px;
+      }
+      .s2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .s-phone {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 260px);
+        align-items: start;
+      }
+      .tracks {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .tracks li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 2px 14px;
+        border-bottom: 1px dashed var(--line);
+        padding-bottom: 7px;
+        font-weight: 700;
+        line-height: 1.4;
+      }
+      .tracks li span {
+        font: 12px/1.6 var(--m);
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .s-cards {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+        align-items: start;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 3px solid var(--frame);
+        background: #000;
+      }
+      figure.a img {
+        border-color: var(--gold);
+      }
+      figcaption {
+        font: 700 12px/1.5 var(--b);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      figure.a figcaption {
+        color: var(--gold);
+      }
+      .ico {
+        display: inline-block;
+        width: 1.45em;
+        height: 1.45em;
+        vertical-align: -0.38em;
+        margin: 0 0.15em;
+      }
+      .rep {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        border: 2px solid var(--gold);
+        border-radius: 40px;
+        padding: 5px 14px 5px 6px;
+        font: 700 14px var(--b);
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+      .rep .star {
+        width: 24px;
+        height: 24px;
+        font-size: 12px;
+      }
+      .paper {
+        background: var(--panel);
+        color: var(--panel-fg);
+        padding: 24px 26px;
+        box-shadow: 8px 8px 0 var(--red);
+        border: 2px solid #000;
+        min-width: 0;
+      }
+      .paper .eb {
+        font: 700 12px var(--b);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #c8102e;
+      }
+      .paper h3 {
+        font: 400 34px/1.05 var(--d);
+        margin: 6px 0 12px;
+        text-wrap: balance;
+      }
+      .paper p {
+        font-size: 16px;
+        line-height: 1.6;
+        color: var(--panel-muted);
+        margin: 10px 0;
+      }
+      .paper b {
+        color: var(--panel-fg);
+      }
+      .src {
+        font: 12.5px/1.6 var(--m);
+        color: #6f6558;
+        border-top: 1px solid #cfc5b2;
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .cards3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .paper.wide {
+        grid-column: 1/-1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+        gap: 26px;
+        align-items: center;
+      }
+      .cols3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      .person.wide {
+        grid-column: 1/-1;
+      }
+      .thanks {
+        background: var(--gold);
+        color: var(--gold-ink);
+        padding: 44px 40px;
+        box-shadow: 12px 12px 0 var(--red);
+        display: grid;
+        grid-template-columns: minmax(0, 280px) minmax(0, 1fr);
+        gap: 36px;
+        margin-top: 64px;
+      }
+      .thanks h2 {
+        font: 400 clamp(70px, 10vw, 130px)/0.85 var(--d);
+        margin: 0;
+      }
+      .thanks .side p {
+        font: 600 18px/1.6 var(--b);
+        margin: 24px 0 0;
+      }
+      .people {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+      .person {
+        background: #15110e;
+        color: #f2ede1;
+        padding: 20px 22px;
+        min-width: 0;
+      }
+      .person h3 {
+        font: 400 30px/1.1 var(--d);
+        color: #f0b42a;
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .person p {
+        margin: 8px 0 0;
+        font-size: 15.5px;
+        line-height: 1.55;
+        color: #b9b0a2;
+      }
+      .person p b {
+        color: #fff;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .credits {
+        border: 2px solid var(--line);
+        background: var(--bg2);
+        padding: 16px 22px;
+        margin-top: 24px;
+        font-size: 15.5px;
+        line-height: 1.6;
+        color: var(--muted);
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 40px;
+        justify-content: space-between;
+        border-top: 2px solid var(--line);
+        margin-top: 56px;
+        padding-top: 22px;
+        font-size: 15px;
+        color: var(--muted);
+      }
+      @media (max-width: 900px) {
+        .grid,
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .intro,
+        .thanks {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .cards3,
+        .cols3 {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .paper.wide {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 640px) {
+        body {
+          font-size: 16px;
+        }
+        .cols,
+        .cards,
+        .s2,
+        .s-phone,
+        .s-cards,
+        .people {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .s-phone figure:last-child {
+          max-width: 280px;
+        }
+        .tile.big .n {
+          font-size: 72px;
+        }
+        .tile .n {
+          font-size: 46px;
+        }
+        .thanks {
+          padding: 32px 22px;
+        }
+        .lead,
+        .intro p {
+          font-size: 17.5px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .moon {
+          transition: transform 0.4s;
+        }
+        .pill:hover .moon {
+          transform: rotate(-25deg);
+        }
+      }
+      code {
+        font: 14px var(--m);
+        color: var(--gold);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <div class="kick">Marvel Champions: Digital Edition · Release report</div>
+          <h1>
+            Rest and Recharge<span class="g sub">Every menu is its own page, and a stack of play notes answered</span>
+          </h1>
+        </div>
+        <div class="meta">
+          <span class="v">v1.3.0</span> · release PR
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/pull/1108">#1108</a><br />after v1.2.0
+          (Dec 1)<br />Android · iOS · Web · Windows · macOS · Linux<br />Dec 3, 2026<span data-history-link
+            ><br /><a href="../index.html#v1.3.0">All releases</a> · <a href="index.es.html" lang="es">Español</a></span
+          >
+        </div>
+      </header>
+
+      <section class="intro">
+        <div class="pill">
+          <div class="star">★</div>
+          <div><small>Achievement unlocked</small><span>Quiet Hours</span></div>
+        </div>
+        <p>
+          <b>The menus got lighter, and the table got clearer.</b> Every menu and campaign screen is now a page of its
+          own, with its own address, and the game stops drawing frames while you read one. On the table, a long list of
+          play notes from @bluefireF5ran is answered: damage interrupts say what they prevent, Guard warns you before
+          you pay, and house rules and mods get their own settings.
+        </p>
+      </section>
+
+      <section class="grid" aria-label="This release in numbers">
+        <div class="tile big">
+          <h4>Idle frame loop</h4>
+          <div class="n">-96%</div>
+          <p>on a menu nobody is touching, from 60 frames a second to about 2.6.</p>
+        </div>
+        <div class="tile">
+          <h4>Play notes answered</h4>
+          <div class="n c-blue">60</div>
+          <p>lines in these notes come from one report, #1135.</p>
+        </div>
+        <div class="tile">
+          <h4>Reporters</h4>
+          <div class="n">6</div>
+          <p>players whose reports and ideas shaped this release.</p>
+        </div>
+      </section>
+
+      <!-- ============ PAGES ============ -->
+      <div class="band">
+        <h2>Every menu is its own page</h2>
+        <div class="lab">Issue #1076 · PRs #1072, #1093, #1100, #1106, #1115, #1129, #1131</div>
+      </div>
+      <p class="lead">
+        <b>The menus, lists, setup and campaign screens are now web pages drawn over the game,</b> not pictures drawn by
+        the game's canvas. They look the same and take the same controller, keyboard and touch input. Each has its own
+        address (<code>/decks</code>, <code>/decks/builder</code>, <code>/campaign</code> and so on), kept in step as
+        you move, and opening an address starts on that screen. Back still steps back, as Escape does.
+      </p>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/saga.webp"
+            alt="The Saga, the campaign screen, with The Rise of Red Skull in progress and the eleven campaign volumes"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>The Saga, now a routed page</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/saga-phone.webp"
+            alt="The Saga on an iPhone SE-size screen, with The Rise of Red Skull and its Dossier and Start over buttons"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>The same page on an iPhone SE</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/cover.webp"
+            alt="The Rise of Red Skull's campaign cover, with Red Skull's art and the Read issue button"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>A campaign cover</figcaption>
+        </figure>
+        <div class="box">
+          <h3>What it buys, and what it costs</h3>
+          <ul class="ck">
+            <li>
+              <b>The game rests on a menu.</b> While only a menu is up and nobody touches it, the frame loop sleeps and
+              wakes on any input. Averaged over Title, Decks, the deck builder and Take your seats, it fell from 60
+              frames a second to 2.6.
+            </li>
+            <li>
+              <b>Less work on a phone:</b> the main thread's idle busy time fell 87% on a phone-speed test, which means
+              less heat and battery.
+            </li>
+            <li>
+              <b>Snappier taps:</b> scrolling and tapping got about 8% faster, and Take your seats lost its stalls.
+            </li>
+            <li>
+              <b>The costs:</b> the first screen takes about 7% longer to open (8% on a phone), Title to Decks on a
+              phone about 20% longer, and the game uses about 5 MB more memory.
+            </li>
+            <li>Measured back to back on the same PC, with this release and the one before, as listed in PR #1131.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="box">
+        <h3>A friendlier start</h3>
+        <p>
+          A loader with the line "Assembling the cards…" shows from the very first frame, in place of a black screen.
+          The loading screen then shuffles Marvel card backs, player backs and encounter backs, with one of a hundred
+          loading lines in English or Spanish.
+        </p>
+      </div>
+
+      <!-- ============ PLAY NOTES ============ -->
+      <div class="band gold">
+        <h2>Play notes, answered</h2>
+        <div class="lab">Issue #1135 · PR #1136</div>
+      </div>
+      <div class="pill feat">
+        <div class="star">★</div>
+        <div><small>Achievement unlocked</small><span>Notes Taken</span></div>
+      </div>
+      <p class="lead">
+        <b>@bluefireF5ran played a long session and wrote it all down.</b> Almost every note became a change: the table
+        tells you more before you commit, and a few rules bugs are gone.
+      </p>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/damage-prevents.webp"
+            alt="A damage interrupt prompt with two Backflips grouped as one tile, marked prevents all of 2"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Damage interrupts say what they prevent, and two Backflips show as one tile</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/guard-warning.webp"
+            alt="A Guard warning: you can't attack Rhino while Hydra Mercenary is engaged with you, with Cancel and Pay anyway"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Guard warns you before you pay for an attack</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/mill-strip.webp"
+            alt="A strip over the board showing the cards Black Cat discarded from the top of the deck and the ones that went to hand"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Black Cat's strip: what was discarded and what went to hand</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/scheme-counters.webp"
+            alt="The board with Zola's scheme rows showing their counters and acceleration tokens as strips"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>A scheme's counters and acceleration tokens get their own strips</figcaption>
+        </figure>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/about-this-card.webp"
+            alt="Inspect from the deck builder on Avenge Me!, with an About this card box of search tags"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Inspect from the deck builder has an About this card box</figcaption>
+        </figure>
+        <div class="box">
+          <h3>And on the table</h3>
+          <ul class="ck">
+            <li>A target with only one legal choice is picked for you.</li>
+            <li>A corner badge shows a stacked status with its count, such as "E4" for Exposed.</li>
+            <li>Resource types show as the Champions resource icons instead of letters.</li>
+            <li>The attack preview says when a card sends the damage elsewhere.</li>
+            <li>A ready ability with a limit says so on the board ("once per round").</li>
+            <li>Tapping UNDER n on a card opens a pile chooser, and facedown cards stay hidden.</li>
+            <li>A Random hero draws from setting picks from Any, Precons or Your decks.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ============ HOUSE RULES ============ -->
+      <div class="band">
+        <h2>House rules and mods</h2>
+        <div class="lab">Issue #1135 · PR #1136</div>
+      </div>
+      <div class="shots s2">
+        <figure class="a">
+          <img
+            src="img/extra-modular.webp"
+            alt="Set the table with Longshot and S.H.I.E.L.D. Executive Board tagged EXTRA among the modular sets"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>Extra modular sets, such as Longshot, on Set the table</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/campaign-house-rules.webp"
+            alt="Sign the roster with Hawkeye and Spider-Woman and a House rules panel with a house rule turned on"
+            width="1280"
+            height="871"
+            loading="lazy"
+          />
+          <figcaption>House rules picked when you sign a campaign's roster</figcaption>
+        </figure>
+      </div>
+      <div class="box">
+        <h3>Your table, your rules</h3>
+        <ul class="ck">
+          <li>Custom (Mod Store) scenarios can take Extra modular sets, marked with an EXTRA tag.</li>
+          <li>Settings has a "House rules on by default" switch for each installed house rule.</li>
+          <li>
+            Campaigns take house rules when you sign the roster, and they stay locked for the whole campaign. Older
+            campaign saves load as before.
+          </li>
+          <li>A "Mod settings" tab under Extras lists each installed mod's own switches and choices.</li>
+        </ul>
+      </div>
+
+      <!-- ============ PHONES ============ -->
+      <div class="band gold">
+        <h2>Phones and tablets</h2>
+        <div class="lab">Issues #1085, #1104, #1112, #1117 · PRs #1087, #1097, #1107, #1109, #1113, #1125</div>
+      </div>
+      <div class="shots s-phone">
+        <div class="box">
+          <h3>Peek at a card</h3>
+          <p>
+            <b>Settings ▸ Cards ▸ Long press on a card</b> has a new choice, Peek while held: hold a table card to see
+            it enlarged above your finger, and lift your finger to put it away. Asked for by @kitk007 (#1117).
+          </p>
+          <ul class="ck">
+            <li>
+              The iOS app no longer launches zoomed in and cut off at the right and bottom (#1112), and it sets up the
+              iPhone's safe area before its first layout (#1085).
+            </li>
+            <li>Music and sounds play with the iPhone's silent switch on, reported by @kirangp (#1085).</li>
+            <li>
+              On an iPhone, the card view's buttons no longer close it or press End turn on the board under it, reported
+              by kitkat (#1104).
+            </li>
+            <li>The download page offers the Android app to an Android tablet in desktop mode.</li>
+          </ul>
+        </div>
+        <figure class="a">
+          <img
+            src="img/peek-phone.webp"
+            alt="An iPhone SE-size screen with Thor's Energy card enlarged above the hand while it is held"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>Peek while held</figcaption>
+        </figure>
+      </div>
+      <div class="shots s-phone">
+        <figure class="a">
+          <img
+            src="img/team-bubble.webp"
+            alt="Take your seats with the seats folded into a team bubble of hero avatars above the hero picker"
+            width="1280"
+            height="800"
+            loading="lazy"
+          />
+          <figcaption>Take your seats folds the seats into a team bubble on tablet and desktop</figcaption>
+        </figure>
+        <figure class="a">
+          <img
+            src="img/card-view-phone.webp"
+            alt="The card view on an iPhone SE-size screen, with Energy and its Play, Pay with, Full rules text and Close buttons"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>The card view's buttons stay on the card view</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ YOU ASKED ============ -->
+      <div class="band">
+        <h2>You asked, we fixed</h2>
+        <div class="lab">Issues #1098, #1110, #1114, #1135, #1137 · PRs #1116, #1127, #1130, #1136, #1139</div>
+      </div>
+      <div class="shots s-phone">
+        <div class="cards">
+          <div class="paper">
+            <div class="eb">#1135 · reported by @bluefireF5ran</div>
+            <h3>Quit and install, on Windows</h3>
+            <p>
+              "Quit and install" no longer fails with "the installer stopped with code 2": the updater
+              <b>waits until Windows lets go of the game</b> before installing.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1135 · reported by @bluefireF5ran</div>
+            <h3>Zola's Tech surges</h3>
+            <p>
+              Defensive Programming, Pain Inhibitors and Neurological Implants <b>gain surge</b> when there's no minion
+              to attach to, instead of being discarded with no second encounter card. Hugin &amp; Munin only offer
+              exhausted characters to ready.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1137 · reported by @FirePenguin17</div>
+            <h3>Uncertain Loyalties flips</h3>
+            <p>
+              Spider-Woman's obligation <b>offers the flip to alter-ego form</b> when it is revealed, as the printed
+              card says.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1098 · reported by @andy-xxvii27</div>
+            <h3>See what Molecular Decay took</h3>
+            <p>
+              When Chaos Control or Scarlet Witch's Crest is offered, the prompt
+              <b>shows the cards Molecular Decay discarded</b>, with their boost icons, so you can decide first.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1110 · reported by @FirePenguin17</div>
+            <h3>A steady card hover</h3>
+            <p>
+              The card hover picture on New Game and the seat picker <b>no longer flashes</b> while the mouse moves over
+              a card.
+            </p>
+          </div>
+          <div class="paper">
+            <div class="eb">#1114 · reported by @FirePenguin17</div>
+            <h3>Your deck, readable</h3>
+            <p>
+              The deck builder's "Your deck" list <b>shows its card names</b> again on the wide layout, where they were
+              dark text on a dark panel.
+            </p>
+          </div>
+        </div>
+        <figure class="a">
+          <img
+            src="img/molecular-decay-phone.webp"
+            alt="Scarlet Witch's Chaos Control prompt on an iPhone SE-size screen, showing the two cards Molecular Decay discarded"
+            width="375"
+            height="667"
+            loading="lazy"
+          />
+          <figcaption>Molecular Decay's cards, before you choose</figcaption>
+        </figure>
+      </div>
+
+      <!-- ============ ALSO ============ -->
+      <div class="band">
+        <h2>Also in v1.3.0</h2>
+        <div class="lab">PRs #1073, #1105, #1119, #1121, #1124, #1128, #1141, #1142, #1143, #1144</div>
+      </div>
+      <div class="box">
+        <ul class="ck">
+          <li>The card hover waits for the card's picture, instead of opening on an empty box first (#1138).</li>
+          <li>What Doesn't Kill Me says "nothing to heal" instead of "Can't afford" when there's nothing to heal.</li>
+          <li>When a hero is defeated, the log no longer lists their whole deck as discarded from the top.</li>
+          <li>A hand card's tag stays readable under the focus ring on phones.</li>
+          <li>On Decks, the Import / Export buttons no longer cover the MarvelCDB link field.</li>
+          <li>A benchmark for the menu screens, the docs on the current tech stack, and Lit named in Credits.</li>
+          <li>The README's download buttons point at v1.2.0, and this report, in English and Spanish.</li>
+        </ul>
+      </div>
+
+      <!-- ============ THANKS ============ -->
+      <section class="thanks">
+        <div class="side">
+          <h2>Thank you!</h2>
+          <p>
+            Keep the ideas and reports coming from Pause ▸ Report a problem, a GitHub issue or the community Discord.
+          </p>
+        </div>
+        <div class="people" style="align-items: start">
+          <div class="person wide">
+            <h3>@bluefireF5ran</h3>
+            <p>Wrote the long play notes behind most of this release, <b>#1135</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@FirePenguin17</h3>
+            <p>Reported <b>#1110</b>, <b>#1114</b> and <b>#1137</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@kitk007</h3>
+            <p>Asked for a long press to preview cards, <b>#1117</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@kirangp</h3>
+            <p>Reported the iPhone 17 Pro cutoff and the silent switch, <b>#1085</b>.</p>
+          </div>
+          <div class="person">
+            <h3>@andy-xxvii27</h3>
+            <p>Reported Molecular Decay's hidden cards, <b>#1098</b>.</p>
+          </div>
+          <div class="person wide">
+            <h3>kitkat</h3>
+            <p>Reported the iPhone card view's buttons on Discord, <b>#1104</b>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CODE ============ -->
+      <div class="band">
+        <h2>Code shipped</h2>
+        <div class="lab">Since v1.2.0</div>
+      </div>
+      <section class="stats" aria-label="Code shipped since v1.2.0">
+        <div class="tile">
+          <h4>Pull requests</h4>
+          <div class="n">29</div>
+          <p>merged into main.</p>
+        </div>
+        <div class="tile">
+          <h4>Files changed</h4>
+          <div class="n">1,246</div>
+          <p>across the client, the engine, the cards and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines added</h4>
+          <div class="n c-green">73,227</div>
+          <p>the routed pages, the play notes, their tests and this report.</p>
+        </div>
+        <div class="tile">
+          <h4>Lines removed</h4>
+          <div class="n c-red">13,301</div>
+          <p>across the same pull requests.</p>
+        </div>
+      </section>
+      <div class="credits">
+        The soundtrack is AI-generated with Gemini. The sound effects are royalty-free sounds from assorted websites.
+        Controller art: Xbox One controller by Akshay Kumar (ArtStation), PlayStation controller by Uttam Das
+        (Vecteezy), Switch icon by Sweet Farm (Noun Project).
+      </div>
+
+      <footer class="foot">
+        <span
+          >Marvel Champions: Digital Edition is a fan-made, non-commercial project. Marvel Champions, its card text,
+          artwork and characters belong to Fantasy Flight Games and Marvel.</span
+        >
+        <span
+          ><a href="../../">Play in your browser ↗</a> ·
+          <a data-history-link href="../index.html#v1.3.0">All releases</a><span data-history-link> ·</span>
+          <a href="https://github.com/quincarter/marvel-champions-digital-game/releases/tag/v1.3.0"
+            >Downloads ↗</a
+          ></span
+        >
+      </footer>
+    </div>
+  </body>
+</html>
