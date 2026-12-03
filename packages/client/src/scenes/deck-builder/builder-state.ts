@@ -17,6 +17,7 @@ import {
   type PoolFilter,
   type PoolSort,
 } from "../../view/deck-builder-model.js";
+import type { BeforeLoad } from "../../view/campaign-deck-edit-model.js";
 import type { DeckListSort } from "../../view/deck-stats.js";
 import type { DeckBuilderTab } from "../../view/deck-builder-tabs.js";
 import type { DeckInsights } from "../../view/deck-insights.js";
@@ -77,7 +78,7 @@ export class BuilderState {
   /** Storage refused the read of the saved decks: Load a deck reads them again when pressed, rather than listing none. */
   loadDecksFailed = false;
   /** The deck as it stood before this visit's first load, unsaved edits and all: Load a deck offers it back first. */
-  beforeLoad: Deck | null = null;
+  beforeLoad: BeforeLoad<Deck> | null = null;
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;

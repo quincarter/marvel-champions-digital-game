@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Deck } from "@mc/content";
 import { POOL_CARDS, POOL_VERSION, currentStarterDecks } from "../../content/pool.js";
 import { identityOptions, newDeck, preconsFor } from "../../view/deck-builder-model.js";
+import { beforeLoadOf } from "../../view/campaign-deck-edit-model.js";
 import type { DeckBuilderCampaignData } from "../deck-builder.js";
 import { BuilderState } from "./builder-state.js";
 import { loadActionModel, loadChoicesOf } from "./model-load.js";
@@ -79,7 +80,14 @@ describe("Load a deck's button (issue #1150)", () => {
   test("is live with nothing else to load once there is a deck from before a load to take back", () => {
     const state = campaignState(withPrecon);
     state.loadDecks = [];
-    state.beforeLoad = state.deck;
+    state.beforeLoad = beforeLoadOf(state.deck!, []);
+    expect(loadActionModel(state, [])?.disabled).toBeNull();
+  });
+
+  test("is live while the saved decks are still being read once there is a deck from before a load", () => {
+    const state = campaignState(withPrecon);
+    state.loadDecks = null;
+    state.beforeLoad = beforeLoadOf(state.deck!, []);
     expect(loadActionModel(state, [])?.disabled).toBeNull();
   });
 });

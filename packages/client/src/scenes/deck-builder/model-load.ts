@@ -79,11 +79,13 @@ export function loadActionModel(
 ): ActionButtonModel | null {
   const identity = state.identity;
   if (!state.campaign || !identity || (state.campaignModel?.editingDisabled ?? false)) return null;
-  if (state.loadDecks === null) return { label: t("deckBuilder.loadDeck"), disabled: true };
+  // The deck before a load is in memory, so it can be had back while the saved decks are still being read.
+  if (state.loadDecks === null && state.beforeLoad === null)
+    return { label: t("deckBuilder.loadDeck"), disabled: true };
   const none =
     !state.loadDecksFailed &&
     state.beforeLoad === null &&
-    loadChoicesOf(identity, state.loadDecks, starters).length === 0;
+    loadChoicesOf(identity, state.loadDecks ?? [], starters).length === 0;
   return {
     label: t("deckBuilder.loadDeck"),
     disabled: none ? t("deckBuilder.loadNone", { hero: qualifiedHeroName(identity) }) : state.busy ? true : null,

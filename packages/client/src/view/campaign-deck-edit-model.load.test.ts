@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CampaignGrant } from "@mc/engine";
 import type { CardId, DeckContents } from "@mc/content";
-import { loadIntoCampaignSeat, withoutCampaignCopies } from "./campaign-deck-edit-model.js";
+import { beforeLoadOf, campaignCopiesNow, loadIntoCampaignSeat, withCopies } from "./campaign-deck-edit-model.js";
 
 const id = (raw: string): CardId => raw as CardId;
 const grant = (cardId: string, extra: Partial<CampaignGrant> = {}): CampaignGrant => ({
@@ -84,32 +84,52 @@ describe("My deck before the load (issue #1150)", () => {
       { cardId: id("reward"), quantity: 1 },
     ],
   };
-  const restore = (now: DeckContents, grants: readonly CampaignGrant[], snapshotGrants: readonly CampaignGrant[]) =>
-    loadIntoCampaignSeat(now, withoutCampaignCopies(before, snapshotGrants), grants).cards;
+  /** Load `loaded` over `draft`, then take the deck before the load back, with `grants` stored by the time of each. */
+  const roundTrip = (
+    draft: DeckContents,
+    loaded: DeckContents["cards"],
+    grants: { atLoad: readonly CampaignGrant[]; atUndo: readonly CampaignGrant[] },
+  ) => {
+    const snapshot = beforeLoadOf(draft, grants.atLoad);
+    return {
+      loaded: withCopies(loaded, campaignCopiesNow(snapshot, grants.atLoad)),
+      restored: withCopies(snapshot.deck.cards, campaignCopiesNow(snapshot, grants.atUndo)),
+    };
+  };
+  const included = [grant("reward", { optional: true })];
+  const leftOut = [grant("reward", { optional: true, leftOut: true })];
 
-  it("puts a reward included since the load back in", () => {
-    const now: DeckContents = { ...before, cards: [{ cardId: id("reward"), quantity: 1 }] };
-    const leftOut = [grant("reward", { optional: true, leftOut: true })];
-    const included = [grant("reward", { optional: true })];
-    // The snapshot had the reward left out, so its own copy stays an own copy; the included reward copy comes back on top.
-    expect(restore(now, included, leftOut)).toEqual([
+  it("gives the deck back unchanged when no grant changed", () => {
+    expect(roundTrip(before, [], { atLoad: included, atUndo: included }).restored).toEqual(before.cards);
+  });
+
+  it("puts a reward included since the load back in, on top of an own copy of its title", () => {
+    expect(roundTrip(before, [], { atLoad: leftOut, atUndo: included }).restored).toEqual([
       { cardId: "own-a", quantity: 2 },
       { cardId: "reward", quantity: 2 },
     ]);
   });
 
   it("leaves a reward left out since the load out", () => {
-    const now: DeckContents = { ...before, cards: [] };
-    const included = [grant("reward", { optional: true })];
-    const leftOut = [grant("reward", { optional: true, leftOut: true })];
-    // The snapshot's reward copy was the campaign's: with the reward left out now, it does not come back as an own copy.
-    expect(restore(now, leftOut, included)).toEqual([{ cardId: "own-a", quantity: 2 }]);
+    expect(roundTrip(before, [], { atLoad: included, atUndo: leftOut }).restored).toEqual([
+      { cardId: "own-a", quantity: 2 },
+    ]);
   });
 
-  it("gives the deck back unchanged when no grant changed", () => {
-    const grants = [grant("reward", { optional: true })];
-    expect(restore({ ...before, cards: [{ cardId: id("reward"), quantity: 1 }] }, grants, grants)).toEqual(
-      before.cards,
-    );
+  it("keeps a reward the player cut out, when the loaded deck holds its own copy of the title", () => {
+    // The reward is still included in storage, but the draft cut its copy: neither the load nor the undo brings it back.
+    const cut = { ...before, cards: [{ cardId: id("own-a"), quantity: 2 }] };
+    const out = roundTrip(cut, [{ cardId: id("reward"), quantity: 1 }], { atLoad: included, atUndo: included });
+    expect(out.loaded).toEqual([{ cardId: "reward", quantity: 1 }]);
+    expect(out.restored).toEqual([{ cardId: "own-a", quantity: 2 }]);
+  });
+
+  it("does not count a loaded deck's own copy of a title as the campaign's on a second load", () => {
+    const snapshot = beforeLoadOf(before, included);
+    // Second load over the first: the copies come from the snapshot, not from the first loaded deck's own reward copy.
+    expect(withCopies([{ cardId: id("own-b"), quantity: 1 }], campaignCopiesNow(snapshot, included))).toEqual([
+      { cardId: "own-b", quantity: 1 },
+      { cardId: "reward", quantity: 1 },
+    ]);
   });
 });

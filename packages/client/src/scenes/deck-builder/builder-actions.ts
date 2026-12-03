@@ -42,7 +42,7 @@ import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
-import { loadIntoCampaignSeat, withoutCampaignCopies } from "../../view/campaign-deck-edit-model.js";
+import { beforeLoadOf, campaignCopiesNow, withCopies } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -120,7 +120,8 @@ export class BuilderActions {
         break;
       case "load":
         if (loadActionModel(state)?.disabled !== null) break;
-        if (state.loadDecksFailed) void this.#rereadSavedDecks();
+        // The deck before a load is in memory: it is offered whether or not the saved decks can be read.
+        if (state.loadDecksFailed && state.beforeLoad === null) void this.#rereadSavedDecks();
         else {
           state.loadOpen = true;
           host.compose();
@@ -342,12 +343,14 @@ export class BuilderActions {
     const identity = state.identity;
     const campaign = state.campaign;
     if (id === BEFORE_LOAD_ID && state.beforeLoad && deck && campaign) {
-      // The campaign's copies come back as the grants stand now: a reward toggled since the load is reconciled.
+      // The campaign's copies come back as the draft held them, moved by any reward choice made since the load.
       const before = state.beforeLoad;
-      const restored = loadIntoCampaignSeat(deck, before, campaign.grants);
       state.beforeLoad = null;
       this.#host.resetScrolls();
-      this.#host.setDeck({ ...before, aspects: restored.aspects, cards: restored.cards });
+      this.#host.setDeck({
+        ...before.deck,
+        cards: withCopies(before.deck.cards, campaignCopiesNow(before, campaign.grants)),
+      });
       state.status = t("deckBuilder.loadUndone");
       this.#host.compose();
       return;
@@ -360,11 +363,15 @@ export class BuilderActions {
       this.#host.compose();
       return;
     }
-    const loaded = loadIntoCampaignSeat(deck, choice, campaign.grants);
-    // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID).
-    state.beforeLoad ??= withoutCampaignCopies(deck, campaign.grants);
+    // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID). The campaign's
+    // copies are the draft's from then (MC10 p. 3), never counted again from a loaded deck's own copies of a title.
+    const before = (state.beforeLoad ??= beforeLoadOf(deck, campaign.grants));
     this.#host.resetScrolls();
-    this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
+    this.#host.setDeck({
+      ...deck,
+      aspects: [...choice.aspects],
+      cards: withCopies(choice.cards, campaignCopiesNow(before, campaign.grants)),
+    });
     state.status = t("deckBuilder.loaded", { name: choice.name });
     this.#host.compose();
   }

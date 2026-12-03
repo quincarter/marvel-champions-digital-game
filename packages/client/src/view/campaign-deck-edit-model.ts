@@ -434,41 +434,72 @@ export function loadIntoCampaignSeat(
   loaded: Pick<DeckContents, "aspects" | "cards">,
   grants: readonly CampaignGrant[],
 ): DeckContents {
-  const granted = new Map<string, number>();
-  for (const grant of includedGrantsOf(grants))
-    granted.set(grant.cardId as string, (granted.get(grant.cardId as string) ?? 0) + 1);
-  const cards = new Map<string, number>();
-  for (const line of loaded.cards)
-    cards.set(line.cardId as string, (cards.get(line.cardId as string) ?? 0) + line.quantity);
-  for (const line of current.cards) {
-    const id = line.cardId as string;
-    const kept = Math.min(line.quantity, granted.get(id) ?? 0);
-    if (kept > 0) cards.set(id, (cards.get(id) ?? 0) + kept);
-  }
   return {
     identityCardId: current.identityCardId,
     aspects: [...loaded.aspects],
-    cards: [...cards].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity })),
+    cards: withCopies(loaded.cards, beforeLoadOf(current, grants).campaignCopies),
   };
 }
 
 /**
- * A campaign seat's deck without the campaign's copies (one per included grant of the title, as `loadIntoCampaignSeat`
- * counts them): what "My deck before the load" keeps (issue #1150), so restoring it with `loadIntoCampaignSeat` adds
- * the campaign's copies back as the grants stand then, a reward included or left out since the load included.
+ * "My deck before the load" (issue #1150): the draft's own cards (`deck`, without the campaign's copies) and the
+ * campaign's copies the draft held then (`campaignCopies`, one per included grant of the title, at most the copies it
+ * had: an optional reward the player cut stays cut), with the grants as they stood (`grants`). Reward choices are
+ * stored at once, so `campaignCopiesNow` follows any made since; the draft's other edits are only ever its own.
  */
-export function withoutCampaignCopies<T extends Pick<DeckContents, "cards">>(
+export interface BeforeLoad<T extends Pick<DeckContents, "aspects" | "cards">> {
+  readonly deck: T;
+  readonly campaignCopies: readonly DeckCardEntry[];
+  readonly grants: readonly CampaignGrant[];
+}
+
+const includedCounts = (grants: readonly CampaignGrant[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants))
+    counts.set(grant.cardId as string, (counts.get(grant.cardId as string) ?? 0) + 1);
+  return counts;
+};
+
+/** The draft as it stands before a load, split into its own cards and the campaign's copies. */
+export function beforeLoadOf<T extends Pick<DeckContents, "aspects" | "cards">>(
   deck: T,
   grants: readonly CampaignGrant[],
-): T {
-  const granted = new Map<string, number>();
-  for (const grant of includedGrantsOf(grants))
-    granted.set(grant.cardId as string, (granted.get(grant.cardId as string) ?? 0) + 1);
-  const cards = deck.cards
-    .map((line) => ({
-      ...line,
-      quantity: line.quantity - Math.min(line.quantity, granted.get(line.cardId as string) ?? 0),
-    }))
-    .filter((line) => line.quantity > 0);
-  return { ...deck, cards };
+): BeforeLoad<T> {
+  const granted = includedCounts(grants);
+  const own: DeckCardEntry[] = [];
+  const campaignCopies: DeckCardEntry[] = [];
+  for (const line of deck.cards) {
+    const kept = Math.min(line.quantity, granted.get(line.cardId as string) ?? 0);
+    if (kept > 0) campaignCopies.push({ ...line, quantity: kept });
+    if (line.quantity > kept) own.push({ ...line, quantity: line.quantity - kept });
+  }
+  return { deck: { ...deck, cards: own }, campaignCopies, grants: [...grants] };
+}
+
+/**
+ * The campaign's copies a loaded or restored deck carries: the draft's own from before the load, moved by each reward
+ * included (+1) or left out (-1) since, never below none.
+ */
+export function campaignCopiesNow(
+  before: Pick<BeforeLoad<Pick<DeckContents, "aspects" | "cards">>, "campaignCopies" | "grants">,
+  grants: readonly CampaignGrant[],
+): DeckCardEntry[] {
+  const then = includedCounts(before.grants);
+  const now = includedCounts(grants);
+  const copies = new Map<string, number>();
+  for (const line of before.campaignCopies)
+    copies.set(line.cardId as string, (copies.get(line.cardId as string) ?? 0) + line.quantity);
+  for (const id of new Set([...then.keys(), ...now.keys()]))
+    copies.set(id, Math.max(0, (copies.get(id) ?? 0) + (now.get(id) ?? 0) - (then.get(id) ?? 0)));
+  return [...copies]
+    .filter(([, quantity]) => quantity > 0)
+    .map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
+}
+
+/** `cards` with `extra` added on top, line by line. */
+export function withCopies(cards: readonly DeckCardEntry[], extra: readonly DeckCardEntry[]): DeckCardEntry[] {
+  const merged = new Map<string, number>();
+  for (const line of [...cards, ...extra])
+    merged.set(line.cardId as string, (merged.get(line.cardId as string) ?? 0) + line.quantity);
+  return [...merged].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity }));
 }
