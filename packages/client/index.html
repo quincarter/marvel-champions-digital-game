@@ -341,17 +341,24 @@
         var reloading = false;
         var lastCount = -1;
         var lastProgress = 0;
+        // Failed script and preload addresses, absolute, each once: the count below leaves them out by address.
+        var failedUrls = {};
         // Named and registered on one line: a trailing comma in a wrapped call would not parse in an old browser.
         function onError(event) {
           var el = event.target;
           if (el && el !== window && (el.tagName === "SCRIPT" || el.tagName === "LINK")) {
             var url = el.src || el.href || "";
-            boot.failed.push(url.replace(location.origin, ""));
+            if (url && !failedUrls[url]) {
+              failedUrls[url] = true;
+              boot.failed.push(url.replace(location.origin, ""));
+            }
             if (boot.stage === "page" && url.indexOf("/assets/") >= 0) reloadOnce();
+            render();
             return;
           }
           if (el === window || !el || !el.tagName) {
             boot.errors.push(String((event.error && event.error.message) || event.message));
+            render();
           }
         }
         window.addEventListener("error", onError, true);
@@ -359,6 +366,7 @@
           if (boot.stage === "screen") return;
           var reason = event.reason;
           boot.errors.push(String((reason && reason.message) || reason));
+          render();
         });
         function reloadOnce() {
           if (reloading) return;
@@ -392,26 +400,18 @@
           for (var j = 0; j < entries.length; j++) {
             var entry = entries[j];
             var status = entry.responseStatus;
-            if (wanted[entry.name] && entry.responseEnd > 0 && !(status >= 400)) {
+            // A file that came back as something else (the page, not a script) still has a timing entry.
+            if (wanted[entry.name] && !failedUrls[entry.name] && entry.responseEnd > 0 && !(status >= 400)) {
               wanted[entry.name] = false;
               done++;
             }
           }
-          // A file that came back as something else (the page, not a script) still has a timing entry.
-          done = Math.max(0, done - boot.failed.length);
           return total ? { done: done, total: total } : null;
         }
-        function show() {
-          if (report || boot.stage === "screen" || document.getElementById("mc-startup-failure")) return;
+        /** The report's lines as things stand. */
+        function reportText() {
           var files = arrived();
-          var panel = document.createElement("div");
-          panel.id = "mc-startup-failure";
-          panel.setAttribute("role", "alert");
-          panel.style.cssText =
-            "position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;overflow:auto;padding:24px 16px;" +
-            "background:#0e0c0a;color:#f3ead8;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-word";
-          var text = document.createElement("div");
-          text.textContent = [
+          return [
             "The game did not start.",
             "Reached: " + boot.stage + (boot.waiting ? " (waiting on " + boot.waiting + ")" : ""),
             boot.errors.length ? "Errors: " + boot.errors.slice(-5).join(" | ") : "Errors: none",
@@ -430,6 +430,21 @@
               "Browser: " + navigator.userAgent,
             ])
             .join("\n");
+        }
+        /** Brings a report already on screen up to date: an error or a failed file that comes after it is added. */
+        function render() {
+          if (report && report.firstChild) report.firstChild.textContent = reportText();
+        }
+        function show() {
+          if (report || boot.stage === "screen" || document.getElementById("mc-startup-failure")) return;
+          var panel = document.createElement("div");
+          panel.id = "mc-startup-failure";
+          panel.setAttribute("role", "alert");
+          panel.style.cssText =
+            "position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;overflow:auto;padding:24px 16px;" +
+            "background:#0e0c0a;color:#f3ead8;font:14px/1.5 monospace;white-space:pre-wrap;word-break:break-word";
+          var text = document.createElement("div");
+          text.textContent = reportText();
           panel.appendChild(text);
           var reload = document.createElement("button");
           reload.textContent = "Reload";

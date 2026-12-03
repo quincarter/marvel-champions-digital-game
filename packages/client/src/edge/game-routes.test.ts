@@ -28,6 +28,12 @@ describe("the game Worker", () => {
     expect(await handleGameRequest(request("/campaign/log"), spa)).toBe(page);
   });
 
+  test("never marks Netlify's missing-build-file 404 immutable: no cache rule for /assets/* there (#1145)", () => {
+    const netlify = read("../../netlify.toml");
+    expect(netlify).toMatch(/from = "\/assets\/\*"\nto = "\/404\.html"\nstatus = 404/);
+    expect(netlify).not.toMatch(/for = "\/assets\/\*"/);
+  });
+
   test("passes a MarvelCDB deck through, uncached", async () => {
     const asked: string[] = [];
     const response = await handleGameRequest(request("/api/marvelcdb-import/decklist/123"), env, async (url) => {

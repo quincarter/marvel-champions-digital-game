@@ -165,6 +165,42 @@ describe("the startup report (index.html)", () => {
     document.head.querySelectorAll("link").forEach((link) => link.remove());
   });
 
+  it("counts a failed file out by its address, once, and never for an unrelated failure", () => {
+    sessionStorage.setItem("mc-boot-reloaded", "1");
+    const urls = ["main-A.js", "src-B.js"].map((file) => `http://localhost:3000/assets/${file}`);
+    for (const url of urls) {
+      const link = document.createElement("link");
+      link.rel = "modulepreload";
+      link.href = url;
+      document.head.append(link);
+    }
+    // Both have timing entries, as an HTML answer for a script does.
+    vi.spyOn(performance, "getEntriesByType").mockImplementation(
+      () => urls.map((name) => ({ name, responseEnd: 1 })) as unknown as PerformanceEntryList,
+    );
+    run();
+    const image = document.createElement("img");
+    document.body.append(image);
+    image.dispatchEvent(new Event("error"));
+    image.remove();
+    failScript(urls[0]!);
+    failScript(urls[0]!);
+    expect(panel()).toContain("Game files loaded: 1 of 2");
+    expect(panel()).toContain("Could not load: /assets/main-A.js\n");
+    document.head.querySelectorAll("link").forEach((link) => link.remove());
+  });
+
+  it("keeps a report on screen up to date with errors and failed files that come after it", () => {
+    run();
+    vi.advanceTimersByTime(30_000);
+    expect(panel()).toContain("Errors: none");
+    window.dispatchEvent(new ErrorEvent("error", { message: "late boom" }));
+    expect(panel()).toContain("Errors: late boom");
+    boot().stage = "module";
+    failScript("/assets/lazy-X.js");
+    expect(panel()).toContain("Could not load: /assets/lazy-X.js");
+  });
+
   it("is written for the oldest browsers: no trailing comma in a call", () => {
     expect(reportScript()).not.toMatch(/,\s*\)/);
   });

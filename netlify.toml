@@ -38,7 +38,7 @@ status = 302
 
 # A build file that isn't there (a page from an earlier deploy asking for its scripts) is a 404, never the game's page
 # below: as the page, the browser's module loader rejects it quietly and the game never starts (#1145). Not forced, so
-# every file that exists is served as usual.
+# every file that exists is served as usual. There is no /404.html in the build, so Netlify answers with its own 404.
 [[redirects]]
 from = "/assets/*"
 to = "/404.html"
@@ -68,8 +68,7 @@ for = "/card-art-en/*"
 [headers.values]
 Cache-Control = "public, max-age=31536000, immutable"
 
-# Cache hashed Vite assets (JS, CSS, fonts, audio)
-[[headers]]
-for = "/assets/*"
-[headers.values]
-Cache-Control = "public, max-age=31536000, immutable"
+# No immutable rule for /assets/* here (#1145): Netlify applies [[headers]] to the 404 above as well, so a file missing
+# for a moment would stay missing for a year. Netlify's own default (revalidate with an ETag) serves the hashed files
+# from cache all the same. The live game, on Cloudflare, keeps its immutable rule (cloudflare/game/_headers): there the
+# 404 comes from the Worker, which _headers never touches.
