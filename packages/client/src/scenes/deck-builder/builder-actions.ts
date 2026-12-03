@@ -42,7 +42,7 @@ import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
-import { beforeLoadOf, campaignCopiesNow, withCopies } from "../../view/campaign-deck-edit-model.js";
+import { beforeLoadOf, campaignCopiesNow, reloadCopies, withCopies } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -120,9 +120,16 @@ export class BuilderActions {
         break;
       case "load":
         if (loadActionModel(state)?.disabled !== null) break;
-        // The deck before a load is in memory: it is offered whether or not the saved decks can be read.
-        if (state.loadDecksFailed && state.beforeLoad === null) void this.#rereadSavedDecks();
-        else {
+        // The deck before a load is in memory and the precons ship with the game: the step opens with them whether or
+        // not the saved decks can be read, and a failed read is tried again alongside.
+        if (state.loadDecksFailed) {
+          const offline = state.beforeLoad !== null || (state.identity && loadChoicesOf(state.identity, []).length > 0);
+          void this.#rereadSavedDecks(Boolean(offline));
+          if (offline) {
+            state.loadOpen = true;
+            host.compose();
+          }
+        } else {
           state.loadOpen = true;
           host.compose();
         }
@@ -365,23 +372,27 @@ export class BuilderActions {
     }
     // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID). The campaign's
     // copies are the draft's from then (MC10 p. 3), never counted again from a loaded deck's own copies of a title.
-    const before = (state.beforeLoad ??= beforeLoadOf(deck, campaign.grants));
+    // A later load carries on from the draft as it stands: a reward cut after the first load stays cut.
+    const reload = reloadCopies(state.beforeLoad ?? beforeLoadOf(deck, campaign.grants), deck.cards, campaign.grants);
+    state.beforeLoad = reload.before;
     this.#host.resetScrolls();
     this.#host.setDeck({
       ...deck,
       aspects: [...choice.aspects],
-      cards: withCopies(choice.cards, campaignCopiesNow(before, campaign.grants)),
+      cards: withCopies(choice.cards, reload.copies),
     });
     state.status = t("deckBuilder.loaded", { name: choice.name });
     this.#host.compose();
   }
 
   /** The saved decks' first read failed: read them again, then open the step, or say storage could not be read. */
-  async #rereadSavedDecks(): Promise<void> {
+  async #rereadSavedDecks(stepOpen = false): Promise<void> {
     const host = this.#host;
     const { state } = host;
-    state.loadDecks = null;
-    host.compose();
+    if (!stepOpen) {
+      state.loadDecks = null;
+      host.compose();
+    }
     let decks: readonly Deck[] | null = null;
     try {
       decks = await deckStorage().list();
@@ -391,6 +402,12 @@ export class BuilderActions {
     if (!host.screen.alive()) return;
     state.loadDecks = decks ?? [];
     state.loadDecksFailed = decks === null;
+    // The step is already open on the precons: it gains the saved decks, or says they couldn't be read.
+    if (stepOpen) {
+      if (decks === null) state.status = t("deckBuilder.loadReadFailed");
+      host.compose();
+      return;
+    }
     // Read, the list may still hold nothing to load: say so (the button's own reason) rather than open an empty step.
     const none = decks === null ? null : loadActionModel(state)?.disabled;
     if (decks === null) state.status = t("deckBuilder.loadReadFailed");

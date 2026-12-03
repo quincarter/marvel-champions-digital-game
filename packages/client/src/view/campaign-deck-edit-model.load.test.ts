@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { CampaignGrant } from "@mc/engine";
 import type { CardId, DeckContents } from "@mc/content";
-import { beforeLoadOf, campaignCopiesNow, loadIntoCampaignSeat, withCopies } from "./campaign-deck-edit-model.js";
+import {
+  beforeLoadOf,
+  campaignCopiesNow,
+  loadIntoCampaignSeat,
+  reloadCopies,
+  withCopies,
+} from "./campaign-deck-edit-model.js";
 
 const id = (raw: string): CardId => raw as CardId;
 const grant = (cardId: string, extra: Partial<CampaignGrant> = {}): CampaignGrant => ({
@@ -131,5 +137,22 @@ describe("My deck before the load (issue #1150)", () => {
       { cardId: "own-b", quantity: 1 },
       { cardId: "reward", quantity: 1 },
     ]);
+  });
+
+  it("keeps a reward cut between two loads cut on the second load, and the undo still gives the first draft back", () => {
+    const first = reloadCopies(beforeLoadOf(before, included), before.cards, included);
+    const loaded = withCopies([{ cardId: id("own-b"), quantity: 1 }], first.copies);
+    expect(loaded).toEqual([
+      { cardId: "own-b", quantity: 1 },
+      { cardId: "reward", quantity: 1 },
+    ]);
+    // The player cuts the reward copy, then loads another deck: it stays cut.
+    const cut = loaded.filter((line) => line.cardId !== "reward");
+    const second = reloadCopies(first.before, cut, included);
+    expect(withCopies([{ cardId: id("own-c"), quantity: 1 }], second.copies)).toEqual([
+      { cardId: "own-c", quantity: 1 },
+    ]);
+    // "My deck before the load" is still the deck from before the first load.
+    expect(withCopies(second.before.deck.cards, campaignCopiesNow(second.before, included))).toEqual(before.cards);
   });
 });

@@ -451,6 +451,8 @@ export interface BeforeLoad<T extends Pick<DeckContents, "aspects" | "cards">> {
   readonly deck: T;
   readonly campaignCopies: readonly DeckCardEntry[];
   readonly grants: readonly CampaignGrant[];
+  /** The campaign's copies the latest load put in the draft, and the grants then: what the next load carries on from. */
+  readonly carried: Pick<BeforeLoad<T>, "campaignCopies" | "grants">;
 }
 
 const includedCounts = (grants: readonly CampaignGrant[]): Map<string, number> => {
@@ -473,7 +475,30 @@ export function beforeLoadOf<T extends Pick<DeckContents, "aspects" | "cards">>(
     if (kept > 0) campaignCopies.push({ ...line, quantity: kept });
     if (line.quantity > kept) own.push({ ...line, quantity: line.quantity - kept });
   }
-  return { deck: { ...deck, cards: own }, campaignCopies, grants: [...grants] };
+  return {
+    deck: { ...deck, cards: own },
+    campaignCopies,
+    grants: [...grants],
+    carried: { campaignCopies, grants: [...grants] },
+  };
+}
+
+/**
+ * Another load over a draft already loaded once: the campaign's copies it carries are the last load's, moved by reward
+ * choices since and capped at the copies the draft still holds (a reward cut after that load stays cut). Returns the
+ * copies and the snapshot to keep, whose `deck` and `campaignCopies` (for "My deck before the load") never change.
+ */
+export function reloadCopies<T extends Pick<DeckContents, "aspects" | "cards">>(
+  before: BeforeLoad<T>,
+  draft: readonly DeckCardEntry[],
+  grants: readonly CampaignGrant[],
+): { readonly copies: DeckCardEntry[]; readonly before: BeforeLoad<T> } {
+  const held = new Map<string, number>();
+  for (const line of draft) held.set(line.cardId as string, (held.get(line.cardId as string) ?? 0) + line.quantity);
+  const copies = campaignCopiesNow(before.carried, grants)
+    .map((line) => ({ ...line, quantity: Math.min(line.quantity, held.get(line.cardId as string) ?? 0) }))
+    .filter((line) => line.quantity > 0);
+  return { copies, before: { ...before, carried: { campaignCopies: copies, grants: [...grants] } } };
 }
 
 /**
@@ -481,7 +506,7 @@ export function beforeLoadOf<T extends Pick<DeckContents, "aspects" | "cards">>(
  * included (+1) or left out (-1) since, never below none.
  */
 export function campaignCopiesNow(
-  before: Pick<BeforeLoad<Pick<DeckContents, "aspects" | "cards">>, "campaignCopies" | "grants">,
+  before: { readonly campaignCopies: readonly DeckCardEntry[]; readonly grants: readonly CampaignGrant[] },
   grants: readonly CampaignGrant[],
 ): DeckCardEntry[] {
   const then = includedCounts(before.grants);
