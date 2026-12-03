@@ -2285,14 +2285,20 @@ export const discardFromHand = (
  */
 export const ANY_RESOURCE: TargetQuery = { anyPrintedResource: ["physical", "mental", "energy", "wild"] };
 /**
- * "An aspect card": a player card printing one of the four core aspects (Finesse 04033, Jessica Drew's Apartment
+ * "An aspect card": a player card printing an aspect (Finesse 04033, Jessica Drew's Apartment
  * 04034, Superhuman Agility 04031a — docs/phase7-wave2.md §1.2, `TargetQuery.anyAspect`). Matches `printedAspect` as
  * well as `aspect`, the same as `aspect` itself does, so an identity-specific card that prints an aspect but belongs
- * to a hero's own signature set (Spider-Woman's Venom Blast) still counts. Player card categories only — a hero/
- * alter-ego identity has no printed aspect of its own.
+ * to a hero's own signature set (Spider-Woman's Venom Blast) still counts.
+ *
+ * Any player card type (issue #1156): RRG 1.8 "Aspect Card" (p. 8) defines aspect cards by the aspect printed in the
+ * deckbuilding classification area, not by type, and "Basic Card" (p. 10) is its only exclusion. So an aspect player
+ * side scheme (Call for Backup 40018) and an aspect resource ("The Power of Leadership"; older FFG ruling, Jessica
+ * Drew's Apartment, docs/rulings/rrg-1-0-to-1-4/22-spider-woman.md) count. 'Pool is an aspect in RRG 1.8
+ * "Classifications", so its cards count too. Only player cards carry an aspect, so encounter cards and identities
+ * never match.
  */
-export const ANY_ASPECT_CARD: TargetQuery = query(["ally", "event", "upgrade", "support"], {
-  anyAspect: ["aggression", "justice", "leadership", "protection"],
+export const ANY_ASPECT_CARD: TargetQuery = query([], {
+  anyAspect: ["aggression", "justice", "leadership", "protection", "pool"],
 });
 /** "Discard 1 card at random from your hand". */
 export const discardAtRandom = (n: Amount = 1, player: PlayerRef = you): EffectSpec =>
