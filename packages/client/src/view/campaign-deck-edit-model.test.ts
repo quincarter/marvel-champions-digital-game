@@ -361,6 +361,25 @@ describe("campaignDeckEditModel", () => {
     expect(campaignDeckVerdictOf(short).status).toEqual({ text: "Illegal", tone: "illegal" });
   });
 
+  it("pins only a must-keep grant's copies, so the player's own copies of its title count and can be cut (issue #1150)", () => {
+    const own = STARTER.cards.find((line) => line.quantity >= 2)!;
+    const context = { ...campaignDeckContextOf(TRORS_CAMPAIGN, grantedLog(), 1), grantedCardIds: [own.cardId] };
+    const deck = { identityCardId: STARTER.identityCardId, aspects: STARTER.aspects, cards: STARTER.cards };
+    const model = campaignDeckEditModel(deck, POOL_CARDS, context);
+    const row = model.rows.find((line) => line.cardId === own.cardId)!;
+    expect(row).toMatchObject({ locked: true, keptCopies: 1, quantity: own.quantity });
+    expect(campaignRefusesCut(row, false)).toBe(false);
+    expect(campaignRefusesCut({ ...row, quantity: 1 }, false)).toBe(true);
+    // validateDeck counts the granted copy out of the 40, and so does the builder's split.
+    expect(campaignDeckSizeSplit(model)).toEqual({ counted: 39, pinned: 1, rewards: 0 });
+    expect(
+      seatDeckSizeSplit({ deck, grants: [{ cardId: own.cardId, permanence: "campaign", grantedAtNodeId: "n" }] }),
+    ).toEqual({
+      counted: 39,
+      pinned: 1,
+    });
+  });
+
   it("a granted line can't be cut, a frozen deck takes nothing, and an ordinary card takes both", () => {
     const context = campaignDeckContextOf(TRORS_CAMPAIGN, grantedLog(), 1);
     const deck = {

@@ -132,6 +132,12 @@ export interface CampaignDeckEditRow {
   readonly locked: boolean;
   readonly lockedReason: string | null;
   /**
+   * How many copies of a `locked` line are the campaign's must-keep grants (MC10 p. 3); the rest are the player's own and
+   * can be cut (issue #1150: a loaded deck may hold its own copies of a granted title). Absent: the whole line, as a row
+   * built before this field read.
+   */
+  readonly keptCopies?: number;
+  /**
    * How many copies of this line are a campaign reward the player may leave out (MC45 p. 24, "They may include 1
    * copy of that card in their deck"); 0 for every other line. The other copies of the line are the player's own.
    */
@@ -220,9 +226,12 @@ export function campaignDeckEditModel(
   /** The copies of a line that are a reward the player may leave out: never more than the line holds. */
   const rewardCopiesOf = (cardId: string, quantity: number): number =>
     Math.min(quantity, countOf(context.optionalGrantCardIds, cardId));
-  /** A line is locked when the campaign granted a copy of it that must stay (MC10 p. 3). */
-  const mustKeep = (cardId: string): boolean =>
-    countOf(context.grantedCardIds, cardId) > countOf(context.optionalGrantCardIds, cardId);
+  /** The copies of a line the campaign granted and that must stay (MC10 p. 3): a line holding any is `locked`. */
+  const mustKeepCopies = (cardId: string, quantity: number): number =>
+    Math.min(
+      quantity,
+      Math.max(0, countOf(context.grantedCardIds, cardId) - countOf(context.optionalGrantCardIds, cardId)),
+    );
   const faceByCardId = new Map(
     grants.filter((grant) => grant.face !== undefined).map((grant) => [grant.cardId, grant.face!]),
   );
@@ -235,13 +244,15 @@ export function campaignDeckEditModel(
   }
   const rows: readonly CampaignDeckEditRow[] = deck.cards.map((line) => {
     const refusedReason = refusedReasonByCardId.get(line.cardId as string) ?? null;
-    const locked = mustKeep(line.cardId);
-    const rewardCopies = locked ? 0 : rewardCopiesOf(line.cardId, line.quantity);
+    const keptCopies = mustKeepCopies(line.cardId, line.quantity);
+    const locked = keptCopies > 0;
+    const rewardCopies = rewardCopiesOf(line.cardId, line.quantity - keptCopies);
     return {
       cardId: line.cardId,
       quantity: line.quantity,
       locked,
       lockedReason: locked ? GRANT_REASON : null,
+      keptCopies,
       rewardCopies,
       rewardNote: rewardCopies > 0 ? REWARD_ROW_NOTE : null,
       refused: refusedReason !== null,
@@ -345,35 +356,32 @@ export function campaignDeckSizeSplit(model: CampaignDeckEditModel): CampaignDec
   let pinned = 0;
   let rewards = 0;
   for (const row of model.rows) {
-    if (row.locked) pinned += row.quantity;
-    else {
-      counted += row.quantity - row.rewardCopies;
-      rewards += row.rewardCopies;
-    }
+    // The campaign's must-keep copies are pinned; the player's own copies of the same title count (validateDeck agrees).
+    const kept = row.locked ? (row.keptCopies ?? row.quantity) : 0;
+    pinned += kept;
+    counted += row.quantity - kept - row.rewardCopies;
+    rewards += row.rewardCopies;
   }
   return { counted, pinned, rewards };
 }
 
 /**
  * A seat's stored deck split for the Briefing's and the Dossier's "N + M pinned": the cards that count toward the 40,
- * and the campaign's copies beside them. A line with a must-keep grant is pinned whole, as it always was; a reward
- * (an optional grant, MC45 p. 24) is pinned copy by copy, so the player's own copies of its title still count, and a
- * reward left out of the deck pins nothing.
+ * and the campaign's copies beside them, copy by copy as `validateDeck` counts them: each must-keep grant and each
+ * reward (MC45 p. 24) still in the deck pins one copy, so the player's own copies of the same title still count (issue
+ * #1150), and a reward left out of the deck pins nothing.
  */
 export function seatDeckSizeSplit(seat: {
   readonly deck: Pick<DeckContents, "cards">;
   readonly grants: readonly CampaignGrant[];
 }): { readonly counted: number; readonly pinned: number } {
   const included = includedGrantsOf(seat.grants);
-  const mustKeep = new Set(included.filter((grant) => grant.optional !== true).map((grant) => grant.cardId));
   let counted = 0;
   let pinned = 0;
   for (const line of seat.deck.cards) {
-    const rewards = mustKeep.has(line.cardId)
-      ? line.quantity
-      : Math.min(line.quantity, included.filter((grant) => grant.cardId === line.cardId).length);
-    pinned += rewards;
-    counted += line.quantity - rewards;
+    const campaignCopies = Math.min(line.quantity, included.filter((grant) => grant.cardId === line.cardId).length);
+    pinned += campaignCopies;
+    counted += line.quantity - campaignCopies;
   }
   return { counted, pinned };
 }
@@ -400,9 +408,9 @@ export function campaignRefusesAdd(row: CampaignDeckEditRow | null, frozen: bool
   return frozen || (row?.refused ?? false);
 }
 
-/** Whether the campaign refuses taking a copy off this line: a must-keep grant, or a frozen deck. */
+/** Whether the campaign refuses taking a copy off this line: only its must-keep granted copies are left, or a frozen deck. */
 export function campaignRefusesCut(row: CampaignDeckEditRow | null, frozen: boolean): boolean {
-  return frozen || (row?.locked ?? false);
+  return frozen || (row !== null && row.locked && row.quantity <= (row.keptCopies ?? row.quantity));
 }
 
 /** The deck builder's count in words: "40 cards", "40 cards + 2 pinned", "40 cards + 1 reward". */

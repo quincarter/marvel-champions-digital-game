@@ -382,7 +382,10 @@ export class BuilderActions {
     if (!host.screen.alive()) return;
     state.loadDecks = decks ?? [];
     state.loadDecksFailed = decks === null;
+    // Read, the list may still hold nothing to load: say so (the button's own reason) rather than open an empty step.
+    const none = decks === null ? null : loadActionModel(state)?.disabled;
     if (decks === null) state.status = t("deckBuilder.loadReadFailed");
+    else if (typeof none === "string") state.status = none;
     else state.loadOpen = true;
     host.compose();
   }

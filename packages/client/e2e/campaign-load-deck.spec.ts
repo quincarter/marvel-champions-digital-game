@@ -11,19 +11,32 @@ import { clickStop, installWave6Helpers, routeStops, trackErrors, waitForScene }
 const SAVED_ID = "e2e-saved-1150";
 const SAVED_NAME = "My e2e build";
 
-interface StoredRun {
-  readonly updatedAt?: number;
-  readonly createdAt?: number;
-  readonly seats: readonly {
-    readonly seatNumber: number;
-    readonly deck: { readonly identityCardId: string; readonly cards: readonly unknown[] };
-  }[];
+const ENERGY = "01088";
+const TENACITY = "01093";
+const TECH_UPGRADE = "04155";
+
+interface StoredLine {
+  readonly cardId: string;
+  readonly quantity: number;
 }
 
-/** Saves a deck for seat 1's hero (a copy of the seat's cards on Aggression), as Decks & Collection would store it. */
-async function saveDeckForSeatHero(page: Page): Promise<void> {
+interface StoredSeat {
+  readonly seatNumber: number;
+  readonly deck: {
+    readonly identityCardId: string;
+    readonly aspects: readonly string[];
+    readonly cards: readonly StoredLine[];
+  };
+  readonly grants: readonly { readonly cardId: string }[];
+}
+
+/**
+ * `deck`: saves a genuinely different legal deck for seat 1's hero (the seat's own cards without Energy and with a second
+ * Tenacity), as Decks & Collection would store it. `grant`: gives seat 1 a campaign grant (a Tech upgrade, MC10 p. 3).
+ */
+async function seedRunAndSavedDeck(page: Page, part: "deck" | "grant"): Promise<void> {
   await page.evaluate(
-    async ({ id, name }) => {
+    async ({ id, name, energy, tenacity, tech, part }) => {
       const open = (db: string, upgrade?: (d: IDBDatabase) => void) =>
         new Promise<IDBDatabase>((resolve, reject) => {
           const request = indexedDB.open(db, 1);
@@ -31,37 +44,90 @@ async function saveDeckForSeatHero(page: Page): Promise<void> {
           request.onerror = () => reject(request.error);
           request.onsuccess = () => resolve(request.result);
         });
+      const done = (tx: IDBTransaction) =>
+        new Promise<void>((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      type Run = { updatedAt?: number; createdAt?: number; seats: StoredSeat[] };
       const campaigns = await open("mc-campaigns");
-      const runs = await new Promise<StoredRun[]>((resolve, reject) => {
+      const runs = await new Promise<Run[]>((resolve, reject) => {
         const all = campaigns.transaction("campaigns", "readonly").objectStore("campaigns").getAll();
-        all.onsuccess = () => resolve(all.result as StoredRun[]);
+        all.onsuccess = () => resolve(all.result as Run[]);
         all.onerror = () => reject(all.error);
       });
-      campaigns.close();
-      const stamp = (run: StoredRun): number => run.updatedAt ?? run.createdAt ?? 0;
-      const seat = runs.sort((a, b) => stamp(b) - stamp(a))[0]?.seats.find((s) => s.seatNumber === 1);
-      if (!seat) throw new Error("no campaign run with a seat 1");
-      const decks = await open("mc-decks", (d) => d.createObjectStore("decks", { keyPath: "id" }));
-      await new Promise<void>((resolve, reject) => {
-        const tx = decks.transaction("decks", "readwrite");
-        tx.objectStore("decks").put({
-          id,
-          name,
-          identityCardId: seat.deck.identityCardId,
-          aspects: ["aggression"],
-          cards: seat.deck.cards,
-          poolVersion: "e2e",
-          source: { kind: "userBuilt", createdAt: "2026-12-01T00:00:00.000Z" },
-          updatedAt: "2026-12-01T00:00:00.000Z",
+      const stamp = (run: Run): number => run.updatedAt ?? run.createdAt ?? 0;
+      const run = runs.sort((x, y) => stamp(y) - stamp(x))[0];
+      const seat = run?.seats.find((s) => s.seatNumber === 1);
+      if (!run || !seat) throw new Error("no campaign run with a seat 1");
+      const own = seat.deck.cards;
+      const granted = {
+        ...seat,
+        deck: { ...seat.deck, cards: [...own, { cardId: tech, quantity: 1 }] },
+        grants: [{ cardId: tech, permanence: "campaign", grantedAtNodeId: "crossbones" }],
+      };
+      if (part === "grant") {
+        const write = campaigns.transaction("campaigns", "readwrite");
+        const seeded = (seats: StoredSeat[]): StoredSeat[] => seats.map((s) => (s.seatNumber === 1 ? granted : s));
+        // A composed issue is rolled back to its `logBefore` when the deck is opened: that copy gets the grant too.
+        const attempt = (run as { attempt?: { logBefore: { seats: StoredSeat[] } } }).attempt;
+        write.objectStore("campaigns").put({
+          ...run,
+          seats: seeded(run.seats),
+          ...(attempt
+            ? { attempt: { ...attempt, logBefore: { ...attempt.logBefore, seats: seeded(attempt.logBefore.seats) } } }
+            : {}),
         });
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
+        await done(write);
+        campaigns.close();
+        return;
+      }
+      campaigns.close();
+      const cards = own
+        .filter((line) => line.cardId !== energy)
+        .map((line) => (line.cardId === tenacity ? { ...line, quantity: line.quantity + 1 } : line));
+      const decks = await open("mc-decks", (d) => d.createObjectStore("decks", { keyPath: "id" }));
+      const tx = decks.transaction("decks", "readwrite");
+      tx.objectStore("decks").put({
+        id,
+        name,
+        identityCardId: seat.deck.identityCardId,
+        aspects: seat.deck.aspects,
+        cards,
+        poolVersion: "e2e",
+        source: { kind: "userBuilt", createdAt: "2026-12-01T00:00:00.000Z" },
+        updatedAt: "2026-12-01T00:00:00.000Z",
       });
+      await done(tx);
       decks.close();
     },
-    { id: SAVED_ID, name: SAVED_NAME },
+    { id: SAVED_ID, name: SAVED_NAME, energy: ENERGY, tenacity: TENACITY, tech: TECH_UPGRADE, part },
   );
 }
+
+/** Seat 1 of the newest run, as storage holds it. */
+const storedSeat = (page: Page): Promise<StoredSeat | null> =>
+  page.evaluate(
+    () =>
+      new Promise<StoredSeat | null>((resolve, reject) => {
+        const request = indexedDB.open("mc-campaigns", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const all = request.result.transaction("campaigns", "readonly").objectStore("campaigns").getAll();
+          all.onsuccess = () => {
+            type Run = { updatedAt?: number; createdAt?: number; seats: StoredSeat[] };
+            const stamp = (run: Run): number => run.updatedAt ?? run.createdAt ?? 0;
+            const runs = (all.result as Run[]).sort((x, y) => stamp(y) - stamp(x));
+            resolve(runs[0]?.seats.find((s) => s.seatNumber === 1) ?? null);
+            request.result.close();
+          };
+          all.onerror = () => reject(all.error);
+        };
+      }),
+  );
+
+const quantityOf = (seat: StoredSeat, cardId: string): number =>
+  seat.deck.cards.filter((line) => line.cardId === cardId).reduce((sum, line) => sum + line.quantity, 0);
 
 async function openSeatDeck(page: Page, narrow: boolean): Promise<void> {
   await clickStop(page, "deck-seat-1", "CampaignBriefing");
@@ -98,7 +164,7 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await page.goto("/?unlock=all&screen=campaign-briefing&campaign=trors");
   await waitForScene(page, "CampaignBriefing");
   await settle(page);
-  await saveDeckForSeatHero(page);
+  await seedRunAndSavedDeck(page, "deck");
 
   // Keep my deck: back to the deck as the run has it, nothing unsaved.
   await openSeatDeck(page, narrow);
@@ -118,13 +184,18 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await waitForScene(page, "CampaignBriefing");
   await settle(page);
 
-  // Load the saved deck: its aspect comes over, the status says so, and Save changes keeps it.
+  // A campaign grant on the seat (a Tech upgrade, MC10 p. 3), which a loaded deck must keep.
+  await seedRunAndSavedDeck(page, "grant");
+  const before = (await storedSeat(page))!;
+  expect(quantityOf(before, ENERGY), "the seat starts with Energy").toBe(1);
+  expect(quantityOf(before, TECH_UPGRADE), "the seeded grant is stored").toBe(1);
+
+  // Load the saved deck: its cards come over with the campaign's Tech upgrade, the status says so, and Save keeps it.
   await openSeatDeck(page, narrow);
   await clickStop(page, "load-deck", "DeckBuilder");
   await settle(page);
   await clickStop(page, `start:saved:${SAVED_ID}`, "DeckBuilder");
   await settle(page);
-  // The status line sits under the deck's legality lines (here a long list: the copy keeps the seat's Justice cards).
   expect(await statusText(page)).toContain(`Loaded ${SAVED_NAME}`);
 
   // The deck before the load is offered back first, then the saved deck is loaded again.
@@ -142,24 +213,20 @@ test("a campaign seat loads a saved deck for its hero, keeps it on Save, and Kee
   await clickStop(page, "save", "DeckBuilder");
   await waitForScene(page, "CampaignBriefing", 20_000);
   await settle(page);
-  const aspects = await page.evaluate(
-    () =>
-      new Promise<readonly string[]>((resolve, reject) => {
-        const request = indexedDB.open("mc-campaigns", 1);
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const all = request.result.transaction("campaigns", "readonly").objectStore("campaigns").getAll();
-          all.onsuccess = () => {
-            const runs = all.result as (StoredRun & { seats: { seatNumber: number; deck: { aspects: string[] } }[] })[];
-            const stamp = (run: StoredRun): number => run.updatedAt ?? run.createdAt ?? 0;
-            const seat = runs.sort((a, b) => stamp(b) - stamp(a))[0]?.seats.find((s) => s.seatNumber === 1);
-            resolve(seat?.deck.aspects ?? []);
-            request.result.close();
-          };
-          all.onerror = () => reject(all.error);
-        };
-      }),
-  );
-  expect(aspects).toEqual(["aggression"]);
+  const after = (await storedSeat(page))!;
+  expect(after.deck.identityCardId).toBe(before.deck.identityCardId);
+  expect(after.deck.aspects).toEqual(before.deck.aspects);
+  expect(quantityOf(after, ENERGY), "the saved deck has no Energy").toBe(0);
+  expect(quantityOf(after, TENACITY)).toBe(quantityOf(before, TENACITY) + 1);
+  expect(quantityOf(after, TECH_UPGRADE), "the campaign's Tech upgrade is kept").toBe(1);
+  expect(after.grants.map((grant) => grant.cardId)).toEqual([TECH_UPGRADE]);
+  const total = (seat: StoredSeat): number => seat.deck.cards.reduce((sum, line) => sum + line.quantity, 0);
+  expect(total(after)).toBe(total(before));
+
+  // Opening the editor again shows the saved deck, with nothing left unsaved.
+  await openSeatDeck(page, narrow);
+  expect(await statusText(page)).toBe("");
+  await clickStop(page, "back", "DeckBuilder");
+  await waitForScene(page, "CampaignBriefing");
   expect(errors).toEqual([]);
 });

@@ -7,7 +7,11 @@ import { cssOf } from "../../ui/theme.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
 import { aspectTipContentOf } from "../../view/aspect-tip-model.js";
 import { SELECTABLE_ASPECTS, aspectCountFor, resetToPrecon } from "../../view/deck-builder-model.js";
-import { campaignDeckSizeLabel, campaignDeckSizeSplit } from "../../view/campaign-deck-edit-model.js";
+import {
+  campaignDeckSizeLabel,
+  campaignDeckSizeSplit,
+  campaignRefusesCut,
+} from "../../view/campaign-deck-edit-model.js";
 import {
   costCurveBars,
   deckCountText,
@@ -227,7 +231,7 @@ export function deckListModel(state: BuilderState, deck: Deck, reviewInBar: bool
     const cardId = entry.cardId as string;
     const row = state.campaignRowFor(cardId);
     const refused = state.ruleRefusal(deck, entry.cardId, -1);
-    const off = (row?.locked ?? false) || frozen || refused !== null;
+    const off = campaignRefusesCut(row, frozen) || refused !== null;
     return {
       cardId,
       name: entry.name,
