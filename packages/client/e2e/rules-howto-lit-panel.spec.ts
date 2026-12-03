@@ -227,18 +227,28 @@ test("on a desktop, a card picture in the Rules reference shows the hover popove
     await waitFor(async () => ((await inspect()) ? null : true), "Inspect closes", 10_000);
   };
 
-  // Resting the mouse on the picture shows the popover (the panel passes the mouse on to Phaser).
+  // Resting the mouse on the picture shows the popover. How to play is a routed page, which hides the canvas, so the
+  // Rules panel's pictures get the DOM popover over the panel layer, not the canvas one through a hole (#1149).
+  expect(await page.evaluate(() => document.querySelector("mc-app")?.getAttribute("data-canvas"))).toBe("hidden");
   await page.mouse.move(at.x - 3, at.y - 3);
   await page.mouse.move(at.x, at.y);
   await waitFor(
     () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __mcRulesDebug: { hoverKey(): string | null } }).__mcRulesDebug.hoverKey() ?? null,
-      ),
+      page.evaluate(() => {
+        // Shown, with its scan loaded (a popover never opens on an empty box).
+        const popover = document.querySelector<HTMLElement>(".mc-overlay-hover-popover");
+        const img = popover?.querySelector("img");
+        return popover?.style.display === "block" && img?.complete && img.naturalWidth > 0 ? true : null;
+      }),
     "the hover popover shows",
     10_000,
   );
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __mcRulesDebug: { hoverKey(): string | null } }).__mcRulesDebug.hoverKey() ?? null,
+    ),
+    "no canvas popover (and no hole) under a hidden canvas",
+  ).toBeNull();
 
   // A tap opens Inspect, as it did.
   await page.mouse.click(at.x, at.y);
