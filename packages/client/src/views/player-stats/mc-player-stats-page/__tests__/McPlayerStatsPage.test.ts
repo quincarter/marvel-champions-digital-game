@@ -79,3 +79,84 @@ describe("mc-player-stats-page", () => {
     expect(el.shadowRoot!.children.length).toBe(0);
   });
 });
+
+describe("mc-player-stats-page: Show more (#1135)", () => {
+  const withStrip = (): StatsPageModel => ({
+    header,
+    tabs: null,
+    controls: [],
+    body: {
+      kind: "list",
+      scrollKey: "all-cards",
+      side: null,
+      blocks: [
+        {
+          kind: "cards",
+          id: "all:played:strip:0",
+          cards: [],
+          more: {
+            title: "Most played",
+            button: "Show more (9)",
+            close: "Close",
+            summary: "Most played: 9 cards",
+            entries: [],
+          },
+        },
+      ],
+    },
+  });
+
+  it("opens the strip's histogram over the page, holds the page inert, and closes back to it", async () => {
+    const el = await page(withStrip());
+    expect(el.shadowRoot!.querySelector("mc-stats-histogram")).toBeNull();
+    el.list!.dispatchEvent(
+      new CustomEvent("mc-stats-more-open", { detail: { id: "all:played:strip:0" }, bubbles: true, composed: true }),
+    );
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(root.querySelector("mc-stats-histogram")).not.toBeNull();
+    expect(root.querySelector(".body")!.hasAttribute("inert")).toBe(true);
+    // Back (Esc) closes the popup first and leaves the screen only when none is open.
+    expect(el.closeMore()).toBe(true);
+    await el.updateComplete;
+    expect(root.querySelector("mc-stats-histogram")).toBeNull();
+    expect(root.querySelector(".body")!.hasAttribute("inert")).toBe(false);
+    expect(el.closeMore()).toBe(false);
+  });
+
+  it("drops the popup when its strip leaves the page (another tab or hero)", async () => {
+    const el = await page(withStrip());
+    el.moreId = "all:played:strip:0";
+    await el.updateComplete;
+    el.model = { ...withStrip(), body: { kind: "list", scrollKey: "x", side: null, blocks: [] } };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector("mc-stats-histogram")).toBeNull();
+    expect(el.closeMore()).toBe(false);
+  });
+
+  it("does not bring the popup back when the strip returns", async () => {
+    const el = await page(withStrip());
+    el.moreId = "all:played:strip:0";
+    await el.updateComplete;
+    el.model = { ...withStrip(), body: { kind: "list", scrollKey: "x", side: null, blocks: [] } };
+    await el.updateComplete;
+    el.model = withStrip();
+    await el.updateComplete;
+    expect(el.moreId).toBeNull();
+    expect(el.shadowRoot!.querySelector("mc-stats-histogram")).toBeNull();
+  });
+
+  it("says when it opens and closes, and which strip", async () => {
+    const el = await page(withStrip());
+    const seen: unknown[] = [];
+    el.addEventListener("mc-stats-more-changed", (e) => seen.push((e as CustomEvent).detail));
+    el.moreId = "all:played:strip:0";
+    await el.updateComplete;
+    el.closeMore();
+    await el.updateComplete;
+    expect(seen).toEqual([
+      { id: "all:played:strip:0", previous: null },
+      { id: null, previous: "all:played:strip:0" },
+    ]);
+  });
+});

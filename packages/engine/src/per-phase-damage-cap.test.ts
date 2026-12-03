@@ -150,7 +150,13 @@ describe("§3.4 a per-phase cap: 'Nimrod cannot take more than 3 damage each pha
     const struck = playFree(zapped.state, deps, STRIKE_2.card.id);
     expect(mustInstance(struck.state, minionId)).toMatchObject({ damage: 3, damageTakenThisPhase: 3 });
     expect(dealt(struck.events, minionId)).toEqual([
-      { type: "damageDealt", targetInstanceId: minionId, amount: 1, sourceInstanceId: expect.anything() },
+      {
+        type: "damageDealt",
+        targetInstanceId: minionId,
+        amount: 1,
+        sourceInstanceId: expect.anything(),
+        frameId: expect.anything(),
+      },
     ]);
     expect(capped(struck.events)).toEqual([{ type: "damageCapped", targetInstanceId: minionId, amount: 1 }]);
     expect(prevented(struck.events)).toEqual([]);
@@ -255,7 +261,13 @@ describe("§3.4 a per-phase cap: 'Nimrod cannot take more than 3 damage each pha
     );
     const result = playFree(withRecorder.state, deps, STRIKE_5.card.id);
     expect(dealt(result.events, minionId)).toEqual([
-      { type: "damageDealt", targetInstanceId: minionId, amount: 2, sourceInstanceId: expect.anything() },
+      {
+        type: "damageDealt",
+        targetInstanceId: minionId,
+        amount: 2,
+        sourceInstanceId: expect.anything(),
+        frameId: expect.anything(),
+      },
     ]);
     expect(capped(result.events)).toEqual([{ type: "damageCapped", targetInstanceId: minionId, amount: 3 }]);
     expect(result.events).toContainEqual(expect.objectContaining({ type: "characterDefeated", instanceId: minionId }));

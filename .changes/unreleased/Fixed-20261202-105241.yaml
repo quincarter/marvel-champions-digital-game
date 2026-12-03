@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Hero panel: new notes no longer push attachments onto the hero picture; extra attachments fold into an "N attached" row that opens them, flagged when one must be used (#1135)'
+time: 2026-12-02T10:52:41.7336482-05:00

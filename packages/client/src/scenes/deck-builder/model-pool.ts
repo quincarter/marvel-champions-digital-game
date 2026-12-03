@@ -2,11 +2,14 @@
 import type { AnyCard, Deck } from "@mc/content";
 import { artFor, artLanguageNow } from "../../art/art-source.js";
 import { localizedLabelOf } from "../../view/card-text.js";
+import { costBadgeOf } from "../../view/cost-badge.js";
 import { customCardBadgeOf } from "../../view/custom-content.js";
 import { cardInspectModel } from "../../view/inspect-model.js";
 import { poolRowNote, poolTypeLine, subtitleCutFrom } from "../../view/deck-builder-model.js";
 import { poolGridGeometry } from "../../view/deck-pool-grid.js";
 import { t } from "../../i18n/translate.js";
+import { bringsIndexFor, bringsLineOf } from "../../view/linked-cards.js";
+import { cardById } from "./pool-data.js";
 import type { PoolCardModel } from "../../components/deck-builder/mc-pool-cell/mc-pool-cell.types.js";
 import { PHONE_POOL_COLUMNS, POOL_MAX_COLUMNS } from "../../components/deck-builder/mc-pool-list/McPoolList.js";
 import type { PoolListModel } from "../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
@@ -68,7 +71,10 @@ function cardModel(
     const typeBase = cut ? `${cut} · ${poolTypeLine(card)}` : poolTypeLine(card);
     // A card from an installed custom pack says so in words.
     const customBadge = customCardBadgeOf(cardId);
-    const typeText = customBadge ? `${typeBase} · ${customBadge}` : typeBase;
+    const typeWithBadge = customBadge ? `${typeBase} · ${customBadge}` : typeBase;
+    // A card that brings linked cards into the game names them (RRG "Linked", p. 27); they are not deck choices.
+    const brings = bringsIndexFor(cardById()).get(cardId);
+    const typeText = brings ? `${typeWithBadge} · ${bringsLineOf(brings)}` : typeWithBadge;
     // MC27 p. 22's Enhanced side, named on its own in front of "campaign grant".
     const faceLabel = campaignRow?.face ? ` · ${campaignRow.face} (Enhanced)` : "";
     typeLine = campaignRow?.locked
@@ -93,7 +99,14 @@ function cardModel(
     cardId,
     picture: env.scan(artFor(card, { kind: "front" }), localizedLabelOf(card, lang)),
     title: shown,
-    cost: "cost" in card && typeof card.cost === "number" ? card.cost : null,
+    // An X, dash or star cost is stored as 0 with `specialCost`: no disc, rather than a "0" over the printed symbol.
+    cost:
+      "specialCost" in card && card.specialCost
+        ? null
+        : "cost" in card && typeof card.cost === "number"
+          ? card.cost
+          : null,
+    costBadge: costBadgeOf(card),
     caption,
     captionStrong: Boolean(note || campaignRow),
     outside: outsideNote !== null,

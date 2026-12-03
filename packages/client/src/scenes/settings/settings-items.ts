@@ -5,6 +5,7 @@
  * before a cheat, move the window, open another screen). Nothing here draws.
  */
 import type Phaser from "phaser";
+import { installedSetupHouseRules } from "../../packs/game-packs.js";
 import { syncDiscordPresence } from "../../platform/discord-presence.js";
 import { applyTextResolution, drawnDensity } from "../../platform/screen-settings.js";
 import { applyDesktopWindow } from "../../platform/desktop-window.js";
@@ -33,9 +34,12 @@ import {
   cardSizeRowInfoOf,
   couchModeRowInfoOf,
   customPlacementRowInfoOf,
+  houseRuleDefaultRowInfoOf,
+  nextSettingsAfterHouseRuleDefault,
   customUnlockedRowInfoOf,
   deckCopyLimitsRowInfoOf,
   deckListOnOpenRowInfoOf,
+  randomHeroFromRowInfoOf,
   deckSignatureRowInfoOf,
   discordRowInfoOf,
   earnedItemRowInfoOf,
@@ -62,6 +66,7 @@ import {
   nextSettingsAfterCouchMode,
   nextSettingsAfterCustomPlacement,
   nextSettingsAfterDeckListOnOpen,
+  nextSettingsAfterRandomHeroFrom,
   nextSettingsAfterDeckSignature,
   nextSettingsAfterEffectsVolume,
   nextSettingsAfterFadeColor,
@@ -307,12 +312,23 @@ export class SettingsItems {
     choice("deck-list-on-open", deckListOnOpenRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterDeckListOnOpen(appSession().settings, v)),
     );
+    choice("random-hero-from", randomHeroFromRowInfoOf(settings), (v) =>
+      this.#set(nextSettingsAfterRandomHeroFrom(appSession().settings, v)),
+    );
     choice("hero-art", heroArtRowInfoOf(settings, heroPromoShown(earnedPromoSets(), settings.promoArtOn)), (v) =>
       this.#set(nextSettingsAfterHeroArt(appSession().settings, v)),
     );
     choice("custom-placement", customPlacementRowInfoOf(settings), (v) =>
       this.#set(nextSettingsAfterCustomPlacement(appSession().settings, v)),
     );
+    // House rules on by default: one switch per installed rule, like the roster's.
+    const installedRules = installedSetupHouseRules();
+    for (const rule of installedRules) {
+      const row = houseRuleDefaultRowInfoOf(settings, rule);
+      switchItem(row.id, row, () =>
+        this.#set(nextSettingsAfterHouseRuleDefault(appSession().settings, rule.id, installedRules)),
+      );
+    }
     // The achievement popup: picking a time or a position shows a sample there (`scenes/achievement-toast.ts`).
     const setPopup = (next: Settings): void => {
       this.#set(next);

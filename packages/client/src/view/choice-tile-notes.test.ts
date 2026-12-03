@@ -9,6 +9,7 @@ import {
   optionEngagedNamesOf,
   tileCounterNote,
 } from "./choice-tile-notes.js";
+import { POOL_DEPS } from "../content/pool.js";
 import { playerName } from "./names.js";
 
 const game = {
@@ -32,7 +33,53 @@ describe("two copies of a Uses card (issue #571)", () => {
 
   test("a divided or ordered prompt has no notes", () => {
     const choice = { prompt: { kind: "divide" }, options: [option("a"), option("b")] } as unknown as PendingChoice;
-    expect(optionCounterNotesOf(game, choice).size).toBe(0);
+    expect(optionCounterNotesOf(game, choice, POOL_DEPS).size).toBe(0);
+  });
+});
+
+describe("a tough-giving pick marks a character that is already tough (#1135 item 6)", () => {
+  const toughGame = {
+    villains: [],
+    mainScheme: { instanceId: "m" },
+    gameAreas: [],
+    players: [],
+    villainArea: [],
+    instances: {
+      a: {
+        instanceId: "a",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 1 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+      b: {
+        instanceId: "b",
+        cardId: "x",
+        counters: {},
+        statuses: { tough: 0 },
+        zone: { kind: "playArea", playerId: "p1" },
+      },
+    },
+  } as unknown as GameState;
+  const pick = (abilityId: string, slot = "characters") =>
+    ({
+      prompt: { kind: "chooseTarget", slot, abilityId },
+      options: ["a", "b"].map((id) => ({ optionId: id, label: id, ref: { kind: "card", instanceId: id } })),
+    }) as unknown as PendingChoice;
+
+  test("Seven Rings of Raggadorr flags only the character with a tough status", () => {
+    const notes = optionCounterNotesOf(toughGame, pick("09034.seven-rings-of-raggadorr-special"), POOL_DEPS);
+    expect(notes.get("a")).toBe("Already tough");
+    expect(notes.has("b")).toBe(false);
+  });
+
+  test("another tough-giver (Luke Cage's Defensive Formation) is flagged too, read off its effects", () => {
+    const notes = optionCounterNotesOf(toughGame, pick("62018.defensive-formation-action", "ally"), POOL_DEPS);
+    expect(notes.get("a")).toBe("Already tough");
+  });
+
+  test("a pick that gives no tough status adds no note", () => {
+    expect(optionCounterNotesOf(toughGame, pick("09033.images-of-ikonn-special"), POOL_DEPS).size).toBe(0);
   });
 });
 

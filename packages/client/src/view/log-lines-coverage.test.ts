@@ -36,6 +36,8 @@ const SILENT: ReadonlySet<string> = new Set([
   "choiceRequested",
   "costDamageSettled",
   "damageBeyondZeroLost",
+  // Per-member totals for the damage-interrupt preview; each member's damage already has its own line (#1135).
+  "damageGroupResolved",
   "damageIncreased",
   "deckShuffled",
   "deckStacked",

@@ -15,6 +15,7 @@ const model = (over: Partial<ExtrasPageModel> = {}): ExtrasPageModel => ({
   player: null,
   shelf: { shape: "landscape", tiles: [], empty: "Nothing here yet." },
   tracks: null,
+  mods: null,
   ...over,
 });
 
@@ -27,6 +28,15 @@ async function page(m: ExtrasPageModel) {
 }
 
 describe("mc-extras-page", () => {
+  it("shows the mod settings in place of the shelf on the Mod settings tab", async () => {
+    const el = await page(
+      model({ shelf: null, mods: { rows: [{ kind: "heading", id: "p:heading", text: "Pack" }], empty: "None." } }),
+    );
+    const root = el.shadowRoot!;
+    expect(root.querySelector("mc-extras-mods")).not.toBeNull();
+    expect(root.querySelector("mc-extras-shelf")).toBeNull();
+  });
+
   it("composes the bar, the doors, the rail and the shelf", async () => {
     const el = await page(model());
     const root = el.shadowRoot!;

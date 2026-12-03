@@ -112,19 +112,52 @@ function Save-Download([string]$url, [string]$file, [string]$digest) {
   }
 }
 
+# Waits up to $seconds for nothing else to hold the game's exe open (issue #1135). Windows can keep the exe of a game
+# that has just quit locked for a few seconds while it unmaps it or an antivirus scans it, and the silent NSIS setup
+# can't show its "file in use, Retry?" dialog, so it stops with code 2 instead. Returns whether the exe came free.
+function Wait-ExeFree([string]$exe, [int]$seconds = 30) {
+  if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { return $true }
+  $exe = (Resolve-Path -LiteralPath $exe).Path
+  $deadline = (Get-Date).AddSeconds($seconds)
+  while ($true) {
+    try {
+      # Read access is enough: sharing None still fails while the loader or an antivirus holds the image, and it
+      # needs no write right (a per-machine .msi install sits in Program Files).
+      [IO.File]::Open($exe, 'Open', 'Read', 'None').Dispose()
+      return $true
+    } catch {
+      # Only a file in use (a sharing violation, an IOException) is waited out; no permission to open it at all is no
+      # lock this could see, so the install goes ahead.
+      $e = $_.Exception
+      if ($null -ne $e.InnerException) { $e = $e.InnerException }
+      if ($e -isnot [System.IO.IOException]) { return $true }
+      if ((Get-Date) -ge $deadline) { return $false }
+      Start-Sleep -Milliseconds 500
+    }
+  }
+}
+
 # Runs a downloaded installer and waits for it. The silent per-user setup keeps the folder the game is installed in.
-function Install-Game([string]$installer, [string]$kind) {
+# $exe is the installed game, when there is one: the setup waits until it is free, and a setup that still finds it in
+# use (code 2) is run once more a few seconds later.
+function Install-Game([string]$installer, [string]$kind, [string]$exe = "") {
   # A game started now would be closed by the installer or lock its files, so while this file is here it exits at once
   # (src-tauri/src/steam_install.rs).
   $installing = Join-Path $StateDir "installing"
   New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
   New-Item -ItemType File -Force -Path $installing | Out-Null
   try {
+    $null = Wait-ExeFree $exe
     if ($kind -eq "msi") {
       $process = Start-Process msiexec.exe -ArgumentList @("/i", ('"' + $installer + '"'), "/passive", "/norestart") `
         -Verb RunAs -Wait -PassThru
     } else {
       $process = Start-Process $installer -ArgumentList "/S" -Wait -PassThru
+      if ($process.ExitCode -eq 2) {
+        Start-Sleep -Seconds 5
+        $null = Wait-ExeFree $exe
+        $process = Start-Process $installer -ArgumentList "/S" -Wait -PassThru
+      }
     }
   } finally {
     Remove-Item $installing -ErrorAction SilentlyContinue
@@ -437,7 +470,7 @@ if ($Update) {
     Write-Host "MC_UPDATE ready $($latest.Version)"
     while ($null -ne (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 1 }
   }
-  Install-Game $installer $kind
+  Install-Game $installer $kind $Path
   Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
   Write-Marker $latest.Version
   Write-Host "MC_UPDATE done $($latest.Version)"
@@ -476,7 +509,7 @@ if ($Uninstall) {
       Write-Host "Downloading version $($latest.Version)..."
       Save-Download $latest.Url $installer $latest.Digest
       Write-Host "Installing..."
-      Install-Game $installer $kind
+      Install-Game $installer $kind $Path
       Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
       if (-not $Path -or -not (Test-Path $Path)) { $Path = Find-Game }
     }

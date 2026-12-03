@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { OverviewTile, PlayerStats } from "./player-stats-model.js";
+import { STATS_POOL } from "./player-stats-model.js";
 import { dashboardBlocksOf } from "./player-stats-blocks.js";
 import { heroAt, statsTabsOf } from "./player-stats-tabs.js";
 
@@ -22,7 +23,7 @@ const STATS: PlayerStats = {
     name: "Every hero",
     games: "2",
     aspects: [],
-    groups: [{ id: "all:played", title: "Most played", cards: [{ cardId: "c", value: "2×", detail: "" }] }],
+    groups: [{ id: "all:played", title: "Most played", limit: 8, cards: [{ cardId: "c", value: "2×", detail: "" }] }],
     note: null,
   },
   aspects: [{ aspect: "justice", label: "Justice", games: 2, wins: 1 }],
@@ -97,11 +98,13 @@ describe("Hide hero cards", () => {
           {
             id: "all:played",
             title: "Most played",
+            limit: 8,
             cards: [{ cardId: "webs", value: "2×", detail: "", signature: true }],
           },
           {
             id: "all:activated",
             title: "Most activated",
+            limit: 8,
             cards: [
               { cardId: "webs", value: "3×", detail: "", signature: true },
               { cardId: "tac", value: "1×", detail: "" },
@@ -118,5 +121,63 @@ describe("Hide hero cards", () => {
       "all:activated:strip:0",
     ]);
     expect(ids(true)).toEqual(["all:activated:head", "all:activated:strip:0"]);
+  });
+
+  test("a hidden hero card is replaced by the next one, so the strip keeps its length (#1135)", () => {
+    const card = (cardId: string, signature = false) => ({
+      cardId,
+      value: "1×",
+      detail: "",
+      ...(signature ? { signature: true as const } : {}),
+    });
+    const stats: PlayerStats = {
+      ...STATS,
+      allCards: {
+        ...STATS.allCards!,
+        groups: [
+          {
+            id: "all:played",
+            title: "Most played",
+            limit: 3,
+            cards: [card("s1", true), card("a"), card("s2", true), card("b"), card("c"), card("d")],
+          },
+        ],
+      },
+    };
+    const strip = (hide: boolean) =>
+      dashboardBlocksOf(stats, "all-cards", 0, hide).find((b) => b.kind === "cards") as Extract<
+        ReturnType<typeof dashboardBlocksOf>[number],
+        { kind: "cards" }
+      >;
+    expect(strip(false).cards.map((c) => c.cardId)).toEqual(["s1", "a", "s2"]);
+    expect(strip(true).cards.map((c) => c.cardId)).toEqual(["a", "b", "c"]);
+    // "Show more" holds the whole list under the same hide setting, and is absent when nothing is cut off.
+    expect(strip(true).more?.cards.map((c) => c.cardId)).toEqual(["a", "b", "c", "d"]);
+    expect(strip(true).more?.title).toBe("Most played");
+    const roomy: PlayerStats = {
+      ...stats,
+      allCards: { ...stats.allCards!, groups: [{ ...stats.allCards!.groups[0]!, limit: 8 }] },
+    };
+    const roomyStrip = dashboardBlocksOf(roomy, "all-cards", 0, true).find((b) => b.kind === "cards");
+    expect(roomyStrip && "more" in roomyStrip ? roomyStrip.more : "x").toBeNull();
+  });
+
+  test("Show more holds at most the pool, and says whether the list was cut", () => {
+    const cards = (n: number) => Array.from({ length: n }, (_, i) => ({ cardId: `c${i}`, value: "1×", detail: "" }));
+    const more = (n: number) => {
+      const stats: PlayerStats = {
+        ...STATS,
+        allCards: {
+          ...STATS.allCards!,
+          groups: [{ id: "all:played", title: "Most played", limit: 8, cards: cards(n) }],
+        },
+      };
+      const strip = dashboardBlocksOf(stats, "all-cards", 0).find((b) => b.kind === "cards");
+      return strip && "more" in strip ? strip.more : undefined;
+    };
+    expect(more(405)?.cards).toHaveLength(STATS_POOL);
+    expect(more(405)?.cut).toBe(true);
+    expect(more(STATS_POOL)?.cut).toBe(false);
+    expect(more(8)).toBeNull();
   });
 });

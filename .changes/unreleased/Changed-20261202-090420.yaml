@@ -1,0 +1,3 @@
+kind: Changed
+body: Table setup marks Extra modular sets with an EXTRA tag and edge and leaves them out of the modular count (#1135)
+time: 2026-12-02T09:04:20.3208938-05:00

@@ -77,6 +77,11 @@ export interface DeckInsights {
   readonly decks: Readonly<Record<DeckKeyString, DeckPlay>>;
   /** By the villain's name as Your stats gives it. */
   readonly villains: Readonly<Record<string, VillainDecks>>;
+  /**
+   * Card id to the few cards that most often shared a deck with it, and in how many distinct decks (finished games with
+   * card numbers): "often played with" in Inspect. Absent in insights folded before it existed.
+   */
+  readonly together?: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
 const blank = (): {
@@ -142,6 +147,52 @@ function addGame(into: Mutable, won: boolean, lossReason: string | null, seat: S
   }
 }
 
+/** How many "often played with" cards a card keeps: Inspect shows three, so the rest never leave the fold. */
+const TOGETHER_KEEP = 3;
+
+/** card a -> card b -> how many decks (deck keys) held both in a single game. */
+type TogetherDecks = Map<string, Map<string, number>>;
+
+/**
+ * The pairs of cards one deck key held together in any single game. A saved deck keeps its id through edits, so pairs
+ * come from each game's own card list (never a union of its revisions, which would invent pairs that never shared a
+ * game); the key's set is built from its games, then counted once per deck however many games it was played in.
+ */
+function pairsOfDeck(games: readonly ReadonlySet<string>[], names: StatsNames): Map<string, Set<string>> {
+  const keep = (id: string): boolean =>
+    PLAYER_DECK_TYPES.has(names.cardType(id) ?? "") && !(names.cardAspect(id) ?? "").startsWith("hero:");
+  const pairs = new Map<string, Set<string>>();
+  for (const cards of games) {
+    const ids = [...cards];
+    const kept = ids.filter(keep);
+    for (const a of ids) {
+      const row = pairs.get(a) ?? new Set<string>();
+      for (const b of kept) if (a !== b) row.add(b);
+      pairs.set(a, row);
+    }
+  }
+  return pairs;
+}
+
+/**
+ * Each card's most common deck-mates: the number of distinct decks (a deck is one `deckKeyOfPlayer` key, however many
+ * games it was played in) that held both in a single game. Only player-deck cards that are not a hero's own, in at
+ * least two decks, and only the top `TOGETHER_KEEP` per card, so the table the screens receive stays small.
+ */
+function togetherOf(pairs: TogetherDecks, names: StatsNames): Record<string, Record<string, number>> {
+  const nameOf = (id: string): string => names.cardName(id) ?? id;
+  const out: Record<string, Record<string, number>> = {};
+  for (const [a, row] of pairs) {
+    const top = [...row]
+      .map(([b, decks]) => [b, decks] as const)
+      .filter(([, decks]) => decks >= 2)
+      .sort(([x, m], [y, n]) => n - m || nameOf(x).localeCompare(nameOf(y)))
+      .slice(0, TOGETHER_KEEP);
+    if (top.length > 0) out[a] = Object.fromEntries(top);
+  }
+  return out;
+}
+
 /** Every hero's and every deck's games, from the saved games' rows. */
 export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): DeckInsights {
   const heroes: Record<string, Mutable> = {};
@@ -150,6 +201,7 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
     string,
     { wins: number; losses: number; inWins: Record<string, number>; inLosses: Record<string, number> }
   > = {};
+  const deckGames = new Map<string, Set<string>[]>();
   for (const meta of dedupeRoomGames(saves)) {
     if (meta.guided || meta.adjusted || isRoomCheatSave(meta) || (meta.status !== "won" && meta.status !== "lost"))
       continue;
@@ -185,9 +237,20 @@ export function deckInsightsOf(saves: readonly SaveMeta[], names: StatsNames): D
       if (won) against.wins++;
       else against.losses++;
       for (const id of seat.deck) bump(won ? against.inWins : against.inLosses, id);
+      const deckKey = key ?? `game:${meta.id}:${index}`;
+      const games = deckGames.get(deckKey) ?? [];
+      games.push(new Set(seat.deck));
+      deckGames.set(deckKey, games);
     });
   }
-  return { heroes, decks, villains };
+  const pairs: TogetherDecks = new Map();
+  for (const games of deckGames.values())
+    for (const [a, mates] of pairsOfDeck(games, names)) {
+      const row = pairs.get(a) ?? new Map<string, number>();
+      for (const b of mates) row.set(b, (row.get(b) ?? 0) + 1);
+      pairs.set(a, row);
+    }
+  return { heroes, decks, villains, together: togetherOf(pairs, names) };
 }
 
 /** Player card types the lists name: ones played from hand. Resources are meant to be spent, not played. */
@@ -475,3 +538,46 @@ export function fromYourGamesType(desktop: boolean): {
     ? { text: 14, note: 14, label: 12, lines: 3, thumb: { width: 40, height: 56 } }
     : { text: 12, note: 12, label: 9, lines: 2, thumb: { width: 30, height: 42 } };
 }
+
+export interface OftenWith {
+  readonly cardId: string;
+  /** Decks the two came to a game in together. */
+  readonly decks: number;
+}
+
+/**
+ * The cards (not heroes) that most often came to a game in the same deck as `cardId`, most first, at most `limit`: ones
+ * that sit in a deck's draw pile (a hero's own cards are in every deck of that hero, so they say nothing). Needs at
+ * least two decks together, since one deck is a coincidence. Empty for a card never in a deck, or insights without
+ * `together`.
+ */
+export function oftenWithOf(
+  insights: DeckInsights,
+  cardId: string,
+  names: StatsNames,
+  limit = 3,
+): readonly OftenWith[] {
+  const row = insights.together?.[cardId];
+  if (!row) return [];
+  const nameOf = (id: string): string => names.cardName(id) ?? id;
+  // The fold already trims to these (`togetherOf`); the filters guard insights folded by an older build.
+  return Object.entries(row)
+    .filter(
+      ([id, decks]) =>
+        decks >= 2 &&
+        PLAYER_DECK_TYPES.has(names.cardType(id) ?? "") &&
+        !(names.cardAspect(id) ?? "").startsWith("hero:"),
+    )
+    .sort(([a, x], [b, y]) => y - x || nameOf(a).localeCompare(nameOf(b)))
+    .slice(0, limit)
+    .map(([id, decks]) => ({ cardId: id, decks }));
+}
+
+const PLAYER_DECK_TYPES: ReadonlySet<string> = new Set([
+  "ally",
+  "event",
+  "support",
+  "upgrade",
+  "resource",
+  "player_side_scheme",
+]);

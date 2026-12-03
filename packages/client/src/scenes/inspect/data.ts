@@ -11,6 +11,10 @@ export interface InspectData {
    * live on its stage and a hero's on its hero side.
    */
   readonly card?: { readonly cardId: CardId; readonly face: CardFace };
+  /** Copies of `card` in the deck being built, when the deck builder opened the sheet; shown as "In this deck". */
+  readonly deckCopies?: number;
+  /** Only the deck builder sets this: show "About this card" (search tags, often played with, copies in the deck). */
+  readonly about?: boolean;
   /** A scenario's printed rules card (`Scenario.referenceCards`): no card record, no game behind the sheet. */
   readonly reference?: { readonly title: string; readonly text: string; readonly art: ArtSource | null };
   /** Cards the arrow keys step through: the hand, when inspect was opened from it. */

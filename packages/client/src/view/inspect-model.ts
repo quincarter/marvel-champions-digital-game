@@ -31,6 +31,7 @@ import {
   controllerOf,
   generatedResources,
   getInstance,
+  getPlayer,
   handCardResources,
   keywordsOf,
   locateCard,
@@ -641,7 +642,15 @@ function resourceAbilityNote(
     // "… for an aspect card" (Finesse, `generatesFor`): what it pays for, in the card's own words (issue #292).
     const limit = definition.generatesFor ? resourceLimitOf(rulesTextOf(state, instanceId)) : null;
     if (limit) text += ` It pays only for ${limit}${aspectClause(limit)}.`;
-    if (exhaust && instance.exhausted) text += " It is exhausted right now, so it has to ready first.";
+    // A form-bound ability (Web-Shooter's "Hero Resource") is off while the identity is in the other form: say so, so
+    // the card sitting greyed out reads as the rules and not as a fault (issue #1135).
+    const formOff = "form" in trigger && trigger.form && getPlayer(state, controller)?.identity.form !== trigger.form;
+    if (formOff) {
+      text +=
+        trigger.form === "hero"
+          ? " Hero form only: flip to hero form to use it."
+          : " Alter-ego form only: flip to alter-ego form to use it.";
+    } else if (exhaust && instance.exhausted) text += " It is exhausted right now, so it has to ready first.";
     else if (payment !== null && payment.spendableInstanceIds.has(instanceId)) {
       text += " Available right now: tap it in the payment row.";
     } else if (payment?.notForInstanceIds?.has(instanceId) && payment.subjectInstanceId !== null) {

@@ -67,6 +67,19 @@ describe("randomHeroCandidatesOf", () => {
     expect(ids(randomHeroCandidatesOf(all, none, { text: "b" }, ranking, undefined, "b"))).toEqual(["b"]);
   });
 
+  test("the Random hero setting narrows to precons or to everything else, and Any leaves the list alone (#1135)", () => {
+    const decks = [
+      option("a", "A"),
+      option("b", "B", { kind: "userBuilt" }),
+      option("community:1", "C", { kind: "imported" }),
+    ];
+    const from = (setting: "any" | "precon" | "built") =>
+      ids(randomHeroCandidatesOf(decks, none, { text: "" }, null, undefined, null, setting));
+    expect(from("any")).toEqual(["a", "b", "community:1"]);
+    expect(from("precon")).toEqual(["a"]);
+    expect(from("built")).toEqual(["b", "community:1"]);
+  });
+
   // Code review on #916: the text changes before the search worker answers for it.
   test("before the worker answers a first search, Random offers nothing", () => {
     expect(searchPending({ text: "spi" }, null)).toBe(true);

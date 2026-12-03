@@ -272,6 +272,7 @@ describe("§3.52 increaseDamage and a steady-aware status predicate", () => {
         targetInstanceId: identityId(session.state),
         amount: 4,
         sourceInstanceId: session.state.villains[0]!.instanceId,
+        frameId: expect.anything(),
       },
     ]);
   });

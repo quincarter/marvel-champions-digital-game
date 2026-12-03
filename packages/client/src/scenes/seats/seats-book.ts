@@ -48,7 +48,7 @@ import type { SetupDraft } from "../../view/setup-draft.js";
 import { foldShelves } from "../../view/shelf-folds.js";
 import { appSession } from "../../session.js";
 import { unlocks } from "../../progression/progression.js";
-import type { HeroArt } from "../../settings.js";
+import type { HeroArt, RandomHeroFrom } from "../../settings.js";
 
 /** The Recommended shelf: the first shelf of the roster, at most this many tiles. */
 export const REC_LIMIT = 6;
@@ -208,6 +208,7 @@ export class SeatsBook {
     deckOptions: readonly DeckOption[],
     seating: ReadonlyMap<string, SeatOption>,
     rankedFor: string | null,
+    from: RandomHeroFrom = appSession().settings.randomHeroFrom,
   ): readonly RandomHeroCandidate[] {
     const ownDeckId = this.draft.seats[this.draft.activeSeatIndex];
     const own = ownDeckId ? deckOptions.find((o) => (o.deck.id as string) === ownDeckId) : undefined;
@@ -218,6 +219,7 @@ export class SeatsBook {
       this.ranking,
       own?.deck.identityCardId as string | undefined,
       rankedFor,
+      from,
     );
   }
 

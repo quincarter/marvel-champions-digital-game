@@ -59,6 +59,7 @@ export function layerVariables(scheme: "light" | "dark", desktop: boolean): Read
   }
   out["--mc-font-display"] = `"${font.display}", sans-serif`;
   out["--mc-font-body"] = `"${font.body}", sans-serif`;
+  out["--mc-font-icons"] = `"${font.icons}", "${font.display}", sans-serif`;
   out["--mc-font-mono"] = `"${font.mono}", monospace`;
   for (const size of SMALL_SIZES) out[`--mc-small-${size}`] = `${desktopTypeSize(size, desktop)}px`;
   return out;

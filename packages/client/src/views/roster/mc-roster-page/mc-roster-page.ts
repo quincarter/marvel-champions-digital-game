@@ -7,6 +7,7 @@ import { scrollerHolding } from "../../../dom/scroll-target.js";
 import "../../../components/campaign/mc-campaign-caption/mc-campaign-caption.js";
 import "../../../components/campaign/mc-campaign-page/mc-campaign-page.js";
 import type { McCampaignPage } from "../../../components/campaign/mc-campaign-page/McCampaignPage.js";
+import "../../../components/roster/mc-roster-house-rules/mc-roster-house-rules.js";
 import "../../../components/roster/mc-roster-note/mc-roster-note.js";
 import "../../../components/roster/mc-roster-pairs/mc-roster-pairs.js";
 import "../../../components/roster/mc-roster-picker/mc-roster-picker.js";
@@ -139,6 +140,7 @@ export class McRosterPage extends LitElement {
             (seat) => html`<mc-roster-seat .model=${seat}></mc-roster-seat>`,
           )}
         </div>
+        ${m.houseRules ? html`<mc-roster-house-rules .model=${m.houseRules}></mc-roster-house-rules>` : nothing}
         <mc-roster-note ?phone=${m.phone} .model=${m.note}></mc-roster-note>
       </div>
       ${m.error ? html`<p class="error" role="alert">${m.error}</p>` : nothing}

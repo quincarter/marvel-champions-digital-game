@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Inspect: the chips on the dark Rules panel read in light theme, and hovering a linked-card chip shows the card instead of an empty frame (#1135)'
+time: 2026-12-02T10:17:57.9731112-05:00

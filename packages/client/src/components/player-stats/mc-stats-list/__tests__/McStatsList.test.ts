@@ -160,3 +160,26 @@ describe("mc-stats-list", () => {
     expect(tiles).not.toContain(tile0);
   });
 });
+
+describe("mc-stats-list: Show more", () => {
+  it("draws the button under a cut-short strip and says which strip it opened", async () => {
+    const el = await list((e) => {
+      e.blocks = [
+        {
+          kind: "cards",
+          id: "all:played:strip:0",
+          cards: [],
+          more: { title: "Most played", button: "Show more (9)", close: "Close", summary: "", entries: [] },
+        },
+        { kind: "cards", id: "all:activated:strip:0", cards: [], more: null },
+      ];
+    });
+    const buttons = el.shadowRoot!.querySelectorAll("mc-button.more");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.getAttribute("data-stop")).toBe("more:all:played:strip:0");
+    const seen: unknown[] = [];
+    el.addEventListener("mc-stats-more-open", (e) => seen.push((e as CustomEvent).detail));
+    buttons[0]!.dispatchEvent(new CustomEvent("mc-press", { bubbles: true, composed: true }));
+    expect(seen).toEqual([{ id: "all:played:strip:0" }]);
+  });
+});

@@ -80,7 +80,13 @@ export const McInspectSectionsStyles = css`
     min-height: 18px;
     font-size: 12px;
   }
+  .play strong {
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
   .play span {
+    flex: none;
     opacity: 0.85;
   }
   .empty {

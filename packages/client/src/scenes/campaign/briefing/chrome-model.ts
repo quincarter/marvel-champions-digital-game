@@ -14,6 +14,7 @@ import { appSession } from "../../../session.js";
 import { campaignCoverPicture, villainPicture } from "../../../ui/campaign-chrome.js";
 import { cssOf } from "../../../ui/theme.js";
 import { balancedTagOf } from "../../../view/campaign-balanced-model.js";
+import { houseRuleNamesOf, houseRulesShortTagOf } from "../../../view/house-rules.js";
 import { campaignFadeFillOf } from "../../../view/campaign-fade-color.js";
 import { hiddenEvidenceEnvelope } from "../../../view/campaign-hidden-evidence-model.js";
 import type {
@@ -127,9 +128,12 @@ export function topBarOf(
   backGlyph: HintGlyph | null,
 ): BriefingTopBarModel {
   const hidden = state.definition ? hiddenEvidenceEnvelope(record, state.definition, cardNameOf) : null;
+  // Only the short tag: the bar never wraps, so the full names stay on the cover chip.
+  const houseTag = houseRulesShortTagOf(houseRuleNamesOf(record));
   const modes = [
     ...(record.modes.campaign?.expertCampaign ? [t("roster.mode.expert")] : []),
     ...(balancedTagOf(record.modes) ? [t("campaign.balancedTag")] : []),
+    ...(houseTag ? [houseTag] : []),
   ];
   const title = [t("briefing.title", { number: state.issueNumber }), ...modes].join(" · ").toLocaleUpperCase();
   const right = hidden ? hiddenMarkerIn(hidden, briefingTextIn()).toLocaleUpperCase() : "";

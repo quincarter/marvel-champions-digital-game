@@ -138,6 +138,8 @@ export interface DecksPoolCard {
   readonly title: string;
   /** The printed cost, or null for a card with none. */
   readonly cost: number | null;
+  /** The cost badge's colours: the card's aspect (`view/cost-badge.ts`), or none. */
+  readonly costBadge?: { readonly color: string; readonly ink: string } | null;
   /** "Event · 1 of 3 in deck". */
   readonly caption: string;
   /** Copies in the deck: more than none draws a heavier frame. */

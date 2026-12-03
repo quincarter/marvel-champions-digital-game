@@ -93,6 +93,8 @@ export interface FiltersView {
   readonly tipAspect: CoreAspect | null;
   readonly heroArt: HeroArt;
   readonly randomAvailable: boolean;
+  /** Random has no candidates only because the Random hero setting (Your decks / Precons) removes them all. */
+  readonly randomSettingEmpty?: boolean;
   readonly rankedFor: string | null;
 }
 
@@ -104,7 +106,9 @@ export function filtersModelOf(view: FiltersView): SeatsFiltersModel {
   const tip = !view.folded && view.tipAspect ? aspectTipContentOf(view.tipAspect) : null;
   const randomReason = searchPending(filter, view.rankedFor)
     ? t("seats.randomHeroSearching")
-    : t("seats.randomHeroNone");
+    : view.randomSettingEmpty
+      ? t("seats.randomHeroSettingNone")
+      : t("seats.randomHeroNone");
   return {
     searchToggle: view.narrow
       ? { label: t("seats.searchToggle"), open: view.searchOpen || filter.text.length > 0 }

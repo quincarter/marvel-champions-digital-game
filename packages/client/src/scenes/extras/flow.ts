@@ -11,14 +11,15 @@ import type { ExtrasEventDetail, ExtrasPlayerAction } from "../../components/ext
 import type { ControlGlyphs } from "../../dom/control-glyphs.js";
 import { hintGlyphOf } from "../../dom/hint-glyph.js";
 import { hasDesktopWindow } from "../../platform/desktop-window.js";
-import { EXTRAS_TABS, type ExtrasTab } from "../../progression/extras.js";
+import { loadedPacks } from "../../packs/pack-registry.js";
+import { setPackSetting } from "../../packs/pack-settings-store.js";
 import { extras } from "../../progression/progression.js";
 import type { ScreenHost } from "../../services/screen-host.js";
 import { appSession } from "../../session.js";
 import type { ExtrasStore } from "../../shared/stores/extras.store.js";
 import { campaignFrameOf } from "../../ui/campaign-chrome.js";
 import type { AfterDraw } from "../../view/draw-waiters.js";
-import type { ExtrasTileView } from "../../view/extras-model.js";
+import { EXTRAS_PAGE_TAB_IDS, type ExtrasPageTab, type ExtrasTileView } from "../../view/extras-model.js";
 import { formFactorFor } from "../../view/layout.js";
 import type { ExtrasPageModel } from "../../views/extras/mc-extras-page/mc-extras-page.types.js";
 import type { CampaignOpenerData } from "../campaign/routes.js";
@@ -94,7 +95,7 @@ export class ExtrasFlow {
       case "door":
         return this.#go(detail.id === "trophies" ? SCENES.trophyRoom : SCENES.credits);
       case "tab":
-        return this.select(detail.id as ExtrasTab);
+        return this.select(detail.id as ExtrasPageTab);
       case "tile": {
         const view = this.#st.views.get(detail.id);
         if (view) this.#activate(view);
@@ -106,6 +107,8 @@ export class ExtrasFlow {
         return void this.#deps.volume()?.slide(detail.share, detail.commit);
       case "volume-step":
         return void this.#deps.volume()?.step(detail.direction);
+      case "mod-setting":
+        return this.#modSetting(detail.pack, detail.setting, detail.value);
     }
   }
 
@@ -115,7 +118,7 @@ export class ExtrasFlow {
   }
 
   /** A tab of the rail; the tab left keeps its scroll for next time. */
-  select(tab: ExtrasTab): void {
+  select(tab: ExtrasPageTab): void {
     const st = this.#st;
     if (tab === st.tab || st.leaving) return;
     st.tab = tab;
@@ -125,12 +128,12 @@ export class ExtrasFlow {
 
   /** LB / RB: the previous or next tab, stopping at the ends like the tab strip itself; the focus goes to that tab. */
   stepTab(direction: 1 | -1): void {
-    const at = EXTRAS_TABS.findIndex((tab) => tab.id === this.#st.tab);
-    const next = EXTRAS_TABS[at + direction];
+    const at = EXTRAS_PAGE_TAB_IDS.indexOf(this.#st.tab);
+    const next = EXTRAS_PAGE_TAB_IDS[at + direction];
     if (!next || this.#st.leaving) return;
-    this.select(next.id);
+    this.select(next);
     void this.#deps.afterDraw().then((drawn) => {
-      if (drawn) this.#deps.focus.focusKey(`tab:${next.id}`);
+      if (drawn) this.#deps.focus.focusKey(`tab:${next}`);
     });
   }
 
@@ -191,6 +194,14 @@ export class ExtrasFlow {
       session.settings = next;
     }
     this.#deps.store.changed();
+  }
+
+  /** A switch or cell on the Mod settings tab: saved only for a setting a loaded pack declares, with a value it allows. */
+  #modSetting(packId: string, settingId: string, value: boolean | string): void {
+    const setting = loadedPacks()
+      .find((pack) => pack.id === packId)
+      ?.settings?.find((one) => one.id === settingId);
+    if (setting && setPackSetting(packId, setting, value)) this.#deps.store.changed();
   }
 
   #activate(tile: ExtrasTileView): void {

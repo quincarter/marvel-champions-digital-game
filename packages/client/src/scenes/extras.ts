@@ -1,7 +1,8 @@
 /**
  * Extras: the comics, rulebooks, artwork, promo cards, hero and villain files and the soundtrack, reached from Title.
- * Eight tabs (Stories, Side Stories, Rulebooks, Heroes, Villains, Artwork, Promo Cards, Music), each a shelf of tiles; a
- * locked tile shows its picture as a gray ghost and says what opens it, an open one reads, views or plays.
+ * Eight tabs (Stories, Side Stories, Rulebooks, Heroes, Villains, Artwork, Promo Cards, Music), each a shelf of tiles,
+ * and a ninth, Mod settings (#1135), listing the switches and choices the loaded packs declare. A locked tile shows
+ * its picture as a gray ghost and says what opens it; an open one reads, views or plays.
  *
  * - **Stories** start the campaign opener with no run behind it (`CampaignOpenerData`'s Extras read), which comes
  *   back here to the same tab.
@@ -19,7 +20,7 @@
  * platform Back, the e2e scene list). Phaser's loop sleeps while it is the only screen (`router/loop-rest.ts`).
  */
 import Phaser from "phaser";
-import type { ExtrasTab } from "../progression/extras.js";
+import type { ExtrasPageTab } from "../view/extras-model.js";
 import { surface } from "../tokens.js";
 import { cssOf } from "../ui/theme.js";
 import { SCENES } from "./keys.js";
@@ -27,7 +28,7 @@ import { SceneVisitSlot } from "./scene-visit.js";
 
 export interface ExtrasSceneData {
   /** The tab to open on: a story read comes back to Stories. Defaults to the tab open last time. */
-  readonly tab?: ExtrasTab;
+  readonly tab?: ExtrasPageTab;
 }
 
 /** Emitted on this scene by the viewer when a promo card is picked or dropped. */

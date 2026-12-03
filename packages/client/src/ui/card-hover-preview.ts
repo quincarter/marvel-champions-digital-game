@@ -22,7 +22,7 @@ import {
   type ArtSource,
   type CardFace,
 } from "../art/art-source.js";
-import { cardArt, drawArt } from "../art/card-art.js";
+import { artKeyFor, cardArt, drawArt } from "../art/card-art.js";
 import { gameDeps, gameCardsById } from "../content/game-deps.js";
 import { currentCardsById } from "../content/pool.js";
 import type { FacedownHover } from "../scenes/board/context.js";
@@ -36,6 +36,10 @@ import { schemePanel } from "../view/board-model.js";
 import { perRoundHoverLine } from "../view/per-round-threat.js";
 import {
   HOVER_DELAY_MS,
+  HOVER_PREFETCH_MS,
+  HOVER_FULL_WAIT_MS,
+  HOVER_SCAN_WAIT_MS,
+  hoverWaitsForArt,
   slotOfHoverKey,
   hoverCandidateAt,
   hoverCardIdAt,
@@ -216,6 +220,18 @@ export class HoverPreview {
   #destroyed = false;
   /** The scan the shown popover is waiting for (a plain frame stands in until it arrives), if any. */
   #waitingKey: string | null = null;
+  /** The popover is fading in (not cut out of a page over the canvas yet: `shownRect`). */
+  #fading = false;
+  /** The shown popover drew a scan, not the plain frame or generated face (for the e2e debug hooks). */
+  #scanned = false;
+  /** The card whose popover is held back for its picture, and since when (scene time): kept through a redraw. */
+  #artWait: {
+    readonly id: string;
+    readonly since: number;
+    /** The picture it waits for, and whether a scan could already draw it (it waits for the full copy). */
+    readonly key: string;
+    readonly scanned: boolean;
+  } | null = null;
   readonly #artOff: () => void;
 
   constructor(
@@ -234,6 +250,19 @@ export class HoverPreview {
     this.#artOff = cardArt(scene).onArrived((why) => {
       const key = this.#waitingKey;
       if (this.#destroyed) return;
+      // A popover held back for its picture (#1138) is decided again once that picture is settled: in, missing or
+      // dropped (or every source changed). Another card's scan landing leaves it waiting.
+      const wait = this.#artWait;
+      const held = this.#visual === null && wait !== null && wait.id === this.#pendingId ? wait.id : null;
+      if (held !== null) {
+        if (why !== "all" && cardArt(scene).onTheWay(scene.textures, wait!.key)) return;
+        // Every source changed: the old key is no longer the one to wait for; the build decides again from the new one.
+        if (why === "all") this.#artWait = { ...wait!, key: "" };
+        this.#timer?.remove(false);
+        this.#timer = null;
+        this.#show(held);
+        return;
+      }
       const resourced = why === "all" && this.#visual !== null;
       if (!resourced && (key === null || !scene.textures.exists(key))) return;
       this.#waitingKey = null;
@@ -244,10 +273,15 @@ export class HoverPreview {
     });
   }
 
-  /** Where the popover is on screen, or null while none shows: a screen with a DOM field moves the field aside (`McTextInput.coverWith`). */
+  /**
+   * Where the popover is on screen, or null while none shows: a screen with a DOM field moves the field aside
+   * (`McTextInput.coverWith`), and a Lit page cuts it out of itself (`DomRegion.setHoles`). Null too while it fades in:
+   * a page cut open under a popover still see-through shows the bare canvas behind it, an empty box (#1138).
+   */
   get shownRect(): Rect | null {
     const visual = this.#visual;
-    return visual ? { x: visual.x, y: visual.y, width: this.#size.width, height: this.#size.height } : null;
+    if (!visual || this.#fading) return null;
+    return { x: visual.x, y: visual.y, width: this.#size.width, height: this.#size.height };
   }
 
   /** The key of the card the popover is showing, or null: for the e2e debug hooks. */
@@ -270,6 +304,8 @@ export class HoverPreview {
       startAlpha: this.#startAlpha,
       fadedIn: this.#fadedKey === this.#shownId,
       draws: this.#draws,
+      scanned: this.#scanned,
+      cutOut: this.shownRect !== null,
     };
   }
 
@@ -281,6 +317,7 @@ export class HoverPreview {
   pin(resolve: () => PinnedHover | null): void {
     if (this.#destroyed) return;
     this.#pinned = resolve;
+    this.#artWait = null;
     this.#showPinned(false);
   }
 
@@ -317,13 +354,37 @@ export class HoverPreview {
     if (!built) return;
     this.#shownId = target.id;
     this.#waitingKey = built.waitingFor;
+    this.#scanned = built.scanned;
     this.#visual = built.container;
     this.#size = built.size;
     built.container.setPosition(...this.#pinnedAt(target));
     this.#coverFields();
     if (instant || appSession().settings.reducedMotion) return;
-    built.container.setAlpha(0);
-    this.scene.tweens.add({ targets: built.container, alpha: 1, duration: FADE_MS });
+    this.#tweenIn(built.container);
+  }
+
+  /** Fades a new popover in from nothing; a page over the canvas cuts it out of itself once it is whole (`shownRect`). */
+  #tweenIn(container: Phaser.GameObjects.Container): void {
+    container.setAlpha(0);
+    this.#fading = true;
+    this.scene.tweens.add({
+      targets: container,
+      alpha: 1,
+      duration: FADE_MS,
+      // Stopped too (`tween.stop()`), or the popover would never be cut out of the page. A tween destroyed outright
+      // (`tweens.killAll()`) fires neither, but the screens that do that rebuild, and `#clear` resets the fade.
+      onComplete: () => this.#whole(container),
+      onStop: () => this.#whole(container),
+    });
+  }
+
+  /** The popover `container` is in (or its fade was cut short): a page over the canvas may cut it out now. */
+  #whole(container: Phaser.GameObjects.Container): void {
+    if (this.#visual !== container || !this.#fading) return;
+    this.#fading = false;
+    container.setAlpha(1);
+    this.#coverFields();
+    resyncLiveRegions();
   }
 
   #pinnedAt(target: PinnedHover): [number, number] {
@@ -343,6 +404,10 @@ export class HoverPreview {
       return;
     }
     if (this.#keepThroughDraw()) return;
+    // A popover not up yet (its hover delay, or held for its picture) has nothing to rebuild: its timer stays, and
+    // `#show` checks the card is still under the pointer when it fires. Restarting it here would lose it, since right
+    // after a draw the new pictures are not hit-tested yet, and the picture it asked for landing is what redrew (#1138).
+    if (this.#visual === null && this.#pendingId !== null && this.#timer !== null) return;
     const wasShown = this.#shownId !== null;
     this.#clear();
     const pointer = this.#pointer;
@@ -404,18 +469,21 @@ export class HoverPreview {
     this.#pointer = pointer;
     if (this.#pinned) return;
     this.#suppressed = this.#shownId ?? this.#pendingId ?? this.#suppressed;
+    this.#artWait = null;
     this.#clear();
   }
 
   #onWheel(): void {
     if (this.#pinned) return;
     this.#suppressed = this.#shownId ?? this.#pendingId ?? this.#suppressed;
+    this.#artWait = null;
     this.#clear();
   }
 
   #onOut(): void {
     if (this.#pinned) return;
     this.#suppressed = null;
+    this.#artWait = null;
     this.#clear();
   }
 
@@ -423,7 +491,9 @@ export class HoverPreview {
   #onUpdate(): void {
     if (this.#pinned) return;
     if (this.#shownId === null && this.#pendingId === null) return;
-    if (this.#area() === null) this.#clear();
+    if (this.#area() !== null) return;
+    this.#artWait = null;
+    this.#clear();
   }
 
   #area(): Rect | null {
@@ -495,6 +565,7 @@ export class HoverPreview {
     const id = area ? this.#candidate(pointer, area) : null;
     if (!area || id === null) {
       this.#suppressed = null;
+      this.#artWait = null;
       this.#clear();
       return;
     }
@@ -507,8 +578,94 @@ export class HoverPreview {
     if (id === this.#pendingId) return;
     this.#clear();
     this.#pendingId = id;
-    if (instant) this.#show(id, true);
-    else this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS, () => this.#show(id));
+    if (instant) {
+      this.#show(id, true);
+      return;
+    }
+    // Held back for its picture when a redraw came through (a Lit page's): it goes on waiting, with no new delay.
+    if (this.#artWait?.id === id) {
+      this.#show(id);
+      return;
+    }
+    this.#artWait = null;
+    // The picture is asked for once the pointer has rested a moment, so a sweep across a row asks for nothing.
+    this.#timer = this.scene.time.delayedCall(HOVER_PREFETCH_MS, () => {
+      const now = this.#area();
+      if (now) this.#prefetch(id, now);
+      this.#timer = this.scene.time.delayedCall(HOVER_DELAY_MS - HOVER_PREFETCH_MS, () => this.#show(id));
+    });
+  }
+
+  /**
+   * Asks for the picture a card's popover will be drawn from as the pointer comes onto the card, the full-size copy
+   * included, so it decodes during the hover delay rather than after it (#1138). A plain card is sized as
+   * `#buildPlain` sizes it; a card in play as `#build` does before its state band takes its share, the most it is drawn.
+   */
+  #prefetch(id: string, area: Rect): void {
+    const scale = appSession().settings.cardHoverScale;
+    const slot = slotOfHoverKey(id);
+    if (slot !== null) {
+      const plain = this.deps.cardIds?.().get(slot);
+      const source = plain ? this.#plainSource(plain.cardId, plain.face, plain.art, plain.card) : null;
+      if (!plain || !source?.key) return;
+      this.#askFull(source.key, hoverCardSize(plain, source.aspect, scale, area));
+      return;
+    }
+    if (this.deps.facedown?.().some((entry) => entry.key === id)) return;
+    const state = appSession().store.state;
+    const game = tableGame(state.game);
+    const onTable = this.#candidateRect;
+    if (!game || state.perspectiveId === null || !onTable) return;
+    const model = inspectModel(game, id as InstanceId, null, state.perspectiveId, gameDeps());
+    if (model.hidden && !isStandInArt(model.art)) return;
+    const key = cardArt(this.scene).request(this.scene, model.art);
+    if (!key) return;
+    const source = this.scene.textures.get(key).getSourceImage();
+    const aspect = source.width > 0 && source.height > 0 ? source.width / source.height : null;
+    this.#askFull(key, hoverCardSize(this.deps.sizeRects?.().get(id as InstanceId) ?? onTable, aspect, scale, area));
+  }
+
+  /** Asks for the full-size copy of `key` when a popover `size` big needs one (`artKeyFor`, as `drawArt` asks). */
+  #askFull(key: string, size: Size): void {
+    artKeyFor(this.scene, key, { x: 0, y: 0, width: size.width, height: size.height });
+  }
+
+  /**
+   * Whether `id` is still held back for a picture that is on its way (`#holdForArt` held it before): it stays held,
+   * with nothing built, until the picture settles or the wait runs out. Lit pages redraw on every mouse move or stop,
+   * and each redraw comes back here.
+   */
+  #stillHeld(id: string): boolean {
+    const wait = this.#artWait;
+    if (wait?.id !== id) return false;
+    const left = (wait.scanned ? HOVER_FULL_WAIT_MS : HOVER_SCAN_WAIT_MS) - (this.scene.time.now - wait.since);
+    if (left <= 0 || !cardArt(this.scene).onTheWay(this.scene.textures, wait.key)) return false;
+    this.#timer = this.scene.time.delayedCall(left, () => this.#show(id));
+    return true;
+  }
+
+  /**
+   * Whether the popover just built for `id` is held back until its picture lands (`hoverWaitsForArt`): its build is
+   * thrown away, and it is decided again when that picture settles (the `onArrived` listener) or its wait runs out.
+   */
+  #holdForArt(id: string, built: { readonly waitingFor: string | null; readonly scanned: boolean }): boolean {
+    const now = this.scene.time.now;
+    const since = this.#artWait?.id === id ? this.#artWait.since : now;
+    const waitingFor = built.waitingFor;
+    const hold = hoverWaitsForArt({
+      waitingFor,
+      scanned: built.scanned,
+      missing: waitingFor !== null && cardArt(this.scene).isMissing(waitingFor),
+      waitedMs: now - since,
+    });
+    if (!hold || waitingFor === null) {
+      this.#artWait = null;
+      return false;
+    }
+    this.#artWait = { id, since, key: waitingFor, scanned: built.scanned };
+    const left = (built.scanned ? HOVER_FULL_WAIT_MS : HOVER_SCAN_WAIT_MS) - (now - since);
+    this.#timer = this.scene.time.delayedCall(Math.max(0, left), () => this.#show(id));
+    return true;
   }
 
   /** `instant`: the popover was already up (a redraw rebuilt it, its scan arrived), so it is not faded in again. */
@@ -520,12 +677,18 @@ export class HoverPreview {
       this.#clear();
       return;
     }
+    if (!instant && this.#stillHeld(id)) return;
     const pile = this.deps.facedown?.().find((entry) => entry.key === id);
     if (pile) {
       const built = this.#buildFacedown(pile, area);
+      if (!instant && this.#holdForArt(id, built)) {
+        built.container.destroy();
+        return;
+      }
       this.#pendingId = null;
       this.#shownId = id;
       this.#waitingKey = built.waitingFor;
+      this.#scanned = built.scanned;
       this.#visual = built.container;
       this.#size = built.size;
       this.#place(pointer, area);
@@ -544,10 +707,15 @@ export class HoverPreview {
       this.#clear();
       return;
     }
+    if (!instant && this.#holdForArt(id, built)) {
+      built.container.destroy();
+      return;
+    }
     this.#pendingId = null;
     this.#shownId = id;
     this.#shownPlain = "signature" in built ? (built.signature as string) : null;
     this.#waitingKey = built.waitingFor;
+    this.#scanned = built.scanned;
     this.#visual = built.container;
     this.#size = built.size;
     this.#place(pointer, area);
@@ -561,8 +729,7 @@ export class HoverPreview {
     if (instant || appSession().settings.reducedMotion) return;
     this.#startAlpha = 0;
     this.#fadedKey = this.#shownId;
-    container.setAlpha(0);
-    this.scene.tweens.add({ targets: container, alpha: 1, duration: FADE_MS });
+    this.#tweenIn(container);
   }
 
   #place(pointer: Phaser.Input.Pointer, area: Rect): void {
@@ -587,6 +754,7 @@ export class HoverPreview {
     this.#visual?.destroy();
     this.#visual = null;
     this.#waitingKey = null;
+    this.#fading = false;
     if (!this.#destroyed) this.#coverFields();
     // A Lit panel cuts the popover's box out of itself (`DomRegion.setHoles`) and reads it once a frame: read it now, or a
     // press that follows at once lands in the stale hole, on the canvas, and is lost.
@@ -597,6 +765,7 @@ export class HoverPreview {
   suppress(): void {
     if (this.#pinned || this.#destroyed) return;
     this.#suppressed = this.#shownId ?? this.#pendingId ?? this.#suppressed;
+    this.#artWait = null;
     this.#clear();
   }
 
@@ -610,6 +779,8 @@ export class HoverPreview {
     readonly container: Phaser.GameObjects.Container;
     readonly size: Size;
     readonly waitingFor: string | null;
+    /** A scan was drawn (the table copy, or the full one); false: the plain frame or generated face stands in. */
+    readonly scanned: boolean;
   } | null {
     const state = appSession().store.state;
     const game = tableGame(state.game);
@@ -739,6 +910,7 @@ export class HoverPreview {
       container,
       size: { width: size.width, height: size.height + extra },
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : (model.art?.key ?? null),
+      scanned: image !== null,
     };
   }
 
@@ -750,6 +922,8 @@ export class HoverPreview {
     readonly container: Phaser.GameObjects.Container;
     readonly size: Size;
     readonly waitingFor: string | null;
+    /** A scan was drawn (the table copy, or the full one); false: the plain frame or generated face stands in. */
+    readonly scanned: boolean;
   } {
     const key = cardArt(this.scene).request(this.scene, CARD_BACKS.encounter);
     const source = key && this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() : null;
@@ -790,6 +964,7 @@ export class HoverPreview {
       container,
       size: { width: size.width, height: size.height + STRIP_GAP + stripHeight },
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : key,
+      scanned: image !== null,
     };
   }
 
@@ -837,6 +1012,8 @@ export class HoverPreview {
     readonly container: Phaser.GameObjects.Container;
     readonly size: Size;
     readonly waitingFor: string | null;
+    /** A scan was drawn (the table copy, or the full one); false: the plain frame or generated face stands in. */
+    readonly scanned: boolean;
     readonly signature: string;
   } | null {
     const source = this.#plainSource(cardId, face, art, record);
@@ -857,6 +1034,7 @@ export class HoverPreview {
       container,
       size,
       waitingFor: image ? cardArt(this.scene).fullOnTheWay(image.texture.key) : (source.art?.key ?? null),
+      scanned: image !== null,
       signature: this.#plainSignature(source, onScreen, area),
     };
   }
@@ -897,6 +1075,10 @@ export interface DebugPopover {
   /** This card's popover faded in when it first showed (its rebuilds since showed at once). */
   readonly fadedIn: boolean;
   readonly draws: number;
+  /** It drew the card's scan, not the plain frame or generated face that stands in for one (#1138). */
+  readonly scanned: boolean;
+  /** A page over the canvas may cut it out of itself (`shownRect`): never while it is still fading in (#1138). */
+  readonly cutOut: boolean;
 }
 
 /** A plain popover's card, its face and its picture, as resolved for drawing (`HoverPreview.#plainSource`). */

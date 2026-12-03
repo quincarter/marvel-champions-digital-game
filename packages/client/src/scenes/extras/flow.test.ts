@@ -17,6 +17,13 @@ const h = vi.hoisted(() => ({
     jukeboxKey: vi.fn((): string | null => null),
   },
   settings: { musicShuffle: false } as { musicShuffle: boolean },
+  packs: [] as unknown[],
+  setPackSetting: vi.fn((..._args: unknown[]) => true),
+}));
+
+vi.mock("../../packs/pack-registry.js", () => ({ loadedPacks: () => h.packs }));
+vi.mock("../../packs/pack-settings-store.js", () => ({
+  setPackSetting: (...args: unknown[]) => h.setPackSetting(...args),
 }));
 
 // The page model reads the saves and the music and draws through the UI kit; nothing here draws. It hands back the views.
@@ -54,7 +61,7 @@ vi.mock("../../session.js", () => ({
 const tile = (id: string, content: object, open = true): ExtrasTileView =>
   ({ id, open, entry: { content } }) as unknown as ExtrasTileView;
 
-function setup(tab?: "stories" | "heroes" | "music", running: string[] = []) {
+function setup(tab?: "stories" | "heroes" | "music" | "mods", running: string[] = []) {
   const memory: ExtrasMemory = { tab: "stories", scrolls: new Map() };
   const st = new ExtrasState(tab, memory);
   const store = new ExtrasStore(st);
@@ -83,6 +90,7 @@ const flush = async (): Promise<void> => {
 
 beforeEach(() => {
   h.views = [];
+  h.packs = [];
   h.settings = { musicShuffle: false };
   vi.clearAllMocks();
 });
@@ -131,6 +139,44 @@ describe("ExtrasFlow", () => {
     s.drawn();
     await flush();
     expect(s.focusKey).toHaveBeenCalledWith(`tab:${s.st.tab}`);
+  });
+
+  it("RB reaches the Mod settings tab last and stops there; LB steps back off it (the tab strip's own ends)", () => {
+    const s = setup("music");
+    s.flow.stepTab(1);
+    expect(s.st.tab).toBe("mods");
+    s.flow.stepTab(1);
+    expect(s.st.tab).toBe("mods");
+    expect(s.changed).toHaveBeenCalledTimes(1);
+    s.flow.stepTab(-1);
+    expect(s.st.tab).toBe("music");
+  });
+
+  describe("mod-setting (#1135)", () => {
+    const toggle = { id: "hard", kind: "toggle", default: false };
+    const choice = { id: "mode", kind: "choice", default: "a", options: [{ value: "a" }, { value: "b" }] };
+    const hear = (s: ReturnType<typeof setup>, pack: string, setting: string, value: boolean | string) =>
+      s.flow.heard({ type: "mod-setting", pack, setting, value } as never);
+
+    it("saves a declared setting's allowed value through the settings store and redraws", () => {
+      h.packs = [{ id: "p", settings: [toggle, choice] }];
+      const s = setup("mods");
+      hear(s, "p", "hard", true);
+      expect(h.setPackSetting).toHaveBeenCalledWith("p", toggle, true);
+      expect(s.changed).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves nothing and does not redraw for an unknown pack, an unknown setting or a value the store refuses", () => {
+      h.packs = [{ id: "p", settings: [toggle, choice] }];
+      const s = setup("mods");
+      hear(s, "ghost", "hard", true);
+      hear(s, "p", "ghost", true);
+      expect(h.setPackSetting).not.toHaveBeenCalled();
+      h.setPackSetting.mockReturnValueOnce(false);
+      hear(s, "p", "mode", "zzz");
+      expect(h.setPackSetting).toHaveBeenCalledTimes(1);
+      expect(s.changed).not.toHaveBeenCalled();
+    });
   });
 
   it("a tab step whose page went before the draw moves no focus", async () => {

@@ -119,17 +119,21 @@ export function askToConfirm(
   sentence: string,
   confirmLabel: string,
   onConfirm: () => void,
+  onCancel?: () => void,
 ): void {
   // A routed page has no scene of its own: its host launches the box and names itself as the one that asked.
   const host = asHost(screen);
   if (host.isActive(SCENES.endTurnConfirm) && OverlayScene.isLeaving(SCENES.endTurnConfirm)) {
     host.getScene(SCENES.endTurnConfirm)?.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
       // The screen that asked may be gone by then: no box is raised over a screen that left.
-      setTimeout(() => host.alive() && askToConfirm(host, title, sentence, confirmLabel, onConfirm), 0),
+      setTimeout(() => host.alive() && askToConfirm(host, title, sentence, confirmLabel, onConfirm, onCancel), 0),
     );
     return;
   }
-  if (host.isActive(SCENES.endTurnConfirm)) return;
+  if (host.isActive(SCENES.endTurnConfirm)) {
+    onCancel?.();
+    return;
+  }
   host.launch(SCENES.endTurnConfirm, {
     sentence,
     title,
@@ -137,6 +141,7 @@ export function askToConfirm(
     confirmLabel,
     from: host.key,
     onConfirm,
+    ...(onCancel ? { onCancel } : {}),
   } satisfies EndTurnConfirmData);
 }
 

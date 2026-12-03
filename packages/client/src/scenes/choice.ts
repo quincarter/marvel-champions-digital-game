@@ -106,6 +106,8 @@ import {
   spendCaptionsOf,
   tileCounterNote,
 } from "../view/choice-tile-notes.js";
+import { groupIdenticalOptions } from "../view/choice-option-groups.js";
+import { optionPreventionsOf, type OptionPrevention } from "../view/choice-prevention.js";
 import { isSpendChoice, shownSpendChoice, spendAnswerOf, toggleSpendPick } from "../view/spend-choice.js";
 import { fallbackChoiceView, fallbackPages, toggleFallbackPick } from "../view/choice-fallback.js";
 import { recordError } from "../ui/error-log.js";
@@ -246,6 +248,10 @@ export class ChoiceOverlay extends Phaser.Scene {
   #tileCounters: ReadonlyMap<string, string> = new Map();
   /** Who each minion tile is engaged with, in a game of more than one seat (issue #1001). */
   #tileEngaged: ReadonlyMap<string, string> = new Map();
+  /** How many identical options each shown tile stands for, where it is more than one (#1135). */
+  #tileCopies: ReadonlyMap<string, number> = new Map();
+  /** What each option of a damage window prevents: its frame colour and its words (#1135). */
+  #tilePrevents: ReadonlyMap<string, OptionPrevention> = new Map();
   #tileCaptions: ReadonlyMap<string, string> = new Map();
   /** The collection search's page (`view/collection-search.ts`), kept for the choice it belongs to across redraws. */
   #collectionPage = { choiceId: "", page: 0 };
@@ -557,6 +563,10 @@ export class ChoiceOverlay extends Phaser.Scene {
         allRects: () =>
           this.#covered() ? [] : [...this.#focusRects.keys()].map((key) => [key, this.#screenRect(key)] as const),
         scrollOffset: () => this.#optionScroll.offsetPx,
+        /** The options picked so far on this sheet, as the sheet holds them (before Confirm sends them). */
+        selected: () => (this.#covered() ? [] : [...this.#selected]),
+        /** The clipped region the options scroll in, or null when they all fit. */
+        optionViewport: () => (this.#covered() ? null : (this.#optionRegion?.rect ?? null)),
         focusKey: () => (this.#focus ? choiceFocusKey(this.#focus) : null),
         hoverRects: () => [...this.#hoverCards()],
         hoverShown: () => this.#hover?.shownKey ?? null,
@@ -1316,6 +1326,11 @@ export class ChoiceOverlay extends Phaser.Scene {
         textStyle(typeRole.body, surface.ink.hex, ink.secondary),
       )
       .setWordWrapWidth(sheet.width - 24);
+    // Copies of one card offering the same thing are one tile or row with a count (#1135); the count line and the rows
+    // read the grouped prompt, so a single ×2 tile does not say "select 0–2".
+    const grouped = state.game ? groupIdenticalOptions(state.game, choice, gameDeps()) : null;
+    const shown = grouped?.choice ?? choice;
+    this.#tileCopies = grouped?.counts ?? new Map();
     const countNote = label(
       this,
       sheet.x + 12,
@@ -1328,7 +1343,7 @@ export class ChoiceOverlay extends Phaser.Scene {
             chosenResourcesNoteOf(choice.prompt) ??
             discardCountNoteOf(choice.prompt, choice) ??
             requiredPaymentNoteOf(state.game, choice) ??
-            `select ${choice.minSelections === choice.maxSelections ? choice.minSelections : `${choice.minSelections}–${choice.maxSelections}`}${choice.ordered ? " · order matters" : ""}`),
+            `select ${shown.minSelections === shown.maxSelections ? shown.minSelections : `${shown.minSelections}–${shown.maxSelections}`}${choice.ordered ? " · order matters" : ""}`),
       typeRole.label,
       surface.ink.hex,
       ink.label,
@@ -1401,7 +1416,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
 
     if (asCards && listHeight >= CHOICE_MIN_CARD_HEIGHT + 16) {
-      this.#route = choiceFocusOrder(cardChoiceDisplayOrder(choice.options, this.#selected), canDeclineChoice(choice));
+      this.#route = choiceFocusOrder(cardChoiceDisplayOrder(shown.options, this.#selected), canDeclineChoice(shown));
       this.#drawCardChoice(
         {
           x: sheet.x + 12,
@@ -1409,7 +1424,7 @@ export class ChoiceOverlay extends Phaser.Scene {
           width: sheet.width - 24,
           height: listHeight,
         },
-        choice,
+        shown,
       );
       this.#drawCommit(sheet, commitTop, choice);
       this.cameras.main.setBackgroundColor(cssOf(accent.heroRed.hex, 0));
@@ -1464,10 +1479,14 @@ export class ChoiceOverlay extends Phaser.Scene {
 
     const rowHeight = hit.target;
     // An option can carry a second line (Agents of S.H.I.E.L.D.'s "Flips a Board Member"), so rows are not all one height.
-    const rowCounters = state.game ? optionCounterNotesOf(state.game, choice) : new Map<string, string>();
+    const rowCounters = state.game ? optionCounterNotesOf(state.game, choice, gameDeps()) : new Map<string, string>();
     // Two facedown Drones read the same: each minion row says who it is engaged with (issue #1001).
     const rowEngaged = state.game ? optionEngagedNamesOf(state.game, choice) : new Map<string, string>();
-    const optionText = (option: (typeof choice.options)[number]): string => {
+    // What a damage window's option prevents, in words (the tile adds a frame colour, #1135).
+    const rowPrevents = state.game
+      ? optionPreventionsOf(state.game, choice, gameDeps())
+      : new Map<string, OptionPrevention>();
+    const optionText = (option: (typeof shown.options)[number]): string => {
       const text = aosOptionLabelOf(
         state.game,
         // The engine labels a seat by its id; the table knows it by its hero.
@@ -1482,31 +1501,34 @@ export class ChoiceOverlay extends Phaser.Scene {
         engagedNoteForms(rowEngaged.get(option.optionId), [...rowEngaged.values()])[0],
         rowCounters.get(option.optionId),
       ].filter((note) => note !== undefined);
-      return [text, ...notes].join("\n");
+      const copies = this.#tileCopies.get(option.optionId);
+      return [copies ? `${text} ×${copies}` : text, ...notes, rowPrevents.get(option.optionId)?.note]
+        .filter((line) => line !== undefined)
+        .join("\n");
     };
     // A long option (an evidence card's Setup runs to 140 characters) wraps over several lines instead of being cut off.
     // The label is centred and the pick combo sits at the row's right end, so a row with a combo wraps a little earlier
     // (never cut): the text stays clear of the glyph on either side.
-    const glyphRoom = choice.options.some((o) => this.#pickGlyphFits(o.optionId)) ? DEFEND_PICK_RESERVE * 2 : 0;
+    const glyphRoom = shown.options.some((o) => this.#pickGlyphFits(o.optionId)) ? DEFEND_PICK_RESERVE * 2 : 0;
     // A choose-a-player row in a multi-seat game: VIEW TABLE beside it peeks at that seat's side, hand and all, so a
     // card that turns on what a teammate holds can be decided with it read (`view/seat-peek.ts`). Only where the sheet
     // can step aside for PEEK AT TABLE's banner, which is where Back lands.
     const viewWidth =
-      canPeek && state.game && state.game.players.length > 1 && choice.options.some((o) => o.ref.kind === "player")
+      canPeek && state.game && state.game.players.length > 1 && shown.options.some((o) => o.ref.kind === "player")
         ? viewTableWidth(phone)
         : 0;
     // Each row that names a hero or a card shows its picture at the row's left (the identity, the villain, the minion,
     // the scheme), and its label centres in the rest (`labelInset`).
-    const withArt = state.game !== null && choice.options.some((o) => optionArtOf(state.game!, o.ref) !== null);
+    const withArt = state.game !== null && shown.options.some((o) => optionArtOf(state.game!, o.ref) !== null);
     const artRoom = withArt ? ROW_ART_INSET : 0;
     // A choose-a-player row shows the minions engaged with that player at its right end (issue #911), so a card like
     // Multi-Gun can be decided without leaving the sheet. The strip takes at most a third of the row.
-    const minionsOf = (option: (typeof choice.options)[number]): readonly InstanceId[] =>
+    const minionsOf = (option: (typeof shown.options)[number]): readonly InstanceId[] =>
       state.game ? playerRowMinions(state.game, option.ref) : [];
     const stripMax = Math.floor((sheet.width - 24 - (viewWidth > 0 ? viewWidth + 8 : 0)) / 3);
     const stripRoom = Math.max(
       0,
-      ...choice.options.map(
+      ...shown.options.map(
         (option) =>
           minionStripOf({ x: 0, y: 0, width: stripMax, height: hit.target }, minionsOf(option).length, stripMax).width,
       ),
@@ -1517,14 +1539,14 @@ export class ChoiceOverlay extends Phaser.Scene {
     );
     // Every option on the card is listed: one the engine did not offer is drawn disabled, with why (#412).
     const rows = choiceRowsOf(
-      choice,
+      shown,
       choice.prompt.kind === "chooseOption" && choice.prompt.unavailable && state.game
         ? unavailableOptionReasons(state.game, choice.prompt.unavailable, gameDeps())
         : [],
     );
     const texts = rows.map((row) =>
       row.kind === "option"
-        ? wrapOptionLabel(optionText(choice.options[row.optionIndex]!), maxChars)
+        ? wrapOptionLabel(optionText(shown.options[row.optionIndex]!), maxChars)
         : `${wrapOptionLabel(row.label, maxChars)}\n${wrapOptionLabel(`Not available: ${row.why}.`, maxChars)}`,
     );
     const heights = texts.map(
@@ -1542,7 +1564,7 @@ export class ChoiceOverlay extends Phaser.Scene {
     /** Each player row's VIEW TABLE stop, by the row's option id, for the focus route. */
     const viewStops = new Map<string, string>();
     this.#route = choiceFocusOrder(
-      choice.options.map((option) => option.optionId),
+      shown.options.map((option) => option.optionId),
       canDeclineChoice(choice),
     );
 
@@ -1568,7 +1590,7 @@ export class ChoiceOverlay extends Phaser.Scene {
         rowButtons.push(button);
         return;
       }
-      const option = choice.options[row.optionIndex]!;
+      const option = shown.options[row.optionIndex]!;
       const order = this.#selected.indexOf(option.optionId);
       const text = texts[index]!;
       const rowLabel = choice.ordered && order >= 0 ? `${order + 1}. ${text}` : text;
@@ -2758,8 +2780,9 @@ export class ChoiceOverlay extends Phaser.Scene {
     }
     const barState = this.#sessionState().game;
     this.#tileBars = barState ? choiceTileBarsOf(barState, choice, this.#selected, gameDeps()) : new Map();
-    this.#tileCounters = barState ? optionCounterNotesOf(barState, choice) : new Map();
+    this.#tileCounters = barState ? optionCounterNotesOf(barState, choice, gameDeps()) : new Map();
     this.#tileEngaged = barState ? optionEngagedNamesOf(barState, choice) : new Map();
+    this.#tilePrevents = barState ? optionPreventionsOf(barState, choice, gameDeps()) : new Map();
     this.#tileCaptions = barState?.pendingChoice
       ? spendCaptionsOf(barState, barState.pendingChoice, choice, gameDeps())
       : new Map();
@@ -3474,7 +3497,11 @@ export class ChoiceOverlay extends Phaser.Scene {
     const counters = this.#tileCounters.get(option.optionId);
     const engagedForms = engagedNoteForms(this.#tileEngaged.get(option.optionId), [...this.#tileEngaged.values()]);
     const engagedHeight = engagedForms.length > 0 ? 16 : 0;
-    const countersHeight = (counters ? 18 : 0) + engagedHeight;
+    // What a damage window's option prevents, in words under the scan and as the frame's colour (#1135).
+    const prevents = this.#tilePrevents.get(option.optionId);
+    // 18 for the note, 8 more so it sits inside the frame's stroke rather than on the tile's edge.
+    const preventHeight = prevents ? 26 : 0;
+    const countersHeight = (counters ? 18 : 0) + engagedHeight + preventHeight;
     const inner: Rect = {
       x: slot.x + 3,
       y: slot.y + 3,
@@ -3570,14 +3597,45 @@ export class ChoiceOverlay extends Phaser.Scene {
       fitText(engaged, inner.width - 4, 11);
     }
 
+    if (prevents) {
+      // Grey is the ink at its quiet opacity: no colour of its own, and the words carry the level too.
+      const hue =
+        prevents.level === "all" ? signal.heal.hex : prevents.level === "some" ? signal.caution.hex : surface.ink.hex;
+      const hueAlpha = prevents.level === "none" ? ink.meta : 1;
+      const row = inner.y + inner.height + engagedHeight + (counters ? 18 : 0);
+      const frame = this.add.graphics();
+      frame.lineStyle(3, hue, hueAlpha).strokeRect(slot.x + 5, slot.y + 5, slot.width - 10, slot.height - 10);
+      frame.fillStyle(hue, hueAlpha).fillRect(inner.x + 4, row + 2, 5, 14);
+      const words = this.add
+        .text(inner.x + inner.width / 2 + 5, row + 9, prevents.note, {
+          ...textStyle(typeRole.label, surface.ink.hex),
+          fontSize: "11px",
+        })
+        .setOrigin(0.5);
+      fitText(words, inner.width - 24, 11);
+    }
+
+    // Identical copies shown as one tile: "×2". Picking it picks one of them (#1135).
+    const copies = this.#tileCopies.get(option.optionId);
+    if (copies) {
+      const badge = this.add
+        .text(slot.x + slot.width - 8, slot.y + 8, `×${copies}`, {
+          ...textStyle(typeRole.label, surface.paper.hex),
+          fontSize: "14px",
+          fontStyle: "bold",
+          backgroundColor: cssOf(surface.ink.hex, 1),
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0, 0);
+      this.children.bringToTop(badge);
+    }
+
     if (counters) {
       const held = this.add
-        .text(
-          inner.x + inner.width / 2,
-          inner.y + inner.height + engagedHeight + (countersHeight - engagedHeight) / 2,
-          tileCounterNote(counters),
-          { ...textStyle(typeRole.label, surface.ink.hex), fontSize: "11px" },
-        )
+        .text(inner.x + inner.width / 2, inner.y + inner.height + engagedHeight + 9, tileCounterNote(counters), {
+          ...textStyle(typeRole.label, surface.ink.hex),
+          fontSize: "11px",
+        })
         .setOrigin(0.5);
       fitText(held, inner.width - 4, 11);
     }
@@ -3617,9 +3675,10 @@ export class ChoiceOverlay extends Phaser.Scene {
       fitWrapped(caption, inner.width - 8, 2, 11);
       const captionHeight = Math.max(20, Math.ceil(caption.height) + 8);
       const band: Rect = {
-        x: inner.x,
+        // Inside the prevention frame's stroke, not over it.
+        x: inner.x + (prevents ? 5 : 0),
         y: inner.y + inner.height - captionHeight,
-        width: inner.width,
+        width: inner.width - (prevents ? 10 : 0),
         height: captionHeight,
       };
       const bandG = this.add.graphics();

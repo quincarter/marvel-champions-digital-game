@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckInsights } from "../view/deck-insights.js";
 import type { StatsNames } from "../view/player-stats-model.js";
-import { cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
+import { cardAboutOf, cardPlaySectionOf, deckInsightsNow } from "./card-play.js";
 
 const NAMES: StatsNames = {
   cardName: (id) => ({ spidey: "Spider-Man (Peter Parker)", webs: "Web-Shooter" })[id],
@@ -70,5 +70,56 @@ describe("deckInsightsNow", () => {
     await expect(deckInsightsNow(failing, 1_000_000, fold)).rejects.toThrow("no storage");
     await expect(deckInsightsNow(failing, 1_000_001, fold)).rejects.toThrow("no storage");
     expect(reads).toBe(2);
+  });
+});
+
+describe("cardAboutOf (#1135)", () => {
+  const card = {
+    id: "webs",
+    name: "Web-Shooter",
+    type: "upgrade",
+    aspect: "justice",
+    traits: ["Tech"],
+    keywords: [],
+  } as never as import("@mc/content").AnyCard;
+  const names = {
+    ...NAMES,
+    cardName: (id: string) => ({ tac: "Tackle", bot: "Interrogation Room" })[id],
+    cardType: () => "event",
+    cardAspect: () => "aggression",
+  };
+  const together = { webs: { tac: 3, bot: 2, once: 1 } };
+
+  test("search tags, the cards it is often played with, and its copies in the deck", () => {
+    const about = cardAboutOf({
+      card,
+      packName: "Core Set",
+      insights: { heroes: {}, decks: {}, villains: {}, together },
+      deckCopies: 2,
+      names,
+    })!;
+    expect(about.title).toBe("About this card");
+    const value = (label: string) => about.lines.find((line) => line.label === label)?.value;
+    expect(value("Search tags (English)")).toBe("Tech, upgrade, justice, Core Set");
+    expect(value("Often played with")).toBe("Tackle, Interrogation Room");
+    expect(value("In this deck")).toBe("×2");
+  });
+
+  test("a card outside the deck says so, and none is shown outside the deck builder", () => {
+    const out = cardAboutOf({ card, insights: null, deckCopies: 0, names })!;
+    expect(out.lines.find((line) => line.label === "In this deck")?.value).toBe("Not in the deck");
+    const plain = cardAboutOf({ card, insights: null, deckCopies: null, names })!;
+    expect(plain.lines.map((line) => line.label)).toEqual(["Search tags (English)"]);
+  });
+
+  test("names the cards as shown in the card language when given", () => {
+    const about = cardAboutOf({
+      card,
+      insights: { heroes: {}, decks: {}, villains: {}, together },
+      deckCopies: null,
+      names,
+      labelOf: (id) => (id === "tac" ? "Placaje" : undefined),
+    })!;
+    expect(about.lines.find((line) => line.label === "Often played with")?.value).toBe("Placaje, Interrogation Room");
   });
 });

@@ -1,0 +1,3 @@
+kind: Engine
+body: A damage group reports how much each of its targets took (0 included) when it resolves or is cut short, so the damage-interrupt preview no longer guesses from the target (#1135)
+time: 2026-12-02T17:31:50.7958351-05:00

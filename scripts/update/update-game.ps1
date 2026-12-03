@@ -57,6 +57,39 @@ Set-Content -Path (Join-Path $lock "pid") -Value $PID
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("mc-update-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $temp | Out-Null
 $installer = Join-Path $temp ([System.IO.Path]::GetFileName(([Uri]$Url).AbsolutePath))
+# Waits up to 30 seconds for nothing else to hold the game's exe open (issue #1135). Windows can keep the exe of a game
+# that has just quit locked for a few seconds while it unmaps it or an antivirus scans it, and the silent NSIS setup
+# can't show its "file in use, Retry?" dialog, so it stops with code 2 instead. Touches the "installing" file meanwhile.
+function Wait-ExeFree {
+  if (-not (Test-Path -LiteralPath $Game)) { return $true }
+  $exe = (Resolve-Path -LiteralPath $Game).Path
+  $deadline = (Get-Date).AddSeconds(30)
+  while ($true) {
+    try {
+      # Read access is enough: sharing None still fails while the loader or an antivirus holds the image, and it
+      # needs no write right (a per-machine .msi install sits in Program Files).
+      [IO.File]::Open($exe, 'Open', 'Read', 'None').Dispose()
+      return $true
+    } catch {
+      # Only a file in use (a sharing violation, an IOException) is waited out; no permission to open it at all is no
+      # lock this could see, so the install goes ahead.
+      $e = $_.Exception
+      if ($null -ne $e.InnerException) { $e = $e.InnerException }
+      if ($e -isnot [System.IO.IOException]) { return $true }
+      if ((Get-Date) -ge $deadline) { return $false }
+      (Get-Item -LiteralPath $installing).LastWriteTime = Get-Date
+      Start-Sleep -Milliseconds 500
+    }
+  }
+}
+
+# Waits for an installer, touching the "installing" file every second. Holding the handle from the start keeps the
+# exit code readable once it ends.
+function Wait-Installer($process) {
+  $null = $process.Handle
+  while (-not $process.WaitForExit(1000)) { (Get-Item -LiteralPath $installing).LastWriteTime = Get-Date }
+}
+
 $quit = $false
 $failure = $null
 try {
@@ -88,16 +121,23 @@ try {
       Start-Sleep -Seconds 1
     }
     $quit = $true
+    $null = Wait-ExeFree
     if ($Kind -eq "msi") {
       # The .msi installs for every user, so Windows asks for an administrator's permission.
       $process = Start-Process msiexec.exe -ArgumentList @("/i", ('"' + $installer + '"'), "/passive", "/norestart") `
         -Verb RunAs -PassThru
+      Wait-Installer $process
     } else {
       $process = Start-Process $installer -ArgumentList "/S" -PassThru
+      Wait-Installer $process
+      # 2: the setup still found the exe in use. Once more, a few seconds later.
+      if ($process.ExitCode -eq 2) {
+        Start-Sleep -Seconds 5
+        $null = Wait-ExeFree
+        $process = Start-Process $installer -ArgumentList "/S" -PassThru
+        Wait-Installer $process
+      }
     }
-    # Holding the handle from the start keeps the exit code readable once it ends.
-    $null = $process.Handle
-    while (-not $process.WaitForExit(1000)) { (Get-Item -LiteralPath $installing).LastWriteTime = Get-Date }
   } finally {
     Remove-Item $installing -ErrorAction SilentlyContinue
   }

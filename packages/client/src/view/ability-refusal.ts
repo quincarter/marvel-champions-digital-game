@@ -192,7 +192,7 @@ const alreadyWords = (name: string, status: "confused" | "stunned"): string =>
   t("refusal.already", { name, status: t(`refusal.status.${status}` as MessageKey) });
 
 /** A trait as cards print it in a sentence: "Avenger", "X-Men", and an acronym ("S.H.I.E.L.D.") as it is. */
-const traitWord = (trait: string): string =>
+export const traitWord = (trait: string): string =>
   localizedTraitOf(trait, artLanguageNow()) ??
   (trait.includes(".")
     ? trait

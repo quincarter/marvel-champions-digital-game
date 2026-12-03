@@ -1,0 +1,3 @@
+kind: Engine
+body: If the attacking player is eliminated during a damage interrupt of a divided basic attack, none of the attack's damage is placed (#1135)
+time: 2026-12-02T16:43:36.6789939-05:00

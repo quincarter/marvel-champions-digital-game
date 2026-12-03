@@ -27,6 +27,7 @@ import { watchStatsArt } from "../player-stats-looks.js";
 import { mountStatsPage, type StatsPage } from "../player-stats-mount.js";
 import type { PlayerStatsData } from "../player-stats-state.js";
 import { readStops } from "../player-stats-stops.js";
+import { STATS_MORE_CHANGED } from "../../components/player-stats/shared/stats-events.types.js";
 import { PlayerStatsFlow } from "./flow.js";
 import { readPlayerStats } from "./read.js";
 
@@ -123,6 +124,11 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
   });
   page = mounted.page;
   hover = mounted.hover;
+  // A "Show more" popup opened or closed (#1135): the flow builds only that strip's list and moves the ring.
+  mounted.page.element.addEventListener(STATS_MORE_CHANGED, (event) => {
+    const { id, previous } = (event as CustomEvent<{ id: string | null; previous: string | null }>).detail;
+    flow.moreChanged(id, previous);
+  });
   // A hold on a card picture: its Inspect sheet (the same launch the scene made).
   mounted.cards.onInspect = (cardId, face) => flow.inspectHeld(cardId, face);
   route = new FocusRoute(scene, {
@@ -134,6 +140,8 @@ export function openStatsOverlay(scene: Phaser.Scene, data: PlayerStatsData): vo
     onHomeEnd: (edge) => flow.focusEdge(edge),
     onScroll: (dx, dy) => {
       const element = page?.element;
+      const popup = element?.moreScroller;
+      if (popup) return scrollRegionBy(popup, { top: dy });
       element?.grid?.scroller?.scrollBy({ left: dx, top: dy });
       const column = element?.list?.scroller;
       if (column) scrollRegionBy(column, { top: dy });

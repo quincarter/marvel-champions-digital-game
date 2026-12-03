@@ -5,6 +5,12 @@ import type { CardPlaySection } from "../../progression/card-play.js";
 import type { CardSideToggle } from "../../view/card-side-toggle.js";
 import type { InspectModel } from "../../view/inspect-model.js";
 
+/** The cards a card is linked to, by id and shown name. */
+export interface LinkedChips {
+  readonly brings: readonly { readonly cardId: string; readonly name: string }[];
+  readonly broughtBy: readonly { readonly cardId: string; readonly name: string }[];
+}
+
 /** What the choice buttons say, when the sheet was opened from an open decision. */
 export interface InspectChoice {
   readonly optionId: string;
@@ -26,6 +32,10 @@ export interface InspectContext {
   /** The engine lists "play" for this hand card as well as its abilities (Slingshot, #634). */
   readonly playListed: boolean;
   readonly yourPlay: CardPlaySection | null;
+  /** "About this card": search tags, what it is often played with, copies in the deck being built (#1135). */
+  readonly about?: CardPlaySection | null;
+  /** Linked cards of this card (#1135): what it brings into play and, for a linked card, who brings it. */
+  readonly linked?: LinkedChips | null;
   /** Guided mode's "How this works" note shows at Full and Hints, never at Off. */
   readonly howItWorksOn: boolean;
   readonly largeCardText: boolean;

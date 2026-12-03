@@ -33,6 +33,19 @@ async function make(input: SetTileInput | null, mode: "wide" | "phone" = "wide")
 }
 
 describe("mc-set-tile", () => {
+  it("marks an extra set: a tag and stripe wide, EXTRA leading the meta line on a phone (#1135)", async () => {
+    const wide = await make(tile({ extra: true }));
+    expect(wide.el.shadowRoot!.querySelector(".extra-tag")?.textContent).toBe("EXTRA");
+    expect(wide.el.shadowRoot!.querySelector(".extra-stripe")).not.toBeNull();
+    document.body.replaceChildren();
+    const phone = await make(tile({ extra: true }), "phone");
+    expect(phone.el.shadowRoot!.querySelector(".extra-stripe")).not.toBeNull();
+    expect(phone.el.shadowRoot!.querySelector("mc-check-row")?.getAttribute("meta")).toBe("EXTRA · CHOSEN · 6 CARDS");
+    document.body.replaceChildren();
+    const plain = await make(tile());
+    expect(plain.el.shadowRoot!.querySelector(".extra-tag, .extra-stripe")).toBeNull();
+  });
+
   it("draws a card with its name and count line, red-bordered when chosen, that toggles the set", async () => {
     const { el, seen } = await make(tile());
     const card = el.shadowRoot!.querySelector("mc-press-card")!;

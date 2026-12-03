@@ -11,6 +11,7 @@
  * `EngineDeps` — every heuristic below reads printed card data (`content/pool.ts`) plus event fields a player
  * already saw happen, the same discipline `guide-hints.ts` documents for its own heuristics.
  */
+import type { AnyCard } from "@mc/content";
 import type { GameEvent } from "@mc/engine";
 import { CARDS_BY_ID } from "../content/pool.js";
 import type { GuideLevel } from "../guide/guide-prefs.js";
@@ -55,6 +56,17 @@ export interface RoundDebriefInput {
   /** See `RoundDebriefContent.isFinal`. Defaults to `false` — every caller but the tutorial's own last debrief
    * (`scenes/board/guide-mount.ts#tryShowDebrief`, where `allDone` is already known) leaves this unset. */
   readonly isFinal?: boolean;
+  /** The game's own card pool (`GameState.cardPool`), looked up before the built-in cards so a custom or mod card
+   * played this round (a custom ally, issue #1135) is still recognized. Omitted, only the built-in cards are known. */
+  readonly cardPool?: CardPoolLookup;
+}
+
+/** The game's `cardPool` record, keyed by card id. */
+export type CardPoolLookup = Readonly<Record<string, AnyCard>>;
+
+/** The game's own pool first, then the built-in cards. */
+function cardOf(cardId: string, pool: CardPoolLookup | undefined): AnyCard | undefined {
+  return pool?.[cardId] ?? CARDS_BY_ID.get(cardId);
 }
 
 const HEADLINES: readonly string[] = [
@@ -120,19 +132,19 @@ export function newOnBoardLines(lessons: readonly LessonListEntry[]): readonly s
 // ---------------------------------------------------------------------------
 
 /** Ally instance ids played this round, by the ally's own printed name — from `cardPlayed`, never `GameState`. */
-function alliesPlayedThisRound(events: readonly GameEvent[]): ReadonlyMap<string, string> {
+function alliesPlayedThisRound(events: readonly GameEvent[], pool?: CardPoolLookup): ReadonlyMap<string, string> {
   const allies = new Map<string, string>();
   for (const event of events) {
     if (event.type !== "cardPlayed") continue;
-    const card = CARDS_BY_ID.get(event.cardId as string);
+    const card = cardOf(event.cardId as string, pool);
     if (card?.type === "ally") allies.set(event.instanceId as string, card.name);
   }
   return allies;
 }
 
 /** An ally played this round later declared as a defender (RRG 1.8 p. 9's defend step) — good use of the play. */
-export function blockedWithAllyLine(events: readonly GameEvent[]): string | null {
-  const allies = alliesPlayedThisRound(events);
+export function blockedWithAllyLine(events: readonly GameEvent[], pool?: CardPoolLookup): string | null {
+  const allies = alliesPlayedThisRound(events, pool);
   for (const event of events) {
     if (event.type !== "defenderDeclared") continue;
     const name = allies.get(event.defenderInstanceId as string);
@@ -156,10 +168,10 @@ export function schemeGrewUnthwartedLine(events: readonly GameEvent[]): string |
 }
 
 /** A card was paid for with exactly its printed cost — no resources spent past what it needed. */
-export function paidExactlyLine(events: readonly GameEvent[]): string | null {
+export function paidExactlyLine(events: readonly GameEvent[], pool?: CardPoolLookup): string | null {
   for (const event of events) {
     if (event.type !== "cardPlayed") continue;
-    const card = CARDS_BY_ID.get(event.cardId as string);
+    const card = cardOf(event.cardId as string, pool);
     const cost = card && "cost" in card ? card.cost : undefined;
     if (typeof cost === "number" && cost > 0 && event.resourcesPaid === cost) {
       return `You paid exactly ${cost} for ${card!.name} — no resources wasted.`;
@@ -171,16 +183,19 @@ export function paidExactlyLine(events: readonly GameEvent[]): string | null {
 const NO_NOTABLE_EVENTS_LINE = "A clean round — nothing to flag.";
 
 /** Priority order matches `docs/guided-mode.md` §4 G8's own list. First match wins; empty round events fall back. */
-const WORTH_REMEMBERING_HEURISTICS: readonly ((events: readonly GameEvent[]) => string | null)[] = [
+const WORTH_REMEMBERING_HEURISTICS: readonly ((
+  events: readonly GameEvent[],
+  pool?: CardPoolLookup,
+) => string | null)[] = [
   blockedWithAllyLine,
   tookDamageWithoutDefendingLine,
   schemeGrewUnthwartedLine,
   paidExactlyLine,
 ];
 
-export function worthRemembering(events: readonly GameEvent[]): string {
+export function worthRemembering(events: readonly GameEvent[], pool?: CardPoolLookup): string {
   for (const heuristic of WORTH_REMEMBERING_HEURISTICS) {
-    const line = heuristic(events);
+    const line = heuristic(events, pool);
     if (line) return line;
   }
   return NO_NOTABLE_EVENTS_LINE;
@@ -191,7 +206,7 @@ export function roundDebriefContentOf(input: RoundDebriefInput): RoundDebriefCon
     title: `End of round ${input.round}`,
     headline: headlineFor(input.round),
     lessons: lessonRowsOf(input.lessons),
-    worthRemembering: worthRemembering(input.events),
+    worthRemembering: worthRemembering(input.events, input.cardPool),
     newOnBoard: newOnBoardLines(input.lessons),
     level: input.level,
     isFinal: input.isFinal ?? false,

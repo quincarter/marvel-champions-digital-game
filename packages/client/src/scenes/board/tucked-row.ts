@@ -5,6 +5,7 @@
  * strip alone and opens the first on a tap.
  */
 
+import { t } from "../../i18n/translate.js";
 import type { InstanceId } from "@mc/engine";
 import { drawArt } from "../../art/card-art.js";
 import { surface, typeRole } from "../../tokens.js";
@@ -13,6 +14,7 @@ import type { CharacterPanel } from "../../view/board-model.js";
 import { CARD_ASPECT, type Rect } from "../../view/layout.js";
 import { tuckedRowLayout } from "../../view/tucked-row-layout.js";
 import type { BoardDrawContext } from "./context.js";
+import { addTapTarget } from "./tap-target.js";
 import { drawFootStrip } from "./character-panel.js";
 
 export interface TuckedRowDrawn {
@@ -58,9 +60,28 @@ export function drawTuckedRow(
   return {
     height: layout.height,
     addTapTargets: () => {
+      // The "UNDER n" header is a target of its own (own key, so a redraw or a press that slides onto card 0 cannot
+      // fire the wrong one): a tap opens the pile chooser, a hold or right-click does the same, not the first card alone.
+      const first = siblings[0];
+      if (first && siblings.length > 1 && headerText === undefined) {
+        const open = (): void => openTuckedCards(ctx, siblings);
+        addTapTarget(scene, layout.header, { onTap: open, onInspect: open, key: `tucked-header:${first as string}` });
+      }
       panel.tucked.forEach((card, index) =>
         ctx.makeTapTarget(layout.cards[index]!, card.instanceId, () => ctx.inspect(card.instanceId, siblings)),
       );
     },
   };
+}
+
+/**
+ * What a tap on the "UNDER n" strip of a host with several tucked cards opens: the pile chooser at rest, so the player
+ * picks one (#1135). While a payment or target prompt is open it opens Inspect over them instead, as before (#943):
+ * Inspect offers a tucked card's spend, and a pile left open over the board would go stale when the card is spent.
+ */
+export function openTuckedCards(ctx: BoardDrawContext, ids: readonly InstanceId[], title?: string): void {
+  const first = ids[0];
+  if (!first) return;
+  if (ids.length > 1 && ctx.controller.selection.kind === "idle") ctx.openPile(title ?? t("tucked.pile"), ids);
+  else ctx.inspect(first, ids);
 }

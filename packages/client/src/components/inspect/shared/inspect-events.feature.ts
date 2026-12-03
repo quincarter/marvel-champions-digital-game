@@ -17,6 +17,9 @@ export const INSPECT_FEATURE = defineFeature<InspectEventDetail>(INSPECT_EVENT, 
   card: {
     id: ["string"],
   },
+  cardId: {
+    id: ["string"],
+  },
   rules: {
     query: ["string"],
   },

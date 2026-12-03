@@ -80,7 +80,7 @@ test("the search box is a real input: typing narrows the grid, Escape leaves it,
   const input = sheet(page).locator('mc-search-field[data-key="search"] input');
   await expect(input).toBeVisible();
   const all = await tiles(page).count();
-  const name = (await staged!.heroName[packs()[0]!]) ?? "";
+  const name = (await staged!.packName[packs()[0]!]) ?? "";
   await input.fill(name.slice(0, 5));
   await expect.poll(async () => tiles(page).count(), { timeout: 10_000 }).toBeLessThan(all);
   expect(await tiles(page).count()).toBeGreaterThan(0);

@@ -47,4 +47,9 @@ describe("mc-pack-sort", () => {
     expect(stop(el, "pack:sort").hasAttribute("selected")).toBe(true);
     expect(stop(el, "pack:then").hasAttribute("selected")).toBe(false);
   });
+
+  it("draws no Then button under Name or Match (#1135)", async () => {
+    const el = await mount<McPackSort>("mc-pack-sort", { model: { ...model, then: null } });
+    expect(stopKeys(el)).toEqual(["pack:prev", "pack:name", "pack:next", "pack:cycle", "pack:sort"]);
+  });
 });

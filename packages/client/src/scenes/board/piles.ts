@@ -13,11 +13,10 @@
  */
 
 import type Phaser from "phaser";
-import type { ResourceIconType } from "@mc/content";
 import type { ArtSource } from "../../art/art-source.js";
 import { CARD_BACKS } from "../../art/art-source.js";
 import { drawArt } from "../../art/card-art.js";
-import { accent, ink, pileRunOut, signal, surface, typeRole } from "../../tokens.js";
+import { accent, ink, pileRunOut, signal, surface, typeRole, type TypeSpec } from "../../tokens.js";
 import { cssOf, textStyle } from "../../ui/theme.js";
 import { fitText, label, paintPanel } from "../../ui/widgets.js";
 import type { BoardModel, DeckTopView } from "../../view/board-model.js";
@@ -27,6 +26,7 @@ import { specsForShortcuts } from "../../ui/glyph-hints.js";
 import { glyphsFitLayout } from "../../view/glyph-placement.js";
 import { pileKey, type BoardDrawContext } from "./context.js";
 import { focusKey } from "./selection.js";
+import { iconFontReady, resourceGlyph, resourceGlyphSpec } from "../../view/resource-glyphs.js";
 import { addTapTarget } from "./tap-target.js";
 
 /** Draws both piles. */
@@ -90,14 +90,6 @@ export function drawDeckLeftGlyph(ctx: BoardDrawContext, box: Rect): void {
   );
 }
 
-/** The type of a resource as a word and a glyph, so a 12px icon on a scan never carries the type by color alone. */
-const ICON_WORD: Readonly<Record<ResourceIconType, { readonly word: string; readonly glyph: string }>> = {
-  physical: { word: "physical", glyph: "P" },
-  mental: { word: "mental", glyph: "M" },
-  energy: { word: "energy", glyph: "E" },
-  wild: { word: "wild", glyph: "*" },
-};
-
 /**
  * The deck while the engine shows its top card (Magik, 45030a): the stack with that card's face, labeled "top card",
  * the count kept, and the card's resource icons spelled out in words (her upgrades and spells read them). Tapping plays
@@ -115,22 +107,38 @@ function drawDeckTop(
   const { card } = shown;
   drawPile(ctx, box, narrow ? "top" : "top card", count, card.art, "top", runsOut);
 
-  const icons = card.resourceIcons.map((icon) => (narrow ? ICON_WORD[icon].glyph : ICON_WORD[icon].word));
+  // Narrow: the icon font's pictures alone. Wide: the type's word (a plain-letter fallback keeps the word too).
+  const iconsUsable = narrow && iconFontReady();
+  const icons = card.resourceIcons.map((icon) => (narrow ? resourceGlyph(icon, iconsUsable) : icon));
   const band = 16;
   const chipHeight = Math.min(22, Math.max(16, Math.round(box.height * 0.22)));
   let bottom = box.y + box.height - 3 - chipHeight;
-  const strip = (text: string, ground: number, fg: number, y: number): void => {
+  const strip = (text: string, ground: number, fg: number, y: number, spec: TypeSpec = typeRole.label): void => {
     const g = scene.add.graphics();
     g.fillStyle(ground, 0.92).fillRect(box.x + 3, y, box.width - 6, band);
     fitText(
-      label(scene, box.x + box.width / 2, y + band / 2, text.toUpperCase(), typeRole.label, fg, 1).setOrigin(0.5),
+      label(
+        scene,
+        box.x + box.width / 2,
+        y + band / 2,
+        spec === typeRole.label ? text.toUpperCase() : text,
+        spec,
+        fg,
+        1,
+      ).setOrigin(0.5),
       box.width - 10,
       typeRole.label.size,
     );
   };
   if (icons.length > 0) {
     bottom -= band;
-    strip(icons.join(" "), surface.ink.hex, surface.paper.hex, bottom);
+    strip(
+      icons.join(" "),
+      surface.ink.hex,
+      surface.paper.hex,
+      bottom,
+      iconsUsable ? resourceGlyphSpec(typeRole.label, true) : typeRole.label,
+    );
   }
   // What the engine charges from the top, in numbers: "1→0" in the heal green, or the reason in two words.
   if (shown.playable) {

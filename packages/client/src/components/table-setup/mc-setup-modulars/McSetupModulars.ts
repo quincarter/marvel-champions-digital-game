@@ -63,6 +63,7 @@ export class McSetupModulars extends LitElement {
       selected: option.selected,
       barred,
       dim: barred && !option.selected,
+      ...(option.kind === "extra" || option.house ? { extra: true } : {}),
       picture: option.kind === "random" ? null : (input.pictures.get(option.id) ?? null),
     };
   }

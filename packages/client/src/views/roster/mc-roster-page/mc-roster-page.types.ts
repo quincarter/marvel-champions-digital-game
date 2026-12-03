@@ -1,5 +1,6 @@
 import type { HintGlyph, PictureSource } from "@mc/ui";
 import type {
+  RosterHouseRulesModel,
   RosterNoteModel,
   RosterPairModel,
   RosterPickerModel,
@@ -28,6 +29,8 @@ export interface RosterPageModel {
   readonly pairs: readonly RosterPairModel[];
   readonly seats: readonly RosterSeatModel[];
   readonly note: RosterNoteModel;
+  /** The campaign's house rules to pick, or null when no house rule is installed. */
+  readonly houseRules: RosterHouseRulesModel | null;
   readonly sign: RosterSignModel;
   /** A start error, in red above the bar. */
   readonly error: string | null;
