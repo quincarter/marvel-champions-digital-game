@@ -451,3 +451,24 @@ export function loadIntoCampaignSeat(
     cards: [...cards].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity })),
   };
 }
+
+/**
+ * A campaign seat's deck without the campaign's copies (one per included grant of the title, as `loadIntoCampaignSeat`
+ * counts them): what "My deck before the load" keeps (issue #1150), so restoring it with `loadIntoCampaignSeat` adds
+ * the campaign's copies back as the grants stand then, a reward included or left out since the load included.
+ */
+export function withoutCampaignCopies<T extends Pick<DeckContents, "cards">>(
+  deck: T,
+  grants: readonly CampaignGrant[],
+): T {
+  const granted = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants))
+    granted.set(grant.cardId as string, (granted.get(grant.cardId as string) ?? 0) + 1);
+  const cards = deck.cards
+    .map((line) => ({
+      ...line,
+      quantity: line.quantity - Math.min(line.quantity, granted.get(line.cardId as string) ?? 0),
+    }))
+    .filter((line) => line.quantity > 0);
+  return { ...deck, cards };
+}

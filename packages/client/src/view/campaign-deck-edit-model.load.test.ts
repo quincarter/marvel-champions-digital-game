@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CampaignGrant } from "@mc/engine";
 import type { CardId, DeckContents } from "@mc/content";
-import { loadIntoCampaignSeat } from "./campaign-deck-edit-model.js";
+import { loadIntoCampaignSeat, withoutCampaignCopies } from "./campaign-deck-edit-model.js";
 
 const id = (raw: string): CardId => raw as CardId;
 const grant = (cardId: string, extra: Partial<CampaignGrant> = {}): CampaignGrant => ({
@@ -72,5 +72,44 @@ describe("loadIntoCampaignSeat (issue #1150; MC10 p. 3)", () => {
       grant("reward", { optional: true }),
     ]);
     expect(out.cards).toEqual([{ cardId: "reward", quantity: 1 }]);
+  });
+});
+
+describe("My deck before the load (issue #1150)", () => {
+  const before: DeckContents = {
+    identityCardId: id("hero"),
+    aspects: ["justice"],
+    cards: [
+      { cardId: id("own-a"), quantity: 2 },
+      { cardId: id("reward"), quantity: 1 },
+    ],
+  };
+  const restore = (now: DeckContents, grants: readonly CampaignGrant[], snapshotGrants: readonly CampaignGrant[]) =>
+    loadIntoCampaignSeat(now, withoutCampaignCopies(before, snapshotGrants), grants).cards;
+
+  it("puts a reward included since the load back in", () => {
+    const now: DeckContents = { ...before, cards: [{ cardId: id("reward"), quantity: 1 }] };
+    const leftOut = [grant("reward", { optional: true, leftOut: true })];
+    const included = [grant("reward", { optional: true })];
+    // The snapshot had the reward left out, so its own copy stays an own copy; the included reward copy comes back on top.
+    expect(restore(now, included, leftOut)).toEqual([
+      { cardId: "own-a", quantity: 2 },
+      { cardId: "reward", quantity: 2 },
+    ]);
+  });
+
+  it("leaves a reward left out since the load out", () => {
+    const now: DeckContents = { ...before, cards: [] };
+    const included = [grant("reward", { optional: true })];
+    const leftOut = [grant("reward", { optional: true, leftOut: true })];
+    // The snapshot's reward copy was the campaign's: with the reward left out now, it does not come back as an own copy.
+    expect(restore(now, leftOut, included)).toEqual([{ cardId: "own-a", quantity: 2 }]);
+  });
+
+  it("gives the deck back unchanged when no grant changed", () => {
+    const grants = [grant("reward", { optional: true })];
+    expect(restore({ ...before, cards: [{ cardId: id("reward"), quantity: 1 }] }, grants, grants)).toEqual(
+      before.cards,
+    );
   });
 });

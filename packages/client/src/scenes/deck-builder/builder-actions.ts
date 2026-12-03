@@ -42,7 +42,7 @@ import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
 import { deckStorage } from "../../session.js";
 import { BEFORE_LOAD_ID, loadActionModel, loadChoicesOf } from "./model-load.js";
-import { loadIntoCampaignSeat } from "../../view/campaign-deck-edit-model.js";
+import { loadIntoCampaignSeat, withoutCampaignCopies } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
 import type { BuilderState } from "./builder-state.js";
 import { cardById, heroSearchDocuments, poolVillainNames } from "./pool-data.js";
@@ -341,11 +341,13 @@ export class BuilderActions {
     const deck = state.deck;
     const identity = state.identity;
     const campaign = state.campaign;
-    if (id === BEFORE_LOAD_ID && state.beforeLoad) {
+    if (id === BEFORE_LOAD_ID && state.beforeLoad && deck && campaign) {
+      // The campaign's copies come back as the grants stand now: a reward toggled since the load is reconciled.
       const before = state.beforeLoad;
+      const restored = loadIntoCampaignSeat(deck, before, campaign.grants);
       state.beforeLoad = null;
       this.#host.resetScrolls();
-      this.#host.setDeck(before);
+      this.#host.setDeck({ ...before, aspects: restored.aspects, cards: restored.cards });
       state.status = t("deckBuilder.loadUndone");
       this.#host.compose();
       return;
@@ -360,7 +362,7 @@ export class BuilderActions {
     }
     const loaded = loadIntoCampaignSeat(deck, choice, campaign.grants);
     // The deck as it stood, unsaved edits and all, is offered back at the top of the step (BEFORE_LOAD_ID).
-    state.beforeLoad ??= deck;
+    state.beforeLoad ??= withoutCampaignCopies(deck, campaign.grants);
     this.#host.resetScrolls();
     this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });
