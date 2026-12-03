@@ -13,6 +13,7 @@ import {
   pressUntil,
   settle,
   waitFor,
+  waitForTitleDrawn,
 } from "./helpers.js";
 
 /**
@@ -58,6 +59,8 @@ export async function openApp(
     `boot lands on ${landing}`,
     30000,
   );
+  // The Title scene is active before its page has drawn the menu (#1154).
+  if (landing === "Title") await waitForTitleDrawn(page);
 }
 
 /**
