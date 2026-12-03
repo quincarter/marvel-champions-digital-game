@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
+import "@mc/ui";
 import "../mc-inspect-card";
 import type { InspectCardInput } from "../../shared/inspect.types";
 import type { InspectEventDetail } from "../../shared/inspect-events.types";
@@ -17,6 +18,7 @@ const card = (over: Partial<InspectCardInput> = {}): InspectCardInput => ({
   pips: { icons: ["E", "E"], label: "generates 2 energy when spent" },
   footerLeft: "Core Set · 004",
   footerRight: "×2 in set",
+  picture: null,
   artMissing: null,
   artAspect: 1,
   largeText: false,
@@ -43,11 +45,17 @@ describe("mc-inspect-card", () => {
     expect(root.querySelector(".foot")!.textContent).toContain("Core Set");
   });
 
-  it("leaves the picture box empty while a scan shows and says why when there is none", async () => {
-    const el = await mounted(card());
-    expect(el.artArea!.children.length).toBe(0);
+  it("draws the scan in the picture box as a whole image, and says why when there is none", async () => {
+    // The picture is the page's own image, not a hole onto the canvas, which a routed page hides (#1148).
+    const el = await mounted(card({ picture: { src: "/art/photon.webp", missing: "no scan" } }));
+    const tile = el.artArea!.querySelector("mc-picture-tile")!;
+    expect(tile.picture).toEqual({ src: "/art/photon.webp", missing: "no scan" });
+    await tile.updateComplete;
+    expect(tile.shadowRoot!.querySelector("img")!.getAttribute("style")).toContain("object-fit:contain");
+    expect(tile.getAttribute("ground")).toBe("parchment");
     el.card = card({ artMissing: "no scan" });
     await el.updateComplete;
+    expect(el.artArea!.querySelector("mc-picture-tile")).toBeNull();
     expect(el.artArea!.textContent).toContain("no scan");
   });
 

@@ -114,6 +114,7 @@ export default defineConfig({
       // here unchanged.
       testMatch: [
         "settings-lit-panel.spec.ts",
+        "inspect-over-routed-page.spec.ts",
         "pause-lit-panel.spec.ts",
         "popups-lit-panel.spec.ts",
         "popup-swipe-dismiss.spec.ts",

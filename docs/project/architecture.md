@@ -41,7 +41,8 @@ The client is two layers in one page, both views of the engine's state, never an
 
 - **Phaser 4 + rexUI** draws the table (the Board scene, the deal and the scenario intro), the decision sheet, the
   villain phase and every animated card surface. Overlays over the table, such as Pause and Inspect, are Lit elements
-  drawn over the canvas (Inspect shows the card picture through a hole the scene leaves for it).
+  drawn over the canvas. Their card pictures are images in the page, never canvas drawings seen through a hole, so they
+  still show when the overlay opens over a routed page, whose canvas is hidden.
 - **Lit** draws the text-heavy screens: Title, Settings, the decks and the deck builder, the setup flow, rooms and the
   lobby, the Trophy Room, Past games, the Mod Store, Your stats, Extras, How to play and the campaign screens
   (moved one screen at a time since 2026-11-26). They are pure Lit custom elements, each in its own folder
