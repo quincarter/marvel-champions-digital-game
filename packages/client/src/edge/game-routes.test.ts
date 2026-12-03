@@ -18,6 +18,22 @@ describe("the game Worker", () => {
     expect(await handleGameRequest(request("/api/other"), env)).toBe(ASSET);
   });
 
+  test("answers a missing build file with an uncached 404, not the game's page (#1145)", async () => {
+    const page = new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
+    const spa = { ASSETS: { fetch: async () => page } };
+    const missing = await handleGameRequest(request("/assets/main-OLDHASH.js"), spa);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
+    // A route inside the game still gets the page.
+    expect(await handleGameRequest(request("/campaign/log"), spa)).toBe(page);
+  });
+
+  test("never marks Netlify's missing-build-file 404 immutable: no cache rule for /assets/* there (#1145)", () => {
+    const netlify = read("../../netlify.toml");
+    expect(netlify).toMatch(/from = "\/assets\/\*"\nto = "\/404\.html"\nstatus = 404/);
+    expect(netlify).not.toMatch(/for = "\/assets\/\*"/);
+  });
+
   test("passes a MarvelCDB deck through, uncached", async () => {
     const asked: string[] = [];
     const response = await handleGameRequest(request("/api/marvelcdb-import/decklist/123"), env, async (url) => {
