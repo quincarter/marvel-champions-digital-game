@@ -80,7 +80,7 @@ export function loadActionModel(
   const identity = state.identity;
   if (!state.campaign || !identity || (state.campaignModel?.editingDisabled ?? false)) return null;
   if (state.loadDecks === null) return { label: t("deckBuilder.loadDeck"), disabled: true };
-  const none = loadChoicesOf(identity, state.loadDecks, starters).length === 0;
+  const none = !state.loadDecksFailed && loadChoicesOf(identity, state.loadDecks, starters).length === 0;
   return {
     label: t("deckBuilder.loadDeck"),
     disabled: none ? t("deckBuilder.loadNone", { hero: qualifiedHeroName(identity) }) : state.busy ? true : null,

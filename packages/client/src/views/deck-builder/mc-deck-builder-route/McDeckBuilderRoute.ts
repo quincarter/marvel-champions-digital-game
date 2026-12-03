@@ -328,11 +328,14 @@ export class McDeckBuilderRoute extends SignalWatcher(McRoutePage) {
         (decks) => {
           if (!alive()) return;
           state.loadDecks = decks;
+          state.loadDecksFailed = false;
           compose();
         },
         () => {
+          // Not "no saved decks": Load a deck stays live and reads storage again when pressed.
           if (!alive()) return;
           state.loadDecks = [];
+          state.loadDecksFailed = true;
           compose();
         },
       );

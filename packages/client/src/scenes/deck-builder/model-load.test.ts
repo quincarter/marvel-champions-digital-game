@@ -68,4 +68,11 @@ describe("Load a deck's button (issue #1150)", () => {
     state.loadDecks = [saved(other, "x", "Other hero", "2026-01-01T00:00:00Z")];
     expect(loadActionModel(state, [])?.disabled).toMatch(/No saved .* deck or precon to load/);
   });
+
+  test("stays live after a failed read of the saved decks, so a press can read them again", () => {
+    const state = campaignState(withPrecon);
+    state.loadDecks = [];
+    state.loadDecksFailed = true;
+    expect(loadActionModel(state, [])?.disabled).toBeNull();
+  });
 });

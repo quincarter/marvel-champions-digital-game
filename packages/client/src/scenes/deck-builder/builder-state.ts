@@ -74,6 +74,8 @@ export class BuilderState {
   loadOpen = false;
   /** The saved decks of the campaign seat's hero, for Load a deck; null until storage answers. */
   loadDecks: readonly Deck[] | null = null;
+  /** Storage refused the read of the saved decks: Load a deck reads them again when pressed, rather than listing none. */
+  loadDecksFailed = false;
   identitySearch = "";
   /** The pool search and the hero search, ranked off the main thread; new per visit. */
   poolSearch: CardPoolSearch | null = null;

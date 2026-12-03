@@ -2111,6 +2111,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.loadSaved": "{name} ({aspects})",
   "deckBuilder.loadPrecon": "El mazo preconstruido de {aspects}",
   "deckBuilder.loadBack": "Mantener mi mazo",
+  "deckBuilder.loadReadFailed":
+    "No se han podido leer tus mazos guardados. Pulsa Cargar un mazo para volver a intentarlo.",
   "deckBuilder.loaded": "{name} cargado, con tus cartas de campaña. Guarda los cambios para conservarlo.",
   "deckBuilder.readCard": "Leer carta ›",
   "deckBuilder.identity": "identidad",

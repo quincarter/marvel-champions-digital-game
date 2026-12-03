@@ -3,7 +3,7 @@
  * this, and draws the answer. The decisions are the model's and the engine's (`addCard`, `legalityOf`, the rule settings'
  * refusals, the campaign's): nothing is decided in an element, and a press an element let through is checked again here.
  */
-import type { AnyCard, CardId, CoreAspect, HeroIdentityCard, StarterDeck } from "@mc/content";
+import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard, StarterDeck } from "@mc/content";
 import { POOL_VERSION, currentPool, currentPoolKey, currentStarterDecks } from "../../content/pool.js";
 import {
   addCard,
@@ -40,6 +40,7 @@ import {
 import { againstVillainFor } from "./model-games.js";
 import { shownHeroes } from "./model-identity.js";
 import { t } from "../../i18n/translate.js";
+import { deckStorage } from "../../session.js";
 import { loadActionModel, loadChoicesOf } from "./model-load.js";
 import { loadIntoCampaignSeat } from "../../view/campaign-deck-edit-model.js";
 import { againstStepOf } from "../../view/deck-insights.js";
@@ -118,7 +119,9 @@ export class BuilderActions {
         host.compose();
         break;
       case "load":
-        if (loadActionModel(state)?.disabled === null) {
+        if (loadActionModel(state)?.disabled !== null) break;
+        if (state.loadDecksFailed) void this.#rereadSavedDecks();
+        else {
           state.loadOpen = true;
           host.compose();
         }
@@ -351,6 +354,26 @@ export class BuilderActions {
     this.#host.setDeck({ ...deck, aspects: loaded.aspects, cards: loaded.cards });
     state.status = t("deckBuilder.loaded", { name: choice.name });
     this.#host.compose();
+  }
+
+  /** The saved decks' first read failed: read them again, then open the step, or say storage could not be read. */
+  async #rereadSavedDecks(): Promise<void> {
+    const host = this.#host;
+    const { state } = host;
+    state.loadDecks = null;
+    host.compose();
+    let decks: readonly Deck[] | null = null;
+    try {
+      decks = await deckStorage().list();
+    } catch {
+      decks = null;
+    }
+    if (!host.screen.alive()) return;
+    state.loadDecks = decks ?? [];
+    state.loadDecksFailed = decks === null;
+    if (decks === null) state.status = t("deckBuilder.loadReadFailed");
+    else state.loadOpen = true;
+    host.compose();
   }
 
   #precon(): void {
