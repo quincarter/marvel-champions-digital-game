@@ -72,7 +72,7 @@ export function installPageServices(
         anySize: true,
       })
     : null;
-  const stopOverlayHover = overlays && overlayHover ? overlayHover.attach(overlays.layer, win) : () => {};
+  const stopOverlayHover = overlays && overlayHover ? watchOverlays(overlays.layer, overlayHover, win) : () => {};
   return {
     focus,
     hover,
@@ -86,5 +86,27 @@ export function installPageServices(
       hover.destroy();
       overlayHover?.destroy();
     },
+  };
+}
+
+/**
+ * Attaches the overlays' popover to their layer, and closes it whenever what it belongs to changes: a panel mounts or
+ * goes (its scene shut down, by any input, a controller's Back included, or another panel covered it), or the canvas is
+ * shown or hidden (the canvas popover takes over, #1149). The canvas popover it stands in for went with its scene.
+ */
+function watchOverlays(layer: HTMLElement, hover: HoverService, win: Window): () => void {
+  const off = hover.attach(layer, win);
+  const panels = new MutationObserver((records) => {
+    if (records.some((record) => record.addedNodes.length > 0 || record.removedNodes.length > 0)) hover.dismiss();
+  });
+  // A panel is one wrapper element straight under the layer (`DomRegion`): what a panel draws inside it is not watched.
+  panels.observe(layer, { childList: true });
+  const app = win.document.querySelector("mc-app");
+  const canvas = new MutationObserver(() => hover.dismiss());
+  if (app) canvas.observe(app, { attributes: true, attributeFilter: ["data-canvas"] });
+  return () => {
+    panels.disconnect();
+    canvas.disconnect();
+    off();
   };
 }

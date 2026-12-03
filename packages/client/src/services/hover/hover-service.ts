@@ -164,6 +164,11 @@ export class HoverService {
     root.append(this.#popover);
   }
 
+  /** Closes the popover (and any hover waiting to open) unless a held Inspect pins it: its panel closed or was covered. */
+  dismiss(): void {
+    if (this.#pinned === null) this.#clear();
+  }
+
   /** Listens on `shell` (where the card events bubble to) and on the window for the pointer. Returns the way to stop. */
   attach(shell: HTMLElement, win: Window = window): () => void {
     this.#off?.();
@@ -297,6 +302,8 @@ export class HoverService {
     if (formFactorFor(view.width, view.height) !== "desktop" || this.#deps.scale() === "off") return;
     const rect = detail.rect;
     if (!large && !hoverWorthShowing({ x: rect.left, y: rect.top, width: rect.width, height: rect.height })) return;
+    // Not this popover's turn (another draws it, or a modal is up): nothing is asked for, the scan included.
+    if (this.#deps.allowed?.() === false) return;
     if (
       this.#deps.shows &&
       !this.#deps.shows(this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).card)
@@ -308,6 +315,11 @@ export class HoverService {
     const delay = this.#deps.delayMs ?? HOVER_DELAY_MS;
     const early = Math.min(HOVER_PREFETCH_MS, delay);
     this.#timer = setTimeout(() => {
+      // It may have stopped being this popover's turn while the mouse rested: drop the hover, load nothing.
+      if (this.#deps.allowed?.() === false) {
+        this.#clear();
+        return;
+      }
       const art = this.#resolve(detail.cardId, detail.face, source?.(detail.cardId, detail.face)).art;
       if (art) this.#load(art.url);
       this.#timer = setTimeout(() => this.#show(), delay - early);

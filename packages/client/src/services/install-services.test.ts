@@ -35,7 +35,10 @@ function shell(): { app: HTMLElement; outlet: HTMLElement; phaser: HTMLElement }
   return { app, outlet, phaser };
 }
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  hoverCards.settings.hoverHeroCard = true;
+});
 
 describe("installPageServices", () => {
   it("answers a page's focus request from the outlet, and not one from a Phaser-hosted panel", () => {
@@ -177,6 +180,87 @@ describe("installPageServices", () => {
     hoverCards.settings.hoverHeroCard = true;
     await hover("01001a");
     expect(popover().style.display, "and on again").toBe("block");
+
+    services.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("loads no scan for an overlay's picture while the canvas popover draws it (#1149)", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const { app } = shell();
+    const layer = document.createElement("div");
+    app.append(layer);
+    let hidden = false;
+    const services = installPageServices(app, window, () => true, { layer, allowed: () => hidden });
+    const img = (): HTMLImageElement => document.querySelector<HTMLImageElement>(".mc-overlay-hover-popover img")!;
+    const hover = (): void => {
+      layer.dispatchEvent(
+        new CustomEvent("mc-card-hover", {
+          bubbles: true,
+          detail: { cardId: "pack-ally", rect: { left: 100, top: 100, width: 80, height: 112, x: 100, y: 100 } },
+        }),
+      );
+    };
+    hover();
+    vi.advanceTimersByTime(1000);
+    expect(img().getAttribute("src"), "the canvas is up: nothing asked for").toBeNull();
+    // Turned eligible, then not, while the mouse rests: still nothing.
+    hidden = true;
+    hover();
+    hidden = false;
+    vi.advanceTimersByTime(1000);
+    expect(img().getAttribute("src")).toBeNull();
+    services.dispose();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("closes an overlay's popover when a panel closes or opens, or the canvas comes back (#1149)", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const { app } = shell();
+    const mcApp = document.createElement("mc-app");
+    mcApp.setAttribute("data-canvas", "hidden");
+    document.body.append(mcApp);
+    const layer = document.createElement("div");
+    const panel = document.createElement("div");
+    layer.append(panel);
+    app.append(layer);
+    const services = installPageServices(app, window, () => true, { layer, allowed: () => true });
+    const popover = (): HTMLElement => document.querySelector<HTMLElement>(".mc-overlay-hover-popover")!;
+    const shown = async (): Promise<string> => {
+      panel.dispatchEvent(
+        new CustomEvent("mc-card-hover", {
+          bubbles: true,
+          detail: { cardId: "pack-ally", rect: { left: 100, top: 100, width: 80, height: 112, x: 100, y: 100 } },
+        }),
+      );
+      vi.advanceTimersByTime(1000);
+      popover().querySelector("img")?.dispatchEvent(new Event("load"));
+      await vi.advanceTimersByTimeAsync(0);
+      return popover().style.display;
+    };
+
+    expect(await shown()).toBe("block");
+    layer.append(document.createElement("div"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(popover().style.display, "another panel opened over it").toBe("none");
+
+    expect(await shown()).toBe("block");
+    mcApp.removeAttribute("data-canvas");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(popover().style.display, "the canvas is shown again").toBe("none");
+
+    mcApp.setAttribute("data-canvas", "hidden");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await shown()).toBe("block");
+    panel.remove();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(popover().style.display, "its panel closed").toBe("none");
 
     services.dispose();
     vi.unstubAllGlobals();
