@@ -45,6 +45,8 @@ import { requestScreen, setScreenChangeHook } from "../ui/transitions.js";
 import { trackAddress } from "./address-tracker.js";
 import { appRouter } from "./app-router.js";
 import { installOverlayLayer, overlayUp } from "../services/overlay-layer.js";
+import { canvasHidden } from "../dom/canvas-hidden.js";
+import { uiLayer } from "../dom/ui-layer.js";
 import { onSceneLifecycle } from "../services/scene-lifecycle.js";
 import { installPageServices } from "../services/install-services.js";
 import { canvasStateFor, pageCanvasFor } from "./canvas-overlays.js";
@@ -158,10 +160,16 @@ export function installRouting(
   // A modal overlay or a canvas overlay owns the pointer: no card popover opens under it.
   if (app)
     undo.push(
-      installPageServices(app, window, () => {
-        const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
-        return !overlayUp(keys, router.current.scene) && canvasStateFor(keys, router.current.scene) === "hidden";
-      }).dispose,
+      installPageServices(
+        app,
+        window,
+        () => {
+          const keys = game.scene.getScenes(true).map((scene) => scene.sys.settings.key);
+          return !overlayUp(keys, router.current.scene) && canvasStateFor(keys, router.current.scene) === "hidden";
+        },
+        // An overlay over a routed page (Rules, Inspect, a sheet) shows its card popover in the DOM: the canvas is hidden.
+        { layer: uiLayer(game), allowed: () => canvasHidden() },
+      ).dispose,
     );
 
   // Set once the sleep exists; a scene operation before then has no loop to wake.

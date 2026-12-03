@@ -5,7 +5,11 @@ import { installPageServices } from "./install-services.js";
 
 vi.mock("../scenes/board/input.js", () => ({ currentKeyboardHand: () => "right" }));
 vi.mock("../session.js", () => ({ appSession: () => ({ settings: { cardHoverScale: "2x" } }) }));
-vi.mock("../content/pool.js", () => ({ CARDS_BY_ID: new Map() }));
+vi.mock("../content/pool.js", () => ({ CARDS_BY_ID: new Map([["01001a", { name: "Spider-Man" }]]) }));
+vi.mock("../art/art-source.js", () => ({
+  artFor: () => ({ key: "k", url: "/card-art/01001a.png" }),
+  defaultFaceFor: () => ({ kind: "front" }),
+}));
 
 function shell(): { app: HTMLElement; outlet: HTMLElement; phaser: HTMLElement } {
   const app = document.createElement("div");
@@ -45,6 +49,58 @@ describe("installPageServices", () => {
     vi.advanceTimersByTime(1000);
     expect(services.hover.shownFor).toBeNull();
     services.dispose();
+    vi.useRealTimers();
+  });
+
+  it("opens a DOM popover for an overlay's card picture only while the canvas is hidden (#1149)", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("innerWidth", 1920);
+    vi.stubGlobal("innerHeight", 1080);
+    const { app } = shell();
+    const layer = document.createElement("div");
+    app.append(layer);
+    let canvasHidden = false;
+    const services = installPageServices(app, window, () => true, { layer, allowed: () => canvasHidden });
+    const hover = (): void => {
+      layer.dispatchEvent(
+        new CustomEvent("mc-card-hover", {
+          bubbles: true,
+          detail: { cardId: "01001a", rect: { left: 100, top: 100, width: 80, height: 112, x: 100, y: 100 } },
+        }),
+      );
+    };
+    const end = (): void => {
+      layer.dispatchEvent(new CustomEvent("mc-card-hover-end", { bubbles: true, detail: { cardId: "01001a" } }));
+    };
+    const shown = (): HTMLElement[] =>
+      [...document.querySelectorAll<HTMLElement>(".mc-overlay-hover-popover")].filter(
+        (p) => p.style.display === "block",
+      );
+    const load = async (): Promise<void> => {
+      for (const img of document.querySelectorAll(".mc-overlay-hover-popover img"))
+        img.dispatchEvent(new Event("load"));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+
+    hover();
+    vi.advanceTimersByTime(1000);
+    await load();
+    expect(shown()).toHaveLength(0);
+    end();
+    vi.advanceTimersByTime(1000);
+
+    canvasHidden = true;
+    hover();
+    vi.advanceTimersByTime(1000);
+    await load();
+    expect(shown()).toHaveLength(1);
+    // The page's own popover stays out of it: the overlay's picture is not in the outlet.
+    expect(services.hover.shownFor).toBeNull();
+    // One page popover keeps the class the page's specs and tools look for.
+    expect(document.querySelectorAll(".mc-hover-popover")).toHaveLength(1);
+    services.dispose();
+    expect(document.querySelectorAll(".mc-hover-popover, .mc-overlay-hover-popover")).toHaveLength(0);
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 

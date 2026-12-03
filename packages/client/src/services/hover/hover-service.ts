@@ -42,6 +42,8 @@ export interface HoverDeps {
   /** Whether a popover is allowed over what is up now (an overlay or a dialog above the page closes it). */
   readonly allowed?: () => boolean;
   readonly delayMs?: number;
+  /** The popover element's class: `mc-hover-popover` for the page's, another for a second service (#1149). */
+  readonly popoverClass?: string;
 }
 
 /** What a held Inspect enlarges: a card, and where its picture is drawn on screen (viewport pixels). */
@@ -141,7 +143,7 @@ export class HoverService {
   constructor(deps: HoverDeps, root: HTMLElement = document.body) {
     this.#deps = deps;
     this.#popover = document.createElement("div");
-    this.#popover.className = "mc-hover-popover";
+    this.#popover.className = deps.popoverClass ?? "mc-hover-popover";
     Object.assign(this.#popover.style, {
       position: "fixed",
       pointerEvents: "none",

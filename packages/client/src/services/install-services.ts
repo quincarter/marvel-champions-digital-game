@@ -23,9 +23,14 @@ export function installPageServices(
   win: Window = window,
   /** Whether a card popover may open over what is up now: false under a modal overlay (read from the scenes, not the DOM, so a shadow-root dialog counts). */
   allowed: () => boolean = () => true,
+  /**
+   * The panel layer the Phaser-hosted overlays mount in (`#mc-ui`), and when their card pictures get a DOM popover: while
+   * the canvas is hidden under a routed page, where their own canvas popover cannot be seen (#1149).
+   */
+  overlays?: { readonly layer: HTMLElement; readonly allowed: () => boolean },
 ): PageServices {
-  // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the shell
-  // and have their own hover popover and focus route, so a second popover must not open for them.
+  // Card events and focus requests are heard on the outlet only: the Phaser-hosted panels (overlays) live elsewhere in the
+  // shell, with their own focus route, and their card pictures get the second popover below (`overlays`), never this one.
   const outlet = shell.querySelector<HTMLElement>("#mc-outlet") ?? shell;
   // The dark mode button floating alone above a page is reached by Up from the page's top (#735).
   const focus = new FocusService(undefined, () => floatingThemeStop(win.document));
@@ -52,6 +57,17 @@ export function installPageServices(
   outlet.addEventListener(HOVER_SERVICE_EVENT, answerHover);
   const stopFocus = focus.attach(win);
   const stopHover = hover.attach(outlet, win);
+  // A second popover for the overlays: only one of the two hears a card, as an overlay's pictures are not in the outlet.
+  const overlayHover = overlays
+    ? new HoverService({
+        cardOf: (cardId) => CARDS_BY_ID.get(cardId),
+        scale: () => appSession().settings.cardHoverScale,
+        viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
+        allowed: () => overlays.allowed() && !isTextEntry(deepActiveElement()),
+        popoverClass: "mc-overlay-hover-popover",
+      })
+    : null;
+  const stopOverlayHover = overlays && overlayHover ? overlayHover.attach(overlays.layer, win) : () => {};
   return {
     focus,
     hover,
@@ -60,8 +76,10 @@ export function installPageServices(
       outlet.removeEventListener(HOVER_SERVICE_EVENT, answerHover);
       stopFocus();
       stopHover();
+      stopOverlayHover();
       focus.destroy();
       hover.destroy();
+      overlayHover?.destroy();
     },
   };
 }

@@ -62,6 +62,7 @@ import { formFactorFor, type Rect } from "../view/layout.js";
 import { zoomPlacement } from "../view/inspect-hold.js";
 import { peekCardSize, peekPlacement } from "../view/long-press-peek.js";
 import { tableGame } from "../view/table-game.js";
+import { canvasHidden } from "../dom/canvas-hidden.js";
 
 /** Above every other thing the Board draws (the phase band is 1150). */
 const HOVER_DEPTH = 2000;
@@ -498,7 +499,9 @@ export class HoverPreview {
 
   #area(): Rect | null {
     const pointer = this.#pointer;
-    return pointer ? this.deps.area(pointer) : null;
+    // Under a routed page the canvas is hidden: the shell's DOM popover shows the card instead, with no hole (#1149).
+    if (!pointer || canvasHidden()) return null;
+    return this.deps.area(pointer);
   }
 
   /** The popover's key for the card the pointer is resting on, or null: outside the area, not over a card, or something else drawn on top. */
