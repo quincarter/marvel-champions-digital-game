@@ -14,6 +14,8 @@ import {
 } from "./helpers.js";
 import {
   communityHeroPackIds,
+  communityPreconHero,
+  communityPreconSetupCards,
   communityPreconId,
   serveCatalog,
   stageCatalog,
@@ -44,6 +46,47 @@ const boardPackPictures = (page: Page): Promise<string[]> =>
     return keys;
   });
 
+/**
+ * The card ids (`x.<pack>.NN`) the first hero has in play, from the session store the Board draws: the play area and
+ * everything attached, to the identity or to those cards (a Component upgrade attaches to Sentinel).
+ */
+const playAreaCardIds = (page: Page): Promise<string[]> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => {
+        store: {
+          state: {
+            game: {
+              players: { playArea: string[]; identity: { instanceId: string } }[];
+              instances: Record<string, { cardId: string; attachments?: string[] }>;
+            };
+          };
+        };
+      };
+    };
+    const game = mod.appSession().store.state.game;
+    const player = game.players[0]!;
+    const seen = new Set<string>();
+    const walk = (id: string): void => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      for (const child of game.instances[id]?.attachments ?? []) walk(child);
+    };
+    for (const id of [player.identity.instanceId, ...player.playArea]) walk(id);
+    seen.delete(player.identity.instanceId);
+    return [...seen].map((id) => game.instances[id]!.cardId);
+  });
+
+/** The game's round and step (`phase:kind`) now. */
+const turnMarker = (page: Page): Promise<{ round: number; step: string }> =>
+  page.evaluate(async () => {
+    const mod = (await import("/src/session.ts")) as unknown as {
+      appSession: () => { store: { state: { game: { round: number; step: { phase: string; kind: string } } } } };
+    };
+    const game = mod.appSession().store.state.game;
+    return { round: game.round, step: `${game.step.phase}:${game.step.kind}` };
+  });
+
 const identityPicture = (keys: readonly string[], face: "a" | "b"): boolean =>
   keys.some((key) => key.endsWith(`.01${face}.webp`));
 
@@ -71,7 +114,8 @@ for (const packId of communityHeroPackIds()) {
     await quietGuide(page);
 
     // The store: the pack's page, Install, and wait for the install to finish (Remove appears).
-    await page.goto(`/?screen=mod-store&pack=${packId}`);
+    // `unlock=all`: a house rule pack's precon is for an official hero (Hulk), which a fresh profile has still locked.
+    await page.goto(`/?screen=mod-store&pack=${packId}&unlock=all`);
     await waitForScene(page, "ModStore");
     // The first visit shows Deadpool and Spider-Man's heads-up over the store, and it holds the store's input until
     // it is answered: a press on Install would never reach the store.
@@ -110,7 +154,7 @@ for (const packId of communityHeroPackIds()) {
     );
     // On a phone the hero search sits behind the magnifier.
     if (!(await hasStop(page, "hero-search", "Seats"))) await clickStop(page, "hero-search-toggle", "Seats");
-    await seatDeckThroughTile(page, `precon:${communityPreconId(packId)}`, { search: staged.heroName[packId]! });
+    await seatDeckThroughTile(page, `precon:${communityPreconId(packId)}`, { search: communityPreconHero(packId) });
     await settle(page);
     await clickStop(page, "play", "Seats");
 
@@ -120,6 +164,10 @@ for (const packId of communityHeroPackIds()) {
     await clickText(page, "Deal it out", { sceneKey: "Setup" });
     await dealToFirstTurn(page);
     expect(await activeScenes(page)).toContain("Board");
+    // The precon's setup ran: every card it puts into play at setup is in the hero's play area.
+    const inPlay = await playAreaCardIds(page);
+    for (const cardId of communityPreconSetupCards(packId))
+      expect(inPlay, `${cardId} is in play after setup`).toContain(cardId);
     // A hero pack with an alter-ego picture (`01b`): the game starts in alter-ego form, so the table draws the 01b
     // picture and not the hero's 01a; flipping to the hero swaps them (the face picks the picture, not only the card).
     if (
@@ -146,7 +194,18 @@ for (const packId of communityHeroPackIds()) {
         15_000,
       );
     }
+    // End turn takes effect: the game moves on from the turn it was in (or a new round starts), not just a press on the Board.
+    const before = await turnMarker(page);
+    expect(before.step).toMatch(/^player:/);
     await pressEndTurn(page);
+    await waitFor(
+      async () => {
+        const now = await turnMarker(page);
+        return now.round > before.round || now.step !== before.step ? true : null;
+      },
+      "End turn ends the player turn",
+      15_000,
+    );
     await settle(page);
     expect(await activeScenes(page)).toContain("Board");
     expect(logged).toEqual([]);
