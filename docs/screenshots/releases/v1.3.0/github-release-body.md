@@ -46,8 +46,8 @@ Every menu, setup and campaign screen is now its own page with its own address, 
 - Settings: a "House rules on by default" switch for each installed house rule turns it on in every new game's setup; you can still change it per game (#1135)
 - Campaigns: pick house rules when you sign the roster; they stay locked for the whole campaign, and the cover and Briefing show them. Older campaign saves load as before, with none (#1135)
 - A "Mod settings" tab under Extras lists each installed mod's own switches and choices, saved on this device, and mods can read them (#1135)
-- Campaigns: Load a deck between scenarios replaces a seat's deck with one of your saved decks or a precon for the same hero, keeping its campaign cards (#1150).
 - The v1.3.0 release report has its own page on the site, at /releases/v1.3.0/
+- Campaigns: Load a deck between scenarios replaces a seat's deck with one of your saved decks or a precon for the same hero, keeping its campaign cards (#1150).
 
 ### Changed
 
