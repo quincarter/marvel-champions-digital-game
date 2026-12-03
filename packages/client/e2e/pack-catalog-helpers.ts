@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
+import { PLAYABLE_CARDS } from "@mc/content";
 import { clickText, hasText, settle, waitFor } from "./helpers.js";
 // @ts-expect-error: a plain .mjs script with no declarations
 import { stagePackSource } from "../../../scripts/lib/stage-pack.mjs";
@@ -39,7 +40,12 @@ export interface StagedCatalog {
   readonly index: unknown;
   /** The version each pack was staged at. */
   readonly versions: Readonly<Record<string, string>>;
-  /** Each pack's name, which is its hero's name in the hero search. */
+  /** Each pack's name, as the Mod Store lists it. */
+  readonly packName: Readonly<Record<string, string>>;
+  /**
+   * The hero each hero pack's precon is for, as the hero search and pickers name it (`precon.hero`). Not always the
+   * pack's name: a house rule pack ships a precon for an official hero. Absent for a pack with no precon.
+   */
   readonly heroName: Readonly<Record<string, string>>;
   dispose(): void;
 }
@@ -53,6 +59,7 @@ export async function stageCatalog(
 ): Promise<StagedCatalog> {
   const dir = mkdtempSync(join(tmpdir(), "mc-e2e-packs-"));
   const versions: Record<string, string> = {};
+  const packName: Record<string, string> = {};
   const heroName: Record<string, string> = {};
   const sources: string[] = [];
   for (const id of packIds) {
@@ -62,7 +69,8 @@ export async function stageCatalog(
       name: string;
     };
     versions[id] = manifest.version;
-    heroName[id] = manifest.name;
+    packName[id] = manifest.name;
+    if (existsSync(join(source, "decks"))) heroName[id] = preconOf(source).hero;
     const staged = stagePackSource(source, id);
     sources.push(staged.root);
     // The SDK is TypeScript ESM that Playwright's own loader cannot import, so the build runs as the `mc-pack` CLI does.
@@ -77,6 +85,7 @@ export async function stageCatalog(
     dir,
     index,
     versions,
+    packName,
     heroName,
     dispose: () => {
       for (const path of [dir, ...sources]) rmSync(path, { recursive: true, force: true });
@@ -111,11 +120,59 @@ export async function serveCatalog(page: Page, staged: StagedCatalog): Promise<v
   });
 }
 
-/** The id of a community pack's first suggested deck (its precon), read from `decks/`: the file name is the deck id. */
-export const communityPreconId = (packId: string): string => {
-  const [file] = readdirSync(join(COMMUNITY, packId, "decks")).filter((name) => name.endsWith(".json"));
-  return JSON.parse(readFileSync(join(COMMUNITY, packId, "decks", file!), "utf8")).id as string;
+interface Precon {
+  readonly id: string;
+  /** The name of the hero the deck is for: what the hero search finds it by. */
+  readonly hero: string;
+  /** The deck's cards that a setup instruction puts into play (see `setupCards` below). */
+  readonly setupCards: readonly string[];
+}
+
+/**
+ * Cards a precon puts into play at setup that carry no Setup keyword of their own: an identity's Setup ability puts
+ * them there. Sentinel's alter ego: "Setup: Put each Component upgrade (Intact side up) into play."
+ */
+const SETUP_BY_IDENTITY: Readonly<Record<string, readonly string[]>> = {
+  "sentinel-tw": ["x.sentinel-tw.02a", "x.sentinel-tw.03a", "x.sentinel-tw.04a", "x.sentinel-tw.05a"],
 };
+
+/** A pack's first suggested deck (its precon), read from `<source>/decks/`. */
+function preconOf(source: string): Precon {
+  const [file] = readdirSync(join(source, "decks")).filter((name) => name.endsWith(".json"));
+  const deck = JSON.parse(readFileSync(join(source, "decks", file!), "utf8")) as {
+    id: string;
+    packCode: string;
+    identityCardId: string;
+    cards: { cardId: string }[];
+  };
+  const cardJson = (cardId: string): { name: string; keywords?: { name: string }[] } | null => {
+    const path = join(source, "cards", `${cardId}.json`);
+    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+  };
+  // A pack's own hero is in its cards; a house rule pack's precon can be for an official hero ("Don't Make Me
+  // Angry!" ships a Hulk deck, identity `10001a`).
+  const hero =
+    cardJson(deck.identityCardId)?.name ?? PLAYABLE_CARDS.find((card) => card.id === deck.identityCardId)?.name;
+  if (!hero) throw new Error(`${source}: the precon names identity ${deck.identityCardId}, which no card has`);
+  const keyworded = deck.cards
+    .map((entry) => entry.cardId)
+    .filter((cardId) => cardJson(cardId)?.keywords?.some((keyword) => keyword.name === "setup"));
+  return {
+    id: deck.id,
+    hero,
+    setupCards: [...new Set([...keyworded, ...(SETUP_BY_IDENTITY[deck.packCode] ?? [])])],
+  };
+}
+
+/** The id of a community pack's precon. */
+export const communityPreconId = (packId: string): string => preconOf(join(COMMUNITY, packId)).id;
+
+/** The name of the hero a community pack's precon is for, which is what the hero search finds it by. */
+export const communityPreconHero = (packId: string): string => preconOf(join(COMMUNITY, packId)).hero;
+
+/** The card ids a community pack's precon has in play once setup is done. */
+export const communityPreconSetupCards = (packId: string): readonly string[] =>
+  preconOf(join(COMMUNITY, packId)).setupCards;
 
 /**
  * Answers the Mod Store's first-visit heads-up about mods with "Got it". It is an element over the store (`mc-mod-notice`),
