@@ -4,7 +4,7 @@
  * precons, in place of the deck it has, the campaign's own cards kept (`loadIntoCampaignSeat`). Not offered once the
  * deck is frozen (MC16 p. 5, MC27 p. 6). The step reuses New deck's "Start from" element.
  */
-import type { Deck, DeckCardEntry, CoreAspect, HeroIdentityCard } from "@mc/content";
+import type { Deck, DeckCardEntry, CoreAspect, HeroIdentityCard, StarterDeck } from "@mc/content";
 import { artLanguageNow } from "../../art/art-source.js";
 import { cssOf } from "../../ui/theme.js";
 import { aspectStampOf } from "../../view/aspect-stamp.js";
@@ -37,7 +37,11 @@ function aspectsText(aspects: readonly CoreAspect[]): string {
 }
 
 /** The player's saved decks for `identity` (newest first, as Decks lists them), then the hero's precons. */
-export function loadChoicesOf(identity: HeroIdentityCard, saved: readonly Deck[]): readonly LoadChoice[] {
+export function loadChoicesOf(
+  identity: HeroIdentityCard,
+  saved: readonly Deck[],
+  starters: readonly StarterDeck[] = currentStarterDecks(),
+): readonly LoadChoice[] {
   const hero = qualifiedHeroName(identity);
   const own = [...saved]
     .filter((deck) => (deck.identityCardId as string) === (identity.id as string))
@@ -56,7 +60,7 @@ export function loadChoicesOf(identity: HeroIdentityCard, saved: readonly Deck[]
         cards: deck.cards,
       };
     });
-  const precons = preconsFor(identity, currentStarterDecks()).map((starter): LoadChoice => {
+  const precons = preconsFor(identity, starters).map((starter): LoadChoice => {
     const label = t("deckBuilder.loadPrecon", { aspects: aspectsText(starter.aspects) });
     return {
       option: { id: `precon:${starter.id as string}`, label, tint: tintOf(starter.aspects) },
@@ -69,11 +73,14 @@ export function loadChoicesOf(identity: HeroIdentityCard, saved: readonly Deck[]
 }
 
 /** The deck actions' Load a deck: only for a campaign seat whose deck is not frozen; dimmed with why when there is nothing to load. */
-export function loadActionModel(state: BuilderState): ActionButtonModel | null {
+export function loadActionModel(
+  state: BuilderState,
+  starters: readonly StarterDeck[] = currentStarterDecks(),
+): ActionButtonModel | null {
   const identity = state.identity;
   if (!state.campaign || !identity || (state.campaignModel?.editingDisabled ?? false)) return null;
   if (state.loadDecks === null) return { label: t("deckBuilder.loadDeck"), disabled: true };
-  const none = loadChoicesOf(identity, state.loadDecks).length === 0;
+  const none = loadChoicesOf(identity, state.loadDecks, starters).length === 0;
   return {
     label: t("deckBuilder.loadDeck"),
     disabled: none ? t("deckBuilder.loadNone", { hero: qualifiedHeroName(identity) }) : state.busy ? true : null,

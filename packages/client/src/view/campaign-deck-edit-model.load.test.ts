@@ -31,19 +31,27 @@ describe("loadIntoCampaignSeat (issue #1150; MC10 p. 3)", () => {
     expect(out).toEqual({ identityCardId: "hero", aspects: ["aggression"], cards: [{ cardId: "own-b", quantity: 3 }] });
   });
 
-  it("carries a must-keep granted line over whole, never doubled by the loaded deck's copies", () => {
+  it("carries a must-keep granted copy over on top of the loaded deck's own copies of its title", () => {
     const loaded = {
       aspects: ["leadership" as const],
       cards: [
-        { cardId: id("tech"), quantity: 1 },
+        { cardId: id("tech"), quantity: 2 },
         { cardId: id("own-b"), quantity: 2 },
       ],
     };
     const out = loadIntoCampaignSeat(seatDeck, loaded, [grant("tech")]);
     expect(out.cards).toEqual([
+      { cardId: "tech", quantity: 3 },
       { cardId: "own-b", quantity: 2 },
-      { cardId: "tech", quantity: 1 },
     ]);
+  });
+
+  it("keeps only the granted copy of a title the seat also held copies of, not the player's own (MC32 p. 5 role cards)", () => {
+    const seat = { ...seatDeck, cards: [{ cardId: id("role"), quantity: 3 }] };
+    const out = loadIntoCampaignSeat(seat, { aspects: ["justice"], cards: [] }, [
+      grant("role", { permanence: "thisGame" }),
+    ]);
+    expect(out.cards).toEqual([{ cardId: "role", quantity: 1 }]);
   });
 
   it("carries each included reward copy over on top of the loaded deck's own copies, and leaves a left-out reward out", () => {

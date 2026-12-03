@@ -8,7 +8,6 @@ import { loadActionModel, loadChoicesOf } from "./model-load.js";
 
 const heroes = identityOptions(POOL_CARDS);
 const withPrecon = heroes.find((h) => preconsFor(h, currentStarterDecks()).length > 0)!;
-const withoutPrecon = heroes.find((h) => preconsFor(h, currentStarterDecks()).length === 0);
 const other = heroes.find((h) => h.id !== withPrecon.id)!;
 
 function saved(hero: typeof withPrecon, id: string, name: string, updatedAt: string): Deck {
@@ -64,9 +63,9 @@ describe("Load a deck's button (issue #1150)", () => {
     expect(loadActionModel(state)).toEqual({ label: "Load a deck", disabled: null });
   });
 
-  test.runIf(withoutPrecon !== undefined)("says why when the hero has no saved deck and no precon", () => {
-    const state = campaignState(withoutPrecon!);
+  test("says why when the hero has no saved deck and no precon", () => {
+    const state = campaignState(withPrecon);
     state.loadDecks = [saved(other, "x", "Other hero", "2026-01-01T00:00:00Z")];
-    expect(loadActionModel(state)?.disabled).toMatch(/No saved .* deck or precon to load/);
+    expect(loadActionModel(state, [])?.disabled).toMatch(/No saved .* deck or precon to load/);
   });
 });

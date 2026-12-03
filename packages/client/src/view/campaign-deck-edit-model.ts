@@ -415,28 +415,26 @@ export function campaignDeckSizeLabel(split: CampaignDeckSizeSplit): string {
 /**
  * Another deck loaded over a campaign seat's deck between games (issue #1150): MC10 p. 3 lets each player "change aspects
  * and alter the contents of their deck" between scenarios, so the loaded deck's aspects and cards replace the seat's own.
- * The campaign's copies in `current` carry over, because "Cards added to the deck as part of a campaign" stay for the rest
- * of the campaign (MC10 p. 3): a line with a must-keep grant comes over whole (it is pinned whole, as `seatDeckSizeSplit`
- * reads it), and each reward copy still in the deck comes over on top of the loaded deck's own copies of its title. A
- * reward left out stays out. The identity is the seat's, whatever `loaded` says (a campaign identity is locked).
+ * The campaign's copies in `current` carry over on top of the loaded deck's own copies of their titles, because "Cards
+ * added to the deck as part of a campaign" stay for the rest of the campaign (MC10 p. 3): one copy per included grant
+ * (a must-keep grant or a reward still in the deck), never the player's own copies of that title, so a `thisGame` role
+ * card (MC32 p. 5) expiring later never takes a loaded copy with it. A reward left out stays out. The identity is the
+ * seat's, whatever `loaded` says (a campaign identity is locked).
  */
 export function loadIntoCampaignSeat(
   current: DeckContents,
   loaded: Pick<DeckContents, "aspects" | "cards">,
   grants: readonly CampaignGrant[],
 ): DeckContents {
-  const included = includedGrantsOf(grants);
-  const mustKeep = new Set<string>(included.filter((grant) => grant.optional !== true).map((g) => g.cardId as string));
+  const granted = new Map<string, number>();
+  for (const grant of includedGrantsOf(grants))
+    granted.set(grant.cardId as string, (granted.get(grant.cardId as string) ?? 0) + 1);
   const cards = new Map<string, number>();
-  for (const line of loaded.cards) {
-    if (mustKeep.has(line.cardId as string)) continue;
+  for (const line of loaded.cards)
     cards.set(line.cardId as string, (cards.get(line.cardId as string) ?? 0) + line.quantity);
-  }
   for (const line of current.cards) {
     const id = line.cardId as string;
-    const kept = mustKeep.has(id)
-      ? line.quantity
-      : Math.min(line.quantity, included.filter((grant) => (grant.cardId as string) === id).length);
+    const kept = Math.min(line.quantity, granted.get(id) ?? 0);
     if (kept > 0) cards.set(id, (cards.get(id) ?? 0) + kept);
   }
   return {

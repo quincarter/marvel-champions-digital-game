@@ -10,6 +10,7 @@ import type { StartFromModel } from "./mc-start-from.types.js";
  * # Start from
  * New deck's second step for a hero with a published precon: the hero's picture, then an empty deck (the hero's own
  * cards) or the player's own copy of one of its precons, each named with its aspect and drawn in the aspect's colors.
+ * A campaign seat's Load a deck (issue #1150) draws its choices here too: the seat's saved decks, then the hero's precons.
  *
  * Focus stops: `start:empty`, `start:<precon id>`, `start:back`.
  *

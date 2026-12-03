@@ -7,7 +7,8 @@ import type { ActionButtonModel, BuilderActionsModel } from "./mc-builder-action
 
 /**
  * # Builder actions
- * Preconstructed and Clear (and Delete for a saved deck), or a campaign seat's Load a deck (issue #1150), in one row, and below it a campaign's optional deck freeze (MC27
+ * Preconstructed and Clear (and Delete for a saved deck), or a campaign seat's Load a deck (issue #1150),
+ * in one row, and below it a campaign's optional deck freeze (MC27
  * p. 6). A button that does nothing now stays in place, dimmed, with its reason; Delete asks first (its second press, armed,
  * deletes). The scene decides each press.
  *
