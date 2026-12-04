@@ -2043,9 +2043,24 @@ export function explainQuery(
  */
 const rankingWithout: InstanceId[] = [];
 
-/** `modifiersFor` skips this card's constant modifiers: a `rankedBy` query of its own is ranking (`rankedFirst`). */
-export function constantLeftOutOfRanking(sourceId: InstanceId): boolean {
-  return rankingWithout.includes(sourceId);
+/** Whether an ability definition holds a `TargetQuery.rankedBy` anywhere, read once per definition. */
+const ranksCache = new WeakMap<object, boolean>();
+const definitionRanks = (definition: object): boolean => {
+  let ranks = ranksCache.get(definition);
+  if (ranks === undefined) {
+    ranks = JSON.stringify(definition).includes('"rankedBy"');
+    ranksCache.set(definition, ranks);
+  }
+  return ranks;
+};
+
+/**
+ * `modifiersFor` skips a constant ability of this card that ranks (holds a `rankedBy` query) while a `rankedBy` query of
+ * the card's own is ranking (`rankedFirst`): "+1 SCH" on the lowest-SCH minion cannot move it off "lowest" nor make the
+ * read recurse. The card's other constants still count, so an unrelated "+2 SCH" from it still changes the ranking.
+ */
+export function constantLeftOutOfRanking(sourceId: InstanceId, definition: object): boolean {
+  return rankingWithout.includes(sourceId) && definitionRanks(definition);
 }
 
 /**
@@ -2076,8 +2091,8 @@ export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery): s
 
 /**
  * Every card tied for first by `query.rankedBy` among the matches of `query` without it, in play order. Each stat is
- * read without the constant modifiers of the query's own card, so "+1 SCH" on the lowest-SCH minion cannot move it off
- * "lowest" nor make the read recurse.
+ * read without the query's own card's ranked constant modifiers (`constantLeftOutOfRanking`), so "+1 SCH" on the
+ * lowest-SCH minion cannot move it off "lowest" nor make the read recurse.
  */
 export function rankedTiedBest(
   state: GameState,

@@ -137,3 +137,33 @@ describe("`TargetQuery.rankedBy` in a constant's target", () => {
     expect(matchesQuery(state, one, highest, context)).toBe(false);
   });
 });
+
+describe("`rankedBy` leaves out only its own card's ranked constants", () => {
+  /** The same card also gives One +2 SCH, a constant that does not rank: it counts while ranking. */
+  const BOOST_ONE = stubAbility("boost-one.constant", {
+    trigger: {
+      kind: "constant",
+      modifiers: [{ stat: "sch", amount: 2, target: { categories: ["minion"], titled: { names: ["one"] } } }],
+    },
+    effects: [],
+  } satisfies AbilityDefinition);
+  const both = depsOf(PULLING, BOOST_ONE);
+  const BOTH = stubSideScheme({ id: "both", startingThreat: 3, abilities: [PULLING.ref, BOOST_ONE.ref] });
+
+  it("an unrelated +2 SCH from the same card moves One off lowest, so Two gets the bonus", () => {
+    const base = gameAtFirstTurn({
+      cards: [BOTH, ONE, TWO, FILLER],
+      deps: both,
+      encounter: [BOTH.id, ONE.id, TWO.id, ...copiesOf(FILLER.id, 20)],
+    });
+    let state = encounterCardInVillainArea(base, BOTH.id).state;
+    const one = minionEngagedWith(state, ONE.id);
+    const two = minionEngagedWith(one.state, TWO.id);
+    state = two.state;
+    // One: 1 + 2 = 3 SCH, above Two's 2, so Two is the lowest and gets +1 ATK and +1 SCH.
+    expect(characterStat(state, one.id, "sch", both)).toBe(3);
+    expect(characterStat(state, one.id, "atk", both)).toBe(1);
+    expect(characterStat(state, two.id, "sch", both)).toBe(3);
+    expect(characterStat(state, two.id, "atk", both)).toBe(2);
+  });
+});
