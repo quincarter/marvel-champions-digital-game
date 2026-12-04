@@ -1536,9 +1536,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // the enemy it was made against: the frame remembers the move for them (`attackRetarget`, `attack-ability.ts`).
         // A second move keeps the enemy the attack was first moved off.
         const moved = { from: attack.attackRetarget?.from ?? from, to: character };
+        const movedEvent = { ...attack.event, targetInstanceId: character };
         setFrame(ctx, {
           ...attack,
-          event: { ...attack.event, targetInstanceId: character },
+          event: movedEvent,
+          retargetedEvent: movedEvent,
           ...(attack.attackOf !== undefined ? { attackRetarget: moved } : {}),
         });
         // One "(attack)" ability is one attack: the character moved onto is its only target (§4.1 Q4 = A of wave 9).
@@ -1578,10 +1580,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const retargeted = { targetInstanceId: character, targetPlayerId: playerId, attackedPlayerId: playerId };
       const { againstEnemy: _againstEnemy, ...moved } = event;
       const ontoEnemy = categoriesOf(ctx.state, character).includes("enemy");
-      setFrame(ctx, {
-        ...attack,
-        event: { ...moved, ...retargeted, ...(ontoEnemy ? { againstEnemy: true as const } : {}) },
-      });
+      const movedEvent = { ...moved, ...retargeted, ...(ontoEnemy ? { againstEnemy: true as const } : {}) };
+      setFrame(ctx, { ...attack, event: movedEvent, retargetedEvent: movedEvent });
       if (procedure) setFrame(ctx, { ...procedure, ...retargeted });
       emit(ctx, {
         type: "attackRetargeted",

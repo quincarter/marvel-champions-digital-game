@@ -3334,8 +3334,10 @@ export interface AbilityCost {
    * docs/phase7-wave3.md §3.36): pay exactly **one** of these costs, the player's choice, together with every other
    * component of this cost. The command names the branch (`costSelection.branch`, 0-based); with none, the first
    * branch that can be paid is. The ability can be initiated if any branch can be paid (RRG 1.8 "Choose (Option)",
-   * p. 12: an option whose cost cannot be paid cannot be chosen), and `legalActions` lists the payable branches.
-   * A branch may not itself contain `either`.
+   * p. 12: an option whose cost cannot be paid cannot be chosen), and `legalActions` lists the payable branches. On an
+   * interrupt or response, the timing window asks the payer which payable branch to pay before the branch's picks
+   * (`askCostBranch`, `resolve/window.ts`), and takes a lone payable branch without asking. A branch may not itself
+   * contain `either`.
    */
   readonly either?: readonly AbilityCost[];
   /**

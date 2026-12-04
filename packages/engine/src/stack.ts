@@ -448,6 +448,12 @@ export type StackFrame =
        */
       readonly attackRetarget?: { readonly from: InstanceId; readonly to: InstanceId };
       /**
+       * On an `enemyAttack` or `attack` event an `EffectSpec retargetAttack` moved: the event as that move left it, the
+       * last move's. Its interrupt window reads the attack's condition from this, not from the live event, whose target a
+       * defender declared since also changes (`movedAttack`, `resolve/window.ts`; RRG 1.8 "Interrupt", p. 25).
+       */
+      readonly retargetedEvent?: TriggerEvent;
+      /**
        * With `attackOf`: the enemies this attack has attacked so far, one `characterAttacked` each (its own target,
        * then every enemy a later instruction of the ability targeted), pushed when the attack finishes. An enemy
        * named twice is attacked once. Only an instruction's own targets are added: an enemy that merely took damage
@@ -638,7 +644,16 @@ export type StackFrame =
       /** Optional tiers ask each controller in player order; this is who is left to ask. */
       readonly askingPlayerIds: readonly PlayerId[];
       readonly pending: readonly TriggerCandidate[];
-      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | "costX" | "costCounterTypes" | null;
+      readonly awaiting:
+        | "order"
+        | "select"
+        | "pay"
+        | "costBranch"
+        | "costPick"
+        | "costCounters"
+        | "costX"
+        | "costCounterTypes"
+        | null;
       /** The in-hand event whose cost the window is currently collecting. */
       readonly paying: TriggerCandidate | null;
       /**
@@ -659,6 +674,8 @@ export type StackFrame =
         readonly key: string;
         readonly choices: CostChoices;
         readonly asking?: string;
+        /** The branch of an either/or cost the payer chose (`askCostBranch`), as an action's `costSelection.branch`. */
+        readonly branch?: number;
         readonly counters?: number;
         readonly x?: number;
         readonly counterTypes?: Readonly<Record<string, number>>;

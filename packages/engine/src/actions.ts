@@ -3377,9 +3377,10 @@ export function costAsDetermined(
  * check and pay:
  *
  * - `either`: exactly one branch is paid, with the rest of the cost. `selection.branch` names it; with none, the first
- *   branch whose non-resource components can be paid now is taken (the only branch a timing window can take: it asks
- *   for no branch). A branch index out of range is refused. RRG 1.8 "Choose (Option)" (p. 12): a player "cannot
- *   choose an option that cannot be at least partially resolved", including one with "a cost the player cannot pay".
+ *   branch whose non-resource components can be paid now is taken (a command that names none; a timing window asks
+ *   its payer among the payable branches first, `askCostBranch`, and names the answer). A branch index out of range
+ *   is refused. RRG 1.8 "Choose (Option)" (p. 12): a player "cannot choose an option that cannot be at least
+ *   partially resolved", including one with "a cost the player cannot pay".
  * - `spendCounters.all`: every counter of the type the holder has, at least one; no choice.
  * - `spendCounters.upTo`: `selection.counters` counters, from 1 (RRG 1.8 "Cost", p. 14: "up to" some number "requires
  *   a minimum of one") to the printed maximum and what the card holds; with none, as many as it can. A timing window
@@ -3473,9 +3474,10 @@ export function selectCost(
 /**
  * The count an "up to N" counter cost (`spendCounters.upTo`) leaves to the player right now: its counter type and the
  * most that can be removed (the printed N or what the card holds, whichever is lower), on the cost the board picks
- * (`conditional`) and, for an either/or cost, the branch the default selection takes (the first payable one, the
- * only branch a timing window can pick). Null when the cost has no such component or cannot be paid. A timing window
- * asks for the count from 1 to `max` (docs/phase7-wave6.md §3.53; RRG 1.8 "Cost", p. 14: "up to" needs at least one).
+ * (`conditional`) and, for an either/or cost, the branch the default selection takes (the first payable one; a timing
+ * window passes the branch its payer chose, `costBranchOf` in `resolve/triggers.ts`). Null when the cost has no such
+ * component or cannot be paid. A timing window asks for the count from 1 to `max` (docs/phase7-wave6.md §3.53; RRG 1.8
+ * "Cost", p. 14: "up to" needs at least one).
  */
 export function upToCounterChoice(
   state: GameState,

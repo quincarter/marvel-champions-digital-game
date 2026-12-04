@@ -60,7 +60,7 @@ import { cardOf, getInstance, mustPlayer, playerOrder, printedCostOf } from "../
 import { lostWithDiscardedCard } from "./discarded-card.js";
 import { combineRequirements, requirementTotal, satisfies } from "../resources.js";
 import type { TriggerCandidate, WindowTiming } from "../stack.js";
-import type { AbilityTriggerSpec, EngineDeps } from "../abilities.js";
+import type { AbilityCost, AbilityTriggerSpec, EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
 import type { TriggerEvent } from "../trigger-events.js";
 import { simultaneousOrderer } from "../villain/authority.js";
@@ -71,7 +71,9 @@ import { activeAbilityRefs, cardsInPlay } from "../select.js";
 import { keywordAbilityOf } from "../keyword-abilities.js";
 import {
   candidatesFor,
+  costBranchOf,
   hearerKey,
+  payableCostBranches,
   hearersOf,
   leaderAttacksLeader,
   stillAnswers,
@@ -421,11 +423,46 @@ const answeredAtOpen = (frame: Frame<"window">, candidate: TriggerCandidate) =>
  */
 const answered = (ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate) => {
   const atOpen = answeredAtOpen(frame, candidate);
+  const moved = movedAttack(ctx, frame, atOpen);
+  if (moved) return { ...atOpen, event: moved };
   if (frame.timing !== "interrupt" || atOpen.event.kind !== "dealDamage" || atOpen.eventFrameId === null) return atOpen;
   const pending = findFrame(ctx.state, atOpen.eventFrameId);
   if (pending?.kind !== "event" || pending.event.kind !== "dealDamage") return atOpen;
   return pending.event.amount === atOpen.event.amount ? atOpen : { ...atOpen, event: pending.event };
 };
+
+/**
+ * The other exception to a window keeping its conditions as they opened: an attack an interrupt moved onto another
+ * character in its "when … attacks" window (`EffectSpec retargetAttack`, issue #1179), as the last move left it
+ * (`Frame<"event">.retargetedEvent`). The attack's target is part of the imminent condition: once it is moved off a
+ * character, there is no attack on that character left to interrupt, so "when an enemy attacks [this card]" lapses
+ * (Alicia Masters), while "when an enemy attacks" is still met and is answered by the attack as it now stands. RRG 1.8
+ * "Interrupt" (p. 25): "If an interrupt changes … an imminent triggering condition, further interrupts to the original
+ * triggering condition cannot be triggered". The same engine reading as for changed damage above (question 29 = B),
+ * not an FFG ruling on any card.
+ *
+ * Only a move counts. A defender declared in the window (a "(defense)" interrupt such as Mutant Protectors) also
+ * changes the live event's target, but it neither replaces nor cancels the attack (p. 25), so it lapses nothing: the
+ * live event is never read here. An attack moved off a character and back onto it is again the attack the window
+ * opened with, so that character's interrupts are live again. Null when the attack was not moved, or was moved back.
+ */
+function movedAttack(
+  ctx: Ctx,
+  frame: Frame<"window">,
+  atOpen: { readonly event: TriggerEvent; readonly eventFrameId: FrameId | null },
+): TriggerEvent | null {
+  if (frame.timing !== "interrupt" || atOpen.eventFrameId === null) return null;
+  const was = atOpen.event;
+  if (was.kind !== "enemyAttack" && was.kind !== "attack") return null;
+  const pending = findFrame(ctx.state, atOpen.eventFrameId);
+  const moved = pending?.kind === "event" ? pending.retargetedEvent : undefined;
+  if (moved?.kind !== was.kind) return null;
+  return moved.targetInstanceId === was.targetInstanceId ? null : moved;
+}
+
+/** The window's own condition as its prompts name it: the attack as it now stands once it was moved (`movedAttack`). */
+const promptEvent = (ctx: Ctx, frame: Frame<"window">): TriggerEvent =>
+  movedAttack(ctx, frame, { event: frame.event, eventFrameId: frame.eventFrameId }) ?? frame.event;
 
 /**
  * Whether a candidate gathered for damage that would be taken still has its triggering condition, now that an earlier
@@ -549,6 +586,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // Another player defended this attack, or resolved a "(defense)" ability for it, since this one was picked or
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
+    if (askCostBranch(ctx, picking, next, rest)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
@@ -579,7 +617,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     if (remaining.length === 0) return setFrame(ctx, { ...settled, pending: [] });
     emit(ctx, {
       type: "windowOpened",
-      event: frame.event,
+      event: promptEvent(ctx, frame),
       ...(frame.alsoEvents && frame.alsoEvents.length > 0 ? { alsoEvents: frame.alsoEvents } : {}),
       timing: frame.timing,
       ...(frame.wouldTier !== undefined ? { would: true as const } : {}),
@@ -600,7 +638,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     if (late.length > 0) {
       emit(ctx, {
         type: "windowOpened",
-        event: frame.event,
+        event: promptEvent(ctx, frame),
         ...(frame.alsoEvents && frame.alsoEvents.length > 0 ? { alsoEvents: frame.alsoEvents } : {}),
         timing: frame.timing,
         ...(would ? { would: true as const } : {}),
@@ -714,7 +752,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
   }
   emit(ctx, {
     type: "windowOpened",
-    event: frame.event,
+    event: promptEvent(ctx, frame),
     ...(frame.alsoEvents && frame.alsoEvents.length > 0 ? { alsoEvents: frame.alsoEvents } : {}),
     timing: frame.timing,
     ...(would ? { would: true as const } : {}),
@@ -730,7 +768,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     requestChoice(ctx, {
       playerId: simultaneousOrderer(ctx.state),
       authority: "firstPlayerOrders",
-      prompt: { kind: "orderTriggers", event: frame.event, timing: frame.timing },
+      prompt: { kind: "orderTriggers", event: promptEvent(ctx, frame), timing: frame.timing },
       options: candidates.map(candidateOption(ctx.state, candidates)),
       minSelections: candidates.length,
       maxSelections: candidates.length,
@@ -781,7 +819,7 @@ function offerEarlyOptional(ctx: Ctx, frame: Frame<"window">): boolean {
   if (early.length === 0) return false;
   emit(ctx, {
     type: "windowOpened",
-    event: frame.event,
+    event: promptEvent(ctx, frame),
     ...(frame.alsoEvents && frame.alsoEvents.length > 0 ? { alsoEvents: frame.alsoEvents } : {}),
     timing: frame.timing,
     candidates: early.map((c) => ({ instanceId: c.instanceId, abilityId: c.abilityId, forced: c.forced })),
@@ -864,7 +902,7 @@ function askNextController(ctx: Ctx, frame: Frame<"window">): void {
   setFrame(ctx, { ...frame, awaiting: "select" });
   requestChoice(ctx, {
     playerId: current,
-    prompt: { kind: "chooseTriggers", event: frame.event, timing: frame.timing },
+    prompt: { kind: "chooseTriggers", event: promptEvent(ctx, frame), timing: frame.timing },
     options: mine.map(candidateOption(ctx.state, frame.pending)),
     minSelections: 0,
     maxSelections: mine.length,
@@ -928,6 +966,7 @@ function costChoicesFor(frame: Frame<"window">, candidate: TriggerCandidate): Co
 function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): CostSelection {
   const picks = frame.costPicks?.key === candidateKey(candidate) ? frame.costPicks : undefined;
   return {
+    ...(picks?.branch === undefined ? {} : { branch: picks.branch }),
     ...(picks?.counters === undefined ? {} : { counters: picks.counters }),
     ...(picks?.x === undefined ? {} : { x: picks.x }),
     ...(picks?.counterTypes === undefined ? {} : { counterTypes: picks.counterTypes }),
@@ -940,11 +979,110 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
  */
 function spendCostCounters(ctx: Ctx, frame: Frame<"window">): void {
   const picked = frame.costPicks;
-  if (picked?.counters === undefined && picked?.x === undefined && picked?.counterTypes === undefined) return;
+  if (
+    picked?.branch === undefined &&
+    picked?.counters === undefined &&
+    picked?.x === undefined &&
+    picked?.counterTypes === undefined
+  )
+    return;
   updateFrame(ctx, frame.frameId, (current) => {
     if (current.kind !== "window" || !current.costPicks) return current;
-    const { counters: _spent, x: _x, counterTypes: _types, ...picks } = current.costPicks;
+    const { branch: _branch, counters: _spent, x: _x, counterTypes: _types, ...picks } = current.costPicks;
     return { ...current, costPicks: picks };
+  });
+}
+
+/**
+ * Asks the candidate's payer which branch of its either/or cost to pay ("Choose to either … or … →", `AbilityCost.
+ * either`; Powerhouse), first, before its picks, count and X, which are the branch's: RRG 1.8 "Initiating Abilities"
+ * (p. 24), the cost is determined (step 3) before it is paid (step 5), as an action names `costSelection.branch` up
+ * front. Offered only the branches that can be paid now (`payableCostBranches`; RRG 1.8 "Choose (Option)", p. 12), as a
+ * `chooseOption` choice like `useActionAbility`'s branch step (`effects-frame.ts`). With one payable branch it is
+ * taken without asking; with none, nothing is recorded and `planCost` refuses the cost as before.
+ */
+function askCostBranch(
+  ctx: Ctx,
+  frame: Frame<"window">,
+  candidate: TriggerCandidate,
+  rest: readonly TriggerCandidate[],
+): boolean {
+  const definition = ctx.deps.abilities[candidate.abilityId];
+  const selection = costSelectionFor(frame, candidate);
+  if (!definition?.cost || selection.branch !== undefined) return false;
+  const payer = costPayerOf(ctx, candidate);
+  const payable = payableCostBranches(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    payer,
+    definition,
+    candidate.fromHand === true,
+    answered(ctx, frame, candidate).event,
+  );
+  if (!payable || payable.length === 0) return false;
+  const choices = costChoicesFor(frame, candidate);
+  if (payable.length === 1) {
+    // Recorded, and the window runs again with the candidate still at the head of its queue.
+    setFrame(ctx, {
+      ...frame,
+      costPicks: { key: candidateKey(candidate), choices, ...selection, branch: payable[0]! },
+    });
+    return true;
+  }
+  setFrame(ctx, {
+    ...frame,
+    queue: rest,
+    awaiting: "costBranch",
+    paying: candidate,
+    costPicks: { key: candidateKey(candidate), choices, ...selection },
+  });
+  requestChoice(ctx, {
+    playerId: payer,
+    prompt: { kind: "chooseOption" },
+    options: payable.map((index) => ({
+      optionId: String(index),
+      label: `Option ${index + 1}`,
+      ref: { kind: "ability", instanceId: candidate.instanceId, abilityId: candidate.abilityId } as const,
+    })),
+    minSelections: 1,
+    maxSelections: 1,
+    frameId: frame.frameId,
+  });
+  return true;
+}
+
+/**
+ * The candidate's cost as it will be paid: determined for its payer (a `conditional` cost's board-picked branch) and, once
+ * `askCostBranch` has recorded one, the either/or branch chosen, numbered as `payableCostBranches` numbers them
+ * (`costBranchOf`). The cost the pick, hand-discard, count and X steps ask about.
+ */
+const branchPaid = (ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): AbilityCost | undefined =>
+  costBranchOf(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    costPayerOf(ctx, candidate),
+    ctx.deps.abilities[candidate.abilityId]?.cost,
+    costSelectionFor(frame, candidate).branch,
+  );
+
+/** The answer to `askCostBranch`: record the branch and put the candidate back at the head of the queue. */
+function absorbCostBranch(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
+  const candidate = frame.paying;
+  const cleared = { ...frame, answer: null, awaiting: null, paying: null };
+  const branch = Number(answer[0]);
+  // The choice offered only payable branch indexes (`resolveChoice` refuses any other option id).
+  if (!candidate || !Number.isInteger(branch)) return setFrame(ctx, cleared);
+  setFrame(ctx, {
+    ...cleared,
+    queue: [candidate, ...frame.queue],
+    costPicks: {
+      key: candidateKey(candidate),
+      choices: costChoicesFor(frame, candidate),
+      ...costSelectionFor(frame, candidate),
+      branch,
+    },
   });
 }
 
@@ -962,7 +1100,8 @@ function askCostX(
 ): boolean {
   const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
   const selection = costSelectionFor(frame, candidate);
-  if (!cost?.chooseX || selection.x !== undefined) return false;
+  const branched = branchPaid(ctx, frame, candidate);
+  if (!cost || !branched?.chooseX || selection.x !== undefined) return false;
   const payer = costPayerOf(ctx, candidate);
   const choices = costChoicesFor(frame, candidate);
   const event = answered(ctx, frame, candidate).event;
@@ -970,7 +1109,7 @@ function askCostX(
     !isPriceFault(
       planCost(ctx.state, ctx.deps, candidate.instanceId, payer, cost, choices, new Set(), { ...selection, x }, event),
     );
-  const values = payableChosenX(ctx.state, ctx.deps, candidate.instanceId, payer, cost, event, plans);
+  const values = payableChosenX(ctx.state, ctx.deps, candidate.instanceId, payer, branched, event, plans);
   if (values.length <= 1) return false;
   setFrame(ctx, {
     ...frame,
@@ -1109,9 +1248,10 @@ function askCostCounters(
   rest: readonly TriggerCandidate[],
 ): boolean {
   const controller = costPayerOf(ctx, candidate);
-  const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
+  const selection = costSelectionFor(frame, candidate);
+  const cost = branchPaid(ctx, frame, candidate);
   if (!cost) return false;
-  if (costSelectionFor(frame, candidate).counters !== undefined) return false;
+  if (selection.counters !== undefined) return false;
   const choices = costChoicesFor(frame, candidate);
   const choice = upToCounterChoice(ctx.state, ctx.deps, candidate.instanceId, controller, cost, choices);
   if (!choice || choice.max <= 1) return false;
@@ -1120,7 +1260,7 @@ function askCostCounters(
     queue: rest,
     awaiting: "costCounters",
     paying: candidate,
-    costPicks: { key: candidateKey(candidate), choices },
+    costPicks: { key: candidateKey(candidate), choices, ...selection },
   });
   const counts = Array.from({ length: choice.max }, (_, i) => choice.max - i);
   requestChoice(ctx, {
@@ -1155,7 +1295,12 @@ function absorbCostCounters(ctx: Ctx, frame: Frame<"window">, answer: readonly s
   setFrame(ctx, {
     ...cleared,
     queue: [candidate, ...frame.queue],
-    costPicks: { key: candidateKey(candidate), choices: costChoicesFor(frame, candidate), counters: count },
+    costPicks: {
+      key: candidateKey(candidate),
+      choices: costChoicesFor(frame, candidate),
+      ...costSelectionFor(frame, candidate),
+      counters: count,
+    },
   });
 }
 
@@ -1173,7 +1318,8 @@ function askCostPick(
   rest: readonly TriggerCandidate[],
 ): boolean {
   const controller = costPayerOf(ctx, candidate);
-  const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
+  const selection = costSelectionFor(frame, candidate);
+  const cost = branchPaid(ctx, frame, candidate);
   if (!cost) return false;
   const choices = costChoicesFor(frame, candidate);
   const taken = new Set(Object.values(choices).flat());
@@ -1199,7 +1345,7 @@ function askCostPick(
       queue: rest,
       awaiting: "costPick",
       paying: candidate,
-      costPicks: { key: candidateKey(candidate), choices, asking: pick.slot },
+      costPicks: { key: candidateKey(candidate), choices, asking: pick.slot, ...selection },
     });
     requestChoice(ctx, {
       playerId: controller,
@@ -1244,7 +1390,7 @@ function askHandDiscard(
 ): boolean {
   const controller = costPayerOf(ctx, candidate);
   // A "change form →" cost's hand discard may be an additional cost to change form (`change-form-cost.ts`).
-  const written = ctx.deps.abilities[candidate.abilityId]?.cost;
+  const written = branchPaid(ctx, frame, candidate);
   const cost = costWithChangeForm(ctx.state, ctx.deps, candidate.instanceId, controller, written);
   const discard = cost?.discardFromHand;
   if (!discard || (discard.min <= 0 && !discard.combined)) return false;
@@ -1306,7 +1452,7 @@ function withoutHandDiscards(
 function absorbCostPick(ctx: Ctx, frame: Frame<"window">, answer: readonly string[], slot: string | null): void {
   const candidate = frame.paying;
   const { costPicks: _dropped, ...cleared } = { ...frame, answer: null, awaiting: null, paying: null };
-  const written = candidate ? ctx.deps.abilities[candidate.abilityId]?.cost : undefined;
+  const written = candidate ? branchPaid(ctx, frame, candidate) : undefined;
   const cost = candidate
     ? costWithChangeForm(ctx.state, ctx.deps, candidate.instanceId, costPayerOf(ctx, candidate), written)
     : written;
@@ -1600,6 +1746,7 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
 }
 
 function absorbWindowAnswer(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
+  if (frame.awaiting === "costBranch") return absorbCostBranch(ctx, frame, answer);
   if (frame.awaiting === "costPick") return absorbCostPick(ctx, frame, answer, frame.costPicks?.asking ?? null);
   if (frame.awaiting === "costCounters") return absorbCostCounters(ctx, frame, answer);
   if (frame.awaiting === "costX") return absorbCostX(ctx, frame, answer);

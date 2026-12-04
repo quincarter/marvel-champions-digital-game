@@ -6,6 +6,7 @@ import {
   asIfInHandCostReduction,
   asIfInHandPlayableBy,
   asIfInHandPlayOf,
+  costAsDetermined,
   playsOwnCardFromHand,
   ownCardPlayFault,
   defaultHandDiscardPicks,
@@ -31,6 +32,7 @@ import {
   type ResolvedRequirement,
 } from "../resources.js";
 import type { AbilityId } from "@mc/content";
+import type { CostSelection } from "../commands.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import { areaOfCard, cardOf, getInstance, getPlayer, playerOrder } from "../query.js";
 import { eventSides } from "../event-sides.js";
@@ -169,20 +171,85 @@ function costPayable(
   /** The event the ability would answer: a computed X ("for each damage dealt by that attack") is read against it. */
   event: TriggerEvent,
 ): boolean {
+  // An either/or cost can be paid when any one of its branches can (RRG 1.8 "Choose (Option)", p. 12).
+  const branches = payableCostBranches(state, deps, id, playerId, definition, fromHand, event);
+  return branches === null
+    ? costPayableAs(state, deps, id, playerId, definition, fromHand, event, {})
+    : branches.length > 0;
+}
+
+/**
+ * The branches (`AbilityCost.either` indexes) of an interrupt's or response's either/or cost that `playerId` could pay
+ * right now, each judged as `costPayable` judges a whole cost; null for a cost with no such choice. The window asks the
+ * payer among these (`askCostBranch`, `resolve/window.ts`), as `legalActions` lists them for an action
+ * (`LegalAction.costBranches`).
+ */
+export function payableCostBranches(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+  definition: AbilityDefinition,
+  fromHand: boolean,
+  event: TriggerEvent,
+): readonly number[] | null {
+  const either = costAsDetermined(state, deps, id, playerId, definition.cost)?.either;
+  if (!either) return null;
+  return either.flatMap((_, branch) =>
+    costPayableAs(state, deps, id, playerId, definition, fromHand, event, { branch }) ? [branch] : [],
+  );
+}
+
+/**
+ * An ability's cost as determined for `playerId` (a `conditional` component replaced by the branch the board picks,
+ * `costAsDetermined`) and then, for an either/or cost, as its branch `branch` with the rest of the cost; the determined
+ * cost itself with no branch or no choice. Branch indexes are those of the determined cost, as `payableCostBranches`
+ * numbers them and `selectCost` reads `CostSelection.branch`, so "if …, either A or B" (`costIf` around `eitherCost`)
+ * asks the picks, hand discard, count and X of the branch actually paid. RRG 1.8 "Initiating Abilities" (p. 24): the
+ * cost is determined (step 3) before it is paid (step 5).
+ */
+export function costBranchOf(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+  written: AbilityCost | undefined,
+  branch: number | undefined,
+): AbilityCost | undefined {
+  const cost = costAsDetermined(state, deps, id, playerId, written);
+  if (!cost?.either || branch === undefined) return cost;
+  const { either, ...common } = cost;
+  return { ...common, ...either[branch] };
+}
+
+/** `costPayable` for one cost selection (an either/or cost's branch). */
+function costPayableAs(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+  definition: AbilityDefinition,
+  fromHand: boolean,
+  event: TriggerEvent,
+  selection: CostSelection,
+): boolean {
   const cost = definition.cost;
   if (!cost && !fromHand) return true;
   // "Discard 1 card from your hand →" (`AbilityCost.discardFromHand`): default picks from the hand, as `legalActions`
   // supplies them for an action, so the cost is judged on whether the hand holds enough cards it accepts.
-  const handPicks = defaultHandDiscardPicks(state, deps, id, playerId, cost);
+  // The picks are made on the branch being judged ("either discard a card or exhaust an ally →"), of the cost as the
+  // board determines it, as the window asks them (`costBranchOf`).
+  const branchCost = costBranchOf(state, deps, id, playerId, cost, selection.branch);
+  const handPicks = defaultHandDiscardPicks(state, deps, id, playerId, branchCost);
   const plan = planCost(
     state,
     deps,
     id,
     playerId,
     cost,
-    { ...defaultInPlayPicks(state, deps, id, playerId, cost), ...(handPicks ? { discard: handPicks } : {}) },
+    { ...defaultInPlayPicks(state, deps, id, playerId, branchCost), ...(handPicks ? { discard: handPicks } : {}) },
     new Set(),
-    {},
+    selection,
     event,
   );
   if (isPriceFault(plan)) return false;
