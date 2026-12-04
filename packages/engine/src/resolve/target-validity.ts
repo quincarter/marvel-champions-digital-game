@@ -650,7 +650,11 @@ function addCountersCanAffect(
 ): boolean {
   const counterType = landingCounterType(state, id, effect.counterType, deps);
   const held = getInstance(state, id)?.counters[counterType] ?? 0;
-  const upTo = effect.upTo === undefined ? Number.POSITIVE_INFINITY : resolveValue(state, effect.upTo, context, deps);
+  // A maximum read from what the ability's own resolution decides (a var it binds, how it was paid for) is not known
+  // yet, and an unset var reads 0: it is taken as no maximum, as `branchesThatCouldRun` and `spentRemovals` do.
+  const unknown = effect.upTo !== undefined && (readsBindings(effect.upTo) || readsPayment(effect.upTo));
+  const upTo =
+    effect.upTo === undefined || unknown ? Number.POSITIVE_INFINITY : resolveValue(state, effect.upTo, context, deps);
   // RRG 1.8 "Target" p. 42: valid only if some part of the ability can affect it; an enemy at its counter limit (or
   // barred from that counter) cannot take the counter, so where that is the only effect on it, it is not a valid
   // target. The attack label adds no effect (ruling March 19, 2026 – Ruling 2). With another effect that can affect it
@@ -1375,13 +1379,14 @@ function inlinedTargetFault(
   const moves = effects.some((effect) => effect.kind === "moveThreat");
   // An "(attack)" ability's named enemy can be one its player may not attack (guard): judged whatever else is in play.
   // A removal of threat is judged whatever is in play: a scheme with no threat is no target for it.
+  const flat = flattenEffects(effects);
   const judge =
     moves ||
     context.attackLabeled === true ||
     removesThreat(effects) ||
-    flattenEffects(effects).some(isReplaceStatus) ||
+    flat.some(isReplaceStatus) ||
     // An "(to a maximum of X)" placement on a chosen card is judged whatever is in play: a card at X takes none.
-    flattenEffects(effects).some(isCappedSlotPlacement) ||
+    flat.some(isCappedSlotPlacement) ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that

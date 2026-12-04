@@ -94,7 +94,23 @@ const stoke = (more: readonly EffectSpec[]): EffectSpec[] => [
 const STOKE = event("stoke", stoke([]));
 /** The same, "then deal 1 damage to that enemy". */
 const STOKE_ZAP = event("stoke-zap", stoke([zap(1)]));
-const EVENTS = [SPARK, RADIATE, NOVA, KINDLE, IF_FLAME, IF_BOTH, THEN_ZAP, STOKE, STOKE_ZAP];
+/** "Place X flame counters on an enemy (to a maximum of X)", X a value the ability sets as it resolves. */
+const STOKE_X = event("stoke-x", [
+  chooseEnemies(),
+  {
+    kind: "addCounters",
+    target: enemy,
+    counterType: "flame",
+    amount: { kind: "var", name: "x" },
+    upTo: { kind: "var", name: "x" },
+  },
+]);
+/** "Place 1 all-purpose counter on an enemy (to a maximum of 3)." */
+const KINDLE_UP = event("kindle-up", [
+  chooseEnemies(),
+  { kind: "addCounters", target: enemy, counterType: "allPurpose", amount: n(1), upTo: n(3) },
+]);
+const EVENTS = [SPARK, RADIATE, NOVA, KINDLE, IF_FLAME, IF_BOTH, THEN_ZAP, STOKE, STOKE_ZAP, STOKE_X, KINDLE_UP];
 
 const support = (id: string, rule: RuleSpec) => {
   const ability = stubAbility(`${id}.constant`, { trigger: { kind: "constant", rules: [rule] }, effects: [] });
@@ -109,7 +125,14 @@ const BAR = support("bar", {
   counterType: "flame",
   max: n(0),
 });
-const SUPPORTS = [CAP, BAR];
+/** "Each enemy can have at most 5 flame counters." */
+const CAP_5 = support("cap-5", {
+  kind: "counterLimit",
+  card: { categories: ["enemy"] },
+  counterType: "flame",
+  max: n(5),
+});
+const SUPPORTS = [CAP, BAR, CAP_5];
 const deps: EngineDeps = depsOf(...EVENTS.map((e) => e.ability), ...SUPPORTS.map((s) => s.ability));
 
 interface Table {
@@ -322,5 +345,30 @@ describe("a placement of counters an enemy cannot take (RRG 1.8 'Target', p. 42)
     expect(r.offered).toContain(at.villain);
     expect(flameOn(r.state, at.villain)).toBe(3);
     expect(mustInstance(r.state, at.villain).damage).toBe(1);
+  });
+
+  it("to a maximum of X with X not known before the ability resolves: taken as no maximum, every target offered", () => {
+    // An unset var reads 0; judged as such, no target would ever be valid.
+    const at = table([], { villainFlame: 3, minionFlame: 3 });
+    const r = attempt(at, STOKE_X, [at.villain]);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.offeredToPlay).toBe(true);
+    expect([...r.offered].sort()).toEqual([at.villain, at.minion].sort());
+  });
+
+  it("a counterLimit of 5 and a maximum of 3 meet: the smaller room counts, so a card holding 3 is not offered", () => {
+    const at = table([CAP_5], { villainFlame: 3, minionFlame: 2 });
+    const r = attempt(at, STOKE, [at.minion!]);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.offered).toEqual([at.minion]);
+    expect(flameOn(r.state, at.minion!)).toBe(3);
+  });
+
+  it("an all-purpose counter to a maximum of 3 is counted as the type the card defines", () => {
+    const at = table([], { minionFlame: 3 });
+    const r = attempt(at, KINDLE_UP, [at.villain]);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.offered).toEqual([at.villain]);
+    expect(mustInstance(r.state, at.villain).counters.allPurpose).toBe(1);
   });
 });
