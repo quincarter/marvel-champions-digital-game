@@ -101,3 +101,17 @@ describe("deckDetailsModelOf", () => {
     expect(model.status).toMatch(/not usable/i);
   });
 });
+
+describe("a deck with an identity printing (issue #1186)", () => {
+  const printed = (): DeckOption => {
+    const option = optionOf();
+    return { ...option, deck: { ...option.deck, identityPrinting: "x.t.1g" } } as unknown as DeckOption;
+  };
+
+  it("carries the printing through the row and the details, for the hero picture", () => {
+    const row = pickerRows([printed()], "")[0]!;
+    expect(row.identityPrinting).toBe("x.t.1g");
+    expect(deckDetailsOf(row, currentPool()).identityPrinting).toBe("x.t.1g");
+    expect(pickerRows([optionOf()], "")[0]!.identityPrinting).toBeUndefined();
+  });
+});

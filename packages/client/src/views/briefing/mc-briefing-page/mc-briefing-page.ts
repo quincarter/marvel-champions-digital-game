@@ -5,6 +5,7 @@ import "../../../components/briefing/mc-briefing-action-bar/mc-briefing-action-b
 import "../../../components/briefing/mc-briefing-call/mc-briefing-call.js";
 import "../../../components/briefing/mc-briefing-decks/mc-briefing-decks.js";
 import "../../../components/briefing/mc-briefing-easier-start/mc-briefing-easier-start.js";
+import "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.js";
 import "../../../components/briefing/mc-briefing-handled/mc-briefing-handled.js";
 import "../../../components/briefing/mc-briefing-mission/mc-briefing-mission.js";
 import "../../../components/briefing/mc-briefing-modes/mc-briefing-modes.js";
@@ -135,11 +136,19 @@ export class McBriefingPage extends BriefingElement {
   }
 
   #issueSections(m: BriefingPageModel) {
-    const { scheme, mission, shield, easier } = m.sections;
+    const { scheme, mission, shield, easier, variants } = m.sections;
     return html`${scheme ? html`<mc-briefing-scheme .model=${scheme}></mc-briefing-scheme>` : nothing}
     ${mission ? html`<mc-briefing-mission .mission=${mission}></mc-briefing-mission>` : nothing}
     ${shield ? html`<mc-briefing-shield .model=${shield}></mc-briefing-shield>` : nothing}
-    ${easier ? html`<mc-briefing-easier-start ?on=${easier.on}></mc-briefing-easier-start>` : nothing}`;
+    ${easier ? html`<mc-briefing-easier-start ?on=${easier.on}></mc-briefing-easier-start>` : nothing}
+    ${
+      variants && variants.length > 0
+        ? html`<mc-briefing-setup-variants
+            .variants=${variants}
+            ?no-heading=${Boolean(easier)}
+          ></mc-briefing-setup-variants>`
+        : nothing
+    }`;
   }
 
   #modes(m: BriefingPageModel) {

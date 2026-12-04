@@ -70,7 +70,7 @@ function seatHeaderModelOf(header: SeatHeaderView, leases: PictureLeases): SeatH
   const lang = artLanguageNow();
   return {
     title: t("briefing.call.seatTitle", { number: header.seatNumber, hero: header.heroName }).toLocaleUpperCase(),
-    picture: heroFace(leases, header.identityCardId as string),
+    picture: heroFace(leases, header.identityCardId as string, header.identityPrinting),
     stamps: header.deckAspects.map((stamp) => {
       const made = aspectStampOf(stamp.aspect, lang);
       return { aspect: made.aspect, label: made.label };

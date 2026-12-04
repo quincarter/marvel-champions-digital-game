@@ -19,7 +19,7 @@ export interface ModelEnv {
   /** A card scan as the panel draws it: leased while shown, the retry key a failing pack scan is asked again by. */
   readonly scan: (source: ArtSource | null, missing: string) => PictureSource;
   /** The identity's hero picture, as a cover crop around the face. */
-  readonly heroPicture: (identity: HeroIdentityCard) => PictureSource;
+  readonly heroPicture: (identity: HeroIdentityCard, printing?: string) => PictureSource;
   /** A control's key / pad glyph while a keyboard or pad is in use. */
   readonly glyph: (
     key: string,

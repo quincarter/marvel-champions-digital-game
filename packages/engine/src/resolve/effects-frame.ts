@@ -134,6 +134,7 @@ import {
   cannotBeHealed,
   cannotChooseOption,
   cannotChooseToDiscard,
+  cannotFlip,
   cannotTakeDamage,
   cannotThwart,
   costsPayableByAnyPlayer,
@@ -212,17 +213,22 @@ import {
   putIntoPlayControlIsChosen,
   putIntoPlayControllerSlot,
   putIntoPlayHostSlot,
+  flipHostSlot,
+  effectPerformerOf,
   threatRemoverOf,
   unengagedActivatesAgainst,
+  abilityIdOf,
 } from "./apply-effect.js";
 import { applyFindCard, findCandidates } from "./find.js";
 import { putIntoPlayHostCandidates } from "./reveal.js";
+import { flipHostCandidates } from "./other-face.js";
 import { controllerOfArea, joinGameArea } from "./game-areas.js";
 import { damageGroupFrame } from "./damage-group.js";
 import { endedAttackAssignment } from "./eliminated-attack.js";
 import { eachEncounterCard, selectCards, shuffleSeparateDeck } from "./cards.js";
 import {
   abilityFrame,
+  addFrameSlots,
   addFrameVars,
   eventFrame,
   type Frame,
@@ -265,6 +271,7 @@ import { hasPerPlayerMainSchemes } from "../per-player-main-schemes.js";
 import { executePairCards } from "./pair-cards.js";
 import { executeSequentialDamage } from "./sequential-damage.js";
 import { markPreThenUnresolved } from "./then.js";
+import { announceChosenTargets, announceFixedTargets } from "./targeted.js";
 import {
   DELEGABLE_COST_PARTS,
   type Command,
@@ -283,6 +290,7 @@ export const contextOf = (frame: Frame<"effects">, deps: EngineDeps): EffectCont
   event: frame.event,
   bindings: frame.bindings,
   vars: frame.vars,
+  ...(frame.abilityId !== undefined ? { abilityId: frame.abilityId } : {}),
   ...(frame.abilityId !== undefined ? reachOf(deps.abilities[frame.abilityId]) : {}),
   ...(frame.abilityId !== undefined ? attackIgnoringOf(deps.abilities[frame.abilityId]) : {}),
   ...(frame.guardsAtInitiation ? { attackGuardFrom: frame.guardsAtInitiation } : {}),
@@ -506,6 +514,7 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
       cursor: frame.cursor + 1,
       bindings: { ...frame.bindings, [effect.slot]: chosen },
     });
+    announceChosenTargets(ctx, frame, chosen);
     return;
   }
   if (effect.kind === "discardFromHand" && effect.random !== true)
@@ -537,6 +546,7 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   }
   if (effect.kind === "putIntoPlay" && askPutIntoPlayController(ctx, frame, effect, context)) return;
   if (effect.kind === "putIntoPlay" && askPutIntoPlayHost(ctx, frame, effect, context)) return;
+  if (effect.kind === "flipCard" && askFlipHost(ctx, frame, effect, context)) return;
   // docs/phase7-wave9.md §3.6: which of a card's counters "1 all-purpose counter" is, where its types differ.
   if (
     (effect.kind === "removeCounters" || effect.kind === "moveCounters") &&
@@ -544,6 +554,8 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   )
     return;
 
+  // "When X is targeted" (issue #1177): the characters this effect is directed at, announced before it resolves.
+  if (announceFixedTargets(ctx, frame, effect, context)) return;
   setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
   applyEffect(ctx, effect, context, frame);
 }
@@ -720,6 +732,47 @@ function askPutIntoPlayHost(
       requestChoice(ctx, {
         playerId: controller,
         prompt: { kind: "chooseTarget", slot: "putIntoPlayHost", abilityId: null },
+        options: cardOptions(ctx, hosts),
+        minSelections: 1,
+        maxSelections: 1,
+        frameId: frame.frameId,
+      });
+      return true;
+    }
+    const [host] = frame.answer.map((answer) => asInstanceId(answer)).filter((answer) => hosts.includes(answer));
+    setFrame(ctx, { ...frame, answer: null, bindings: { ...frame.bindings, [slot]: [host ?? hosts[0]!] } });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The host question of a `flipCard` turning a card to an upgrade face whose "attach to" text allows several hosts: the
+ * upgrade's new controller chooses one (RRG 1.8 "Upgrade", p. 46; "Choose", p. 12), as when an upgrade is played or put
+ * into play (`askPutIntoPlayHost`). Asked before the flip, one card per pass; the answer is kept in the frame's
+ * bindings (`flipHostSlot`) for the flip to read (`flipToOtherFace`). Returns true while a question is open or was
+ * just answered.
+ */
+function askFlipHost(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "flipCard" }>,
+  context: EffectContext,
+): boolean {
+  const inPlay = cardsInPlay(ctx.state);
+  // The player the new face goes to, as the flip reads it (`applyEffect flipCard`).
+  const [named] = effect.controller ? resolvePlayers(ctx.state, effect.controller, context) : [];
+  const playerId = named ?? context.controllerId ?? ctx.state.firstPlayerId;
+  for (const id of resolveRef(ctx.state, effect.target, context)) {
+    const slot = flipHostSlot(id);
+    if (frame.bindings[slot] || !inPlay.includes(id)) continue;
+    if (cannotFlip(ctx.state, ctx.deps, id, context.controllerId)) continue;
+    const hosts = flipHostCandidates(ctx.state, ctx.deps, id, playerId);
+    if (hosts.length < 2) continue;
+    if (frame.answer === null) {
+      requestChoice(ctx, {
+        playerId,
+        prompt: { kind: "chooseTarget", slot: "flipHost", abilityId: null },
         options: cardOptions(ctx, hosts),
         minSelections: 1,
         maxSelections: 1,
@@ -1346,8 +1399,18 @@ function executePlayFromHand(
         },
       );
   };
+  // `bind` ("If you do", Matter Manipulation, `x.powerhouse-dh`): `<bind>.count` is 1 and the slot `<bind>` holds the
+  // card once it is played, and the count is 0 when nothing is (declined, none playable, the payment short).
+  const playedCount = effect.bind === undefined ? null : `${effect.bind}.count`;
+  const reportPlay = (playFrameId: FrameId | null, played: InstanceId): void => {
+    grantWhileResolving(playFrameId, played);
+    if (!effect.bind || !playedCount || !playFrameId) return;
+    addFrameVars(ctx, frame.frameId, { [playedCount]: 1 });
+    addFrameSlots(ctx, frame.frameId, { [effect.bind]: [played] });
+  };
   const step = frame.vars["_play.step"] ?? 0;
   const vars = Object.fromEntries(Object.entries(frame.vars).filter(([key]) => !key.startsWith("_play.")));
+  if (playedCount && vars[playedCount] === undefined) vars[playedCount] = 0;
   const bindings = Object.fromEntries(Object.entries(frame.bindings).filter(([key]) => !key.startsWith("_play.")));
   const done = (): void => setFrame(ctx, { ...frame, answer: null, vars, bindings, cursor: frame.cursor + 1 });
   // A searched deck (`from: "deck"`, Fetch Quest; docs/phase7-wave6.md §3.70) is shuffled "upon completion of that game
@@ -1467,7 +1530,7 @@ function executePlayFromHand(
     const choices = hostChoicesForEffectPlay(ctx, playerId, card);
     if (!paying && choices.length <= 1) {
       finish();
-      grantWhileResolving(playIgnoringCost(ctx, playerId, card, from, playBindings, chosen, timing, into), card);
+      reportPlay(playIgnoringCost(ctx, playerId, card, from, playBindings, chosen, timing, into), card);
       return;
     }
     setFrame(ctx, {
@@ -1510,10 +1573,7 @@ function executePlayFromHand(
   const [chosenHost] = frame.bindings["_play.host"] ?? [];
   if (!paying) {
     finish();
-    grantWhileResolving(
-      playIgnoringCost(ctx, playerId, card, from, playBindings, action, timing, into, chosenHost),
-      card,
-    );
+    reportPlay(playIgnoringCost(ctx, playerId, card, from, playBindings, action, timing, into, chosenHost), card);
     return;
   }
   const attachTo = chosenHost ?? hostForEffectPlay(ctx, playerId, card) ?? null;
@@ -1551,7 +1611,7 @@ function executePlayFromHand(
   const payment = paymentsFromOptionIds(frame.answer ?? []);
   finish();
   // `playWithPayment` adds the destination's reduction to the effect's own, and uses it up.
-  grantWhileResolving(
+  reportPlay(
     playWithPayment(ctx, playerId, card, payment, attachTo, reduction, playBindings, action, from, undefined, into),
     card,
   );
@@ -1710,7 +1770,7 @@ function executeDivide(
       const blocked = thwartBlockedOn(
         ctx.state,
         ctx.deps,
-        { thwarterInstanceId: thwarter, playerId: thwartingPlayer },
+        { thwarterInstanceId: thwarter, playerId: thwartingPlayer, ...abilityIdOf(frame) },
         schemeInstanceId,
       );
       if (blocked) {
@@ -1727,6 +1787,7 @@ function executeDivide(
         sourceInstanceId: frame.selfInstanceId,
         // One thwart, however many schemes take a share (RRG 1.8 "Thwart", p. 44; `thwart-session.ts`).
         abilityFrameId: abilityRootFrameId(ctx.state, frame),
+        ...abilityIdOf(frame),
       });
     }
     pushEvents(ctx, thwarts);
@@ -1740,6 +1801,7 @@ function executeDivide(
       amount: points + threatBonus,
       sourceInstanceId: frame.selfInstanceId,
       playerId: threatRemoverOf(ctx, frame),
+      ...abilityIdOf(frame),
     })),
   );
 }
@@ -1808,7 +1870,7 @@ function executeHealDivide(
       targetInstanceId,
       amount: points,
       sourceInstanceId: frame.selfInstanceId,
-      playerId: threatRemoverOf(ctx, frame),
+      playerId: effectPerformerOf(ctx, frame),
     })),
     effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null,
   );
@@ -2128,16 +2190,35 @@ function executeChangeForm(
   const cleaned = Object.fromEntries(
     Object.entries(vars).filter(([key]) => !key.startsWith(HERO_FORM) && !key.startsWith(FORM_COST)),
   );
-  setFrame(ctx, { ...frame, answer: null, vars: cleaned, cursor: frame.cursor + 1 });
+  // `bind` ("Then, if you changed to [Invisible]", Spectral Shift, `x.invisible-woman-dh`): `<bind>.changed` counts the
+  // players whose form this changed, and `<bind>.heroForm` is the hero face changed to, from 1 (0: alter-ego). A change
+  // an interrupt window holds up (`formChanging`) reports once it is made (`applyEvent`), so one an interrupt cancels
+  // reads 0, as does one a `cannotChangeForm` rule or an unpaid cost stops.
+  const bind = effect.bind;
+  setFrame(ctx, {
+    ...frame,
+    answer: null,
+    vars: bind === undefined ? cleaned : { [`${bind}.changed`]: 0, [`${bind}.heroForm`]: 0, ...cleaned },
+    cursor: frame.cursor + 1,
+  });
   const changed: TriggerEvent[] = [];
   for (const { playerId, to, heroForm } of changes) {
     // RRG 1.8 "Cost" (p. 14): unpaid, "the effect associated with the costs does not occur".
     if (vars[`${FORM_COST}${playerId}`] === FORM_COST_UNPAID) continue;
     const event = changeIdentityForm(ctx, playerId, to, false, heroForm);
     if (event) changed.push(event);
+    if (bind !== undefined && event?.kind === "formChanged")
+      addFrameVars(ctx, frame.frameId, formChangeResult(bind, to, heroForm));
   }
-  pushEvents(ctx, changed);
+  const held = changed.filter((event) => event.kind === "formChanging");
+  pushEvents(ctx, changed, bind !== undefined && held.length > 0 ? { frameId: frame.frameId, prefix: bind } : null);
 }
+
+/** A `changeForm` effect's `bind` results for one change it made (`<bind>.changed`, `<bind>.heroForm`). */
+const formChangeResult = (prefix: string, to: "hero" | "alterEgo", heroForm: number): Record<string, number> => ({
+  [`${prefix}.changed`]: 1,
+  ...(to === "hero" ? { [`${prefix}.heroForm`]: heroForm + 1 } : {}),
+});
 
 /** What a `changeForm` effect's cost prompt shows: the resources asked for, and how many must be of one type. */
 function formChangeCostAsked(
@@ -4468,6 +4549,7 @@ function requestTargetChoice(
   if (forcedEnemyTeamChoice(effect) && legal.length === 1) {
     emit(ctx, { type: "targetChosen", slot: effect.slot, instanceIds: legal });
     setFrame(ctx, { ...frame, cursor: frame.cursor + 1, bindings: { ...frame.bindings, [effect.slot]: legal } });
+    announceChosenTargets(ctx, frame, legal);
     return;
   }
   requestChoice(ctx, {

@@ -82,13 +82,14 @@ export function startModel(identity: HeroIdentityCard, env: ModelEnv): StartFrom
 }
 
 /** The chosen identity above the builder: its picture, name and a "Read card" cue. */
-export function identityRowModel(identity: HeroIdentityCard, env: ModelEnv): IdentityRowModel {
+export function identityRowModel(identity: HeroIdentityCard, env: ModelEnv, printing?: string): IdentityRowModel {
   return {
     cardId: identity.id as string,
+    ...(printing ? { printing } : {}),
     label: t("deckBuilder.identity"),
     name: qualifiedHeroName(identity),
     cue: t("deckBuilder.readCard"),
-    picture: env.heroPicture(identity),
+    picture: env.heroPicture(identity, printing),
   };
 }
 

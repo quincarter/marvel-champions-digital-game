@@ -27,6 +27,7 @@
 
 import type { AnyCard, CardId } from "@mc/content";
 import type { EngineDeps } from "../abilities.js";
+import { upgradeHostCandidates } from "../attachment-hosts.js";
 import { type Ctx, emit, moveCard, pushFrames, updateInstance } from "../ctx.js";
 import { leavePlay, leavePlayAtOnce, recordTuckedDiscard, waitsForHostStep } from "../effects.js";
 import type { InstanceId, PlayerId } from "../ids.js";
@@ -45,9 +46,10 @@ import { cardsInPlay, controllerOf } from "../select.js";
 import { cardFlippedEvent, type HostStep, type TriggerEvent } from "../trigger-events.js";
 import { engagedEvent } from "./apply-effect.js";
 import { announceNewFaceEntersPlay, eventFrame, pushEvents } from "./frames.js";
-import { NO_STATUSES } from "../state.js";
+import { type GameState, NO_STATUSES } from "../state.js";
 import { matchingCardInPlay } from "../unique.js";
 import { attachmentHostCandidates, revealNewFaceFrame } from "./reveal.js";
+import { settleUpgradeControl } from "./attach.js";
 
 export function flipToOtherFace(
   ctx: Ctx,
@@ -59,6 +61,8 @@ export function flipToOtherFace(
   flippedBy: PlayerId | null = null,
   /** The counter types kept through a change of card type (`flipCard.keepCounters`). */
   keepCounters: readonly string[] = [],
+  /** The host its new controller chose for an upgrade face with several legal ones (`flipHostCandidates`). */
+  chosenHost: InstanceId | null = null,
 ): boolean | "waiting" {
   const from = cardOf(ctx.state, id);
   const otherId: CardId | undefined = from?.otherFaceId;
@@ -73,6 +77,7 @@ export function flipToOtherFace(
     ...(reveal ? { reveal: true } : {}),
     ...(flippedBy ? { flippedBy } : {}),
     ...(keepCounters.length > 0 ? { keepCounters } : {}),
+    ...(chosenHost ? { host: chosenHost } : {}),
   };
   // Its attachments are discarded: their "when this leaves play" interrupts first, with it unflipped (§4.1 Q32 of
   // docs/phase7-wave5.md); the flip then runs from the stack (`runHostStep`).
@@ -114,7 +119,7 @@ export function flipToOtherFace(
     typeChanged,
     ...(Object.keys(counters).length > 0 ? { keptCounters: counters } : {}),
   });
-  if (typeChanged) relocate(ctx, id, to, playerId, deps);
+  if (typeChanged) relocate(ctx, id, to, playerId, deps, chosenHost);
   const flippedFrame = reveal ? [eventFrame(ctx, cardFlippedEvent(id, flippedBy))] : [];
   if (!cardsInPlay(ctx.state).includes(id)) {
     pushFrames(ctx, flippedFrame);
@@ -146,6 +151,26 @@ export function flipToOtherFace(
 }
 
 /**
+ * The legal hosts the upgrade face of `id` would have if it flipped now under `playerId` (`upgradeHostCandidates` read
+ * on the card as its other face): empty unless that face is an upgrade with "attach to" text (RRG 1.8 "Upgrade", p.
+ * 46). Read before the flip so its new controller can be asked to choose among several (`flipCard`), as the play of an
+ * upgrade asks before it attaches.
+ */
+export function flipHostCandidates(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+): readonly InstanceId[] {
+  const instance = getInstance(state, id);
+  const otherId = cardOf(state, id)?.otherFaceId;
+  const to = otherId !== undefined ? state.cardPool[otherId] : undefined;
+  if (!instance || to?.type !== "upgrade" || !to.attachesTo) return [];
+  const flipped = { ...instance, cardId: to.id, flipped: false, faceup: true, attachments: [], controllerId: playerId };
+  return upgradeHostCandidates({ ...state, instances: { ...state.instances, [id]: flipped } }, deps, id, playerId);
+}
+
+/**
  * RRG 1.8 "Unique Icon" (pp. 45-46): "A non-villain card in an out-of-play state that matches a card in play cannot
  * enter play. If the out-of-play card is: a player card, it cannot be played or put into play. Any effect that attempts
  * to do so has no effect. A non-villain encounter card, it is discarded and any effects of it entering play are
@@ -173,7 +198,14 @@ function blockedByUniqueRule(ctx: Ctx, id: InstanceId, to: AnyCard, playerId: Pl
   return true;
 }
 
-function relocate(ctx: Ctx, id: InstanceId, to: AnyCard, playerId: PlayerId, deps: EngineDeps): void {
+function relocate(
+  ctx: Ctx,
+  id: InstanceId,
+  to: AnyCard,
+  playerId: PlayerId,
+  deps: EngineDeps,
+  chosenHost: InstanceId | null,
+): void {
   // A side scheme that is no longer one leaves its game area's scheme list (split areas, docs/phase7-wave2.md §3.1).
   if (to.type !== "side_scheme" && ctx.state.gameAreas.some((a) => a.sideSchemeIds.includes(id))) {
     ctx.state = {
@@ -197,10 +229,28 @@ function relocate(ctx: Ctx, id: InstanceId, to: AnyCard, playerId: PlayerId, dep
       break;
     case "ally":
     case "support":
-    case "upgrade":
       moveCard(ctx, id, { kind: "playArea", playerId });
       updateInstance(ctx, id, (i) => ({ ...i, controllerId: playerId, engagedWith: null }));
       break;
+    // An upgrade face (RRG 1.8 "Upgrade", p. 46): with no "attach to" text it attaches to nothing and stays loose in
+    // its controller's play area, near their identity. With the text it attaches to a host the text allows, the one
+    // its controller chose when several are legal (`flipHostCandidates`, asked before the flip; RRG 1.8 "Choose", p.
+    // 12), else the only one; with none it stays loose, since the card never leaves play (RRG 1.8 "Flip", p. 20). A
+    // chosen host no longer legal once the flip has discarded what it must falls back to the first legal one. No base
+    // card flips into an upgrade (#1198).
+    case "upgrade": {
+      updateInstance(ctx, id, (i) => ({ ...i, controllerId: playerId, engagedWith: null }));
+      const hosts = to.attachesTo ? upgradeHostCandidates(ctx.state, deps, id, playerId) : [];
+      const host = chosenHost !== null && hosts.includes(chosenHost) ? chosenHost : hosts[0];
+      if (host === undefined) {
+        moveCard(ctx, id, { kind: "playArea", playerId });
+        break;
+      }
+      moveCard(ctx, id, { kind: "attachment", hostInstanceId: host });
+      // On a card another player controls, that player controls it (RRG 1.8 "Ownership and Control", p. 31).
+      settleUpgradeControl(ctx, id, playerId);
+      break;
+    }
     // An obligation lives in a player's play area, never the villain's (RRG 1.8 "Obligation", p. 30; "Play Area"):
     // the player the flip names (`flipCard.controller`: Now It's Personal's "Give to the first player", MC56 p. 16;
     // Reactivate Defenses' defeating player, `mut_gen` 32174b), else the flipping effect's player. It holds it as

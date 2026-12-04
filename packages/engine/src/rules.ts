@@ -11,7 +11,7 @@ import {
 } from "./abilities.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { attackKeywordsOf, hasKeyword } from "./keywords.js";
-import type { AnyCard, CardId, SchemeIcon } from "@mc/content";
+import type { AbilityId, AnyCard, CardId, SchemeIcon } from "@mc/content";
 import {
   areaOfCard,
   cardOf,
@@ -359,6 +359,23 @@ export function damagePreventerOf(
 }
 
 /**
+ * The card whose `preventAttackDamageAtMost` constant prevents all of an attack's damage that would have this target
+ * take `taken` (positive, at most the rule's amount), or null: the first such rule in the order constants are read.
+ */
+export function smallAttackDamagePreventerOf(
+  state: GameState,
+  deps: EngineDeps,
+  targetId: InstanceId,
+  taken: number,
+): InstanceId | null {
+  if (taken <= 0) return null;
+  const found = activeRules(state, deps, "preventAttackDamageAtMost").find(
+    ({ rule, context }) => taken <= rule.amount && matchesQuery(state, targetId, rule.target, context),
+  );
+  return found?.context.selfInstanceId ?? null;
+}
+
+/**
  * An ally's consequential damage being applied (docs/phase7-wave6.md §3.31): the basic power it follows, and its
  * `dealDamage` frame's event, vars and slots, where that power reported its results (`attack.defeated`, slot
  * `attack.damaged`; `pushConsequentialDamage`). Absent for every other damage, so a rule scoped to consequential damage
@@ -527,6 +544,10 @@ function lastKnownFromAttack(damage: ConsequentialDamage): EffectContext["lastKn
  *
  * A rule with `exceptFromSource` ("except by Daredevil or Matt Murdock", docs/phase7-wave11.md §3.5) blocks every
  * removal except one whose `removingCards` (a thwart's thwarting character, else the removing card) include a match.
+ *
+ * A rule with `exceptAbility` (issue #1168) blocks every removal except one made by that ability (`abilityId`: the
+ * ability whose effect removes the threat, or whose "(thwart)" thwart does; null for a basic thwart and for a removal
+ * no ability makes).
  */
 export const threatCannotBeRemoved = (
   state: GameState,
@@ -536,6 +557,7 @@ export const threatCannotBeRemoved = (
   removerId: PlayerId | null = null,
   characterId: InstanceId | null = null,
   removingCards: readonly InstanceId[] = [],
+  abilityId: AbilityId | null = null,
 ): boolean =>
   activeRules(state, deps, "threatCannotBeRemoved").some((active) => {
     const { rule, context } = active;
@@ -554,6 +576,7 @@ export const threatCannotBeRemoved = (
     }
     const fromSource = rule.exceptFromSource;
     if (fromSource && removingCards.some((id) => matchesQuery(state, id, fromSource, context))) return false;
+    if (rule.exceptAbility !== undefined && abilityId === rule.exceptAbility) return false;
     if (!rule.player) return ruleBindsPlayer(active, removerId);
     return removerId !== null && rulePlayers(state, { player: rule.player }, active).includes(removerId);
   });
@@ -590,9 +613,12 @@ export const cannotThwart = (
    * §3.77). Without it such a rule never applies: it restricts one character, never the player as a whole.
    */
   thwarterId?: InstanceId | null,
+  /** The thwart is a basic thwart, so a `basicOnly` rule ("cannot use basic powers", issue #1174) binds it too. */
+  basic = false,
 ): boolean =>
   activeRules(state, deps, "cannotThwart").some((active) => {
     const { rule, context } = active;
+    if (rule.basicOnly === true && !basic) return false;
     if (rule.schemes && (schemeId === undefined || !matchesQuery(state, schemeId, rule.schemes, context))) {
       return false;
     }
@@ -1345,6 +1371,17 @@ export const cannotPlayCard = (state: GameState, deps: EngineDeps, playerId: Pla
   );
 
 /**
+ * Whether `playerId` is forbidden to spend this card as a resource (`RuleSpec cannotSpendCards`, issue #1174): `cards`
+ * is matched with the "you" `player` is resolved in, as `cannotPlayCard`'s is.
+ */
+export const cannotSpendCard = (state: GameState, deps: EngineDeps, playerId: PlayerId, id: InstanceId): boolean =>
+  activeRules(state, deps, "cannotSpendCards").some(
+    (active) =>
+      rulePlayers(state, active.rule, active).includes(playerId) &&
+      matchesQuery(state, id, active.rule.cards, active.context),
+  );
+
+/**
  * Whether a rule stops this card from entering play (`RuleSpec cannotEnterPlay`, docs/phase7-wave8.md §3.43): the one
  * answer for a play, for an effect that puts a card into play and for a choice of a card to put into play. About a
  * card out of play; the callers ask it only for a card that would enter play.
@@ -2070,6 +2107,16 @@ export const notDefeatedWithoutThreat = (state: GameState, deps: EngineDeps, id:
   activeRules(state, deps, "notDefeatedWithoutThreat").some(({ rule, context }) =>
     matchesQuery(state, id, rule.target, context),
   );
+
+/**
+ * The printed card ids of the cards whose `defeatedWithoutThreat` rule covers `id` (a card that is not a side scheme,
+ * defeated at no threat; #1198), so the caller can hold each against RRG 1.8 "Permanent" (p. 32). Empty when none do.
+ */
+export const defeatedWithoutThreatSources = (state: GameState, deps: EngineDeps, id: InstanceId): readonly CardId[] =>
+  activeRules(state, deps, "defeatedWithoutThreat").flatMap(({ rule, context }) => {
+    const source = context.selfInstanceId === null ? undefined : state.instances[context.selfInstanceId];
+    return source && matchesQuery(state, id, rule.target, context) ? [source.cardId] : [];
+  });
 
 /** Where a scheme activation by this enemy places its threat instead of the main scheme (`schemeThreatDestination`), or null. */
 export function schemeThreatDestination(state: GameState, deps: EngineDeps, enemyId: InstanceId): InstanceId | null {

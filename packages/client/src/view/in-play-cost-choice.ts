@@ -22,6 +22,7 @@ import {
   inPlayCostCandidates,
   inPlayPicksOf,
   resolveValue,
+  statusPickUnits,
   type AbilityCost,
   type AbilityDefinition,
   type CostChoices,
@@ -121,7 +122,8 @@ export function beginInPlayCostChoice(
   const found = inPlayPicksOf(cost).map(({ mode, pick }) => ({
     mode,
     pick,
-    candidates: inPlayCostCandidates(state, deps, ref.instanceId, playerId, mode, pick),
+    // A status pick offers each status card, so a character holding two is a candidate twice (#1172).
+    candidates: statusPickUnits(state, pick, inPlayCostCandidates(state, deps, ref.instanceId, playerId, mode, pick)),
   }));
   const asked = found.filter(({ pick, candidates }) => !pick.each && candidates.length > pick.min);
   if (asked.length === 0) return null;
@@ -189,17 +191,30 @@ export function offeredNow(choice: InPlayCostChoiceState): readonly InstanceId[]
   return currentSlot(choice).candidates.filter((id) => !earlier.has(id));
 }
 
-/** Adds or removes one card from the current slot. A card not offered, or one past the cap, changes nothing. */
+/**
+ * Adds or removes one card from the current slot. A card not offered, or one past the cap, changes nothing. A card
+ * offered more than once (a status pick's character holding several status cards) is added again until it is picked
+ * as often as it is offered, and the click after that removes it.
+ */
 export function toggleInPlayPick(choice: InPlayCostChoiceState, id: InstanceId): InPlayCostChoiceState {
   const slot = currentSlot(choice);
-  if (!offeredNow(choice).includes(id)) return choice;
+  const offered = offeredNow(choice).filter((other) => other === id).length;
+  if (offered === 0) return choice;
   const picked = choice.picks[slot.slot] ?? [];
-  if (picked.includes(id)) {
-    return { ...choice, picks: { ...choice.picks, [slot.slot]: picked.filter((p) => p !== id) } };
+  const taken = picked.filter((p) => p === id).length;
+  if (taken < offered && picked.length < slot.max) {
+    return { ...choice, picks: { ...choice.picks, [slot.slot]: [...picked, id] } };
   }
-  if (picked.length >= slot.max) return choice;
-  return { ...choice, picks: { ...choice.picks, [slot.slot]: [...picked, id] } };
+  if (taken === 0) return choice;
+  return { ...choice, picks: { ...choice.picks, [slot.slot]: picked.filter((p) => p !== id) } };
 }
+
+/** A card's option id on the sheet: its instance id, or `<id>#2` for its second status card (as `askCostPick`). */
+const unitOptionIds = (ids: readonly InstanceId[]): readonly string[] =>
+  ids.map((id, index) => {
+    const nth = ids.slice(0, index).filter((other) => other === id).length;
+    return nth === 0 ? id : `${id}#${nth + 1}`;
+  });
 
 /**
  * Whether the current slot's picks are a count its cost takes, and, for a cost with a combined threshold, a total that
@@ -238,6 +253,8 @@ const VERB: Readonly<Record<InPlayCostMode, string>> = {
   return: "return to hand",
   damage: "damage",
   flip: "flip",
+  status: "discard a status card from",
+  choose: "choose",
 };
 
 /** What the cost is doing to the cards, as a verb for "Choose cards to …". */
@@ -436,7 +453,10 @@ export function inPlayCostPendingChoice(
     prompt: { kind: "chooseCostCards", instanceId: choice.source, abilityId, slot: slot.slot, mode: slot.mode },
     minSelections: slot.min,
     maxSelections: Math.min(slot.max, offered.length),
-    options: offered.map((id) => ({ optionId: id, label: cardName(state, id), ref: { kind: "card", instanceId: id } })),
+    options: unitOptionIds(offered).map((optionId, index) => {
+      const id = offered[index]!;
+      return { optionId, label: cardName(state, id), ref: { kind: "card", instanceId: id } };
+    }),
     frameId: null,
     ordered: false,
     soleDecider: false,
@@ -446,8 +466,13 @@ export function inPlayCostPendingChoice(
 
 /** The current slot answered with exactly these cards (the sheet's selection); cards not offered are left out. */
 export function withSlotPicks(choice: InPlayCostChoiceState, ids: readonly string[]): InPlayCostChoiceState {
-  const offered = new Set<string>(offeredNow(choice));
+  const units = offeredNow(choice);
+  const offered = new Set<string>(unitOptionIds(units));
   const slot = currentSlot(choice);
-  const picks = ids.filter((id) => offered.has(id)).slice(0, slot.max) as InstanceId[];
+  // An option id is an instance id, or `<id>#n` for a status pick's nth status card on it.
+  const picks = ids
+    .filter((id) => offered.has(id))
+    .slice(0, slot.max)
+    .map((id) => id.replace(/#\d+$/, "") as InstanceId);
   return { ...choice, picks: { ...choice.picks, [slot.slot]: picks } };
 }

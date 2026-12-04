@@ -21,6 +21,7 @@ export const EXACT_ES: Readonly<Record<string, string>> = {
   "Heroic level": "Nivel heroico",
   Skirmish: "Escaramuza",
   Off: "No",
+  Random: "Al azar",
   "On · the scenario's own skirmish rule": "Sí · la regla de escaramuza del escenario",
   "Main scheme": "Plan principal",
   Villain: "Villano",
@@ -100,6 +101,13 @@ export const RULES_ES: readonly Rule[] = [
   [/^House rule: (.+)$/, (name) => `Regla de la casa: ${name}`],
   [/^Set-aside modular set (\d+)$/, (n) => `Conjunto modular apartado ${n}`],
   [/^Heroic (\d+)$/, (n) => `Heroico ${n}`],
+  [/^Modular set with (.+)$/, (name) => `Conjunto modular con ${name}`],
+  [
+    /^(.+) sets one of these modular sets aside with itself at setup and shuffles it into the encounter deck when it is revealed\.(?: (.+) is always set aside with it too\.)?$/,
+    (scheme, fixed) =>
+      `${scheme} aparta al preparar la partida uno de estos conjuntos modulares junto a sí mismo y lo baraja en el mazo de Encuentro cuando se revela.${fixed ? ` ${fixed} también se aparta siempre con él.` : ""}`,
+  ],
+  [/^On · stages (\S+) to (\S+)$/, (a, b) => `Sí · etapas ${a} a ${b}`],
   [/^Required by (.+) · (\d+) cards?$/, (villain, n) => `Lo exige ${villain} · ${plural(n, "carta", "cartas")}`],
   [/^(\d+) cards?$/, (n) => plural(n, "carta", "cartas")],
   [/^(\d+) sets?$/, (n) => plural(n, "conjunto", "conjuntos")],

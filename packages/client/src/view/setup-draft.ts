@@ -43,6 +43,7 @@ import type { HorsemanSides, SessionConfig } from "../engine/host.js";
 import type { DeckOption } from "./deck-list-model.js";
 import type { DeckSwap, KeptConflict } from "./name-conflicts.js";
 import { EMPTY_ROSTER_FILTER, type RosterFilter } from "./roster-filter.js";
+import { packSchemeSessionChoices } from "./pack-scheme-sets.js";
 import { rollSeed } from "./seed.js";
 import {
   draftModes,
@@ -158,6 +159,16 @@ export interface SetupDraft {
    * scenario keeps it; `toSessionConfig` sends it and the host embeds each rule still installed (`withLoadedPacks`).
    */
   readonly houseRules?: readonly string[];
+  /**
+   * A pack scenario's optional setup variant switched on (`Scenario.setupVariants`, e.g. Doom Mode, #1194), by id; absent
+   * or `null` is none. Only ever holds what the scenario offers in this mode (`reconcileWithOffer`).
+   */
+  readonly setupVariantId?: string | null;
+  /**
+   * The option taken at each of a pack scenario's `mainSchemeModularSets` entries with choices (#1193), by main scheme
+   * card id: an index into its `choices`. A scheme absent here takes the scenario's recommendation, else a random option.
+   */
+  readonly mainSchemeModularChoices?: Readonly<Record<string, number>>;
 }
 
 /** The picks only a Civil War scenario has. The modular sets are the draft's own `modularSetIds` (`null` is the four recommended). */
@@ -648,6 +659,8 @@ export function toSessionConfig(
       ? { horsemanSides: options.horsemanSides as HorsemanSides }
       : {}),
     ...(options.easierStart ? { easierStart: true } : {}),
+    ...(options.setupVariantId ? { setupVariantId: options.setupVariantId } : {}),
+    ...(packSchemeSessionChoices(draft) ? { mainSchemeModularChoices: packSchemeSessionChoices(draft)! } : {}),
     ...villainSessionFields(options.villainId, offerOf(draft).villains),
     ...(mainSchemePicks ? { mainSchemePicks } : {}),
     ...(options.civilWar

@@ -6,15 +6,19 @@ import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { discardZoneFor, locateCard, mustCardOf, mustInstance, mustPlayer, scenarioPlayAreaOf } from "../query.js";
 import { attachedOnlyWhileInPlay, cardsInPlay, controllerOf, PLAYED_VIA_SLOT, printedAbilityRefs } from "../select.js";
 import {
+  PAID_AS_PREFIX,
   PAID_CARDS_SLOT,
   PAID_IN_PLAY_CARDS_SLOT,
   paymentVarsIn,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
   type Bindings,
   type StackFrame,
   type UndeclaredWilds,
   type Vars,
 } from "../stack.js";
-import type { TriggerEvent } from "../trigger-events.js";
+import { PLAYED_DAMAGED_ENEMIES_RESULT, PLAYED_SCHEMES_RESULT, type TriggerEvent } from "../trigger-events.js";
+import { RESOURCE_TYPES, type ResourceType } from "../resources.js";
 import { additionalPlayCostOf, type PlayOrigin } from "../actions.js";
 import {
   endUntilCardPlayedEffects,
@@ -28,7 +32,7 @@ import { checkDefeats } from "./defeat.js";
 import { declareWildTypes } from "./declare-wilds.js";
 import { enterPlay, playerSideSchemeEntersPlay, schemeEntryThreat } from "./enter-play.js";
 import { placeInScenarioPlayArea } from "./game-areas.js";
-import { abilityFrame, announce, base, pushEffects, type Frame, pushEvent } from "./frames.js";
+import { abilityFrame, announce, base, pushEffects, type Frame, pushEvent, pushEvents } from "./frames.js";
 import { heard } from "./triggers.js";
 
 /** The play's origin as its trigger events carry it (`TriggerEvent cardPlayed.from` / `countsAsFrom`). */
@@ -105,6 +109,46 @@ function openBeingPlayedWindow(ctx: Ctx, frame: Frame<"playCard">): void {
   if (heard(ctx.state, ctx.deps, beingPlayed)) pushEvent(ctx, beingPlayed);
 }
 
+/**
+ * The resource types among the resources paid toward a play's cost (`TriggerEvent cardPaidFor.paidTypes`), from the
+ * play's `paid.*` vars: each wild as its player declared it where the payment recorded declared types (`paid.as.*`),
+ * otherwise each resource as generated, a wild as `"wild"`. Empty when the cost took nothing (`paid.count` 0: RRG 1.8
+ * "Cost", p. 13, overpaid resources "were not paid for that cost"; FAQ "Unstoppable Force (#6)", p. 60). Without a
+ * declaration, which of several generated resources were the overpaid ones is not recorded, so every type generated
+ * is listed: the player names the overpaid ones (FFG ruling May 16, 2024, #187).
+ */
+export function paidResourceTypes(vars: Vars): readonly ResourceType[] {
+  if ((vars["paid.count"] ?? vars["paid.total"] ?? 0) <= 0) return [];
+  const declared = RESOURCE_TYPES.some((type) => vars[`${PAID_AS_PREFIX}${type}`] !== undefined);
+  return RESOURCE_TYPES.filter((type) => (vars[declared ? `${PAID_AS_PREFIX}${type}` : `paid.${type}`] ?? 0) > 0);
+}
+
+/**
+ * "After you pay for an event using a [energy] resource" (`cardPaidFor`, issue #1175): pushed once, when an ability
+ * hears it, before anything else of the play resolves. RRG 1.8 "Initiating Abilities" (p. 24): the costs are paid at
+ * step 5 and a response resolves "immediately after that triggering condition becomes true", so its window comes
+ * before the play's interrupt window (step 6) and the card's resolution (step 7). True when it was pushed: the frame
+ * comes back to its stage once the window has resolved.
+ */
+function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
+  if (frame.paidForRaised) return false;
+  const paidCards = frame.bindings[PAID_CARDS_SLOT];
+  const paidInPlayCards = frame.bindings[PAID_IN_PLAY_CARDS_SLOT];
+  const paidFor: TriggerEvent = {
+    kind: "cardPaidFor",
+    instanceId: frame.instanceId,
+    playerId: frame.playerId,
+    ...playedFromOf(frame),
+    paidTypes: paidResourceTypes(frame.vars),
+    ...(paidCards && paidCards.length > 0 ? { paidCards } : {}),
+    ...(paidInPlayCards && paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
+  };
+  if (!heard(ctx.state, ctx.deps, paidFor)) return false;
+  setFrame(ctx, { ...frame, paidForRaised: true });
+  announce(ctx, paidFor);
+  return true;
+}
+
 export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
   const card = mustCardOf(ctx.state, frame.instanceId);
   if (frame.undeclaredWilds) return declareWildTypes(ctx, frame, frame.playerId, frame.undeclaredWilds);
@@ -115,6 +159,7 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // So a non-event's play interrupt window ("When you play a card, cancel its effects and discard it",
       // Spellcasting 57063) opens here, before it enters play; an event's opens in `effects`, before its abilities.
       updateInstance(ctx, frame.instanceId, (i) => ({ ...i, controllerId: frame.controllerId, faceup: true }));
+      if (raisePaidFor(ctx, frame)) return;
       if (card.type === "event") {
         setFrame(ctx, { ...frame, stage: "effects" });
         return;
@@ -343,7 +388,10 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // The card that played this one (`PLAYED_VIA_SLOT`), so an "after you play" ability can tell how it was played
       // once the play frame is gone (`EventPattern.playedVia`, docs/phase7-wave11.md §3.9).
       const via = frame.bindings[PLAYED_VIA_SLOT]?.[0];
-      announce(ctx, {
+      // What the event itself did (`played-event-results.ts`; issues #1202, #1203), counted in the event's results.
+      const damagedEnemies = frame.bindings[PLAYED_DAMAGED_ENEMIES_SLOT] ?? [];
+      const threatRemovedFrom = frame.bindings[PLAYED_THREAT_REMOVED_FROM_SLOT] ?? [];
+      const played: TriggerEvent = {
         kind: "cardPlayed",
         instanceId: frame.instanceId,
         playerId: frame.playerId,
@@ -352,7 +400,15 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
         ...(paidCards && paidCards.length > 0 ? { paidCards } : {}),
         ...(paidInPlayCards && paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
         ...(via !== undefined ? { via } : {}),
-      });
+        ...(damagedEnemies.length > 0 ? { damagedEnemies } : {}),
+        ...(threatRemovedFrom.length > 0 ? { threatRemovedFrom } : {}),
+      };
+      const results: Vars = {
+        ...(damagedEnemies.length > 0 ? { [PLAYED_DAMAGED_ENEMIES_RESULT]: damagedEnemies.length } : {}),
+        ...(threatRemovedFrom.length > 0 ? { [PLAYED_SCHEMES_RESULT]: threatRemovedFrom.length } : {}),
+      };
+      if (Object.keys(results).length > 0) pushEvents(ctx, [played], null, results);
+      else announce(ctx, played);
       return;
     }
     case "done": {

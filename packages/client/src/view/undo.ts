@@ -152,6 +152,7 @@ export const UNDO_EVENT_VERDICTS: Readonly<Record<GameEvent["type"], readonly [V
   damageHealed: [ALLOWED, "damage and healing, face up"],
   tokensDiscarded: [ALLOWED, "damage and threat tokens discarded, face up"],
   damageIncreased: [ALLOWED, "damage and healing, face up"],
+  amountIncreased: [ALLOWED, "threat and healing, face up"],
   damageReduced: [ALLOWED, "damage and healing, face up"],
   damagePlaced: [ALLOWED, "damage and healing, face up"],
   damagePoolResolved: [ALLOWED, "damage and healing, face up"],

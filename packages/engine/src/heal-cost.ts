@@ -13,9 +13,11 @@ import type { EngineErrorCode } from "./errors.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { getInstance } from "./query.js";
 import { cannotBeHealed } from "./rules.js";
+import { heard } from "./resolve/triggers.js";
 import { cardsInPlay, categoriesOf, type EffectContext, matchesQuery } from "./select.js";
 import type { Bindings } from "./stack.js";
 import type { GameState } from "./state.js";
+import type { TriggerEvent } from "./trigger-events.js";
 
 type HealCost = NonNullable<AbilityCost["healCharacter"]>;
 
@@ -75,8 +77,46 @@ export function planHealCost(
   return { [slot]: [pick] };
 }
 
-/** Pays a heal cost as planned: `amount` damage is healed from the picked character, by the ability's card. */
-export function payHealCost(ctx: Ctx, sourceId: InstanceId, cost: HealCost, bindings: Bindings): void {
+/**
+ * Pays a heal cost as planned: `amount` damage is healed from the picked character, by the ability's card. Returns its
+ * announcement (`healAsCost`) for the caller to push or hold.
+ */
+export function payHealCost(
+  ctx: Ctx,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: HealCost,
+  bindings: Bindings,
+): TriggerEvent | null {
   const [pick] = bindings[cost.slot] ?? [];
-  if (pick !== undefined) healDamage(ctx, pick, cost.amount, sourceId);
+  return pick === undefined ? null : healAsCost(ctx, pick, cost.amount, sourceId, playerId);
+}
+
+/**
+ * Heals damage as a cost (`healIdentity`, `healCharacter`) and returns its `healDamage` announcement (`paidAsCost`,
+ * `playerId` the payer) when an ability could answer it: "after Ben Grimm heals 4 or more damage" hears healing paid
+ * as a cost like any other (issue #1184). A cost is paid at once (RRG 1.8 "Cost", p. 13), so the damage is already
+ * healed: response only, with `amount` and `results.amount` what was healed, and its responses resolve before the text after the cost
+ * arrow (p. 14). Null when nothing was healed or nothing listens, so a game without such abilities is unchanged.
+ */
+export function healAsCost(
+  ctx: Ctx,
+  targetId: InstanceId,
+  amount: number,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+): TriggerEvent | null {
+  const healed = healDamage(ctx, targetId, amount, sourceId);
+  if (healed <= 0) return null;
+  const event: TriggerEvent = {
+    kind: "healDamage",
+    targetInstanceId: targetId,
+    amount: healed,
+    sourceInstanceId: sourceId,
+    playerId,
+    paidAsCost: true,
+    // Its result is known already: the frame opens at its response window, with no apply step to report it.
+    results: { amount: healed },
+  };
+  return heard(ctx.state, ctx.deps, event) ? event : null;
 }

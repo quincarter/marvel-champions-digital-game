@@ -393,6 +393,11 @@ export interface PlayerState {
    * true.
    */
   readonly outsideFacts?: OutsideFacts;
+  /**
+   * The identity printing this seat plays (`PlayerSetup.identityPrinting`, issue #1186), kept so the game shows which
+   * one it is; the printing's data is already the identity's record in `cardPool`. Absent: the main printing.
+   */
+  readonly identityPrinting?: CardId;
 }
 
 /**
@@ -646,6 +651,8 @@ export interface LeftPlay {
   readonly strandedAttachments?: readonly InstanceId[];
   /** Whose card effect moved it (`TriggerEvent cardLeavesPlay.by`); absent for a game rule or a cost. */
   readonly by?: LeaveCauseSide;
+  /** The player who discarded it (`TriggerEvent cardLeavesPlay.discardedBy`). */
+  readonly discardedBy?: PlayerId;
   /** It left during its own leaving's interrupt window (a replacement's move): only responses (§4.1 Q17). */
   readonly interruptsResolved?: true;
 }
@@ -869,6 +876,13 @@ export interface SetupOption {
 export interface SetAsideModularSet {
   readonly encounterSetId: string;
   readonly instanceIds: readonly InstanceId[];
+  /**
+   * The main scheme card this set is set aside with (`GameSetupConfig.setAsideModularSets[].boundTo`, #1193), or one
+   * stage of it by its `printedCardId` (schemes modelled as stages of one card, #1192). A bound set is only ever
+   * shuffled in by that scheme's `shuffleInSetAsideModularSet { boundToSelf }`, a stage-bound one only while that stage
+   * is showing; a random pick skips it.
+   */
+  readonly boundTo?: CardId;
 }
 
 /**
@@ -1148,6 +1162,12 @@ export interface TableRules {
   readonly sameNameHeroAllyConflict?: boolean;
 }
 
+/** `GameState.rankedPicks`: the tied card a `rankedBy` constant's modifier goes to, and whether a player chose it. */
+export interface RankedPick {
+  readonly instanceId: InstanceId;
+  readonly chosen: boolean;
+}
+
 export interface GameState {
   readonly round: number;
   readonly step: GameStep;
@@ -1361,6 +1381,15 @@ export interface GameState {
    * ability fires on the change to true and not again while it stays true (`resolve/state-checks.ts`).
    */
   readonly stateChecks: Readonly<Record<string, boolean>>;
+  /**
+   * Which card a constant's `TargetQuery.rankedBy` gives its modifier to while several are tied for first, keyed by
+   * `select.ts` `rankedPickKey` (the constant's card and the query). `chosen` once the first player (an encounter
+   * card's constant) or the card's controller picked it (RRG 1.8 "First Player", p. 19; "Choose", p. 10; FFG ruling
+   * March 16, 2025, Thunderbolt Backup): kept while it is still tied, asked again when it is not. Unchosen, it is the
+   * card that held the modifier before (or the first tied, in play order) while the question is open. Kept in step
+   * between frames (`ranked-picks.ts` `syncRankedPicks`). Absent in a game without such a constant.
+   */
+  readonly rankedPicks?: Readonly<Record<string, RankedPick>>;
   /**
    * Characters a defeat sweep found at zero or fewer remaining hit points and left in play because a "cannot be
    * defeated" rule covered them (`resolve/defeat.ts` `holdAtZero`). Watched between frames: one that is healed above

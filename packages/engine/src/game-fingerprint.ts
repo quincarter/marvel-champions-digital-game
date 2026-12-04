@@ -22,6 +22,7 @@ export const PROBE_FIELDS: { readonly [K in keyof Required<GameState>]: "game" |
   nextLastingSeq: "bookkeeping",
   abilityUses: "bookkeeping",
   stateChecks: "bookkeeping",
+  rankedPicks: "game",
   hitPointsSeen: "bookkeeping",
   schemeTargetsSeen: "bookkeeping",
   deckTopsAnnounced: "bookkeeping",

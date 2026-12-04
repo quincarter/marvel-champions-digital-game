@@ -8,7 +8,8 @@
  * removes damage the character has sustained, so a heal on a character with less damage heals only what it had.
  * "Triggering Condition" (p. 45): the recovery and its healing share one response window. `byYou` ("After **you** heal"):
  * only healing the Thing's controller does, their recovery or a heal effect they resolve, is heard; another player's
- * heal on the same identity and an encounter card's are not (RRG 1.8 "You, Your", p. 49; "Heal", p. 22).
+ * heal on the same identity and an encounter card's are not (RRG 1.8 "You, Your", p. 49; "Heal", p. 22), unless the
+ * encounter card heals "you" (p. 49: the player resolving it performs it on their identity).
  */
 
 import { describe, expect, it } from "vitest";
@@ -22,7 +23,7 @@ import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubAlly, stubEnvironment, stubEvent, stubSupport } from "./testing/fixtures.js";
+import { stubAlly, stubAttachment, stubEnvironment, stubEvent, stubSupport } from "./testing/fixtures.js";
 import { TREACHERY } from "./testing/scenario.js";
 import {
   copiesOf,
@@ -106,7 +107,35 @@ const SPRING_RESPONSE = stubAbility(
 );
 const SPRING = stubEnvironment({ id: "spring", abilities: [SPRING_RESPONSE.ref] });
 
-const CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card, SPRING];
+/** An encounter attachment on your identity: "Forced Response: After a card is played, heal 4 damage from attached identity." */
+const SALVE_RESPONSE = stubAbility(
+  "salve.response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "cardPlayed" } },
+    effects: [{ kind: "heal", target: { kind: "host" }, amount: n(4) }],
+  }),
+);
+const SALVE = stubAttachment({ id: "salve", abilities: [SALVE_RESPONSE.ref] });
+/** As the salve, but "you heal 4 damage" (`identityOf` the controller): the player resolving it heals. */
+const BALM_RESPONSE = stubAbility(
+  "balm.response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "cardPlayed" } },
+    effects: [{ kind: "heal", target: yourIdentity, amount: n(4) }],
+  }),
+);
+const BALM = stubAttachment({ id: "balm", abilities: [BALM_RESPONSE.ref] });
+/** A card to play that heals nothing. */
+const PING_ACTION = stubAbility(
+  "ping.action",
+  def({
+    trigger: { kind: "action" },
+    effects: [{ kind: "addCounters", target: yourIdentity, counterType: "ping", amount: n(1) }],
+  }),
+);
+const PING = stubEvent({ id: "ping", cost: 0, abilities: [PING_ACTION.ref] });
+
+const CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card, SPRING, SALVE, BALM, PING];
 const deps = depsOf(
   THING_RESPONSE,
   REC_UP,
@@ -115,6 +144,9 @@ const deps = depsOf(
   MEND_ALLY.ability,
   MEND_OTHER.ability,
   SPRING_RESPONSE,
+  SALVE_RESPONSE,
+  BALM_RESPONSE,
+  PING_ACTION,
 );
 const recover: Command = { type: "basicRecover", playerId: P1 };
 const identityOf = (state: GameState) => mustPlayer(state, P1).identity.instanceId;
@@ -124,7 +156,7 @@ const withDamage = (state: GameState, id: InstanceId, damage: number): GameState
   instances: { ...state.instances, [id]: { ...mustInstance(state, id), damage } },
 });
 
-const PLAYER_CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card];
+const PLAYER_CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card, PING];
 
 /** P1's alter-ego with `damage` damage and the given supports in play (P1 only). */
 function start(damage: number, ...supports: readonly (typeof THING)[]): GameState {
@@ -138,7 +170,7 @@ function startWith(players: 1 | 2, damage: number, ...supports: readonly (typeof
     deps,
     players,
     deck: PLAYER_CARDS.map((card) => card.id),
-    encounter: [SPRING.id, ...copiesOf(TREACHERY.id, 30)],
+    encounter: [SPRING.id, SALVE.id, BALM.id, ...copiesOf(TREACHERY.id, 30)],
   });
   for (const support of supports) state = playerCardIntoPlay(state, support.id).state;
   expect(mustPlayer(state, P1).identity.form).toBe("alterEgo");
@@ -249,5 +281,35 @@ describe("issue #1165: `on.healed` `byYou` hears only the healing its controller
     expect(healed(events)).toEqual(expect.arrayContaining([3, 4]));
     expect(mustInstance(after, identityOf(after)).damage).toBe(3);
     expect(toughOf(after)).toBe(0);
+  });
+});
+
+/** P1's alter-ego with 6 damage, the Thing in play and the encounter attachment `card` on P1's identity. */
+function attachedToYou(card: typeof SALVE): GameState {
+  const placed = encounterCardInVillainArea(startWith(1, 6, THING), card.id);
+  const host = identityOf(placed.state);
+  return {
+    ...placed.state,
+    villainArea: placed.state.villainArea.filter((id) => id !== placed.id),
+    instances: {
+      ...placed.state.instances,
+      [placed.id]: { ...mustInstance(placed.state, placed.id), attachedTo: host },
+      [host]: { ...mustInstance(placed.state, host), attachments: [placed.id] },
+    },
+  };
+}
+
+describe("issue #1165 review: an encounter card's healing is no player's", () => {
+  it("an encounter attachment healing its attached identity 4 does not fire `byYou`", () => {
+    const { state: after, events } = playFree(attachedToYou(SALVE), deps, PING.id);
+    expect(healed(events)).toEqual([4]);
+    expect(mustInstance(after, identityOf(after)).damage).toBe(2);
+    expect(toughOf(after)).toBe(0);
+  });
+
+  it('an encounter card that heals "you" is you healing (RRG 1.8 "You, Your", p. 49): `byYou` fires', () => {
+    const { state: after, events } = playFree(attachedToYou(BALM), deps, PING.id);
+    expect(healed(events)).toEqual([4]);
+    expect(toughOf(after)).toBe(1);
   });
 });

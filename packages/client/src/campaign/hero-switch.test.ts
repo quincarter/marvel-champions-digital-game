@@ -1,0 +1,68 @@
+/**
+ * A seat takes a hero switch a campaign offered (`CampaignOp offerHeroSwitch`, issue #1197): the service swaps the
+ * seat's identity and deck, clears the old hero's fields, keeps the rewards the offer's `keepGrants` allows and writes the offer's record.
+ */
+import { expect, test } from "vitest";
+import type { CampaignDefinition } from "@mc/engine";
+import { POOL_CARDS, POOL_DEPS, POOL_VERSION } from "../content/pool.js";
+import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
+import { preconDecks } from "../view/deck-list-model.js";
+import { heroSwitchOfferOf } from "./hero-switch.js";
+import { CampaignService } from "./campaign-service.js";
+
+const CAMPAIGN = "switch-test";
+const cite = "test p. 1";
+const definition = {
+  campaignId: CAMPAIGN,
+  version: "1",
+  logFields: [{ id: "hp", label: "HP", scope: "perSeat", type: { kind: "number", min: 0 }, citation: cite }],
+  graph: {
+    kind: "linear",
+    nodes: [{ id: "one", label: "One", scenario: { kind: "fixed", scenarioId: "rhino" }, setup: [], victory: [] }],
+  },
+  loss: { retry: "free", retryBaseline: "nodeStart", citation: cite },
+} as unknown as CampaignDefinition;
+
+const service = () =>
+  new CampaignService({
+    storage: new MemoryCampaignStorage(),
+    campaignDeps: { pool: POOL_CARDS as never },
+    engineDeps: POOL_DEPS,
+    definitionOf: (id) => (id === CAMPAIGN ? definition : undefined),
+    contentOf: (id) =>
+      id === CAMPAIGN
+        ? ({ id: CAMPAIGN, name: "Switch test", scenarioIds: ["rhino"], campaignSetIds: [] } as never)
+        : undefined,
+  });
+
+test("a seat switches hero for the rest of the campaign, with a new deck and the offer's record", async () => {
+  const svc = service();
+  const decks = preconDecks(POOL_VERSION);
+  const spider = decks.find((deck) => (deck.identityCardId as string) === "01001a")!;
+  const marvel = decks.find((deck) => (deck.identityCardId as string) === "01010a")!;
+  const signed = await svc.start({
+    campaignId: CAMPAIGN,
+    seats: [{ identityCardId: spider.identityCardId, deck: spider }],
+    poolVersion: POOL_VERSION,
+    seed: 3,
+  });
+  await expect(svc.switchSeatHero(signed, 1, marvel)).rejects.toThrow(/no open offer/);
+
+  const offered = await svc.storage.put({
+    ...signed,
+    seats: signed.seats.map((seat) => ({
+      ...seat,
+      heroSwitchOffers: [{ identityCardId: marvel.identityCardId, record: [{ field: "hp", value: 11 }] }],
+    })),
+  });
+  expect(heroSwitchOfferOf({ record: offered } as never, 1)?.identityCardId).toBe("01010a");
+  const switched = await svc.switchSeatHero(offered, 1, marvel);
+  const [seat] = switched.seats;
+  expect(seat).toMatchObject({ identityCardId: "01010a", grants: [], fields: { hp: { kind: "number", value: 11 } } });
+  expect(seat!.deck.identityCardId).toBe("01010a");
+  expect(seat!.heroSwitchOffers).toBeUndefined();
+  // Stored, and nothing left to take.
+  const stored = await svc.load(signed.id);
+  expect(stored?.seats[0]?.identityCardId).toBe("01010a");
+  expect(heroSwitchOfferOf({ record: switched } as never, 1)).toBeNull();
+});

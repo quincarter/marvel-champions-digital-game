@@ -124,6 +124,16 @@ export const PLAYABLE_DEPS: EngineDeps = { abilities: PLAYABLE_ABILITIES };
  */
 export interface HouseModularOptions {
   readonly houseModularSetIds?: readonly string[];
+  /**
+   * A pack scenario's optional setup variant turned on (`Scenario.setupVariants`, #1194): the variant's id. Only a pack
+   * scenario offers one (`setupVariantsFor`); anything else refuses it.
+   */
+  readonly setupVariantId?: string;
+  /**
+   * The option taken at each `Scenario.mainSchemeModularSets` entry with `choices` (#1193), by its `mainSchemeCardId`: an
+   * index into `choices`. A scheme left out takes its `recommendedChoice`, else a seeded random option.
+   */
+  readonly mainSchemeModularChoices?: Readonly<Record<string, number>>;
 }
 
 /**
@@ -225,7 +235,25 @@ export function playableScenario(
   );
   // `stack` is a setup-config option, not a scenario rule, so it is attached here for every wave's builder alike
   // rather than trusted to each builder forwarding it (`GameSetupConfig.stack`).
-  return options.stack ? { ...built, stack: options.stack } : built;
+  const printed = withSeatPrintings(built, options.players);
+  return options.stack ? { ...printed, stack: options.stack } : printed;
+}
+
+/**
+ * Each seat's chosen identity printing (`CorePlayer.identityPrinting`, issue #1186) on its `PlayerSetup`, attached here
+ * for every wave's builder alike, as `stack` is. Builders keep the seats in order, one setup per seat.
+ */
+function withSeatPrintings(built: GameSetupConfig, players: readonly CorePlayer[]): GameSetupConfig {
+  if (!players.some((seat) => "identityPrinting" in seat && seat.identityPrinting !== undefined)) return built;
+  return {
+    ...built,
+    players: built.players.map((setup, index) => {
+      const seat = players[index];
+      return seat && "identityPrinting" in seat && seat.identityPrinting !== undefined
+        ? { ...setup, identityPrinting: seat.identityPrinting as NonNullable<PlayerSetup["identityPrinting"]> }
+        : setup;
+    }),
+  };
 }
 
 /**

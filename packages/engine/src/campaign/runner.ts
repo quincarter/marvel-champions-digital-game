@@ -102,6 +102,8 @@ export interface CampaignSeatSetup {
   readonly identityCardId: CardId;
   /** The campaign's own **copy** of the deck (design Q5): editing the standalone deck never changes a campaign. */
   readonly deck: CampaignSeat["deck"];
+  /** `CampaignSeat.identityPrinting`. */
+  readonly identityPrinting?: CardId;
 }
 
 export interface CampaignLogSetup {
@@ -157,6 +159,7 @@ export function createCampaignLog(definition: CampaignDefinition, setup: Campaig
       deck: seat.deck,
       grants: [],
       fields: {},
+      ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
     })),
     shared: {},
     hidden: seededHiddenFields(definition, setup.hiddenFields),
@@ -454,6 +457,7 @@ const seatInputOf = (seat: CampaignSeat): CampaignSeatInput => ({
   grantedCardIds: includedGrantsOf(seat.grants).map((grant) => grant.cardId),
   ...(grantDeckSizesOf(seat.grants).length > 0 ? { grantDeckSizes: grantDeckSizesOf(seat.grants) } : {}),
   ...(grantFacesOf(seat.grants).length > 0 ? { grantFaces: grantFacesOf(seat.grants) } : {}),
+  ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
 });
 
 /**

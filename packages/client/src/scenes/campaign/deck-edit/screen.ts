@@ -71,13 +71,28 @@ export function builderTargetOf(
     policy === "optional" && !optedIn && definition
       ? frozenNonCampaignCardsOf(definition, current, data.seatNumber, true) !== null
       : false;
-  const identityName = identityNameOf(seat.identityCardId as string);
+  // A hero switch: an empty deck for the offered hero, checked as that hero's with none of the old hero's rewards.
+  const switching =
+    data.switchTo !== undefined && (seat.heroSwitchOffers ?? []).some((o) => o.identityCardId === data.switchTo);
+  const identityName = identityNameOf(switching ? (data.switchTo as string) : (seat.identityCardId as string));
+  const checked = switching
+    ? {
+        ...current,
+        seats: current.seats.map((candidate) =>
+          candidate.seatNumber === data.seatNumber
+            ? { ...candidate, identityCardId: data.switchTo as never, grants: [] }
+            : candidate,
+        ),
+      }
+    : current;
   const deck: Deck = {
     id: deckId(`campaign-${current.id}-seat-${data.seatNumber}`),
     name: `${current.name} — ${identityName}`,
-    identityCardId: seat.deck.identityCardId,
-    aspects: seat.deck.aspects,
-    cards: seat.deck.cards,
+    identityCardId: switching ? (data.switchTo as never) : seat.deck.identityCardId,
+    aspects: switching ? [] : seat.deck.aspects,
+    cards: switching ? [] : seat.deck.cards,
+    // The seat's identity printing is its own for the whole campaign (issue #1186); a switch picks anew.
+    ...(!switching && seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
     poolVersion: current.poolVersion,
     source: { kind: "userBuilt", createdAt: new Date(current.createdAt).toISOString() },
     updatedAt: new Date(current.updatedAt).toISOString(),
@@ -88,9 +103,14 @@ export function builderTargetOf(
       runId: data.runId,
       seatNumber: data.seatNumber,
       returnTo: data.returnTo,
-      context: campaignDeckContextOf(content, current, data.seatNumber, {}),
-      title: t("deckEdit.seatTitle", { name: current.name, number: data.seatNumber, hero: identityName }),
-      grants: seat.grants,
+      context: campaignDeckContextOf(content, checked, data.seatNumber, {}),
+      title: t(switching ? "deckEdit.switchTitle" : "deckEdit.seatTitle", {
+        name: current.name,
+        number: data.seatNumber,
+        hero: identityName,
+      }),
+      grants: switching ? [] : seat.grants,
+      ...(switching ? { switchTo: data.switchTo as string } : {}),
       ...(optionalFreezeEligible ? { optionalFreeze: { eligible: true as const } } : {}),
     },
   };

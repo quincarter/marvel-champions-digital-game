@@ -30,7 +30,7 @@ import {
 } from "../ctx.js";
 import { activationVarsOf, plannedAttackDamage } from "../defend-preview.js";
 import { currentEnemyAttackFrame, defenderBarFor, defendingCharacterOf, defenseClaimOf } from "../defense-claim.js";
-import { drawEncounterCard, exhaustCard } from "../effects.js";
+import { drawEncounterCard } from "../effects.js";
 import { type FrameId, type InstanceId, instanceId as asInstanceId, type PlayerId } from "../ids.js";
 import { attackKeywordsOf, hasKeyword } from "../keywords.js";
 import { amplifyIconsInPlay, boostIconsFor } from "../modifiers.js";
@@ -87,6 +87,8 @@ import {
   announce,
   base,
   eventFrame,
+  exhaustAndAnnounce,
+  exhaustHeard,
   type Frame,
   gameAbilityFrames,
   pushEffects,
@@ -891,6 +893,19 @@ function threatInsteadOfDamage(
 }
 
 /**
+ * The attack event once `defenderId` defends it for `defenderPlayer`: the defender is its target, and an attack moved
+ * onto an enemy is against that defender now, not the enemy (`TriggerEvent enemyAttack.againstEnemy`).
+ */
+function defendedEvent(
+  event: Extract<TriggerEvent, { kind: "enemyAttack" }>,
+  defenderId: InstanceId,
+  defenderPlayer: PlayerId,
+): Extract<TriggerEvent, { kind: "enemyAttack" }> {
+  const { againstEnemy: _againstEnemy, ...rest } = event;
+  return { ...rest, targetInstanceId: defenderId, targetPlayerId: defenderPlayer };
+}
+
+/**
  * Records a defender on the attack procedure and its event, and announces the defense.
  *
  * An attack declined at step 2 is recorded as undefended, which is what a boost card turned up in step 3 reads. A
@@ -917,7 +932,7 @@ export function setDefender(
       f.kind === "event" && f.event.kind === "enemyAttack"
         ? {
             ...f,
-            event: { ...f.event, targetInstanceId: defenderId, targetPlayerId: defenderPlayer },
+            event: defendedEvent(f.event, defenderId, defenderPlayer),
             ...((f.vars.undefended ?? 0) > 0 ? { vars: { ...f.vars, undefended: 0 } } : {}),
           }
         : f,
@@ -1003,7 +1018,7 @@ export function declareLabeledDefense(ctx: Ctx, playerId: PlayerId): void {
   const enemyInstanceId = frame.event.enemyInstanceId;
   setFrame(ctx, {
     ...frame,
-    event: { ...frame.event, targetInstanceId: identity, targetPlayerId: playerId },
+    event: defendedEvent(frame.event, identity, playerId),
     vars: { ...frame.vars, labeledDefense: 1 },
     slots: { ...frame.slots, [DEFENDER_SLOT]: [identity] },
   });
@@ -1063,7 +1078,8 @@ export function declareDefenderByEffect(ctx: Ctx, defenderId: InstanceId, exhaus
   // each can be (RRG 1.8 "And", p. 7), so the character is exhausted even when the declaration below cannot happen.
   // FFG ruling Jul 19, 2023 (post-RRG 1.5 #49, item 4): Mutant Protectors can still be played after Powerful Punch;
   // its ally just cannot defend.
-  if (exhaust) exhaustCard(ctx, defenderId);
+  // Its "after you exhaust" announcement (issue #1166) resolves once this effect's own announcements have.
+  if (exhaust) exhaustAndAnnounce(ctx, defenderId, defenderPlayer);
   // "While a player is defending, other players cannot defend against that same attack" (RRG 1.8 "Defend, Defense",
   // p. 15): no character of another player's is declared.
   if (defenderBarFor(ctx.state, defenderPlayer) !== null) return false;
@@ -1106,7 +1122,7 @@ export function declareDefenderByEffect(ctx: Ctx, defenderId: InstanceId, exhaus
   const alreadyBasic = already && (frame.vars.declaredBasicDefense ?? 0) > 0;
   setFrame(ctx, {
     ...frame,
-    event: { ...frame.event, targetInstanceId: defenderId, targetPlayerId: defenderPlayer },
+    event: defendedEvent(frame.event, defenderId, defenderPlayer),
     vars: { ...frame.vars, declaredDefense: 1, declaredBasicDefense: basic ? 1 : 0 },
     slots: { ...frame.slots, [DEFENDER_SLOT]: [defenderId] },
   });
@@ -1706,7 +1722,7 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
           playerId: defenseDecider(ctx.state, frame),
           ...(withoutExhausting ? { withoutExhausting: true as const } : {}),
         });
-        if (!withoutExhausting) exhaustCard(ctx, defenderId);
+        const exhausted = withoutExhausting ? null : exhaustHeard(ctx, defenderId, defenderPlayer);
         const { defenderCostFor: _asked, defendersNotPaidFor: _notPaid, ...declaring } = frame;
         const next = { ...declaring, answer: null, stage: "flipBoosts" } as const;
         // The hero a "(defense)" ability already made the defender: the basic defense subtracts DEF, and it is the
@@ -1720,6 +1736,9 @@ export function executeEnemyAttackFrame(ctx: Ctx, frame: Frame<"enemyAttack">): 
         if (spent.length > 0) {
           announceResourcesSpent(ctx, defenderPlayer, spent.reduce(joinSpent, NOTHING_SPENT), defenderId, "ability");
         }
+        // Exhausting is the defense's cost: "after you exhaust" (issue #1166) resolves first, as a basic attack's does
+        // (an engine reading; RRG 1.8 "Stun, Stunned", p. 41, names exhausting a power's cost).
+        if (exhausted) pushEvent(ctx, exhausted);
         return;
       }
       // A defender an effect declared (`declareDefender`, §3.22): an ally, or a hero already making a basic defense,

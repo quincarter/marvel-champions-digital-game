@@ -114,6 +114,7 @@ function seatCellsOf(draft: SetupDraft, options: readonly DeckOption[]): readonl
       meta: first ? t("tableSetup.firstPlayer") : t("tableSetup.seatN", { n: index + 1 }),
       chipLabel: index === 0 ? t("tableSetup.you") : t("tableSetup.seatShort", { n: index + 1 }),
       identityCardId: option?.deck.identityCardId as string | undefined,
+      ...(option?.deck.identityPrinting !== undefined ? { identityPrinting: option.deck.identityPrinting } : {}),
       selected: first,
     };
   });

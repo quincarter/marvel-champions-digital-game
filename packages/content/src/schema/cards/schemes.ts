@@ -87,6 +87,14 @@ export interface MainSchemeStage {
    */
   readonly completionLoses?: boolean;
   /**
+   * Completing this stage does not lose and does not advance by itself: the stage is marked complete, its When Completed
+   * abilities resolve and `mainSchemeCompleted` fires (a "After a main scheme is completed" response hears it), and the
+   * next stage comes from card text (`advanceMainScheme` with `to`), as at a group of alternatives (#1192, DesignHacker's
+   * Doctor Doom: nine schemes modelled as named stages of one card, each advancing to the next by text, none printing a
+   * loss). Set on every such stage, final or not. Not with `completionLoses` or `onCompletion`.
+   */
+  readonly completionToCardText?: boolean;
+  /**
    * The title of the villain this main scheme belongs to, printed "Proxima Midnight's Scheme." (Under Siege 1B, `mts`
    * 21098b) / "Corvus Glaive's Scheme." (The Armies of Thanos 2B, 21099b). MC21 p. 10: "When either of the two villains
    * schemes, place the threat on their matching main scheme card only." The main-scheme sibling of

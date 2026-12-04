@@ -58,6 +58,7 @@ import { requirementTotal } from "../resources.js";
 import { canDivideBasicPower } from "../rules.js";
 import { type EffectContext, resolvePlayers } from "../select.js";
 import type { EffectSpec } from "../spec.js";
+import type { GameState } from "../state.js";
 import type { Frame } from "./frames.js";
 
 const STEP = "_power.step";
@@ -76,6 +77,23 @@ const ATK_SUFFIX = "#atk";
 const powerOptionId = (use: BasicPowerUse): string => `${use.power}:${use.characterInstanceId}`;
 const targetOptionId = (use: BasicPowerUse): string =>
   use.useAtk ? `${use.targetInstanceId}${ATK_SUFFIX}` : use.targetInstanceId;
+
+/**
+ * Whether the basic power `characterId` is making now is the use of a `basicPowerBy` whose terms say it "does not take
+ * consequential damage for this use" (`BasicPowerTerms.noConsequentialDamage`). The effect's frame waits beneath the
+ * power at step 3 from the moment it is declared until everything it pushed has resolved, however late the power is
+ * made (a "would attack" window, an additional thwart cost), so the nearest such frame for this character is read.
+ * The damage is skipped rather than dealt and prevented (rules-expert, 2026-12-04; Cosmo, docs/phase7-wave3.md §3.21).
+ */
+export function skipsConsequentialDamage(state: GameState, characterId: InstanceId): boolean {
+  for (const frame of state.stack) {
+    if (frame.kind !== "effects" || frame.vars[STEP] !== 3) continue;
+    const effect = frame.effects[frame.cursor];
+    if (effect?.kind !== "basicPowerBy" || frame.bindings[CHARACTER]?.[0] !== characterId) continue;
+    return effect.terms?.noConsequentialDamage === true;
+  }
+  return false;
+}
 
 export function executeBasicPowerBy(
   ctx: Ctx,
@@ -114,7 +132,7 @@ export function executeBasicPowerBy(
 
   if (!playerId) return notMade("noLegalUse");
   const terms = effect.terms ?? {};
-  const uses = [...basicPowerUses(ctx.state, ctx.deps, playerId, effect.powers, terms)];
+  const uses = [...basicPowerUses(ctx.state, ctx.deps, playerId, effect.powers, terms, { ...context, deps: ctx.deps })];
 
   if (step === 0) {
     if (uses.length === 0) return notMade("noLegalUse");
@@ -358,6 +376,7 @@ export function executeBasicPowerBy(
     ...(divide ? { divide } : {}),
     ...(terms.withoutExhausting ? { withoutExhausting: true as const } : {}),
     ...(terms.ignores && terms.ignores.length > 0 ? { ignores: terms.ignores } : {}),
+    ...(terms.noConsequentialDamage ? { noConsequentialDamage: true as const } : {}),
   });
   const command = { ...basicPowerCommand(playerId, use, payment, picked), ...(divide ? { divide } : {}) };
   const by: BasicPowerBy = { ...terms, instructed: true };

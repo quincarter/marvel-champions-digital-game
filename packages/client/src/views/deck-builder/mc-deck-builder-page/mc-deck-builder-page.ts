@@ -16,6 +16,7 @@ import { BuilderElement } from "../../../components/deck-builder/shared/BuilderE
 import "../../../components/deck-builder/mc-identity-picker/mc-identity-picker.js";
 import "../../../components/deck-builder/mc-start-from/mc-start-from.js";
 import "../../../components/deck-builder/mc-identity-row/mc-identity-row.js";
+import "../../../components/deck-builder/mc-printing-picker/mc-printing-picker.js";
 import "../../../components/deck-builder/mc-aspect-picker/mc-aspect-picker.js";
 import "../../../components/deck-builder/mc-type-filters/mc-type-filters.js";
 import "../../../components/deck-builder/mc-show-toggles/mc-show-toggles.js";
@@ -158,6 +159,7 @@ export class McDeckBuilderPage extends BuilderElement {
     const filtersOpen = fold?.open === true;
     return html`<div class="wide body">
       <aside class="rail-left">
+        ${build.printings ? html`<mc-printing-picker .model=${build.printings}></mc-printing-picker>` : nothing}
         <mc-aspect-picker .model=${build.aspects}></mc-aspect-picker>
         ${fold ? nothing : this.#filters(build, false, false)}
         <mc-deck-charts mode="tabs" .tab=${build.chartTab} .model=${build.charts}></mc-deck-charts>
@@ -220,6 +222,7 @@ export class McDeckBuilderPage extends BuilderElement {
 
   #narrowDeck(build: BuildModel) {
     return html`<div class="scroll" data-scroll="deck">
+        ${build.printings ? html`<mc-printing-picker .model=${build.printings}></mc-printing-picker>` : nothing}
         <mc-aspect-picker .model=${build.aspects}></mc-aspect-picker>
         ${build.name ? html`<mc-deck-name .model=${build.name}></mc-deck-name>` : nothing}
         <mc-legality-lines .model=${build.legality}></mc-legality-lines>

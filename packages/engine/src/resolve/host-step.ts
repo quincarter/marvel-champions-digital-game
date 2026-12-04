@@ -60,6 +60,7 @@ export function runHostStep(ctx: Ctx, step: HostStep): void {
           step.reveal === true,
           step.flippedBy,
           step.keepCounters,
+          step.host ?? null,
         ) === true &&
         !step.reveal
       )

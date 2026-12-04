@@ -20,6 +20,7 @@ import { engineError, EngineInvariantError, type EngineError } from "./errors.js
 import type { GameEvent } from "./events.js";
 import { afterDiscardChoice, afterMulliganChoice, resolveLateForcedAction, runFlow } from "./flow.js";
 import { activateChosenMinion } from "./villain/phase.js";
+import { applyRankedPick } from "./ranked-picks.js";
 import { instanceId } from "./ids.js";
 import { reportedNumberOf } from "./outside-facts.js";
 import { spendPays } from "./payable.js";
@@ -284,8 +285,15 @@ function resolveChoice(ctx: Ctx, command: Command & { type: "resolveChoice" }): 
 
   switch (choice.prompt.kind) {
     case "discardDownToHandSize": {
+      // Recorded for "after you discard … from your hand" (`cardDiscardedFromHand` with `how: "handSize"`, #1176).
       for (const optionId of selected)
-        discardFromHand(ctx, choice.playerId, instanceId(optionId), undefined, { kind: "handSize" });
+        discardFromHand(
+          ctx,
+          choice.playerId,
+          instanceId(optionId),
+          { sourceInstanceId: null, how: "handSize" },
+          { kind: "handSize" },
+        );
       // A card that does not count toward hand size (docs/phase7-wave5.md §3.18) may be discarded too, but does not
       // bring the hand down: the choice's minimum counts every card, so this can still be short.
       if (
@@ -335,6 +343,11 @@ function resolveChoice(ctx: Ctx, command: Command & { type: "resolveChoice" }): 
         throw new EngineInvariantError("choice chooseOption has no frame to resume");
       }
       return resolveLateForcedAction(ctx, choice.playerId, picked);
+    }
+    case "chooseRankedTie": {
+      const [picked] = selected;
+      if (picked) applyRankedPick(ctx, choice.prompt.key, instanceId(picked));
+      return null;
     }
     case "chooseMinionToActivate": {
       const picked = selected[0];

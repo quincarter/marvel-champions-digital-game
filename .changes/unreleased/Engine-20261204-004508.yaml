@@ -1,0 +1,3 @@
+kind: Engine
+body: 'A played event remembers the enemies it damaged and the schemes it removed threat from, so packs can respond to "after you play an event that damaged an enemy" (#1202, #1203).'
+time: 2026-12-04T00:45:08.3088975-05:00

@@ -457,9 +457,10 @@ export interface TargetQuery {
    * guard in `select.ts` `rankedFirst`), so the card's own "+1 SCH" never lifts its minion off "lowest", and the read
    * cannot recurse into itself (RRG 1.8 "Modifiers", p. 29: a modified value is recalculated each time it is checked).
    *
-   * Ties: one card only. RRG 1.8 "First Player" (p. 19) gives the tie to the first player, and the one already chosen
-   * may stay chosen while it is still tied (FFG ruling, March 2025). Engine interim, until a constant can ask a
-   * question: the first tied card in play order (`cardsInPlay`), recomputed on every read, with no choice stored.
+   * Ties: one card only. RRG 1.8 "First Player" (p. 19) gives the tie to the first player (to the card's controller for
+   * a player card, "Choose", p. 10), and the one already chosen may stay chosen while it is still tied (FFG ruling,
+   * March 16, 2025). For a constant's modifier, the pick is asked between frames and stored (`GameState.rankedPicks`,
+   * `ranked-picks.ts`); anywhere else, and before it is asked, the first tied card in play order (`cardsInPlay`).
    * Exclusion `statComparisonFailed`.
    */
   readonly rankedBy?: RankedBy;
@@ -499,6 +500,13 @@ export interface TargetQuery {
    * target changes.
    */
   readonly canTakeAttackInProgress?: "player";
+  /**
+   * "Choose another character in play to be the target of that attack" (Change of Plans, issue #1179): only characters
+   * the enemy attack in progress could be moved onto with `retargetAttack`, any character in play other than its
+   * attacker and its current target, the villain and minions included. Nothing matches with no enemy attack still
+   * before its defender is declared.
+   */
+  readonly canTakeEnemyAttackInProgress?: true;
   /**
    * The mirror of `attackableBy`: only characters that could attack, right now, at least one *other* card in play this
    * query matches (`canAttack`, so a `cannotAttack` rule counts and guard does not bind an enemy). "Choose a minion.
@@ -545,6 +553,12 @@ export interface TargetQuery {
    * Area"; #411).
    */
   readonly inPlayAreaOf?: PlayerRef;
+  /**
+   * In one of these players' hands: "Cards in your hand with the Tactic trait gain Focus" (Brainstorming, community
+   * pack `brainstorm-dh`; issue #1169) is a keyword grant whose target is `{ trait: TACTIC, inHandOf: you }`. A card in
+   * play or in any other zone never matches.
+   */
+  readonly inHandOf?: PlayerRef;
   /** A villain's signature side scheme (true) or any other card (false): The Wrecking Crew insert, "Signature Side Schemes". */
   readonly signatureSideScheme?: boolean;
   /**
@@ -1263,6 +1277,20 @@ export type ValueSpec =
    */
   | { readonly kind: "dealtEncounterCount"; readonly player: PlayerRef }
   /**
+   * The cards remaining in an encounter deck (its deck only, never its discard pile): "While there are 15 or fewer
+   * cards remaining in the encounter deck" (Deep, community pack Namor; #1199) is `valueAtMost` of this and 15.
+   * Without `of`, "the encounter deck" of the effect (`effectEncounterDeckId`: the active villain's, or with two teams
+   * the deck of the effect's own game area). With `of`, the deck the first card it names belongs to (its `home`, else
+   * the active villain's; `homeEncounterDeckId`): "the deck that a card with Deep belongs to". 0 when `of` names none.
+   */
+  | { readonly kind: "encounterDeckCount"; readonly of?: TargetRef }
+  /**
+   * The cards remaining in the scenario deck `name` (`GameState.scenarioDecks`; the deck only, never its discard pile):
+   * "heal 2 damage for each card remaining in the Stabilized Powers deck" (#1191). 0 for a deck the game does not have
+   * or has not built yet.
+   */
+  | { readonly kind: "scenarioDeckCount"; readonly name: string }
+  /**
    * The cards in a scenario out-of-play area, optionally filtered: "If there are at least 5 cards in The Collection" (The
    * Grand Collection 1B), "for each card in The Collection" (Collector III). docs/phase7-wave3.md §3.14.
    */
@@ -1570,7 +1598,14 @@ export type BasicPowerName = "attack" | "thwart" | "defense" | "recover";
  * docs/phase7-wave11-hero-packs.md §H3.14): "make a basic thwart without exhausting (even if you are exhausted). For
  * this thwart, your hero … ignores the patrol keyword and any crisis icons in play." (Grapnel Launcher, `jj` 61023.)
  *
- * - `character: "identity"`: made with the player's identity ("your hero"), never an ally.
+ * - `character: "identity"`: made with the player's identity ("your hero"), never an ally. A `TargetQuery`: made with
+ *   one of the player's characters it matches, read in the effect's context ("An ally you control uses a basic power",
+ *   Clay, community pack `alicia-masters-est`: `query("ally", { controller: "you" })`); the player chooses among the
+ *   ready ones.
+ * - `noConsequentialDamage`: "it does not take consequential damage for this use". The ally's consequential damage
+ *   is skipped, never dealt (no damage event, so no "would take damage" window and nothing prevented; rules-expert,
+ *   2026-12-04, as Cosmo's cancel, docs/phase7-wave3.md §3.21), and a later "+N consequential damage for this attack"
+ *   (`modifyConsequentialDamage`) does not bring it back.
  * - `withoutExhausting`: the character does not exhaust to make it and may make it while exhausted. A stunned or
  *   confused character still loses the status card instead (RRG 1.8 "Stun, Stunned", p. 41; "Confuse, Confused",
  *   p. 13): exhausting is not paid, but the attempt is made.
@@ -1579,7 +1614,8 @@ export type BasicPowerName = "attack" | "thwart" | "defense" | "recover";
  *   `RuleSpec characterIgnores`. Not built for guard: no basic attack made by an effect ignores it yet.
  */
 export interface BasicPowerTerms {
-  readonly character?: "identity";
+  readonly character?: "identity" | TargetQuery;
+  readonly noConsequentialDamage?: true;
   readonly withoutExhausting?: true;
   readonly ignores?: readonly ("patrol" | "crisis")[];
 }
@@ -1816,6 +1852,13 @@ export type Predicate =
    * `of` as for `paidWith`.
    */
   | { readonly kind: "paidWithOnly"; readonly resource: TypedResource; readonly of?: TargetRef }
+  /**
+   * "If you paid for this card using only Focus resources" (community pack `brainstorm-dh`; issue #1169): the payment had
+   * at least one source and the card of every source (a hand card spent, or the card whose "Resource" ability was used)
+   * had `keyword` as it was priced (`paid.onlyKeyword.<keyword>`, `keyword-resources.ts`). Each source counts, an
+   * overpaid one included. False for a card paid with nothing. `of` as for `paidWith`.
+   */
+  | { readonly kind: "paidWithOnlyKeyword"; readonly keyword: KeywordName; readonly of?: TargetRef }
   /**
    * "If you paid for this event with a resource card" (Concussive Blast `aoa` 45007, Command Authority 45008;
    * docs/phase7-wave8.md §3.51): a card of `cardType` was discarded from a hand to pay, and one of its resources was
@@ -2726,6 +2769,10 @@ export type EffectSpec =
    * ally a player controls still attacks that player), so defenders are declared from their side. It is the same
    * attack, so "when it attacks" does not trigger again. Nothing happens once a defender is declared, or with no
    * character in play. A new attack against a character is `enemyAttack.targetCharacter` (Speed Demon).
+   * An enemy may be named too (Sinister Ends onto a Hope Summers minion; Change of Plans, issue #1179): it is still an
+   * enemy attack activation that a player may defend (FFG ruling July 25, 2025, answer 2), against the player a minion
+   * is engaged with, else the player the attack was against; undefended, the enemy takes the damage and is attacked
+   * (its retaliate, a minion's overkill excess to the villain). The attacker itself is never named.
    *
    * `attack: "player"` (docs/phase7-wave7.md §3.66): "change the target of this attack to a friendly character of
    * your choice", from an interrupt to a player's attack. The innermost player `attack` event still in its interrupt
@@ -2762,6 +2809,13 @@ export type EffectSpec =
    */
   | {
       readonly kind: "shuffleInSetAsideModularSet";
+      /**
+       * "Shuffle the selected modular set into the encounter deck" (a main scheme's When Revealed, #1193): every set
+       * set aside with this card (`SetAsideModularSet.boundTo`: the effect's own card, or the stage of it now showing,
+       * by its `printedCardId`) joins the encounter deck, in the order they were set aside. No random pick and no `reveal`; `<bind>.made` is the count shuffled in. Without
+       * it, a random pick never takes a bound set.
+       */
+      readonly boundToSelf?: true;
       readonly bind?: string;
       readonly reveal?: TargetQuery;
       readonly placement?: "shuffleIn" | "shuffledOnTop";
@@ -2799,6 +2853,13 @@ export type EffectSpec =
    * was put on the stack as the attack was made (RRG 1.8 "Consequential Damage", p. 13). Recorded as var `useThw` on
    * the attack's event frame, so it lasts for that attack only. An attack that is not basic is untouched.
    *
+   * `useStat: "atk"`, the mirror: "they may use their ATK instead of their THW" (Insectoid Ambush, community pack
+   * Annihilus, "Hero Interrupt: When a hero uses a basic power to thwart this scheme"; #1200). The basic thwart being
+   * made (the triggering `thwart` event, else the thwart in progress) removes the thwarter's ATK, with its ATK
+   * modifiers; THW modifiers do not apply. Recorded as the thwart event's `useAtk`, as the Assault keyword's is. The
+   * consequential damage already on the stack stays the THW field's, as Befuddle's stays the ATK field's (§4.1 Q22).
+   * A thwart that is not basic, or a divided basic thwart's share (its amount is already split), is untouched.
+   *
    * "That power" is the stat powering the use (the event's `stat`; docs/phase7-wave8.md §4.1 Q54), so the bonus to a
    * basic thwart made with ATK is to ATK (RRG 1.8 "Assault", p. 8). `stat` is for a card that prints the stat it
    * raises ("it gets +2 THW for that thwart"): the bonus is to that stat whatever powers the use.
@@ -2806,7 +2867,7 @@ export type EffectSpec =
   | {
       readonly kind: "modifyBasicPower";
       readonly amount?: ValueSpec;
-      readonly useStat?: "thw";
+      readonly useStat?: "thw" | "atk";
       readonly stat?: StatName;
     }
   /**
@@ -2932,6 +2993,14 @@ export type EffectSpec =
    * non-positive amount, or a cancelled/other event, changes nothing.
    */
   | { readonly kind: "increaseDamage"; readonly amount: ValueSpec }
+  /**
+   * An interrupt to a `removeThreat`, `healDamage` or `dealDamage` event: "When an aspect or basic card would remove
+   * threat, deal damage or heal, **increase that amount by 1**" (community pack `powerhouse-dh`, Empowerment; issue
+   * #1171). The pending event's own amount grows before it applies: the threat it removes, the damage it heals, or (as
+   * `increaseDamage`) the damage it deals. Logged as `amountIncreased` (`damageIncreased` for damage). A non-positive
+   * amount, or a cancelled or other event, changes nothing.
+   */
+  | { readonly kind: "increaseAmount"; readonly amount: ValueSpec }
   /**
    * An interrupt to a `dealDamage` event "when damage would be dealt": "**reduce that damage by 1**" (Metal Bracer,
    * `luke_cage` 62010). It is the amount *dealt* that goes down, and with it the amount taken (RRG 1.8 "Damage", p. 14:
@@ -3403,6 +3472,14 @@ export type EffectSpec =
       readonly player: PlayerRef;
       readonly to?: Form;
       readonly heroForm?: { readonly withTrait: Trait } | { readonly named: string } | "other";
+      /**
+       * "Change your form. Then, if you changed to [Invisible] …" (Spectral Shift, community pack
+       * `invisible-woman-dh`): `<bind>.changed` counts the players whose form this effect changed (0 when a
+       * `cannotChangeForm` rule, an unpaid additional cost or an interrupt stopped it, or the player was in that form
+       * already), and `<bind>.heroForm` is the hero face changed to, counted from 1 (0 for a change to alter-ego form).
+       * A change held up by an interrupt window reports once it is made, before the next effect resolves.
+       */
+      readonly bind?: string;
     }
   /** "Draw up to N cards" / "draw up to your printed hand size". */
   | { readonly kind: "drawUpTo"; readonly player: PlayerRef; readonly amount: ValueSpec }
@@ -3738,6 +3815,25 @@ export type EffectSpec =
        * considered attacked"). The first character the ref names is used.
        */
       readonly targetCharacter?: TargetRef;
+      /**
+       * The attack is against this card in play, which is not a character: "the villain attacks Vibranium Vault. (This
+       * attack can be defended against.)" (custom content, issue #1201; an environment that "can take damage"). It is an
+       * enemy attack activation like any other (FFG ruling July 25, 2025, answer 2, docs/rulings/post-rrg-1-6/
+       * 12-july-2025.md: an attack moved onto a card no player controls "is still an enemy attack activation, a player
+       * can still defend against this attack"): a boost card, the Declare Defender step open to every player's heroes
+       * and allies, "(defense)" events. Undefended, the card takes the damage, as attack damage, and holds it
+       * (`CardInstance.damage`); it has no hit points, so what its damage does ("can be defeated") is its own text, a
+       * `stateCheck` on `damageOn(self)` (as `RuleSpec attackableAsMinion`'s cards). A defended attack is dealt to
+       * the defender.
+       *
+       * The card has no controller, so the attacked player is `against`'s first player, absent the first player of the
+       * card's side of the table: the player who decides the defense first and whose "you" the boost cards read until
+       * another player's character defends (RRG 1.8 "First Player", p. 19: a choice an encounter card requires without
+       * naming a player). Engine reading (authority step 5). A character named here, or a card not in play, makes no
+       * attack, so `<bind>.made` stays 0 ("If no attack was made this way, they activate instead"). Ignored with
+       * `targetCharacter`.
+       */
+      readonly targetCard?: TargetRef;
       /**
        * "X attacks your hero" / "each minion attacks the hero it is engaged with" (Tail Sweep, Titania's Fury, Masters
        * of Mayhem, Swarm Attack, Hail Hydra!): the attack is against the player's hero, so a player in alter-ego form
@@ -4357,6 +4453,12 @@ export type EffectSpec =
        * (Fetch Quest's search) offers no Action event outside a player's turn (docs/phase7-wave6.md §3.70).
        */
       readonly ignoreActionTiming?: true;
+      /**
+       * "Play a card from your hand, reducing its cost by 1. If you do, …" (Matter Manipulation, community pack
+       * `powerhouse-dh`): `<bind>.count` is 1 once a card is played and 0 when none is (the player declined, had none
+       * they could play, or paid short), and the slot `<bind>` holds the played card.
+       */
+      readonly bind?: string;
     }
   /** "Discard cards from the encounter deck until a minion is discarded": the matching card is bound to `bind` (then `putIntoPlay` / `revealCard` it). */
   | { readonly kind: "discardEncounterUntil"; readonly filter: TargetQuery; readonly bind: string }
@@ -5145,6 +5247,16 @@ export type EffectSpec =
        * An area the game does not have takes nothing (`putIntoPlayRefused { reason: "noSuchArea" }`).
        */
       readonly into?: { readonly scenarioPlayArea: string };
+      /**
+       * "Put each into play in the villain's game area" (DesignHacker's Fantastic Four campaign booklet p. 10, its four
+       * double-sided obligations; #1198): an obligation out of play enters the villain's area instead of a player's
+       * play area, faceup and under no player's control, then is announced as entering play like any other (so its
+       * hinder is placed). No player holds it, so RRG 1.8 "Obligation" (p. 30) "only the player with the obligation in
+       * their play area" names nobody: its Actions are any player's, as an encounter card's are (RRG 1.8 "Action", p.
+       * 6), and "you" in them is the player who triggers them. Its interrupts and responses name who hears them with
+       * `triggerableBy`. Read for obligations only; any other card enters where it would without it.
+       */
+      readonly villainArea?: true;
       /**
        * "Place the environment … into play Failed side faceup" (MC60 p. 9 step 12; docs/phase7-wave11-scenarios.md
        * §S3.15): each card that enters play with a `flipSide` has that face up from the start. Not a flip: no
@@ -6572,6 +6684,12 @@ export type CardSelector =
       readonly filter?: TargetQuery;
       /** Only the top N cards of the zone (deck top, most recent discards). */
       readonly top?: ValueSpec;
+      /**
+       * Only the bottom N cards of the zone, the mirror of `top`: "shuffle the bottom-most 4 cards from your discard
+       * pile into your deck" (community pack `namor-ody`, Atlantis; issue #1176). A discard pile's bottom is its oldest
+       * cards (`bottommostOnly`). Fewer when the zone holds fewer.
+       */
+      readonly bottom?: ValueSpec;
       /** Only the first matching card from the top ("the topmost Tech upgrade"). */
       readonly topmostOnly?: boolean;
       /**

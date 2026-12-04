@@ -35,6 +35,7 @@ import {
 } from "./model-filters.js";
 import { gamesModel } from "./model-games.js";
 import { headerModel, identityRowModel, pickerModel, startModel } from "./model-identity.js";
+import { printingPickerModel } from "./model-printings.js";
 import { poolListModel } from "./model-pool.js";
 import type { ModelEnv } from "./model-env.js";
 
@@ -75,7 +76,8 @@ function buildModel(state: BuilderState, env: ModelEnv, pool: readonly AnyCard[]
   const countText = t(pool.length === 1 ? "deckBuilder.cardCountOne" : "deckBuilder.cardCount", { count: pool.length });
   const reviewInBar = env.layout !== "wide" && state.tab === "deck";
   return {
-    identity: identityRowModel(identity, env),
+    identity: identityRowModel(identity, env, deck.identityPrinting as string | undefined),
+    printings: printingPickerModel(state, deck, env),
     aspects: aspectsModel(state, deck),
     name: state.campaign ? null : nameModel(deck),
     legality: legalityModel(state),

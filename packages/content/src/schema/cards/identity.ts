@@ -5,6 +5,7 @@ import type { ArtRef, CardId, EncounterSetId, ImageRef } from "../ids.js";
 import type { BaseCard, CardType } from "./base.js";
 import type { CardFlipSide } from "./encounter-cards.js";
 import type { SchemeIcon } from "./schemes.js";
+import type { IdentityPrinting } from "../identity-printings.js";
 
 /**
  * RRG 1.8 Appendix I "Deck Customization" (p. 50): "Any 'deckbuilding requirements' on the
@@ -45,6 +46,18 @@ export interface IdentityDeckbuilding {
    * deck". A positive whole number. docs/phase7-wave4.md §1.4.
    */
   readonly maxCopiesPerTitle?: number;
+  /**
+   * Infamous Iron Man (community pack): "You cannot include more than 1 copy of any aspect Tech card." → `[{ filter:
+   * { anyAspect: true, trait: "TECH" }, max: 1 }]`. Each entry caps the copies, by title, of every card its filter
+   * matches; unlike `maxCopiesPerTitle` it can be narrowed. The lowest cap that applies to a title governs, with the
+   * card's own deck limit and `maxCopiesPerTitle`.
+   */
+  readonly copyLimits?: readonly CopyLimit[];
+  /**
+   * Alicia Masters (community pack): "All non-identity-specific allies in your deck must share a trait." Every ally
+   * the rule covers must have at least one trait in common with all the others.
+   */
+  readonly alliesShareTrait?: AlliesShareTrait;
   /**
    * The printed text of requirements the fields above cannot express yet. A non-empty list makes
    * `validateDeck` report `unsupported_deckbuilding_requirement`, so the deck cannot be seated
@@ -89,6 +102,33 @@ export interface OffAspectAllowance {
   readonly printedResource?: ResourceIconType;
   /** Cards in total, not titles: a whole number of at least 1. Absent: any number (Cyclops). */
   readonly maxCards?: number;
+  /**
+   * At most this many cards (not titles) from each other aspect, counted per aspect, alongside `maxCards`' total
+   * (Powerhouse, community pack: "You may include up to 2 cards from each other aspect." → `{ maxCardsPerAspect: 2 }`,
+   * which names no type or trait and so admits any card). A whole number of at least 1.
+   */
+  readonly maxCardsPerAspect?: number;
+}
+
+/** A set of cards a deckbuilding rule names; every field present must match (ANDed). An empty filter matches every card. */
+export interface DeckCardFilter {
+  /** An aspect card: one of the five aspects, not basic and not identity-specific. */
+  readonly anyAspect?: boolean;
+  readonly trait?: Trait;
+  readonly cardType?: CardType | readonly CardType[];
+}
+
+/** See `IdentityDeckbuilding.copyLimits`. */
+export interface CopyLimit {
+  readonly filter: DeckCardFilter;
+  /** Copies by title: a whole number of at least 1. */
+  readonly max: number;
+}
+
+/** See `IdentityDeckbuilding.alliesShareTrait`. */
+export interface AlliesShareTrait {
+  /** Hold identity-specific allies to the rule too. Absent: they are exempt, as "non-identity-specific allies" reads. */
+  readonly includeIdentitySpecific?: boolean;
 }
 
 export interface HeroFace {
@@ -215,6 +255,11 @@ export interface HeroIdentityCard extends BaseCard {
    * first; the others are set aside at setup. docs/phase7-wave5.md §1.4. Data only until §3.23: the engine refuses it.
    */
   readonly progressingIdentity?: ProgressingIdentity;
+  /**
+   * Other printings of the hero face a deck may choose (`IdentityPrinting`, issue #1186): community packs only. Absent
+   * means the identity has one printing. A deck names its choice in `Deck.identityPrinting`.
+   */
+  readonly alternatePrintings?: readonly IdentityPrinting[];
 }
 
 /** Every version of a progressing identity, weakest first (see `HeroIdentityCard.progressingIdentity`). */

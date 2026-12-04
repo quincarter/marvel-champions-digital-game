@@ -298,7 +298,7 @@ describe("validatePack: campaigns", () => {
       );
     });
 
-    it("leaves out a market (spend, a Unit Cost filter) and a log field gated by modes", () => {
+    it("leaves out a market (spend, a Unit Cost filter)", () => {
       expect(
         issuesWith((c) =>
           c.definition.graph.nodes[0].victory[0].step.ops.push({
@@ -319,16 +319,6 @@ describe("validatePack: campaigns", () => {
           }),
         ),
       ).toMatch(/Unit Cost filter/);
-      expect(issuesWith((c) => (c.definition.logFields[0].whenModes = { expert: true }))).toMatch(/whenModes/);
-    });
-
-    it("leaves out expert campaign rules and an elimination policy", () => {
-      expect(issuesWith((c) => (c.definition.graph.nodes[0].victory[0].whenModes = { expertCampaign: true }))).toMatch(
-        /expertCampaign is not available yet/,
-      );
-      expect(issuesWith((c) => (c.definition.elimination = { id: "e", text: "e", citation: "e" }))).toMatch(
-        /elimination policy is not available yet/,
-      );
     });
 
     it("holds logUpgrades to the same limits and campaign set record as every other instruction", () => {
@@ -336,8 +326,8 @@ describe("validatePack: campaigns", () => {
         (c.definition.logUpgrades = [
           { id: "sample-upgrade", text: "t", citation: "c", step: { kind: "betweenGames", ops: [op] } },
         ]);
-      expect(issuesWith(upgradeWith({ kind: "setAsideCards", cards: [{ kind: "const", value: "x" }] }))).toMatch(
-        /setting cards aside between games/,
+      expect(issuesWith(upgradeWith({ kind: "setAsideCards", cards: [{ kind: "const", value: "01001a" }] }))).toMatch(
+        /a log upgrade cannot set cards aside/,
       );
       expect(
         issuesWith(upgradeWith({ kind: "spend", field: "cogs", seat: "self", amount: { kind: "const", value: 1 } })),

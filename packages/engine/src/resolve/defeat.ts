@@ -129,6 +129,8 @@ function completionNextStage(state: GameState, scheme: MainSchemeState): number 
   const shared =
     scheme.instanceId === state.mainScheme.instanceId ||
     (state.extraMainSchemes ?? []).some((extra) => extra.instanceId === scheme.instanceId);
+  // #1192: a stage that leaves its next stage to card text completes as a group of alternatives does, never losing.
+  if (shared && mainSchemeStageOf(state, scheme).completionToCardText === true) return "alternatives";
   return shared ? nextMainSchemeStage(state, scheme) : "alternatives";
 }
 

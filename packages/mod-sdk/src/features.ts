@@ -1,4 +1,10 @@
-import { CAMPAIGNS, ENGINE_ONLY_DSL_EXAMPLES, PLAYABLE_DEPS, campaignInstructionsOf } from "@mc/cards";
+import {
+  CAMPAIGNS,
+  ENGINE_ONLY_CAMPAIGN_EXAMPLES,
+  ENGINE_ONLY_DSL_EXAMPLES,
+  PLAYABLE_DEPS,
+  campaignInstructionsOf,
+} from "@mc/cards";
 import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
 
 /**
@@ -15,6 +21,13 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  * - `cost:<key>` and `cost:<key>.<field>`, recursing into `either` and `conditional` branches;
  * - `rule:<kind>` and `rule:<kind>.<field>`: a rule a constant ability installs;
  * - `expr:<kind>` and `expr:<kind>.<field>`: any other discriminated object (a value, predicate, selector, amount);
+ * - `pattern:<field>`: an `EventPattern` field added after the released baseline (`discardedByYou`, `paidUsing`,
+ *   `fromPlayOf`), wherever the pattern sits (a trigger's `on`, an `anyOf` alternative, a delayed trigger);
+ *   `pattern-result:<key>` a later result key in its `requireResults` / `resultsAtMost` (`damagedEnemies`);
+ *   `pattern-number:<key>` / `pattern-is:<key>` a later event field in its `eventAtLeast` / `eventAtMost` / `eventIs`;
+ *   `pattern-is:<key>.<value>` a later value of an enum-valued `eventIs` key (`how.handSize`). Only what came after
+ *   the baseline is recorded (see `RELEASED_EVENT_PATTERN_FIELDS`). Event patterns are recognized by an `on` event
+ *   kind (or list of them);
  * - `query:<field>`: a field of a `TargetQuery` (an object with no `kind` that holds a query field such as `categories`,
  *   `hasCounter` or `hasTaggedAbility`), wherever the query sits;
  * - `ability:<key>` and `ability:<key>.<field>`: a top-level field of the definition other than trigger, cost and
@@ -25,12 +38,16 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  *   or policy holds); an in-game step's effects and a node's `scenarioRuleSpecs` are read like an ability's
  *   (`effect:*`, `rule:*`).
  *
+ * - A pack's card data adds the `CARD_DATA_FEATURES` keys it uses (`card:<field>`, `identity:<field>`, `pack:<file>`):
+ *   card and pack fields added after the released baseline that an older app would read past without a word.
+ *
  * The `.<field>` keys make a field a client has never read (a new option on a known effect) a feature of its own,
  * so an old client refuses the pack instead of silently ignoring it.
  */
 export function dslFeatures(
   registry: AbilityRegistry,
   campaigns: readonly CampaignDefinition[] = [],
+  data: PackCardData = {},
 ): readonly string[] {
   const found = new Set<string>();
   for (const definition of Object.values(registry ?? {})) {
@@ -39,7 +56,116 @@ export function dslFeatures(
   for (const definition of campaigns) {
     if (isRecord(definition)) collectCampaign(definition as unknown as Record<string, Json>, found);
   }
+  collectCardData(data, found);
   return [...found].sort();
+}
+
+/** A pack's card data, as `dslFeatures` reads it: its cards and its identity printings (`data/printings.json`). */
+export interface PackCardData {
+  readonly cards?: readonly unknown[];
+  readonly printings?: readonly unknown[];
+}
+
+/**
+ * The card-data keys: card and pack fields added after the released baseline (the batch 3 mod SDK work) that a
+ * released app's content schema does not know and so would ignore, playing the pack wrongly instead of refusing it.
+ * Every build that reads them supports them all, so `SUPPORTED_DSL_FEATURES` lists every one.
+ * - `card:completionToCardText`: a main scheme stage that neither loses nor advances on its own (#1192);
+ * - `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect`: deckbuilding
+ *   rules on an identity's `deckbuilding`;
+ * - `identity:alternatePrintings`: an identity's own alternate printings (#1186);
+ * - `pack:printings`: printings of identities the pack does not own (`PackContents.printings`, #1186);
+ * - `keyword:<name>`: a keyword on a card or printing that is not in `RELEASED_KEYWORD_NAMES` (`keyword:focus`, #1169).
+ *   A released app's content validation does not refuse an unknown keyword name on a card, it plays the card without it.
+ */
+export const CARD_DATA_FEATURES: readonly string[] = [
+  "card:completionToCardText",
+  "keyword:focus",
+  "identity:alliesShareTrait",
+  "identity:alternatePrintings",
+  "identity:copyLimits",
+  "identity:offAspectAllowance.maxCardsPerAspect",
+  "pack:printings",
+];
+
+/**
+ * The keyword names every released app knows (origin/main's `KNOWN_KEYWORD_NAMES` before the batch 3 mod SDK work),
+ * frozen like `RELEASED_EVENT_PATTERN_FIELDS`. Add nothing here: a later keyword is recorded by leaving it out, and
+ * listed in `CARD_DATA_FEATURES` so this build supports it.
+ */
+export const RELEASED_KEYWORD_NAMES: ReadonlySet<string> = new Set([
+  "guard",
+  "overkill",
+  "peril",
+  "quickstrike",
+  "restricted",
+  "retaliate",
+  "surge",
+  "toughness",
+  "uses",
+  "incite",
+  "permanent",
+  "piercing",
+  "ranged",
+  "setup",
+  "villainous",
+  "teamUp",
+  "amplify",
+  "hinder",
+  "patrol",
+  "stalwart",
+  "victory",
+  "alliance",
+  "steady",
+  "requirement",
+  "temporary",
+  "teamwork",
+  "assault",
+  "find",
+  "vulnerable",
+  "discount",
+  "linked",
+  "prerequisite",
+  "starting",
+  "form",
+]);
+
+/** `keyword:<name>` for each later keyword in any `keywords` list of a card or printing record (faces, stages too). */
+function collectKeywords(value: Json, found: Set<string>): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKeywords(item, found);
+    return;
+  }
+  if (!isRecord(value)) return;
+  for (const [key, child] of Object.entries(value)) {
+    if (key === "keywords" && Array.isArray(child)) {
+      for (const keyword of child) {
+        if (isRecord(keyword) && typeof keyword.name === "string" && !RELEASED_KEYWORD_NAMES.has(keyword.name))
+          found.add(`keyword:${keyword.name}`);
+      }
+    }
+    collectKeywords(child, found);
+  }
+}
+
+function collectCardData(data: PackCardData, found: Set<string>): void {
+  collectKeywords([data.cards ?? [], data.printings ?? []], found);
+  for (const card of data.cards ?? []) {
+    if (!isRecord(card)) continue;
+    if (card.type === "main_scheme" && Array.isArray(card.stages)) {
+      if (card.stages.some((stage) => isRecord(stage) && stage.completionToCardText !== undefined))
+        found.add("card:completionToCardText");
+    }
+    if (card.type !== "hero_identity") continue;
+    if (card.alternatePrintings !== undefined) found.add("identity:alternatePrintings");
+    const rules = card.deckbuilding;
+    if (!isRecord(rules)) continue;
+    if (rules.copyLimits !== undefined) found.add("identity:copyLimits");
+    if (rules.alliesShareTrait !== undefined) found.add("identity:alliesShareTrait");
+    if (isRecord(rules.offAspectAllowance) && rules.offAspectAllowance.maxCardsPerAspect !== undefined)
+      found.add("identity:offAspectAllowance.maxCardsPerAspect");
+  }
+  if ((data.printings?.length ?? 0) > 0) found.add("pack:printings");
 }
 
 /** The definitions a pack's `campaigns/*.json` entries carry (`{ definition, ... }`); anything else is skipped. */
@@ -135,6 +261,19 @@ function recordFields(prefix: string, value: Json, found: Set<string>, skip = "k
   for (const [field, child] of Object.entries(value)) {
     if (field !== skip && child !== undefined) found.add(`${prefix}.${field}`);
   }
+}
+
+/**
+ * The later additions to `BasicPowerTerms` on `basicPowerBy` / `canUseBasicPower` (#1178), which `recordFields` does
+ * not see one level down: `<prefix>.terms.noConsequentialDamage`, and `<prefix>.terms.character.query` for a character
+ * named by a query rather than "identity". A build without them would make the power with any character and its
+ * consequential damage, so a pack using them needs this one.
+ */
+function recordBasicPowerTerms(prefix: string, value: Record<string, Json>, found: Set<string>): void {
+  const terms = value.terms;
+  if (!isRecord(terms)) return;
+  if (terms.noConsequentialDamage !== undefined) found.add(`${prefix}.terms.noConsequentialDamage`);
+  if (isRecord(terms.character)) found.add(`${prefix}.terms.character.query`);
 }
 
 function collectTrigger(trigger: Json, found: Set<string>): void {
@@ -234,6 +373,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "minPrintedCost",
   "attackableBy",
   "canTakeAttackInProgress",
+  "canTakeEnemyAttackInProgress",
   "canAttackOneOf",
   "excludeSlots",
   "excluding",
@@ -243,6 +383,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "actsFor",
   "engagedWithPlayer",
   "inPlayAreaOf",
+  "inHandOf",
   "signatureSideScheme",
   "identitySetOf",
   "nemesisMinionOf",
@@ -289,6 +430,135 @@ const SHARED_QUERY_FIELDS = new Set([
   "classification",
   "printedForm",
 ]);
+/**
+ * Every field of the engine's `EventPattern` (`packages/engine/src/abilities.ts`; `features.test.ts` checks this list
+ * against the interface). `on` is the event kind (`event:<name>`) and is not recorded as a field.
+ */
+export const EVENT_PATTERN_FIELDS: readonly string[] = [
+  "on",
+  "together",
+  "selfIs",
+  "playerIs",
+  "usesAttackedPlayer",
+  "youAreIdentity",
+  "targetIs",
+  "sourceIs",
+  "subjectIs",
+  "fromAttack",
+  "consequential",
+  "indirect",
+  "requireResults",
+  "resultsAtMost",
+  "attackKind",
+  "sourceAbility",
+  "attackHas",
+  "activation",
+  "eventAtLeast",
+  "eventAtMost",
+  "removesLastThreat",
+  "removalWillApply",
+  "eventIs",
+  "targetHadAttachment",
+  "grantsTrait",
+  "grantedToIs",
+  "playerIn",
+  "anyOf",
+  "playedVia",
+  "notPlayedVia",
+  "playedFromHand",
+  "paidUsing",
+  "fromPlayOf",
+  "discardedByYou",
+];
+const PATTERN_FIELD_SET = new Set(EVENT_PATTERN_FIELDS);
+
+/**
+ * The pattern vocabulary every released app already reads (origin/main's `EventPattern` before the batch 3 mod SDK
+ * work), frozen. Released apps' `SUPPORTED_DSL_FEATURES` have no `pattern*:` keys at all, and `loadPackRuntime`
+ * refuses a key it does not list, so recording a key for a field those apps handle would get every existing pack
+ * rebuilt with this SDK refused by every installed app. Only what came later is recorded: a field, result key, event
+ * field or enum value an older engine would silently ignore (the trigger would then never fire, or fire too often).
+ * Add nothing here: a later addition is recorded by leaving it out, and listed in `ADDED_*` below if it is a key of
+ * an open map.
+ */
+export const RELEASED_EVENT_PATTERN_FIELDS: ReadonlySet<string> = new Set([
+  "on",
+  "together",
+  "selfIs",
+  "playerIs",
+  "usesAttackedPlayer",
+  "youAreIdentity",
+  "targetIs",
+  "sourceIs",
+  "subjectIs",
+  "fromAttack",
+  "consequential",
+  "indirect",
+  "requireResults",
+  "resultsAtMost",
+  "attackKind",
+  "sourceAbility",
+  "attackHas",
+  "activation",
+  "eventAtLeast",
+  "eventAtMost",
+  "removesLastThreat",
+  "removalWillApply",
+  "eventIs",
+  "targetHadAttachment",
+  "grantsTrait",
+  "grantedToIs",
+  "playerIn",
+  "anyOf",
+  "playedVia",
+  "notPlayedVia",
+  "playedFromHand",
+]);
+
+/**
+ * `requireResults` / `resultsAtMost` and `eventAtLeast` / `eventAtMost` / `eventIs` are open maps the engine reads by
+ * name (an event's `results[key]`, the event's own field `key`), so a released app reads every key its engine
+ * records; there is no closed baseline to freeze. These are the keys recorded since: result keys of a played event
+ * (#1202, #1203) and event fields added to events released apps already announce (`dealDamage.prevented`,
+ * `cardLeavesPlay.discardedBy`). A new event kind's own fields need no entry: `event:<kind>` already gates them.
+ */
+const ADDED_RESULT_KEYS = new Set(["damagedEnemies", "threatRemovedFromSchemes"]);
+const ADDED_EVENT_KEYS = new Set(["prevented", "discardedBy"]);
+
+/**
+ * The `eventIs` keys whose values are a closed set of engine-defined strings, with the values released apps know
+ * (`how` on `cardDiscardedFromHand`: effect | cost; `handSize` came later, #1176). A value outside the set is recorded
+ * (`pattern-is:how.handSize`). Every other key's values are open (a card name, a counter type, an ability id).
+ */
+const RELEASED_ENUM_EVENT_IS_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
+  how: new Set(["effect", "cost"]),
+};
+
+/** The `pattern*:` keys for one event pattern: only what came after the released baseline (see `dslFeatures`). */
+function recordPatternFields(pattern: Record<string, Json>, found: Set<string>): void {
+  for (const [field, value] of Object.entries(pattern)) {
+    if (value === undefined) continue;
+    if (!RELEASED_EVENT_PATTERN_FIELDS.has(field)) {
+      if (PATTERN_FIELD_SET.has(field)) found.add(`pattern:${field}`);
+      continue;
+    }
+    if (!isRecord(value)) continue;
+    if (field === "requireResults" || field === "resultsAtMost") {
+      for (const key of Object.keys(value)) if (ADDED_RESULT_KEYS.has(key)) found.add(`pattern-result:${key}`);
+    } else if (field === "eventAtLeast" || field === "eventAtMost") {
+      for (const key of Object.keys(value)) if (ADDED_EVENT_KEYS.has(key)) found.add(`pattern-number:${key}`);
+    } else if (field === "eventIs") {
+      for (const [key, expected] of Object.entries(value)) {
+        if (ADDED_EVENT_KEYS.has(key)) found.add(`pattern-is:${key}`);
+        const released = RELEASED_ENUM_EVENT_IS_VALUES[key];
+        if (released === undefined) continue;
+        for (const one of Array.isArray(expected) ? expected : [expected])
+          if (typeof one === "string" && !released.has(one)) found.add(`pattern-is:${key}.${one}`);
+      }
+    }
+  }
+}
+
 const QUERY_FIELD_SET = new Set(TARGET_QUERY_FIELDS);
 
 /** `query:<field>` for each `TargetQuery` field on a kind-less object that is recognizably a query. */
@@ -310,12 +580,15 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
   if (kind !== undefined) {
     found.add(`${slot}:${kind}`);
     recordFields(`${slot}:${kind}`, value, found);
+    if (kind === "basicPowerBy" || kind === "canUseBasicPower") recordBasicPowerTerms(`${slot}:${kind}`, value, found);
   }
   // An event pattern: `{ on: "dealDamage" | ["enemyScheme", ...], ... }`, nested in `anyOf`.
   const on = value.on;
   const hearsEvents = (isPattern || kind === undefined) && (typeof on === "string" || isStringArray(on));
-  if (hearsEvents)
+  if (hearsEvents) {
     for (const event of typeof on === "string" ? [on] : (on as readonly string[])) found.add(`event:${event}`);
+    recordPatternFields(value, found);
+  }
   for (const [childKey, child] of Object.entries(value)) {
     if (hearsEvents && childKey === "on") continue;
     visit(child, slotFor(kind, slot, childKey), found, childKey === "anyOf");
@@ -329,7 +602,12 @@ function visit(value: Json, slot: Slot, found: Set<string>, isPattern = false): 
  * new primitive a pack needs and no base card uses has to ship with a base card or an example definition in
  * `@mc/cards`' `ENGINE_ONLY_DSL_EXAMPLES`, which is walked with the registry.
  */
-export const SUPPORTED_DSL_FEATURES: readonly string[] = dslFeatures(
-  { ...PLAYABLE_DEPS.abilities, ...ENGINE_ONLY_DSL_EXAMPLES },
-  Object.values(CAMPAIGNS),
-);
+export const SUPPORTED_DSL_FEATURES: readonly string[] = [
+  ...new Set([
+    ...dslFeatures({ ...PLAYABLE_DEPS.abilities, ...ENGINE_ONLY_DSL_EXAMPLES }, [
+      ...Object.values(CAMPAIGNS),
+      ...ENGINE_ONLY_CAMPAIGN_EXAMPLES,
+    ]),
+    ...CARD_DATA_FEATURES,
+  ]),
+].sort();

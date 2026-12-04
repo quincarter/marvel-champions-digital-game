@@ -56,7 +56,7 @@ export function seatPicturesOf(seats: readonly SeatCell[], leases: PackLeases): 
   const out = new Map<number, PictureSource>();
   for (const seat of seats) {
     const identity = seat.identityCardId ? currentCardsById().get(seat.identityCardId) : undefined;
-    const pic = heroPictureOf(identity, leases);
+    const pic = heroPictureOf(identity, leases, "tile", undefined, seat.identityPrinting);
     out.set(seat.index, withRetry({ src: pic.src, cover: pic.cover }, pic.retry));
   }
   return out;

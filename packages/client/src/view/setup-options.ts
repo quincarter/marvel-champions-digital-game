@@ -15,6 +15,7 @@
  * Every control is an action string (`standardSet:standard_iii`, `genePool:up`, `horseman:2:B`, `easierStart:toggle`):
  * the scene hands the string back and never interprets it, and the focus order lists the same strings.
  */
+import { romanStage } from "./roman-stage.js";
 import {
   packScenarioOffer,
   playableScenarioOffer,
@@ -30,6 +31,7 @@ import { applyPlayModeOption, modesOfChoice, playModeRows, reconcileSkirmish } f
 import type { SetupDraft } from "./setup-draft.js";
 import { currentEncounterSets, currentScenarios, isPackEncounterSet, isPackScenario } from "../content/pool.js";
 import { ALL_OPEN, type ModularScope } from "./modular-candidates.js";
+import { packSchemeSetRows, stepSchemeSets } from "./pack-scheme-sets.js";
 import {
   effectivePackSetAside,
   packSetAsideCandidates,
@@ -137,6 +139,14 @@ export function reconcileWithOffer(draft: SetupDraft, offer: PlayableScenarioOff
       offer.villains && villainStepIds(offer.villains).includes(draft.villainId ?? "") ? draft.villainId : null,
     easierStart: offer.easierStart ? draft.easierStart : false,
     ...(draft.skirmish ? { skirmish: reconcileSkirmish(draft.skirmish, offer.skirmish) } : {}),
+    // A variant the scenario no longer offers (the mode changed) goes off; absent stays absent.
+    ...(draft.setupVariantId
+      ? {
+          setupVariantId: offer.setupVariants?.some((variant) => variant.id === draft.setupVariantId)
+            ? draft.setupVariantId
+            : null,
+        }
+      : {}),
     // Absent stays absent, so reconciling a draft that never had picks changes nothing (the builder's idempotence).
     ...(draft.mainSchemePicks !== undefined
       ? { mainSchemePicks: offer.mainSchemePicks ? draft.mainSchemePicks : null }
@@ -236,7 +246,11 @@ export interface SetupOptionRow {
     /** One per installed house rule, `houseRule:<pack id>` (docs/custom-content-packs.md §11.11). */
     | `houseRule:${string}`
     /** One per modular set a pack scenario sets aside, `setAside:<slot>` (`view/pack-set-aside.ts`, #943). */
-    | `setAside:${number}`;
+    | `setAside:${number}`
+    /** One per optional setup variant a pack scenario offers in this mode, `setupVariant:<id>` (#1194). */
+    | `setupVariant:${string}`
+    /** One per main scheme of a pack scenario that sets a modular set aside with itself, `schemeSets:<card id>` (#1193). */
+    | `schemeSets:${string}`;
   /** The card's name: a few words. */
   readonly name: string;
   /** One short line of state under the name; empty when the name and the chips say it all. */
@@ -444,6 +458,7 @@ export function setupOptionRowsOf(
   }
 
   rows.push(...packSetAsideRows(draft, setNames, scope));
+  rows.push(...packSchemeSetRows(draft, setNames));
 
   if (offer.easierStart) {
     rows.push({
@@ -454,6 +469,19 @@ export function setupOptionRowsOf(
       active: draft.easierStart,
       help: "Apocalypse begins at stage I instead of II: more hit points to start, a gentler first turn (standard mode only).",
       control: { kind: "toggle", action: "easierStart:toggle" },
+    });
+  }
+  for (const variant of offer.setupVariants ?? []) {
+    const on = draft.setupVariantId === variant.id;
+    const [first, last] = variant.villainStages;
+    rows.push({
+      id: `setupVariant:${variant.id}`,
+      name: variant.name,
+      meta: on ? `On · stages ${romanStage(first)} to ${romanStage(last)}` : "Off",
+      span: 1,
+      active: on,
+      help: variant.description,
+      control: { kind: "toggle", action: `setupVariant:${variant.id}` },
     });
   }
   for (const rule of houseRules) {
@@ -724,10 +752,21 @@ export function applySetupOption(
     return { ...draft, mainSchemePicks: picks };
   }
 
+  if (kind === "schemeSets") {
+    return second === "next" || second === "prev" ? stepSchemeSets(draft, first ?? "", second) : draft;
+  }
+
   if (kind === "setAside") {
     const found = packSetAsideOf(draft);
     if (!found || (second !== "next" && second !== "prev")) return draft;
     return stepPackSetAside(draft, found.scenario, found.count, Number(first), second, scope);
+  }
+
+  if (kind === "setupVariant") {
+    // A pack's variant id may hold a colon: the id is everything after the first one.
+    const id = action.slice(kind.length + 1);
+    if (!offer.setupVariants?.some((variant) => variant.id === id)) return draft;
+    return { ...draft, setupVariantId: draft.setupVariantId === id ? null : id };
   }
 
   if (kind === "easierStart") {

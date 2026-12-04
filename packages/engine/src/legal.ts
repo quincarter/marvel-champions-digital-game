@@ -76,6 +76,8 @@ import { areaCostReductionFor } from "./effects.js";
 import { applyCommand } from "./engine.js";
 import { attachCostCard, attachCostHosts, dealDamageCostChoices } from "./attach-cost.js";
 import { chooseTargetCostChoices } from "./choose-target-cost.js";
+import { countersOfType } from "./counter-types.js";
+import { payableChosenX } from "./chosen-size-cost.js";
 import { removeThreatCostChoices } from "./remove-threat-cost.js";
 import { encounterSearchCostCandidates } from "./encounter-search-cost.js";
 import { resolveAbilityCostCandidates } from "./resolve-ability-cost.js";
@@ -138,6 +140,7 @@ import { healCostChoices } from "./heal-cost.js";
 import { anyThwartCost } from "./thwart-cost.js";
 import { onInactiveTeam } from "./team.js";
 import { firstPlayerOfCard } from "./team-phases.js";
+import { keywordCostSources } from "./keyword-resources.js";
 
 /** One thing a player could do on their turn, independent of target and payment. */
 export type ActionRef =
@@ -199,6 +202,12 @@ export interface LegalAction {
    * right now, sent as `costSelection.counters`. `example` removes the most. Absent for any other cost.
    */
   readonly costCounters?: { readonly min: number; readonly max: number };
+  /**
+   * A cost whose X the player chooses (`AbilityCost.chooseX`; #1172): the X values the whole cost can pay right now,
+   * judged with `example`'s picks, smallest first, sent as `costSelection.x`. `example` names none, which pays the
+   * smallest. Absent for any other cost.
+   */
+  readonly costX?: readonly number[];
   /**
    * A cost that discards from the top of the encounter deck (`AbilityCost.discardFromEncounterDeck`;
    * docs/phase7-wave9.md §3.43 (a)): the numbers the player may choose from, `min` equal to `max` for a printed number,
@@ -336,13 +345,17 @@ function counterRange(
   playerId: PlayerId,
   source: InstanceId,
   cost: AbilityCost | undefined,
+  /** The legal example's picks: a holder read from one (`chooseTarget`, #1172) is read off it. */
+  evaluated?: Evaluated,
 ): { readonly min: number; readonly max: number } | undefined {
   const counters = [cost?.spendCounters, ...(cost?.either ?? []).map((branch) => branch.spendCounters)].find(
     (component) => component?.upTo,
   );
   if (!counters || typeof counters.amount !== "number") return undefined;
-  const holder = counterCostHolder(state, deps, source, playerId, counters.target);
-  const held = typeof holder === "string" ? (state.instances[holder]?.counters[counters.counterType] ?? 0) : 0;
+  const example = evaluated && "legal" in evaluated ? evaluated.legal.example : undefined;
+  const picks = example && "costChoices" in example ? (example.costChoices ?? {}) : {};
+  const holder = counterCostHolder(state, deps, source, playerId, counters.target, picks);
+  const held = typeof holder === "string" ? countersOfType(state, holder, counters.counterType) : 0;
   return { min: 1, max: Math.min(counters.amount, held) };
 }
 
@@ -1394,7 +1407,7 @@ function evaluatePlayOf(
   const own = evaluate(state, deps, action, variants, tryWallets);
   const ranged = (evaluated: Evaluated): Evaluated =>
     withEncounterDiscard(
-      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost)),
+      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
       encounterDiscardRange(state, cost),
     );
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
@@ -1482,6 +1495,30 @@ const withCounterRange = (
   range: { readonly min: number; readonly max: number } | undefined,
 ): Evaluated => ("legal" in evaluated && range ? { legal: { ...evaluated.legal, costCounters: range } } : evaluated);
 
+/** Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172). */
+function withChosenX(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  cost: AbilityCost | undefined,
+  evaluated: Evaluated,
+): Evaluated {
+  if (!("legal" in evaluated) || !cost?.chooseX) return evaluated;
+  const example = evaluated.legal.example;
+  const choices = ("costChoices" in example ? example.costChoices : undefined) ?? {};
+  const costX = payableChosenX(
+    state,
+    deps,
+    instanceId,
+    playerId,
+    cost,
+    null,
+    (x) => "requirement" in planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, { x }),
+  );
+  return { legal: { ...evaluated.legal, costX } };
+}
+
 /** Adds `encounterDeckDiscard` to a legal action whose cost discards from the encounter deck (wave 9 §3.43 (a)). */
 const withEncounterDiscard = (evaluated: Evaluated, range: LegalAction["encounterDeckDiscard"]): Evaluated =>
   "legal" in evaluated && range ? { legal: { ...evaluated.legal, encounterDeckDiscard: range } } : evaluated;
@@ -1523,7 +1560,8 @@ function evaluateAbility(
   // resource abilities as sources (`paymentOptions`). Priced for no card, the Visor was left out, so Optic Blast with an
   // empty hand read as unaffordable ("need 1, paid 0", #349).
   const payingFor = instanceId;
-  const spend = spendOrder(state, deps, playerId, reserved, payingFor);
+  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): only cards with the keyword are spent.
+  const spend = keywordCostSources(state, deps, spendOrder(state, deps, playerId, reserved, payingFor), cost);
   const chosenSize = resourcesChoiceOf(cost);
   const variants: Variant[] = costChoiceSets(state, deps, playerId, instanceId, cost, picks).flatMap(
     ({ costChoices, target }) =>
@@ -1574,9 +1612,16 @@ function evaluateAbility(
       ),
     ),
   );
-  const ranged = withEncounterDiscard(
-    withCounterRange(evaluated, counterRange(state, deps, playerId, instanceId, cost)),
-    encounterDiscardRange(state, cost),
+  const ranged = withChosenX(
+    state,
+    deps,
+    playerId,
+    instanceId,
+    cost,
+    withEncounterDiscard(
+      withCounterRange(evaluated, counterRange(state, deps, playerId, instanceId, cost, evaluated)),
+      encounterDiscardRange(state, cost),
+    ),
   );
   return "legal" in ranged && chosenSize ? { legal: { ...ranged.legal, chosenResources: chosenSize } } : ranged;
 }

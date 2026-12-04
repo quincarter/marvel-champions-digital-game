@@ -89,7 +89,7 @@ export function finalePageModelOf(input: FinalePageInput): FinalePageModel {
   } else {
     const heroes: FinalePanelModel[] = record.seats.map((seat, index) => ({
       key: `seat:${seat.seatNumber}`,
-      picture: heroFace(input.leases, seat.identityCardId as string),
+      picture: heroFace(input.leases, seat.identityCardId as string, seat.identityPrinting),
       line: story ? finaleHeroLineFor(story.heroLines, index) : "",
       speaker: "",
       focusY: 0.1,

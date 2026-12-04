@@ -27,9 +27,10 @@ export class BuilderPictures {
 
   /**
    * The identity picture as the panel draws it: the hero's own art (`art/heroes/`, the one chosen this visit), else the
-   * identity card's scan, an installed pack hero's picture leased by its key (`dom/hero-picture.ts`).
+   * identity card's scan, an installed pack hero's picture leased by its key (`dom/hero-picture.ts`). A chosen identity
+   * printing (issue #1186) shows its own hero face.
    */
-  readonly hero = (identity: HeroIdentityCard): PictureSource => {
+  readonly hero = (identity: HeroIdentityCard, printing?: string): PictureSource => {
     const id = identity.id as string;
     let chosen: Picture | null | undefined;
     // An installed pack hero's picture arrives after the first draw, so it is not remembered here.
@@ -40,7 +41,7 @@ export class BuilderPictures {
         this.#chosen.set(id, chosen);
       }
     }
-    const picture = heroPictureOf(identity, this.#leases, "tile", chosen);
+    const picture = heroPictureOf(identity, this.#leases, "tile", chosen, printing);
     return {
       src: picture.src,
       cover: picture.cover,

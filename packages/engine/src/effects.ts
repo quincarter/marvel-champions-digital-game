@@ -1365,7 +1365,8 @@ export function listensForHandDiscard(deps: EngineDeps): boolean {
 export interface HandDiscarder {
   readonly sourceInstanceId: InstanceId | null;
   readonly sourceCardId?: CardId | undefined;
-  readonly how: "effect" | "cost";
+  /** `"handSize"`: the end-of-phase discard down to hand size, which no ability makes (issue #1176). */
+  readonly how: "effect" | "cost" | "handSize";
   /** The effects frame making the discard (`HandDiscard.madeBy`); absent for a cost. */
   readonly madeBy?: FrameId | undefined;
 }
@@ -1670,7 +1671,12 @@ export function discardFromHand(
     updateInstance(ctx, id, (i) => ({ ...i, controllerId: ownerId }));
   } else moveCard(ctx, id, { kind: "discard", playerId }, "top");
   const reason: HandDiscardWhy | undefined =
-    why ?? (by ? { kind: by.how, sourceInstanceId: by.sourceInstanceId } : undefined);
+    why ??
+    (by === undefined
+      ? undefined
+      : by.how === "handSize"
+        ? { kind: "handSize" }
+        : { kind: by.how, sourceInstanceId: by.sourceInstanceId });
   emit(ctx, { type: "cardDiscardedFromHand", playerId, instanceId: id, ...(reason ? { why: reason } : {}) });
   if (by) recordHandDiscard(ctx, playerId, id, by);
 }
@@ -1706,8 +1712,15 @@ export function discardRandomFromHand(
  * Sends a card in play to the discard pile its `home` names (its owner's, or its encounter deck's). `sourceCardId`: the
  * card whose ability discards it, if any (`permanentStopsLeaving`); `asCost`: as that ability's cost (`leaveCauseSide`).
  */
-export function discardFromPlay(ctx: Ctx, id: InstanceId, sourceCardId?: CardId, asCost = false): void {
-  leavePlay(ctx, id, discardZoneFor(ctx.state, id), "top", true, undefined, sourceCardId, asCost);
+export function discardFromPlay(
+  ctx: Ctx,
+  id: InstanceId,
+  sourceCardId?: CardId,
+  asCost = false,
+  /** The player paying that cost or resolving that ability (`leavePlay`'s `player`). */
+  player?: PlayerId | null,
+): void {
+  leavePlay(ctx, id, discardZoneFor(ctx.state, id), "top", true, undefined, sourceCardId, asCost, player);
 }
 
 /**
@@ -2007,6 +2020,28 @@ export function leaveCauseSide(
   return isPlayerCardType(source) ? "playerCard" : "encounterCard";
 }
 
+/**
+ * Who discarded a card leaving play (`TriggerEvent cardLeavesPlay.discardedBy`, issue #1176): `player`, the player paying
+ * the cost or resolving the ability that moves it, when the move is a discard paid as a cost or made by a card's
+ * effect. The effect's caller decides whether its player discards at all: an encounter card's effect passes its
+ * resolving player only when it has "you" discard a card "you control" (RRG 1.8 "You, Your", p. 49;
+ * `effectDiscarderOf`, `resolve/apply-effect.ts`). Undefined for any other move and for the game's own discards.
+ */
+export function discarderOf(
+  player: PlayerId | null | undefined,
+  discarded: boolean,
+  sourceCardId: CardId | undefined,
+): PlayerId | undefined {
+  if (player === null || player === undefined || !discarded || sourceCardId === undefined) return undefined;
+  return player;
+}
+
+/** The player a waiting leaving's request says discarded the card (`discarderOf`), if any. */
+const requestDiscardedBy = (request: LeaveRequest): PlayerId | undefined => {
+  const made = leaveMadeBy(request);
+  return made.kind === "zone" || made.kind === "moveCards" ? made.discardedBy : undefined;
+};
+
 /** The cause of the move a waiting leaving describes (`leaveCauseSide`); an attachment going with its host has none. */
 const requestCauseSide = (state: GameState, request: LeaveRequest): LeaveCauseSide | undefined => {
   const made = leaveMadeBy(request);
@@ -2196,11 +2231,13 @@ export function waitsForLeaveInterrupts(
   const already = leavingFrameFor(ctx.state, id);
   if (already) return already.stage === "interrupts";
   const by = requestCauseSide(ctx.state, request);
+  const discardedBy = requestDiscardedBy(request);
   const event: TriggerEvent = {
     kind: "cardLeavesPlay",
     ...leavingSnapshot(ctx.state, ctx.deps, id),
     to: going,
     ...(by !== undefined ? { by } : {}),
+    ...(discardedBy !== undefined ? { discardedBy } : {}),
     leaving: request,
   };
   const companions = leavingWithHost(ctx, id, request.kind === "defeat" ? "defeat" : "leaveNow");
@@ -2364,7 +2401,8 @@ export type LeaveOutcome = "left" | "waiting" | "stayed";
  *
  * When a "when X leaves play" interrupt hears it, the card waits in play for that window (`waitsForLeaveInterrupts`)
  * and this returns `"waiting"`; `patch` is what the caller sets on the card once it has left, applied then. `asCost`:
- * `sourceCardId`'s ability moves it as its cost, so the leaving is no card effect's (`leaveCauseSide`).
+ * `sourceCardId`'s ability moves it as its cost, so the leaving is no card effect's (`leaveCauseSide`). `player`: the
+ * player paying that cost or resolving that ability, kept as who discarded the card when it is one (`discarderOf`).
  */
 export function leavePlay(
   ctx: Ctx,
@@ -2375,6 +2413,7 @@ export function leavePlay(
   patch?: LeavePatch,
   sourceCardId?: CardId,
   asCost = false,
+  player?: PlayerId | null,
 ): LeaveOutcome {
   if (permanentStopsLeaving(ctx.state, ctx.deps, id, sourceCardId)) {
     emit(ctx, { type: "leavePlayBlocked", instanceId: id, reason: "permanent" });
@@ -2384,6 +2423,7 @@ export function leavePlay(
     emit(ctx, { type: "leavePlayBlocked", instanceId: id, reason: "cannotLeavePlay" });
     return "stayed";
   }
+  const discardedBy = discarderOf(player, discarded, sourceCardId);
   const request: LeaveRequest = {
     kind: "zone",
     zone: requested,
@@ -2392,10 +2432,12 @@ export function leavePlay(
     ...(patch ? { patch } : {}),
     ...(sourceCardId !== undefined ? { sourceCardId } : {}),
     ...(asCost ? { asCost: true as const } : {}),
+    ...(discardedBy !== undefined ? { discardedBy } : {}),
   };
   const going = leaveDestinationKind(ctx.state, ctx.deps, id, requested.kind, discarded);
   if (waitsForLeaveInterrupts(ctx, id, request, going)) return "waiting";
-  leaveNow(ctx, id, requested, position, discarded, false, leaveCauseSide(ctx.state, sourceCardId, asCost));
+  const by = leaveCauseSide(ctx.state, sourceCardId, asCost);
+  leaveNow(ctx, id, requested, position, discarded, false, by, discardedBy);
   if (patch) applyLeavePatch(ctx, id, patch);
   return "left";
 }
@@ -2458,7 +2500,7 @@ export function leavePlayAtOnce(
 /**
  * The move itself: the card leaves play now. `withHost`: it leaves because its host does (`leavePlayAtOnce`, the
  * attachment loop below), so a `withHost` leaving of its own on the stack is where the move is recorded (§4.1 Q32).
- * `by`: whose card effect moves it (`leaveCauseSide`), for a leaving announced after the move.
+ * `by`: whose card effect moves it (`leaveCauseSide`), for a leaving announced after the move; `discardedBy` likewise.
  */
 function leaveNow(
   ctx: Ctx,
@@ -2468,6 +2510,7 @@ function leaveNow(
   discarded: boolean,
   withHost = false,
   by?: LeaveCauseSide,
+  discardedBy?: PlayerId,
 ): void {
   // An attachment an interrupt sent to the bottom of its owner's separate deck as its host leaves
   // (docs/phase7-wave11.md §3.3): the host's move puts it there instead, not as a discard.
@@ -2507,6 +2550,7 @@ function leaveNow(
       ? {
           ...leavingSnapshot(ctx.state, ctx.deps, id),
           ...(by !== undefined ? { by } : {}),
+          ...(discardedBy !== undefined ? { discardedBy } : {}),
           ...(leaving?.stage === "apply" ? { interruptsResolved: true as const } : {}),
         }
       : null;

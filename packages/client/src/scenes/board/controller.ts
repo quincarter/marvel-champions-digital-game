@@ -1834,7 +1834,12 @@ export class BoardController {
   /** Picks how many counters an "up to N" cost removes, then continues as usual. */
   async chooseCostCounters(counters: number): Promise<void> {
     if (this.#readOnly) return;
-    await this.#continueWithCostSelection({ counters });
+    // The same number picker asks a cost's X (`selects: "x"`, #1172).
+    const asksX =
+      this.#selection.kind === "choosingCostSelection" &&
+      this.#selection.prompt.kind === "counters" &&
+      this.#selection.prompt.selects === "x";
+    await this.#continueWithCostSelection(asksX ? { x: counters } : { counters });
   }
 
   async #continueWithCostSelection(costSelection: CostSelection): Promise<void> {

@@ -124,7 +124,8 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
   }
   try {
     // A reward a load left out (the draft had cut it) stays out, even where the loaded deck holds its own copy of the title.
-    await campaignService().setSeatDeck(record, campaign.seatNumber, deck, campaign.grants);
+    if (campaign.switchTo) await campaignService().switchSeatHero(record, campaign.seatNumber, deck);
+    else await campaignService().setSeatDeck(record, campaign.seatNumber, deck, campaign.grants);
   } catch (error) {
     state.busy = false;
     state.status = error instanceof Error ? error.message : t("deckBuilder.saveFailed");

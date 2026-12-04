@@ -63,6 +63,7 @@ import {
 } from "./enter-play.js";
 import { abilityFrame, eventFrame } from "./frames.js";
 import { syncOwnTreatments, syncRuleTreatments } from "../treat-as.js";
+import { syncRankedPicks } from "../ranked-picks.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import { firstPlayerOfCard } from "../team-phases.js";
 
@@ -116,6 +117,8 @@ export function checkStateTriggers(ctx: Ctx): boolean {
   // Each ally a `treatAsMinion` query matches is a minion while it matches (Baron Zemo; docs/phase7-wave11-scenarios.md
   // §S3.9), and an ally again the moment it stops.
   if (hasRuleKind(ctx.deps.abilities, "treatAsMinion")) syncRuleTreatments(ctx);
+  // A constant's modifier for "the minion with the lowest SCH" held by one of several tied: a player picks (#1183).
+  if (syncRankedPicks(ctx)) return true;
   // A continuous rule rather than an ability, checked in the same place and for the same reason: RRG 1.8 "Ally
   // Limit" (p. 7) applies the moment a player "ever" controls too many allies. Asking for the discard is the result.
   if (checkAllyLimits(ctx)) return true;

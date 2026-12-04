@@ -25,6 +25,7 @@ import {
   houseRuleMayRebuild,
   packStagedPictureCodes,
   parsePackCardImagePath,
+  identityPrintingErrors,
   validateCard,
   validateEncounterSet,
   validateScenario,
@@ -32,6 +33,7 @@ import {
   webpSize,
   type AnyCard,
   type EncounterSet,
+  type PackIdentityPrinting,
   type PackManifest,
   type Scenario,
   type StarterDeck,
@@ -84,6 +86,8 @@ export interface PackInput {
   readonly encounterSets?: readonly EncounterSet[];
   /** The pack's campaigns (`PackCampaign`, docs/custom-content-packs.md §11.10), validated by `validatePack`. */
   readonly campaigns?: readonly unknown[];
+  /** Alternate printings of identities the pack does not own (`PackIdentityPrinting`, issue #1186). */
+  readonly printings?: readonly PackIdentityPrinting[];
 }
 
 /** What a pack is checked against: the base game's abilities and card codes, and the DSL features the client has. */
@@ -192,8 +196,25 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
       add(at, `otherFaceId "${String(card.otherFaceId)}" is in neither the pack nor the base game`);
   }
 
+  // An identity's alternate printings (issue #1186) have codes of their own under the pack's prefix, which name their
+  // abilities and pictures but no card.
+  const printingCodes = new Set<string>();
+  for (const card of cards) {
+    if (card.type !== "hero_identity" || !Array.isArray(card.alternatePrintings)) continue;
+    for (const printing of card.alternatePrintings as unknown[]) {
+      const code = isObj(printing) && typeof printing.id === "string" ? printing.id : "";
+      const at = `cards/${String(card.id)}`;
+      if (code === "") continue; // the content check reports it
+      if (!code.startsWith(prefix) || !CARD_NUMBER.test(code.slice(prefix.length)))
+        add(at, `alternate printing code "${code}" must be "${prefix}<number>" with an optional face letter`);
+      else if (packCodes.has(code) || printingCodes.has(code))
+        add(at, `alternate printing code "${code}" is already used by a card or another printing`);
+      printingCodes.add(code);
+    }
+  }
+  checkPackPrintings(input, prefix, printingCodes, packCodes, options, add);
   // The card numbers abilities may name: a double-sided card's other face (`01b` of card `01a`) shares its digits.
-  const cardNumbers = new Set([...packCodes].map((code) => digitsOf(code.slice(prefix.length))));
+  const cardNumbers = new Set([...packCodes, ...printingCodes].map((code) => digitsOf(code.slice(prefix.length))));
   // Abilities: well-formed ids on one of the pack's cards, each passing the base DSL's own checks, none shadowing
   // the base game's.
   const abilities: AbilityRegistry = isObj(input.abilities) ? (input.abilities as AbilityRegistry) : {};
@@ -228,11 +249,22 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
         );
     }
   }
+  for (const printing of Array.isArray(input.printings) ? input.printings : []) {
+    for (const ref of abilityRefsOf(printing)) {
+      if (!has(abilities, ref) && !has(baseAbilities, ref))
+        add(
+          `printings/${String(isObj(printing) ? printing.id : "?")}`,
+          `ability "${ref}" is defined by neither the pack nor the base game (not scripted yet)`,
+          "unscripted-ability",
+        );
+    }
+  }
 
   // DSL features: the pack's own, all known to the client, and the manifest declares exactly them.
   const features = dslFeatures(
     abilities,
     campaignDefinitionsOf(Array.isArray(input.campaigns) ? input.campaigns : undefined),
+    { cards, printings: Array.isArray(input.printings) ? input.printings : [] },
   );
   for (const feature of features) {
     if (!supported.has(feature)) add("abilities", `uses DSL feature "${feature}", which this game version lacks`);
@@ -978,6 +1010,7 @@ export function readPackInput(manifest: PackManifest, files: ReadonlyMap<string,
   const scenarios = list(manifest.contents.scenarios);
   const encounterSets = list(manifest.contents.encounterSets);
   const campaigns = list(manifest.contents.campaigns);
+  const printings = list(manifest.contents.printings);
   return {
     manifest,
     files,
@@ -987,5 +1020,62 @@ export function readPackInput(manifest: PackManifest, files: ReadonlyMap<string,
     ...(scenarios ? { scenarios } : {}),
     ...(encounterSets ? { encounterSets } : {}),
     ...(campaigns ? { campaigns } : {}),
+    ...(printings ? { printings } : {}),
   };
+}
+
+/**
+ * The pack's `printings` file (issue #1186): each entry names a hero identity of the base game, a required pack or the
+ * pack itself, has a code of its own under the pack's prefix, passes the content schema's printing checks against that
+ * identity, and names only scripted abilities. The codes join `printingCodes`, so abilities and pictures may be filed
+ * under them.
+ */
+function checkPackPrintings(
+  input: PackInput,
+  prefix: string,
+  printingCodes: Set<string>,
+  packCodes: ReadonlySet<string>,
+  options: ValidateOptions,
+  add: Add,
+): void {
+  const printings: unknown = input.printings;
+  if (printings === undefined) return;
+  if (!Array.isArray(printings)) {
+    add("data/printings.json", "must be a list of printings");
+    return;
+  }
+  const identities = new Map<string, unknown>();
+  for (const card of [...(options.baseCards ?? PLAYABLE_CARDS), ...(options.requiredPackContent?.cards ?? [])])
+    identities.set(card.id as string, card);
+  for (const card of Array.isArray(input.cards) ? input.cards : []) identities.set(String(card?.id), card);
+  for (const [index, printing] of printings.entries()) {
+    const at = `printings[${index}]`;
+    if (!isObj(printing)) {
+      add(at, "must be a printing object");
+      continue;
+    }
+    const code = typeof printing.id === "string" ? printing.id : "";
+    const where = `printings/${code || index}`;
+    const identity = identities.get(String(printing.identityCardId));
+    if (!isObj(identity) || identity.type !== "hero_identity") {
+      add(
+        where,
+        `identityCardId "${String(printing.identityCardId)}" is not a hero identity of the base game, a required pack or this pack`,
+      );
+      continue;
+    }
+    if (code !== "") {
+      if (!code.startsWith(prefix) || !CARD_NUMBER.test(code.slice(prefix.length)))
+        add(where, `printing code must be "${prefix}<number>" with an optional face letter`);
+      else if (packCodes.has(code) || printingCodes.has(code))
+        add(where, "printing code is already used by a card or another printing");
+      printingCodes.add(code);
+    }
+    const { identityCardId: _identity, ...own } = printing;
+    const known = (identity.alternatePrintings as unknown[] | undefined) ?? [];
+    if (known.some((other) => isObj(other) && other.id === code))
+      add(where, "the identity already lists this printing");
+    for (const message of identityPrintingErrors({ ...identity, alternatePrintings: [own] } as never))
+      add(where, message);
+  }
 }

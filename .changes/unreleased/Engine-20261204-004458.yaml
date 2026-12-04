@@ -1,0 +1,3 @@
+kind: Engine
+body: Healing paid as a cost now triggers "after ... heals damage" responses, which resolve before the rest of the ability (#1184).
+time: 2026-12-04T00:44:58.0822022-05:00

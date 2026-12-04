@@ -16,6 +16,7 @@ import { SCENES } from "../../keys.js";
 import type { CampaignDossierData, DossierTab } from "../routes.js";
 import type { CampaignRouteStart, CampaignScreenView } from "../shared/campaign-screen-host.js";
 import { routeUnfoldedGame } from "../unfolded-game-route.js";
+import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
 import { dossierPageModelOf } from "./page-model.js";
 import { readRun } from "./read-run.js";
 import { TABS, newDossierState, type LoadedDossier } from "./state.js";
@@ -168,6 +169,20 @@ export function startDossierScreen(
     });
   };
 
+  /** "SWITCH TO <HERO>" → the deck builder for the new hero; saving it makes the switch (`CampaignService.switchSeatHero`). */
+  const switchHero = (): void => {
+    const { runId } = state.data;
+    const seatNumber = state.seatNumber;
+    const offer = heroSwitchOfferOf(state.loaded, seatNumber);
+    if (!offer) return;
+    go(SCENES.campaignDeckEdit, {
+      runId,
+      seatNumber,
+      switchTo: offer.identityCardId,
+      returnTo: { key: SCENES.campaignDossier, data: { runId, tab: "heroes", seatNumber } },
+    });
+  };
+
   /** What the page said (a tap, or the focus route's click on a stop). */
   const heard = (detail: DossierEvent): void => {
     switch (detail.type) {
@@ -182,6 +197,8 @@ export function startDossierScreen(
         return host.draw();
       case "edit-deck":
         return editDeck();
+      case "switch-hero":
+        return switchHero();
       case "issue":
         return go(SCENES.campaignIssue, { runId: state.data.runId, nodeId: detail.nodeId });
     }

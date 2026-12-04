@@ -8,7 +8,8 @@ import type { HintGlyph, PictureSource } from "@mc/ui";
  * - `back`: the top bar's Back (to the Cover).
  * - `tab`: a tab of the strip (`overview`, `log`, `heroes`, `issues`).
  * - `seat`: a seat of the Heroes tab (by its number).
- * - `edit-deck`: the Heroes tab's one action, to the deck editor for the chosen seat.
+ * - `edit-deck`: the Heroes tab's main action, to the deck editor for the chosen seat.
+ * - `switch-hero`: take a hero switch the campaign offered the chosen seat (`CampaignOp offerHeroSwitch`), to the deck builder for the new hero.
  * - `issue`: a finished issue's row, which opens that issue's page.
  */
 export const DOSSIER_EVENT = "mc-dossier";
@@ -19,6 +20,7 @@ export type DossierEvent =
   | { readonly type: "tab"; readonly tab: string }
   | { readonly type: "seat"; readonly seat: number }
   | { readonly type: "edit-deck" }
+  | { readonly type: "switch-hero" }
   | { readonly type: "issue"; readonly nodeId: string };
 
 declare global {
@@ -44,6 +46,8 @@ export interface DossierSeatRowModel {
 /** A hero's card on the Overview (MC10): the picture over a plate, then the log's rows for that seat. */
 export interface DossierSeatCardModel {
   readonly cardId: string;
+  /** The identity printing the picture shows (issue #1186), for its hover. */
+  readonly identityPrinting?: string;
   readonly picture: PictureSource | null;
   readonly name: string;
   /** "SEAT #1 · LOCKED". */
@@ -217,6 +221,8 @@ export interface DossierSeatSwitchModel {
   /** "Seat #2". */
   readonly label: string;
   readonly cardId: string;
+  /** The identity printing the picture shows (issue #1186), for its hover. */
+  readonly identityPrinting?: string;
   readonly picture: PictureSource | null;
 }
 
@@ -242,6 +248,8 @@ export interface DossierHeroStatModel {
 
 export interface DossierHeroModel {
   readonly cardId: string;
+  /** The identity printing the picture shows (issue #1186), for its hover. */
+  readonly identityPrinting?: string;
   readonly picture: PictureSource | null;
   readonly quote: string | null;
   readonly name: string;

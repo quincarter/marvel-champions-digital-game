@@ -41,6 +41,9 @@ export function corePlayerFromDeck(deck: Deck): CorePlayer {
     aspects: deck.aspects,
     deckId: deck.id as string,
     deckName: deck.name,
+    // A rules input, unlike `deckId`: the seat plays this printing of its identity (issue #1186), and the save's
+    // `SessionConfig.players` keeps it, so a resume or replay seats the same printing.
+    ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting as string } : {}),
   };
 }
 

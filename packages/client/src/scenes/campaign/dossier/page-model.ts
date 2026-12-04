@@ -11,6 +11,7 @@ import type {
   DossierLogModel,
 } from "../../../components/dossier/dossier.types.js";
 import { campaignCardsById } from "../../../content/campaign-pool.js";
+import { heroSwitchOfferOf } from "../../../campaign/hero-switch.js";
 import type { PictureLeases } from "../../../dom/picture-leases.js";
 import { t } from "../../../i18n/translate.js";
 import { appSession } from "../../../session.js";
@@ -61,7 +62,8 @@ function heroOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeases
   if (!hero) return null;
   return {
     cardId: hero.identityCardId,
-    picture: heroFace(leases, hero.identityCardId),
+    ...(hero.identityPrinting ? { identityPrinting: hero.identityPrinting } : {}),
+    picture: heroFace(leases, hero.identityCardId, hero.identityPrinting),
     quote: hero.quote,
     name: hero.heroName,
     subtitle: t("dossier.hero.subtitle", { alter: hero.alterEgoName ?? hero.heroName, number: hero.seatNumber }),
@@ -89,7 +91,8 @@ function heroesOf(loaded: LoadedDossier, seatNumber: number, leases: PictureLeas
         name: seat?.heroName ?? t("dossier.seat", { number }),
         label: t("dossier.seat", { number }),
         cardId: seat?.identityCardId ?? "",
-        picture: seat ? heroFace(leases, seat.identityCardId) : null,
+        ...(seat?.identityPrinting ? { identityPrinting: seat.identityPrinting } : {}),
+        picture: seat ? heroFace(leases, seat.identityCardId, seat.identityPrinting) : null,
       };
     }),
     hero: heroOf(loaded, seatNumber, leases),
@@ -153,6 +156,7 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
   const finale = loaded ? (CAMPAIGN_RECORDS[loaded.campaignId]?.scenarioIds.at(-1) as string | undefined) : undefined;
   const heroName = loaded?.overview.seats.find((seat) => seat.seatNumber === state.seatNumber)?.heroName;
   const showEdit = loaded !== null && state.tab === "heroes" && !loaded.finishedRun;
+  const offer = showEdit ? heroSwitchOfferOf(loaded, state.seatNumber) : null;
   return {
     phone: frame.phone,
     stacked: frame.phone || frame.width < STACKED_HEROES_BELOW,
@@ -186,5 +190,6 @@ export function dossierPageModelOf(input: DossierPageInput): DossierPageModel {
     edit: showEdit
       ? { label: heroName ? t("dossier.edit", { hero: heroName }) : t("dossier.editDeck"), glyph: glyphs.edit }
       : null,
+    switchHero: offer ? { label: t("dossier.switchHero", { hero: offer.name }), glyph: null } : null,
   };
 }

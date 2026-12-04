@@ -29,7 +29,14 @@ export class McDossierHero extends LitElement {
     const m = this.model;
     if (!m) return nothing;
     return html`<div class="art">
-        <mc-card-art hover-only card-id=${m.cardId} .picture=${m.picture} ground="ink" .frame=${0}></mc-card-art>
+        <mc-card-art
+          hover-only
+          card-id=${m.cardId}
+          .face=${m.identityPrinting ? { kind: "hero", printing: m.identityPrinting } : undefined}
+          .picture=${m.picture}
+          ground="ink"
+          .frame=${0}
+        ></mc-card-art>
         ${m.quote ? html`<p class="bubble">${m.quote}</p>` : nothing}
         <div class="band">
           <span class="display name">${m.name.toLocaleUpperCase()}</span>

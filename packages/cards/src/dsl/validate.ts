@@ -7,6 +7,8 @@ import {
   hearsEncounterDeckDiscard,
   MOMENT_PREFIX,
   PAID_FOR_SLOT,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
   READIED_CARDS_SLOT,
   TOGETHER_TARGETS_SLOT,
   UNRESOLVED_VAR,
@@ -292,6 +294,13 @@ function checkCost(definition: AbilityDefinition, problems: string[]): void {
   // The engine asks which character a cost heals only as an action is initiated (`AbilityCost.healCharacter`).
   if (definition.trigger.kind !== "action" && looks.some((part) => part.healCharacter))
     problems.push("cost healCharacter: only on an action (a window cannot ask which character is healed)");
+  // "Reduce your REC by X →" lasts for the event the ability answers (`AbilityCost.reduceStat`, #1172): an action has none.
+  if (
+    definition.trigger.kind !== "interrupt" &&
+    definition.trigger.kind !== "response" &&
+    looks.some((part) => part.reduceStat)
+  )
+    problems.push("cost reduceStat: only on an interrupt or response (it lasts for the event the ability answers)");
   // The engine asks for a cost's chosen card only as an action is initiated (`AbilityCost.chooseTarget`, H3.5).
   if (definition.trigger.kind !== "action" && looks.some((part) => part.chooseTarget))
     problems.push("cost chooseTarget: only on an action (a window cannot ask which card is chosen)");
@@ -347,6 +356,8 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
       return: "returnToHand",
       damage: "damageCards",
       flip: "flipCards",
+      status: "discardStatuses",
+      choose: "chooseTargets",
     };
     const tucked = tuckedPickOf(pick);
     const name = tucked ? "discardTucked" : names[mode];
@@ -486,7 +497,7 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
   if (cost.indirectDamage !== undefined && (!Number.isInteger(cost.indirectDamage) || cost.indirectDamage < 1))
     problems.push("cost indirectDamage: must be a whole number of at least 1");
   const damage = cost.damageCards?.amount;
-  if (damage !== undefined && (!Number.isInteger(damage) || damage < 1))
+  if (typeof damage === "number" && (!Number.isInteger(damage) || damage < 1))
     problems.push("cost damageCards: amount must be a whole number of at least 1");
   // docs/phase7-wave6.md §3.49: "attach it to a character other than Rogue and deal 2 damage to that character →".
   if (cost.attach && cost.attach.to.slot === "") problems.push("cost attach: needs a slot for the host");
@@ -499,7 +510,7 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
   }
   if (cost.attach?.bind === "") problems.push("cost attach: bind needs a slot name");
   const dealt = cost.dealDamage?.amount;
-  if (dealt !== undefined && (!Number.isInteger(dealt) || dealt < 1))
+  if (typeof dealt === "number" && (!Number.isInteger(dealt) || dealt < 1))
     problems.push("cost dealDamage: amount must be a whole number of at least 1");
   // docs/phase7-wave10-hero-packs.md H3.17: "heal 2 damage from an enemy →".
   const healed = cost.healCharacter;
@@ -507,6 +518,42 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
     problems.push("cost healCharacter: amount must be a whole number of at least 1");
   if (healed && healed.slot === "") problems.push("cost healCharacter: needs a slot for the character healed");
   if (cost.chooseTarget?.slot === "") problems.push("cost chooseTarget: needs a slot for the card chosen");
+  // #1172: "… X …" in a cost, X the payer's pick (`AbilityCost.chooseX`).
+  const chooseX = cost.chooseX;
+  if (chooseX?.bind === "") problems.push("cost chooseX: needs a var name for X");
+  if (chooseX && typeof chooseX.min === "number" && (!Number.isInteger(chooseX.min) || chooseX.min < 0))
+    problems.push("cost chooseX: min must be a whole number of at least 0");
+  if (chooseX && typeof chooseX.min === "number" && typeof chooseX.max === "number" && chooseX.max < chooseX.min)
+    problems.push("cost chooseX: max must be no smaller than min");
+  const reduced = cost.reduceStat?.amount;
+  if (typeof reduced === "number" && (!Number.isInteger(reduced) || reduced < 1))
+    problems.push("cost reduceStat: amount must be a whole number of at least 1");
+  // #1172: "remove all flame counters from X enemies": a counter cost read off several chosen cards takes all of them.
+  const chosenMany = cost.chooseTargets && cost.chooseTargets.max !== 1 ? cost.chooseTargets.slot : null;
+  const readsChosen = cost.spendCounters?.target;
+  if (
+    chosenMany !== null &&
+    typeof readsChosen === "object" &&
+    readsChosen.kind === "slot" &&
+    readsChosen.slot === chosenMany &&
+    !cost.spendCounters?.all
+  )
+    problems.push(
+      "cost spendCounters: a counter cost read off several chosen cards removes each counter (all); a fixed count needs one card (max 1)",
+    );
+  // Each chosen card must hold one, so the engine's default pick (the first `min` candidates) is a payable one.
+  if (
+    chosenMany !== null &&
+    typeof readsChosen === "object" &&
+    readsChosen.kind === "slot" &&
+    readsChosen.slot === chosenMany &&
+    cost.chooseTargets?.query.hasCounter !== cost.spendCounters?.counterType
+  )
+    problems.push(
+      `cost chooseTargets: cards chosen to give up ${cost.spendCounters?.counterType} counters need hasCounter: "${cost.spendCounters?.counterType}" in the query`,
+    );
+  if (cost.discardStatuses && cost.discardStatuses.min < 1)
+    problems.push("cost discardStatuses: 'any number' still needs at least one (RRG 1.8 \"Cost\", p. 14)");
   const dealtTo = cost.dealEncounterCardsTo;
   if (dealtTo && (!Number.isInteger(dealtTo.count) || dealtTo.count < 1))
     problems.push("cost dealEncounterCardsTo: count must be a whole number of at least 1");
@@ -1707,6 +1754,13 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "revealHiddenPile":
       if (effect.bind) scope.vars.add(`${effect.bind}.count`);
       return;
+    // "If you changed (to [trait])": `<bind>.changed` and `<bind>.heroForm` (#1173).
+    case "changeForm":
+      if (effect.bind) {
+        scope.vars.add(`${effect.bind}.changed`);
+        scope.vars.add(`${effect.bind}.heroForm`);
+      }
+      return;
     // `draw` with a bind: the cards drawn and `<bind>.count` (docs/phase7-wave8.md §3.70).
     case "draw":
     case "lookAt":
@@ -1724,6 +1778,8 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "putIntoPlay":
     case "putIntoPlayAsHost":
     case "addVillain":
+    // An effect's play: the card played and `<bind>.count`, 0 when none was ("If you do"; #1173).
+    case "playFromHand":
       if (effect.bind) {
         scope.slots.add(effect.bind);
         scope.vars.add(`${effect.bind}.count`);
@@ -1995,6 +2051,12 @@ function checkBindings(definition: AbilityDefinition, problems: string[]): void 
   // "After you ready your cards at the end of the player phase": the cards the step readied (#890 item 1).
   if (trigger.kind === "response" && trigger.on && kindsOfPattern(trigger.on).includes("endPhaseCardsReadied"))
     scope.slots.add(READIED_CARDS_SLOT);
+  // "After you play an event that damages an enemy / removes threat from 2 or more schemes": what the event did
+  // (`cardPlayed.damagedEnemies`, `.threatRemovedFrom`; #1202, #1203), empty when it did neither.
+  if (trigger.kind === "response" && trigger.on && kindsOfPattern(trigger.on).includes("cardPlayed")) {
+    scope.slots.add(PLAYED_DAMAGED_ENEMIES_SLOT);
+    scope.slots.add(PLAYED_THREAT_REMOVED_FROM_SLOT);
+  }
   // An ability that answers an occurrence once (`EventPattern.together`) reads every condition's target from a slot
   // the engine binds as it is initiated.
   if ((trigger.kind === "response" || trigger.kind === "interrupt") && trigger.on?.together === true)
@@ -2047,6 +2109,8 @@ function checkBindings(definition: AbilityDefinition, problems: string[]): void 
         scope.vars.add(`${fromEncounter.slot}.${total}`);
     }
     if (cost.resourcesX) scope.vars.add(cost.resourcesX.bind);
+    // "… X …" in a cost (`AbilityCost.chooseX`, #1172): X, the payer's pick.
+    if (cost.chooseX) scope.vars.add(cost.chooseX.bind);
     if (cost.resourcesEqualTo !== undefined) scope.vars.add("cost.resources");
     // "Spend up to 3 resources →" records the size chosen (docs/phase7-wave8.md §3.62).
     if (isResourcesChoice(cost.resources)) scope.vars.add("cost.resources");

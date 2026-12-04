@@ -476,6 +476,11 @@ export interface RoomDeck {
    * deck id on their device, so stats and Past games can name the deck a room game was played with.
    */
   readonly deckId?: string;
+  /**
+   * The identity printing the deck seats (`Deck.identityPrinting`, issue #1186), a rules input: the host checks its pool
+   * has it and seats it. Absent: the main printing.
+   */
+  readonly identityPrinting?: string;
 }
 
 /**
@@ -492,6 +497,8 @@ export interface RoomDeckSummary {
   readonly mods: readonly LobbyMod[];
   /** The host chose this deck for the seat (the holder may still replace it). */
   readonly preset?: true;
+  /** The deck's chosen identity printing (issue #1186); absent: the main printing. A change alone refreshes the lobby. */
+  readonly identityPrinting?: string;
 }
 
 /** Why a deck was turned down at Start; the `reason` carries the words (from the host's engine) for that player. */
@@ -1410,7 +1417,8 @@ function isDeck(v: unknown): v is RoomDeck {
         c.quantity <= 99,
     ) &&
     isMods(v.mods) &&
-    (v.deckId === undefined || (shortString(v.deckId, 64) && v.deckId.length > 0))
+    (v.deckId === undefined || (shortString(v.deckId, 64) && v.deckId.length > 0)) &&
+    (v.identityPrinting === undefined || (shortString(v.identityPrinting, 64) && v.identityPrinting.length > 0))
   );
 }
 

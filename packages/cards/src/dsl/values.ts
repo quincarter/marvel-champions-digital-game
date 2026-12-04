@@ -1,4 +1,4 @@
-import { cardId, trait, type Trait, type VillainSideLetter } from "@mc/content";
+import { cardId, trait, type KeywordName, type Trait, type VillainSideLetter } from "@mc/content";
 import {
   ATTACK_DAMAGE_RESULT,
   attackPreventedVars,
@@ -7,6 +7,8 @@ import {
   PAID_CARDS_SLOT,
   PAID_IN_PLAY_CARDS_SLOT,
   PAID_FOR_SLOT,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
   TOGETHER_TARGETS_SLOT,
   EXCESS_AS_DEALT_RESULT,
   EXACTLY_DEFEATED_RESULT,
@@ -304,6 +306,17 @@ export const PAID_CARDS = PAID_CARDS_SLOT;
 export const paidInPlayCards: TargetRef = { kind: "slot", slot: PAID_IN_PLAY_CARDS_SLOT };
 /** The slot `paidInPlayCards` reads, for a query's `inSlot`. */
 export const PAID_IN_PLAY_CARDS = PAID_IN_PLAY_CARDS_SLOT;
+/**
+ * Each enemy a played event damaged while it resolved, read by an ability answering its `cardPlayed`
+ * (`on.youPlayedEventThat(…, { damagesEnemy: true })`; Afterburn, issue #1202): "place 1 flame counter on that enemy" is
+ * `forEachCard("enemy", playedDamagedEnemies, …)`. Each is read where it is now; one already defeated is gone.
+ */
+export const playedDamagedEnemies: TargetRef = { kind: "slot", slot: PLAYED_DAMAGED_ENEMIES_SLOT };
+/**
+ * Each different scheme a played event removed threat from while it resolved (`on.youPlayedEventThat(…, {
+ * threatRemovedFromAtLeast })`; Force Majeure, issue #1203). Counted with `refCount(playedThreatRemovedFrom)`.
+ */
+export const playedThreatRemovedFrom: TargetRef = { kind: "slot", slot: PLAYED_THREAT_REMOVED_FROM_SLOT };
 /** The card that caused the triggering event ("that enemy" after it attacks). */
 export const eventSource: TargetRef = { kind: "eventSource" };
 /**
@@ -527,8 +540,8 @@ export const statCompare = (
  * "The minion in play with the lowest SCH" as a query a constant can target (community pack `the-thing-dh`, Pulling The
  * Strings): `gets("sch", 1, lowestBy(query("minion"), "sch"))`. The one card in play among `of`'s matches with the
  * lowest current `stat`, read without this card's own constant modifiers so its bonus never moves it off "lowest"
- * (`TargetQuery.rankedBy`). A tie is the first player's (RRG 1.8 "First Player", p. 19); until a constant can ask,
- * the engine takes the first tied card in play order.
+ * (`TargetQuery.rankedBy`). A tie is asked as it forms, of the first player for an encounter card (RRG 1.8 "First
+ * Player", p. 19) or the card's controller for a player card, and the card picked keeps it while still tied (#1183).
  */
 export const lowestBy = (of: TargetQuery, stat: StatName): TargetQuery => ({
   ...of,
@@ -686,6 +699,14 @@ export const TEAM_UP_CARD: Pick<TargetQuery, "withKeyword"> = { withKeyword: "te
  * p. 43; ruling Mar 19, 2026 (2)), the attacker and other players' characters included (§4.1 Q40).
  */
 export const CAN_TAKE_THIS_ATTACK: TargetQuery = { ...FRIENDLY_CHARACTER, canTakeAttackInProgress: "player" };
+/**
+ * "Choose another character in play to be the target of that attack" (Change of Plans, issue #1179): any character in
+ * play other than the enemy attack in progress's attacker and current target, the villain and minions included, for
+ * `retargetAttack` (an enemy so named still takes a defendable attack: FFG ruling July 25, 2025, answer 2).
+ */
+export const ANOTHER_CHARACTER_FOR_ENEMY_ATTACK: TargetQuery = query("character", {
+  canTakeEnemyAttackInProgress: true,
+});
 /**
  * "A resource of the named type" (docs/phase7-wave7.md §3.66): a card with a printed icon of `type`, the reading of a
  * printed wild icon said each time. `"anyType"`: a wild icon is a resource of whatever type was named (§4.1 Q40 = B).
@@ -1023,6 +1044,21 @@ export const separateDeckCountOf = (name: string, player: PlayerRef = you): Valu
  * `AbilityCost.dealEncounterCards` (§3.20) has dealt a player, read live wherever it's needed.
  */
 export const dealtEncounterCount = (player: PlayerRef = you): ValueSpec => ({ kind: "dealtEncounterCount", player });
+/**
+ * The cards remaining in the encounter deck (deck only, not its discard pile; #1199). Deep, "While there are 15 or
+ * fewer cards remaining in the encounter deck", is `{ while: valueAtMost(encounterDeckCount(), 15) }` on `gets`,
+ * `gainsKeyword` or `gainsIcon`. Without `of` it is "the encounter deck" (the active villain's); `encounterDeckCount(self)`
+ * is the deck this card belongs to, for a game with several encounter decks.
+ */
+export const encounterDeckCount = (of?: TargetRef): ValueSpec => ({
+  kind: "encounterDeckCount",
+  ...(of ? { of } : {}),
+});
+/**
+ * The cards remaining in the scenario deck `name` (deck only, not its discard pile; #1191): "heal 2 damage for each card
+ * remaining in the Stabilized Powers deck" is `scaled(scenarioDeckCountOf("Stabilized Powers"), { times: 2 })`.
+ */
+export const scenarioDeckCountOf = (name: string): ValueSpec => ({ kind: "scenarioDeckCount", name });
 /**
  * The cards in a scenario out-of-play area, optionally filtered: "if there are at least 5 cards in The Collection"
  * (The Grand Collection 1B), "for each card in The Collection" (Collector III). docs/phase7-wave3.md §3.14.
@@ -1373,6 +1409,16 @@ export const paidWith = (resource: TypedResource, of?: TargetRef): Predicate => 
 export const paidWithOnly = (resource: TypedResource, of?: TargetRef): Predicate => ({
   kind: "paidWithOnly",
   resource,
+  ...(of !== undefined ? { of } : {}),
+});
+/**
+ * "If you paid for this card using only Focus resources" (community pack `brainstorm-dh`; issue #1169): something was
+ * paid, and the card of every source (a hand card spent, or the card whose "Resource" ability was used) had `keyword`.
+ * `of` as for `paidWith`. The Focus keyword's own cost reduction is the engine's (`pricePlay`), not scripted.
+ */
+export const paidWithOnlyKeyword = (keyword: KeywordName, of?: TargetRef): Predicate => ({
+  kind: "paidWithOnlyKeyword",
+  keyword,
   ...(of !== undefined ? { of } : {}),
 });
 /**

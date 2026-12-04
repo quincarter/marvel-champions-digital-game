@@ -30,8 +30,10 @@ import type {
   AnyCard,
   CardId,
   CardType,
+  CopyLimit,
   CoreAspect,
   DeckCardEntry,
+  DeckCardFilter,
   DeckContents,
   HeroIdentityCard,
   IdentitySeparateDeck,
@@ -39,6 +41,7 @@ import type {
   PlayerCard,
   Trait,
 } from "@mc/content";
+import { withIdentityPrinting } from "@mc/content";
 import type { EngineDeps } from "./abilities.js";
 import type { CampaignCardFace, GrantDeckSizeRule } from "./campaign.js";
 import { printedResources } from "./resources.js";
@@ -499,11 +502,43 @@ export function copiesUpToLimit(
   const same = listed.filter((line) => uniqueLabel(line.card) === label);
   const printed = maxCopies([...same, { card, quantity: 0, classification: classify(card) }]);
   if (printed === null) return 0;
-  const cap = identity?.deckbuilding?.maxCopiesPerTitle;
+  const cap = lowest([
+    identity?.deckbuilding?.maxCopiesPerTitle,
+    filteredCopyCap(identity, [{ card, quantity: 0, classification: classify(card) }]),
+  ]);
   const limit = cap === undefined ? printed : Math.min(printed, cap);
   const held = same.reduce((n, line) => n + line.quantity, 0);
   return Math.max(0, limit - held);
 }
+
+const lowest = (caps: readonly (number | undefined)[]): number | undefined => {
+  const present = caps.filter((cap): cap is number => cap !== undefined);
+  return present.length === 0 ? undefined : Math.min(...present);
+};
+
+/** Whether `line` is a card a `DeckCardFilter` names: an aspect card (not basic, not identity-specific), a trait, a type. */
+const matchesDeckCardFilter = (line: Line, filter: DeckCardFilter): boolean =>
+  (filter.anyAspect === undefined || filter.anyAspect === (line.classification.kind === "aspect")) &&
+  (filter.trait === undefined || line.card.traits.includes(filter.trait)) &&
+  (filter.cardType === undefined ||
+    (typeof filter.cardType === "string"
+      ? line.card.type === filter.cardType
+      : filter.cardType.includes(line.card.type as CardType)));
+
+/** The copy limits of the identity's `copyLimits` that cover a title (any of its lines), as their filter and cap. */
+const filteredCopyLimits = (identity: HeroIdentityCard | undefined, group: readonly Line[]): readonly CopyLimit[] =>
+  (identity?.deckbuilding?.copyLimits ?? []).filter((limit) =>
+    group.some((line) => matchesDeckCardFilter(line, limit.filter)),
+  );
+
+const filteredCopyCap = (identity: HeroIdentityCard | undefined, group: readonly Line[]): number | undefined =>
+  lowest(filteredCopyLimits(identity ?? undefined, group).map((limit) => limit.max));
+
+/** "aspect TECH card", "ally card": what a copy limit's filter names, as a problem message says it. */
+const filterKind = (filter: DeckCardFilter): string =>
+  `${filter.anyAspect ? "aspect " : ""}${filter.trait === undefined ? "" : `${String(filter.trait)} `}${
+    filter.cardType === undefined ? "" : `${[filter.cardType].flat().join(" or ").replace(/_/g, " ")} `
+  }card`;
 
 const matchesOffAspectPackage = (card: PlayerCard, p: { readonly cardType: string; readonly trait: Trait }): boolean =>
   card.type === p.cardType && card.traits.includes(p.trait);
@@ -1176,6 +1211,23 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
         allowanceLines.map((line) => line.card.id),
       );
     }
+    // Powerhouse: "up to 2 cards from each other aspect", counted per aspect.
+    if (allowance?.maxCardsPerAspect !== undefined) {
+      const perAspect = new Map<CoreAspect, Line[]>();
+      for (const line of allowanceLines) {
+        if (line.classification.kind !== "aspect") continue;
+        perAspect.set(line.classification.aspect, [...(perAspect.get(line.classification.aspect) ?? []), line]);
+      }
+      for (const [aspect, taken] of perAspect) {
+        const count = taken.reduce((n, line) => n + line.quantity, 0);
+        if (count <= allowance.maxCardsPerAspect) continue;
+        add(
+          "deckbuilding_requirement",
+          `${identityName}'s deckbuilding requirement: up to ${allowance.maxCardsPerAspect} ${allowanceKind(allowance)} from each other aspect are allowed; this deck has ${count} from ${aspectName(aspect)}.`,
+          taken.map((line) => line.card.id),
+        );
+      }
+    }
     for (const [index, pkg] of packages.entries()) {
       const taken = packageLines[index] ?? [];
       if (taken.length === 0) continue; // All or nothing: none is legal.
@@ -1228,6 +1280,30 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
     }
   }
 
+  // ---- Allies sharing a trait ------------------------------------------------------------
+  // Alicia Masters (community pack): "All non-identity-specific allies in your deck must share a trait."
+  if (identity && rules?.alliesShareTrait) {
+    const allies = lines.filter(
+      (line) =>
+        line.card.type === "ally" &&
+        !(!rules.alliesShareTrait?.includeIdentitySpecific && line.classification.kind === "identity"),
+    );
+    const [firstAlly, ...otherAllies] = allies;
+    if (firstAlly) {
+      const shared = firstAlly.card.traits.filter((t) => otherAllies.every((line) => line.card.traits.includes(t)));
+      if (shared.length === 0) {
+        const named = allies.map(
+          (line) => `${uniqueLabel(line.card)} (${line.card.traits.map(String).join(", ") || "no traits"})`,
+        );
+        add(
+          "deckbuilding_requirement",
+          `${identityName}'s deckbuilding requirement: all ${rules.alliesShareTrait.includeIdentitySpecific ? "" : "non-identity-specific "}allies in the deck must share a trait; the allies in this deck have none in common: ${named.join("; ")}.`,
+          allies.map((line) => line.card.id),
+        );
+      }
+    }
+  }
+
   // ---- Copies by title (non-unique) -----------------------------------------------------
   // Applied to cards outside the identity set only. RRG 1.8 Appendix I requires "the exact
   // quantity of each card included in that identity set", and Core's verified Black Panther
@@ -1246,7 +1322,11 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
     // Adam Warlock's Avatar of Life (`mts` 21031b): "You cannot include more than 1 copy of any non-Adam Warlock card"
     // (`IdentityDeckbuilding.maxCopiesPerTitle`, docs/phase7-wave4.md §1.4) lowers every title outside the identity set.
     const printedLimit = maxCopies(group);
-    const identityCap = identity?.deckbuilding?.maxCopiesPerTitle;
+    const titleCap = identity?.deckbuilding?.maxCopiesPerTitle;
+    // `IdentityDeckbuilding.copyLimits` (Infamous Iron Man) lowers only the titles its filter names.
+    const filtered = filteredCopyLimits(identity ?? undefined, group);
+    const filterCap = lowest(filtered.map((entry) => entry.max));
+    const identityCap = lowest([titleCap, filterCap]);
     const limit =
       printedLimit === null || identityCap === undefined ? printedLimit : Math.min(printedLimit, identityCap);
     const ids = group.map((line) => line.card.id);
@@ -1262,9 +1342,11 @@ export function validateDeck(deck: DeckContents, pool: CardPool, context?: DeckC
         "copy_limit",
         (limit === DECK_COPY_LIMIT
           ? `${title} has ${copies(total)}; a deck may include no more than ${DECK_COPY_LIMIT} copies of a non-unique card (by title).`
-          : identityCap !== undefined && limit === identityCap && (printedLimit ?? 0) > identityCap
-            ? `${title} has ${copies(total)}; ${identityName}'s deckbuilding allows no more than ${copies(limit)} of any card outside the identity set.`
-            : `${title} has ${copies(total)}, but its deck limit is ${limit}: no more than ${copies(limit)} may be in a deck.`) +
+          : filterCap !== undefined && limit === filterCap && titleCap !== filterCap && (printedLimit ?? 0) > filterCap
+            ? `${title} has ${copies(total)}; ${identityName}'s deckbuilding allows no more than ${copies(limit)} of any ${filterKind(filtered.find((entry) => entry.max === filterCap)?.filter ?? {})}.`
+            : identityCap !== undefined && limit === identityCap && (printedLimit ?? 0) > identityCap
+              ? `${title} has ${copies(total)}; ${identityName}'s deckbuilding allows no more than ${copies(limit)} of any card outside the identity set.`
+              : `${title} has ${copies(total)}, but its deck limit is ${limit}: no more than ${copies(limit)} may be in a deck.`) +
           advice,
         ids,
       );
@@ -1411,8 +1493,16 @@ export function abilityRefsOf(card: AnyCard): readonly AbilityReference[] {
  *
  * This checks registry coverage only. A card with no ability references at all is treated
  * as needing no script.
+ *
+ * A deck that seats an alternate identity printing (`identityPrinting`, issue #1186) is judged on that printing's
+ * hero face, whose abilities replace the main one's. A printing the identity does not have reports the identity, since
+ * setup refuses it.
  */
-export function unscriptedCards(deck: DeckContents, pool: CardPool, deps: EngineDeps): readonly CardId[] {
+export function unscriptedCards(
+  deck: DeckContents & { readonly identityPrinting?: CardId },
+  pool: CardPool,
+  deps: EngineDeps,
+): readonly CardId[] {
   const cards = indexPool(pool);
   const result: CardId[] = [];
   const seen = new Set<string>();
@@ -1422,7 +1512,14 @@ export function unscriptedCards(deck: DeckContents, pool: CardPool, deps: Engine
     if (abilityRefsOf(card).some((ref) => deps.abilities[ref.id] === undefined)) result.push(card.id);
   };
   const identity = cards.get(deck.identityCardId);
-  consider(identity);
+  if (deck.identityPrinting !== undefined && identity?.type === "hero_identity") {
+    const printed = withIdentityPrinting(identity, deck.identityPrinting);
+    if (printed) consider(printed);
+    else {
+      seen.add(identity.id);
+      result.push(identity.id);
+    }
+  } else consider(identity);
   for (const entry of deck.cards) consider(cards.get(entry.cardId));
   if (identity?.type === "hero_identity") {
     // An identity's separate decks (the Invocation deck) are built at setup from the identity, so they are used too.

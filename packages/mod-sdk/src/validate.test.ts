@@ -596,3 +596,41 @@ describe("validatePack: settings", () => {
     expect(messages(await withSettings("nope"))).toContain("must be a list");
   });
 });
+
+describe("validatePack: identity deckbuilding rules (#1164)", () => {
+  const withRules = async (deckbuilding: unknown, declare: readonly string[] = []): Promise<PackInput> =>
+    broken((p) => {
+      p.cards.find((c) => c.type === "hero_identity").deckbuilding = deckbuilding;
+      p.manifest.requires.dslFeatures = [...p.manifest.requires.dslFeatures, ...declare].sort();
+    });
+  const rules = {
+    alliesShareTrait: {},
+    copyLimits: [{ filter: { anyAspect: true, trait: "TECH" }, max: 1 }],
+    offAspectAllowance: { maxCardsPerAspect: 2 },
+  };
+  const keys = ["identity:alliesShareTrait", "identity:copyLimits", "identity:offAspectAllowance.maxCardsPerAspect"];
+
+  it("accepts alliesShareTrait, copyLimits and a per-aspect off-aspect allowance", async () => {
+    expect(messages(await withRules(rules, keys))).toBe("");
+  });
+
+  it("needs the manifest to declare them, so an app without them refuses the pack", async () => {
+    const issues = messages(await withRules(rules));
+    expect(issues).toContain("pack.json requires.dslFeatures: must list exactly");
+    for (const key of keys) expect(issues).toContain(key);
+  });
+
+  it("rejects malformed copy limits, allies rule and per-aspect cap", async () => {
+    const issues = messages(
+      await withRules({
+        alliesShareTrait: { includeIdentitySpecific: "yes" },
+        copyLimits: [{ filter: {}, max: 0 }],
+        offAspectAllowance: { maxCardsPerAspect: 0 },
+      }),
+    );
+    expect(issues).toMatch(/copyLimits max must be a positive whole number/);
+    expect(issues).toMatch(/copyLimits filter needs an anyAspect, a trait or a cardType/);
+    expect(issues).toMatch(/alliesShareTrait must be an object/);
+    expect(issues).toMatch(/maxCardsPerAspect must be a positive whole number/);
+  });
+});

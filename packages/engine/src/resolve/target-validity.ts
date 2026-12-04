@@ -86,6 +86,7 @@
 
 import { discardedCardGone } from "./discarded-card.js";
 import { DISCARD_MOVED_SLOT } from "../select.js";
+import type { AbilityId } from "@mc/content";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import {
@@ -170,7 +171,24 @@ export const canRemoveThreatFrom = (
   schemeId: InstanceId,
   source: InstanceId | null,
   ignoreCrisis = false,
-): boolean => threatRemovalBlocked(state, deps, schemeId, source, false, ignoreCrisis) === null;
+  /** The removing ability (`EffectContext.abilityId`), for `threatCannotBeRemoved.exceptAbility`. */
+  abilityId: AbilityId | null = null,
+): boolean =>
+  threatRemovalBlocked(
+    state,
+    deps,
+    schemeId,
+    source,
+    false,
+    ignoreCrisis,
+    null,
+    null,
+    false,
+    false,
+    null,
+    false,
+    abilityId,
+  ) === null;
 
 /**
  * Whether a ready by `source` is allowed on this card: no `cannotReady` rule stops it (the check `readyOrAnnounce` makes
@@ -194,10 +212,24 @@ export const canMoveThreatFrom = (
   schemeId: InstanceId,
   source: InstanceId | null,
   removingPlayerId: PlayerId | null = null,
+  abilityId: AbilityId | null = null,
 ): boolean =>
   (getInstance(state, schemeId)?.threat ?? 0) > 0 &&
-  threatRemovalBlocked(state, deps, schemeId, source, false, false, null, null, false, false, removingPlayerId) ===
-    null;
+  threatRemovalBlocked(
+    state,
+    deps,
+    schemeId,
+    source,
+    false,
+    false,
+    null,
+    null,
+    false,
+    false,
+    removingPlayerId,
+    false,
+    abilityId,
+  ) === null;
 
 /**
  * Whether this card holds threat a removal could take: RRG 1.8 "Target" (p. 42), "A target is valid … if any part of
@@ -493,7 +525,14 @@ function judgedCanAffect(
     // A "(thwart)"-labeled ability's removal is a thwart by its controller's identity (`EffectContext.thwartLabeled`).
     if (context.thwartLabeled && isScheme(state, id))
       return canThwartScheme(state, deps, id, context, { ignoreCrisis: effect.ignoreCrisis });
-    return canRemoveThreatFrom(state, deps, id, context.selfInstanceId, effect.ignoreCrisis === true);
+    return canRemoveThreatFrom(
+      state,
+      deps,
+      id,
+      context.selfInstanceId,
+      effect.ignoreCrisis === true,
+      context.abilityId ?? null,
+    );
   }
   // A thwart of a scheme with no threat removes nothing. A confused thwarter's attempt needs no valid target (RRG 1.8
   // "Confuse, Confused", p. 13), so its schemes are judged as before.
@@ -542,6 +581,10 @@ export function canThwartScheme(
       context.controllerId,
       thwarter,
       thwart.ignorePatrol === true,
+      false,
+      null,
+      false,
+      context.abilityId ?? null,
     ) === null &&
     // docs/phase7-wave5.md §4.1 Q18: not a target if its additional thwart cost cannot be paid (RRG 1.8 "Cost", p. 13).
     (context.controllerId === null || thwartCostPayable(state, deps, context.controllerId, id, context.selfInstanceId))
@@ -564,7 +607,7 @@ function effectCanAffect(
     // The scheme the threat leaves is the move's source; a slot it only arrives on is not judged.
     const { from, ...others } = effect;
     if (!isSlotRef(from, slot) || refersToSlot(others, slot)) return undefined;
-    return canMoveThreatFrom(state, deps, id, context.selfInstanceId);
+    return canMoveThreatFrom(state, deps, id, context.selfInstanceId, null, context.abilityId ?? null);
   }
   if (!isJudged(effect)) return undefined;
   const { target, ...rest } = effect;
@@ -1056,7 +1099,7 @@ export function divisionCanRemoveThreat(
   if (!holdsThreat(state, id)) return false;
   return context.thwartLabeled
     ? canThwartScheme(state, deps, id, context)
-    : canRemoveThreatFrom(state, deps, id, context.selfInstanceId);
+    : canRemoveThreatFrom(state, deps, id, context.selfInstanceId, false, context.abilityId ?? null);
 }
 
 /** The targets a choice could choose right now: its candidates, less any the rest of the ability cannot affect. */
@@ -1081,6 +1124,24 @@ function choiceCandidates(
  * (`tuckUnderFullHost`).
  */
 export type TargetFault = "target" | "moveSource" | "tuckFull" | "period";
+
+/**
+ * The id of the ability being judged, when an active `threatCannotBeRemoved` rule excepts it (`exceptAbility`, issue
+ * #1168), so the removal it would make is judged as that ability's. A definition does not carry its id, so the rule's
+ * id is looked up in the registry; with no such rule nothing is read and nothing changes.
+ */
+function exceptedAbilityOf(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+): { readonly abilityId?: AbilityId } {
+  for (const { rule } of activeRules(state, deps, "threatCannotBeRemoved")) {
+    if (rule.exceptAbility !== undefined && deps.abilities[rule.exceptAbility] === definition) {
+      return { abilityId: rule.exceptAbility };
+    }
+  }
+  return {};
+}
 
 /**
  * Why this player-initiated ability cannot be initiated for want of a valid target, or null: RRG 1.8 "Target" (p. 42),
@@ -1144,6 +1205,7 @@ export function abilityTargetFault(
     ...attackIgnoringOf(definition),
     ...(definition.label?.includes("thwart") && playerId !== null ? { thwartLabeled: true } : {}),
     ...(definition.label?.includes("attack") && playerId !== null ? { attackLabeled: true } : {}),
+    ...exceptedAbilityOf(state, deps, definition),
   };
   return effectsTargetFault(state, deps, definition.effects, context, playerId, definition.costEffects ?? 0);
 }
@@ -1359,7 +1421,7 @@ function attackThreatRemovalInvalid(
       !schemes.some((id) =>
         asThwart
           ? canThwartScheme(state, deps, id, context)
-          : canRemoveThreatFrom(state, deps, id, context.selfInstanceId),
+          : canRemoveThreatFrom(state, deps, id, context.selfInstanceId, false, context.abilityId ?? null),
       )
     );
   });
@@ -1395,7 +1457,7 @@ function moveThreatLacksSource(
   const verdicts: boolean[] = [];
   const inPlay = cardsInPlay(state);
   const isSource = (id: InstanceId): boolean =>
-    canMoveThreatFrom(state, deps, id, context.selfInstanceId, context.controllerId);
+    canMoveThreatFrom(state, deps, id, context.selfInstanceId, context.controllerId, context.abilityId ?? null);
   const firstOther = effects.findIndex((effect) => !isChoice(effect));
   const opening = effects.slice(0, firstOther === -1 ? effects.length : firstOther);
   for (const effect of effects) {

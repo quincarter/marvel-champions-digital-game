@@ -1,0 +1,44 @@
+/** The identity printing picker (issue #1186), as the page takes it: the main printing and each alternate, one marked. */
+import { identityPrintingChoices, type Deck } from "@mc/content";
+import { t } from "../../i18n/translate.js";
+import { formatCount } from "../../view/number-format.js";
+import { traitLabelOf } from "../../view/deck-builder-model.js";
+import type { PrintingPickerModel } from "../../components/deck-builder/mc-printing-picker/mc-printing-picker.types.js";
+import type { BuilderState } from "./builder-state.js";
+import type { ModelEnv } from "./model-env.js";
+
+const titleCase = (text: string): string => text.replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+
+/** Null when the deck's identity has no alternate printings (no picker at all). */
+export function printingPickerModel(state: BuilderState, deck: Deck, env: ModelEnv): PrintingPickerModel | null {
+  const choices = identityPrintingChoices(state.identity ?? undefined);
+  if (choices.length === 0) return null;
+  const chosen = (deck.identityPrinting as string | undefined) ?? null;
+  const frozen = state.campaignModel?.editingDisabled ?? false;
+  // Editing a campaign deck (not switching hero): the printing is the seat's for the whole campaign.
+  const seatLocked = state.campaign !== null && state.campaign.switchTo === undefined;
+  return {
+    label: t("deckBuilder.printingLabel"),
+    disabled: frozen ? t("deckBuilder.printingFrozen") : seatLocked ? t("deckBuilder.printingCampaignLocked") : null,
+    options: choices.map((choice) => {
+      const face = choice.card.hero;
+      const id = (choice.id as string | null) ?? null;
+      return {
+        id,
+        name: id === null ? t("deckBuilder.printingMain") : choice.name,
+        stats: t("deckBuilder.printingStats", {
+          thw: formatCount(face.thw),
+          atk: formatCount(face.atk),
+          def: formatCount(face.def),
+          hp: formatCount(choice.card.hp),
+          hand: formatCount(face.handSize),
+        }),
+        traits: face.traits.map((trait) => titleCase(traitLabelOf(trait).toLowerCase())).join(", "),
+        cardId: choice.card.id as string,
+        picture: env.heroPicture(choice.card, id ?? undefined),
+        selected: id === chosen,
+        selectedLabel: t("deckBuilder.printingChosen"),
+      };
+    }),
+  };
+}

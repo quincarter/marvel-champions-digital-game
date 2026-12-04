@@ -71,6 +71,7 @@ import {
   cannotEnterPlay,
   enterPlayBarMessage,
   cannotPlayCard,
+  cannotSpendCard,
   cannotBeDealtDamage,
   cannotTakeDamage,
   cannotThwart,
@@ -95,6 +96,9 @@ import {
   type InPlayCostMode,
   type InPlayCombined,
   type InPlayCostPick,
+  type StatusCostPick,
+  statusPickOf,
+  statusPicksSlot,
   tuckedPickOf,
   fixedResourcesOf,
   resourcesChoiceOf,
@@ -228,8 +232,9 @@ import {
   TARGET_FAULT_MESSAGE,
 } from "./resolve/target-validity.js";
 import { moveCardsTo } from "./resolve/cards.js";
-import { addFrameSlots, eventFrame } from "./resolve/frames.js";
+import { addFrameSlots, eventFrame, exhaustHeard } from "./resolve/frames.js";
 import { markDividedAttackShares } from "./resolve/divided-basic-attack.js";
+import { skipsConsequentialDamage } from "./resolve/basic-power-by.js";
 import {
   deferUsingAfterWould,
   pushCharacterBoost,
@@ -312,8 +317,23 @@ import {
 } from "./stack.js";
 import type { GameState } from "./state.js";
 import { attackCostsPayable, pushAttackCosts, unpayableAttackCostSource } from "./attack-cost.js";
-import { payHealCost, planHealCost } from "./heal-cost.js";
+import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
 import { planChooseTargetCost } from "./choose-target-cost.js";
+import { countersOfType } from "./counter-types.js";
+import {
+  counterCostHolders,
+  counterCostRemovals,
+  counterTargetReadsSlot,
+  planSlotCounterCost,
+} from "./slot-counter-cost.js";
+import {
+  chosenXFault,
+  chosenXRange,
+  payableChosenX,
+  payReduceStatCost,
+  sizeCostAmounts,
+  sizedAmount,
+} from "./chosen-size-cost.js";
 import { anyThwartCost, askBasicThwartCost, thwartCostsPayable, thwartCostTotal } from "./thwart-cost.js";
 import {
   formChangeCostMessage,
@@ -323,6 +343,7 @@ import {
 } from "./form-change-cost.js";
 import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
 import { characterTitledAs } from "./titles.js";
+import { keywordCostFault, paidOnlyKeywordReduction, paidOnlyKeywordVars } from "./keyword-resources.js";
 import { inactiveTeamMessage, teamOf } from "./team.js";
 import { entersPlayWhenPlayed, matchingCardInPlay, uniqueBlockedMessageIn } from "./unique.js";
 
@@ -2370,6 +2391,13 @@ export function priceOf(
       const player = mustPlayer(ctx.state, ownerId);
       if (!cardOf(ctx.state, entry.fromHand))
         return { code: "unknown_card", message: `no card data for ${entry.fromHand}` };
+      // "You cannot spend cards with a printed [wild] resource" (`RuleSpec cannotSpendCards`): its spender is bound.
+      if (cannotSpendCard(ctx.state, ctx.deps, ownerId, entry.fromHand)) {
+        return {
+          code: "insufficient_resources",
+          message: `${displayNameOf(ctx.state, entry.fromHand)} cannot be spent`,
+        };
+      }
       // "Spend this card only in hero form."
       const spendableIn = printedConstants(ctx.state, ctx.deps, entry.fromHand).find(
         (trigger) => trigger.spendableIn,
@@ -2528,6 +2556,7 @@ export function paymentOptions(
     for (const id of payer.hand) {
       if (id === excludeInstanceId || id === discardedAsCost) continue;
       if (helping && !spendableForAnyPlayer(ctx.state, ctx.deps, id, payerId, playerId)) continue;
+      if (cannotSpendCard(ctx.state, ctx.deps, payerId, id)) continue;
       const spendableIn = printedConstants(ctx.state, ctx.deps, id).find((trigger) => trigger.spendableIn)?.spendableIn;
       if (spendableIn && spendableIn !== payer.identity.form) continue;
       options.push({
@@ -2577,6 +2606,7 @@ export function paymentOptions(
     if (helping) continue;
     for (const { instanceId: id, hostInstanceId } of tuckedSpendSources(ctx.state, ctx.deps, payerId)) {
       if (id === excludeInstanceId || options.some((option) => option.optionId === `hand:${id}`)) continue;
+      if (cannotSpendCard(ctx.state, ctx.deps, payerId, id)) continue;
       const spendableIn = printedConstants(ctx.state, ctx.deps, id).find((trigger) => trigger.spendableIn)?.spendableIn;
       if (spendableIn && spendableIn !== payer.identity.form) continue;
       options.push({
@@ -3062,10 +3092,24 @@ export function announceResourcesSpent(
   payingForInstanceId: InstanceId | null,
   purpose: "playCard" | "ability" | "effect",
 ): void {
+  const spentEvents = cardsSpentEvents(ctx, playerId, paid.cards, payingForInstanceId, purpose, paid.cardSpenders);
   const events = [
     // A resource ability's counter cost, paid first (RRG 1.8 "Initiating Abilities", p. 24, step 5), already heard.
     ...(paid.countersRemoved ?? []),
-    ...cardsSpentEvents(ctx, playerId, paid.cards, payingForInstanceId, purpose, paid.cardSpenders),
+    ...spentEvents,
+    // Each spent card on its own, for a card that hears another card spent (`cardSpentFromHand`, issue #1176).
+    ...spentEvents.flatMap((event): TriggerEvent[] =>
+      event.kind === "resourcesSpent"
+        ? event.cardInstanceIds.map((instanceId) => ({
+            kind: "cardSpentFromHand",
+            instanceId,
+            playerId: event.playerId,
+            forPlayerId: event.forPlayerId,
+            payingForInstanceId: event.payingForInstanceId,
+            purpose: event.purpose,
+          }))
+        : [],
+    ),
     ...resourcesGeneratedEvents(playerId, paid.generated, payingForInstanceId, purpose),
   ].filter((event) => heard(ctx.state, ctx.deps, event));
   pushEventsSharingResponses(ctx, events);
@@ -3356,13 +3400,14 @@ export function selectCost(
     if (chosen.either) return { code: "invalid_choice", message: "an either/or cost cannot nest another" };
     vars["cost.branch"] = index;
   }
-  const counters = chosen.spendCounters;
+  // A holder read from the cost's own picks is determined with them, in `planCost` (`planSlotCounterCost`, #1172).
+  const counters = counterTargetReadsSlot(chosen.spendCounters?.target) ? undefined : chosen.spendCounters;
   if (counters?.all) {
     // "Remove each [type] counter": every counter the holder has, at least one (RRG 1.8 "Cost", p. 14, by analogy).
     if (counters.upTo) return { code: "invalid_choice", message: "a counter cost is either 'up to' or 'each'" };
     const holderId = counterCostHolder(state, deps, sourceId, playerId, counters.target);
     if (typeof holderId !== "string") return holderId;
-    const held = getInstance(state, holderId)?.counters[counters.counterType] ?? 0;
+    const held = countersOfType(state, holderId, counters.counterType);
     if (held < 1) return { code: "insufficient_resources", message: `no ${counters.counterType} counters to remove` };
     const { all: _all, ...fixed } = counters;
     chosen = { ...chosen, spendCounters: { ...fixed, amount: held } };
@@ -3372,7 +3417,7 @@ export function selectCost(
       return { code: "invalid_choice", message: "an 'up to' counter cost needs a printed number" };
     const holderId = counterCostHolder(state, deps, sourceId, playerId, counters.target);
     if (typeof holderId !== "string") return holderId;
-    const held = getInstance(state, holderId)?.counters[counters.counterType] ?? 0;
+    const held = countersOfType(state, holderId, counters.counterType);
     const most = Math.min(counters.amount, held);
     const count = selection.counters ?? most;
     if (!Number.isInteger(count) || count < 1 || count > counters.amount) {
@@ -3413,9 +3458,10 @@ export function upToCounterChoice(
   }
   const counters = cost.spendCounters;
   if (!counters?.upTo || typeof counters.amount !== "number") return null;
-  const holderId = counterCostHolder(state, deps, sourceId, playerId, counters.target);
+  // A holder read from the cost's picks is read with the picks made so far (#1172).
+  const holderId = counterCostHolder(state, deps, sourceId, playerId, counters.target, choices);
   if (typeof holderId !== "string") return null;
-  const held = getInstance(state, holderId)?.counters[counters.counterType] ?? 0;
+  const held = countersOfType(state, holderId, counters.counterType);
   return { counterType: counters.counterType, max: Math.min(counters.amount, held) };
 }
 
@@ -3518,6 +3564,23 @@ export function planCost(
   if (!cost) return { requirement: NO_REQUIREMENT, bindings: {}, vars: {}, payingFor: null };
   const source = getInstance(state, sourceId);
   if (!source) return { code: "unknown_instance", message: `no instance ${sourceId}` };
+  // "… X …" (`chooseX`, `chosen-size-cost.ts`; #1172): with no X named, the smallest X the whole cost can pay (or the
+  // range's least, so the fault says why none can).
+  if (cost.chooseX && selection.x === undefined) {
+    const written = cost;
+    const range = chosenXRange(state, deps, sourceId, playerId, written.chooseX!, event);
+    const [x = range?.min ?? 0] = payableChosenX(
+      state,
+      deps,
+      sourceId,
+      playerId,
+      written,
+      event,
+      (n) =>
+        !isFault(planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...selection, x: n }, event)),
+    );
+    return planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...selection, x }, event);
+  }
   // Conditional, either/or and "up to N" costs become the cost actually paid (docs/phase7-wave3.md §3.32, §3.36, §3.49).
   const selected =
     cost.conditional || cost.either || cost.spendCounters?.upTo || cost.spendCounters?.all
@@ -3544,6 +3607,12 @@ export function planCost(
   const payerOf = (part: DelegableCostPart) => mustPlayer(state, payers[part] ?? playerId);
   const bindings: Record<string, readonly InstanceId[]> = {};
   const vars: Record<string, number> = { ...selected?.vars };
+  // X is bound before anything it sizes is read (RRG 1.8 "Non-Numerical Variable", p. 30).
+  if (cost.chooseX) {
+    const fault = chosenXFault(state, deps, sourceId, playerId, cost.chooseX, selection, event);
+    if (fault) return fault;
+    vars[cost.chooseX.bind] = selection.x ?? 0;
+  }
   const asked = costResourceRequirement(state, deps, sourceId, playerId, cost, event);
   let requirement = asked.requirement;
   let payingFor: InstanceId | null = null;
@@ -3562,7 +3631,11 @@ export function planCost(
   }
   // A counter cost whose amount the board gives (a `ValueSpec`, hero-pack spec H3.5) is read below, once the cost's
   // picks are bound; a fixed one is checked here.
-  if (cost.spendCounters && typeof cost.spendCounters.amount === "number") {
+  if (
+    cost.spendCounters &&
+    typeof cost.spendCounters.amount === "number" &&
+    !counterTargetReadsSlot(cost.spendCounters.target)
+  ) {
     const fault = counterCostFault(state, deps, sourceId, playerId, cost.spendCounters, cost.spendCounters.amount);
     if (fault) return fault;
     if (cost.spendCounters.bind) vars[cost.spendCounters.bind] = cost.spendCounters.amount;
@@ -3822,7 +3895,12 @@ export function planCost(
   // spec H3.5): X is read now (RRG 1.8 "Initiating Abilities", p. 24, step 3, "Determine the cost"), with the picks
   // above bound, never below 0, and the plan carries the number so the payment removes exactly what was checked.
   let countersRead = false;
-  if (cost.spendCounters && typeof cost.spendCounters.amount !== "number") {
+  // A holder read from the cost's picks is determined once they are all bound, below (`planSlotCounterCost`).
+  if (
+    cost.spendCounters &&
+    !counterTargetReadsSlot(cost.spendCounters.target) &&
+    typeof cost.spendCounters.amount !== "number"
+  ) {
     const context: EffectContext = { selfInstanceId: sourceId, controllerId: playerId, event, bindings, vars, deps };
     const read = Math.max(0, Math.floor(resolveValue(state, cost.spendCounters.amount, context, deps)));
     const fault = counterCostFault(state, deps, sourceId, playerId, cost.spendCounters, read);
@@ -3952,18 +4030,31 @@ export function planCost(
       message: `${whose(payers, "damageSelf")} identity cannot take all ${damageSelf} damage this cost needs`,
     };
   }
+  // "Deal X damage to a character you control →", "reduce your REC by X →" (`chosen-size-cost.ts`; #1172): amounts
+  // given as values are read now, with X and the picks above bound, and the plan carries the numbers.
+  const sized = sizeCostAmounts(state, deps, sourceId, playerId, cost, bindings, vars, event);
+  if (isFault(sized)) return sized;
+  const amountsRead = sized !== cost;
+  cost = sized;
   // Costs paid with cards in play: "exhaust Captain America's Shield →", "exhaust any number of allies you control →",
   // "return Captain America's Shield from play to your hand →" (`InPlayCostPick`).
-  const picked: { readonly pick: InPlayCostPick; readonly ids: readonly InstanceId[] }[] = [];
+  const picked: {
+    readonly mode: InPlayCostMode;
+    readonly pick: InPlayCostPick;
+    readonly ids: readonly InstanceId[];
+  }[] = [];
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     const ids = planInPlayPick(state, deps, sourceId, playerId, mode, pick, choices);
     if (isFault(ids)) return ids;
-    picked.push({ pick, ids });
+    picked.push({ mode, pick, ids });
     // "Ready [a card] →" (`readyCards`, docs/phase7-wave8.md §3.54): an additional cost to ready a picked card is
     // paid with this cost or the cost is not paid (RRG 1.8 "Ready", p. 36; "Cost", p. 13).
     if (mode === "ready") requirement = withReadyCosts(state, deps, playerId, ids, requirement);
   }
-  const inPlayIds = picked.flatMap((entry) => entry.ids);
+  // A status card discarded from a character (`discardStatuses`) is that card's game element, not the character, which
+  // may still pay another part of the cost.
+  // A card only chosen (`chooseTargets`) has nothing done to it, so it pays no part either.
+  const inPlayIds = picked.flatMap((entry) => (statusPickOf(entry.pick) || entry.mode === "choose" ? [] : entry.ids));
   // RRG 1.8 "Cost" (p. 13): a cost's components are paid simultaneously, so one card can't pay two of them. It can't
   // be exhausted twice, exhausted and also returned, or picked here and also exhausted for a resource in the payment.
   const spentInPlay = [
@@ -3980,12 +4071,30 @@ export function planCost(
     return { code: "invalid_choice", message: "one card cannot pay two parts of a cost" };
   }
   for (const { pick, ids } of picked) bindInPlayPick(state, deps, pick, ids, bindings, vars);
+  // A holder read from the picks ("remove all flame counters from X enemies", #1172): determined with every pick bound.
+  if (cost.spendCounters && counterTargetReadsSlot(cost.spendCounters.target)) {
+    const read = planSlotCounterCost(
+      state,
+      deps,
+      sourceId,
+      playerId,
+      cost.spendCounters,
+      selection,
+      bindings,
+      vars,
+      event,
+    );
+    if (isFault(read)) return read;
+    if (cost.spendCounters.bind) vars[cost.spendCounters.bind] = read.bound;
+    cost = { ...cost, spendCounters: read.counters };
+    countersRead = true;
+  }
   return {
     requirement,
     bindings,
     vars,
     payingFor,
-    ...(selected || countersRead || folded ? { cost } : {}),
+    ...(selected || countersRead || folded || amountsRead ? { cost } : {}),
     ...(Object.keys(payers).length > 0 ? { paidBy: payers } : {}),
   };
 }
@@ -4001,7 +4110,8 @@ function counterCostFault(
 ): PriceFault | null {
   const holderId = counterCostHolder(state, deps, sourceId, playerId, counters.target);
   if (typeof holderId !== "string") return holderId;
-  if ((mustInstance(state, holderId).counters[counters.counterType] ?? 0) < amount) {
+  // `ANY_COUNTER` counts every counter the holder stores (#1172).
+  if (countersOfType(state, holderId, counters.counterType) < amount) {
     return { code: "insufficient_resources", message: `not enough ${counters.counterType} counters` };
   }
   return null;
@@ -4020,10 +4130,12 @@ export function counterCostHolder(
   sourceId: InstanceId,
   playerId: PlayerId,
   target: NonNullable<AbilityCost["spendCounters"]>["target"],
+  /** The cost's picks, for a holder read from one of them (#1172). */
+  bindings: Bindings = {},
 ): InstanceId | PriceFault {
   if (target === undefined || target === "self") return sourceId;
   if (target === "identity") return mustPlayer(state, playerId).identity.instanceId;
-  const named = givenCostRecipients(state, deps, sourceId, playerId, target);
+  const named = counterCostHolders(state, deps, sourceId, playerId, target, bindings);
   if (named.length === 1) return named[0]!;
   return named.length === 0
     ? { code: "no_valid_target", message: "no card in play to remove counters from" }
@@ -4098,7 +4210,10 @@ function bindInPlayPick(
   bindings: Record<string, readonly InstanceId[]>,
   vars: Record<string, number>,
 ): void {
-  bindings[pick.slot] = picks;
+  // A status pick names a character once per status card (`discardStatuses`): the slot holds each character once, the
+  // count every card, and `statusPicksSlot` the picks as made, for the payment.
+  bindings[pick.slot] = statusPickOf(pick) ? [...new Set(picks)] : picks;
+  if (statusPickOf(pick)) bindings[statusPicksSlot(pick.slot)] = picks;
   if (pick.bind) vars[pick.bind] = picks.length;
   // "… from an enemy → … that enemy" (`bindHosts`): what each pick is attached to now, before the cost moves it.
   if (pick.bindHosts) {
@@ -4258,8 +4373,10 @@ function eligibleForInPlayPick(
   // any player may help pay (RRG 1.8 "Alliance", p. 6): "exhaust an [Avenger] character and a [Guardian] character"
   // may take another player's characters (docs/phase7-wave4.md §3.17).
   const group = paidAsGroup(state, deps, sourceId);
+  // A card only chosen (`chooseTargets`) is the ability's target, not a payment: any player's card or an enemy.
+  const anyone = group || mode === "choose";
   const eligible = cardsInPlay(state).filter(
-    (id) => (group || controllerOf(state, id) === playerId) && matchesQuery(state, id, pick.query, context),
+    (id) => (anyone || controllerOf(state, id) === playerId) && matchesQuery(state, id, pick.query, context),
   );
   // "The highest-cost upgrade you control" (`InPlayCostPick.superlative`): only the cards tied for it. A cost that
   // makes the card leave play ranks only the cards it can remove: RRG 1.8 "Permanent" (p. 32), "If a permanent card
@@ -4296,10 +4413,16 @@ function canPayInPlayPick(
 ): boolean {
   // A tucked card is out of play (RRG 1.8 "Tuck", p. 45): nothing that keeps a card in play keeps it tucked.
   if (tuckedPickOf(pick)) return true;
+  if (mode === "choose") return true;
   const instance = mustInstance(state, id);
   if (mode === "exhaust") return !instance.exhausted;
   if (mode === "ready") return canPayReadyCost(state, deps, id, sourceId);
   if (mode === "damage") return canBeDealtCostDamage(state, deps, id, sourceId);
+  // "Discard any number of tough status cards from characters you control →" (`discardStatuses`): one it holds.
+  if (mode === "status") {
+    const status = statusPickOf(pick)?.status;
+    return status !== undefined && instance.statuses[status] > 0;
+  }
   if (mode === "flip") {
     // "Flip [a card you control] →" (`flipCards`): a double-sided card no `cannotFlip` rule names, exhausted or not.
     const card = cardOf(state, id);
@@ -4313,6 +4436,20 @@ function canPayInPlayPick(
   if (permanentStopsLeaving(state, deps, id, sourceCardId)) return false;
   // Returning goes to the owner's hand (RRG 1.8 "Ownership and Control", p. 30); a card with no owning player can't go there.
   return mode === "discard" || instance.ownerId !== null;
+}
+
+/**
+ * What a pick among `candidates` chooses from: the cards themselves, or for a status pick (`discardStatuses`) each
+ * status card, a character named once per card of that status it holds.
+ */
+export function statusPickUnits(
+  state: GameState,
+  pick: InPlayCostPick,
+  candidates: readonly InstanceId[],
+): readonly InstanceId[] {
+  const status = statusPickOf(pick)?.status;
+  if (status === undefined) return candidates;
+  return candidates.flatMap((id) => Array.from({ length: getInstance(state, id)?.statuses[status] ?? 0 }, () => id));
 }
 
 /** Checks an `InPlayCostPick` against the command's picks (or the forced pick) without paying anything. */
@@ -4336,7 +4473,11 @@ function planInPlayPick(
             ? "deal damage to"
             : mode === "flip"
               ? "flip"
-              : "return to hand";
+              : mode === "status"
+                ? "discard a status card from"
+                : mode === "choose"
+                  ? "choose"
+                  : "return to hand";
   const eligible = eligibleForInPlayPick(state, deps, sourceId, playerId, pick, mode);
   const candidates = eligible.filter((id) => canPayInPlayPick(state, deps, sourceId, id, mode, pick));
   const tucked = tuckedPickOf(pick) !== null;
@@ -4356,7 +4497,9 @@ function planInPlayPick(
             ? { code: "no_valid_target", message: `${id} cannot take damage from this card` }
             : mode === "flip"
               ? { code: "no_valid_target", message: `${id} has no other face, or cannot be flipped` }
-              : { code: "no_valid_target", message: `${id} cannot leave play` };
+              : mode === "status"
+                ? { code: "no_valid_target", message: `${id} has no such status card to discard` }
+                : { code: "no_valid_target", message: `${id} cannot leave play` };
   if (pick.each) {
     // "Exhaust … each support you control →" (`InPlayCostPick.each`): every matching card, or the cost is not paid.
     const blocked = eligible.find((id) => !candidates.includes(id));
@@ -4393,8 +4536,10 @@ function planInPlayPick(
       message: `the cards you could ${verb} for this cost have a combined ${stat} of ${threshold} or less`,
     };
   }
-  // No picks given: pay only a forced choice (exactly `min` candidates); otherwise the choice is the player's.
-  const picks = choices[pick.slot] ?? (candidates.length === pick.min ? candidates : undefined);
+  // No picks given: pay only a forced choice (exactly `min` candidates); otherwise the choice is the player's. A status
+  // pick counts status cards (`statusPickUnits`).
+  const units = statusPickUnits(state, pick, candidates);
+  const picks = choices[pick.slot] ?? (units.length === pick.min ? units : undefined);
   if (!picks) return { code: "invalid_choice", message: `choose which cards to ${verb} for ${pick.slot}` };
   if (picks.length < pick.min || (pick.max !== undefined && picks.length > pick.max)) {
     return {
@@ -4402,8 +4547,14 @@ function planInPlayPick(
       message: `${verb} ${pick.min}–${pick.max ?? "any number of"} cards to pay this cost`,
     };
   }
-  if (new Set(picks).size !== picks.length)
-    return { code: "invalid_choice", message: `duplicate choice for ${pick.slot}` };
+  // "Discard any number of tough status cards" (`discardStatuses`): each pick is one status card, so a character
+  // holding several (Colossus) may be named once per card it holds.
+  const status = statusPickOf(pick)?.status;
+  const overpicked = (id: InstanceId): boolean =>
+    status === undefined
+      ? picks.indexOf(id) !== picks.lastIndexOf(id)
+      : picks.filter((p) => p === id).length > (getInstance(state, id)?.statuses[status] ?? 0);
+  if (picks.some(overpicked)) return { code: "invalid_choice", message: `duplicate choice for ${pick.slot}` };
   if (pick.includesSelf && !picks.includes(sourceId))
     return { code: "invalid_choice", message: `${pick.slot} must include the card whose cost this is` };
   const bad = picks.find((id) => !candidates.includes(id));
@@ -4592,7 +4743,16 @@ export function payCost(
       emit(ctx, { type: "costPartPaidBy", playerId, helperId, sourceInstanceId: sourceId, part });
     }
   }
-  if (cost.exhaustSelf) exhaustCard(ctx, sourceId);
+  // An exhaust cost's "after you exhaust" announcement (issue #1166) goes where a counter cost's does: above the frame
+  // being paid for, or held with a resource ability's, so its responses resolve before the text after the cost arrow
+  // (RRG 1.8 "Cost", p. 13).
+  const exhaustForCost = (id: InstanceId, by: PlayerId | null): void => {
+    const event = exhaustHeard(ctx, id, by);
+    if (!event) return;
+    if (collectCounterEvents) collectCounterEvents.push(event);
+    else pushEvents(ctx, [event]);
+  };
+  if (cost.exhaustSelf) exhaustForCost(sourceId, playerId);
   // "Flip this card →": announced above the frame being paid for, as any flip is (docs/phase7-wave7.md §3.64).
   if (cost.flipSelf) {
     turnToFlipSide(ctx, sourceId);
@@ -4600,27 +4760,38 @@ export function payCost(
     checkRestrictedAfterFlip(ctx, sourceId);
   }
   if (cost.spendCounters) {
-    // Checked payable by `planCost`, so the holder is a card (never a fault) here.
-    const holderId = counterCostHolder(ctx.state, ctx.deps, sourceId, playerId, cost.spendCounters.target);
-    if (typeof holderId !== "string") throw new EngineInvariantError(`counter cost unpaid: ${holderId.message}`);
-    const { counterType, amount } = cost.spendCounters;
+    // Checked payable by `planCost`, so the holder is a card (never a fault) here; one read from the picks is read
+    // with the plan's bindings, and `all` there names each holder in the slot (#1172).
+    const counters = cost.spendCounters;
+    const single = counters.all
+      ? null
+      : counterCostHolder(ctx.state, ctx.deps, sourceId, playerId, counters.target, plan.bindings);
+    if (single !== null && typeof single !== "string")
+      throw new EngineInvariantError(`counter cost unpaid: ${single.message}`);
     // A board-given amount is read by `planCost`, whose plan carries the number (`CostPlan.cost`).
-    if (typeof amount !== "number") throw new EngineInvariantError("counter cost paid without its amount read");
-    const held = mustInstance(ctx.state, holderId).counters[counterType] ?? 0;
-    const removed = removeCounters(ctx, holderId, counterType, amount);
-    // Announced (response only) above the frame being paid for, so "after the last power counter is removed from
-    // here" (Phoenix Force, wave 6 §3.85, §4.1 Q24) resolves before the ability's effects; pushed only when heard.
-    const event: TriggerEvent = {
-      kind: "countersRemoved",
-      instanceId: holderId,
-      counterType,
-      amount: removed,
-      remaining: held - removed,
-      paidAsCost: true,
-    };
-    if (removed > 0 && heard(ctx.state, ctx.deps, event)) {
-      if (collectCounterEvents) collectCounterEvents.push(event);
-      else pushEvents(ctx, [event]);
+    if (typeof counters.amount !== "number")
+      throw new EngineInvariantError("counter cost paid without its amount read");
+    const holders =
+      single === null
+        ? counterCostHolders(ctx.state, ctx.deps, sourceId, playerId, counters.target, plan.bindings)
+        : [single];
+    for (const [holderId, counterType, amount] of counterCostRemovals(ctx.state, ctx.deps, holders, counters)) {
+      const held = mustInstance(ctx.state, holderId).counters[counterType] ?? 0;
+      const removed = removeCounters(ctx, holderId, counterType, amount);
+      // Announced (response only) above the frame being paid for, so "after the last power counter is removed from
+      // here" (Phoenix Force, wave 6 §3.85, §4.1 Q24) resolves before the ability's effects; pushed only when heard.
+      const event: TriggerEvent = {
+        kind: "countersRemoved",
+        instanceId: holderId,
+        counterType,
+        amount: removed,
+        remaining: held - removed,
+        paidAsCost: true,
+      };
+      if (removed > 0 && heard(ctx.state, ctx.deps, event)) {
+        if (collectCounterEvents) collectCounterEvents.push(event);
+        else pushEvents(ctx, [event]);
+      }
     }
   }
   // "Place 1 charge counter on Gambit →" (docs/phase7-wave6.md §3.53): always payable; announced like a counter cost's
@@ -4643,13 +4814,14 @@ export function payCost(
       else pushEvents(ctx, [event]);
     }
   }
-  if (cost.exhaustIdentity) exhaustCard(ctx, identityId);
+  if (cost.exhaustIdentity) exhaustForCost(identityId, playerId);
   if (cost.changeForm !== undefined) payChangeFormCost(ctx, playerId, cost.changeForm);
   // "Each player exhausts their identity and takes 1 damage →" (`each-player-cost.ts`): every identity exhausts now, and
   // the damage is one deal to all of them above the frame being paid for, settled as any damage taken as a cost.
   if (cost.eachPlayer) {
     const identities = eachPlayerCostIdentities(ctx.state);
-    if (cost.eachPlayer.exhaustIdentity) for (const id of identities) exhaustCard(ctx, id);
+    // Each player exhausts their own identity (RRG 1.8 "You, Your", p. 49).
+    if (cost.eachPlayer.exhaustIdentity) for (const id of identities) exhaustForCost(id, controllerOf(ctx.state, id));
     const each = cost.eachPlayer.damageSelf ?? 0;
     if (each > 0 && identities.length > 0) {
       pushEffects(ctx, {
@@ -4660,8 +4832,16 @@ export function payCost(
       });
     }
   }
-  if (cost.healIdentity) healDamage(ctx, identityId, cost.healIdentity, sourceId);
-  if (cost.healCharacter) payHealCost(ctx, sourceId, cost.healCharacter, plan.bindings);
+  // Healing paid as a cost is announced as an exhaust cost is (`healAsCost`, issue #1184).
+  const announceHealCost = (event: TriggerEvent | null): void => {
+    if (!event) return;
+    if (collectCounterEvents) collectCounterEvents.push(event);
+    else pushEvents(ctx, [event]);
+  };
+  if (cost.healIdentity) announceHealCost(healAsCost(ctx, identityId, cost.healIdentity, sourceId, playerId));
+  if (cost.healCharacter) announceHealCost(payHealCost(ctx, sourceId, playerId, cost.healCharacter, plan.bindings));
+  // "Reduce your REC by X →" (`reduceStat`, `chosen-size-cost.ts`): lowered until the answered event ends.
+  if (cost.reduceStat) payReduceStatCost(ctx, sourceId, playerId, cost.reduceStat, paidFor);
   // "Deal yourself 1 facedown encounter card →" (docs/phase7-wave3.md §3.20). A cost is paid in one piece: should one
   // of several cards dealt here reset the encounter deck, the response to the reset follows the whole payment (no
   // card in the pool deals more than one this way; docs/phase7-wave6.md §4.1 Q58).
@@ -4889,11 +5069,11 @@ export function payCost(
   // A cost is part of its card's ability, so the Permanent keyword's same-set exception reads that card (§4.1 Q46).
   // It is not that ability's effect (RRG 1.8 "Cost", p. 13), so each move below says so (`leaveCauseSide`).
   const source = getInstance(ctx.state, sourceId)?.cardId;
-  if (cost.discardSelf && getInstance(ctx.state, sourceId)) discardFromPlay(ctx, sourceId, source, true);
+  if (cost.discardSelf && getInstance(ctx.state, sourceId)) discardFromPlay(ctx, sourceId, source, true, playerId);
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     const ids = plan.bindings[pick.slot] ?? [];
     if (mode === "exhaust") {
-      for (const id of ids) exhaustCard(ctx, id);
+      for (const id of ids) exhaustForCost(id, playerId);
     } else if (mode === "ready") {
       // "Ready your sidekick →" (`readyCards`, `ready-cards-cost.ts`): readied above the ability's own frame, so it
       // resolves first; a picked card that is not ready afterward leaves that frame's effects unresolved.
@@ -4911,7 +5091,7 @@ export function payCost(
       // In a payment (Clarity of Purpose), held for `announceResourcesSpent` to push above the card paid for (#813).
       if (ids.length > 0) {
         pushCostStep({
-          effects: pickedCostDamageEffects(pick.slot, (pick as DamageCostPick).amount),
+          effects: pickedCostDamageEffects(pick.slot, sizedAmount((pick as DamageCostPick).amount)),
           selfInstanceId: sourceId,
           controllerId: playerId,
           bindings: { [pick.slot]: ids },
@@ -4925,12 +5105,27 @@ export function payCost(
         pushEvents(ctx, [cardFlippedEvent(id, playerId)]);
         checkRestrictedAfterFlip(ctx, id);
       }
+    } else if (mode === "status") {
+      // "Discard any number of tough status cards from characters you control →" (`discardStatuses`): one card per
+      // pick, announced above the frame being paid for as `discardStatus` is.
+      const status = (pick as StatusCostPick).status;
+      const each = plan.bindings[statusPicksSlot(pick.slot)] ?? ids;
+      announceStatusDiscarded(
+        ctx,
+        ids.flatMap((id) => {
+          const held = getInstance(ctx.state, id)?.statuses[status] ?? 0;
+          const taken = each.filter((p) => p === id).length;
+          return held > 0 ? discardStatusCards(ctx, id, status, "cost", Math.max(0, held - taken)) : [];
+        }),
+      );
+    } else if (mode === "choose") {
+      // "Choose X enemies" (`chooseTargets`): only bound, nothing done to them.
     } else if (tuckedPickOf(pick)) {
       // "Discard a card tucked here →" (`TuckedCostPick`): the move an effect's discard of a tucked card makes
       // (`EffectSpec moveCards` to "discard"), from this ability's card, so both are heard alike (§4.1 Q7).
       moveCardsTo(ctx, ids, "discard", undefined, source, { sourceInstanceId: sourceId }, true);
     } else if (mode === "discard") {
-      for (const id of ids) if (getInstance(ctx.state, id)) discardFromPlay(ctx, id, source, true);
+      for (const id of ids) if (getInstance(ctx.state, id)) discardFromPlay(ctx, id, source, true, playerId);
     } else {
       moveCardsTo(ctx, ids, "hand", undefined, source, undefined, true);
     }
@@ -5627,7 +5822,7 @@ export function pricePlay(
       message: "its Requirement resources cannot all be spent on a cost this low",
     };
   }
-  const requirement = playRequirement(
+  const listedRequirement = playRequirement(
     ctx.state,
     playerId,
     cardInstanceId,
@@ -5637,6 +5832,16 @@ export function pricePlay(
     xValue,
     extraReduction,
   );
+  // "(If you pay for a card using only Focus resources, reduce its resource cost by 1.)" (`keyword-resources.ts`,
+  // #1169): off the card's own resource cost, never below 0, judged on this payment's sources.
+  const keywordReduction = Math.min(
+    paidOnlyKeywordReduction(ctx.state, ctx.deps, payment),
+    ownPlayCost(ctx.state, playerId, cardInstanceId, ctx.deps, attachTo, xValue, extraReduction),
+  );
+  const requirement =
+    keywordReduction > 0
+      ? { ...listedRequirement, generic: Math.max(0, listedRequirement.generic - keywordReduction) }
+      : listedRequirement;
   const payingFor = plan.payingFor ?? cardInstanceId;
   const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor);
   if (isFault(everything)) return everything;
@@ -5663,6 +5868,7 @@ export function pricePlay(
       ...vars,
       ...paymentSourceVars(ctx, playerId, payment, payingFor),
       ...paidCardVars(ctx, paidCards),
+      ...paidOnlyKeywordVars(ctx.state, ctx.deps, payment),
       ...(printedX ? { x: xValue } : {}),
     },
     paidRequirementOf(pool, requirement, plan.cost ?? cost, vars),
@@ -6961,6 +7167,9 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   }
   const pool = priceOf(ctx, command.playerId, command.payment, null, payingFor);
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
+  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169).
+  const keywordFault = keywordCostFault(ctx.state, ctx.deps, command.payment, plan.cost ?? definition.cost);
+  if (keywordFault) return engineError(keywordFault.code, keywordFault.message, command);
   if (!satisfies(pool, plan.requirement)) {
     return engineError(
       "insufficient_resources",
@@ -6974,6 +7183,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   // Read before paying: paying may exhaust or discard the source.
   const sources = {
     ...paymentSourceVars(ctx, command.playerId, command.payment, payingFor),
+    ...paidOnlyKeywordVars(ctx.state, ctx.deps, command.payment),
     ...paidCardVars(
       ctx,
       cardsThatPaid(
@@ -7201,7 +7411,8 @@ export function insertConsequentialDamage(
       ? [index]
       : [],
   );
-  if (powerIndexes.length === 0) return null;
+  // "It does not take consequential damage for this use" (`BasicPowerTerms.noConsequentialDamage`): none to increase.
+  if (powerIndexes.length === 0 || skipsConsequentialDamage(ctx.state, characterId)) return null;
   const first = stack[powerIndexes[0]!]!;
   const kind = first.kind === "event" && first.event.kind === "thwart" ? "thwart" : "attack";
   // A thwart made with ATK reads the value under ATK (RRG 1.8 "Assault", p. 8), as `basicThwartWith` does.
@@ -7454,13 +7665,21 @@ function basicAttackPaying(
   }
   const unpaid = payBasicPowerCost(ctx, command, command.attackerInstanceId, "attack", spent, by);
   if (unpaid) return unpaid;
-  if (by.withoutExhausting !== true) exhaustCard(ctx, command.attackerInstanceId);
+  // Exhausting is the attack's cost (RRG 1.8 "Stun, Stunned", p. 41: "Costs associated with the attack attempt,
+  // including exhausting the character"). Its "after you exhaust" announcement (issue #1166) is pushed last, on top of
+  // the attack, so its responses resolve before the attack: an engine reading, by analogy with the cost arrow.
+  const exhausted =
+    by.withoutExhausting !== true ? exhaustHeard(ctx, command.attackerInstanceId, command.playerId) : null;
+  const announceExhausted = (): null => {
+    if (exhausted) pushEvent(ctx, exhausted);
+    return null;
+  };
   if (statusActive(ctx.state, command.attackerInstanceId, "stunned", ctx.deps)) {
     // RRG "Stun": the attack is cancelled but its costs (exhausting) are still paid, an additional cost to attack the
     // enemy among them (RRG 1.8 "Stun, Stunned", p. 41; `attack-cost.ts`). No `attack` event is made to charge it.
     announceStatusDiscarded(ctx, discardStatusCards(ctx, command.attackerInstanceId, "stunned", "cancelledAttack"));
     pushAttackCosts(ctx, command.attackerInstanceId, targetIds);
-    return null;
+    return announceExhausted();
   }
   const attackerProfile = characterProfile(ctx.state, command.attackerInstanceId, ctx.deps);
   if (!attackerProfile) return engineError("unknown_instance", "attacker has no stats", command);
@@ -7469,9 +7688,11 @@ function basicAttackPaying(
   }
   // "When [this character] would … attack" (docs/phase7-wave10.md §3.21): with the costs paid, the attack waits for
   // that window, and is made by the event's apply step unless an interrupt replaced it.
-  if (announcedWouldAct(ctx, command.attackerInstanceId, { power: "attack", command, shares })) return null;
+  if (announcedWouldAct(ctx, command.attackerInstanceId, { power: "attack", command, shares })) {
+    return announceExhausted();
+  }
   makeBasicAttack(ctx, command, shares);
-  return null;
+  return announceExhausted();
 }
 
 /** The event frames of a divided basic attack's shares, marked as one attack (`markDividedAttackShares`). */
@@ -7492,7 +7713,9 @@ function makeBasicAttack(
   shares: readonly BasicPowerShare[],
 ): void {
   // See `makeBasicThwart`: consequential damage first, so it resolves after the "used a basic power" responses.
-  const consequential = pushConsequentialDamage(ctx, command.attackerInstanceId, "attack");
+  const consequential = skipsConsequentialDamage(ctx.state, command.attackerInstanceId)
+    ? null
+    : pushConsequentialDamage(ctx, command.attackerInstanceId, "attack");
   announceBasicPower(ctx, command.attackerInstanceId, "attack", command.playerId);
   const attackFrames = !command.divide
     ? [
@@ -7618,7 +7841,7 @@ function basicThwartWith(
     by.withoutExhausting === true,
   );
   if (unusable) return unusable;
-  if (cannotThwart(ctx.state, ctx.deps, command.playerId, undefined, command.thwarterInstanceId)) {
+  if (cannotThwart(ctx.state, ctx.deps, command.playerId, undefined, command.thwarterInstanceId, true)) {
     return engineError("no_valid_target", "you cannot thwart", command);
   }
 
@@ -7653,7 +7876,7 @@ function basicThwartWith(
     }
     // A `cannotThwart` rule scoped to some schemes ("cannot thwart side schemes", Life-Size Decoy): refused before any
     // cost, like the unscoped rule above, and for a confused thwarter too, as that rule is.
-    if (cannotThwart(ctx.state, ctx.deps, command.playerId, schemeId, command.thwarterInstanceId)) {
+    if (cannotThwart(ctx.state, ctx.deps, command.playerId, schemeId, command.thwarterInstanceId, true)) {
       return engineError("no_valid_target", "you cannot thwart that scheme", command);
     }
     // "Your hero's basic thwart power (THW) can only remove threat from the scheme with the most threat."
@@ -7763,7 +7986,14 @@ function basicThwartWith(
   const unpaid = payBasicPowerCost(ctx, command, command.thwarterInstanceId, "thwart", spent, by);
   if (unpaid) return unpaid;
 
-  if (by.withoutExhausting !== true) exhaustCard(ctx, command.thwarterInstanceId);
+  // As for the basic attack: exhausting is the thwart's cost (RRG 1.8 "Confuse, Confused", p. 13), and its
+  // announcement (issue #1166) goes on top of the thwart, so its responses resolve first (an engine reading).
+  const exhausted =
+    by.withoutExhausting !== true ? exhaustHeard(ctx, command.thwarterInstanceId, command.playerId) : null;
+  const announceExhausted = (): null => {
+    if (exhausted) pushEvent(ctx, exhausted);
+    return null;
+  };
   if (confused) {
     // RRG "Confuse": the thwart is cancelled but its costs are still paid (with any additional cost, §4.1 Q40). It is
     // not considered to have thwarted, so an ally takes no consequential damage (RRG 1.8 "Ally", p. 7).
@@ -7771,7 +8001,7 @@ function basicThwartWith(
       ctx,
       discardStatusCards(ctx, command.thwarterInstanceId, "confused", "cancelledSchemeOrThwart"),
     );
-    return null;
+    return announceExhausted();
   }
   const thwarterProfile = characterProfile(ctx.state, command.thwarterInstanceId, ctx.deps);
   if (!thwarterProfile) return engineError("unknown_instance", "thwarter has no stats", command);
@@ -7792,9 +8022,9 @@ function basicThwartWith(
     thwartCostPaid,
     ...(ignores ? { ignores } : {}),
   };
-  if (announcedWouldAct(ctx, command.thwarterInstanceId, resume)) return null;
+  if (announcedWouldAct(ctx, command.thwarterInstanceId, resume)) return announceExhausted();
   makeBasicThwart(ctx, command, shares, useAtk, thwartCostPaid, ignores);
-  return null;
+  return announceExhausted();
 }
 
 /** The `BasicPowerTerms` of `by` alone, for a step that makes the power later (`settleBasicThwartCost`). */
@@ -7821,12 +8051,9 @@ function makeBasicThwart(
     ...(ignores?.includes("crisis") ? { ignoreCrisis: true as const } : {}),
     ...(ignores?.includes("patrol") ? { ignorePatrol: true as const } : {}),
   };
-  const consequential = pushConsequentialDamage(
-    ctx,
-    command.thwarterInstanceId,
-    "thwart",
-    useAtk ? "attack" : "thwart",
-  );
+  const consequential = skipsConsequentialDamage(ctx.state, command.thwarterInstanceId)
+    ? null
+    : pushConsequentialDamage(ctx, command.thwarterInstanceId, "thwart", useAtk ? "attack" : "thwart");
   // RRG 1.8 "Consequential Damage" (p. 13): an ally takes it "after resolving abilities that are triggered by the ally
   // attacking or thwarting", and "Ability" (p. 5) ranks responses (4) before consequential damage (5). So the damage
   // sits beneath the `basicPowerUsed` announcement (LIFO): "after [this ally] uses a basic power" (Nick Fury 50002)
@@ -8091,7 +8318,10 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
   }
   const profile = characterProfile(ctx.state, player.identity.instanceId, ctx.deps);
   if (!profile) return engineError("unknown_instance", "identity has no stats", command);
-  exhaustCard(ctx, player.identity.instanceId);
+  // Exhausting is the recovery's cost, as an attack's and a thwart's are (RRG 1.8 "Stun, Stunned", p. 41; "Confuse,
+  // Confused", p. 13). Its "after you exhaust" announcement (issue #1166) is pushed last, on top, so its responses
+  // resolve before the healing (an engine reading), which then takes the announced path below.
+  const exhausted = exhaustHeard(ctx, player.identity.instanceId, command.playerId);
   // The healing is an event of its own (docs/phase7-wave6.md §3.40), beneath its `basicPowerUsing` and above its
   // `basicPowerUsed`, so "discard this card instead of healing damage" (Death Factor) replaces only the healing: the
   // identity is still exhausted and has still made a basic recovery (§4.1 Q20). Unheard, it heals at once as before.
@@ -8101,6 +8331,7 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
   // An identity whose recovery resolves boost cards (villainous, or holding some for its basic powers; ruling
   // September 10, 2026 - Ruling 3 (A)) takes the announced path, where its cards are recorded (`pushCharacterBoost`).
   if (
+    !exhausted &&
     !heard(ctx.state, ctx.deps, recovery) &&
     !heard(ctx.state, ctx.deps, using) &&
     !resolvesBoostCards(ctx.state, ctx.deps, identityId) &&
@@ -8114,6 +8345,7 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
   announceBasicPower(ctx, identityId, "recover", command.playerId);
   pushEvent(ctx, recovery);
   announceBasicPowerUsing(ctx, identityId, "recover", command.playerId);
+  if (exhausted) pushEvent(ctx, exhausted);
   return null;
 }
 

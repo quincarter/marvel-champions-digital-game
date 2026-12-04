@@ -60,6 +60,7 @@ export class McLobbySeatRow extends LitElement {
       seatLabel: "",
       disabled: null,
       cardId: deck?.cardId ?? null,
+      identityPrinting: deck?.identityPrinting ?? null,
       eyebrow: row.tag,
       lines: deck?.mods ? [deck.mods] : [],
       ...(deck ? {} : { blank: "?", dim: true }),

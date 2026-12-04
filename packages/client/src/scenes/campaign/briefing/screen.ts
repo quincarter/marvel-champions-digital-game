@@ -62,6 +62,8 @@ export function startBriefingScreen(
         return flow.answer(detail.picked);
       case "toggle-easier":
         return void flow.toggleEasierStart();
+      case "toggle-variant":
+        return void flow.toggleSetupVariant(detail.id);
       case "set-mode":
         return void flow.setIssueMode(detail.action);
       case "inspect":

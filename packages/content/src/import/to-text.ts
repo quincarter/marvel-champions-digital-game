@@ -11,15 +11,20 @@
  *   needs no help is written bare, so ordinary decks read as before.
  * - A hero whose name another hero shares (the two Spider-Men) is written `Hero: Spider-Man (27030a)`.
  * - One `Aspect:` line per chosen aspect, title-cased (the importer lower-cases).
+ * - A deck seating an alternate identity printing (issue #1186) says so after the hero: `Printing: Guardian (code)`.
  *
  * A card id not in `pool` has no name to print and is skipped.
  */
 import type { AnyCard } from "../schema/cards/index.js";
 import type { DeckContents } from "../schema/decks.js";
+import type { CardId } from "../schema/ids.js";
 import { CATALOG_REPRINTS } from "../data/catalog.js";
 import { indexByName, normalizeName, resolveTitleCopies } from "./pool-index.js";
 
-export function exportDecklistText(deck: DeckContents, pool: readonly AnyCard[]): string {
+export function exportDecklistText(
+  deck: DeckContents & { readonly identityPrinting?: CardId },
+  pool: readonly AnyCard[],
+): string {
   const byId = new Map(pool.map((card) => [card.id as string, card]));
   const byName = indexByName(pool);
   const identity = byId.get(deck.identityCardId as string) ?? null;
@@ -35,6 +40,11 @@ export function exportDecklistText(deck: DeckContents, pool: readonly AnyCard[])
       : identity.name
     : deck.identityCardId;
   const lines: string[] = [`Hero: ${heroLine}`];
+  const printing =
+    deck.identityPrinting !== undefined && identity?.type === "hero_identity"
+      ? identity.alternatePrintings?.find((candidate) => candidate.id === deck.identityPrinting)
+      : undefined;
+  if (printing) lines.push(`Printing: ${printing.name} (${printing.id})`);
   for (const aspect of deck.aspects) lines.push(`Aspect: ${aspect.charAt(0).toUpperCase()}${aspect.slice(1)}`);
 
   const groups = new Map<string, { name: string; copies: Map<string, number> }>();

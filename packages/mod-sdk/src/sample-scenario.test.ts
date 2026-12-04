@@ -2,9 +2,15 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PLAYABLE_DEPS, customScenarioProblems, playableScenario } from "@mc/cards";
+import {
+  PLAYABLE_DEPS,
+  customScenarioProblems,
+  packScenarioOffer,
+  playableScenario,
+  setupVariantsFor,
+} from "@mc/cards";
 import { playToOutcome } from "@mc/cards/testing";
-import { CORE_SCENARIOS, PLAYABLE_CARDS, type PackManifest } from "@mc/content";
+import { CORE_SCENARIOS, PLAYABLE_CARDS, type CardId, type PackManifest, type Scenario } from "@mc/content";
 import { createGame, replay } from "@mc/engine";
 import { buildPack } from "./build.js";
 import { gameDepsWithPacks, packModularSetChoices, packScenarioRecords, scenarioWithPacks } from "./game.js";
@@ -228,6 +234,27 @@ describe("validatePack: encounter sets and scenarios", () => {
       .map((issue) => `${issue.path}: ${issue.message}`)
       .join("\n");
 
+  it("takes a pack main scheme of named stages whose completion leaves the next stage to text (#1192)", () => {
+    const flag = (c: any, extra: object = {}) => {
+      const scheme = c.cards.find((card: any) => card.id === `${PACK}02a`);
+      scheme.stages.forEach((stage: any, index: number) => {
+        stage.stageNumber = 1;
+        stage.name = `Scheme ${index + 1}`;
+        stage.completionToCardText = true;
+        Object.assign(stage, extra);
+      });
+    };
+    const flagged = changed((c) => flag(c));
+    expect(issues(flagged)).toMatch(/requires\.dslFeatures: must list exactly .*card:completionToCardText/);
+    const requires = flagged.manifest.requires;
+    const declared = { ...requires, dslFeatures: [...requires.dslFeatures, "card:completionToCardText"].sort() };
+    expect(issues({ ...flagged, manifest: { ...flagged.manifest, requires: declared } })).toBe("");
+    expect(issues(changed((c) => flag(c, { completionLoses: true })))).toMatch(
+      /cannot be combined with completionLoses/,
+    );
+    expect(issues(changed((c) => flag(c, { completionToCardText: false })))).toMatch(/must be true when present/);
+  });
+
   it("rejects a set id outside the pack's id, and one listed twice", () => {
     expect(issues(changed((c) => (c.encounterSets[0].id = "other-set")))).toMatch(
       /encounter set id must start with "sample-scenario-"/,
@@ -420,6 +447,201 @@ describe("scenarioWithPacks: refusals and options", () => {
     expect((config.encounterDeck ?? []).map(String)).toEqual(without);
     const created = createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [changed]));
     expect(created.ok).toBe(true);
+  });
+  it("declares a separate scenario deck on a pack scenario, which a game builds empty for the scenario's text (#1191)", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const content = { cards: pack.cards, encounterSets: pack.encounterSets!, scenarios: [] };
+    const aside = `${PACK}07`;
+    const deck = {
+      name: "Stabilized Powers",
+      contents: { cardIds: [aside] },
+      discardPile: "none",
+      whenEmpty: "remainsEmpty",
+    };
+    const withDeck = { ...record, setAsideCardIds: [aside], separateDecks: [deck] };
+    expect(customScenarioProblems(withDeck as never, content)).toEqual([]);
+    const bad = { ...record, separateDecks: [{ ...deck, contents: { cardIds: [`${PACK}99`] } }] };
+    expect(customScenarioProblems(bad as never, content).join(" ")).toMatch(
+      /card "x\.sample-scenario\.99" is in neither/,
+    );
+    const clash = { ...record, separateDecks: [{ ...deck, name: "Infinity Stone" }] };
+    expect(customScenarioProblems(clash as never, content).join(" ")).toMatch(/name of a base-game deck/);
+    const changed = { ...pack, scenarios: [withDeck] } as unknown as PackInput;
+    expect(validatePack(changed)).toEqual([]);
+    const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+    expect(scenarioWithPacks(SCENARIO, seat, [pack]).scenarioDecks).toBeUndefined();
+    const config = scenarioWithPacks(SCENARIO, seat, [changed]);
+    expect(config.scenarioDecks?.map((d) => d.name)).toEqual(["Stabilized Powers"]);
+    const created = createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [changed]));
+    expect(created.ok).toBe(true);
+    if (created.ok) {
+      expect(created.state.scenarioDecks["Stabilized Powers"]?.deck).toEqual([]);
+      expect(created.state.encounterSetAside.map((id) => created.state.instances[id]?.cardId)).toEqual([aside]);
+    }
+  });
+  it("offers an optional setup variant with its own villain stage range and a card to reveal, in its mode only (#1194)", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const content = { cards: pack.cards, encounterSets: pack.encounterSets!, scenarios: [] };
+    const reveal = `${PACK}06`; // Overwind, a treachery of the scenario's own set
+    const variant = {
+      id: "doom-mode",
+      name: "Doom Mode",
+      description: "You may reveal this card and use stages I and II instead while playing expert mode.",
+      mode: "expert",
+      villainStages: [1, 2],
+      revealCardId: reveal,
+    };
+    const withVariant = { ...record, setupVariants: [variant] };
+    expect(customScenarioProblems(withVariant as never, content)).toEqual([]);
+    const changed = { ...pack, scenarios: [withVariant] } as unknown as PackInput;
+    expect(validatePack(changed)).toEqual([]);
+    // Refused: a stage the villain lacks, a card nobody has, a bad shape.
+    const lacking = { ...record, setupVariants: [{ ...variant, villainStages: [1, 3] }] };
+    expect(customScenarioProblems(lacking as never, content).join(" ")).toMatch(/the villain has no stage 3/);
+    const unknown = { ...record, setupVariants: [{ ...variant, revealCardId: `${PACK}99` }] };
+    expect(customScenarioProblems(unknown as never, content).join(" ")).toMatch(/in neither the pack/);
+    const shape = { ...pack, scenarios: [{ ...record, setupVariants: [{ ...variant, mode: "heroic" }] }] };
+    expect(
+      validatePack(shape as unknown as PackInput)
+        .map((issue) => issue.message)
+        .join(" "),
+    ).toMatch(/mode must be "standard" or "expert"/);
+
+    const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+    const expert = { ...seat, difficulty: "expert" } as const;
+    // Off: the scenario as it was, expert starting and ending at stage II, the card never dealt or set aside.
+    const off = scenarioWithPacks(SCENARIO, expert, [changed]);
+    expect([off.villainStartStageIndex, off.villainLastStageIndex]).toEqual([1, 1]);
+    expect(off.setAside).toBeUndefined();
+    expect(off.scenarioSetupInstructions).toBeUndefined();
+    expect((off.encounterDeck ?? []).map(String)).not.toContain(reveal);
+    // On: stages I to II, the card set aside and revealed by the setup instruction.
+    const on = scenarioWithPacks(SCENARIO, { ...expert, setupVariantId: "doom-mode" }, [changed]);
+    expect([on.villainStartStageIndex, on.villainLastStageIndex]).toEqual([0, 1]);
+    expect(on.setAside).toEqual([reveal]);
+    expect((on.encounterDeck ?? []).map(String)).not.toContain(reveal);
+    expect(on.scenarioSetupInstructions?.map((i) => i.id)).toEqual([
+      "sample-scenario-clockwork.setup-variant.doom-mode",
+    ]);
+    const created = createGame(on, gameDepsWithPacks(PLAYABLE_DEPS, [changed]));
+    expect(created.ok).toBe(true);
+    // Not offered in standard mode (the variant is expert only), nor to a scenario that has none.
+    expect(() => scenarioWithPacks(SCENARIO, { ...seat, setupVariantId: "doom-mode" }, [changed])).toThrow(
+      /setup variant "doom-mode" is not offered in this mode/,
+    );
+    expect(() => scenarioWithPacks(SCENARIO, { ...expert, setupVariantId: "nope" }, [changed])).toThrow(/not offered/);
+    expect(() => scenarioWithPacks(SCENARIO, { ...expert, setupVariantId: "doom-mode" }, [pack])).toThrow(
+      /not offered/,
+    );
+    // The offer a setup screen reads follows the mode.
+    const scenarioRecord = withVariant as never as Scenario;
+    expect(setupVariantsFor(scenarioRecord, { expert: true }).map((v) => v.id)).toEqual(["doom-mode"]);
+    expect(setupVariantsFor(scenarioRecord, {})).toEqual([]);
+    expect(setupVariantsFor(scenarioRecord, { expert: true, skirmish: {} })).toEqual([]);
+    expect(packScenarioOffer(scenarioRecord, { difficulty: "expert" }).setupVariants?.map((v) => v.id)).toEqual([
+      "doom-mode",
+    ]);
+    expect(packScenarioOffer(scenarioRecord, { difficulty: "standard" }).setupVariants).toBeUndefined();
+  });
+  it("sets modular sets aside with a main scheme: fixed ones and one option of several, bound to the scheme (#1193)", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const content = { cards: pack.cards, encounterSets: pack.encounterSets!, scenarios: [] };
+    const scheme = `${PACK}02a`;
+    const entry = {
+      mainSchemeCardId: scheme,
+      always: ["masters_of_evil"],
+      choices: [["bomb_scare"], ["under_attack"]],
+      recommendedChoice: 0,
+    };
+    const withSets = { ...record, mainSchemeModularSets: [entry] };
+    expect(customScenarioProblems(withSets as never, content)).toEqual([]);
+    const changed = { ...pack, scenarios: [withSets] } as unknown as PackInput;
+    expect(validatePack(changed)).toEqual([]);
+    const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+    const bound = (config: ReturnType<typeof scenarioWithPacks>) =>
+      config.setAsideModularSets?.map((set) => [set.encounterSetId, set.boundTo]);
+    expect(bound(scenarioWithPacks(SCENARIO, seat, [changed]))).toEqual([
+      ["masters_of_evil", scheme],
+      ["bomb_scare", scheme],
+    ]);
+    const second = scenarioWithPacks(SCENARIO, { ...seat, mainSchemeModularChoices: { [scheme]: 1 } }, [changed]);
+    expect(bound(second)).toEqual([
+      ["masters_of_evil", scheme],
+      ["under_attack", scheme],
+    ]);
+    // Never dealt: none of a bound set's cards is in the encounter deck.
+    const aside = new Set((second.setAsideModularSets ?? []).flatMap((set) => set.cardIds.map(String)));
+    const dealtCount = (second.encounterDeck ?? []).map(String).filter((id) => aside.has(id)).length;
+    const plain = scenarioWithPacks(SCENARIO, seat, [pack]);
+    expect((second.encounterDeck ?? []).length).toBe((plain.encounterDeck ?? []).length);
+    expect(dealtCount).toBe(0);
+    expect(createGame(second, gameDepsWithPacks(PLAYABLE_DEPS, [changed])).ok).toBe(true);
+    expect(() =>
+      scenarioWithPacks(SCENARIO, { ...seat, mainSchemeModularChoices: { [scheme]: 5 } }, [changed]),
+    ).toThrow(/has no option 5/);
+    // Without a recommendation the seat's choice is absent: a seeded option, the same for the same seed.
+    const open = { ...record, mainSchemeModularSets: [{ ...entry, recommendedChoice: undefined }] };
+    const openPack = { ...pack, scenarios: [open] } as unknown as PackInput;
+    expect(bound(scenarioWithPacks(SCENARIO, seat, [openPack]))).toEqual(
+      bound(scenarioWithPacks(SCENARIO, seat, [openPack])),
+    );
+    // Refused: not a main scheme, an unknown set, a set also shuffled in, a fixed set that is also an option.
+    const problems = (e: object) =>
+      customScenarioProblems({ ...record, mainSchemeModularSets: [e] } as never, content).join(" ");
+    expect(problems({ ...entry, mainSchemeCardId: `${PACK}03` })).toMatch(/is not a main scheme card/);
+    expect(problems({ ...entry, always: ["no_such_set"] })).toMatch(/"no_such_set" is in neither/);
+    expect(problems({ ...entry, choices: [[GEARS]] })).toMatch(/also shuffled in/);
+    expect(problems({ ...entry, always: ["bomb_scare"] })).toMatch(/both fixed and an option/);
+    const shape = { ...pack, scenarios: [{ ...record, mainSchemeModularSets: [{ ...entry, recommendedChoice: 9 }] }] };
+    expect(
+      validatePack(shape as unknown as PackInput)
+        .map((issue) => issue.message)
+        .join(" "),
+    ).toMatch(/recommendedChoice must be an index/);
+  });
+  it("sets modular sets aside with each stage of a main scheme by its printedCardId, a choice per stage (#1192, #1193)", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const scheme = `${PACK}02a`;
+    const [first, second] = [`${PACK}10a`, `${PACK}11a`];
+    const cards: PackInput["cards"] = pack.cards.map((card) =>
+      card.id === scheme && card.type === "main_scheme"
+        ? {
+            ...card,
+            stages: card.stages.map((stage, i) => ({
+              ...stage,
+              printedCardId: [first, second][i] as CardId,
+            })) as unknown as typeof card.stages,
+          }
+        : card,
+    );
+    const entries = [
+      { mainSchemeCardId: first, choices: [["bomb_scare"], ["under_attack"]], recommendedChoice: 1 },
+      { mainSchemeCardId: second, choices: [["masters_of_evil"], ["legions_of_hydra"]], recommendedChoice: 0 },
+    ];
+    const withSets = { ...record, mainSchemeModularSets: entries };
+    const content = { cards, encounterSets: pack.encounterSets!, scenarios: [] };
+    expect(customScenarioProblems(withSets as never, content)).toEqual([]);
+    const changed = { ...pack, cards, scenarios: [withSets] } as unknown as PackInput;
+    expect(validatePack(changed)).toEqual([]);
+    const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
+    const config = scenarioWithPacks(SCENARIO, { ...seat, mainSchemeModularChoices: { [second]: 1 } }, [changed]);
+    expect(config.setAsideModularSets?.map((set) => [set.encounterSetId, set.boundTo])).toEqual([
+      ["under_attack", first],
+      ["legions_of_hydra", second],
+    ]);
+    expect(createGame(config, gameDepsWithPacks(PLAYABLE_DEPS, [changed])).ok).toBe(true);
+    // A stage id no main scheme prints is refused; the same id twice is refused by the shape check.
+    const problems = (e: object) =>
+      customScenarioProblems({ ...record, mainSchemeModularSets: [e] } as never, content).join(" ");
+    expect(problems({ ...entries[0], mainSchemeCardId: `${PACK}99a` })).toMatch(
+      /main scheme or main scheme stage is in neither/,
+    );
+    const twice = { ...changed, scenarios: [{ ...withSets, mainSchemeModularSets: [entries[0], entries[0]] }] };
+    expect(
+      validatePack(twice as unknown as PackInput)
+        .map((issue) => issue.message)
+        .join(" "),
+    ).toMatch(/listed twice/);
   });
   it("sets aside modular sets for a pack scenario with setAsideModularSetCount: the seat's picks or seeded ones", () => {
     const record = pack.scenarios![0] as never as Record<string, unknown>;

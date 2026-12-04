@@ -10,6 +10,8 @@ export interface SeatCell {
   readonly selected: boolean;
   /** The seated deck's hero identity card, for the seat's picture and its hover. */
   readonly identityCardId: string | undefined;
+  /** The seated deck's identity printing (issue #1186), whose hero face the seat's picture shows. */
+  readonly identityPrinting?: string;
 }
 
 /** What the Seating section shows. In a room the players bring their own heroes, so only a note about the seats shows. */

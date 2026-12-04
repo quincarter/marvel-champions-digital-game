@@ -115,6 +115,8 @@ export function choiceSourceOf(state: GameState, choice: PendingChoice): ChoiceS
   // A cost that picks cards names the card paying it: an interrupt's in a window, or an action's before it is sent
   // (`view/local-choice.ts`, which has no frame to trace back).
   if (prompt.kind === "chooseCostCards") return { instanceId: prompt.instanceId, abilityId: prompt.abilityId };
+  // A tie for a constant's ranked target names the card whose constant it is.
+  if (prompt.kind === "chooseRankedTie") return { instanceId: prompt.sourceInstanceId, abilityId: null };
 
   const frame = frameOf(state, choice);
   if (!frame) return null;
@@ -232,6 +234,9 @@ export function costCardsPromptTitleOf(mode: string | undefined, damageAmount?: 
     ready: "Choose a card to ready",
     return: "Choose a card to return to hand",
     discard: "Choose a card to discard",
+    status: "Choose the status cards to discard",
+    // "Remove all flame counters from X enemies →" (`chooseTargets`, #1172): the cards the cost names.
+    choose: "Choose cards for this cost",
     // The cards in hand a "discard N cards from your hand" cost of an interrupt or response is paid with.
     discardFromHand: "Choose cards to discard from hand",
   };
@@ -430,7 +435,8 @@ export function promptTitleOf(
   }
   if (kind === "chooseCostCards") {
     const amount = prompt.mode === "damage" ? deps.abilities[prompt.abilityId]?.cost?.damageCards?.amount : undefined;
-    return costCardsPromptTitleOf(prompt.mode, amount);
+    // An amount given as a value ("deal X damage", #1172) is not known here: the bare verb.
+    return costCardsPromptTitleOf(prompt.mode, typeof amount === "number" ? amount : undefined);
   }
   if (kind === "divide") {
     const base = dividePromptTitleOf(prompt.what, prompt.amount, prompt.maxTargets);
@@ -482,6 +488,10 @@ export function promptTitleOf(
     return `Who controls ${cardName(state, prompt.cardInstanceId)}?`;
   }
   if (kind === "discardRestricted") return `Discard to ${numberWord(prompt.limit)} restricted cards`;
+  // A constant's "the minion with the lowest SCH" with several tied: which one gets it (engine `ranked-picks.ts`).
+  if (kind === "chooseRankedTie") {
+    return `Tied for the ${prompt.ranked.order} ${prompt.ranked.stat.toUpperCase()}: choose one`;
+  }
   // A pick the card itself words, so its role is clear ("Move a counter FROM which ...?", issue #911).
   // A card's own question: a message key the app translates, else text shown as it is (a mod pack's own wording).
   if (kind === "chooseTarget" && prompt.title) {

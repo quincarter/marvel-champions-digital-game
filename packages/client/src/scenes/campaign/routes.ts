@@ -136,6 +136,8 @@ export interface CampaignFinaleData {
 export interface CampaignDeckEditData {
   readonly runId: string;
   readonly seatNumber: number;
+  /** The identity of a hero switch the seat is taking (`CampaignOp offerHeroSwitch`): the builder starts an empty deck for it. */
+  readonly switchTo?: string;
   readonly returnTo: CampaignReturn;
 }
 

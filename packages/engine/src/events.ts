@@ -977,6 +977,16 @@ export type GameEvent =
     }
   /** An interrupt increased a pending damage event by `amount` (`increaseDamage`, docs/phase7-wave4.md §3.52). */
   | { readonly type: "damageIncreased"; readonly targetInstanceId: InstanceId; readonly amount: number }
+  /**
+   * An interrupt increased the threat a pending removal removes, or the damage a pending heal heals, by `amount`
+   * (`EffectSpec increaseAmount`, issue #1171). `targetInstanceId` is the scheme or the character.
+   */
+  | {
+      readonly type: "amountIncreased";
+      readonly of: "removeThreat" | "healDamage";
+      readonly targetInstanceId: InstanceId;
+      readonly amount: number;
+    }
   /** An interrupt reduced the damage a pending damage event deals by `amount` (`EffectSpec reduceDamage`). */
   | { readonly type: "damageReduced"; readonly targetInstanceId: InstanceId; readonly amount: number }
   | { readonly type: "threatPrevented"; readonly schemeInstanceId: InstanceId; readonly amount: number }
@@ -2292,7 +2302,8 @@ export type GameEvent =
    * logged as any basic power's is. `useAtk`: a thwart they chose to make with ATK (`RuleSpec thwartWithAtk`).
    * `divide`: they divided it (a character who may: `RuleSpec divideBasicPower`; owner decision, 2026-10-08,
    * docs/phase7-wave8.md §4.1 row 82), with each target's share in the order chosen; `targetInstanceId` is the first.
-   * `withoutExhausting`, `ignores`: the effect's `BasicPowerTerms` (docs/phase7-wave11-hero-packs.md §H3.14).
+   * `withoutExhausting`, `ignores`, `noConsequentialDamage`: the effect's `BasicPowerTerms`
+   * (docs/phase7-wave11-hero-packs.md §H3.14).
    */
   | {
       readonly type: "basicPowerInstructed";
@@ -2305,6 +2316,7 @@ export type GameEvent =
       readonly divide?: readonly { readonly targetInstanceId: InstanceId; readonly amount: number }[];
       readonly withoutExhausting?: true;
       readonly ignores?: readonly ("patrol" | "crisis")[];
+      readonly noConsequentialDamage?: true;
     }
   /**
    * `EffectSpec basicPowerBy` made no basic power. `noLegalUse`: the player has no ready character with a legal

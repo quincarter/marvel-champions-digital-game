@@ -1,6 +1,6 @@
 import { customModularSetChoices, playableScenarioWithCustom } from "@mc/cards";
 import type { CustomContent, PlayableScenarioOptions } from "@mc/cards";
-import type { AnyCard, EncounterSet, Scenario } from "@mc/content";
+import { withPackPrintings, type AnyCard, type EncounterSet, type Scenario } from "@mc/content";
 import type { CampaignDefinition, CampaignDeps, CampaignGameStart, EngineDeps, GameSetupConfig } from "@mc/engine";
 import type { PackCampaign } from "./campaigns.js";
 import type { PackInput } from "./validate.js";
@@ -17,8 +17,18 @@ export function gameDepsWithPack(base: EngineDeps, pack: Pick<PackInput, "abilit
   return { ...base, abilities: { ...base.abilities, ...pack.abilities } };
 }
 
-/** The card pool with a pack's cards added, for `GameSetupConfig.cards` / `coreScenario`'s `cardPool`. */
-export function cardPoolWithPack(pool: readonly AnyCard[], pack: Pick<PackInput, "cards">): readonly AnyCard[] {
+/**
+ * The card pool with a pack's cards added, for `GameSetupConfig.cards` / `coreScenario`'s `cardPool`, and the pack's
+ * printings of other identities (`PackInput.printings`, issue #1186) merged onto those identities.
+ */
+export function cardPoolWithPack(
+  pool: readonly AnyCard[],
+  pack: Pick<PackInput, "cards"> & Partial<Pick<PackInput, "printings">>,
+): readonly AnyCard[] {
+  return withPackPrintings(cardsWithPack(pool, pack), pack.printings ?? []);
+}
+
+function cardsWithPack(pool: readonly AnyCard[], pack: Pick<PackInput, "cards">): readonly AnyCard[] {
   const known = new Set(pool.map((card) => card.id as string));
   for (const card of pack.cards) {
     if (known.has(card.id as string)) throw new Error(`pack card ${card.id} is already in the pool`);
@@ -26,9 +36,13 @@ export function cardPoolWithPack(pool: readonly AnyCard[], pack: Pick<PackInput,
   return [...pool, ...pack.cards];
 }
 
+/** Every pack's printings of other identities (`PackInput.printings`). */
+export const packPrintings = (packs: readonly Partial<Pick<PackInput, "printings">>[]) =>
+  packs.flatMap((pack) => pack.printings ?? []);
+
 /** The parts of an installed pack a game reads. */
 export type PackGameContent = Pick<PackInput, "cards" | "abilities"> &
-  Partial<Pick<PackInput, "scenarios" | "encounterSets" | "campaigns">>;
+  Partial<Pick<PackInput, "scenarios" | "encounterSets" | "campaigns" | "printings">>;
 
 /** The engine's deps with several packs' abilities added; two packs defining one id is an error. */
 export function gameDepsWithPacks(base: EngineDeps, packs: readonly PackGameContent[]): EngineDeps {
@@ -74,7 +88,10 @@ export function scenarioWithPacks(
   options: PlayableScenarioOptions,
   packs: readonly PackGameContent[],
 ): GameSetupConfig {
-  return playableScenarioWithCustom(scenarioId, options, customContentOfPacks(packs));
+  const config = playableScenarioWithCustom(scenarioId, options, customContentOfPacks(packs));
+  // The builder widens the pool with the packs' own cards; their printings of other identities join it here.
+  const cards = withPackPrintings(config.cards, packPrintings(packs));
+  return cards === config.cards ? config : { ...config, cards };
 }
 
 /**
@@ -111,12 +128,15 @@ export function campaignDepsWithPacks(pool: readonly AnyCard[], packs: readonly 
   return { pool: cardPoolWithPacks(pool, packs) };
 }
 
-/** `cardPoolWithPack` for several packs. */
+/** `cardPoolWithPack` for several packs: every pack's cards first, so a printing may name a required pack's identity. */
 export function cardPoolWithPacks(
   pool: readonly AnyCard[],
-  packs: readonly Pick<PackInput, "cards">[],
+  packs: readonly (Pick<PackInput, "cards"> & Partial<Pick<PackInput, "printings">>)[],
 ): readonly AnyCard[] {
-  return packs.reduce((all, pack) => cardPoolWithPack(all, pack), pool);
+  return withPackPrintings(
+    packs.reduce((all, pack) => cardsWithPack(all, pack), pool),
+    packPrintings(packs),
+  );
 }
 
 /**
@@ -139,6 +159,7 @@ export function campaignGameWithPacks(
         identityCardId: seat.identityCardId,
         deck: [...seat.deck],
         aspects: seat.aspects,
+        ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting as string } : {}),
       })),
       seed: start.input.seed,
       difficulty: options.difficulty ?? "standard",

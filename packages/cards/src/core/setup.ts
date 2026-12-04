@@ -68,6 +68,11 @@ export type CorePlayer =
        * Past games can name the deck a finished game was played with after it is renamed or deleted (#756).
        */
       readonly deckName?: string;
+      /**
+       * The identity printing the deck chose (`Deck.identityPrinting`, issue #1186), unlike `deckId` a rules input:
+       * `playableScenario` hands it to the engine as `PlayerSetup.identityPrinting`. Absent: the main printing.
+       */
+      readonly identityPrinting?: string;
     };
 
 export interface CoreScenarioOptions {

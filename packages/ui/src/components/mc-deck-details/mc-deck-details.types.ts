@@ -15,6 +15,8 @@ export interface DeckDetailsAction {
 export interface DeckDetailsModel {
   /** The hero identity card, which the hover popover shows from the picture. */
   readonly cardId: string;
+  /** The identity printing the picture shows, when an alternate: the hover opens that printing. */
+  readonly identityPrinting?: string;
   readonly picture: PictureSource;
   readonly title: string;
   /** "Spider-Man (Peter Parker) · Justice". */

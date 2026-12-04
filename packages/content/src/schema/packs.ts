@@ -6,11 +6,19 @@
 
 /**
  * What a pack adds. `house-rule` (§11.11) adds no card: it changes official cards (`PackHouseRule`) and is switched on
- * per game.
+ * per game. `player-cards` adds loose player cards (basic and aspect) with no identity, villain or encounter set.
  */
-export type PackKind = "hero" | "scenario" | "modular" | "campaign" | "art" | "house-rule";
+export type PackKind = "hero" | "scenario" | "modular" | "campaign" | "art" | "house-rule" | "player-cards";
 
-export const PACK_KINDS: readonly PackKind[] = ["hero", "scenario", "modular", "campaign", "art", "house-rule"];
+export const PACK_KINDS: readonly PackKind[] = [
+  "hero",
+  "scenario",
+  "modular",
+  "campaign",
+  "art",
+  "house-rule",
+  "player-cards",
+];
 
 /** The current `pack.json` schema version. */
 export const PACK_SCHEMA_VERSION = 1;
@@ -51,6 +59,11 @@ export interface PackContents {
   readonly encounterSets?: string;
   /** The engine's plain-data `CampaignDefinition`s, plus their display records (§11.9). */
   readonly campaigns?: string;
+  /**
+   * `PackIdentityPrinting` records: alternate printings of identities the pack does not own (a base-game hero's
+   * Future Foundation face), merged onto those identities when the pool is built with the pack (issue #1186).
+   */
+  readonly printings?: string;
 }
 
 /**

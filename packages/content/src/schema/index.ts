@@ -12,3 +12,4 @@ export * from "./cards/index.js";
 export * from "./validation.js";
 export * from "./packs.js";
 export * from "./house-rules.js";
+export * from "./identity-printings.js";

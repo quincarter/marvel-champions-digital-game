@@ -207,6 +207,7 @@ export {
   playCostOf,
   playCostWith,
   playableOutsideHand,
+  statusPickUnits,
 } from "./actions.js";
 export { encounterSearchCostCandidates } from "./encounter-search-cost.js";
 export {
@@ -394,6 +395,8 @@ export {
   currentActivationFrameId,
   PAID_CARDS_SLOT,
   PAID_IN_PLAY_CARDS_SLOT,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
   READIED_CARDS_SLOT,
 } from "./stack.js";
 export {
@@ -494,6 +497,8 @@ export type {
   LogWrite,
   LogWriteMode,
   LogWriteSpec,
+  HeroSwitchOffer,
+  HeroSwitchKeepGrants,
   LossPolicy,
   ResolvedInstruction,
 } from "./campaign.js";
@@ -544,6 +549,7 @@ export {
   withoutSealedFields,
   withRemovedCardsOutOfDecks,
 } from "./campaign/log.js";
+export { heroSwitchOffersOf, switchSeatHero } from "./campaign/hero-switch.js";
 export { sealCampaignLog } from "./campaign/seal.js";
 export type {
   SealedCampaignAttempt,
@@ -594,6 +600,8 @@ export {
   DEFENDER_DEF_RESULT,
   EXACTLY_DEFENDED_RESULT,
   EXACTLY_DEFEATED_RESULT,
+  PLAYED_DAMAGED_ENEMIES_RESULT,
+  PLAYED_SCHEMES_RESULT,
 } from "./trigger-events.js";
 
 export type {

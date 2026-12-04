@@ -16,6 +16,9 @@ export const BRIEFING_FEATURE = defineFeature<BriefingDetail>(BRIEFING_EVENT, {
     picked: ["array"],
   },
   "toggle-easier": {},
+  "toggle-variant": {
+    id: ["string"],
+  },
   "set-mode": {
     action: ["string"],
   },

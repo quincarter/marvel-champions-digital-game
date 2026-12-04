@@ -638,7 +638,7 @@ export type StackFrame =
       /** Optional tiers ask each controller in player order; this is who is left to ask. */
       readonly askingPlayerIds: readonly PlayerId[];
       readonly pending: readonly TriggerCandidate[];
-      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | null;
+      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | "costX" | null;
       /** The in-hand event whose cost the window is currently collecting. */
       readonly paying: TriggerCandidate | null;
       /**
@@ -649,12 +649,15 @@ export type StackFrame =
        * `counters`: how many counters the candidate's "up to N" counter cost removes ("remove up to 3 charge counters
        * from here →", Throw de Card; docs/phase7-wave6.md §3.53), once the player has chosen (`chooseCostCounters`).
        * Cleared when the candidate is paid for, so a later use of the same ability is asked again.
+       *
+       * `x`: the X the player chose for the candidate's `chooseX` cost (#1172), kept and cleared the same way.
        */
       readonly costPicks?: {
         readonly key: string;
         readonly choices: CostChoices;
         readonly asking?: string;
         readonly counters?: number;
+        readonly x?: number;
       };
     })
   /** Resolves one ability: checks its limit, records the use, runs its effects. */
@@ -867,6 +870,13 @@ export type StackFrame =
       readonly costEffectsPending?: number;
       /** With `costEffects`: the cursor at which the effect began, once the cost has been paid (step 6). */
       readonly effectBeganAt?: number;
+      /** The cursor whose fixed targets were announced as `targetChosen` (`resolve/targeted.ts`, issue #1177). */
+      readonly targetsAnnouncedAt?: number;
+      /**
+       * On the root frame of an ability's resolution: the characters already announced as targeted by it, each once
+       * however many of its effects are directed at it (RRG 1.8 "Target", p. 42; `resolve/targeted.ts`, issue #1177).
+       */
+      readonly targetsAnnounced?: readonly InstanceId[];
       /**
        * The frame of an `EffectSpec sentence`: one printed sentence, whose responses wait for all of it (FFG rulings
        * 126, Dec 8, 2023 and 137, Jan 11, 2024; `resolve/sentence-hold.ts`).
@@ -1261,6 +1271,8 @@ export type StackFrame =
        * (`paid.as.<type>`) and drops this. Absent on every other play.
        */
       readonly undeclaredWilds?: UndeclaredWilds;
+      /** The play's `cardPaidFor` was pushed (issue #1175), so its stage resumes without raising it again. */
+      readonly paidForRaised?: true;
     });
 
 export type StackFrameKind = StackFrame["kind"];
@@ -1344,6 +1356,13 @@ export const PAID_IN_PLAY_CARDS_SLOT = "paid.inPlayCards";
  * ready step readied ("for each 2 upgrades you readied this way", #890 item 1).
  */
 export const READIED_CARDS_SLOT = "readied.cards";
+/**
+ * What one played event did while it resolved (`resolve/played-event-results.ts`, issues #1202, #1203), bound on its
+ * `playCard` frame and carried by its `cardPlayed` event to the abilities that answer it: each enemy the event damaged
+ * (damage taken, its attack's damage included), and each distinct scheme it removed threat from. Absent when none.
+ */
+export const PLAYED_DAMAGED_ENEMIES_SLOT = "played.damagedEnemies";
+export const PLAYED_THREAT_REMOVED_FROM_SLOT = "played.threatRemovedFrom";
 
 /**
  * The cards that paid for the play of `instanceId` while that play is still resolving, as the bindings its own

@@ -3,7 +3,7 @@ import type { InPlayCostMode } from "./abilities.js";
 import type { ChoiceId, FrameId, InstanceId, PlayerId, TeamId } from "./ids.js";
 import type { ReportedFact, ReportedFactAnswer } from "./outside-facts.js";
 import type { ResourcePool, ResourceRequirement, ResourceType, TypedResource } from "./resources.js";
-import type { PairLimit, StatusName, TargetQuery } from "./spec.js";
+import type { PairLimit, RankedBy, StatusName, TargetQuery } from "./spec.js";
 import type { Form, ZoneId } from "./state.js";
 import type { WindowTiming } from "./stack.js";
 import type { TriggerEvent } from "./trigger-events.js";
@@ -462,6 +462,18 @@ export type ChoicePrompt =
   | { readonly kind: "discardOverPlayerSideSchemeLimit"; readonly limit: number }
   /** RRG "Restricted": the controller discards down to two restricted cards. */
   | { readonly kind: "discardRestricted"; readonly limit: number }
+  /**
+   * A constant's `TargetQuery.rankedBy` ("the minion in play with the lowest SCH gets +1 ATK and +1 SCH") finds cards
+   * tied for first: pick the one its modifier goes to (`GameState.rankedPicks`, `ranked-picks.ts`). Asked of the first
+   * player for an encounter card, of the card's controller for a player card. One option per tied card, the card that
+   * held the modifier first. `sourceInstanceId`: the card whose constant it is; `key`: its pick's key.
+   */
+  | {
+      readonly kind: "chooseRankedTie";
+      readonly key: string;
+      readonly sourceInstanceId: InstanceId;
+      readonly ranked: RankedBy;
+    }
   /**
    * RRG 1.8 "Indirect Damage" (p. 24): divide `amount` among these characters, at most `caps[instanceId]` each (its
    * remaining hit points). Options are `<instanceId>#<n>` for n = 1…cap; each selected option is 1 damage to that

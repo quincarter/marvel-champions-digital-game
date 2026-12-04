@@ -1637,7 +1637,9 @@ export function faceOf(state: GameState, instanceId: InstanceId, view?: ViewerCo
       // Spectrum's energy/density/mass forms and Ant-Man/Wasp's Giant form (docs/phase7-wave2.md §3.2, docs/
       // phase7-wave4.md §5): `heroFormIndex` 0 is the printed `hero` face itself, n > 0 is `additionalHeroForms[n - 1]`.
       const formIndex = player.identity.heroFormIndex ?? 0;
-      return formIndex > 0 ? { kind: "heroForm", index: formIndex } : { kind: "hero" };
+      if (formIndex > 0) return { kind: "heroForm", index: formIndex };
+      // The identity printing the seat plays (#1186): its hero face is filed under the printing's own code.
+      return player.identityPrinting ? { kind: "hero", printing: player.identityPrinting as string } : { kind: "hero" };
     }
     case "villain": {
       // A villain card that is no `VillainState` (Whisper in the Dark's chosen villain, in play as an Elite minion)

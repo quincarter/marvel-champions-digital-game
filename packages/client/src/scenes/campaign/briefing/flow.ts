@@ -18,6 +18,7 @@ import { appSession, campaignService } from "../../../session.js";
 import { requestScreenAsync } from "../../../ui/transitions.js";
 import { answersOfAttempt, deckProblemsOf } from "../../../view/campaign-briefing-model.js";
 import { easierStartIsOn } from "../../../view/campaign-easier-start-model.js";
+import { setupVariantOn } from "../../../view/campaign-setup-variant-model.js";
 import { awaitsIssuePick, currentNodeIdOf, issueNumberOfRecord } from "../../../view/campaign-issue-pick.js";
 import { isMarketPendingChoice } from "../../../view/campaign-market-model.js";
 import { applyIssueMode } from "../../../view/campaign-modes-model.js";
@@ -415,6 +416,24 @@ export class BriefingFlow {
     state.record = saved;
     state.toggling = false;
     void this.compose();
+  }
+
+  /** Flips a pack scenario's setup variant (Doom Mode; stored on the run, off by default) and redraws; nothing is composed again. */
+  async toggleSetupVariant(id: string): Promise<void> {
+    const state = this.#state;
+    const record = state.record;
+    if (!record?.attempt || state.starting || state.toggling || state.editing) return;
+    state.toggling = true;
+    state.startError = null;
+    this.#redraw();
+    const outcome = await this.#host.load("variant", () =>
+      campaignService().setSetupVariant(record, setupVariantOn(record) === id ? null : id),
+    );
+    if (outcome.status === "stale" || !this.#alive) return;
+    state.toggling = false;
+    if (outcome.status === "ok") state.record = outcome.value;
+    else state.startError = outcome.error instanceof Error ? outcome.error.message : t("briefing.error.variant");
+    if (this.#alive) this.#redraw();
   }
 
   /** Flips the toggle (stored on the run, off by default) and redraws; nothing is composed again. */

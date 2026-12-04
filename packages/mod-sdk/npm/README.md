@@ -25,6 +25,7 @@ cards/                 one card record per file: x.<pack-id>.<nn>[a|b].json
 cards/<lang>/          optional card pictures: <card code>.webp
 abilities/index.ts     default export: the pack's abilities, written with the DSL
 decks/                 optional: one starter deck per file (a hero pack's precon)
+printings/             optional: alternate printings of identities the pack does not own, one per file
 art/                   images
 CREDITS.md             who made the pack and its art
 PERMISSION.md          the creator's permission for the store to distribute it
@@ -41,6 +42,48 @@ export default definePackAbilities({
 ```
 
 An ability id is `<card code>.<slug>`. `definePackAbilities` checks every definition and throws on the first problem.
+
+## Alternate identity printings
+
+A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,
+`def`, `handSize`, `traits`, `keywords`, `text`, `abilities`) and may change the identity's `hp` and `subtitle`. The
+alter-ego, obligation, nemesis set and the rest of the deck stay the same, and every field a printing leaves out keeps
+the main printing's. The player picks one per deck in the deck builder. A printing has its own code under the pack's
+prefix: its abilities are scripted under it (`<printing code>.<slug>`) and its hero picture is
+`cards/<lang>/<printing code>.webp`.
+
+- **Your own identity:** list them on its card record.
+
+  ```jsonc
+  // cards/x.ff-thing.01a.json
+  {
+    "id": "x.ff-thing.01a",
+    "type": "hero_identity",
+    // ...the main printing's fields...
+    "alternatePrintings": [{ "id": "x.ff-thing.01g", "name": "Guardian", "hero": { "traits": ["GUARDIAN"] } }],
+  }
+  ```
+
+- **An identity you do not own** (a base-game hero): one file per printing in `printings/`, naming the identity.
+
+  ```jsonc
+  // printings/x.ff-future.10f.json
+  {
+    "identityCardId": "01001a",
+    "id": "x.ff-future.10f",
+    "name": "Future Foundation",
+    "hp": 11,
+    "hero": {
+      "handSize": 4,
+      "traits": ["FUTURE FOUNDATION"],
+      "abilities": [{ "id": "x.ff-future.10f.lab-work" }],
+      "text": { "printed": "Action: ...", "current": "Action: ..." },
+    },
+  }
+  ```
+
+`mc-pack validate` checks the codes, the names, every field's value and that the named identity is a hero identity of
+the base game, a required pack or the pack itself.
 
 ## `mc-pack`
 

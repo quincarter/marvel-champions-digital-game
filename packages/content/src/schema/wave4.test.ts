@@ -156,6 +156,36 @@ describe("§1.4 Adam Warlock's copy limit", () => {
     const zero = { ...warlock, deckbuilding: { ...warlock.deckbuilding, maxCopiesPerTitle: 0 } };
     expect(validateCard(zero).errors).toContain("deckbuilding maxCopiesPerTitle must be a positive whole number");
   });
+
+  describe("#1164 identity deckbuilding rules", () => {
+    const check = (deckbuilding: unknown) => validateCard({ ...warlock, deckbuilding } as never).errors;
+
+    it("accepts the three rules", () => {
+      expect(
+        check({
+          alliesShareTrait: {},
+          copyLimits: [{ filter: { anyAspect: true, trait: "TECH" }, max: 1 }],
+          offAspectAllowance: { maxCardsPerAspect: 2 },
+        }),
+      ).toEqual([]);
+    });
+
+    it("refuses malformed ones", () => {
+      expect(check({ copyLimits: [] })).toContain(
+        "deckbuilding copyLimits, when present, must list at least one limit",
+      );
+      expect(check({ copyLimits: [{ filter: { trait: "TECH" }, max: 0 }] })).toContain(
+        "deckbuilding copyLimits max must be a positive whole number",
+      );
+      expect(check({ copyLimits: [{ filter: {}, max: 1 }] })).toContain(
+        "deckbuilding copyLimits filter needs an anyAspect, a trait or a cardType",
+      );
+      expect(check({ alliesShareTrait: true }).length).toBe(1);
+      expect(check({ offAspectAllowance: { maxCardsPerAspect: 1.5 } })).toContain(
+        "offAspectAllowance maxCardsPerAspect must be a positive whole number",
+      );
+    });
+  });
 });
 
 const towerStage = (stageNumber: number, villainOf: string): MainSchemeStage => ({

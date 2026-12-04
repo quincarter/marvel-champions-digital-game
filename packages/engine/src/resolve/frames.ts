@@ -3,7 +3,7 @@
 import type { AbilityId, AbilityReference, CardId } from "@mc/content";
 import { type Ctx, nextFrameId, pushFrames, updateFrame } from "../ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
-import { cardOf, villainOf, villainStageOf } from "../query.js";
+import { cardOf, getInstance, villainOf, villainStageOf } from "../query.js";
 import {
   abilityIsOneAttack,
   activeAbilityRefs,
@@ -30,9 +30,9 @@ import {
   type UndeclaredWilds,
 } from "../stack.js";
 import { carriedByEvent, isAnnouncement, type DefeatedSnapshot, type TriggerEvent } from "../trigger-events.js";
-import { placeExhausted } from "../effects.js";
+import { exhaustCard, placeExhausted } from "../effects.js";
 import { entersPlayExhausted } from "../rules.js";
-import { hasCandidates } from "./triggers.js";
+import { hasCandidates, heard } from "./triggers.js";
 import { withSides } from "../event-sides.js";
 import { discardedCardGone, stillDiscardedTargets } from "./discarded-card.js";
 
@@ -266,6 +266,41 @@ export function pushEventsJoiningResponses(
 
 /** An event whose state change has already happened; only responses can fire. */
 export const announce = (ctx: Ctx, event: TriggerEvent): FrameId => pushEvent(ctx, event);
+
+/**
+ * Exhausts a card and returns its `cardExhausted` announcement (issue #1166), for the caller to push or hold: null when
+ * the card was already exhausted (RRG 1.8 "Exhausted", p. 19: nothing was exhausted) or no ability could react, so a
+ * game without "after … exhaust" abilities resolves as before. `sourceInstanceId` is the card whose effect exhausts it
+ * (absent for a cost or a basic power), as `exhaustCard` logs it.
+ */
+export function exhaustHeard(
+  ctx: Ctx,
+  id: InstanceId,
+  playerId: PlayerId | null,
+  sourceInstanceId: InstanceId | null = null,
+): TriggerEvent | null {
+  const wasReady = getInstance(ctx.state, id)?.exhausted === false;
+  exhaustCard(ctx, id, sourceInstanceId);
+  if (!wasReady) return null;
+  const event: TriggerEvent = {
+    kind: "cardExhausted",
+    instanceId: id,
+    playerId,
+    ...(sourceInstanceId ? { sourceInstanceId } : {}),
+  };
+  return heard(ctx.state, ctx.deps, event) ? event : null;
+}
+
+/** `exhaustHeard`, pushed at once when heard: an effect's exhaust, or a cost paid above the frame it pays for. */
+export function exhaustAndAnnounce(
+  ctx: Ctx,
+  id: InstanceId,
+  playerId: PlayerId | null,
+  sourceInstanceId: InstanceId | null = null,
+): void {
+  const event = exhaustHeard(ctx, id, playerId, sourceInstanceId);
+  if (event) pushEvent(ctx, event);
+}
 
 export function pushEffects(
   ctx: Ctx,

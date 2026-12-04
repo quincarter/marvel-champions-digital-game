@@ -10,6 +10,7 @@ import type { SchemeSectionModel } from "../../../components/briefing/mc-briefin
 import type { SeatPickerModel } from "../../../components/briefing/mc-briefing-seat-picker/mc-briefing-seat-picker.types.js";
 import type { ShieldSectionModel } from "../../../components/briefing/mc-briefing-shield/mc-briefing-shield.types.js";
 import type { SpeakerModel } from "../../../components/briefing/mc-briefing-speaker/mc-briefing-speaker.types.js";
+import type { SetupVariantTile } from "../../../components/briefing/mc-briefing-setup-variants/mc-briefing-setup-variants.types.js";
 import type { WatchModel } from "../../../components/briefing/mc-briefing-watch-toggle/mc-briefing-watch-toggle.types.js";
 
 /** The ink bar across the top. */
@@ -49,6 +50,8 @@ export interface BriefingSectionsModel {
   readonly shield: ShieldSectionModel | null;
   /** The easier-start toggle: null when it does not apply, else whether it is on. */
   readonly easier: { readonly on: boolean } | null;
+  /** A pack scenario's setup variants (Doom Mode) the composed issue offers; empty for none. */
+  readonly variants?: readonly SetupVariantTile[];
   readonly modes: readonly IssueModeRow[];
 }
 

@@ -678,6 +678,11 @@ export type CampaignPredicate =
    */
   | { readonly kind: "choiceMade"; readonly slot: string }
   | { readonly kind: "modes"; readonly of: ModePredicate }
+  /**
+   * Whether any seat plays `identity` (a hero identity card id, either face): the printed "If there is no Namor
+   * player" is `not` of this, true after a seat switched to that hero (`offerHeroSwitch`).
+   */
+  | { readonly kind: "seatPlays"; readonly identity: string }
   | { readonly kind: "not"; readonly of: CampaignPredicate }
   | { readonly kind: "and" | "or"; readonly of: readonly CampaignPredicate[] }
   /**
@@ -705,6 +710,23 @@ export type CampaignOp =
   | { readonly kind: "strike"; readonly field: string; readonly seat?: "self"; readonly option: CampaignValue }
   | { readonly kind: "clearField"; readonly field: string; readonly seat?: "self" }
   // --- decks -----------------------------------------------------------------------------------------------
+  /**
+   * "If desired, a player may switch their hero with <hero> for the rest of the campaign" (a pack campaign's hero
+   * pack added to the campaign pool). Offers the switch to `seat` (every seat that does not already play `identity`
+   * for `"each"`), in `CampaignSeat.heroSwitchOffers`; nothing changes until the player takes it and builds a deck
+   * for the new identity (`switchSeatHero`). `record` is what the booklet records for a switching player ("record
+   * 11" remaining hit points): per-seat fields set when the switch is made, the seat's other fields being cleared as
+   * they belonged to the old hero. A seat that declines keeps playing its hero; the offer stays open until taken.
+   * `keepGrants` says which of the seat's campaign-added cards follow it to the new hero (`HeroSwitchKeepGrants`).
+   */
+  | {
+      readonly kind: "offerHeroSwitch";
+      readonly seat: "self" | "each";
+      /** The hero identity card id (its front face). */
+      readonly identity: string;
+      readonly record?: readonly { readonly field: string; readonly value: number | string | boolean }[];
+      readonly keepGrants?: HeroSwitchKeepGrants;
+    }
   /**
    * MC10 p. 3: "Added cards must be included in the player's deck for the rest of the campaign. Cards added to the
    * deck as part of a campaign do not count toward a player's minimum or maximum deck size."
@@ -1238,6 +1260,30 @@ export interface CampaignGrant {
   readonly grantedAtNodeId: string;
 }
 
+/**
+ * Which of a switching seat's campaign-added cards (`CampaignSeat.grants`) follow it to the new hero. **An engine
+ * reading, the pack's to choose:** no official source covers a mid-campaign switch (the official campaign rulebooks
+ * forbid one; MC10 p. 3 says added cards stay "for the rest of the campaign"), so the pack author picks.
+ * - `"legal"` (the default): each grant the new hero's deck may hold, judged in grant order against the deck the player
+ *   built: a player card legal for that identity (`cardLegalForIdentity`: not another hero's card, not a unique match)
+ *   with a copy left under its limit (`copiesUpToLimit`), or a campaign-, scenario-specific card or obligation that
+ *   does not match the identity (unique). The aspect is not judged: granted copies are exempt from the deck's aspect
+ *   restriction, as `validateDeck` reads them (MC27 p. 22, "from any aspect"). The others are dropped.
+ * - `"none"`: every grant is dropped.
+ * - `"all"`: every grant is kept, legal or not.
+ * A kept grant is added to the new deck (unless the player had left it out, `CampaignGrant.leftOut`), as it was given.
+ */
+export type HeroSwitchKeepGrants = "legal" | "none" | "all";
+
+/** A hero a seat may switch to between games (`CampaignOp offerHeroSwitch`). */
+export interface HeroSwitchOffer {
+  readonly identityCardId: CardId;
+  /** Per-seat fields written when the switch is made. */
+  readonly record?: readonly { readonly field: string; readonly value: number | string | boolean }[];
+  /** Absent: `"legal"`. */
+  readonly keepGrants?: HeroSwitchKeepGrants;
+}
+
 export interface CampaignSeat {
   /**
    * 1-based. MC10 p. 17: "each player is assigned a number from 1 to 4 in the campaign log. Each Expert Campaign
@@ -1254,6 +1300,16 @@ export interface CampaignSeat {
   readonly deck: DeckContents;
   readonly grants: readonly CampaignGrant[];
   readonly fields: Readonly<Record<string, LogValue>>;
+  /**
+   * Hero switches this seat may still take (`CampaignOp offerHeroSwitch`). Absent when none was ever offered, so
+   * every earlier log is unchanged.
+   */
+  readonly heroSwitchOffers?: readonly HeroSwitchOffer[];
+  /**
+   * The identity printing this seat plays for the whole campaign (`Deck.identityPrinting`, issue #1186). Absent: the
+   * main printing, as every log made before this field existed.
+   */
+  readonly identityPrinting?: CardId;
 }
 
 /**
@@ -1490,6 +1546,8 @@ export interface CampaignSeatInput {
    * earlier game input is unchanged.
    */
   readonly grantFaces?: readonly CampaignGrantFace[];
+  /** `CampaignSeat.identityPrinting`: the seat's game seats this printing (`PlayerSetup.identityPrinting`). */
+  readonly identityPrinting?: CardId;
 }
 
 /** One granted copy and the face the campaign log has it on (`CampaignSeatInput.grantFaces`). */

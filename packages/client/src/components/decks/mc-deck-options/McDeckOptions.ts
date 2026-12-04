@@ -65,7 +65,7 @@ export class McDeckOptions extends FeatureElement<DeckOptionsEventDetail> {
           <mc-card-art
             .picture=${model.picture}
             card-id=${model.identityCardId}
-            .face=${{ kind: "hero" }}
+            .face=${model.identityPrinting ? { kind: "hero", printing: model.identityPrinting } : { kind: "hero" }}
             .frame=${2}
           ></mc-card-art>
         </div>

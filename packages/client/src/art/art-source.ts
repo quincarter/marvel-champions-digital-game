@@ -129,7 +129,12 @@ export type CardFace =
       /** A picture of what the hidden card is treated as, shown instead of the back (`StandIn`). Never the card's face. */
       readonly standIn?: StandIn;
     }
-  | { readonly kind: "hero" }
+  /**
+   * The hero face. `printing` is the identity printing the seat plays (`PlayerState.identityPrinting`, issue #1186): its
+   * picture is filed under the printing's own code, so it stands in for the identity's; a printing with no picture of its
+   * own draws the identity's.
+   */
+  | { readonly kind: "hero"; readonly printing?: string }
   | { readonly kind: "alterEgo" }
   /**
    * An additional hero face beyond the identity's own printed `hero` — Spectrum's energy/density/mass forms
@@ -213,6 +218,10 @@ export function artFor(card: AnyCard | undefined, face: CardFace): ArtSource | n
     return face.standIn && shownStandIns.has(face.standIn.kind) ? standInArt(face.standIn) : CARD_BACKS[face.back];
   }
   if (!card) return null;
+  if (face.kind === "hero" && face.printing) {
+    const printed = packArtResolver?.(face.printing, artLanguage);
+    if (printed) return printed;
+  }
   // A custom card's picture is a file of its installed pack, never a scan under `assets/card-art/` (`pack-art.ts`).
   if ((card.id as string).startsWith("x.")) {
     for (const code of packPictureCodes(card, face)) {

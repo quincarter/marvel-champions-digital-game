@@ -40,7 +40,8 @@ export class McSetupSeat extends McPress {
     // The avatar is the identity card's picture: the controller rebinds it on every update and when the element is re-attached.
     new CardWatchController(this, ".avatar", () => {
       const id = this.input?.seat.identityCardId;
-      return id ? { cardId: id } : null;
+      const printing = this.input?.seat.identityPrinting;
+      return id ? { cardId: id, ...(printing ? { face: { kind: "hero", printing } } : {}) } : null;
     });
   }
 

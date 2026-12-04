@@ -17,9 +17,11 @@ import { POOL_DEPS } from "../content/pool.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
+  costCountValues,
   describeCost,
   impliedCostSelection,
   mergedCostSelection,
+  type CostChoicePrompt,
 } from "./cost-choice-model.js";
 
 const ROCKET_VS_BADOON: SessionConfig = {
@@ -133,6 +135,23 @@ describe("cost-choice mode: an 'up to N' counter cost (We Are Groot)", () => {
     const { costBranches: _dropped, ...rest } = base;
     const fixed: LegalAction = { ...rest, costCounters: { min: 4, max: 4 } };
     expect(costChoicePromptFor(state, POOL_DEPS, fixed)).toBeNull();
+  });
+
+  // #1172: a cost's X ("deal X damage to a character you control →") is the player's to choose, never the engine's
+  // default smallest, whenever more than one X can be paid.
+  test("a cost's X is asked when more than one can be paid, and only then", () => {
+    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+    const prompt = costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [1, 2, 3] });
+    expect(prompt).toEqual({ kind: "counters", min: 1, max: 3, label: "X", selects: "x", values: [1, 2, 3] });
+    expect(costChoiceTitle(prompt!)).toBe("Choose X");
+    expect(costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [2] })).toBeNull();
+  });
+
+  test("only the payable X values are offered when the list has gaps", () => {
+    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+    const prompt = costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [1, 3, 4] });
+    expect(prompt).toMatchObject({ kind: "counters", min: 1, max: 4, values: [1, 3, 4] });
+    expect(costCountValues(prompt as Extract<CostChoicePrompt, { kind: "counters" }>)).toEqual([1, 3, 4]);
   });
 });
 

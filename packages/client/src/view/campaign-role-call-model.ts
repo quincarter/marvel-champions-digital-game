@@ -11,6 +11,8 @@ import { aspectStampOf, type AspectStamp } from "./aspect-stamp.js";
 export interface SeatHeaderView {
   readonly seatNumber: number;
   readonly identityCardId: CardId;
+  /** The seat's identity printing (issue #1186), for its hero face picture. */
+  readonly identityPrinting?: CardId;
   readonly heroName: string;
   /** "SEAT 1 · COLOSSUS" */
   readonly title: string;
@@ -21,6 +23,7 @@ export interface SeatHeaderView {
 interface SeatLike {
   readonly seatNumber: number;
   readonly identityCardId: CardId;
+  readonly identityPrinting?: CardId;
   /** The seat's deck, as the campaign log records it (the same `deck.aspects` role-building reads). */
   readonly deck?: { readonly aspects: readonly string[] };
 }
@@ -38,6 +41,7 @@ export function seatHeaderOf(
   return {
     seatNumber: seat.seatNumber,
     identityCardId: seat.identityCardId,
+    ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
     heroName,
     title: `Seat ${seat.seatNumber} · ${heroName}`.toUpperCase(),
     deckAspects: (seat.deck?.aspects ?? []).map((aspect) => aspectStampOf(aspect as CoreAspect)),

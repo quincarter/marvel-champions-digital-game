@@ -2,6 +2,7 @@
 import { artFor } from "../../art/art-source.js";
 import { HERO_ART, heroArtForIdentity } from "../../art/hero-art.js";
 import { POOL_CARDS } from "../../content/pool-cards.js";
+import { heroPictureOf } from "../../dom/hero-picture.js";
 import { currentCardsById, currentEncounterSets, currentScenarios } from "../../content/pool.js";
 import type {
   LobbyPeopleModel,
@@ -31,8 +32,18 @@ import { button, type ModelCtx } from "./lobby-buttons.js";
 const FACE_FOCUS_Y = 0.22;
 
 /** The hero a seat's deck is, as a picture: its own picture, else the identity card's hero scan (leased). */
-function heroPicture(ctx: ModelCtx, cardId: string): PictureSource {
+function heroPicture(ctx: ModelCtx, cardId: string, printing?: string): PictureSource {
   const identity = currentCardsById().get(cardId);
+  // A printing's own hero face (issue #1186) stands in for the hero's bundled picture.
+  if (printing) {
+    const printed = heroPictureOf(identity, ctx.leases, "tile", undefined, printing);
+    if (printed.src !== null)
+      return {
+        src: printed.src,
+        cover: printed.cover,
+        ...(printed.retry !== undefined ? { retry: printed.retry } : {}),
+      };
+  }
   const picture = identity ? heroArtForIdentity(HERO_ART, identity.id, POOL_CARDS, () => 0) : null;
   if (picture) return { src: picture.url, cover: { x: picture.focus?.x ?? 0.5, y: picture.focus?.y ?? FACE_FOCUS_Y } };
   const held = ctx.leases.image(identity ? artFor(identity, { kind: "hero" }) : null);
@@ -60,13 +71,14 @@ export function seatRowModel(row: SeatRowView, ctx: ModelCtx): LobbySeatRowModel
     deck: deck
       ? {
           cardId: deck.cardId,
+          ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
           hero: deck.heroName,
           detail: [deck.aspects, deck.name, tPlural("room.deck.cards", deck.cards)].filter((p) => p !== "").join(" · "),
           mods:
             deck.mods.length > 0
               ? t("room.deck.mods", { mods: deck.mods.map((m) => `${m.id} v${m.version}`).join(", ") })
               : null,
-          picture: heroPicture(ctx, deck.cardId),
+          picture: heroPicture(ctx, deck.cardId, deck.identityPrinting),
         }
       : null,
     noDeck: t("room.deck.none"),

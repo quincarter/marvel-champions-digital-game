@@ -79,6 +79,8 @@ export interface DeckBuilderNarrowFocusInput {
   readonly filtersFolded: boolean;
   readonly filtersOpen: boolean;
   readonly filterTextEntered: boolean;
+  /** The identity's printing options (`printing:<id>`, issue #1186), drawn above the aspects; none when it has no alternates. */
+  readonly printingIds?: readonly string[];
   readonly aspectIds: readonly string[];
   readonly typeFilterIds: readonly string[];
   /** The quick cost and icon chips (`quick:<id>`), drawn after the type chips. */
@@ -133,6 +135,7 @@ export function deckBuilderNarrowFocusOrder(input: DeckBuilderNarrowFocusInput):
   if (input.tab === "games") return [...head, ...input.gamesIds];
   return [
     ...head,
+    ...(input.printingIds ?? []).map((id) => `printing:${id}`),
     ...input.aspectIds.map((id) => `aspect:${id}`),
     ...(input.campaign ? [] : ["name"]),
     ...input.rewardIds.map((id) => `reward:${id}`),

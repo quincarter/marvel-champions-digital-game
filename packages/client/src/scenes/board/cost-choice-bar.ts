@@ -8,7 +8,7 @@
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped } from "../../ui/widgets.js";
-import { costChoiceTitle, type CostChoicePrompt } from "../../view/cost-choice-model.js";
+import { costChoiceTitle, costCountValues, type CostChoicePrompt } from "../../view/cost-choice-model.js";
 import type { CostHelpPrompt } from "../../view/cost-help-model.js";
 import { costCountsLayout } from "../../view/cost-choice-layout.js";
 import type { Rect } from "../../view/layout.js";
@@ -30,7 +30,7 @@ export function drawCostChoiceBar(ctx: BoardDrawContext, rect: Rect, prompt: Cos
  * stack under their question or wrap (`costCountsLayout`).
  */
 export function costChoiceBarHeight(width: number, prompt: CostChoicePrompt): number {
-  return prompt.kind === "counters" ? costCountsLayout(width, BAR_ROW, prompt.max - prompt.min + 1).height : BAR_ROW;
+  return prompt.kind === "counters" ? costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height : BAR_ROW;
 }
 
 function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "branch" }>): void {
@@ -73,7 +73,7 @@ function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostCho
 
 function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
   const { scene, controller } = ctx;
-  const values = Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
+  const values = costCountValues(prompt);
   // Rows of the usual bar height, so the counts and Cancel keep the usual 44 px controls on every row.
   const layout = costCountsLayout(rect.width, BAR_ROW, values.length);
   const at = (box: { x: number; y: number; width: number; height: number }): Rect => ({

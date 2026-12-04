@@ -4,7 +4,7 @@
  * engine's deps and a game's seats. No store, no worker and no DOM here, so the engine worker, the loader and the tests
  * all use the same code. Validation (`pack-load.ts`) stays out of this file so the engine worker does not bundle it.
  */
-import { cardPoolWithPack, gameDepsWithPack } from "@mc/mod-sdk/game";
+import { cardPoolWithPacks, gameDepsWithPack } from "@mc/mod-sdk/game";
 import type { PackCampaign } from "@mc/mod-sdk";
 import {
   applyTraitAdditions,
@@ -12,6 +12,7 @@ import {
   type EncounterSet,
   type PackAchievement,
   type PackHouseRule,
+  type PackIdentityPrinting,
   type PackSetting,
   type Scenario,
   type StarterDeck,
@@ -50,6 +51,8 @@ export interface PackRuntime {
   readonly unlock?: "open" | "points" | "wins";
   /** The user settings the pack declares (§5, issue #1135), shown under Extras; absent when it declares none. */
   readonly settings?: readonly PackSetting[];
+  /** Its alternate printings of identities it does not own (issue #1186), merged onto them in `poolWithPacks`. */
+  readonly printings?: readonly PackIdentityPrinting[];
 }
 
 /** Whether a pack is a house rule (changes official cards, adds none). */
@@ -76,7 +79,8 @@ export function poolWithPacks(
   packs: readonly PackRuntime[],
   houseRules = true,
 ): readonly AnyCard[] {
-  const pool = packs.reduce((all, pack) => cardPoolWithPack(all, pack), base);
+  // Every pack's cards, then every pack's printings of other identities (issue #1186), a required pack's included.
+  const pool = cardPoolWithPacks(base, packs);
   if (!houseRules) return pool;
   return packs.reduce((all, pack) => applyTraitAdditions(all, pack.houseRule?.traitAdditions ?? []), pool);
 }
@@ -143,7 +147,11 @@ export function packsUsedBySeats(
     return players.some((seat) =>
       "starterDeckId" in seat
         ? decks.has(seat.starterDeckId)
-        : codes.has(seat.identityCardId) || seat.deck.some((code) => codes.has(code)),
+        : codes.has(seat.identityCardId) ||
+          seat.deck.some((code) => codes.has(code)) ||
+          // The pack that prints the seat's chosen identity printing (issue #1186).
+          (seat.identityPrinting !== undefined &&
+            (pack.printings ?? []).some((printing) => (printing.id as string) === seat.identityPrinting)),
     );
   });
 }

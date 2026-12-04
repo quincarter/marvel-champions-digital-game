@@ -109,6 +109,12 @@ export interface CostSelection {
    */
   readonly discardFromEncounterDeck?: number;
   /**
+   * The X of a cost whose X the payer chooses (`AbilityCost.chooseX`; RRG 1.8 "Non-Numerical Variable", p. 30): a whole
+   * number in the cost's range that the rest of the cost can pay in full; anything else is refused. Absent: the
+   * smallest payable X (a window asks instead, when more than one can be paid). A cost without `chooseX` ignores it.
+   */
+  readonly x?: number;
+  /**
    * Another player paying a part of this cost in the user's place (`RuleSpec costsPayableByAnyPlayer`, "While paying
    * costs on attached card, any player may help pay those costs"; docs/phase7-wave10-hero-packs.md H3.19, owner answer
    * 21B), or of the costs of an alliance card being played (RRG 1.8 "Alliance", p. 6; owner answer 48B): the player

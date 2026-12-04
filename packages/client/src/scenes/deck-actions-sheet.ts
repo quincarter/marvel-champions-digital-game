@@ -41,6 +41,7 @@ export interface DeckActionsSheetData {
   readonly from: string;
   /** The hero's identity card, which the picture's hover popover shows. */
   readonly identityCardId: string;
+  readonly identityPrinting?: string;
   /** The hero's picture, cropped around the face. */
   readonly picture: PictureSource | null;
   /** The deck as the Decks screen knows it now, or null once it is gone (the sheet closes). */
@@ -140,6 +141,7 @@ export class DeckActionsSheet extends OverlayScene<"mc-deck-options"> {
       meta: now.meta,
       status: now.status,
       identityCardId: this.#data.identityCardId,
+      ...(this.#data.identityPrinting ? { identityPrinting: this.#data.identityPrinting } : {}),
       picture: this.#data.picture,
       buttons: actions.map((action) => ({
         id: action.id,

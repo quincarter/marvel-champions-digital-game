@@ -30,6 +30,8 @@ export interface DeckDetails {
   readonly aspects: string;
   /** The hero's identity card id: the picture and its hover. */
   readonly cardId: string;
+  /** The identity printing the deck seats (#1186), for the picture. */
+  readonly identityPrinting?: string;
   /** "40 cards" or "40 cards + 2 permanent". */
   readonly countText: string;
   /** "Average cost 1.8", or null when no card has a cost. */
@@ -70,6 +72,7 @@ export function deckDetailsOf(row: PickerRow, pool: CardPool): DeckDetails {
     heroName: row.heroName,
     aspects: row.aspects,
     cardId: row.cardId,
+    ...(row.identityPrinting ? { identityPrinting: row.identityPrinting } : {}),
     countText: deckCountText(stats, lang),
     averageCostText: stats.averageCost === null ? null : averageCostText(stats.averageCost, lang),
     curve: costCurveBars(stats),

@@ -28,7 +28,21 @@ import { eachPlayerPhrase } from "./ability-label.js";
 
 export type CostChoicePrompt =
   | { readonly kind: "branch"; readonly options: readonly { readonly branch: number; readonly label: string }[] }
-  | { readonly kind: "counters"; readonly min: number; readonly max: number; readonly label: string };
+  | {
+      readonly kind: "counters";
+      readonly min: number;
+      readonly max: number;
+      readonly label: string;
+      /** `"x"`: the number is a cost's X (`LegalAction.costX`, #1172), sent as `costSelection.x`, not a counter count. */
+      readonly selects?: "x";
+      /** The numbers offered when they are not every one from `min` to `max` (a cost's payable X values). */
+      readonly values?: readonly number[];
+    };
+
+/** The numbers a counter-count prompt offers: its `values`, else every one from `min` to `max`. */
+export function costCountValues(prompt: Extract<CostChoicePrompt, { kind: "counters" }>): readonly number[] {
+  return prompt.values ?? Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
+}
 
 /**
  * The question the cost-choice bar asks. A counter count says what the number is for ("Remove how many chi counters?"):
@@ -36,6 +50,7 @@ export type CostChoicePrompt =
  */
 export function costChoiceTitle(prompt: CostChoicePrompt): string {
   if (prompt.kind === "branch") return "Choose how to pay";
+  if (prompt.selects === "x") return "Choose X";
   const noun = prompt.label === "counters" ? "counters" : `${prompt.label} counters`;
   return `Remove how many ${noun}?`;
 }
@@ -89,6 +104,8 @@ const IN_PLAY_VERB = {
   discard: "discard",
   damage: "deal 1 damage to",
   flip: "flip",
+  status: "discard a status card from",
+  choose: "choose",
 } as const;
 
 /**
@@ -251,5 +268,11 @@ export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: L
     const counterType = cost?.spendCounters?.counterType ?? "counters";
     return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: counterType };
   }
+  // "Deal X damage to a character you control →" (`LegalAction.costX`, #1172): asked whenever more than one X can be
+  // paid, so the engine's default (the smallest) is never taken for the player. Only the payable values are offered:
+  // the list can have gaps (an X that would ask for more than can be paid in between).
+  const xs = [...(entry.costX ?? [])].sort((a, b) => a - b);
+  if (xs.length > 1)
+    return { kind: "counters", min: xs[0]!, max: xs[xs.length - 1]!, label: "X", selects: "x", values: xs };
   return null;
 }

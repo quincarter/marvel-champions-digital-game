@@ -1,0 +1,3 @@
+kind: Added
+body: 'Mod SDK: packs that use new rules, card fields or keywords declare them as required features, so an older version of the game refuses the pack instead of playing it wrongly.'
+time: 2026-12-04T00:45:31.4531571-05:00

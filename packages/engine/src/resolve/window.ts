@@ -30,9 +30,11 @@ import {
   settleAbilityPaidTypes,
   logAbilityWildTypes,
   upToCounterChoice,
+  statusPickUnits,
 } from "../actions.js";
 import { inPlayPicksOf, resourcesChoiceOf } from "../abilities.js";
 import { costWithChangeForm } from "../change-form-cost.js";
+import { payableChosenX } from "../chosen-size-cost.js";
 import type { ChoiceOption } from "../choices.js";
 import type { CostChoices, CostSelection } from "../commands.js";
 import {
@@ -78,6 +80,7 @@ import { damageConstantsBeforeWouldTake, toughEndsDamageWindow } from "./event.j
 import { holdResponsesForReveal } from "./reveal-hold.js";
 import { holdResponsesForSentence } from "./sentence-hold.js";
 import { firstPlayerOfCard } from "../team-phases.js";
+import { keywordCostFault } from "../keyword-resources.js";
 
 export function pushWindow(
   ctx: Ctx,
@@ -547,6 +550,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
+    if (askCostX(ctx, picking, next, rest)) return;
     if (next.fromHand) return requestWindowPayment(ctx, picking, next, rest);
     return triggerCandidate(ctx, { ...picking, queue: rest }, next);
   }
@@ -919,8 +923,11 @@ function costChoicesFor(frame: Frame<"window">, candidate: TriggerCandidate): Co
 
 /** The count the player chose for this candidate's "up to N" counter cost, as an action's `costSelection` (§3.53). */
 function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): CostSelection {
-  const counters = frame.costPicks?.key === candidateKey(candidate) ? frame.costPicks.counters : undefined;
-  return counters === undefined ? {} : { counters };
+  const picks = frame.costPicks?.key === candidateKey(candidate) ? frame.costPicks : undefined;
+  return {
+    ...(picks?.counters === undefined ? {} : { counters: picks.counters }),
+    ...(picks?.x === undefined ? {} : { x: picks.x }),
+  };
 }
 
 /**
@@ -928,11 +935,72 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
  * ability in this window is asked again rather than reusing it.
  */
 function spendCostCounters(ctx: Ctx, frame: Frame<"window">): void {
-  if (frame.costPicks?.counters === undefined) return;
+  if (frame.costPicks?.counters === undefined && frame.costPicks?.x === undefined) return;
   updateFrame(ctx, frame.frameId, (current) => {
     if (current.kind !== "window" || !current.costPicks) return current;
-    const { counters: _spent, ...picks } = current.costPicks;
+    const { counters: _spent, x: _x, ...picks } = current.costPicks;
     return { ...current, costPicks: picks };
+  });
+}
+
+/**
+ * Asks the candidate's payer for the X of its `chooseX` cost (#1172; RRG 1.8 "Non-Numerical Variable", p. 30), after
+ * its picks and before its payment, as an "up to N" counter cost's count is asked (`askCostCounters`). Offered only the
+ * X values the whole cost can pay now (`payableChosenX`, smallest first); not asked when there is one or none (`planCost`
+ * uses the one, or refuses the cost).
+ */
+function askCostX(
+  ctx: Ctx,
+  frame: Frame<"window">,
+  candidate: TriggerCandidate,
+  rest: readonly TriggerCandidate[],
+): boolean {
+  const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
+  const selection = costSelectionFor(frame, candidate);
+  if (!cost?.chooseX || selection.x !== undefined) return false;
+  const payer = costPayerOf(ctx, candidate);
+  const choices = costChoicesFor(frame, candidate);
+  const event = answered(ctx, frame, candidate).event;
+  const plans = (x: number): boolean =>
+    !isPriceFault(
+      planCost(ctx.state, ctx.deps, candidate.instanceId, payer, cost, choices, new Set(), { ...selection, x }, event),
+    );
+  const values = payableChosenX(ctx.state, ctx.deps, candidate.instanceId, payer, cost, event, plans);
+  if (values.length <= 1) return false;
+  setFrame(ctx, {
+    ...frame,
+    queue: rest,
+    awaiting: "costX",
+    paying: candidate,
+    costPicks: { key: candidateKey(candidate), choices, ...selection },
+  });
+  requestChoice(ctx, {
+    playerId: payer,
+    prompt: { kind: "chooseNumber", min: values[0]!, max: values[values.length - 1]! },
+    options: values.map((x) => ({ optionId: String(x), label: `X = ${x}`, ref: { kind: "none" } as const })),
+    minSelections: 1,
+    maxSelections: 1,
+    frameId: frame.frameId,
+  });
+  return true;
+}
+
+/** The answer to `askCostX`: record X and put the candidate back at the head of the queue. */
+function absorbCostX(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
+  const candidate = frame.paying;
+  const cleared = { ...frame, answer: null, awaiting: null, paying: null };
+  const x = Number(answer[0]);
+  // The choice offered only payable whole numbers (`resolveChoice` refuses any other option id).
+  if (!candidate || !Number.isInteger(x)) return setFrame(ctx, cleared);
+  setFrame(ctx, {
+    ...cleared,
+    queue: [candidate, ...frame.queue],
+    costPicks: {
+      key: candidateKey(candidate),
+      choices: costChoicesFor(frame, candidate),
+      ...costSelectionFor(frame, candidate),
+      x,
+    },
   });
 }
 
@@ -1026,12 +1094,18 @@ function askCostPick(
     const candidates = inPlayCostCandidates(ctx.state, ctx.deps, candidate.instanceId, controller, mode, pick).filter(
       (id) => !taken.has(id),
     );
+    // A status pick offers each status card (`discardStatuses`, #1172): a character's second is `<id>#2`.
+    const units = statusPickUnits(ctx.state, pick, candidates);
     // An `each` pick takes every matching card (`InPlayCostPick.each`): nothing to ask.
-    if (pick.each || candidates.length <= pick.min) continue;
+    if (pick.each || units.length <= pick.min) continue;
     // "This card and up to N others" (`InPlayCostPick.includesSelf`): the card itself is not a question, only the
     // others are, and picking none of them pays with the card alone (`absorbCostPick` adds it).
     const own = pick.includesSelf ? 1 : 0;
-    const offered = pick.includesSelf ? candidates.filter((id) => id !== candidate.instanceId) : candidates;
+    const offered = pick.includesSelf ? units.filter((id) => id !== candidate.instanceId) : units;
+    const optionIdOf = (id: InstanceId, index: number): string => {
+      const nth = offered.slice(0, index).filter((other) => other === id).length;
+      return nth === 0 ? id : `${id}#${nth + 1}`;
+    };
     setFrame(ctx, {
       ...frame,
       queue: rest,
@@ -1048,13 +1122,13 @@ function askCostPick(
         slot: pick.slot,
         mode,
       },
-      options: offered.map((id) => ({
-        optionId: id,
+      options: offered.map((id, index) => ({
+        optionId: optionIdOf(id, index),
         label: displayNameOf(ctx.state, id),
         ref: { kind: "card", instanceId: id },
       })),
       minSelections: 0,
-      maxSelections: Math.min(offered.length, (pick.max ?? candidates.length) - own),
+      maxSelections: Math.min(offered.length, (pick.max ?? units.length) - own),
       frameId: frame.frameId,
     });
     return true;
@@ -1154,7 +1228,8 @@ function absorbCostPick(ctx: Ctx, frame: Frame<"window">, answer: readonly strin
     (slot === HAND_DISCARD_SLOT && cost?.discardFromHand
       ? { slot: HAND_DISCARD_SLOT, min: Math.max(cost.discardFromHand.min, 1) }
       : undefined);
-  const chosen = answer.map((id) => id as InstanceId);
+  // A status pick's second card on a character is `<id>#2` (`askCostPick`); an instance id never holds a `#`.
+  const chosen = answer.map((id) => id.replace(/#\d+$/, "") as InstanceId);
   // "This card and up to N others" (`InPlayCostPick.includesSelf`): only the others were asked for.
   const picked =
     candidate && pick && "includesSelf" in pick && pick.includesSelf ? [candidate.instanceId, ...chosen] : chosen;
@@ -1272,6 +1347,8 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const payingFor = plan.payingFor ?? candidate.instanceId;
   const pool = priceOrNull(ctx, controller, payment, null, payingFor);
   if (!pool || !satisfies(pool, plan.requirement)) return;
+  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): another source is a decline.
+  if (keywordCostFault(ctx.state, ctx.deps, payment, plan.cost ?? definition.cost)) return;
   // The same checks and vars an action's payment gets: "of the same type" / "of different types", X
   // (docs/phase7-wave3.md §3.43). A payment that fails one is a decline, as an under-payment is.
   const paidVars = resourceVars(pool, plan.cost ?? definition.cost, plan.requirement);
@@ -1435,6 +1512,7 @@ function playWindowEvent(ctx: Ctx, frame: Frame<"window">, answer: readonly stri
 function absorbWindowAnswer(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
   if (frame.awaiting === "costPick") return absorbCostPick(ctx, frame, answer, frame.costPicks?.asking ?? null);
   if (frame.awaiting === "costCounters") return absorbCostCounters(ctx, frame, answer);
+  if (frame.awaiting === "costX") return absorbCostX(ctx, frame, answer);
   if (frame.awaiting === "pay") {
     return frame.paying?.fromHand === false
       ? payWindowAbility(ctx, frame, answer)

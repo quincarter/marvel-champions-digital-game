@@ -187,6 +187,11 @@ export const GLOSSARY_ES: Readonly<Record<string, GlossaryTextEs>> = {
     name: "Mano inicial",
     definition: "Antes de robar tu mano inicial, puedes sacar esta carta de tu mazo y ponerla directamente en tu mano.",
   },
+  focus: {
+    name: "Concentración",
+    definition:
+      "Un recurso de una carta con Concentración es un recurso de Concentración. Si pagas una carta usando solo recursos de Concentración, su coste en recursos se reduce en 1.",
+  },
   form: {
     name: "Identidad de [tipo]",
     definition:

@@ -47,8 +47,10 @@ import {
   modularPickCountProblem,
   modularPickProblem,
 } from "../modular-pool.js";
+import { encounterSetAside, revealCard, selectCards } from "../dsl/effects.js";
+import { chosen, query } from "../dsl/values.js";
 import { playableScenario, playableStarterDeckSetup, type PlayableScenarioOptions } from "./index.js";
-import { checkPlayableDifficultySets, skirmishOffer } from "./scenario-options.js";
+import { checkPlayableDifficultySets, setupVariantsFor, skirmishOffer } from "./scenario-options.js";
 import { UNSCRIPTED_ENCOUNTER_SET_IDS } from "./unscripted.js";
 
 /**
@@ -97,6 +99,13 @@ export const CUSTOM_SCENARIO_FIELDS: ReadonlySet<string> = new Set([
   "setAsideModularSetCount",
   // The authors' default for those picks (#943), used when the seat gives none; random only when it is absent.
   "recommendedSetAsideModularSetIds",
+  // Decks the scenario's own text creates ("set aside the four environment cards ... to create the Stabilized Powers
+  // deck", `buildScenarioDeck`): each starts empty in `GameSetupConfig.scenarioDecks` (#1191).
+  "separateDecks",
+  // Optional setup variants with their own villain stage range, e.g. Doom Mode (#1194): `setupVariantsFor`.
+  "setupVariants",
+  // Modular sets set aside with a main scheme, shuffled in by its When Revealed (#1193).
+  "mainSchemeModularSets",
 ]);
 
 /** The base pool with custom cards added; a custom card that reuses a base id is an error, never an override. */
@@ -228,6 +237,8 @@ export function customScenarioProblems(scenario: Scenario, custom: CustomContent
         if (!stages.has(stage)) problems.push(`the villain has no stage ${stage} (needed in ${mode} mode)`);
     }
   }
+  problems.push(...setupVariantProblems(scenario, pool));
+  problems.push(...mainSchemeModularSetProblems(scenario, pool, sets, custom));
   const scheme = pool.find((card) => card.id === scenario.mainSchemeCardId);
   if (!scheme) problems.push(`main scheme ${scenario.mainSchemeCardId} is in neither the pack nor the base game`);
   else if (scheme.type !== "main_scheme") problems.push(`${scenario.mainSchemeCardId} is not a main scheme card`);
@@ -293,9 +304,126 @@ export function customScenarioProblems(scenario: Scenario, custom: CustomContent
         problems.push(`setAsideCardIds: "${id}" is not a card of the scenario's own, Standard or Expert sets`);
     }
   }
+  // `separateDecks`: the shape is `validateScenario`'s; here, the names of cards and sets that must exist, and a name a
+  // base set's deck (the Infinity Stones) does not already use, which the engine would refuse as listed twice.
+  const baseDeckNames = new Set(PLAYABLE_ENCOUNTER_SETS.flatMap((set) => (set.separateDecks ?? []).map((d) => d.name)));
+  for (const deck of scenario.separateDecks ?? []) {
+    if (baseDeckNames.has(deck.name)) problems.push(`separateDecks: "${deck.name}" is the name of a base-game deck`);
+    for (const id of deck.contents.cardIds ?? [])
+      if (!pool.some((card) => card.id === id))
+        problems.push(`separateDecks ${deck.name}: card "${id}" is in neither the pack nor the base game`);
+    for (const id of [...(deck.contents.encounterSetIds ?? []), ...(deck.contents.wholeEncounterSetIds ?? [])])
+      if (!sets.some((set) => set.id === id))
+        problems.push(`separateDecks ${deck.name}: set "${id}" is in neither the pack nor the base game`);
+  }
   const count = modularPickCountProblem(scenario, scenario.recommendedModularSetIds?.length ?? 0);
   if (count) problems.push(`recommendedModularSetIds: ${count}`);
   problems.push(...recommendedSetAsideProblems(scenario, sets, custom));
+  return problems;
+}
+
+/**
+ * `Scenario.mainSchemeModularSets` (#1193) against the cards and sets: the scheme is a main scheme, every set could be a
+ * modular pick at this scenario and is not also shuffled in, and a fixed set is not another entry's or an option's.
+ */
+function mainSchemeModularSetProblems(
+  scenario: Scenario,
+  pool: readonly AnyCard[],
+  sets: readonly EncounterSet[],
+  custom: CustomContent,
+): readonly string[] {
+  const problems: string[] = [];
+  const entries = Array.isArray(scenario.mainSchemeModularSets) ? scenario.mainSchemeModularSets : [];
+  const shuffled = new Set<string>(scenario.recommendedModularSetIds ?? []);
+  const always = new Set<string>();
+  const optional = new Set<string>();
+  for (const entry of entries) {
+    const at = `mainSchemeModularSets ${entry.mainSchemeCardId}`;
+    const card = pool.find((candidate) => candidate.id === entry.mainSchemeCardId);
+    // Or a stage of one: schemes modelled as named stages of one card (#1192) each set their own sets aside.
+    const stageOf = pool.find(
+      (candidate) =>
+        candidate.type === "main_scheme" &&
+        candidate.stages.some((stage) => stage.printedCardId === entry.mainSchemeCardId),
+    );
+    if (!card && !stageOf)
+      problems.push(`${at}: the main scheme or main scheme stage is in neither the pack nor the base game`);
+    else if (card && card.type !== "main_scheme")
+      problems.push(`${at}: ${entry.mainSchemeCardId} is not a main scheme card or stage`);
+    for (const id of entry.always ?? []) {
+      if (always.has(id)) problems.push(`${at}: "${id}" is set aside with two main schemes`);
+      always.add(id);
+    }
+    for (const id of (entry.choices ?? []).flat()) optional.add(id);
+    for (const id of [...(entry.always ?? []), ...(entry.choices ?? []).flat()]) {
+      if (!sets.some((set) => set.id === id)) problems.push(`${at}: "${id}" is in neither the pack nor the base game`);
+      else {
+        const problem = customModularPickProblem(scenario, id, custom);
+        if (problem) problems.push(`${at}: ${problem}`);
+      }
+      if (shuffled.has(id)) problems.push(`${at}: "${id}" is also shuffled in (recommendedModularSetIds)`);
+    }
+  }
+  for (const id of always)
+    if (optional.has(id)) problems.push(`mainSchemeModularSets: "${id}" is both fixed and an option`);
+  return problems;
+}
+
+/**
+ * The sets a game sets aside with their main schemes (`Scenario.mainSchemeModularSets`, #1193), each bound to its scheme:
+ * the fixed ones, then the option taken at each `choices` (the seat's, else `recommendedChoice`, else seeded random).
+ */
+function mainSchemeBoundSets(
+  scenario: Scenario,
+  options: PlayableScenarioOptions,
+): readonly { readonly encounterSetId: string; readonly boundTo: CardId }[] {
+  const out: { encounterSetId: string; boundTo: CardId }[] = [];
+  for (const [index, entry] of (scenario.mainSchemeModularSets ?? []).entries()) {
+    for (const id of entry.always ?? []) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+    const choices = entry.choices;
+    if (!choices) continue;
+    const asked = options.mainSchemeModularChoices?.[entry.mainSchemeCardId];
+    if (asked !== undefined && !(Number.isInteger(asked) && asked >= 0 && asked < choices.length))
+      throw new Error(`${scenario.name}: ${entry.mainSchemeCardId} has no option ${asked}`);
+    const picked =
+      asked ??
+      entry.recommendedChoice ??
+      shuffle(
+        choices.map((_, i) => i),
+        createRng(options.seed + 100 + index),
+      )[0]![0]!;
+    for (const id of choices[picked]!) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+  }
+  const ids = out.map((set) => set.encounterSetId);
+  if (new Set(ids).size !== ids.length)
+    throw new Error(`${scenario.name}: a modular set is set aside with two main schemes`);
+  return out;
+}
+
+/**
+ * `Scenario.setupVariants` (#1194) against the cards: each variant's stages exist on the villain (every one from first to
+ * last, as skirmish offers them) and its card to reveal is a card the scenario's setup may set aside, as
+ * `setAsideCardIds` allows. The shape is `validateScenario`'s.
+ */
+function setupVariantProblems(scenario: Scenario, pool: readonly AnyCard[]): readonly string[] {
+  const problems: string[] = [];
+  const villain = pool.find((card) => card.id === scenario.villainCardId);
+  const stages =
+    villain?.type === "villain" ? new Set(villain.sides[0]?.stages.map((stage) => stage.stageNumber) ?? []) : null;
+  for (const variant of Array.isArray(scenario.setupVariants) ? scenario.setupVariants : []) {
+    const at = `setupVariants ${variant.id}`;
+    const [first, last] = variant.villainStages ?? [];
+    if (stages && Number.isSafeInteger(first) && Number.isSafeInteger(last) && first <= last)
+      for (let stage = first; stage <= Math.min(last, first + stages.size); stage++)
+        if (!stages.has(stage)) problems.push(`${at}: the villain has no stage ${stage}`);
+    if (variant.revealCardId === undefined) continue;
+    const card = pool.find((candidate) => candidate.id === variant.revealCardId);
+    if (!card) problems.push(`${at}: revealCardId "${variant.revealCardId}" is in neither the pack nor the base game`);
+    else if (card.type === "villain" || card.type === "main_scheme" || card.type === "evidence")
+      problems.push(
+        `${at}: revealCardId "${variant.revealCardId}" is a ${card.type}, which a scenario's own fields place`,
+      );
+  }
   return problems;
 }
 
@@ -415,14 +543,35 @@ function customScenario(
   const version = modes.skirmish?.villainVersion;
   if (skirmish && (version === undefined || !skirmish.versions.includes(version)))
     throw new Error(`${scenario.name}: villain version ${version} is not one of ${skirmish.versions.join(", ")}`);
-  const [firstStage, lastStage] = skirmish ? [Number(version), Number(version)] : scenario.villainStages[difficulty];
+  // An optional setup variant (#1194): its stage range stands in for the mode's, and its card is revealed at setup.
+  const variantId = options.setupVariantId;
+  const variant =
+    variantId === undefined
+      ? undefined
+      : setupVariantsFor(scenario, modes).find((candidate) => candidate.id === variantId);
+  if (variantId !== undefined && !variant)
+    throw new Error(`${scenario.name}: setup variant "${variantId}" is not offered in this mode`);
+  const [firstStage, lastStage] = skirmish
+    ? [Number(version), Number(version)]
+    : (variant?.villainStages ?? scenario.villainStages[difficulty]);
   if (options.modularSetIds) checkModularPickCount(scenario, options.modularSetIds);
   const modular = chosenModularSetIds(scenario, options.modularSetIds, sets);
   for (const id of modular) {
     const problem = customModularPickProblem(scenario, id, custom);
     if (problem) throw new Error(`${scenario.name}: ${problem}`);
   }
-  const setAsideModular = customSetAsideModularSetIds(scenario, options, [...modular, ...houseSetIds], sets, custom);
+  const boundSets = mainSchemeBoundSets(scenario, options);
+  const boundIds = boundSets.map((set) => set.encounterSetId);
+  for (const id of boundIds)
+    if (modular.includes(id) || houseSetIds.includes(id))
+      throw new Error(`${scenario.name}: ${id} is both shuffled in and set aside with a main scheme`);
+  const setAsideModular = customSetAsideModularSetIds(
+    scenario,
+    options,
+    [...modular, ...houseSetIds, ...boundIds],
+    sets,
+    custom,
+  );
   const ownAndModular = [...scenario.encounterSetIds, ...modular];
   // An extra modular set (Longshot, MojoMania insert p. 2: "can be included in any scenario") is shuffled in beside the
   // picks and never counts toward the scenario's modular set count, as `withExtraModularSets` does for a base scenario.
@@ -449,6 +598,8 @@ function customScenario(
   // A card of a set this game does not use (the Expert set on standard, the Standard set Standard III replaced) is
   // not in the game to set aside (RRG 1.8 "Set Aside", p. 39).
   const inGame = new Set<string>([...ownAndModular, ...difficultySets]);
+  // The variant's card is never dealt: off, it is not in the game; on, it is set aside for the reveal below.
+  const variantCardId = scenario.setupVariants?.flatMap((candidate) => candidate.revealCardId ?? []) ?? [];
   const setAside = (scenario.setAsideCardIds ?? []).flatMap((id) => {
     const card = pool.find((candidate) => candidate.id === id);
     if (!card) throw new Error(`${scenario.name}: unknown set-aside card ${id}`);
@@ -456,8 +607,10 @@ function customScenario(
       return [];
     return Array.from({ length: "quantityInSet" in card ? card.quantityInSet : 1 }, () => id);
   });
-  const setAsideIds = new Set<string>(setAside);
-  const dealt = (ids: CardId[]): CardId[] => (setAside.length > 0 ? ids.filter((id) => !setAsideIds.has(id)) : ids);
+  const setAsideIds = new Set<string>([...setAside, ...variantCardId]);
+  const dealt = (ids: CardId[]): CardId[] => (setAsideIds.size > 0 ? ids.filter((id) => !setAsideIds.has(id)) : ids);
+  const revealed = variant?.revealCardId;
+  if (revealed !== undefined) setAside.push(revealed);
   return {
     seed: options.seed,
     cards: pool,
@@ -474,15 +627,39 @@ function customScenario(
       ...extraModularCardIds(extraModular, pool),
     ],
     ...(setAside.length > 0 ? { setAside } : {}),
-    ...(setAsideModular.length > 0
+    ...(variant && revealed !== undefined
+      ? {
+          // RRG 1.8 Appendix II step 12 (p. 51): the card's own text is scenario setup the first player resolves.
+          scenarioSetupInstructions: [
+            {
+              id: `${scenario.id as string}.setup-variant.${variant.id}`,
+              text: `${variant.name}: reveal this card. ${variant.description}`,
+              citation: `${scenario.name} setup variant`,
+              effects: [
+                selectCards("setupVariantCard", encounterSetAside(query([], { printedId: revealed }))),
+                revealCard(chosen("setupVariantCard")),
+              ],
+            },
+          ],
+        }
+      : {}),
+    ...(setAsideModular.length > 0 || boundSets.length > 0
       ? {
           // As the wave 9 builder sets them aside: whole sets, called in by the scenario's own text
           // (`shuffleInSetAsideModularSet`, `encounterSetAside`); a setup-keyword card in one stays aside too.
-          setAsideModularSets: setAsideModular.map((encounterSetId) => ({
-            encounterSetId,
-            cardIds: encounterCardsOf([encounterSetId], pool),
-          })),
-          setAsideUntilCalled: { encounterSetIds: setAsideModular },
+          setAsideModularSets: [
+            ...setAsideModular.map((encounterSetId) => ({
+              encounterSetId,
+              cardIds: encounterCardsOf([encounterSetId], pool),
+            })),
+            // Set aside with a main scheme, which alone shuffles them in (`shuffleInBoundModularSet`).
+            ...boundSets.map(({ encounterSetId, boundTo }) => ({
+              encounterSetId,
+              cardIds: encounterCardsOf([encounterSetId], pool),
+              boundTo,
+            })),
+          ],
+          setAsideUntilCalled: { encounterSetIds: [...setAsideModular, ...boundIds] },
         }
       : {}),
     players: options.players.map((seat) => {
@@ -491,12 +668,15 @@ function customScenario(
         identityCardId: seat.identityCardId as CardId,
         deck: seat.deck as readonly CardId[],
         ...(seat.aspects ? { aspects: seat.aspects } : {}),
+        ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting as CardId } : {}),
       };
     }),
     requireIdentitySets: true,
     requireLegalDecks: true,
     // Decks a set brings (Infinity Gauntlet's stones, MC21 p. 16), as `coreScenario` builds them.
-    ...(setSeparateDecks(ownAndModular).length > 0 ? { scenarioDecks: setSeparateDecks(ownAndModular) } : {}),
+    ...(setSeparateDecks(ownAndModular).length > 0 || scenario.separateDecks
+      ? { scenarioDecks: [...(scenario.separateDecks ?? []), ...setSeparateDecks(ownAndModular)] }
+      : {}),
     ...(difficulty === "expert" ? { difficulty: "expert" as const } : {}),
     ...(heroic > 0 ? { heroicLevel: heroic } : {}),
     ...(autoIncludedSets.length > 0 ? { autoIncludedSets } : {}),
@@ -540,6 +720,8 @@ export function playableScenarioWithCustom(
     );
     return withModularSetContents(built, modularSetContents(ownHouse, built.cards ?? PLAYABLE_CARDS));
   }
+  if (rawOptions.setupVariantId !== undefined)
+    throw new Error(`${scenarioId}: setupVariantId is not offered at this scenario`);
   const customIds = new Set(custom.encounterSets.map((set) => set.id as string));
   // The house rule's sets (#761): the base ones go to `playableScenario`, which builds them ahead of its set-dependent
   // options; a pack's are added here, after, from the widened pool (a pack set brings no such option).

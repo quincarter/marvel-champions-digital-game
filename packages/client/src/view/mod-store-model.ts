@@ -61,6 +61,7 @@ export const KIND_LABELS: Readonly<Record<PackKind, string>> = {
   campaign: "Campaign",
   art: "Art",
   "house-rule": "House rule",
+  "player-cards": "Player cards",
 };
 
 /** The chip's words. Never color alone: every state has its own label. */

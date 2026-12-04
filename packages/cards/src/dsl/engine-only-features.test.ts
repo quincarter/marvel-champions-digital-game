@@ -22,6 +22,7 @@ import {
   resourcesGeneratedAsWild,
   setAsideDestination,
   special,
+  spendWithKeyword,
   tagged,
   upgradesCannotBeRemoved,
   VILLAIN_OR_VILLAINOUS,
@@ -50,11 +51,20 @@ import {
 } from "./effects.js";
 import { ENGINE_ONLY_DSL_EXAMPLES, engineOnlyDslProblems } from "./engine-only-features.js";
 import { validateDefinition } from "./validate.js";
+// #1199, #1200.
+import { useAtkInsteadOfThw } from "./effects.js";
+// #1171.
+import { increaseAmount } from "./effects.js";
+import { encounterDeckCount, scenarioDeckCountOf } from "./values.js";
+// Campaign obligations kept in the villain's area (#1198).
+import { defeatedWithoutThreat } from "./abilities.js";
+import { putIntoPlay } from "./effects.js";
 import {
   chosen,
   each,
   hasTaggedAbility,
   lastPlayedThisRound,
+  paidWithOnlyKeyword,
   query,
   self,
   statOf,
@@ -333,12 +343,64 @@ describe("engine-only DSL primitives", () => {
     });
   });
 
+  it("spendWithKeyword and paidWithOnlyKeyword are the Focus keyword's cost and predicate (brainstorm-dh, #1169)", () => {
+    expect(spendWithKeyword(3, "focus")).toEqual({ resources: 3, resourcesWithKeyword: "focus" });
+    expect(paidWithOnlyKeyword("focus")).toEqual({ kind: "paidWithOnlyKeyword", keyword: "focus" });
+  });
+
+  it("scenarioDeckCountOf reads the scenario deck's size (#1191)", () => {
+    expect(scenarioDeckCountOf("Stabilized Powers")).toEqual({ kind: "scenarioDeckCount", name: "Stabilized Powers" });
+  });
+
+  it("encounterDeckCount and useAtkInsteadOfThw (#1199, #1200)", () => {
+    expect(encounterDeckCount()).toEqual({ kind: "encounterDeckCount" });
+    expect(encounterDeckCount(self)).toEqual({ kind: "encounterDeckCount", of: { kind: "self" } });
+    expect(useAtkInsteadOfThw()).toEqual({ kind: "modifyBasicPower", useStat: "atk" });
+    expect(on.thwarts(query("hero"), { basic: true, target: { self: true } })).toEqual({
+      on: "thwart",
+      sourceIs: query("hero"),
+      attackKind: "basic",
+      targetIs: { self: true },
+    });
+  });
+
+  it("increaseAmount and fromPlayOf on threatRemoved, damage, wouldHeal and healed (#1171)", () => {
+    const basic = { classification: "basic" } as const;
+    expect(increaseAmount(1)).toEqual({ kind: "increaseAmount", amount: { kind: "const", value: 1 } });
+    expect(on.threatRemoved(undefined, { fromPlayOf: basic })).toEqual({
+      on: "removeThreat",
+      targetIs: { categories: ["scheme"] },
+      fromPlayOf: basic,
+    });
+    expect(on.damage(query("enemy"), { fromPlayOf: basic })).toMatchObject({ on: "dealDamage", fromPlayOf: basic });
+    expect(on.wouldHeal(query("hero"), { fromPlayOf: basic })).toEqual({
+      on: "healDamage",
+      targetIs: query("hero"),
+      fromPlayOf: basic,
+    });
+    expect(on.healed(query("hero"), { fromPlayOf: basic })).toMatchObject({ on: "healDamage", fromPlayOf: basic });
+    expect(on.wouldHeal()).not.toHaveProperty("fromPlayOf");
+  });
+
+  it("putIntoPlay villainArea and defeatedWithoutThreat (ff-campaign-cards-dh obligations, #1198)", () => {
+    expect(putIntoPlay({ kind: "self" }, { kind: "controller" }, { villainArea: true })).toEqual({
+      kind: "putIntoPlay",
+      card: { kind: "self" },
+      controller: { kind: "controller" },
+      villainArea: true,
+    });
+    expect(putIntoPlay({ kind: "self" })).not.toHaveProperty("villainArea");
+    expect(defeatedWithoutThreat()).toEqual({ rules: [{ kind: "defeatedWithoutThreat", target: { self: true } }] });
+  });
+
   it("every example passes the DSL's validator and there is one per primitive", () => {
     expect(engineOnlyDslProblems()).toEqual([]);
     expect(Object.keys(ENGINE_ONLY_DSL_EXAMPLES).sort()).toEqual([
       "engine-only.activates-before-villain",
       "engine-only.activation-boost-card",
       "engine-only.agile",
+      "engine-only.ally-basic-power-no-consequential",
+      "engine-only.any-counter-cost",
       "engine-only.attached-only-in-play",
       "engine-only.attack-ignores-guard",
       "engine-only.attacked-by-enemy-extra-boost",
@@ -346,46 +408,79 @@ describe("engine-only DSL primitives", () => {
       "engine-only.basic-power-boost",
       "engine-only.boost-cancels-activation",
       "engine-only.boost-icons-multiplied",
+      "engine-only.cannot-basic-thwart",
       "engine-only.cannot-have-status-from",
       "engine-only.cannot-leave-host",
+      "engine-only.cannot-spend-cards",
       "engine-only.card-discarded-from-hand",
+      "engine-only.card-spent-from-hand",
       "engine-only.card-unattached",
       "engine-only.cards-readied-at-phase-end",
+      "engine-only.change-form-if-changed",
+      "engine-only.choose-targets-remove-all",
+      "engine-only.choose-x-damage",
+      "engine-only.choose-x-deal-damage",
+      "engine-only.damage-prevented",
+      "engine-only.deck-discard-at",
+      "engine-only.defeated-without-threat",
+      "engine-only.discard-statuses",
+      "engine-only.discarded-by-you",
       "engine-only.double-next-card-spent",
       "engine-only.double-stat",
+      "engine-only.encounter-deck-count",
+      "engine-only.enemy-attacks-card",
       "engine-only.enemy-attacks-enemy-bind",
+      "engine-only.exhausted",
       "engine-only.extra-damage-per-counter",
       "engine-only.extra-player-phase",
       "engine-only.facedown-from-discard",
       "engine-only.facedown-into-area",
       "engine-only.find-anywhere",
       "engine-only.flip-cards-cost",
+      "engine-only.focus-in-hand",
       "engine-only.generates-for-ability",
       "engine-only.generates-for-aspect",
       "engine-only.hand-resource-for-itself",
       "engine-only.has-tagged",
       "engine-only.healed",
       "engine-only.ignore-boost-abilities",
+      "engine-only.increase-amount-from-play",
       "engine-only.keyword-not-from-self",
       "engine-only.last-played",
       "engine-only.lasting-flip-lock",
       "engine-only.lose-keyword",
       "engine-only.lose-trait",
       "engine-only.min-damage-taken",
+      "engine-only.only-ability-removes-threat",
       "engine-only.overdefeated",
+      "engine-only.paid-for",
+      "engine-only.paid-only-with-keyword",
       "engine-only.per-player-blank",
       "engine-only.piercing-damage",
+      "engine-only.play-if-you-do",
+      "engine-only.played-event-damaged",
+      "engine-only.played-event-schemes",
+      "engine-only.prevents-attack-damage-at-most",
       "engine-only.put-into-area",
+      "engine-only.put-into-villain-area",
       "engine-only.random-from-area",
       "engine-only.random-in-play",
       "engine-only.ranked-by",
+      "engine-only.reduce-stat",
       "engine-only.resolve-all-tagged",
       "engine-only.resolve-one-tagged",
       "engine-only.resources-as-wild",
+      "engine-only.retarget-enemy-attack",
+      "engine-only.scenario-deck-count",
       "engine-only.set-aside-destination",
+      "engine-only.shuffle-in-bound-modular-set",
+      "engine-only.spend-with-keyword",
       "engine-only.tagged",
       "engine-only.tagged-count",
+      "engine-only.targeted",
       "engine-only.use-action-ability",
+      "engine-only.use-atk-instead-of-thw",
+      "engine-only.zone-bottom",
     ]);
   });
 });

@@ -212,3 +212,30 @@ describe("GMW's expert deck freeze (MC16 p. 5)", () => {
     expect(frozenNonCampaignCardsOf(GMW_CAMPAIGN_DEFINITION, expertNoHistory, 1)).toBeNull();
   });
 });
+
+describe("the Overview's seat cards (issue #1186)", () => {
+  it("carry the identity printing the seat plays, for its picture", () => {
+    const base = freshRecord();
+    const record = {
+      ...base,
+      seats: base.seats.map((seat, index) => (index === 0 ? { ...seat, identityPrinting: cardId("x.t.1g") } : seat)),
+    };
+    const seats = campaignDossierOverview(record, GMW_CAMPAIGN_DEFINITION, heroNameOf, cardName).seats;
+    expect(seats[0]).toMatchObject({ identityPrinting: "x.t.1g" });
+    expect(seats[1]).not.toHaveProperty("identityPrinting");
+  });
+});
+
+describe("the Heroes tab's hero (issue #1186)", () => {
+  it("carries the identity printing the seat plays, for its picture and hover", () => {
+    const base = freshRecord();
+    const record = {
+      ...base,
+      seats: base.seats.map((seat, index) => (index === 0 ? { ...seat, identityPrinting: cardId("x.t.1g") } : seat)),
+    };
+    expect(campaignDossierHero(record, GMW_CAMPAIGN_DEFINITION, 1, cardOf)).toMatchObject({
+      identityPrinting: "x.t.1g",
+    });
+    expect(campaignDossierHero(record, GMW_CAMPAIGN_DEFINITION, 2, cardOf)).not.toHaveProperty("identityPrinting");
+  });
+});

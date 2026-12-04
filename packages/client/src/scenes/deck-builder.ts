@@ -42,6 +42,8 @@ export interface DeckBuilderCampaignData {
   readonly grants: readonly CampaignGrant[];
   /** Present only when MC27 p. 6's optional freeze is still available to opt into (`deck-edit.ts`'s own eligibility check). */
   readonly optionalFreeze?: { readonly eligible: true };
+  /** A hero switch (`CampaignOp offerHeroSwitch`): the deck is a new one for this identity, and Save makes the switch. */
+  readonly switchTo?: string;
 }
 
 export interface DeckBuilderSceneData {

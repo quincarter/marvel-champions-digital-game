@@ -8,7 +8,7 @@ import type Phaser from "phaser";
 import type { AnyCard } from "@mc/content";
 import type { GameState, PlayerId } from "@mc/engine";
 import { cardOf } from "@mc/engine";
-import { artFor } from "../art/art-source.js";
+import { artFor, type ArtSource } from "../art/art-source.js";
 import { cardArt, drawArt } from "../art/card-art.js";
 import { HERO_ART, heroArtForIdentity } from "../art/hero-art.js";
 import { graySlotOf } from "../art/grayscale.js";
@@ -35,7 +35,7 @@ export function drawSeatAvatar(
 ): void {
   const player = game.players.find((candidate) => candidate.playerId === playerId);
   const identity = player ? cardOf(game, player.identity.instanceId) : undefined;
-  drawHeroAvatar(scene, rect, identity, frameColor, alpha);
+  drawHeroAvatar(scene, rect, identity, frameColor, alpha, false, player?.identityPrinting);
 }
 
 /**
@@ -50,11 +50,14 @@ export function drawHeroAvatar(
   alpha = 1,
   /** A grid of many pictures: load a copy baked to the slot (off the main thread) instead of the full-size picture. */
   scaleToSlot = false,
+  /** The identity printing the seat plays (#1186): a picture filed under its own code stands in for the hero's. */
+  printing?: string,
   /** True when the hero's own picture was drawn (not the placeholder while it loads). */
 ): boolean {
   const g = scene.add.graphics();
   g.fillStyle(signal.spent.hex, 1).fillRect(rect.x, rect.y, rect.width, rect.height);
-  const picture = identity ? heroArtForIdentity(HERO_ART, identity.id, POOL_CARDS, () => 0) : null;
+  const printed = printedHeroArt(identity, printing);
+  const picture = identity && !printed ? heroArtForIdentity(HERO_ART, identity.id, POOL_CARDS, () => 0) : null;
   let drawn = false;
   if (picture) {
     const ready = (): void => void scene.events.emit(SEAT_AVATAR_READY);
@@ -77,10 +80,18 @@ export function drawHeroAvatar(
     }
   }
   if (!drawn && identity) {
-    const key = cardArt(scene).request(scene, artFor(identity, { kind: "hero" }));
+    const key = cardArt(scene).request(scene, printed ?? artFor(identity, { kind: "hero" }));
     drawArt(scene, key, rect, { fit: "cover", focusY: 0.3, alpha });
+    drawn = printed !== null && key !== null && scene.textures.exists(key);
   }
   const frame = scene.add.graphics();
   frame.lineStyle(border.detail, frameColor, 1).strokeRect(rect.x, rect.y, rect.width, rect.height);
   return drawn;
+}
+
+/** The picture filed under identity printing `printing`'s own code, or null when it has none (the identity's stands in). */
+export function printedHeroArt(identity: AnyCard | undefined, printing: string | undefined): ArtSource | null {
+  if (!identity || !printing) return null;
+  const printed = artFor(identity, { kind: "hero", printing });
+  return printed && printed.key !== artFor(identity, { kind: "hero" })?.key ? printed : null;
 }

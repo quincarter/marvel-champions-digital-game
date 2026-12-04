@@ -47,6 +47,12 @@ export interface Deck {
    * timestamp, overwritten on every save, with no record of what changed.
    */
   readonly updatedAt?: string;
+  /**
+   * The identity printing this deck seats (`IdentityPrinting.id`, issue #1186), from the identity's
+   * `alternatePrintings`. Absent: the main printing, as every deck saved before this field existed. Not part of
+   * `DeckContents`: a printing changes only the hero face, never what the deck may hold.
+   */
+  readonly identityPrinting?: CardId;
 }
 
 /** One line of a decklist. `cardId` is the MarvelCDB card code (see `decks.test.ts`). */

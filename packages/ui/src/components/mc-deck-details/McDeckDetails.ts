@@ -56,7 +56,8 @@ export class McDeckDetails extends LitElement {
     if (art && !this.#unwatch) {
       this.#unwatch = watchCard(art, () => {
         const cardId = this.model?.cardId;
-        return cardId ? { cardId, face: { kind: "hero" } } : null;
+        const printing = this.model?.identityPrinting;
+        return cardId ? { cardId, face: printing ? { kind: "hero", printing } : { kind: "hero" } } : null;
       });
     }
   }

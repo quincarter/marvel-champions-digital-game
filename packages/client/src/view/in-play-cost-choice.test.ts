@@ -25,6 +25,8 @@ import {
   isLastSlot,
   slotAnswered,
   toggleInPlayPick,
+  withSlotPicks,
+  type InPlayCostChoiceState,
 } from "./in-play-cost-choice.js";
 import { inPlayCostPanelOf } from "./pick-panels.js";
 
@@ -186,5 +188,33 @@ describe("Team Strike: any number of X-MEN allies, damage by their total ATK", (
     const { game, entry } = await started(startTeamStrikeDevGame, TEAM_STRIKE_CARD, ["35003", "35014"]);
     const choice = beginInPlayCostChoice(game, POOL_DEPS, entry)!;
     expect(advanceInPlayCostChoice(choice, game, POOL_DEPS)).toBe(choice);
+  });
+});
+
+// #1172: "discard any number of tough status cards from characters you control" counts status cards, so a character
+// holding two (Colossus) is offered twice and may be picked twice; the cost discards one per pick.
+describe("a status pick: a character holding several status cards", () => {
+  const hero = "i3" as InstanceId;
+  const pal = "i9" as InstanceId;
+  const choice: InPlayCostChoiceState = {
+    action: {} as LegalAction,
+    playerId: "p1" as GameState["players"][number]["playerId"],
+    source: "i1" as InstanceId,
+    slots: [{ slot: "toughened", mode: "status", min: 1, max: 3, uncapped: true, candidates: [hero, hero, pal] }],
+    index: 0,
+    picks: {},
+  };
+
+  test("a click adds it again until picked as often as offered, then the next click removes it", () => {
+    const once = toggleInPlayPick(choice, hero);
+    const twice = toggleInPlayPick(once, hero);
+    expect(costChoicesOf(once)).toEqual({ toughened: [hero] });
+    expect(costChoicesOf(twice)).toEqual({ toughened: [hero, hero] });
+    expect(costChoicesOf(toggleInPlayPick(twice, hero))).toEqual({ toughened: [] });
+  });
+
+  test("the sheet's option ids, `<id>#2` for the second card, map back to repeated picks", () => {
+    expect(costChoicesOf(withSlotPicks(choice, [hero, `${hero}#2`, pal]))).toEqual({ toughened: [hero, hero, pal] });
+    expect(costChoicesOf(withSlotPicks(choice, [`${hero}#3`, pal]))).toEqual({ toughened: [pal] });
   });
 });

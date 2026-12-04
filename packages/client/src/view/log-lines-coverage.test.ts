@@ -18,6 +18,8 @@ const worded = (): Set<string> =>
 /** Kinds with no line of their own: engine bookkeeping, or news the lines of neighbouring events already carry. */
 const SILENT: ReadonlySet<string> = new Set([
   "abilityUseRecorded",
+  // An interrupt raised a pending removal or heal (#1171): the threat-removed or healed line carries the total.
+  "amountIncreased",
   "additionalFormChanged",
   "additionalMulligansGranted",
   "boostCardMoved",

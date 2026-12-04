@@ -35,7 +35,15 @@ export function heroPictureOf(
    * the hero has none. Left out, the first picture filed under the hero is used.
    */
   chosen?: Picture | null,
+  /**
+   * The identity printing the deck seats (issue #1186, `Deck.identityPrinting`): its hero face is filed under the printing's
+   * own code, so that scan stands in for the hero's bundled picture. A printing with no picture of its own falls back to the
+   * identity's.
+   */
+  printing?: string,
 ): HeroPicture {
+  const printed = printing ? printingPictureOf(identity, printing, leases) : null;
+  if (printed) return printed;
   const picture =
     chosen !== undefined ? chosen : identity ? heroArtForIdentity(HERO_ART, identity.id, POOL_CARDS, () => 0) : null;
   if (picture) {
@@ -52,6 +60,22 @@ export function heroPictureOf(
   if (!identity) return { src: null, cover: { x: 0.5, y: SCAN_FOCUS_Y } };
   // An installed pack's hero: its own picture (leased, so the cache does not revoke it under a mounted `<img>`), else its scan.
   const held = leases.image(packPictureFor("hero", identity.id as string) ?? artFor(identity, { kind: "hero" }));
+  return {
+    src: held.src,
+    cover: { x: 0.5, y: SCAN_FOCUS_Y },
+    ...(held.retry !== undefined ? { retry: held.retry } : {}),
+  };
+}
+
+/** The picture of identity printing `printing`'s hero face (a pack file under the printing's code), or null when it has none. */
+function printingPictureOf(identity: AnyCard | undefined, printing: string, leases: PackLeases): HeroPicture | null {
+  if (!identity) return null;
+  const source =
+    packPictureFor("hero", printing) ??
+    artFor({ ...identity, id: printing as AnyCard["id"] } as AnyCard, { kind: "hero" });
+  if (!source) return null;
+  const held = leases.image(source);
+  if (held.src === null) return null;
   return {
     src: held.src,
     cover: { x: 0.5, y: SCAN_FOCUS_Y },
