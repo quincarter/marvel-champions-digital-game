@@ -100,6 +100,17 @@ export type LastingDuration =
    */
   | { readonly kind: "untilCardPlayed"; readonly playerId: PlayerId; readonly cardFilter?: TargetQuery }
   /**
+   * "After that card is played" (`EffectSpec afterThatCardPlayed`; issue #1208, Magic and Technology in the community
+   * pack `infamous-iron-man`): a delayed effect tied to one play of one card, the `playCard` frame `frameId` of
+   * `instanceId`, rather than to a player's next matching play. It fires at that play's `cardPlayed` timing point,
+   * before responses to it (RRG 1.8 "Delayed Effect", p. 16; `discardEvent` in `resolve/play-card.ts`), so a card played
+   * inside it (a nested play) reaches its own `cardPlayed` first and does not fire it, and a later play of the same card
+   * is a new frame. A canceled card is still played (RRG 1.8 "Cancel", p. 11), so it fires for one too. It lapses
+   * unfired (`expired`) only where the card is never played at all: moved off the table while being played (its player
+   * defeated), `lapseCardPlayEffects`.
+   */
+  | { readonly kind: "endOfCardPlay"; readonly frameId: FrameId; readonly instanceId: InstanceId }
+  /**
    * **"Until your next turn ends"** (Care for Cassie `ant` 12025, Need for Speed `qsv` 14024; docs/phase7-wave2.md
    * §22): it ends when `playerId` finishes the first turn they *begin* after the effect was created. Distinct from
    * `endOfTurn`, which is the turn already in progress and cannot be created outside one (§13.3).

@@ -155,6 +155,8 @@ import { named } from "./values.js";
 import { defeatedWithoutThreat } from "./abilities.js";
 import { putIntoPlay } from "./effects.js";
 import { find } from "./values.js";
+// A delayed effect tied to the card a payment is for (#1208 Magic and Technology).
+import { afterThatCardPlayed } from "./effects.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -670,6 +672,16 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.deck-discard-at": response(
     { on: "cardDiscardedFromDeck", playerIs: "controller", eventIs: { at: "discard" } },
     draw(1),
+  ),
+  // "Hero Response: After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech
+  // upgrade you control." once the paid card is in play (Magic and Technology, community pack `infamous-iron-man`;
+  // #1208): `afterThatCardPlayed`, tied to the play of the card paid for rather than the next card played.
+  "engine-only.after-that-card-played": heroResponse(
+    on.youSpendThis({ toPlay: query(["upgrade", "event"]) }),
+    afterThatCardPlayed(
+      eventTarget,
+      addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
+    ),
   ),
 };
 

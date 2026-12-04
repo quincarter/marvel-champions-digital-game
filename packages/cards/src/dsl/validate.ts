@@ -1624,6 +1624,7 @@ function nestedLists(effect: EffectSpec): (readonly EffectSpec[])[] {
     case "atEndOfThwart":
     case "atEndOfRound":
     case "afterNextCardPlayed":
+    case "afterThatCardPlayed":
       return [effect.effects];
     case "replaceTriggeringEvent":
       return [effect.with];

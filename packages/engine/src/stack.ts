@@ -1300,6 +1300,12 @@ export type StackFrame =
       readonly undeclaredWilds?: UndeclaredWilds;
       /** The play's `cardPaidFor` was pushed (issue #1175), so its stage resumes without raising it again. */
       readonly paidForRaised?: true;
+      /**
+       * The delayed effects waiting on this play (`LastingDuration untilCardPlayed`, `endOfCardPlay`) were fired at its
+       * `cardPlayed` timing point (`discardEvent`; issue #1208). Absent at `done` only on a frame saved by a build that
+       * fired them at `done`, which `done` then still does.
+       */
+      readonly delayedFired?: true;
     });
 
 export type StackFrameKind = StackFrame["kind"];

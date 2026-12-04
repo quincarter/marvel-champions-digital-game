@@ -6426,7 +6426,8 @@ export type EffectSpec =
    * "Discard this obligation after you play an event" (Physical Toll, `drs` pack): a delayed effect whose timing
    * point is the next card `player` plays that `cardFilter` matches, rather than the end of a round or an attack.
    * The sibling of `atEndOfRound`/`atEndOfAttack` for that timing, and the half of a "the next card you play …"
-   * sentence that isn't about cost. Fires once, after that card's play has finished resolving.
+   * sentence that isn't about cost. Fires once, at that card's `cardPlayed` timing point, before any response to it
+   * (RRG 1.8 "Delayed Effect", p. 16).
    */
   | {
       readonly kind: "afterNextCardPlayed";
@@ -6434,6 +6435,23 @@ export type EffectSpec =
       readonly effects: readonly EffectSpec[];
       readonly cardFilter?: TargetQuery;
     }
+  /**
+   * "Hero Response: After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech
+   * upgrade you control" (Magic and Technology, community pack `infamous-iron-man`; issue #1208): a delayed effect
+   * whose timing point is the end of the play of the card `card` names, that play and no other. `card` is the card
+   * being paid for: `eventTarget` in a response to `on.youSpendThis({ toPlay })`, slot `paidFor` in a resource
+   * ability's effects. It is read when this effect resolves and tied to that card's `playCard` frame (the topmost on
+   * the stack; `LastingDuration endOfCardPlay`), so plain data is all that is kept.
+   *
+   * RRG 1.8 "Initiating Abilities" (p. 24): the payment (step 5) comes before the card resolves or enters play (steps 6
+   * and 7), so a response to the payment resolves first; this defers its effects (RRG 1.8 "Delayed Effect", p. 16) to
+   * the play's `cardPlayed` timing point, where they resolve before any response to it, in this ability's context.
+   * Unlike `afterNextCardPlayed`, a card played inside the paid card's own play does not fire it, and it never fires on
+   * a later card. A canceled card is still played (RRG 1.8 "Cancel", p. 11: "the card is still considered played"), so
+   * it fires for one too; it lapses unfired only when the card is never played (moved off the table while being
+   * played). A `card` that is not a card being played creates nothing.
+   */
+  | { readonly kind: "afterThatCardPlayed"; readonly card: TargetRef; readonly effects: readonly EffectSpec[] }
   /**
    * Writes a campaign-log field from inside the game: MC10 p. 7's "Record the number of delay counters on the main
    * scheme in the campaign log", and the card text of MC10's campaign upgrades (design §6.2).

@@ -23,9 +23,11 @@ import type { EngineDeps } from "../abilities.js";
 import type { GameState } from "../state.js";
 import { additionalPlayCostOf, type PlayOrigin } from "../actions.js";
 import {
+  endCardPlayEffects,
   endUntilCardPlayedEffects,
   expireCardResolutionEffects,
   expirePaidForEffects,
+  lapseCardPlayEffects,
   placeExhausted,
 } from "../effects.js";
 import { recordAbilityUse } from "./ability.js";
@@ -277,6 +279,10 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // on the canceled effect cannot trigger").
       const onTable = locateCard(ctx.state, frame.instanceId)?.kind === "resolving";
       if (frame.effectsCancelled || !onTable) {
+        // "After that card is played" (`LastingDuration endOfCardPlay`, issue #1208): a canceled card is still played
+        // (RRG 1.8 "Cancel", p. 11), so that waits for this play's `cardPlayed` as usual; a card moved off the table
+        // (its player defeated) was never played, and it lapses.
+        if (!onTable) lapseCardPlayEffects(ctx, frame.frameId);
         if (onTable) moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");
         const ownerId = mustInstance(ctx.state, frame.instanceId).ownerId;
         if (ownerId && mustInstance(ctx.state, frame.instanceId).controllerId !== ownerId) {
@@ -450,7 +456,8 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       return;
     }
     case "discardEvent": {
-      setFrame(ctx, { ...frame, stage: "done" });
+      // Its delayed effects fire below, at its `cardPlayed` (`delayedFired`).
+      setFrame(ctx, { ...frame, stage: "done", delayedFired: true });
       // An event its own ability moved on ("If this is the first card you have played this round, return this card to
       // your hand", Clobber / Impede, `gam`) is no longer being resolved, so it is not discarded (docs/phase7-wave3.md
       // §3.11). RRG 1.8 "Event" (p. 19): an event is placed in the discard pile once its effects resolve; "Ownership
@@ -503,17 +510,37 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
         ...(damagedEnemies.length > 0 ? { [PLAYED_DAMAGED_ENEMIES_RESULT]: damagedEnemies.length } : {}),
         ...(threatRemovedFrom.length > 0 ? { [PLAYED_SCHEMES_RESULT]: threatRemovedFrom.length } : {}),
       };
+      // RRG 1.8 "Delayed Effect" (p. 16): a delayed effect resolves "immediately after" its timing point "and before
+      // responses to that point", so the ones waiting on this play are pushed above its `cardPlayed` and resolve
+      // before that window opens: "…after you play an event" (`untilCardPlayed`, Physical Toll), then "after that card
+      // is played" (`endOfCardPlay`, issue #1208), each list in the order its effects were made. The latter is tied to
+      // this play's frame alone, so a card played inside this one (which got here first) did not fire it. A canceled
+      // card is still played (RRG 1.8 "Cancel", p. 11: "the card is still considered played"), so both fire for it too.
+      const delayed = [
+        ...endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId),
+        ...endCardPlayEffects(ctx, frame.frameId),
+      ];
       if (Object.keys(results).length > 0) pushEvents(ctx, [played], null, results);
       else announce(ctx, played);
+      for (const effect of [...delayed].reverse()) pushEffects(ctx, { effects: effect.effects, ...effect.scope });
       return;
     }
     case "done": {
       // "That event" bonuses (Embiggen!, Shrink) last exactly as long as this card's play.
       expireCardResolutionEffects(ctx, frame.instanceId);
       expirePaidForEffects(ctx, frame.frameId);
-      // "…after you play an event": a lasting effect whose timing point is this player's next matching play reaches
-      // it now, once the card has finished resolving (and after its own `cardPlayed` responses, announced above).
-      const delayed = endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId);
+      // The delayed effects waiting on this play were fired at its `cardPlayed` (`discardEvent`, above). A frame saved
+      // at this stage by a build that fired them here (no `delayedFired`) still has them waiting: they fire now, as they
+      // did then. With the marker set, a "next card you play" effect made during this play's `cardPlayed` window is not
+      // fired by it: that effect waits for the next card.
+      const delayed = frame.delayedFired
+        ? []
+        : [
+            ...endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId),
+            ...endCardPlayEffects(ctx, frame.frameId),
+          ];
+      // One still tied to this frame has no timing point left, so it lapses.
+      lapseCardPlayEffects(ctx, frame.frameId);
       popFrame(ctx);
       for (const effect of [...delayed].reverse()) pushEffects(ctx, { effects: effect.effects, ...effect.scope });
       // RRG 1.8 "Damage" (p. 14): "If a character has zero or fewer remaining hit points, it is defeated." An ally printed

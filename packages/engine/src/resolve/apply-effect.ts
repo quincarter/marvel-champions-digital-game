@@ -5104,6 +5104,28 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       }
       return;
     }
+    case "afterThatCardPlayed": {
+      // Issue #1208: tied to the play of each card `card` names now, the topmost `playCard` frame for it.
+      for (const id of targets(effect.card)) {
+        const play = playFrameOf(ctx.state.stack, id);
+        if (!play || play.stage === "done") continue;
+        addLastingEffect(
+          ctx,
+          {
+            kind: "delayedEffects",
+            effects: effect.effects,
+            scope: {
+              selfInstanceId: frame.selfInstanceId,
+              controllerId: frame.controllerId,
+              vars: frame.vars,
+              bindings: frame.bindings,
+            },
+          },
+          { kind: "endOfCardPlay", frameId: play.frameId, instanceId: id },
+        );
+      }
+      return;
+    }
     case "chooseTarget":
       throw new EngineInvariantError("chooseTarget is handled before applyEffect");
     case "spendResources":

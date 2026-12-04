@@ -3066,10 +3066,11 @@ export function consumeAreaCostReductions(
 }
 
 /**
- * A card's play has finished resolving: every lasting effect whose duration is "until this player plays a
- * (matching) card" reaches its timing point now. A `delayedEffects` body with that duration is returned rather than
- * run, so the caller can push it through the stack ("Discard this obligation after you play an event", Physical
- * Toll) — the same split `executeEndOfRound` uses for round-end delayed effects.
+ * A card's play has reached its `cardPlayed` timing point: every lasting effect whose duration is "until this player
+ * plays a (matching) card" reaches its timing point now. A `delayedEffects` body with that duration is returned rather
+ * than run, so the caller can push it through the stack above the `cardPlayed` window ("Discard this obligation after
+ * you play an event", Physical Toll; RRG 1.8 "Delayed Effect", p. 16: before responses to that point) — the same split
+ * `executeEndOfRound` uses for round-end delayed effects.
  *
  * Distinct from `consumeCostReductions`, which fires earlier (as the cost is paid) and only for `costReduction`
  * bodies, so the reduction/increase applies to the card that consumes it and to nothing played after it.
@@ -3090,6 +3091,36 @@ export function endUntilCardPlayedEffects(
     endLastingEffect(ctx, effect.id, effect.kind === "delayedEffects" ? "fired" : "expired");
   }
   return fired;
+}
+
+/**
+ * "After that card is played" (`LastingDuration endOfCardPlay`, issue #1208): the play `frameId` has reached its
+ * `cardPlayed` timing point, so each delayed effect tied to it is returned for the caller to push above that window,
+ * as `endUntilCardPlayedEffects` does.
+ */
+export function endCardPlayEffects(
+  ctx: Ctx,
+  frameId: FrameId,
+): readonly Extract<LastingEffect, { kind: "delayedEffects" }>[] {
+  const fired: Extract<LastingEffect, { kind: "delayedEffects" }>[] = [];
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (effect.duration.kind !== "endOfCardPlay" || effect.duration.frameId !== frameId) continue;
+    if (effect.kind === "delayedEffects") fired.push(effect);
+    endLastingEffect(ctx, effect.id, effect.kind === "delayedEffects" ? "fired" : "expired");
+  }
+  return fired;
+}
+
+/**
+ * The play `frameId` will never reach its `cardPlayed` (the card moved off the table while being played, or a frame
+ * saved past that stage): every effect waiting for it ends unfired (`LastingDuration endOfCardPlay`, issue #1208). A
+ * canceled play is not one of these: the card is still played (RRG 1.8 "Cancel", p. 11).
+ */
+export function lapseCardPlayEffects(ctx: Ctx, frameId: FrameId): void {
+  for (const effect of [...ctx.state.lastingEffects]) {
+    if (effect.duration.kind === "endOfCardPlay" && effect.duration.frameId === frameId)
+      endLastingEffect(ctx, effect.id, "expired");
+  }
 }
 
 /** The player just played a card: every pending "next card" reduction that card matches is used up. */

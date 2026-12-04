@@ -248,6 +248,16 @@ describe("dslFeatures", () => {
     // which the walk does not record, so these are the features a pack using them needs.
     expect(SUPPORTED_DSL_FEATURES).toContain("event:cardPlayed");
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:forEachCard");
+    // "After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech upgrade you
+    // control" once that card is played (`infamous-iron-man` Magic and Technology, #1208): its effects are walked.
+    const tied = dslFeatures(
+      raw({
+        trigger: { kind: "action" },
+        effects: [{ kind: "afterThatCardPlayed", card: { kind: "eventTarget" }, effects: [{ kind: "addCounters" }] }],
+      }),
+    );
+    expect(tied).toEqual(expect.arrayContaining(["effect:afterThatCardPlayed", "effect:addCounters"]));
+    expect(SUPPORTED_DSL_FEATURES).toEqual(expect.arrayContaining([...tied]));
     // "If you do" after an effect's play, and "if you changed" after a change of form (#1173).
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:playFromHand.bind");
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:changeForm.bind");

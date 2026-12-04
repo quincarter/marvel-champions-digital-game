@@ -31,6 +31,8 @@ export function lastingDurationWords(duration: LastingDuration): string {
       return "while the card or ability it paid for resolves";
     case "untilCardPlayed":
       return "until a matching card is played";
+    case "endOfCardPlay":
+      return "until that card is played";
     case "endOfPlayerTurn":
       return "until their next turn ends";
     case "nextBasicPower": {

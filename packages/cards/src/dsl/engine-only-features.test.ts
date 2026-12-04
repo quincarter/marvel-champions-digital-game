@@ -56,6 +56,9 @@ import { useAtkInsteadOfThw } from "./effects.js";
 // #1171.
 import { increaseAmount } from "./effects.js";
 import { encounterDeckCount, scenarioDeckCountOf } from "./values.js";
+// #1208.
+import { addCounters, afterThatCardPlayed } from "./effects.js";
+import { eventTarget } from "./values.js";
 // Campaign obligations kept in the villain's area (#1198).
 import { defeatedWithoutThreat } from "./abilities.js";
 import { putIntoPlay } from "./effects.js";
@@ -393,11 +396,27 @@ describe("engine-only DSL primitives", () => {
     expect(defeatedWithoutThreat()).toEqual({ rules: [{ kind: "defeatedWithoutThreat", target: { self: true } }] });
   });
 
+  it("afterThatCardPlayed: a delayed effect tied to the card paid for (#1208 Magic and Technology)", () => {
+    const counter = addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" })));
+    expect(afterThatCardPlayed(eventTarget, counter)).toEqual({
+      kind: "afterThatCardPlayed",
+      card: { kind: "eventTarget" },
+      effects: [counter],
+    });
+    expect(ENGINE_ONLY_DSL_EXAMPLES["engine-only.after-that-card-played"]).toMatchObject({
+      trigger: { kind: "response", on: { on: "resourcesSpent", targetIs: { categories: ["upgrade", "event"] } } },
+      effects: [{ kind: "afterThatCardPlayed", card: { kind: "eventTarget" } }],
+    });
+    // Its effects are an effect slot: the validator walks them like any delayed effect's.
+    expect(validateDefinition({ trigger: { kind: "action" }, effects: [afterThatCardPlayed(self)] })).toEqual([]);
+  });
+
   it("every example passes the DSL's validator and there is one per primitive", () => {
     expect(engineOnlyDslProblems()).toEqual([]);
     expect(Object.keys(ENGINE_ONLY_DSL_EXAMPLES).sort()).toEqual([
       "engine-only.activates-before-villain",
       "engine-only.activation-boost-card",
+      "engine-only.after-that-card-played",
       "engine-only.agile",
       "engine-only.ally-basic-power-no-consequential",
       "engine-only.any-counter-cost",

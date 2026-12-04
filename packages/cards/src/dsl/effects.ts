@@ -1678,7 +1678,7 @@ export const increaseNextCardCost = (
 /**
  * "Discard this obligation after you play an event" (Physical Toll, `drs` pack): a delayed effect whose timing
  * point is the next matching card that player plays, the sibling of `atEndOfRound`/`atEndOfAttack`. Fires once,
- * after that card's play has finished resolving, whatever round that is.
+ * as that card's play finishes and before any "after you play" response to it, whatever round that is.
  */
 export const afterNextCardPlayed = (
   player: PlayerRef,
@@ -1689,6 +1689,20 @@ export const afterNextCardPlayed = (
   player,
   effects,
   ...(cardFilter ? { cardFilter } : {}),
+});
+
+/**
+ * "After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech upgrade you
+ * control" once that card is in play (Magic and Technology, community pack `infamous-iron-man`; issue #1208): a delayed
+ * effect tied to the play of the card `card` names, the card being paid for (`eventTarget` in a response to
+ * `on.youSpendThis({ toPlay })`, `chosen("paidFor")` in a resource ability's effects). Fires once, as that card's play
+ * finishes and before any "after you play" response to it, so a card it paid for is in play by then; a card played
+ * inside that play does not fire it. A canceled card is still played (RRG 1.8 "Cancel", p. 11), so it fires for one too.
+ */
+export const afterThatCardPlayed = (card: TargetRef, ...effects: readonly EffectSpec[]): EffectSpec => ({
+  kind: "afterThatCardPlayed",
+  card,
+  effects,
 });
 
 // ---------------------------------------------------------------------------

@@ -30,6 +30,7 @@ describe("lastingDurationWords", () => {
       { kind: "untilCardPlayed", playerId: "p1" },
       { kind: "endOfPlayerTurn", playerId: "p1" },
       { kind: "nextBasicPower", characterIds: [], powers: ["attack", "thwart"] },
+      { kind: "endOfCardPlay", frameId: "f1", instanceId: "i1" },
     ] as unknown as LastingDuration[];
     for (const duration of durations) {
       expect(lastingDurationWords(duration), duration.kind).not.toMatch(/[a-z][A-Z]/);

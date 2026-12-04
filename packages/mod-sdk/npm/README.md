@@ -43,6 +43,12 @@ export default definePackAbilities({
 
 An ability id is `<card code>.<slug>`. `definePackAbilities` checks every definition and throws on the first problem.
 
+"After you use this card to pay for a card, … once that card is played" is `afterThatCardPlayed(eventTarget, ...effects)`
+in a response to `on.youSpendThis({ toPlay })` (or `chosen("paidFor")` in a resource ability's effects): the effects
+resolve as that card's own play finishes, before any "after you play" response to it, and not on a card played inside
+it. A canceled card still counts as played, so they resolve for it too. `afterNextCardPlayed(you, filter, ...)` is "the
+next matching card you play", whichever it is.
+
 ## Alternate identity printings
 
 A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,
