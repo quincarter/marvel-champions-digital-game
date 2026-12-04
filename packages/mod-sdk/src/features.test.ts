@@ -197,6 +197,16 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:activeIn");
     // Exposed as counters: attacks deal 1 additional damage per counter on the attacked character (item 10).
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:attacksDealExtraDamage.perCounterOnTarget");
+    // "Your attacks deal 1 additional damage until the end of the phase" (`the-thing-dh` Take That!, #1182): the rule
+    // held by `applyRuleUntil`, scoped to your identity's attacks.
+    for (const feature of [
+      "expr:attacksDealExtraDamage",
+      "expr:attacksDealExtraDamage.amount",
+      "expr:attacksDealExtraDamage.target",
+      "expr:attacksDealExtraDamage.attacker",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
   });
 
   it("TARGET_QUERY_FIELDS is every field of the engine's TargetQuery interface", () => {

@@ -1479,6 +1479,28 @@ export const thatAttackGainsKeywords = (keywords: readonly AttackKeyword[]): Eff
  * `modifyAttack({ noBoost: true })`, which deals no boost card at all. Outside an attack or activation it does nothing.
  */
 export const ignoreBoostForThisAttack = (): EffectSpec => applyRuleUntil({ kind: "ignoreBoost" }, "endOfAttack");
+/**
+ * "Your attacks deal 1 additional damage until the end of the phase." (community pack `the-thing-dh`, Take That!;
+ * #1182): `attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase")`. The
+ * lasting form of `attacksDealAdditionalDamage` (`RuleSpec attacksDealExtraDamage`): each instance of attack damage an
+ * attack by a character matching `attacker` deals to a character matching `target` is `amount` more, until `until`.
+ * `attacker` and `target` are read for the ability's controller ("your" is the player who resolved it), and two such
+ * effects add up.
+ */
+export const attacksDealAdditionalDamageUntil = (
+  amount: number,
+  opts: { readonly target: TargetQuery; readonly attacker?: TargetQuery },
+  until: "endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn" | "endOfPlayerPhase",
+): EffectSpec =>
+  applyRuleUntil(
+    {
+      kind: "attacksDealExtraDamage",
+      amount,
+      target: opts.target,
+      ...(opts.attacker ? { attacker: opts.attacker } : {}),
+    },
+    until,
+  );
 /** "You cannot change form until your next turn ends." */
 export const cannotChangeFormUntil = (
   until: "endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn",

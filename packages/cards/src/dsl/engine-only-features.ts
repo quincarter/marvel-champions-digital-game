@@ -41,6 +41,7 @@ import {
   anAttackableEnemy,
   applyRuleUntil,
   attack,
+  attacksDealAdditionalDamageUntil,
   blankTextBoxForPlayers,
   cancelBoostedActivation,
   cancelIt,
@@ -163,6 +164,12 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // "You cannot flip [a card] until the start of the next villain phase" (`applyRuleUntil` with a `cannotFlip` rule).
   "engine-only.lasting-flip-lock": action(
     applyRuleUntil({ kind: "cannotFlip", target: query("upgrade", { controller: "you" }) }, "nextVillainPhaseBegins"),
+  ),
+  // "After you discard a tough status card from The Thing, your attacks deal 1 additional damage until the end of the
+  // phase" (community pack `the-thing-dh`, Take That!; #1182): a lasting `attacksDealExtraDamage` rule with `attacker`.
+  "engine-only.attacks-deal-additional-damage-until": response(
+    on.statusDiscarded("tough", YOUR_IDENTITY),
+    attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase"),
   ),
   // "Discard 1 upgrade you control at random" (`CardSelector ref.random`: a seeded random pick among cards in play).
   "engine-only.random-in-play": action(

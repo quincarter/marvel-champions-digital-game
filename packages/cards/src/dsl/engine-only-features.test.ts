@@ -28,6 +28,7 @@ import {
 } from "./abilities.js";
 import {
   attack,
+  attacksDealAdditionalDamageUntil,
   cancelBoostedActivation,
   blankTextBoxForPlayers,
   blankTextBoxUntil,
@@ -317,6 +318,21 @@ describe("engine-only DSL primitives", () => {
     });
   });
 
+  it("attacksDealAdditionalDamageUntil is applyRuleUntil of the attacksDealExtraDamage rule (the-thing-dh, #1182)", () => {
+    expect(
+      attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: query("identity") }, "endOfPhase"),
+    ).toEqual({
+      kind: "applyRuleUntil",
+      rule: { kind: "attacksDealExtraDamage", amount: 1, target: query("enemy"), attacker: query("identity") },
+      until: "endOfPhase",
+    });
+    expect(attacksDealAdditionalDamageUntil(2, { target: query("enemy") }, "endOfRound")).toEqual({
+      kind: "applyRuleUntil",
+      rule: { kind: "attacksDealExtraDamage", amount: 2, target: query("enemy") },
+      until: "endOfRound",
+    });
+  });
+
   it("every example passes the DSL's validator and there is one per primitive", () => {
     expect(engineOnlyDslProblems()).toEqual([]);
     expect(Object.keys(ENGINE_ONLY_DSL_EXAMPLES).sort()).toEqual([
@@ -326,6 +342,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.attached-only-in-play",
       "engine-only.attack-ignores-guard",
       "engine-only.attacked-by-enemy-extra-boost",
+      "engine-only.attacks-deal-additional-damage-until",
       "engine-only.basic-power-boost",
       "engine-only.boost-cancels-activation",
       "engine-only.boost-icons-multiplied",
