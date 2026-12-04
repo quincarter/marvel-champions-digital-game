@@ -930,6 +930,12 @@ function checkTrigger(definition: AbilityDefinition, problems: string[]): void {
     // Nor has a status card about to be given (docs/phase7-wave9.md §3.33): "after" answers `statusPlaced`.
     if (kinds.includes("statusBeingGiven"))
       problems.push("statusBeingGiven is interrupt-only: after a status card is placed is on.statusPlaced");
+    // Nor has a reveal in progress (`on.encounterCardRevealed`): "after you reveal an encounter card" answers the
+    // finished reveal, `cardRevealed` (RRG 1.8 "Reveal", p. 38).
+    if (kinds.includes("encounterCardRevealing"))
+      problems.push(
+        "encounterCardRevealing is interrupt-only: after an encounter card is revealed is on.youRevealEncounterCard (cardRevealed)",
+      );
     // Nor has an encounter card about to be dealt (docs/phase7-wave9.md §3.45): "after" answers `encounterCardDealt`.
     if (kinds.includes("encounterCardBeingDealt"))
       problems.push("encounterCardBeingDealt is interrupt-only: after a player is dealt a card is encounterCardDealt");
