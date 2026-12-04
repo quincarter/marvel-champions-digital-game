@@ -12,9 +12,10 @@
  * `forEachCard` over one, a `superlative` among one, or a choice `inSlot` of a slot bound that way. A slot any other
  * effect also binds (a `bind`, an unrecognised binder) is not "yours", so one "yours" binding never vouches for it.
  *
- * Known false "no"s, left as no one's until a card needs them (RRG 1.8 p. 49 arguably makes that player the
- * performer): a query whose `anyOf` branches each say `controller: "you"` without the query itself saying it, and a
- * `forEachPlayer` over a `controlledBy` the scoped player ("each player discards an upgrade they control").
+ * A query whose `anyOf` branches each name cards "you" control is such a group too ("an upgrade or a support you
+ * control"). Known false "no", left as no one's until a card needs it (RRG 1.8 p. 49 arguably makes that player the
+ * performer): a `forEachPlayer` over a `controlledBy` the scoped player ("each player discards an upgrade they
+ * control").
  */
 import type { Ctx } from "../ctx.js";
 import type { CardSelector, TargetQuery, TargetRef } from "../spec.js";
@@ -101,7 +102,10 @@ class YouScope {
     if (query === null || typeof query !== "object") return false;
     const q = query as TargetQuery;
     if (q.controller === "you" || q.controlledBy?.kind === "controller") return true;
-    return q.inSlot !== undefined && this.slot(q.inSlot);
+    if (q.inSlot !== undefined && this.slot(q.inSlot)) return true;
+    // "Discard an upgrade or a support you control": every card the union matches is one "you" control when each of
+    // its branches is limited so (the query's other fields only narrow it further). An empty list matches nothing.
+    return q.anyOf !== undefined && q.anyOf.length > 0 && q.anyOf.every((branch) => this.query(branch));
   }
 
   selector(selector: unknown): boolean {

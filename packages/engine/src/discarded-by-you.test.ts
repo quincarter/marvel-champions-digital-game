@@ -200,7 +200,34 @@ const CONTROLLED_BY_YOU = sources("controlled-by-you", [
   },
   { kind: "discardFromPlay", target: { kind: "slot", slot: "u" } },
 ]);
+// "Discard an upgrade or a minion you control." (an `anyOf` each of whose branches is limited to cards you control)
+const ANY_OF_YOURS = sources("any-of-yours", [
+  {
+    kind: "chooseTarget",
+    slot: "u",
+    query: {
+      anyOf: [
+        { name: "board", controller: "you" },
+        { categories: ["minion"], controller: "you" },
+      ],
+    },
+    chooser: { kind: "controller" },
+  },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "u" } },
+]);
+// "Discard an upgrade you control or a minion." (one branch is not limited to cards you control): not yours.
+const ANY_OF_MIXED = sources("any-of-mixed", [
+  {
+    kind: "chooseTarget",
+    slot: "u",
+    query: { anyOf: [{ name: "board", controller: "you" }, { categories: ["minion"] }] },
+    chooser: { kind: "controller" },
+  },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "u" } },
+]);
 const ALL = [
+  ANY_OF_YOURS,
+  ANY_OF_MIXED,
   DISCARD,
   TO_DISCARD,
   TO_HAND,
@@ -353,7 +380,7 @@ describe("cardLeavesPlay.discardedBy: 'when you discard [this card]'", () => {
   it("an encounter card's effect that discards a card you control is you discarding it, however it is picked", () => {
     // RRG v1.8 "You, Your", p. 49: the player resolving the effect performs the discard, whether the card is chosen
     // (`chooseCards`), ranked (a superlative over cards you control) or bound (`bindTargets`).
-    for (const source of [CHOOSE_YOURS, LOWEST_YOURS, BOUND_YOURS, FOR_EACH_YOURS, CONTROLLED_BY_YOU]) {
+    for (const source of [CHOOSE_YOURS, LOWEST_YOURS, BOUND_YOURS, FOR_EACH_YOURS, CONTROLLED_BY_YOU, ANY_OF_YOURS]) {
       const t = table();
       const { state, events } = resolve(t.state, source, "encounter");
       expect(discarders(events, t.board), source.event.id).toEqual([P1]);
@@ -372,7 +399,7 @@ describe("cardLeavesPlay.discardedBy: 'when you discard [this card]'", () => {
   });
 
   it("a slot not only of cards you control is not you discarding: mixed branches, inSlot, a rebind, another binder", () => {
-    for (const source of [BRANCHES, IN_SLOT_EACH, FOR_EACH_MIXED, ALSO_BOUND, ALSO_CHOSEN]) {
+    for (const source of [BRANCHES, IN_SLOT_EACH, FOR_EACH_MIXED, ALSO_BOUND, ALSO_CHOSEN, ANY_OF_MIXED]) {
       const t = table();
       const { state, events } = resolve(t.state, source, "encounter");
       expect(discarders(events, t.board), source.event.id).toEqual([]);
