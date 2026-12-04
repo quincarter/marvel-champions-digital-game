@@ -182,7 +182,7 @@ function note(state: GameState, id: InstanceId, replaced: boolean): GameState {
         return {
           ...frame,
           members: frame.members.map((member) =>
-            member.cancelled ? member : { ...member, event: mark(member.event) },
+            member.cancelled || member.notDealt === true ? member : { ...member, event: mark(member.event) },
           ),
         };
       }

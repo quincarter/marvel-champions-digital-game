@@ -2418,7 +2418,7 @@ export type GameEvent =
    * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at
    * once; `resolve/damage-group.ts`) has placed its members' damage, or was taken off before placing any. One entry
    * per member, in member order: `taken` is the damage actually placed on that member's target (0 included: a tough
-   * status card, a prevention to 0, a cancelled member), measured as the group applied it, so it is that member's
+   * status card, a prevention to 0, a cancelled member, a target that left play before it was dealt), measured as the group applied it, so it is that member's
    * alone even when another member, or a nested effect, damaged the same character. `aborted`: the group was taken off
    * before its damage was placed (an attack ended by a player's elimination, RRG 1.8 p. 34), so every `taken` is 0.
    * Logged before the group's defeat sweep and response windows. Informational only: nothing in the engine reads it
