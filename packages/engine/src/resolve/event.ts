@@ -355,7 +355,13 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // timing priority over triggered abilities" (ruling January 17, 2026 (3) #2, on RRG 1.8 "Piercing", p. 32).
       const pierced =
         interrupts && frame.event.kind === "dealDamage" ? pierceBeforeInterrupts(ctx, frame.event) : frame.event;
-      if (pierced !== frame.event) setFrame(ctx, { ...frame, stage: "apply", event: pierced });
+      if (pierced !== frame.event) {
+        setFrame(ctx, { ...frame, stage: "apply", event: pierced });
+        // `<bind>.toughDiscarded` counts them now, as they go: an interrupt may still cancel or redirect the damage,
+        // and the tough cards were discarded this way all the same (`reportResults` reports it either way).
+        if (pierced.kind === "dealDamage" && (pierced.toughPierced ?? 0) > 0)
+          addFrameVars(ctx, frame.frameId, { [TOUGH_DISCARDED_RESULT]: pierced.toughPierced ?? 0 });
+      }
       // With no "would deal / be dealt" interrupt to run first, the window opens at step 3 ("would take"): the
       // constant modifiers to the damage taken have applied by then (`damageConstantsBeforeWouldTake`).
       const opened =
@@ -1020,6 +1026,10 @@ function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void
   if (prefix === null) return;
   const delta: Record<string, number> = { [`${prefix}.made`]: happened ? 1 : 0 };
   if (happened) for (const [key, amount] of Object.entries(frame.vars)) delta[`${prefix}.${key}`] = amount;
+  // Tough cards piercing discarded before an interrupt cancelled or redirected this damage stay discarded
+  // (`pierceBeforeInterrupts`), so "if a tough status card was discarded this way" still reads them.
+  else if (frame.vars[TOUGH_DISCARDED_RESULT])
+    delta[`${prefix}.${TOUGH_DISCARDED_RESULT}`] = frame.vars[TOUGH_DISCARDED_RESULT];
   addFrameVars(ctx, frameId, delta);
   if (happened) {
     const slots: Record<string, readonly InstanceId[]> = {};
@@ -2020,11 +2030,13 @@ export function applyDamage(
   // An attack that deals no damage (amount 0: a defense that covered it all) discards nothing, RRG 1.8 p. 32.
   // Each pierced tough card is announced (docs/phase7-wave6.md §3.5); their shared window opens once the damage and any
   // defeat it starts have resolved, since those are pushed above it.
-  const pierced = event.toughPierced !== undefined ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event);
+  const piercedEarlier = event.toughPierced !== undefined;
+  const pierced = piercedEarlier ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event);
   announceStatusDiscarded(ctx, pierced);
   // `<bind>.toughDiscarded`: the tough status cards this damage discarded, by piercing or by using one to prevent it
-  // ("If a tough status card was discarded this way", community pack `the-thing-dh`, Yancy Street Gang).
-  if (pierced.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: pierced.length });
+  // ("If a tough status card was discarded this way", community pack `the-thing-dh`, Yancy Street Gang). Those pierced
+  // ahead of an interrupt window were counted then (`pierceBeforeInterrupts`' caller), so only these are added here.
+  if (!piercedEarlier && pierced.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: pierced.length });
   // RRG 1.8 "In Play and Out of Play" (p. 23): abilities "only interact with … cards that are in play". Damage waiting
   // on the stack for a card that has since left play (an ally's consequential damage after Speed Demon's attack
   // defeated it, docs/phase7-wave4.md §4 Q20) is not dealt, rather than left on the discarded card.
@@ -2183,6 +2195,8 @@ export function applyDamage(
     // One tough card is used up (RRG 1.8 "Tough", p. 44), and announced (docs/phase7-wave6.md §3.5).
     const used = discardStatusCards(ctx, event.targetInstanceId, "tough", "preventedDamage", target.statuses.tough - 1);
     announceStatusDiscarded(ctx, used);
+    // Engine interpretation (no source answers it): a tough card used up preventing the damage was also "discarded
+    // this way", so `<bind>.toughDiscarded` counts it. Yancy Street Gang's piercing damage never reaches here.
     if (used.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: used.length });
     return;
   }

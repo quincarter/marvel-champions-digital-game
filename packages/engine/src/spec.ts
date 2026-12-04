@@ -2203,7 +2203,9 @@ export type EffectSpec =
        * the target's tough status cards are discarded before the damage is dealt, and the damage is still dealt, as an
        * attack with piercing does (RRG 1.8 "Piercing", p. 32). Stamped on the damage event as `piercing`; it pierces
        * whether or not the damage is an attack's. With `bind`, `<bind>.toughDiscarded` is how many tough status cards
-       * this damage discarded (0 when the target had none).
+       * this damage discarded (0 when the target had none), reported even when an interrupt then cancels the damage.
+       * Reported for a single target only: damage to several characters resolves as a damage group, which carries
+       * no results of its own.
        */
       readonly piercing?: true;
       /**
