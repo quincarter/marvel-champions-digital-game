@@ -159,8 +159,12 @@ if (dryRun) {
   process.exit(0);
 }
 // GitHub refuses an inline comment on a file whose diff it will not show ("Diff entry <file> diff is too large", a large
-// generated file): that file's findings move to the review's body and the review is posted again.
+// generated file): that file's findings move to the review's body and the review is posted again. It refuses the whole
+// review with "Line could not be resolved" when any comment's line is not in its diff, without saying which: the
+// comments are posted on their last line only, and if that is refused too, every finding moves to the body, so the
+// review always posts.
 let posted = null;
+let unresolved = 0;
 while (!posted) {
   try {
     posted = JSON.parse(
@@ -173,7 +177,16 @@ while (!posted) {
     const tooLarge = new Set(
       [...[err.stdout, err.stderr].join(" ").matchAll(/Diff entry (\S+) diff is too large/g)].map((m) => m[1]),
     );
-    const moved = comments.filter((c) => tooLarge.has(c.path));
+    const lineRefused = /Line could not be resolved/.test([err.stdout, err.stderr].join(" "));
+    if (lineRefused && unresolved === 0 && comments.some((c) => c.start_line)) {
+      unresolved++;
+      for (const c of comments) {
+        delete c.start_line;
+        delete c.start_side;
+      }
+      continue;
+    }
+    const moved = lineRefused ? [...comments] : comments.filter((c) => tooLarge.has(c.path));
     if (moved.length === 0) throw err;
     for (const c of moved) {
       comments.splice(comments.indexOf(c), 1);
