@@ -278,7 +278,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase"),
   ),
   // "After you heal 4 or more damage from Ben Grimm, give him a tough status card" (community pack `the-thing-dh`,
-  // Ever-Lovin' Blue-Eyed Thing; #1165): `on.healed` `byYou`, which hears your basic recovery's healing too.
+  // Ever-Lovin' Blue-Eyed Thing; #1165): `on.healed` `byYou`, which hears your basic recovery's healing too. `byYou`
+  // is for text that says "you heal"; for "after Ben Grimm heals" (any source) leave it out.
   "engine-only.healed": response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity)),
   // "After you pay for an event using a [energy] resource, …" (community pack `namor-ody`, Neptune's Trident; #1175):
   // `on.youPaidFor`, a response after the costs are paid and before that event resolves.

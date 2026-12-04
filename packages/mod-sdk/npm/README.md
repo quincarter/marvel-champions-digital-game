@@ -133,8 +133,8 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
   attachTo })`, `encounterTop`, `encounterInPlay` (as revealed: a minion engaged with the player, a side scheme or environment in the
   villain area),
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
-  `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `scenario`, `seed`, `form`,
-  `keepOpeningHand`.
+  `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `identityPrinting` (an alternate
+  printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`.
 - Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo })`, `useAbility(card, "<code>.<slug>")`,
   `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
   `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.

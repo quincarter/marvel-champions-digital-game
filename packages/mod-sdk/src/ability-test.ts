@@ -64,6 +64,11 @@ export interface AbilityTestOptions {
   /** A Core scenario id (`rhino`, `klaw`, `ultron`). Default `rhino`. */
   readonly scenario?: string;
   readonly seed?: number;
+  /**
+   * An alternate printing of the seat's identity to play (`alternatePrintings`, `identity:alternatePrintings`): the
+   * printing's id (the full id, or the code inside the pack), seated as the deck builder seats it.
+   */
+  readonly identityPrinting?: string;
   /** The identity's starting form. Default `"hero"`. */
   readonly form?: AbilityTestForm;
   /** Keep the opening hand instead of emptying it into the deck. Default false: the hand starts empty. */
@@ -560,6 +565,10 @@ export class AbilityTest {
   }
 }
 
+/** A printing named by its full id, or by its code inside the pack (`01c` becomes `x.<pack>.01c`). */
+const printingIdOf = (printing: string, prefix: string): string =>
+  printing.includes(".") ? printing : `${prefix}${printing}`;
+
 const starterDeckOf = (pack: PackInput, id: string): StarterDeck => {
   const deck = [...(pack.decks ?? []), ...CORE_STARTER_DECKS].find((d) => String(d.id) === id);
   if (!deck) throw new Error(`no deck "${id}" in the pack or the base game`);
@@ -608,6 +617,9 @@ export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): 
       players: [
         {
           identityCardId: seat.identityCardId,
+          ...(options.identityPrinting === undefined
+            ? {}
+            : { identityPrinting: toCardId(printingIdOf(options.identityPrinting, prefix)) }),
           ...(seat.aspects ? { aspects: seat.aspects } : {}),
           deck: paddedDeck(seat),
         },

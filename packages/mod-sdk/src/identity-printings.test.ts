@@ -2,6 +2,7 @@ import { PLAYABLE_DEPS, playableStarterDeckSetup, type PlayableScenarioOptions }
 import { PLAYABLE_CARDS, identityPrintingChoices, type HeroIdentityCard, type PackManifest } from "@mc/content";
 import { createGame, handSize, maxHitPoints, playerId, unscriptedCards, type GameState } from "@mc/engine";
 import { describe, expect, it } from "vitest";
+import { abilityTest } from "./ability-test.js";
 import { tinyPack } from "./fixtures/load.js";
 import { campaignGameWithPacks, cardPoolWithPack, gameDepsWithPack, scenarioWithPacks } from "./game.js";
 import { sha256Hex } from "./sha256.js";
@@ -308,5 +309,21 @@ describe("mod SDK: printings of an identity the pack does not own (a base-game h
     const campaign = campaignGameWithPacks(start as never, [pack]);
     expect(campaign.players[0]!.identityPrinting).toBe(FF.id);
     expect((campaign.cards.find((card) => card.id === SPIDER) as HeroIdentityCard).alternatePrintings).toHaveLength(1);
+  });
+});
+
+describe("abilityTest seats an identity printing", () => {
+  it("plays the printing's face and stats, named by its code inside the pack", async () => {
+    const input = await withPrintings([PRINTING]);
+    const t = abilityTest(input, { hero: "01a", identityPrinting: "01f" });
+    const player = t.state.players[0]!;
+    expect(t.state.instances[player.identity.instanceId]!.cardId).toBe(IDENTITY);
+    expect(player.identityPrinting).toBe("x.tiny-pack.01f");
+    expect(maxHitPoints(t.state, player.identity.instanceId, t.deps)).toBe(13);
+  });
+
+  it("an unknown printing is refused at setup", async () => {
+    const input = await withPrintings([PRINTING]);
+    expect(() => abilityTest(input, { hero: "01a", identityPrinting: "01z" })).toThrow(/no printing/);
   });
 });
