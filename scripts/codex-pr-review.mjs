@@ -18,7 +18,8 @@ const FOCUS =
   "the engine/content/client boundaries and the standing client rules. " +
   // The companion's prompt prefers one strong finding over several; a PR review wants them all in one pass, so each
   // round of fixes is not followed by a new finding that was there all along.
-  "Review the whole diff before answering and report every material finding you can defend, in this one review: " +
+  "This focus overrides the calibration rule that prefers one strong finding over several: " +
+  "review every changed file before answering and report every material finding you can defend, in this one review: " +
   "do not stop at the first or the strongest, and do not hold any back for a later pass. " +
   "Each finding stays held to the finding bar and grounding rules; list them all, most severe first.";
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
