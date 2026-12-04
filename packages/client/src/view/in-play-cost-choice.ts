@@ -22,12 +22,13 @@ import {
   inPlayCostCandidates,
   inPlayPicksOf,
   minimumChosenX,
+  PRINTED_X_VAR,
   resolveValue,
-  sizedAtX,
   statusPickUnits,
   type AbilityCost,
   type AbilityDefinition,
   type CostChoices,
+  type CostSelection,
   type EngineDeps,
   type GameState,
   type InPlayCombined,
@@ -100,10 +101,11 @@ function abilityOf(
 const X_PICK_PROBE = 30;
 
 /**
- * The sizes a pick sized by a value can take (`InPlayCostPick.count`; Radiate's "X enemies" on an event printed with
- * cost X): its count read at each X the play may name, from the card's least (`minimumChosenX`), as the engine sizes it
- * (`sizedAtX`). The player names X by how many they pick; the payment step then holds X to it. Null when no X gives
- * a size of at least 1.
+ * The sizes a pick sized by a value can take (`InPlayCostPick.count`). Two Xs size it, as the engine's `planCost` binds
+ * them: a chosen X (`chooseX`, `selection.x`: the player's answer to the X prompt, bound under its own name), which is
+ * known by now and so fixes the size, and the X printed on an event's cost (Radiate), which the pick itself names:
+ * probed from the card's least (`minimumChosenX`) as the engine sizes it (`sizeCostPicks`), the payment step then holding X
+ * to the number picked. Null when no X gives a size of at least 1.
  */
 function countedPickRange(
   state: GameState,
@@ -112,14 +114,35 @@ function countedPickRange(
   action: LegalAction["action"],
   cost: AbilityCost,
   abilityId: AbilityId | undefined,
+  selection: CostSelection | undefined,
 ): { readonly min: number; readonly max: number } | null {
-  if (action.kind !== "playCard") return null;
-  const least = minimumChosenX(state, deps, action.instanceId, abilityId);
-  const sizes = Array.from({ length: X_PICK_PROBE + 1 }, (_, i) => {
-    const pick = sizedAtX(state, deps, action.instanceId, playerId, cost, least + i)?.chooseTargets;
-    return pick && pick.count === undefined ? pick.min : 0;
-  }).filter((n) => n >= 1);
-  return sizes.length === 0 ? null : { min: Math.min(...sizes), max: Math.max(...sizes) };
+  const chosen: Record<string, number> =
+    cost.chooseX && selection?.x !== undefined ? { [cost.chooseX.bind]: selection.x } : {};
+  if (action.kind !== "playCard" && action.kind !== "useAbility") return null;
+  const sizeAt = (vars: Readonly<Record<string, number>>): number => {
+    const count = cost.chooseTargets?.count;
+    if (!count) return 0;
+    // As `sizeCostPicks` reads it: the count under these vars, floored (a count below 1 chooses nothing).
+    const context = {
+      selfInstanceId: action.instanceId,
+      controllerId: playerId,
+      event: null,
+      bindings: {},
+      vars,
+      deps,
+    };
+    return Math.max(0, Math.floor(resolveValue(state, count, context, deps)));
+  };
+  // A chosen X not yet answered leaves the size unknown: the ability's own prompt asks X before this picker opens.
+  if (cost.chooseX && selection?.x === undefined) return null;
+  const sizes =
+    action.kind === "playCard"
+      ? Array.from({ length: X_PICK_PROBE + 1 }, (_, i) =>
+          sizeAt({ ...chosen, [PRINTED_X_VAR]: minimumChosenX(state, deps, action.instanceId, abilityId) + i }),
+        )
+      : [sizeAt(chosen)];
+  const sized = sizes.filter((n) => n >= 1);
+  return sized.length === 0 ? null : { min: Math.min(...sized), max: Math.max(...sized) };
 }
 
 /**
@@ -151,15 +174,18 @@ export function beginInPlayCostChoice(
   state: GameState,
   deps: EngineDeps,
   action: LegalAction,
-  branch?: number,
+  /** What the payer has answered so far: the branch, counters and X (`CostSelection`), which size and shape the pick. */
+  selection?: CostSelection,
 ): InPlayCostChoiceState | null {
   const ref = action.action;
   if (ref.kind !== "playCard" && ref.kind !== "useAbility") return null;
   const playerId = action.example.playerId;
   const abilityId = playedAbilityOf(action);
-  const cost = costOnBranch(actionAbilityCost(state, deps, playerId, ref, abilityId), action, branch);
+  const cost = costOnBranch(actionAbilityCost(state, deps, playerId, ref, abilityId), action, selection?.branch);
   // A pick sized by X (`InPlayCostPick.count`): any size an X could give, the most the table offers at the top.
-  const counted = cost?.chooseTargets?.count ? countedPickRange(state, deps, playerId, ref, cost, abilityId) : null;
+  const counted = cost?.chooseTargets?.count
+    ? countedPickRange(state, deps, playerId, ref, cost, abilityId, selection)
+    : null;
   const found = inPlayPicksOf(cost).map(({ mode, pick }) => ({
     mode,
     pick,

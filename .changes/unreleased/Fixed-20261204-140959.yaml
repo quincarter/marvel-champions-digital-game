@@ -1,0 +1,3 @@
+kind: Fixed
+body: An ability whose cost chooses X and then picks X cards in play ("choose X, exhaust X allies") asks for exactly X cards and sends X with the picks
+time: 2026-12-04T14:09:59.933752-05:00

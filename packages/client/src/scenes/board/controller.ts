@@ -1753,7 +1753,7 @@ export class BoardController {
     if (!game) return false;
     // The one payable branch when nobody asked which: Confirm's payment step reads its cost, not the first branch's.
     const selection = mergedCostSelection(entry, costSelection);
-    const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection?.branch);
+    const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection);
     if (!choice) return false;
     this.#selection = {
       kind: "choosingInPlayCost",
