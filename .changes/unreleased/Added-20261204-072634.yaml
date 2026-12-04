@@ -1,0 +1,3 @@
+kind: Added
+body: 'Mod SDK: abilityTest.useAbility takes cost picks, validatePackDeck runs the deck builder''s check on a pack deck, and canPlayFromHand with a cost reduction is a supported feature'
+time: 2026-12-04T07:26:34.2248-05:00

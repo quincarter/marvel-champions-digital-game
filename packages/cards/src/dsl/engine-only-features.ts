@@ -98,7 +98,7 @@ import {
   removeAllCounters,
   removeCounter,
 } from "./abilities.js";
-import { varOf } from "./values.js";
+import { canPlayFromHand, varOf } from "./values.js";
 // The Focus keyword (#1169).
 import { alterEgoAction, spendWithKeyword } from "./abilities.js";
 import { paidWithOnlyKeyword } from "./values.js";
@@ -493,6 +493,15 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   ),
   // "Change your form. Then, if you changed to [Invisible] …" (Spectral Shift, community pack `invisible-woman-dh`;
   // #1173): `changeForm.bind`, `<bind>.changed` 0 when the change was stopped.
+  // The same play gated on whether one can be made: "play a card from your hand, reducing its cost by 1" is offered only
+  // while a card could be played with that reduction (`canPlayFromHand` with `reduction`; Matter Manipulation,
+  // community pack `powerhouse-dh`).
+  "engine-only.play-if-playable-reduced": action(
+    ifThen(
+      canPlayFromHand(undefined, you, { kind: "const", value: 1 }),
+      playFromHandReducingCost(1, you, { bind: "played" }),
+    ),
+  ),
   "engine-only.change-form-if-changed": action(
     changeForm(you, undefined, { bind: "shift" }),
     ifThen(allOf(varAtLeast("shift.changed"), youHaveTrait(trait("Invisible"))), draw(1)),

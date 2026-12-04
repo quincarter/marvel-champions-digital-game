@@ -458,6 +458,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.paid-only-with-keyword",
       "engine-only.per-player-blank",
       "engine-only.piercing-damage",
+      "engine-only.play-if-playable-reduced",
       "engine-only.play-if-you-do",
       "engine-only.played-event-damaged",
       "engine-only.played-event-schemes",

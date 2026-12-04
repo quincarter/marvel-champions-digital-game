@@ -82,6 +82,16 @@ export interface PlayOptions {
   readonly attachTo?: InstanceId;
 }
 
+/**
+ * The cost's own picks for `useAbility`, as the `useAbility` command takes them: `costChoices` (the cards a cost
+ * discards, exhausts or removes counters from, by its slot) and `costSelection` (an either/or cost's branch, an X, a
+ * counter count). Left out, the engine takes the fewest it can, which a cost needing several cards refuses.
+ */
+export interface AbilityCostPicks {
+  readonly costChoices?: Extract<Command, { type: "useAbility" }>["costChoices"];
+  readonly costSelection?: Extract<Command, { type: "useAbility" }>["costSelection"];
+}
+
 const P1 = playerId("p1");
 // Core's basic resource cards (Energy, Genius, Strength): each pays 2 resources of its type, plus wild.
 const RESOURCE_CARDS = ["01088", "01089", "01090"] as const;
@@ -317,13 +327,15 @@ export class AbilityTest {
   }
 
   /** Uses an ability of a card in play (`ability` is the slug inside the pack, `"02.my-action"`, or the full id). */
-  useAbility(card: InstanceId, ability: string, pay: readonly InstanceId[] = []): this {
+  useAbility(card: InstanceId, ability: string, pay: readonly InstanceId[] = [], cost: AbilityCostPicks = {}): this {
     return this.do({
       type: "useAbility",
       playerId: this.player,
       cardInstanceId: card,
       abilityId: this.abilityIdOf(ability) as never,
       payment: pay.map((fromHand): Payment => ({ fromHand })),
+      ...(cost.costChoices ? { costChoices: cost.costChoices } : {}),
+      ...(cost.costSelection ? { costSelection: cost.costSelection } : {}),
     });
   }
 

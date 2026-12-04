@@ -6,12 +6,14 @@
  */
 export { AbilityTest, abilityTest } from "../src/ability-test.ts";
 export type {
+  AbilityCostPicks,
   AbilityStatus,
   AbilityTestForm,
   AbilityTestOptions,
   OptionMatcher,
   PlayOptions,
 } from "../src/ability-test.ts";
+export { validatePackDeck } from "../src/deck-check.ts";
 export { SMOKE_BASE_DECK, SMOKE_SCENARIOS, smokeTestPack } from "../src/smoke.ts";
 export type { SmokeGame, SmokeOptions, SmokeResult } from "../src/smoke.ts";
 export { playToOutcome } from "@mc/cards/testing";
