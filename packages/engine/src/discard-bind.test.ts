@@ -17,7 +17,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { stubAlly, stubEvent, stubSupport, stubUpgrade } from "./testing/fixtures.js";
 import { giveCard } from "./testing/scenario.js";
-import { gameAtFirstTurn, P1, playerCardIntoPlay, playFree } from "./testing/wave3.js";
+import { gameAtFirstTurn, P1, P2, playerCardIntoPlay, playFree } from "./testing/wave3.js";
 
 const you = { kind: "controller" } as const;
 const n = (value: number) => ({ kind: "const", value }) as const;
@@ -57,7 +57,34 @@ const DISCARD_HAND_CHOSEN = event("discard-hand-chosen", [
   { kind: "discardFromHand", player: you, amount: n(1), bind: "gone" },
 ]);
 const DISCARD_PAL = event("discard-pal", [{ kind: "discardFromPlay", target: named("pal"), bind: "gone" }]);
-const EVENTS = [DISCARD_ALLIES, DISCARD_BUDDY, DISCARD_PAL, DISCARD_HAND, DISCARD_HAND_CHOSEN];
+/** Two discards on one frame reusing one bind; the second finds nothing left to discard. */
+const DISCARD_BUDDY_TWICE = event("discard-buddy-twice", [
+  { kind: "discardFromPlay", target: named("buddy"), bind: "gone" },
+  { kind: "discardFromPlay", target: named("buddy"), bind: "gone" },
+]);
+const DISCARD_HAND_TWICE = event("discard-hand-twice", [
+  { kind: "discardFromHand", player: you, amount: n(1), random: true, bind: "gone" },
+  { kind: "discardFromHand", player: you, amount: n(1), random: true, bind: "gone" },
+]);
+const DISCARD_HAND_THEN_CHOSEN = event("discard-hand-then-chosen", [
+  { kind: "discardFromHand", player: you, amount: n(1), random: true, bind: "gone" },
+  { kind: "discardFromHand", player: you, amount: n(1), bind: "gone" },
+]);
+/** "Each player discards 1 card from their hand": a chosen discard asked of each player in turn. */
+const EACH_DISCARDS = event("each-discards", [
+  { kind: "discardFromHand", player: { kind: "each" }, amount: n(1), bind: "gone" },
+]);
+const EVENTS = [
+  DISCARD_ALLIES,
+  DISCARD_BUDDY,
+  DISCARD_PAL,
+  DISCARD_HAND,
+  DISCARD_HAND_CHOSEN,
+  DISCARD_BUDDY_TWICE,
+  DISCARD_HAND_TWICE,
+  DISCARD_HAND_THEN_CHOSEN,
+  EACH_DISCARDS,
+];
 
 const def = (definition: AbilityDefinition) => definition;
 /** "Forced Interrupt: When [Pal] would be discarded from play, return it to its owner's hand instead." */
@@ -143,6 +170,8 @@ interface TableOptions {
    * `now`.
    */
   readonly noHandListener?: boolean;
+  /** Two players, each holding Junk and Gizmo (a chosen discard then asks each of them). */
+  readonly twoPlayers?: boolean;
 }
 
 function table(opts: TableOptions = {}): Table {
@@ -159,6 +188,7 @@ function table(opts: TableOptions = {}): Table {
   let state = gameAtFirstTurn({
     cards: [...all, ...EVENTS.map((e) => e.card)],
     deps,
+    ...(opts.twoPlayers ? { players: 2 } : {}),
     deck: [
       BOARD_CARD.id,
       BUDDY.id,
@@ -195,9 +225,15 @@ function table(opts: TableOptions = {}): Table {
   // Only the junk card in hand (the rest back in the deck), so a discard from hand has one card to take.
   state = {
     ...state,
-    players: state.players.map((p) => (p.playerId === P1 ? { ...p, deck: [...p.hand, ...p.deck], hand: [] } : p)),
+    players: state.players.map((p) =>
+      p.playerId === P1 || opts.twoPlayers ? { ...p, deck: [...p.hand, ...p.deck], hand: [] } : p,
+    ),
   };
   state = giveCard(state, P1, JUNK.id).state;
+  if (opts.twoPlayers) {
+    state = giveCard(state, P1, GIZMO.id).state;
+    state = giveCard(giveCard(state, P2, JUNK.id).state, P2, GIZMO.id).state;
+  }
   return { state, deps, board: board.id, buddy: buddy.id, pal: pal.id, gizmo };
 }
 
@@ -313,6 +349,44 @@ describe("discardFromHand bind", () => {
       expect(mustPlayer(state, P1).hand.length).toBe(1);
       expect(counters(state, t.board).count ?? 0).toBe(0);
       expect(counters(state, t.board).junk ?? 0).toBe(0);
+    }
+  });
+});
+
+describe("a bind is opened once per discard effect", () => {
+  it("a second discard reusing the bind reads only its own result (nothing), not the first one's", () => {
+    const t = table();
+    const { state, session } = playFree(t.state, t.deps, DISCARD_BUDDY_TWICE.card.id);
+    expect(mustPlayer(state, P1).discard).toContain(t.buddy);
+    expect(counters(state, t.board).count ?? 0).toBe(0);
+    expect(counters(state, t.board).buddy ?? 0).toBe(0);
+    expect(counters(state, t.board)).toMatchObject({ noAlly: 1 });
+    expectReplays(session, t.deps);
+  });
+
+  it("the same for a hand discard reused by a random or a chosen one with an empty hand", () => {
+    for (const played of [DISCARD_HAND_TWICE, DISCARD_HAND_THEN_CHOSEN]) {
+      const t = table();
+      const { state, session } = playFree(t.state, t.deps, played.card.id);
+      expect(mustPlayer(state, P1).hand).toEqual([]);
+      expect(counters(state, t.board).count ?? 0).toBe(0);
+      expect(counters(state, t.board).junk ?? 0).toBe(0);
+      expectReplays(session, t.deps);
+    }
+  });
+
+  it("a chosen discard asked of each player keeps every player's card as it resumes after each choice", () => {
+    for (const opts of [{}, { handWatcher: true }] as const) {
+      const t = table({ twoPlayers: true, ...opts });
+      const { state, session } = playFree(t.state, t.deps, EACH_DISCARDS.card.id);
+      // Each player chose (two answers in the log), so the effect ran again after the first answer.
+      expect(session.log.commands.filter((command) => command.type === "resolveChoice").length).toBe(2);
+      expect(mustPlayer(state, P1).hand.length).toBe(1);
+      expect(mustPlayer(state, P2).hand.length).toBe(1);
+      const bound = (counters(state, t.board).junk ?? 0) + (counters(state, t.board).gizmo ?? 0);
+      expect(counters(state, t.board)).toMatchObject({ count: 2 });
+      expect(bound).toBeGreaterThanOrEqual(1);
+      expectReplays(session, t.deps);
     }
   });
 });

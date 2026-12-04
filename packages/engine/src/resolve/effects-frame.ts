@@ -2372,7 +2372,9 @@ function executeDiscardFromHand(
     const current = findFrame(ctx.state, frame.frameId);
     if (current?.kind === "effects") frame = current;
   };
-  if (bound) {
+  // Opened on the first run only: a run that resumes (an answer, or the index of the next player) keeps the cards
+  // the players before it discarded.
+  if (bound && frame.answer === null && frame.vars[`${DISCARD_HAND}index`] === undefined) {
     openDiscardBind(ctx, bound);
     reread();
   }

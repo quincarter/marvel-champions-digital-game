@@ -17,7 +17,7 @@
  * that path, and not "did any discard happen"; read `<bind>.count` or the slot.
  */
 
-import { type Ctx, findFrame } from "../ctx.js";
+import { type Ctx, findFrame, updateFrame } from "../ctx.js";
 import type { InstanceId } from "../ids.js";
 import { locateCard } from "../query.js";
 import { resultsDestinations, type ReportTarget, type ResultsDestination } from "../stack.js";
@@ -32,10 +32,21 @@ const DISCARD_PILES: ReadonlySet<ZoneId["kind"]> = new Set([
   "scenarioDiscard",
 ]);
 
-/** Opens the bind before any card is discarded: an effect that discards nothing reads an empty slot and a count of 0. */
+/**
+ * Opens the bind once, as the discard effect starts and before any card is discarded: an effect that discards nothing
+ * reads an empty slot and a count of 0. It replaces whatever the name held, so a second effect reusing a bind on the
+ * same frame reads only its own discards. A chosen hand discard that resumes after a prompt or an interrupt window does
+ * not open it again (`executeDiscardFromHand`), so the players already answered keep their cards.
+ */
 export function openDiscardBind(ctx: Ctx, to: ResultsDestination): void {
-  addFrameSlots(ctx, to.frameId, { [to.prefix]: [] });
-  addFrameVars(ctx, to.frameId, { [`${to.prefix}.count`]: 0 });
+  const count = `${to.prefix}.count`;
+  updateFrame(ctx, to.frameId, (frame) => {
+    if (frame.kind === "event")
+      return { ...frame, slots: { ...frame.slots, [to.prefix]: [] }, vars: { ...frame.vars, [count]: 0 } };
+    if (frame.kind === "effects" || frame.kind === "ability" || frame.kind === "playCard")
+      return { ...frame, bindings: { ...frame.bindings, [to.prefix]: [] }, vars: { ...frame.vars, [count]: 0 } };
+    return frame;
+  });
 }
 
 /**
