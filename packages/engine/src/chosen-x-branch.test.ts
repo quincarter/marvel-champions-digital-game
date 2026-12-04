@@ -16,11 +16,12 @@ import { describe, expect, it } from "vitest";
 import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { PendingChoice } from "./choices.js";
 import type { Command, CostChoices, CostSelection } from "./commands.js";
+import { COUNTED_PICK_TRIAL_CAP, countedPickTrials, payableCostX } from "./actions.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
 import { mustInstance, mustPlayer } from "./query.js";
-import type { EffectSpec, TargetQuery } from "./spec.js";
+import type { EffectSpec, TargetQuery, TargetRef } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
@@ -457,31 +458,37 @@ describe("a counted pick judged with the rest of the cost's default choices (rev
 
 describe("the trial pick cap (COUNTED_PICK_TRIAL_CAP, 256; review of PR #1204)", () => {
   // "Choose 3 allies with a combined THW greater than 8 →" (X fixed at 3): only the three THW 3 allies, played last,
-  // pay, so the one payable pick is the last of C(n, 3).
-  const THREE = stubAbility(
-    "three.action",
-    def({
-      trigger: { kind: "action" },
-      cost: {
-        chooseX: { min: 3, max: 3, bind: "x" },
-        chooseTargets: {
-          slot: "chosen",
-          query: allies,
-          min: 1,
-          count: x,
-          combined: { stat: "thw", moreThan: { kind: "const", value: 8 } },
-        },
-      },
-      effects: [mark],
-    }),
-  );
+  // pay, so in play-area order the one payable pick is the last of C(n, 3). The trials rank a combined pick highest
+  // first, so it is the first one tried whatever the cap.
+  const THREE_COST: AbilityCost = {
+    chooseX: { min: 3, max: 3, bind: "x" },
+    chooseTargets: {
+      slot: "chosen",
+      query: allies,
+      min: 1,
+      count: x,
+      combined: { stat: "thw", moreThan: { kind: "const", value: 8 } },
+    },
+  };
+  const THREE = stubAbility("three.action", def({ trigger: { kind: "action" }, cost: THREE_COST, effects: [mark] }));
+  const THREE_RESPONSE = stubAbility("three.interrupt", def(recovers(THREE_COST) as AbilityDefinition));
   const THREE_CARD = card("three", THREE);
+  // Thirteen allies in play: the response's card raises the ally limit so none is discarded first.
+  const ROOMY = stubAbility(
+    "roomy.constant",
+    def({ trigger: { kind: "constant", rules: [{ kind: "allyLimit", amount: 10 }] }, effects: [] }),
+  );
+  const THREE_RESPONSE_CARD = stubSupport({
+    id: "three-response",
+    cost: 0,
+    abilities: [THREE_RESPONSE.ref, ROOMY.ref],
+  });
   const lows = Array.from({ length: 10 }, (_, i) => stubAlly({ id: `low-${i}`, cost: 0, atk: 1, thw: 1, hp: 3 }));
   const highs = Array.from({ length: 3 }, (_, i) => stubAlly({ id: `high-${i}`, cost: 0, atk: 1, thw: 3, hp: 3 }));
-  const capDeps: EngineDeps = depsOf(THREE);
+  const capDeps: EngineDeps = depsOf(THREE, THREE_RESPONSE, ROOMY);
 
-  function capTable(lowCount: number) {
-    const cards = [THREE_CARD, ...lows.slice(0, lowCount), ...highs];
+  function capTable(lowCount: number, source = THREE_CARD) {
+    const cards = [source, ...lows.slice(0, lowCount), ...highs];
     let state = gameAtFirstTurn({ cards, deps: capDeps, deck: cards.map((c) => c.id) });
     const ids: InstanceId[] = [];
     for (const c of cards) {
@@ -489,7 +496,8 @@ describe("the trial pick cap (COUNTED_PICK_TRIAL_CAP, 256; review of PR #1204)",
       state = placed.state;
       ids.push(placed.id);
     }
-    return { state, source: ids[0]!, highIds: ids.slice(-3) };
+    const hero = mustPlayer(state, P1).identity.instanceId;
+    return { state, source: ids[0]!, highIds: ids.slice(-3), hero };
   }
   const listed = (state: GameState, source: InstanceId) => {
     const legal = legalActions(state, P1, capDeps);
@@ -504,20 +512,142 @@ describe("the trial pick cap (COUNTED_PICK_TRIAL_CAP, 256; review of PR #1204)",
     expect(legal?.example.type === "useAbility" && legal.example.costChoices?.chosen).toEqual(t.highIds);
   });
 
-  it("13 allies (286 picks of 3): the payable pick is past the cap, so it is not listed; a command naming it pays", () => {
+  it("13 allies (286 picks of 3, past the cap in play-area order): the action and X = 3 are offered, and pay", () => {
     const t = capTable(10);
-    expect(listed(t.state, t.source)).toBeUndefined();
-    const command = use(
-      t.source,
-      THREE.ref.id,
-      { chosen: t.highIds },
-      {
-        x: 3,
-      },
-    );
+    const legal = listed(t.state, t.source);
+    expect(legal?.costX).toEqual([3]);
+    expect(legal?.example.type === "useAbility" && legal.example.costChoices?.chosen).toEqual(t.highIds);
+    const command = use(t.source, THREE.ref.id, { chosen: t.highIds }, { x: 3 });
     expect(applyCommand(t.state, command, capDeps).ok).toBe(true);
     const driven = driveSession(startSession(t.state), capDeps, [command], defaultPick);
     expect(marks(driven.session.state, t.source)).toBe(3);
+  });
+
+  it("13 allies on a response: the window offers it, records the lone X (3) and asks the pick of three", () => {
+    const t = capTable(10, THREE_RESPONSE_CARD);
+    const asked: PendingChoice[] = [];
+    const pick = (current: GameState): readonly string[] => {
+      const choice = current.pendingChoice;
+      if (!choice) return [];
+      if (choice.prompt.kind === "chooseTriggers") return choice.options.map((o) => o.optionId);
+      if (choice.prompt.kind === "chooseNumber") throw new Error("an unexpected X prompt");
+      if (choice.prompt.kind === "chooseCostCards") {
+        asked.push(choice);
+        return t.highIds;
+      }
+      return defaultPick(current);
+    };
+    const start = patched(t.state, t.hero, { damage: 4 });
+    const driven = driveSession(startSession(start), capDeps, [{ type: "basicRecover", playerId: P1 }], pick);
+    expect(asked.map((choice) => [choice.options.length, choice.maxSelections])).toEqual([[13, 3]]);
+    expect(marks(driven.session.state, t.source)).toBe(3);
+  });
+});
+
+describe("the example's default pick does not fix the pick for every X (review of PR #1204)", () => {
+  // "Choose X, then choose an ally you control; remove X charge counters from it →": the pick is one card at every X.
+  const onePick = (id: string, target: TargetRef) =>
+    stubAbility(
+      id,
+      def({
+        trigger: { kind: "action" },
+        cost: {
+          chooseX: { min: 1, max: 3, bind: "x" },
+          chooseTargets: { slot: "chosen", query: allies, min: 1, count: { kind: "const", value: 1 } },
+          spendCounters: { counterType: "charge", amount: x, target },
+        },
+        effects: [mark],
+      }),
+    );
+  const ONE_PICK = onePick("one-pick.action", { kind: "slot", slot: "chosen" });
+  // The same with the holder read through a query: "each ally in the chosen slot".
+  const ONE_PICK_IN_SLOT = onePick("one-pick-in-slot.action", { kind: "each", query: { ...allies, inSlot: "chosen" } });
+  const ONE_PICK_CARD = card("one-pick", ONE_PICK);
+  const ONE_PICK_IN_SLOT_CARD = card("one-pick-in-slot", ONE_PICK_IN_SLOT);
+  const oneDeps: EngineDeps = depsOf(ONE_PICK, ONE_PICK_IN_SLOT);
+
+  it.each([
+    ["a slot ref", ONE_PICK_CARD, ONE_PICK],
+    ["an inSlot query", ONE_PICK_IN_SLOT_CARD, ONE_PICK_IN_SLOT],
+  ])(
+    "ally A holds 1 charge counter, ally B 3, holder read by %s: X = 1, 2, 3 listed; X = 3 on B pays",
+    (_, source_, ability) => {
+      const cards = [source_, PAL, PAL];
+      let state = gameAtFirstTurn({ cards, deps: oneDeps, deck: [source_.id, PAL.id, PAL.id] });
+      const ids: InstanceId[] = [];
+      for (const c of cards) {
+        const placed = playerCardIntoPlay(state, c.id);
+        state = placed.state;
+        ids.push(placed.id);
+      }
+      const [source, a, b] = ids as [InstanceId, InstanceId, InstanceId];
+      const withCharge = (s: GameState, id: InstanceId, charge: number): GameState => ({
+        ...s,
+        instances: { ...s.instances, [id]: { ...mustInstance(s, id), counters: { charge } } },
+      });
+      state = withCharge(withCharge(state, a, 1), b, 3);
+      const legal = legalActions(state, P1, oneDeps);
+      if (legal.kind !== "turn") throw new Error(`not P1's turn: ${legal.kind}`);
+      const entry = legal.legal.find((l) => l.action.kind === "useAbility" && l.action.instanceId === source);
+      // The example's own pick is the least X's: A, with X = 1.
+      expect(entry?.example.type === "useAbility" && entry.example.costChoices?.chosen).toEqual([a]);
+      expect(entry?.costX).toEqual([1, 2, 3]);
+      const command = use(source, ability.ref.id, { chosen: [b] }, { x: 3 });
+      const driven = driveSession(startSession(state), oneDeps, [command], defaultPick);
+      expect(mustInstance(driven.session.state, b).counters.charge ?? 0).toBe(0);
+      expect(marks(driven.session.state, source)).toBe(3);
+      expect(applyCommand(state, use(source, ability.ref.id, { chosen: [a] }, { x: 2 }), oneDeps).ok).toBe(false);
+    },
+  );
+});
+
+describe("a counted pick the trials cannot narrow: the cap is reached (review of PR #1204)", () => {
+  // "Choose 3 allies; remove 1 charge counter from the [Low] one among them →" (a board-given amount, so no candidate is
+  // ruled out before picking): only a pick holding exactly one Low ally, and that one charged, pays. The one charged
+  // Low ally is the last of ten played before three others, so the first payable pick is past C(13, 3)'s 256th.
+  const low = "LOW" as never;
+  const COST: AbilityCost = {
+    chooseX: { min: 3, max: 3, bind: "x" },
+    chooseTargets: { slot: "chosen", query: allies, min: 1, count: x },
+    spendCounters: {
+      counterType: "charge",
+      amount: { kind: "const", value: 1 },
+      target: { kind: "each", query: { ...allies, trait: low, inSlot: "chosen" } },
+    },
+  };
+  const ABILITY = stubAbility("unnarrowed.action", def({ trigger: { kind: "action" }, cost: COST, effects: [mark] }));
+  const SOURCE = card("unnarrowed", ABILITY);
+  const lows = Array.from({ length: 10 }, (_, i) =>
+    stubAlly({ id: `trait-low-${i}`, traits: [low], cost: 0, atk: 1, thw: 1, hp: 3 }),
+  );
+  const others = Array.from({ length: 3 }, (_, i) => stubAlly({ id: `other-${i}`, cost: 0, atk: 1, thw: 1, hp: 3 }));
+  const capDeps = depsOf(ABILITY);
+
+  it("countedPickTrials stops at the cap with picks left (returns true), and payableCostX lists that X", () => {
+    const cards = [SOURCE, ...lows, ...others];
+    let state = gameAtFirstTurn({ cards, deps: capDeps, deck: cards.map((c) => c.id) });
+    const ids: InstanceId[] = [];
+    for (const c of cards) {
+      const placed = playerCardIntoPlay(state, c.id);
+      state = placed.state;
+      ids.push(placed.id);
+    }
+    const source = ids[0]!;
+    const lastLow = ids[10]!;
+    state = {
+      ...state,
+      instances: { ...state.instances, [lastLow]: { ...mustInstance(state, lastLow), counters: { charge: 1 } } },
+    };
+    const trials = countedPickTrials(state, capDeps, source, P1, COST, {}, { x: 3 });
+    let yielded = 0;
+    let next = trials.next();
+    for (; !next.done; next = trials.next()) yielded++;
+    expect(yielded).toBe(COUNTED_PICK_TRIAL_CAP);
+    expect(next).toEqual({ done: true, value: true });
+    // Unresolved, so listed: the player picks, and a command naming a payable pick pays.
+    expect(payableCostX(state, capDeps, source, P1, COST, {})).toEqual([3]);
+    const command = use(source, ABILITY.ref.id, { chosen: [lastLow, ids[11]!, ids[12]!] }, { x: 3 });
+    expect(applyCommand(state, command, capDeps).ok).toBe(true);
   });
 });
 

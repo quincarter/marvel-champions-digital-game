@@ -1541,8 +1541,11 @@ const withCounterRange = (
 /**
  * Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172), and, for an
  * either/or cost with a `chooseX` in it (its own or a branch's), `costXByBranch`: the X values each payable branch can
- * pay (review of PR #1204). Each is judged with `example`'s picks as that branch takes them (`onBranch`), and a pick the
- * X counts at each X (`payableCostX`).
+ * pay (review of PR #1204). Each is judged with `example`'s picks as that branch takes them (`onBranch`), less the pick
+ * the X counts (`withoutCountedPick`): the example's is a default (`defaultCountedPick`, made for the least X), not the
+ * player's, so each X is judged with trial picks of its own size (`payableCostX`). Kept, it fixed the pick for every X
+ * it matched in size: "choose X, then choose an ally; remove X charge counters from it" listed only the X its first
+ * ally could pay.
  */
 function withChosenX(
   state: GameState,
@@ -1555,8 +1558,10 @@ function withChosenX(
   if (!("legal" in evaluated) || !cost) return evaluated;
   const legal = evaluated.legal;
   const example = legal.example;
-  const choices = ("costChoices" in example ? example.costChoices : undefined) ?? {};
-  const paidBy = "costSelection" in example ? example.costSelection?.paidBy : undefined;
+  const named = "costSelection" in example ? example.costSelection : undefined;
+  const given = ("costChoices" in example ? example.costChoices : undefined) ?? {};
+  const choices = withoutCountedPick(state, deps, instanceId, playerId, cost, named?.branch, given);
+  const paidBy = named?.paidBy;
   const helped: CostSelection = paidBy ? { paidBy } : {};
   // `costX` as before: the cost's own X, judged on the branch a command naming none would take.
   const own = cost.chooseX ? { costX: payableCostX(state, deps, instanceId, playerId, cost, choices, helped) } : {};
@@ -1565,10 +1570,41 @@ function withChosenX(
   const payable = new Set(legal.costBranches ?? []);
   const costXByBranch = either.map((branch, index) => {
     if (!payable.has(index) || !(cost.chooseX || branch.chooseX)) return undefined;
-    const onIt = onBranch(state, deps, instanceId, playerId, cost, choices, index) ?? {};
+    const onIt = withoutCountedPick(
+      state,
+      deps,
+      instanceId,
+      playerId,
+      cost,
+      index,
+      onBranch(state, deps, instanceId, playerId, cost, choices, index) ?? {},
+    );
     return payableCostX(state, deps, instanceId, playerId, cost, onIt, { ...helped, branch: index });
   });
   return { legal: { ...legal, ...own, costXByBranch } };
+}
+
+/**
+ * `choices` less the picks of the pick its cost's X counts (`InPlayCostPick.count`), on the cost as the board determines
+ * it (a `conditional` component's branch, `costAsDetermined`) and paid on either/or branch `branch`: the slot is the
+ * counted pick's only there, so a pick of the same slot on another branch, or on a cost read with no branch, is kept.
+ */
+function withoutCountedPick(
+  state: GameState,
+  deps: EngineDeps,
+  instanceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  branch: number | undefined,
+  choices: CostChoices,
+): CostChoices {
+  const determined = costAsDetermined(state, deps, instanceId, playerId, cost);
+  if (!determined) return choices;
+  const { either, ...common } = determined;
+  const paid = either && branch !== undefined ? { ...common, ...either[branch] } : common;
+  const pick = paid.chooseTargets;
+  if (pick?.count === undefined || !(pick.slot in choices)) return choices;
+  return Object.fromEntries(Object.entries(choices).filter(([slot]) => slot !== pick.slot));
 }
 
 /** Adds `encounterDeckDiscard` to a legal action whose cost discards from the encounter deck (wave 9 §3.43 (a)). */

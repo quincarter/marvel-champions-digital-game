@@ -3573,19 +3573,22 @@ export function payableCostX(
       : undefined;
   const base: CostChoices = handPicks ? { ...choices, discard: handPicks } : choices;
   return payableChosenX(state, deps, sourceId, playerId, chosen, event, (x) => {
-    const vars = { [bind]: x };
-    for (const trial of countedPickTrials(state, deps, sourceId, playerId, chosen, base, vars, event, pool)) {
-      if (!isFault(planCost(state, deps, sourceId, playerId, written, trial, reserved, { ...fixed, x }, event)))
+    const trials = countedPickTrials(state, deps, sourceId, playerId, chosen, base, { [bind]: x }, event, pool);
+    for (let next = trials.next(); ; next = trials.next()) {
+      // Stopped at the cap with no trial proved payable nor every pick ruled out: listed, so the X is not hidden; the
+      // player picks the cards and `planCost` checks the command (review of PR #1204).
+      if (next.done) return next.value;
+      if (!isFault(planCost(state, deps, sourceId, playerId, written, next.value, reserved, { ...fixed, x }, event)))
         return true;
     }
-    return false;
   });
 }
 
 /**
  * The most trial picks `countedPickTrials` offers for one X (engine-specific, no rules source sets it): enough for every
- * pick of up to 3 cards among 12 candidates. A payable X found only past it is not listed (or defaulted to), though a
- * command naming it with its picks is still checked and paid by `planCost`.
+ * pick of up to 3 cards among 12 candidates. Reached only when another part of the cost reads the picked cards in a
+ * way the trials cannot narrow down first; an X stopped there is listed unresolved (`payableCostX`), and a command
+ * naming it with its picks is still checked and paid by `planCost`.
  */
 export const COUNTED_PICK_TRIAL_CAP = 256;
 
@@ -3608,12 +3611,24 @@ export function countedPickPool(
 
 /**
  * `choices` with a pick the cost's X counts (`InPlayCostPick.count`, `sizeCostPicks`) made at `vars`' X, one trial at a
- * time: the picks given when they are that many; else every pick of that many among the candidates the other picks
- * leave, in play-area order (the first cards first), up to `COUNTED_PICK_TRIAL_CAP`, so a part of the cost that reads
- * the picked cards (a counter each must give up, `planSlotCounterCost`) is judged on a pick that can pay it. A status
- * pick's repeated units (`statusPickUnits`, a character holding two) give the same pick more than once; each is tried
- * once. Nothing when the count reads below 1 or too few candidates are left; `choices` alone for a cost with no counted
- * pick. `pool` is the pick's candidates (`countedPickPool`) when the caller has read them already.
+ * time: the picks given when they are that many; else picks of that many among the candidates the other picks leave.
+ * Nothing when the count reads below 1 or too few candidates are left; `choices` alone for a cost with no counted pick.
+ * `pool` is the pick's candidates (`countedPickPool`) when the caller has read them already.
+ *
+ * The candidates are narrowed before any pick is made (review of PR #1204), so the trials rarely need to search:
+ * - a counter cost read off the picks (`counterTargetReadsSlot`: the slot itself, or a query `inSlot` it, as
+ *   `planSlotCounterCost` plans it) drops each card that would be a holder and cannot give up its share
+ *   (`counterShare`); and when the target is the slot itself, with more than one card to pick and no "all" (which
+ *   needs exactly one holder), no pick can pay;
+ * - a combined total (`InPlayCostPick.combined`) ranks them highest first: the first pick, the `n` highest, has the
+ *   largest total any pick of `n` has, so when it does not exceed the threshold no pick does;
+ * - when no other part of the cost reads the picked cards (`readsCountedPick`), every pick of that size pays the rest
+ *   alike, so the first is the only trial.
+ *
+ * Otherwise every pick of that many in lexicographic order of position (the first cards first), up to
+ * `COUNTED_PICK_TRIAL_CAP`. A status pick's repeated units (`statusPickUnits`, a character holding two) give the same
+ * pick more than once; each is tried once. Returns true when it stopped at the cap with picks left untried (the X is
+ * then unresolved, neither proved payable nor ruled out), false when every pick that could pay was offered.
  */
 export function* countedPickTrials(
   state: GameState,
@@ -3625,32 +3640,51 @@ export function* countedPickTrials(
   vars: Readonly<Record<string, number>>,
   event: TriggerEvent | null = null,
   pool: readonly InstanceId[] | null = null,
-): Generator<CostChoices> {
+): Generator<CostChoices, boolean> {
   if (cost.chooseTargets?.count === undefined) {
     yield choices;
-    return;
+    return false;
   }
   const sized = sizeCostPicks(state, deps, sourceId, playerId, cost, vars, event);
-  if (isFault(sized)) return;
+  if (isFault(sized)) return false;
   const entry = inPlayPicksOf(sized).find(({ mode }) => mode === "choose");
   if (!entry) {
     yield choices;
-    return;
+    return false;
   }
   const { pick } = entry;
   const n = pick.min;
   if (choices[pick.slot]?.length === n) {
     yield choices;
-    return;
+    return false;
   }
   const taken = new Set(Object.entries(choices).flatMap(([slot, ids]) => (slot === pick.slot ? [] : (ids ?? []))));
-  const candidates = pool ?? inPlayCostCandidates(state, deps, sourceId, playerId, "choose", pick);
-  const units = statusPickUnits(
-    state,
-    pick,
-    candidates.filter((id) => !taken.has(id)),
+  const counters = sized.spendCounters;
+  const target = counters?.target;
+  if (typeof target === "object" && target.kind === "slot" && target.slot === pick.slot && !counters!.all && n > 1)
+    return false;
+  const share = counters && counterTargetReadsSlot(target) ? counterShare(counters, vars) : 0;
+  const bindings: Record<string, readonly InstanceId[]> = {};
+  for (const [slot, ids] of Object.entries(choices)) if (ids && slot !== pick.slot) bindings[slot] = ids;
+  // A card the counter cost would read as a holder, were it picked, that holds less than its share cannot be picked.
+  const shortHolder = (id: InstanceId): boolean =>
+    share > 0 &&
+    countersOfType(state, id, counters!.counterType) < share &&
+    counterCostHolders(state, deps, sourceId, playerId, target, { ...bindings, [pick.slot]: [id] }).includes(id);
+  const candidates = (pool ?? inPlayCostCandidates(state, deps, sourceId, playerId, "choose", pick)).filter(
+    (id) => !taken.has(id) && !shortHolder(id),
   );
-  if (units.length < n) return;
+  const units = rankedForCombined(state, deps, sourceId, pick, statusPickUnits(state, pick, candidates));
+  if (units.length < n) return false;
+  const combined = pick.combined;
+  if (combined) {
+    const threshold = combinedThreshold(state, deps, sourceId, playerId, combined);
+    if (combinedStatOf(state, deps, units.slice(0, n), combined) <= threshold) return false;
+  }
+  if (!readsCountedPick(sized, pick)) {
+    yield { ...choices, [pick.slot]: units.slice(0, n) };
+    return false;
+  }
   // Every n-card pick in lexicographic order of position: [0..n-1] first, the smallest payment.
   const at = Array.from({ length: n }, (_, i) => i);
   const seen = new Set<string>();
@@ -3665,10 +3699,59 @@ export function* countedPickTrials(
     }
     let i = n - 1;
     while (i >= 0 && at[i] === units.length - n + i) i--;
-    if (i < 0) return;
+    if (i < 0) return false;
     at[i]!++;
     for (let j = i + 1; j < n; j++) at[j] = at[j - 1]! + 1;
   }
+  return true;
+}
+
+/**
+ * Whether a part of `cost` other than its counted pick reads the cards picked: names, anywhere in it, the pick's slot
+ * (a `slot` ref, an `inSlot` query) or a name the picks are bound under as `planCost` plans them (the hosts
+ * `bindHosts` records, a status pick's `statusPicksSlot`, the `snapshotStats` vars `<slot>.thw` / `.atk` / `.def`).
+ * Conservative: any string in the cost equal to one of those names counts as a read.
+ */
+function readsCountedPick(cost: AbilityCost, pick: InPlayCostPick): boolean {
+  const { chooseTargets: _pick, ...others } = cost;
+  const names = [
+    pick.slot,
+    statusPicksSlot(pick.slot),
+    ...(pick.bindHosts ? [pick.bindHosts] : []),
+    ...(pick.snapshotStats ? ["thw", "atk", "def"].map((stat) => `${pick.slot}.${stat}`) : []),
+  ];
+  const text = JSON.stringify(others);
+  return names.some((name) => text.includes(JSON.stringify(name)));
+}
+
+/**
+ * The fewest counters each holder must hold for a counter cost read off the picks (`planSlotCounterCost`) to be paid
+ * from it: one for "remove all" or "up to", the amount for a number or for the `chooseX` bind's X (the only var in
+ * `vars`). Any other amount gives 0, ruling out nothing: a var other than the X's bind, or an amount the board gives,
+ * which may read the picks themselves.
+ */
+function counterShare(counters: NonNullable<AbilityCost["spendCounters"]>, vars: Readonly<Record<string, number>>) {
+  if (counters.all || counters.upTo) return 1;
+  if (typeof counters.amount === "number") return counters.amount;
+  return counters.amount.kind === "var" ? Math.max(0, Math.floor(vars[counters.amount.name] ?? 0)) : 0;
+}
+
+/**
+ * A combined pick's units highest `combined.stat` first (ties in play-area order), the ability's own card kept first
+ * for a pick that includes it; any other pick's units as they are.
+ */
+function rankedForCombined(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  pick: InPlayCostPick,
+  units: readonly InstanceId[],
+): readonly InstanceId[] {
+  const combined = pick.combined;
+  if (!combined) return units;
+  const value = (id: InstanceId): number => combinedStatOf(state, deps, [id], combined);
+  const ranked = units.filter((id) => !(pick.includesSelf && id === sourceId)).sort((a, b) => value(b) - value(a));
+  return pick.includesSelf && units.includes(sourceId) ? [sourceId, ...ranked] : ranked;
 }
 
 /**
