@@ -1,12 +1,12 @@
 /**
- * `TriggerEvent cardLeavesPlay.discardedBy` and `EventPattern.discardedByYou` (issue #1176): "Interrupt: When **you**
- * discard The Silver Surfboard, …" (community pack `silver-surfer-dh`). The card is discarded by a player when they pay
- * a cost that discards it (Cosmic Speed's "discard The Silver Surfboard →"), resolve a player card's effect that
- * discards it, or resolve an encounter card's effect that has "you" discard it ("discard an upgrade you control": RRG
- * 1.8 "You, Your", p. 49, the player resolving it performs it). An encounter card's effect acting on its own (naming the
- * card), the game's own discards (an attachment going with its host) and another player's discard are not "you"
- * discarding it. The interrupt opens before the card moves, as any "when … leaves
- * play" interrupt does (RRG 1.8 "Interrupt", p. 25).
+ * `TriggerEvent cardLeavesPlay.discardedBy` and `EventPattern.discardedByYou` (issue #1176): "Interrupt: When
+ * **you** discard The Silver Surfboard, …" (community pack `silver-surfer-dh`). The card is discarded by a player when
+ * they pay a cost that discards it (Cosmic Speed's "discard The Silver Surfboard →"), resolve a player card's effect
+ * that discards it, or resolve an encounter card's effect that has "you" discard it ("discard an upgrade you control":
+ * RRG 1.8 "You, Your", p. 49, the player resolving it performs it). An encounter card's effect acting on its own
+ * (naming the card), the game's own discards (an attachment going with its host) and another player's discard are not
+ * "you" discarding it. The interrupt opens before the card moves, as any "when … leaves play" interrupt does (RRG 1.8
+ * "Interrupt", p. 25).
  *
  * Synthetic cards only: a board (the Surfboard) with that interrupt, a witness that counts it, and the discarders.
  */
@@ -102,7 +102,100 @@ const TO_DISCARD_YOURS = sources("to-discard-yours", [
     to: "discard",
   },
 ]);
-const ALL = [DISCARD, TO_DISCARD, TO_HAND, DISCARD_HOST, SPEED, REVEAL, DISCARD_YOURS, TO_DISCARD_YOURS];
+// "Discard an upgrade you control." picked with `chooseCards` (Laser Strike 23031's shape).
+const CHOOSE_YOURS = sources("choose-yours", [
+  {
+    kind: "chooseCards",
+    slot: "u",
+    from: { kind: "ref", ref: { kind: "each", query: { name: "board", controller: "you" } } },
+    chooser: { kind: "controller" },
+    min: 1,
+    max: 1,
+  },
+  { kind: "moveCards", cards: { kind: "ref", ref: { kind: "slot", slot: "u" } }, to: "discard" },
+]);
+// "Discard the upgrade you control with the lowest cost." ("I'll Take That" 40158's shape: a superlative bound, then a
+// pick among the tied.)
+const LOWEST_YOURS = sources("lowest-yours", [
+  {
+    kind: "bindTargets",
+    slot: "low",
+    target: {
+      kind: "superlative",
+      among: { kind: "each", query: { categories: ["upgrade"], controller: "you" } },
+      order: "lowest",
+      measure: { kind: "printedCost", of: { kind: "slot", slot: "candidate" } },
+      leavesPlay: true,
+    },
+  },
+  { kind: "chooseTarget", slot: "pick", query: { inSlot: "low" }, chooser: { kind: "controller" } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "pick" } },
+]);
+// "Discard each upgrade you control." through a bound slot.
+const BOUND_YOURS = sources("bound-yours", [
+  { kind: "bindTargets", slot: "b", target: { kind: "each", query: { name: "board", controller: "you" } } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "b" } },
+]);
+// "Discard each upgrade." (names no player)
+const DISCARD_EACH = sources("discard-each", [
+  { kind: "bindTargets", slot: "e", target: { kind: "each", query: { categories: ["upgrade"] } } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "e" } },
+]);
+// A slot bound in two branches, one "an upgrade you control", one "each upgrade": not only cards you control.
+const BRANCHES = sources("branches", [
+  {
+    kind: "if",
+    condition: { kind: "exists", query: { name: "board" } },
+    then: [{ kind: "bindTargets", slot: "t", target: { kind: "each", query: { categories: ["upgrade"] } } }],
+    otherwise: [
+      { kind: "bindTargets", slot: "t", target: { kind: "each", query: { name: "board", controller: "you" } } },
+    ],
+  },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "t" } },
+]);
+// A choice `inSlot` of a slot holding every upgrade: not only cards you control.
+const IN_SLOT_EACH = sources("in-slot-each", [
+  { kind: "bindTargets", slot: "all", target: { kind: "each", query: { categories: ["upgrade"] } } },
+  { kind: "chooseTarget", slot: "pick", query: { inSlot: "all" }, chooser: { kind: "controller" } },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "pick" } },
+]);
+// "For each upgrade you control, discard it."
+const FOR_EACH_YOURS = sources("for-each-yours", [
+  {
+    kind: "forEachCard",
+    cards: { kind: "each", query: { name: "board", controller: "you" } },
+    slot: "t",
+    effects: [{ kind: "discardFromPlay", target: { kind: "slot", slot: "t" } }],
+  },
+]);
+// The slot bound to an upgrade you control, then rebound by a `forEachCard` over each upgrade: not yours.
+const FOR_EACH_MIXED = sources("for-each-mixed", [
+  { kind: "bindTargets", slot: "t", target: { kind: "each", query: { name: "board", controller: "you" } } },
+  {
+    kind: "forEachCard",
+    cards: { kind: "each", query: { categories: ["upgrade"] } },
+    slot: "t",
+    effects: [{ kind: "discardFromPlay", target: { kind: "slot", slot: "t" } }],
+  },
+]);
+const ALL = [
+  DISCARD,
+  TO_DISCARD,
+  TO_HAND,
+  DISCARD_HOST,
+  SPEED,
+  REVEAL,
+  DISCARD_YOURS,
+  TO_DISCARD_YOURS,
+  CHOOSE_YOURS,
+  LOWEST_YOURS,
+  BOUND_YOURS,
+  DISCARD_EACH,
+  BRANCHES,
+  IN_SLOT_EACH,
+  FOR_EACH_YOURS,
+  FOR_EACH_MIXED,
+];
 
 const deps: EngineDeps = depsOf(BOARD_INTERRUPT, BOARD_ACTION, ...ALL.flatMap((set) => set.abilities));
 
@@ -229,6 +322,37 @@ describe("cardLeavesPlay.discardedBy: 'when you discard [this card]'", () => {
       expect(interruptedBeforeTheMove(events, t.board)).toBe(true);
       expect(heardCount(state, t.witness)).toBe(1);
       expect(mustPlayer(state, P1).discard).toContain(t.board);
+    }
+  });
+
+  it("an encounter card's effect that discards a card you control is you discarding it, however it is picked", () => {
+    // RRG v1.8 "You, Your", p. 49: the player resolving the effect performs the discard, whether the card is chosen
+    // (`chooseCards`), ranked (a superlative over cards you control) or bound (`bindTargets`).
+    for (const source of [CHOOSE_YOURS, LOWEST_YOURS, BOUND_YOURS, FOR_EACH_YOURS]) {
+      const t = table();
+      const { state, events } = resolve(t.state, source, "encounter");
+      expect(discarders(events, t.board), source.event.id).toEqual([P1]);
+      expect(interruptedBeforeTheMove(events, t.board), source.event.id).toBe(true);
+      expect(heardCount(state, t.witness), source.event.id).toBe(1);
+      expect(mustPlayer(state, P1).discard).toContain(t.board);
+    }
+  });
+
+  it("an encounter card's effect that names no player ('discard each upgrade') is not you discarding it", () => {
+    const t = table();
+    const { state, events } = resolve(t.state, DISCARD_EACH, "encounter");
+    expect(discarders(events, t.board)).toEqual([]);
+    expect(heardCount(state, t.witness)).toBe(0);
+    expect(mustPlayer(state, P1).discard).toContain(t.board);
+  });
+
+  it("a slot that is not only cards you control is not you discarding: mixed branches, an inSlot chain, a rebind", () => {
+    for (const source of [BRANCHES, IN_SLOT_EACH, FOR_EACH_MIXED]) {
+      const t = table();
+      const { state, events } = resolve(t.state, source, "encounter");
+      expect(discarders(events, t.board), source.event.id).toEqual([]);
+      expect(heardCount(state, t.witness), source.event.id).toBe(0);
+      expect(mustPlayer(state, P1).discard, source.event.id).toContain(t.board);
     }
   });
 

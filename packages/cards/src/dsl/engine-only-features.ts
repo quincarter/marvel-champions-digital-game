@@ -536,7 +536,9 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // #1174): the `cannotSpendCards` rule.
   "engine-only.cannot-spend-cards": constant(cannotSpendCards(you, { printedResource: "wild" })),
   // "Interrupt: When you discard The Silver Surfboard, …" (community pack `silver-surfer-dh`; #1176): discarded by you,
-  // as a cost you pay or by a player card effect you resolve (`EventPattern.discardedByYou`, `cardLeavesPlay.discardedBy`).
+  // as a cost you pay, by a player card effect you resolve, or by an encounter effect you resolve that discards a card
+  // you control however it was picked (a choice, a superlative such as "the upgrade you control with the lowest cost",
+  // or a bound target; RRG v1.8 "You, Your", p. 49) (`EventPattern.discardedByYou`, `cardLeavesPlay.discardedBy`).
   "engine-only.discarded-by-you": interrupt(on.playerCardDiscardedFromPlay({ who: "self", by: "you" }), draw(1)),
   // "After you spend a [Superpower] card as a resource or discard it from your hand without it being played, return it
   // to your hand." (Mister Fantastic's Flexibility, community pack `mister-fantastic-dh`; #1176): `cardSpentFromHand`,
