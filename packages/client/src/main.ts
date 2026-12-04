@@ -25,6 +25,7 @@ import { surface } from "./tokens.js";
 import { cssOf, setTextResolution } from "./ui/theme.js";
 import { recoverTextOnContextRestore } from "./ui/context-recovery.js";
 import { installLazyText } from "./ui/lazy-text.js";
+import { installSafeWordWrap } from "./ui/safe-word-wrap.js";
 import { installColorScheme } from "./ui/color-scheme-phaser.js";
 import { appSession } from "./session.js";
 import { backfillProgress, runStatsBackfill } from "./progression/stats-backfill.js";
@@ -124,6 +125,8 @@ applyIosInputZoomGuard();
 // Before Phaser listens: the mouse events a touch on a panel echoes must never press the board under it.
 installTouchEchoGuard();
 installLazyText();
+// A label squeezed narrower than one letter mid-tween must not throw out of the board's redraw (#1205).
+installSafeWordWrap();
 installDesktopType();
 setDesktopType(formFactorFor(window.innerWidth, window.innerHeight) === "desktop");
 setUiLayerDesktop(formFactorFor(window.innerWidth, window.innerHeight) === "desktop");
