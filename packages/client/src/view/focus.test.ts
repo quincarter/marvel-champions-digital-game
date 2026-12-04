@@ -6,6 +6,7 @@
 import { describe, expect, test } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import {
+  firstBarStop,
   BUTTON_ONLY_SELECTIONS,
   focusOrder,
   primaryPressOf,
@@ -126,6 +127,13 @@ describe("stepFocus", () => {
 
   test("has nowhere to go when nothing is focusable", () => {
     expect(stepFocus([], -1, 1)).toBe(-1);
+  });
+});
+
+describe("firstBarStop", () => {
+  test("a bar focus goes back to the first stop when a new prompt opens; other focus stays", () => {
+    expect(firstBarStop({ kind: "bar", index: 3 })).toEqual({ kind: "bar", index: 0 });
+    expect(firstBarStop({ kind: "cancel" })).toEqual({ kind: "cancel" });
   });
 });
 

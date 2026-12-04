@@ -163,14 +163,30 @@ describe("cost-choice mode: a compound cost is asked one answer at a time", () =
   beforeEach(intoTurn);
 
   test("branch, then counters, then X; each answered prompt is skipped, and none is left at the end", () => {
-    const entry: LegalAction = { ...grandCollectionAction(), costCounters: { min: 0, max: 3 }, costX: [1, 2, 3] };
+    const base = grandCollectionAction();
+    if (base.action.kind !== "useAbility") throw new Error("expected a useAbility action");
+    // We Are Groot's "up to N growth counters" cost, given two payable branches and an X list.
+    const entry: LegalAction = {
+      ...base,
+      action: { ...base.action, abilityId: "16006.we-are-groot-action" as AbilityId },
+      costBranches: [0, 1],
+      costCounters: { min: 0, max: 3 },
+      costX: [1, 2, 3],
+    };
     expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
     const afterBranch = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 });
-    expect(afterBranch).toMatchObject({ kind: "counters", min: 0, max: 3, label: "counters" });
+    expect(afterBranch).toMatchObject({ kind: "counters", min: 0, max: 3, label: "growth" });
     expect((afterBranch as { selects?: string }).selects).toBeUndefined();
     const afterCounters = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2 });
     expect(afterCounters).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 3] });
     expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2, x: 3 })).toBeNull();
+  });
+
+  test("a branch with no counter removal asks no count, though costCounters spans every branch", () => {
+    const entry: LegalAction = { ...grandCollectionAction(), costCounters: { min: 0, max: 3 }, costX: [1, 2] };
+    // Grand Collection's branches (exhaust your hero; spend 2 resources) remove no counters: straight to X.
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ selects: "x" });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, x: 1 })).toBeNull();
   });
 });
 

@@ -190,6 +190,14 @@ describe("a cost with a branch and an X (review of #1204)", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  test("each new prompt of the cost is counted, so focus can restart on its bar", async () => {
+    withBranchesAndX();
+    const controller = open();
+    const first = controller.costPromptSerial();
+    await controller.chooseCostBranch(1);
+    expect(controller.costPromptSerial()).toBe(first + 1);
+  });
+
   test("only after X is answered is the play paid or sent, with both answers", async () => {
     withBranchesAndX();
     const controller = open();
@@ -199,6 +207,8 @@ describe("a cost with a branch and an X (review of #1204)", () => {
     expect(controller.costChoiceView()).toBeNull();
     // Branch 1 exhausts a card in play, so the answers go on into that picker, not back to the bar and not out yet.
     expect(controller.selection.kind).toBe("choosingInPlayCost");
+    const inPlay = controller.selection.kind === "choosingInPlayCost" ? controller.selection : null;
+    expect(inPlay?.costSelection).toEqual({ branch: 1, x: 2 });
     expect(dispatch).not.toHaveBeenCalled();
   });
 });

@@ -293,8 +293,9 @@ export function costChoicePromptFor(
   /**
    * What the payer has already answered. A cost can owe several answers (a branch, then a counter count, then X); the
    * next call skips each one already given, so the bar asks them in turn and the play is sent once all are in.
-   * Engine-owned order: branch (it changes what the cost is), counter count, then X (`LegalAction.costX` is judged on
-   * `example`'s picks, which is the branch the engine lists first).
+   * Engine-owned order: branch (it changes what the cost is), counter count, then X. `LegalAction.costX` is judged on
+   * `example`'s picks: the first payable branch, with the most counters. The engine re-checks X when it pays, so an X
+   * that branch cannot pay is refused there rather than guessed at here.
    */
   answered: CostSelection = {},
 ): CostChoicePrompt | null {
@@ -315,8 +316,20 @@ export function costChoicePromptFor(
   }
   if (answered.counters === undefined && entry.costCounters && entry.costCounters.min < entry.costCounters.max) {
     const cost = actionAbilityCost(state, deps, entry.example.playerId, entry.action);
-    const counterType = cost?.spendCounters?.counterType ?? "counters";
-    return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: counterType };
+    // `costCounters` spans every branch, but the engine reads counters only from the cost (or the branch) that has an
+    // "up to" removal: a branch without one is paid with no count, so none is asked for it.
+    const branch = answered.branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined);
+    const upTo =
+      cost?.spendCounters?.upTo === true
+        ? cost.spendCounters
+        : branch !== undefined
+          ? cost?.either?.[branch]?.spendCounters?.upTo === true
+            ? cost.either[branch]!.spendCounters
+            : undefined
+          : cost?.either?.find((b) => b.spendCounters?.upTo === true)?.spendCounters;
+    if (upTo) {
+      return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: upTo.counterType };
+    }
   }
   // "Deal X damage to a character you control →" (`LegalAction.costX`, #1172): asked whenever more than one X can be
   // paid, so the engine's default (the smallest) is never taken for the player. Only the payable values are offered:

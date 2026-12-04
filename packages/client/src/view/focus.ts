@@ -195,6 +195,11 @@ export function stepKey(order: readonly string[], current: string | null, delta:
   return next >= 0 ? (order[next] ?? null) : null;
 }
 
+/** A bar focus moved back to the bar's first stop (a new prompt on the same bar); any other focus is left as it is. */
+export function firstBarStop(focus: FocusTarget): FocusTarget {
+  return focus.kind === "bar" ? { kind: "bar", index: 0 } : focus;
+}
+
 /** True when two focus targets name the same thing, so focus survives a redraw. */
 export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolean {
   if (!a || !b || a.kind !== b.kind) return false;

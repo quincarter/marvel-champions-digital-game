@@ -1686,6 +1686,7 @@ export class BoardController {
     if (!game) return false;
     const prompt = costChoicePromptFor(game, gameDeps(), entry, answers);
     if (!prompt) return false;
+    this.#costPromptSerial += 1;
     this.#selection = {
       kind: "choosingCostSelection",
       action: entry,
@@ -1697,6 +1698,16 @@ export class BoardController {
     };
     this.#host.redraw();
     return true;
+  }
+
+  #costPromptSerial = 0;
+
+  /**
+   * Counts cost prompts opened. Every prompt of a compound cost is the same selection kind, so a bar focus would carry
+   * from one to the next; the board resets it to the first stop when this changes.
+   */
+  costPromptSerial(): number {
+    return this.#costPromptSerial;
   }
 
   /** The stepper's current value for the open counter prompt, or null outside one. */
@@ -1922,7 +1933,7 @@ export class BoardController {
       {
         target,
         ...(controllerId ? { controllerId } : {}),
-        ...optionalSelection(withEntryPayers(action, costSelection)),
+        ...optionalSelection(withEntryPayers(action, mergedCostSelection(action, costSelection))),
         ...paymentIntoOf({ into: intoOf(action) ?? null }),
       },
       gameDeps(),

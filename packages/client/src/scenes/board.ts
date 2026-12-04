@@ -87,7 +87,15 @@ import { tabKeysTouchedBy } from "../view/tab-badges.js";
 import { playerName } from "../view/names.js";
 import { directionOf, linearIntent, type GamepadIntent } from "../view/gamepad.js";
 import { spatialStep, type FocusDirection } from "../view/spatial-nav.js";
-import { primaryPressOf, sameTarget, stepFocus, turnKeyOf, turnStartFocus, type FocusTarget } from "../view/focus.js";
+import {
+  firstBarStop,
+  primaryPressOf,
+  sameTarget,
+  stepFocus,
+  turnKeyOf,
+  turnStartFocus,
+  type FocusTarget,
+} from "../view/focus.js";
 import {
   rowScrollOf,
   scrollTargetOf,
@@ -383,6 +391,7 @@ export class BoardScene extends Phaser.Scene {
   #tabs: McTabs | null = null;
   /** Keyboard focus: what is focused, not where — the "where" is re-derived each draw. */
   #focus: FocusTarget | null = null;
+  #costPromptSerial = 0;
   #focusRing: McSelectionRing | null = null;
   /**
    * The game log has focus (View on a pad, L on a keyboard): the log is a scroll panel with no stops of its own, so this is
@@ -3773,6 +3782,12 @@ export class BoardScene extends Phaser.Scene {
         return null;
       }
       this.#logFocused = false;
+    }
+    // A new cost prompt (the next answer a compound cost owes) starts on the bar's first stop, not the last one's.
+    const promptSerial = this.#controller.costPromptSerial();
+    if (promptSerial !== this.#costPromptSerial) {
+      this.#costPromptSerial = promptSerial;
+      if (this.#focus?.kind === "bar") this.#focus = firstBarStop(this.#focus);
     }
     const focus = this.#focus;
     if (!focus) return null;
