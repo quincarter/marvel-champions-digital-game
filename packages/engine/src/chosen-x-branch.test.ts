@@ -88,6 +88,11 @@ const COUNTED_CHARGE_ACTION = stubAbility(
   "charge.action",
   def({ trigger: { kind: "action" }, cost: COUNTED_CHARGE_COST, effects: [mark] }),
 );
+/** The same with "and discard a card from your hand", on a response. */
+const COUNTED_CHARGE_DISCARD = stubAbility(
+  "charge-discard.interrupt",
+  def(recovers({ ...COUNTED_CHARGE_COST, discardFromHand: { min: 1, max: 1 } }) as AbilityDefinition),
+);
 /** "… remove all charge counters from them →": each chosen ally must hold one. */
 const COUNTED_ALL_CHARGE_ACTION = stubAbility(
   "all-charge.action",
@@ -133,6 +138,7 @@ const COUNTED_FROM_2_CARD = card("counted2", COUNTED_FROM_2);
 const COUNTED_FROM_2_ACTION_CARD = card("counted2-action", COUNTED_FROM_2_ACTION);
 const COUNTED_CHARGE_CARD = card("charge", COUNTED_CHARGE);
 const COUNTED_CHARGE_ACTION_CARD = card("charge-action", COUNTED_CHARGE_ACTION);
+const COUNTED_CHARGE_DISCARD_CARD = card("charge-discard", COUNTED_CHARGE_DISCARD);
 const COUNTED_ALL_CHARGE_ACTION_CARD = card("all-charge-action", COUNTED_ALL_CHARGE_ACTION);
 const EXHAUST_THEN_COUNTED_CARD = card("exhaust-counted", EXHAUST_THEN_COUNTED);
 const X_BRANCH_RESPONSE_CARD = card("x-branch", X_BRANCH_RESPONSE);
@@ -148,6 +154,7 @@ const CARDS = [
   COUNTED_CHARGE_CARD,
   COUNTED_CHARGE_ACTION_CARD,
   COUNTED_ALL_CHARGE_ACTION_CARD,
+  COUNTED_CHARGE_DISCARD_CARD,
   EXHAUST_THEN_COUNTED_CARD,
   X_BRANCH_RESPONSE_CARD,
   PAL,
@@ -163,6 +170,7 @@ const deps: EngineDeps = depsOf(
   COUNTED_CHARGE,
   COUNTED_CHARGE_ACTION,
   COUNTED_ALL_CHARGE_ACTION,
+  COUNTED_CHARGE_DISCARD,
   EXHAUST_THEN_COUNTED,
   X_BRANCH_RESPONSE,
 );
@@ -359,7 +367,7 @@ describe("a counted pick whose X starts above its written min (review of PR #120
     expect(marks(state, id)).toBe(2);
   });
 
-  it("a response opens with X from 2 and three allies: X asked among 2 and 3, then a pick of two (X = 3 is forced)", () => {
+  it("a response opens with X from 2 and three allies: X asked among 2 and 3; X = 2 asks a pick of two", () => {
     const t = table(COUNTED_FROM_2_CARD, PAL, PAL, PAL);
     const [id] = t.ids as [InstanceId];
     const asked: PendingChoice[] = [];
@@ -414,6 +422,102 @@ describe("a counted pick with a part that reads the picked cards (review of PR #
     expect(asked.map((choice) => [choice.prompt.kind, choice.maxSelections])).toEqual([["chooseCostCards", 1]]);
     expect(mustInstance(state, c).counters.charge ?? 0).toBe(0);
     expect(marks(state, id)).toBe(1);
+  });
+});
+
+describe("a counted pick judged with the rest of the cost's default choices (review of PR #1204)", () => {
+  it("with a hand discard too, the response is offered: X = 1, the charged ally, then the discard", () => {
+    const t = table(COUNTED_CHARGE_DISCARD_CARD, PAL, PAL, PAL);
+    const [id, , , c] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const start = hurt({ state: charged(t.state, c), hero: t.hero });
+    const handBefore = mustPlayer(start, P1).hand.length;
+    expect(handBefore).toBeGreaterThan(0);
+    const asked: PendingChoice[] = [];
+    const picks = (choice: PendingChoice): readonly string[] =>
+      choice.prompt.kind === "chooseCostCards" && choice.prompt.slot === "chosen" ? [c] : [choice.options[0]!.optionId];
+    const state = run(start, [{ type: "basicRecover", playerId: P1 }], { picks }, asked);
+    expect(
+      asked.map((choice) => (choice.prompt.kind === "chooseCostCards" ? choice.prompt.slot : choice.prompt.kind)),
+    ).toEqual(["chosen", "discard"]);
+    expect(mustInstance(state, c).counters.charge ?? 0).toBe(0);
+    expect(mustPlayer(state, P1).hand.length).toBe(handBefore - 1);
+    expect(marks(state, id)).toBe(1);
+  });
+
+  it("no payable X (no ally holds a charge counter): the action is not listed and the response is not offered", () => {
+    const action = table(COUNTED_CHARGE_ACTION_CARD, PAL, PAL, PAL);
+    expect(legalUse(action.state, action.ids[0]!)).toBeUndefined();
+    const response = table(COUNTED_CHARGE_CARD, PAL, PAL, PAL);
+    const asked: PendingChoice[] = [];
+    const state = run(hurt(response), [{ type: "basicRecover", playerId: P1 }], {}, asked);
+    expect(asked).toEqual([]);
+    expect(marks(state, response.ids[0]!)).toBe(0);
+  });
+});
+
+describe("the trial pick cap (COUNTED_PICK_TRIAL_CAP, 256; review of PR #1204)", () => {
+  // "Choose 3 allies with a combined THW greater than 8 →" (X fixed at 3): only the three THW 3 allies, played last,
+  // pay, so the one payable pick is the last of C(n, 3).
+  const THREE = stubAbility(
+    "three.action",
+    def({
+      trigger: { kind: "action" },
+      cost: {
+        chooseX: { min: 3, max: 3, bind: "x" },
+        chooseTargets: {
+          slot: "chosen",
+          query: allies,
+          min: 1,
+          count: x,
+          combined: { stat: "thw", moreThan: { kind: "const", value: 8 } },
+        },
+      },
+      effects: [mark],
+    }),
+  );
+  const THREE_CARD = card("three", THREE);
+  const lows = Array.from({ length: 10 }, (_, i) => stubAlly({ id: `low-${i}`, cost: 0, atk: 1, thw: 1, hp: 3 }));
+  const highs = Array.from({ length: 3 }, (_, i) => stubAlly({ id: `high-${i}`, cost: 0, atk: 1, thw: 3, hp: 3 }));
+  const capDeps: EngineDeps = depsOf(THREE);
+
+  function capTable(lowCount: number) {
+    const cards = [THREE_CARD, ...lows.slice(0, lowCount), ...highs];
+    let state = gameAtFirstTurn({ cards, deps: capDeps, deck: cards.map((c) => c.id) });
+    const ids: InstanceId[] = [];
+    for (const c of cards) {
+      const placed = playerCardIntoPlay(state, c.id);
+      state = placed.state;
+      ids.push(placed.id);
+    }
+    return { state, source: ids[0]!, highIds: ids.slice(-3) };
+  }
+  const listed = (state: GameState, source: InstanceId) => {
+    const legal = legalActions(state, P1, capDeps);
+    if (legal.kind !== "turn") throw new Error(`not P1's turn: ${legal.kind}`);
+    return legal.legal.find((a) => a.action.kind === "useAbility" && a.action.instanceId === source);
+  };
+
+  it("12 allies (220 picks of 3): the last pick is found, and X = 3 is listed", () => {
+    const t = capTable(9);
+    const legal = listed(t.state, t.source);
+    expect(legal?.costX).toEqual([3]);
+    expect(legal?.example.type === "useAbility" && legal.example.costChoices?.chosen).toEqual(t.highIds);
+  });
+
+  it("13 allies (286 picks of 3): the payable pick is past the cap, so it is not listed; a command naming it pays", () => {
+    const t = capTable(10);
+    expect(listed(t.state, t.source)).toBeUndefined();
+    const command = use(
+      t.source,
+      THREE.ref.id,
+      { chosen: t.highIds },
+      {
+        x: 3,
+      },
+    );
+    expect(applyCommand(t.state, command, capDeps).ok).toBe(true);
+    const driven = driveSession(startSession(t.state), capDeps, [command], defaultPick);
+    expect(marks(driven.session.state, t.source)).toBe(3);
   });
 });
 

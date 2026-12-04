@@ -403,13 +403,17 @@ function onBranch(
   const branchCost = either[branch];
   if (!branchCost) return costChoices;
   const flat = { ...common, ...branchCost };
-  const own = defaultInPlayPicks(state, deps, source, playerId, flat);
   // The branch's own hand discard ("… or discard 1 card from your hand →"): the picks for the whole cost read no
   // discard there, so that branch could never be offered (PR #903 review).
   const discard =
     branchCost.discardFromHand && !costChoices?.discard
       ? { discard: discardPicks(state, deps, playerId, source, flat) }
       : {};
+  // A counted pick (`defaultCountedPick`) is judged with the hand discard the command will name.
+  const handDiscard = "discard" in discard ? discard.discard : costChoices?.discard;
+  const own = defaultInPlayPicks(state, deps, source, playerId, flat, {
+    choices: handDiscard ? { discard: handDiscard } : {},
+  });
   return Object.keys(own).length > 0 || "discard" in discard ? { ...costChoices, ...own, ...discard } : costChoices;
 }
 const withChoices = (costChoices: CostChoices | undefined): { readonly costChoices?: CostChoices } =>
@@ -1163,9 +1167,10 @@ function pickChoiceSets(
   cost: AbilityCost | undefined,
   picks: readonly InstanceId[],
 ): readonly CostChoiceSet[] {
+  const discard = costWithChangeForm(state, deps, source, playerId, cost)?.discardFromHand ? { discard: picks } : {};
   const base: CostChoices = {
-    ...defaultInPlayPicks(state, deps, source, playerId, cost),
-    ...(costWithChangeForm(state, deps, source, playerId, cost)?.discardFromHand ? { discard: picks } : {}),
+    ...defaultInPlayPicks(state, deps, source, playerId, cost, { choices: discard }),
+    ...discard,
   };
   const baseChoices = Object.keys(base).length > 0 ? base : undefined;
   // "Choose an ATTACK event in your hand … →" (`chooseCard`, docs/phase7-wave6.md §3.42): one variant per card of the

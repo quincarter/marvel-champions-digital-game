@@ -1251,7 +1251,10 @@ function executeUseActionAbility(
     if (answer.length < othersMin || answer.length > othersMax) return done();
     return next({ "_use.slot": index + 1 }, { [`_use.pick.${pick.slot}`]: [...self, ...answer] });
   }
-  const costChoices = { ...defaultInPlayPicks(ctx.state, ctx.deps, card, playerId, cost), ...chosenSoFar() };
+  const costChoices = {
+    ...defaultInPlayPicks(ctx.state, ctx.deps, card, playerId, cost, { choices: chosenSoFar() }),
+    ...chosenSoFar(),
+  };
   const reserved = new Set(costChoices.discard ?? []);
   const need = resourcesNeeded(ctx, card, playerId, cost, costChoices);
 

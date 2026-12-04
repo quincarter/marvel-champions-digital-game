@@ -247,7 +247,13 @@ function costPayableAs(
     id,
     playerId,
     cost,
-    { ...defaultInPlayPicks(state, deps, id, playerId, branchCost), ...(handPicks ? { discard: handPicks } : {}) },
+    {
+      ...defaultInPlayPicks(state, deps, id, playerId, branchCost, {
+        event,
+        ...(handPicks ? { choices: { discard: handPicks } } : {}),
+      }),
+      ...(handPicks ? { discard: handPicks } : {}),
+    },
     new Set(),
     selection,
     event,
