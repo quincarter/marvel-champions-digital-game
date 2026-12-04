@@ -4,7 +4,7 @@
  * face's stats, hand size, traits and abilities and the identity's hit points are the printing's throughout the game,
  * and a replay of the same config or log seats the same printing.
  */
-import { cardId, trait, type AnyCard, type HeroIdentityCard } from "@mc/content";
+import { cardId, trait, withIdentityPrinting, type AnyCard, type HeroIdentityCard } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { CampaignChoiceAnswer } from "./campaign/ops.js";
 import { createCampaignLog, resolveBetweenGames, startGameFromLog } from "./campaign/runner.js";
@@ -28,6 +28,7 @@ import {
   run,
   settle,
 } from "./testing/scenario.js";
+import { cardsMatch } from "./unique.js";
 import { P1 } from "./testing/wave3.js";
 import { SYNTHETIC_CAMPAIGN, SYNTHETIC_CAMPAIGN_DEPS } from "./testing/campaign.js";
 
@@ -61,6 +62,14 @@ const IDENTITY: HeroIdentityCard = {
       name: "Paired",
       hero: { traits: [trait("Guardian")] },
       alterEgo: { id: cardId("hero-paired-ae"), handSize: 7, traits: [trait("Pilot")] },
+    },
+    // Another name on every face and another subtitle: as a card it matches no other printing of this identity.
+    {
+      id: cardId("hero-renamed"),
+      name: "Renamed",
+      subtitle: "Someone Else",
+      hero: { faceName: "Renamed Hero" },
+      alterEgo: { id: cardId("hero-renamed-ae"), faceName: "Renamed Alter-Ego" },
     },
   ],
 };
@@ -150,6 +159,35 @@ describe("alternate identity printings (issue #1186)", () => {
     expect(replayed.ok && replayed.state).toEqual(session.state);
     expect(replayed.ok && replayed.state.players[0]!.identityPrinting).toBe("hero-paired");
     expect(replayed.ok && (replayed.state.cardPool[IDENTITY.id] as HeroIdentityCard).alterEgo.handSize).toBe(7);
+  });
+
+  it("refuses two seats with one identity in two printings, whatever names the printings carry", () => {
+    // RRG 1.8 "Unique Icon": players cannot choose identities that match. Seen as cards, the two printings do not.
+    const ff = withIdentityPrinting(IDENTITY, "hero-ff")!;
+    const renamed = withIdentityPrinting(IDENTITY, "hero-renamed")!;
+    expect(cardsMatch(ff, renamed)).toBe(false);
+    const twoSeats = (...printings: (string | undefined)[]): GameSetupConfig => ({
+      ...configOf(),
+      players: printings.map((printing) => ({
+        identityCardId: IDENTITY.id,
+        deck: DEFAULT_DECK,
+        ...(printing !== undefined ? { identityPrinting: cardId(printing) } : {}),
+      })),
+    });
+    const result = createGame(twoSeats("hero-ff", "hero-renamed"), deps);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.error.code).toBe("duplicate_unique_card");
+    expect(!result.ok && result.error.message).toMatch(
+      /already chosen by p1.*p2 cannot play the same hero, in any printing/,
+    );
+    // The main printing and an alternate one are one identity too, either way round.
+    for (const pair of [
+      [undefined, "hero-renamed"],
+      ["hero-renamed", undefined],
+    ]) {
+      const refused = createGame(twoSeats(...pair), deps);
+      expect(!refused.ok && refused.error.code).toBe("duplicate_unique_card");
+    }
   });
 
   it("refuses a printing the identity does not have", () => {

@@ -57,27 +57,55 @@ const bump = (name: string) => {
 };
 const BUMP_X = bump("x");
 const BUMP_Y = bump("y");
-const deps = depsOf(PULLING, BUMP_X.ability, BUMP_Y.ability);
+const HERO_FORM = { kind: "form", player: { kind: "firstPlayer" }, form: "hero" } as const;
+/** "While the first player is in hero form, the lowest-SCH minion gets +1 ATK and +1 SCH." */
+const WHILE_HERO = stubAbility("while-hero.constant", {
+  trigger: {
+    kind: "constant",
+    modifiers: [
+      { stat: "atk", amount: 1, target: LOWEST_SCH_MINION, while: HERO_FORM },
+      { stat: "sch", amount: 1, target: LOWEST_SCH_MINION, while: HERO_FORM },
+    ],
+  },
+  effects: [],
+} satisfies AbilityDefinition);
+/** Two modifiers of one query, only the first conditional: "+1 ATK while in hero form, and +1 SCH". */
+const HALF_WHILE = stubAbility("half-while.constant", {
+  trigger: {
+    kind: "constant",
+    modifiers: [
+      { stat: "atk", amount: 1, target: LOWEST_SCH_MINION, while: HERO_FORM },
+      { stat: "sch", amount: 1, target: LOWEST_SCH_MINION },
+    ],
+  },
+  effects: [],
+} satisfies AbilityDefinition);
+const deps = depsOf(PULLING, WHILE_HERO, HALF_WHILE, BUMP_X.ability, BUMP_Y.ability);
 
 const SCHEME = stubSideScheme({ id: "pulling", startingThreat: 3, abilities: [PULLING.ref] });
 const SUPPORT = stubSupport({ id: "pulling-support", cost: 0, abilities: [PULLING.ref] });
 const X = stubMinion({ id: "x", atk: 1, sch: 2, hp: 3 });
 const Y = stubMinion({ id: "y", atk: 1, sch: 1, hp: 3 });
+const WHILE_SCHEME = stubSideScheme({ id: "while-hero", startingThreat: 3, abilities: [WHILE_HERO.ref] });
+const HALF_SCHEME = stubSideScheme({ id: "half-while", startingThreat: 3, abilities: [HALF_WHILE.ref] });
 const FILLER = stubTreachery({ id: "filler", boostIcons: 0 });
-const CARDS = [SCHEME, SUPPORT, X, Y, FILLER, BUMP_X.card, BUMP_Y.card];
+const CARDS = [SCHEME, WHILE_SCHEME, HALF_SCHEME, SUPPORT, X, Y, FILLER, BUMP_X.card, BUMP_Y.card];
 
 /** X (SCH 2) entered play first, then Y (SCH 1); the constant is on a side scheme, or on P2's support. */
-function game(on: "scheme" | "support" = "scheme"): { state: GameState; x: InstanceId; y: InstanceId } {
+function game(
+  on: "scheme" | "support" = "scheme",
+  scheme = SCHEME,
+): { state: GameState; x: InstanceId; y: InstanceId } {
   let state = gameAtFirstTurn({
     cards: CARDS,
     deps,
     players: on === "support" ? 2 : 1,
     deck: [SUPPORT.id, ...copiesOf(BUMP_X.card.id, 3), ...copiesOf(BUMP_Y.card.id, 3)],
-    encounter: [SCHEME.id, X.id, Y.id, ...copiesOf(FILLER.id, 20)],
+    encounter: [scheme.id, X.id, Y.id, ...copiesOf(FILLER.id, 20)],
   });
   state =
     on === "scheme"
-      ? encounterCardInVillainArea(state, SCHEME.id).state
+      ? encounterCardInVillainArea(state, scheme.id).state
       : playerCardIntoPlay(state, SUPPORT.id, P2).state;
   const x = minionEngagedWith(state, X.id);
   const y = minionEngagedWith(x.state, Y.id);
@@ -95,7 +123,12 @@ const isTie = (choice: PendingChoice | null) => choice?.prompt.kind === "chooseR
  * Plays each event card for 0 (test surgery puts them in hand first), answering a tie with `tiePick` and anything else
  * as the default driver does. Records every tie prompt seen.
  */
-function play(state: GameState, cards: readonly string[], tiePick: (choice: PendingChoice) => InstanceId) {
+function play(
+  state: GameState,
+  cards: readonly string[],
+  tiePick: (choice: PendingChoice) => InstanceId,
+  more: readonly Command[] = [],
+) {
   const asked: PendingChoice[] = [];
   const commands: Command[] = [];
   for (const card of cards) {
@@ -103,6 +136,7 @@ function play(state: GameState, cards: readonly string[], tiePick: (choice: Pend
     state = given.state;
     commands.push({ type: "playCard", playerId: P1, cardInstanceId: given.id, payment: [], attachToInstanceId: null });
   }
+  commands.push(...more);
   const pick = (s: GameState): readonly string[] => {
     const choice = s.pendingChoice!;
     if (!isTie(choice)) return defaultPick(s);
@@ -180,5 +214,68 @@ describe("a tie for a constant's `rankedBy` target", () => {
     if (!replayed.ok) return;
     expect(replayed.state).toEqual(played.state);
     expect(stats(replayed.state, x)).toEqual({ atk: 2, sch: 3 });
+  });
+});
+
+/** Test surgery: P1's identity in `form`. */
+const inForm = (state: GameState, form: "hero" | "alterEgo"): GameState => ({
+  ...state,
+  players: state.players.map((player) =>
+    player.playerId === P1 ? { ...player, identity: { ...player.identity, form } } : player,
+  ),
+});
+const toHero: Command = { type: "changeForm", playerId: P1 };
+
+describe("a conditional ranked modifier (`while`) asks only while it is active", () => {
+  it("a tie that forms while the condition is false asks nothing and stores no pick", () => {
+    const { state, x, y } = game("scheme", WHILE_SCHEME);
+    const { state: after, asked } = play(inForm(state, "alterEgo"), [BUMP_Y.card.id], () => x);
+    expect(asked).toEqual([]);
+    expect(after.rankedPicks).toBeUndefined();
+    expect(stats(after, x)).toEqual({ atk: 1, sch: 2 });
+    expect(stats(after, y)).toEqual({ atk: 1, sch: 2 });
+  });
+
+  it("the condition turning true with the tie standing asks then", () => {
+    const { state, x, y } = game("scheme", WHILE_SCHEME);
+    const tied = play(inForm(state, "alterEgo"), [BUMP_Y.card.id], () => x);
+    expect(tied.asked).toEqual([]);
+    const active = play(tied.state, [], () => x, [toHero]);
+    expect(active.state.players.find((p) => p.playerId === P1)?.identity.form).toBe("hero");
+    expect(active.asked).toHaveLength(1);
+    expect(stats(active.state, x)).toEqual({ atk: 2, sch: 3 });
+    expect(stats(active.state, y)).toEqual({ atk: 1, sch: 2 });
+    expect(Object.values(active.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
+  });
+
+  it("the condition turning false drops the stored pick, and turning true again asks again", () => {
+    const { state, x, y } = game("scheme", WHILE_SCHEME);
+    const chosen = play(inForm(state, "hero"), [BUMP_Y.card.id], () => x);
+    expect(chosen.asked).toHaveLength(1);
+    expect(Object.values(chosen.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
+    // Off: the next frame (a bump that keeps the tie: both to 3) drops the pick and nobody gets the bonus.
+    const off = play(inForm(chosen.state, "alterEgo"), [BUMP_X.card.id, BUMP_Y.card.id], () => x);
+    expect(off.asked).toEqual([]);
+    expect(off.state.rankedPicks).toBeUndefined();
+    expect(stats(off.state, x)).toEqual({ atk: 1, sch: 3 });
+    // On again: the earlier choice is not reused, so the tie is asked anew.
+    const on = play(off.state, [], () => y, [toHero]);
+    expect(on.asked).toHaveLength(1);
+    expect(stats(on.state, y)).toEqual({ atk: 2, sch: 4 });
+    expect(stats(on.state, x)).toEqual({ atk: 1, sch: 3 });
+  });
+
+  it("two modifiers of one query share one choice, kept by the active one while the other is off", () => {
+    const { state, x, y } = game("scheme", HALF_SCHEME);
+    // ATK's modifier is off, SCH's is on: the tie is asked once, for the query.
+    const chosen = play(inForm(state, "alterEgo"), [BUMP_Y.card.id], () => x);
+    expect(chosen.asked).toHaveLength(1);
+    expect(stats(chosen.state, x)).toEqual({ atk: 1, sch: 3 });
+    expect(stats(chosen.state, y)).toEqual({ atk: 1, sch: 2 });
+    // ATK's turns on: same pick, no new question, both go to X.
+    const both = play(chosen.state, [], () => y, [toHero]);
+    expect(both.asked).toEqual([]);
+    expect(stats(both.state, x)).toEqual({ atk: 2, sch: 3 });
+    expect(Object.values(both.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
   });
 });

@@ -10,7 +10,8 @@
  * answer (a `resolveChoice` command, so a replay asks and answers the same) is stored as chosen and kept while it is
  * among the tied best. A tie that breaks clears it (the single best holds the modifier), and a tie that forms again asks
  * again. While the question is open the card that held the modifier before keeps it, so nothing moves before the
- * player has answered.
+ * player has answered. A modifier whose `while` condition is false is left out: its tie asks nothing, and its pick is
+ * dropped (unless an active modifier of the same query keeps it), so a tie still standing when it turns on asks then.
  */
 
 import type { AbilityRegistry } from "./abilities.js";
@@ -18,10 +19,12 @@ import type { ChoicePrompt } from "./choices.js";
 import { type Ctx, requestChoice } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import {
+  AFFECTED_SLOT,
   constantAbilityRefs,
   constantSources,
   constantYouOf,
   controllerOf,
+  evaluate,
   isPlayerCard,
   rankedPickKey,
   rankedTiedBest,
@@ -85,13 +88,27 @@ export function syncRankedPicks(ctx: Ctx): boolean {
         deps: ctx.deps,
         ...reachOf(definition),
       };
-      for (const { target } of definition.trigger.modifiers ?? []) {
+      for (const modifier of definition.trigger.modifiers ?? []) {
+        const { target } = modifier;
         if (!target.rankedBy) continue;
         const key = rankedPickKey(sourceId, target);
+        // Modifiers of one query share its pick: the first active one keeps it for all of them.
         if (next[key]) continue;
         const tied = rankedTiedBest(state, target, target.rankedBy, context);
         const [first] = tied;
         if (first === undefined) continue;
+        // A modifier whose `while` is false grants nothing, so its tie asks nothing, and a pick stored for its query is
+        // dropped unless another active modifier shares it. Read as `modifiersFor` reads it, with the card the modifier
+        // would go to bound (`AFFECTED_SLOT`): active when it holds for any card tied for first.
+        const condition = modifier.while;
+        if (
+          condition &&
+          !tied.some((id) =>
+            evaluate(state, condition, { ...context, bindings: { ...context.bindings, [AFFECTED_SLOT]: [id] } }),
+          )
+        ) {
+          continue;
+        }
         if (tied.length === 1) {
           next[key] = { instanceId: first, chosen: false };
           continue;

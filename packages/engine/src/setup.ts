@@ -1179,9 +1179,32 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
   const seatedIdentities: { readonly playerId: PlayerId; readonly card: HeroIdentityCard }[] = [];
   /** Each player's permanent cards, set aside before setup step 1, for the `cardsSetAside` log entry. */
   const permanentSetAside: { readonly playerId: PlayerId; readonly instanceIds: readonly InstanceId[] }[] = [];
+  // RRG 1.8 "Unique Icon": players cannot choose identities that match. Two seats naming the same identity card are
+  // refused here, by its id, before any seat's printing (issue #1186) is read: a printing may print another name and
+  // subtitle, so the `cardsMatch` check below cannot see that two printings are one identity, and the game's pool
+  // holds one record per identity id, so two printings of one could not both be seated.
+  const seatOfIdentity = new Map<CardId, PlayerId>();
   for (const [seatIndex, setup] of config.players.entries()) {
     const id = playerId(`p${seatIndex + 1}`);
-    const listedIdentity = pool[setup.identityCardId];
+    const earlier = seatOfIdentity.get(setup.identityCardId);
+    if (earlier !== undefined) {
+      const listed = pool[setup.identityCardId];
+      const label = listed?.type === "hero_identity" ? identityLabel(listed) : String(setup.identityCardId);
+      return {
+        ok: false,
+        error: engineError(
+          "duplicate_unique_card",
+          `${label} is already chosen by ${earlier}: players cannot choose identities that match, so ${id} cannot play the same hero, in any printing`,
+        ),
+      };
+    }
+    seatOfIdentity.set(setup.identityCardId, id);
+  }
+  // Each seat reads its identity as the config lists it, never as another seat's printing wrote it into `pool`.
+  const basePool: Readonly<Record<string, AnyCard>> = Object.freeze({ ...pool });
+  for (const [seatIndex, setup] of config.players.entries()) {
+    const id = playerId(`p${seatIndex + 1}`);
+    const listedIdentity = basePool[setup.identityCardId];
     if (!listedIdentity || listedIdentity.type !== "hero_identity") {
       return invalid(`${setup.identityCardId} is not an identity card`);
     }

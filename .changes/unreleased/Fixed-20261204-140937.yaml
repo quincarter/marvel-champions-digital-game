@@ -1,0 +1,3 @@
+kind: Fixed
+body: Game setup refuses two seats playing the same hero in two different printings, and each seat's printing reads the hero from the base card pool rather than another seat's printing
+time: 2026-12-04T14:09:37.4469895-05:00
