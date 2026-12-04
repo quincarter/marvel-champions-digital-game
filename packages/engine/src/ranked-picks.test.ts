@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { AbilityDefinition } from "./abilities.js";
 import type { PendingChoice } from "./choices.js";
 import type { Command } from "./commands.js";
-import { replay, startSession } from "./engine.js";
+import { replay, startSession, type GameSession } from "./engine.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { characterStat } from "./query.js";
 import type { TargetQuery } from "./spec.js";
@@ -17,7 +17,7 @@ import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
 import { stubEvent, stubMinion, stubSideScheme, stubSupport, stubTreachery } from "./testing/fixtures.js";
-import { defaultPick, giveCard } from "./testing/scenario.js";
+import { defaultPick, giveCard, giveCards } from "./testing/scenario.js";
 import {
   copiesOf,
   encounterCardInVillainArea,
@@ -248,21 +248,61 @@ describe("a conditional ranked modifier (`while`) asks only while it is active",
     expect(Object.values(active.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
   });
 
-  it("the condition turning false drops the stored pick, and turning true again asks again", () => {
+  it("active, off, on: the pick is dropped while off and asked again when on, and the log replays the same", () => {
     const { state, x, y } = game("scheme", WHILE_SCHEME);
-    const chosen = play(inForm(state, "hero"), [BUMP_Y.card.id], () => x);
-    expect(chosen.asked).toHaveLength(1);
-    expect(Object.values(chosen.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
-    // Off: the next frame (a bump that keeps the tie: both to 3) drops the pick and nobody gets the bonus.
-    const off = play(inForm(chosen.state, "alterEgo"), [BUMP_X.card.id, BUMP_Y.card.id], () => x);
-    expect(off.asked).toEqual([]);
-    expect(off.state.rankedPicks).toBeUndefined();
-    expect(stats(off.state, x)).toEqual({ atk: 1, sch: 3 });
-    // On again: the earlier choice is not reused, so the tie is asked anew.
-    const on = play(off.state, [], () => y, [toHero]);
-    expect(on.asked).toHaveLength(1);
-    expect(stats(on.state, y)).toEqual({ atk: 2, sch: 4 });
-    expect(stats(on.state, x)).toEqual({ atk: 1, sch: 3 });
+    // Both Bump Y copies in hand up front (test surgery before the session starts), so the log alone replays.
+    const { state: start, ids: bumps } = giveCards(inForm(state, "hero"), P1, BUMP_Y.card.id, BUMP_Y.card.id);
+    const playBump = (id: InstanceId): Command => ({
+      type: "playCard",
+      playerId: P1,
+      cardInstanceId: id,
+      payment: [],
+      attachToInstanceId: null,
+    });
+    const asked: PendingChoice[] = [];
+    let answer: InstanceId = x;
+    const pick = (s: GameState): readonly string[] => {
+      const choice = s.pendingChoice!;
+      if (!isTie(choice)) return defaultPick(s);
+      asked.push(choice);
+      return [answer];
+    };
+    const step = (session: GameSession, commands: readonly Command[]) =>
+      driveSession(session, deps, commands, pick).session;
+    const formOf = (s: GameState) => s.players.find((p) => p.playerId === P1)?.identity.form;
+
+    // Active: Y ties X at 2, asked, X chosen.
+    let session = step(startSession(start), [playBump(bumps[0]!)]);
+    expect(asked).toHaveLength(1);
+    expect(Object.values(session.state.rankedPicks ?? {})).toEqual([{ instanceId: x, chosen: true }]);
+    expect(stats(session.state, x)).toEqual({ atk: 2, sch: 3 });
+
+    // Off: a real change to alter-ego with the tie still standing drops the pick, and nobody gets the bonus.
+    session = step(session, [{ type: "changeForm", playerId: P1 }]);
+    expect(formOf(session.state)).toBe("alterEgo");
+    expect(asked).toHaveLength(1);
+    expect(session.state.rankedPicks).toBeUndefined();
+    expect(stats(session.state, x)).toEqual({ atk: 1, sch: 2 });
+    expect(stats(session.state, y)).toEqual({ atk: 1, sch: 2 });
+
+    // Next round (Bump ends with the phase): the tie forms again while off, so nothing is asked…
+    session = step(session, [{ type: "endTurn", playerId: P1 }]);
+    session = step(session, [playBump(bumps[1]!)]);
+    expect(formOf(session.state)).toBe("alterEgo");
+    expect(asked).toHaveLength(1);
+    expect(session.state.rankedPicks).toBeUndefined();
+
+    // …and on again: the earlier choice is not reused, the standing tie is asked anew, and Y is chosen this time.
+    answer = y;
+    session = step(session, [{ type: "changeForm", playerId: P1 }]);
+    expect(formOf(session.state)).toBe("hero");
+    expect(asked).toHaveLength(2);
+    expect(stats(session.state, y)).toEqual({ atk: 2, sch: 3 });
+    expect(stats(session.state, x)).toEqual({ atk: 1, sch: 2 });
+
+    const replayed = replay(session.log, deps);
+    expect(replayed.ok).toBe(true);
+    if (replayed.ok) expect(replayed.state).toEqual(session.state);
   });
 
   it("two modifiers of one query share one choice, kept by the active one while the other is off", () => {

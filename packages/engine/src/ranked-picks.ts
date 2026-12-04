@@ -2,7 +2,7 @@
  * Ties for a constant's `TargetQuery.rankedBy` ("The minion in play with the lowest SCH gets +1 ATK and +1 SCH",
  * community pack `the-thing-dh`, Pulling The Strings; issue #1183). One card gets the modifier. With several tied for
  * first, a player chooses which: the first player for an encounter card (RRG 1.8 "First Player", p. 19), the card's
- * controller for a player card (RRG 1.8 "Choose", p. 10). The card chosen may stay chosen while it is still tied (FFG
+ * controller for a player card (RRG 1.8 "Choose", p. 12). The card chosen may stay chosen while it is still tied (FFG
  * ruling March 16, 2025, Thunderbolt Backup: "the first player can choose to have it remain").
  *
  * Kept in step between frames (`checkStateTriggers`), as `treat-as.ts` `syncRuleTreatments` is, in
@@ -97,6 +97,9 @@ export function syncRankedPicks(ctx: Ctx): boolean {
         const tied = rankedTiedBest(state, target, target.rankedBy, context);
         const [first] = tied;
         if (first === undefined) continue;
+        // Engine reading (no official source): a "while" constant's tie pick is dropped while its condition is false
+        // and asked again when it turns on (RRG 1.8 "Ability" p. 4: active "anytime the specific condition is met";
+        // FFG ruling March 16, 2025, Thunderbolt Backup: the tied holder "can" be chosen to remain, a fresh choice).
         // A modifier whose `while` is false grants nothing, so its tie asks nothing, and a pick stored for its query is
         // dropped unless another active modifier shares it. Read as `modifiersFor` reads it, with the card the modifier
         // would go to bound (`AFFECTED_SLOT`): active when it holds for any card tied for first.

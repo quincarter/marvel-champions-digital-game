@@ -1200,7 +1200,8 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
     }
     seatOfIdentity.set(setup.identityCardId, id);
   }
-  // Each seat reads its identity as the config lists it, never as another seat's printing wrote it into `pool`.
+  // Each seat reads its identity as the config lists it, never as another seat's printing wrote it into `pool`. Only a
+  // safeguard: the id check above is what keeps two seats' printings from sharing one overwritten record.
   const basePool: Readonly<Record<string, AnyCard>> = Object.freeze({ ...pool });
   for (const [seatIndex, setup] of config.players.entries()) {
     const id = playerId(`p${seatIndex + 1}`);
