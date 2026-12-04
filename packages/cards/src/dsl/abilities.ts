@@ -3646,6 +3646,17 @@ export const on = {
       opts.taken ? { requireResults: { amount: 1 } } : {},
     ),
   /**
+   * "After [character] heals [N or more] damage": a response to healing on `who` (`healDamage`), a card's heal effect
+   * or a basic recovery. Reads the damage actually healed (the event's `amount` result): a heal on a character with
+   * less damage heals only what it had, and one with none heals nothing and is not heard (RRG 1.8 "Heal", p. 22:
+   * healing removes damage the character "has sustained"). `atLeast` (default 1): at least that much healed at once.
+   * Community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing: `response(after.healed(YOUR_IDENTITY, { atLeast: 4 }),
+   * giveTough(yourIdentity))`. A response pattern only, since the amount is known once the healing has resolved; "when
+   * X would heal" is an interrupt to the same event, not this pattern.
+   */
+  healed: (who: Who, opts: { readonly atLeast?: number } = {}): EventPattern =>
+    pattern("healDamage", asTarget(who), { requireResults: { amount: opts.atLeast ?? 1 } }),
+  /**
    * "After [ally] takes consequential damage from performing an attack[, if that attack defeated an enemy]" (Martyr,
    * `drax` 19012; docs/phase7-wave3.md §3.44). An ally's consequential damage carries the results of the basic power it
    * follows as `attack.*` / `thwart.*` (`made`, `damage`, `defeated`, …), and only that damage does, so `from` alone

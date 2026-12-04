@@ -1260,7 +1260,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
     }
     case "basicRecovery":
       // REC as it is now, so an interrupt that changed it first counts (docs/phase7-wave6.md §3.40).
-      healRecovery(ctx, event.characterInstanceId);
+      healRecovery(ctx, event.characterInstanceId, frame.frameId);
       return;
     case "characterWouldAct":
       // Nothing replaced the basic power: it is made now (docs/phase7-wave10.md §3.21). A labeled ability resolves
@@ -3157,10 +3157,37 @@ function abortForLeftTarget(ctx: Ctx, frameId: FrameId, characterId: InstanceId,
   emit(ctx, { type: "framePopped", frameId: pending.frameId, frame: pending.kind });
 }
 
-/** A basic recovery's healing: the identity heals damage equal to its current REC (RRG 1.8 "Recover", p. 36). */
-export function healRecovery(ctx: Ctx, identityId: InstanceId): void {
+/**
+ * A basic recovery's healing: the identity heals damage equal to its current REC (RRG 1.8 "Recover", p. 36). It is
+ * healing like any other, so an ability that answers healing hears it (`recoveryHealEvent`): "Response: After Ben
+ * Grimm heals 4 or more damage" (community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing; issue #1165). Heard, it
+ * is a `healDamage` event pushed above the recovery's own frame (`leader`), whose response window it joins: one
+ * occurrence, one window (RRG 1.8 "Triggering Condition", p. 45). Unheard, it heals at once as before.
+ */
+export function healRecovery(ctx: Ctx, identityId: InstanceId, leader: FrameId | null = null): void {
+  const heal = recoveryHealEvent(ctx, identityId);
+  if (!recoveryHealHeard(ctx, heal)) {
+    healDamage(ctx, identityId, heal.amount, identityId);
+    return;
+  }
+  pushEventsJoiningResponses(ctx, [heal], leader);
+}
+
+/** The `healDamage` event of `identityId`'s basic recovery as it would be made now: its current REC, its own source. */
+export function recoveryHealEvent(ctx: Ctx, identityId: InstanceId): Extract<TriggerEvent, { kind: "healDamage" }> {
   const rec = characterProfile(ctx.state, identityId, ctx.deps)?.rec ?? 0;
-  healDamage(ctx, identityId, rec, identityId);
+  return { kind: "healDamage", targetInstanceId: identityId, amount: rec, sourceInstanceId: identityId };
+}
+
+/**
+ * Whether an ability could answer this recovery's healing. "After X heals N or more damage" reads the amount actually
+ * healed (`results.amount`, `on.healed`), a result the event does not have before it resolves, so it is asked with
+ * the most the recovery could heal (its REC, capped by the identity's damage) as that result: a recovery that might
+ * heal enough is heard, and the resolved event decides.
+ */
+export function recoveryHealHeard(ctx: Ctx, heal: Extract<TriggerEvent, { kind: "healDamage" }>): boolean {
+  const damage = ctx.state.instances[heal.targetInstanceId]?.damage ?? 0;
+  return heard(ctx.state, ctx.deps, { ...heal, results: { amount: Math.min(heal.amount, damage) } });
 }
 
 /**

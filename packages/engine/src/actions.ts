@@ -220,7 +220,7 @@ import {
   recordAbilityUse,
 } from "./resolve/index.js";
 import { limitReached } from "./resolve/ability.js";
-import { thwartBlockedOn } from "./resolve/event.js";
+import { recoveryHealEvent, recoveryHealHeard, thwartBlockedOn } from "./resolve/event.js";
 import {
   abilityLacksValidTarget,
   abilityTargetFault,
@@ -8103,7 +8103,9 @@ export function basicRecover(ctx: Ctx, command: Command & { type: "basicRecover"
   if (
     !heard(ctx.state, ctx.deps, recovery) &&
     !heard(ctx.state, ctx.deps, using) &&
-    !resolvesBoostCards(ctx.state, ctx.deps, identityId)
+    !resolvesBoostCards(ctx.state, ctx.deps, identityId) &&
+    // "After Ben Grimm heals 4 or more damage" hears the healing (issue #1165): the announced path pushes it.
+    !recoveryHealHeard(ctx, recoveryHealEvent(ctx, identityId))
   ) {
     healDamage(ctx, identityId, profile.rec, identityId);
     announceBasicPower(ctx, identityId, "recover", command.playerId);
