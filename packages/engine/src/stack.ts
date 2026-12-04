@@ -529,6 +529,12 @@ export type StackFrame =
       readonly members: readonly {
         readonly event: Extract<TriggerEvent, { kind: "dealDamage" }>;
         readonly cancelled: boolean;
+        /**
+         * Its target had left play when the group applied, so its damage was not dealt and did not happen (RRG 1.8 "In
+         * Play and Out of Play", p. 23; `applyDamage` returns false): no defeat check and no response window. Absent
+         * otherwise, and in saves from before it existed.
+         */
+        readonly notDealt?: true;
         /** What applying it did (`amount` taken, `excessDealt`), for its response window's results. */
         readonly vars: Vars;
       }[];

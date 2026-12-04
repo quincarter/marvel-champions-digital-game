@@ -2050,10 +2050,10 @@ export function stampAttackTarget(ctx: Ctx, event: DamageEvent): void {
   );
 }
 
-/** RRG "Tough": a tough status prevents all damage and is discarded instead. */
 /**
- * `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. Returns false when
- * the target is no longer in play, so the damage is not dealt and did not happen.
+ * Places a damage event's damage on its target. RRG "Tough": a tough status prevents all damage and is discarded
+ * instead. `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. Returns
+ * false when the target is no longer in play, so the damage is not dealt and did not happen.
  */
 export function applyDamage(
   ctx: Ctx,
