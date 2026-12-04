@@ -1566,8 +1566,9 @@ export type RuleSpec =
    *   entirely is not imminent either, so no "would be placed" interrupt answers it.
    * - **A moved counter that cannot arrive does not move** (RRG 1.8 "Move", p. 30: "If there is no valid source or
    *   destination for a move, the move cannot be made"): it stays on the card it was on.
-   * - A choice of where to place a counter still offers a full card (the cards do not say "that can hold one");
-   *   choosing it places nothing.
+   * - A card at its limit (or barred, max 0) is not a valid target for a chosen placement of that counter when the
+   *   placement is the ability's only effect on it (RRG 1.8 "Target", p. 42; `resolve/target-validity.ts`): it is
+   *   not offered, and with no valid card the choice is skipped. A placement aimed some other way places nothing.
    * - Counters already over the limit when the rule comes into force stay; nothing is removed.
    */
   | {

@@ -67,9 +67,11 @@
  * is simply ready already is not judged yet, and a ready beside a part of its own stays initiable.
  *
  * An effect that names the chosen slot and is not one of the judged kinds (`thwart`, `removeThreat`, `dealDamage`,
- * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it) is assumed able to affect
- * the target: the "multiple effects" bullet makes the target valid if any one effect can, so an effect this module
- * cannot judge never makes a target invalid.
+ * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it,
+ * `addCounters` on it, `addCountersCanAffect`) is assumed able to affect the target: the "multiple effects" bullet
+ * makes the target valid if any one effect can, so an effect this module cannot judge never makes a target invalid.
+ * Known gap: an `addCounters` whose own "(to a maximum of X)" (`upTo`) is reached is not judged, though by p. 42 the
+ * same reasoning would apply; no card needs it yet.
  *
  * A replacement of a status card (`giveStatus` with `replacing`) is one effect, judged as a whole: it can affect a
  * character holding the card to replace that has room for the new one (`replacesStatusOn`). So "Replace that status
@@ -100,6 +102,8 @@ import {
 import { permanentStopsLeaving } from "../effects.js";
 import { areaOfPlayer, endOfPlayerPhaseCanStart, getInstance, getPlayer, isScheme, turnInProgress } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
+import { counterRoom } from "../counter-limit.js";
+import { landingCounterType } from "../counter-types.js";
 import {
   cannotBeHealed,
   cannotFlip,
@@ -609,10 +613,41 @@ function effectCanAffect(
     if (!isSlotRef(from, slot) || refersToSlot(others, slot)) return undefined;
     return canMoveThreatFrom(state, deps, id, context.selfInstanceId, null, context.abilityId ?? null);
   }
+  if (effect.kind === "addCounters") {
+    const { target, ...others } = effect;
+    if (!isSlotRef(target, slot) || refersToSlot(others, slot)) return undefined;
+    return addCountersCanAffect(state, deps, effect, id);
+  }
   if (!isJudged(effect)) return undefined;
   const { target, ...rest } = effect;
   if (!isSlotRef(target, slot) || refersToSlot(rest, slot)) return undefined;
   return judgedCanAffect(state, deps, effect, id, context);
+}
+
+/**
+ * Whether this `addCounters` can place at least one counter on `id`: under every `counterLimit` on it for the type the
+ * counters land as (`counterRoom`, an all-purpose counter as the type the card defines; a "cannot have flame counters
+ * placed on him" is a limit of 0). Combined with the target's other effects by `slotTargetValid`.
+ *
+ * Every source is judged, an encounter card's included: an encounter choice of "one of their Synergy environments" (The
+ * Mangog, Door Between Worlds) no longer offers a full one while another has room, and with every one full it has no
+ * valid target and places nothing (docs/phase7-wave9.md §3.61, its earlier engine reading superseded 2026-12-04 by RRG
+ * 1.8 p. 42, PR #1204).
+ *
+ * Known gap: the ability's own "(to a maximum of X)" (`upTo`) is not judged. By p. 42 the same reasoning would apply
+ * (an effect that can place none affects nothing); no card needs it yet.
+ */
+function addCountersCanAffect(
+  state: GameState,
+  deps: EngineDeps,
+  effect: Extract<EffectSpec, { kind: "addCounters" }>,
+  id: InstanceId,
+): boolean {
+  // RRG 1.8 "Target" p. 42: valid only if some part of the ability can affect it; an enemy at its counter limit (or
+  // barred from that counter) cannot take the counter, so where that is the only effect on it, it is not a valid
+  // target. The attack label adds no effect (ruling March 19, 2026 – Ruling 2). With another effect that can affect it
+  // (damage), it stays valid (ruling April 30, 2026 – Ruling 1).
+  return counterRoom(state, deps, id, landingCounterType(state, id, effect.counterType, deps)) > 0;
 }
 
 /**
@@ -673,10 +708,9 @@ function partCanAffect(
 /**
  * Whether anything in play could make a judged effect unable to affect its target right now: a patrol minion engaged
  * with `playerId`, a crisis icon in their game area, a `threatCannotBeRemoved`, `cannotThwart`, `cannotTakeDamage`,
- * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed` or `cannotReady` rule, a Permanent card in play, or a defeated card still in play for its When
- * Defeated abilities. The
- * common case (none of them) skips judging each candidate, which the offer paths (`legalActions`, every trigger
- * window) ask about constantly.
+ * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed`, `cannotReady` or `counterLimit` rule, a Permanent card in play,
+ * or a defeated card still in play for its When Defeated abilities. The common case (none of them) skips judging each
+ * candidate, which the offer paths (`legalActions`, every trigger window) ask about constantly.
  */
 function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: PlayerId | null): boolean {
   if (playerId !== null && patrolledBy(state, deps, playerId) !== null) return true;
@@ -690,6 +724,7 @@ function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: Playe
     activeRules(state, deps, "cannotFlip").length > 0 ||
     activeRules(state, deps, "cannotBeHealed").length > 0 ||
     activeRules(state, deps, "cannotReady").length > 0 ||
+    activeRules(state, deps, "counterLimit").length > 0 ||
     anyAlreadyDefeated(state) ||
     cardsInPlay(state).some((id) => isPermanent(state, id, deps))
   );
