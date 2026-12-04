@@ -121,7 +121,7 @@ const SHIELD = stubAbility(
     effects: [{ kind: "preventDamage", amount: { kind: "const", value: 1 } }],
   }),
 );
-/** "Forced Response: after a [Sore] character takes damage, deal 1 more damage to it. (Limit once per round.)" */
+/** "Forced Response: after a [Sore] character is dealt damage, deal 1 more damage to it. (Limit once per round.)" */
 const ACHE = stubAbility(
   "ache.response",
   def({
@@ -130,7 +130,7 @@ const ACHE = stubAbility(
     effects: [{ kind: "dealDamage", target: { kind: "eventTarget" }, amount: { kind: "const", value: 1 } }],
   }),
 );
-/** "Forced Response: after a [Doomed] character takes damage, deal 5 damage to it. (Limit once per round.)" */
+/** "Forced Response: after a [Doomed] character is dealt damage, deal 5 damage to it. (Limit once per round.)" */
 const DOOMED = trait("Doomed");
 const DOOM = stubAbility(
   "doom.response",
