@@ -141,6 +141,12 @@ Node-only (`@mc/mod-sdk/build`, `src/build.ts`):
 Node-only, for tests (`src/smoke.ts`; `<sdk>/testing` in the published package):
 
 - `smokeTestPack(pack, { games, scenario, maxCommands })`: what `mc-pack test` runs (below).
+- `abilityTest(pack, options)` (`src/ability-test.ts`): a targeted test of one ability on a real engine game: stage a state
+  (cards in hand, play, deck, encounter deck, damage, threat, statuses, form), play a card or use an ability, answer
+  its prompts, read the result and `legalActions` (so a test can assert an ability is not offered). Built on the cards
+  package's test harness (`@mc/cards/testing`). Usage and the method list: `npm/README.md`, "Testing one ability"; an
+  example: `src/ability-test.test.ts`.
+- `playToOutcome`: the greedy headless driver `smokeTestPack` uses.
 
 ## `mc-pack`
 

@@ -63,12 +63,53 @@ type error there is a bug a player would hit. `--skip-typecheck` leaves the chec
 `test` plays each deck in `decks/` with the game's greedy headless player and fails on an engine error, a game that
 does not end (stuck), a prompt left open, or a game log that does not replay to the same state.
 
+## Testing one ability
+
+`smokeTestPack` proves a script loads and survives a game; `abilityTest` proves it does what its card says. It builds a
+real one-seat engine game with your pack installed, lets you stage a situation, then runs real commands:
+
+```ts
+import { abilityTest } from "{{name}}/testing";
+
+const t = abilityTest(pack); // pack: the built PackInput (assemblePack / buildPack's input); the player phase, hero form
+t.giveResources(1); // basic resource cards in the hand, to pay with
+const rally = t.hand("02"); // a fresh copy of a pack card by code (or a full id, or a base card "01088")
+t.setThreat(t.mainScheme, 5);
+expect(t.canPlay(rally)).toBe(true);
+t.play(rally).answerAll(); // pays the cheapest way; answerAll answers each prompt (first legal option)
+expect(t.threat(t.mainScheme)).toBe(3);
+expect(t.zoneKind(rally)).toBe("discard");
+
+// A negative case: wrong form, and the engine's reason.
+const u = abilityTest(pack, { form: "alterEgo" });
+u.giveResources(1);
+expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
+```
+
+- Setup (state surgery; nothing is paid and no enter-play effect runs): `hand`, `deckTop`, `discard`, `inPlay(code, {
+  attachTo })`, `encounterTop`, `encounterInPlay` (a minion, side scheme or environment in the villain area, revealed),
+  `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
+  `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `scenario`, `seed`, `form`,
+  `keepOpeningHand`.
+- Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo })`, `useAbility(card, "<code>.<slug>")`,
+  `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
+  `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.
+- Prompts: `prompt`, `options()`, `answer(...matchers)` (option id, exact label or a label pattern), `decline()` for an
+  optional one, `answerAll(picker?, until?)`.
+- Reading: `damage`, `threat`, `statuses`, `counter`, `exhausted`, `hostOf`, `zone` / `zoneKind`, `hands`, `eventsOf`,
+  and the engine's `legalActions` as `legal()`, `illegal()`, `canPlay(card)`, `canUse(card, ability)` and
+  `whyNot(card, ability?)`, so a test can assert an ability is not offered.
+
+The deck's legality check is off, and the hand starts empty (the opening hand goes back into the deck), so the test
+controls exactly what the player holds.
+
 ## Entry points
 
 - `{{name}}`: the DSL builders, `definePackAbilities`, `validatePack`, `splitIssues`, `cardPoolWithPack`,
   `gameDepsWithPack`, `packObligation`.
 - `{{name}}/build`: `buildPack`, `loadPackSource`, `assemblePack`, `zipPack` (Node).
-- `{{name}}/testing`: `smokeTestPack` and the headless driver `playToOutcome`, for a pack's own tests (Node).
+- `{{name}}/testing`: `smokeTestPack`, the headless driver `playToOutcome`, and `abilityTest`, a targeted test of one
+  ability (below), for a pack's own tests (Node).
 - `{{name}}/import`: `importMarvelCdbPack` (Node).
 
 ## License

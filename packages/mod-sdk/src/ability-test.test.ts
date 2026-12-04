@@ -1,0 +1,68 @@
+import { abilityTest } from "./ability-test.js";
+import { tinyPack } from "./fixtures/load.js";
+
+/**
+ * The targeted ability test helper (issue #1185), run on the tiny fixture pack: Test Rally (`x.tiny-pack.02`), a Hero
+ * Action event, cost 1: "Remove 2 threat from a scheme." RRG v1.8 "Action" (p. 6) and "Event" (p. 18): an event whose
+ * play is a Hero Action is played during its controller's turn, in hero form (RRG "Hero Action": only in hero form),
+ * and its cost is paid from the hand (RRG "Cost").
+ */
+const pack = await tinyPack();
+
+describe("abilityTest on the tiny pack", () => {
+  it("plays the event: pays its cost, removes 2 threat from the chosen scheme, and discards it", () => {
+    const t = abilityTest(pack);
+    t.giveResources(1);
+    const rally = t.hand("02");
+    t.setThreat(t.mainScheme, 5);
+    expect(t.canPlay(rally)).toBe(true);
+
+    t.play(rally);
+    // The prompt (if any) picks the scheme to thwart; the main scheme is the only one on the table.
+    t.answerAll();
+
+    expect(t.threat(t.mainScheme)).toBe(3);
+    expect(t.zoneKind(rally)).toBe("discard");
+    expect(t.hands.hand, "the resource card paid for it").toEqual([]);
+  });
+
+  it("answers a prompt by label, and an unknown option fails with what was offered", () => {
+    const t = abilityTest(pack);
+    t.giveResources(1);
+    const rally = t.hand("02");
+    const side = t.encounterInPlay("01107", 3);
+    t.setThreat(t.mainScheme, 4);
+    t.play(rally);
+    expect(t.prompt).not.toBeNull();
+    expect(() => t.answer(/no such scheme/)).toThrow(/it offers:/);
+    t.answer(t.state.pendingChoice!.options.find((o) => o.ref.kind === "card" && o.ref.instanceId === side)!.label);
+    expect(t.prompt).toBeNull();
+    expect(t.threat(side)).toBe(1);
+    expect(t.threat(t.mainScheme), "the other scheme is untouched").toBe(4);
+  });
+
+  it("does not offer the event in alter-ego form (Hero Action is hero form only)", () => {
+    const t = abilityTest(pack, { form: "alterEgo" });
+    t.giveResources(1);
+    const rally = t.hand("02");
+    expect(t.canPlay(rally)).toBe(false);
+    expect(t.whyNot(rally)?.reason).toBe("wrong_form");
+    expect(t.rejection(t.playCommand(rally))).toMatch(/form/i);
+  });
+
+  it("does not offer the event when its cost cannot be paid", () => {
+    const t = abilityTest(pack);
+    const rally = t.hand("02");
+    t.setThreat(t.mainScheme, 5);
+    expect(t.canPlay(rally)).toBe(false);
+    expect(t.whyNot(rally)?.reason).toBe("insufficient_resources");
+    expect(t.rejection(t.playCommand(rally, { pay: [] }))).toMatch(/insufficient_resources/);
+  });
+
+  it("changes form with a real command and reads the events", () => {
+    const t = abilityTest(pack, { form: "alterEgo" });
+    t.changeForm();
+    expect(t.state.players[0]!.identity.form).toBe("hero");
+    expect(t.eventsOf("formChanged").length).toBeGreaterThan(0);
+  });
+});
