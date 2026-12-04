@@ -535,8 +535,8 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       };
       updateFrame(ctx, frame.frameId, (f) => forgetEnteredWhileApplying(f, frame.event.enteredPlaySince, advanced));
       if (!happened) {
-        // The event found nothing to do (a defeat whose character was healed first):
-        // it didn't happen, so nothing responds to it.
+        // The event found nothing to do (a defeat whose character was healed first, damage aimed at a card that has
+        // left play): it didn't happen, so nothing responds to it.
         updateFrame(ctx, frame.frameId, (f) => (f.kind === "event" ? { ...f, stage: "done" } : f));
         if (frame.responsesLater) noLaterResponses(ctx, frame.frameId);
       } else if (frame.responsesLater) {
@@ -2051,13 +2051,16 @@ export function stampAttackTarget(ctx: Ctx, event: DamageEvent): void {
 }
 
 /** RRG "Tough": a tough status prevents all damage and is discarded instead. */
-/** `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. */
+/**
+ * `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. Returns false when
+ * the target is no longer in play, so the damage is not dealt and did not happen.
+ */
 export function applyDamage(
   ctx: Ctx,
   event: Extract<TriggerEvent, { kind: "dealDamage" }>,
   frameId: FrameId,
   sweep = true,
-): void {
+): false | void {
   // Piercing comes first, before the attack deals its damage and whatever then keeps that damage from being taken
   // (`pierceForDamage`): done already when the damage had an interrupt window (`pierceBeforeInterrupts`), else here.
   // An attack that deals no damage (amount 0: a defense that covered it all) discards nothing, RRG 1.8 p. 32.
@@ -2091,7 +2094,10 @@ export function applyDamage(
   if (inPlay && dealt > 0 && event.notAttacked !== true) {
     addFrameVars(ctx, event.parentFrameId ?? event.spilledFromFrameId, { [ATTACK_DAMAGE_RESULT]: dealt });
   }
-  if (!inPlay) return;
+  // Not dealt, so it did not happen (`applyEvent` returns false): no response window opens and nothing reads it as
+  // dealt or taken, or a response that deals damage again ("after a [Doomed] character is dealt damage, deal 5 damage
+  // to it") would answer its own damage to the discarded card for ever.
+  if (!inPlay) return false;
   // What the interrupts and the constants ahead of them prevented counts with what this step prevents
   // (`damageTotalPrevented`), announced once below as the step ends; all of it, when nothing was left to take.
   if (event.amount <= 0) return announceDamageTotalPrevented(ctx, event, 0);

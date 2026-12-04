@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Damage aimed at a card that has left play is no longer treated as dealt: it opens no response window, so an "after it is dealt damage, deal damage to it" response can no longer loop forever on a discarded card'
+time: 2026-12-04T11:25:17.8988568-05:00
