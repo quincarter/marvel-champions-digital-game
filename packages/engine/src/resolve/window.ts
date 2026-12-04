@@ -588,8 +588,6 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
     if (askCostBranch(ctx, picking, next, rest)) return;
-    // X before a pick it counts ("choose X, then choose X characters →"; review of PR #1204), else after the picks.
-    if (askCostX(ctx, picking, next, rest, true)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
@@ -1117,11 +1115,11 @@ function absorbCostBranch(ctx: Ctx, frame: Frame<"window">, answer: readonly str
  * (`askCostCounters`). Offered only the X values the whole cost can pay now (`payableCostX`, smallest first); not asked
  * when there is one or none (`planCost` uses the one, or refuses the cost).
  *
- * `beforePicks`: asked only for a cost with a pick the X counts ("choose X, then choose X characters →",
- * `InPlayCostPick.count`; review of PR #1204), ahead of the picks, so they are asked at the size X gives
- * (`pickedCost`). The X is chosen before the cards it counts (RRG 1.8 "Initiating Abilities", p. 24, step 3), and an
- * X judged with no picks yet is judged with a trial pick of that size (`choicesSizedAtX`). There a lone payable X is
- * recorded rather than left to `planCost`, since the picks are sized with it.
+ * `beforePicks`: asked by `askCostPick` for a cost with a pick the X counts ("choose X, then choose X characters →",
+ * `InPlayCostPick.count`; review of PR #1204) when it reaches that pick, after the picks before it, so the pick is asked
+ * at the size X gives (`pickedCost`). The X is chosen before the cards it counts (RRG 1.8 "Initiating Abilities",
+ * p. 24, step 3), and is judged with trial picks of that size (`countedPickTrials`). There a lone payable X is
+ * recorded rather than left to `planCost`, since the pick is sized with it.
  */
 function askCostX(
   ctx: Ctx,
@@ -1360,8 +1358,13 @@ function askCostPick(
   const taken = new Set(Object.values(choices).flat());
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     if (choices[pick.slot] !== undefined) continue;
-    // A pick the X counts with no X chosen (none can be paid): not asked, and `planCost` refuses the cost.
-    if (pick.count !== undefined) continue;
+    // A pick the X counts ("choose X, then choose X characters →"; review of PR #1204): X is asked here, after the
+    // picks before it and before this one, which is then asked at that size (`pickedCost`). With no X payable it is not
+    // asked, and `planCost` refuses the cost.
+    if (pick.count !== undefined) {
+      if (selection.x === undefined && askCostX(ctx, frame, candidate, rest, true)) return true;
+      continue;
+    }
     const candidates = inPlayCostCandidates(ctx.state, ctx.deps, candidate.instanceId, controller, mode, pick).filter(
       (id) => !taken.has(id),
     );

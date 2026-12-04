@@ -332,12 +332,14 @@ import {
   sizeCostPicks,
 } from "./slot-counter-cost.js";
 import {
+  chosenXCeiling,
   chosenXFault,
   chosenXRange,
   payableChosenX,
   payReduceStatCost,
   sizeCostAmounts,
   sizedAmount,
+  X_LIST_CAP,
 } from "./chosen-size-cost.js";
 import { anyThwartCost, askBasicThwartCost, thwartCostsPayable, thwartCostTotal } from "./thwart-cost.js";
 import {
@@ -3536,10 +3538,10 @@ export function anyCounterCostChoice(
  * window's X prompt (`askCostX`) list (review of PR #1204).
  *
  * A pick the X sizes ("choose X, then choose X characters →", `InPlayCostPick.count`) is judged at each X with the
- * picks made if they are that many, else with the first that many candidates, so an X is listed when some pick of that
- * size could pay: X is chosen before the cards it counts (RRG 1.8 "Non-Numerical Variable", p. 30; "Initiating
- * Abilities", p. 24, step 3). That trial pick is the first candidates, so an X only another pick of the same size could
- * pay (the first candidates also paying another part of the cost) is not listed; engine-specific, no source covers it.
+ * picks made if they are that many, else with trial picks of that size (`countedPickTrials`), so an X is listed when
+ * some pick of that size could pay, a part of the cost that reads the picked cards included ("remove a counter from
+ * each"): X is chosen before the cards it counts (RRG 1.8 "Non-Numerical Variable", p. 30; "Initiating Abilities",
+ * p. 24, step 3).
  *
  * An "up to N" counter cost is judged at `selection.counters`, or at its default (as many as it can) when none is named.
  */
@@ -3563,20 +3565,29 @@ export function payableCostX(
   const chosen = selected.cost;
   const bind = chosen.chooseX!.bind;
   return payableChosenX(state, deps, sourceId, playerId, chosen, event, (x) => {
-    const trial = choicesSizedAtX(state, deps, sourceId, playerId, chosen, choices, { [bind]: x }, event);
-    return (
-      trial !== null &&
-      !isFault(planCost(state, deps, sourceId, playerId, written, trial, reserved, { ...fixed, x }, event))
-    );
+    for (const trial of countedPickTrials(state, deps, sourceId, playerId, chosen, choices, { [bind]: x }, event)) {
+      if (!isFault(planCost(state, deps, sourceId, playerId, written, trial, reserved, { ...fixed, x }, event)))
+        return true;
+    }
+    return false;
   });
 }
 
 /**
- * `choices` with a pick the cost's X counts (`InPlayCostPick.count`, `sizeCostPicks`) made at `vars`' X: the picks
- * given when they are that many, else the first that many candidates the other picks leave. Null when the count reads
- * below 1 or too few candidates are left; `choices` unchanged for a cost with no counted pick.
+ * The most trial picks `countedPickTrials` offers for one X (engine-specific, no rules source sets it): enough for every
+ * pick of up to 3 cards among 12 candidates. A payable X found only past it is not listed (or defaulted to), though a
+ * command naming it with its picks is still checked and paid by `planCost`.
  */
-export function choicesSizedAtX(
+export const COUNTED_PICK_TRIAL_CAP = 256;
+
+/**
+ * `choices` with a pick the cost's X counts (`InPlayCostPick.count`, `sizeCostPicks`) made at `vars`' X, one trial at a
+ * time: the picks given when they are that many; else every pick of that many among the candidates the other picks
+ * leave, in play-area order (the first cards first), up to `COUNTED_PICK_TRIAL_CAP`, so a part of the cost that reads
+ * the picked cards (a counter each must give up, `planSlotCounterCost`) is judged on a pick that can pay it. Nothing
+ * when the count reads below 1 or too few candidates are left; `choices` alone for a cost with no counted pick.
+ */
+export function* countedPickTrials(
   state: GameState,
   deps: EngineDeps,
   sourceId: InstanceId,
@@ -3585,22 +3596,72 @@ export function choicesSizedAtX(
   choices: CostChoices,
   vars: Readonly<Record<string, number>>,
   event: TriggerEvent | null = null,
-): CostChoices | null {
-  if (cost.chooseTargets?.count === undefined) return choices;
+): Generator<CostChoices> {
+  if (cost.chooseTargets?.count === undefined) {
+    yield choices;
+    return;
+  }
   const sized = sizeCostPicks(state, deps, sourceId, playerId, cost, vars, event);
-  if (isFault(sized)) return null;
+  if (isFault(sized)) return;
   const entry = inPlayPicksOf(sized).find(({ mode }) => mode === "choose");
-  if (!entry) return choices;
+  if (!entry) {
+    yield choices;
+    return;
+  }
   const { pick } = entry;
   const n = pick.min;
-  if (choices[pick.slot]?.length === n) return choices;
+  if (choices[pick.slot]?.length === n) {
+    yield choices;
+    return;
+  }
   const taken = new Set(Object.entries(choices).flatMap(([slot, ids]) => (slot === pick.slot ? [] : (ids ?? []))));
   const units = statusPickUnits(
     state,
     pick,
     inPlayCostCandidates(state, deps, sourceId, playerId, "choose", pick).filter((id) => !taken.has(id)),
   );
-  return units.length < n ? null : { ...choices, [pick.slot]: units.slice(0, n) };
+  if (units.length < n) return;
+  // Every n-card pick in lexicographic order of position: [0..n-1] first, the smallest payment.
+  const at = Array.from({ length: n }, (_, i) => i);
+  for (let tried = 0; tried < COUNTED_PICK_TRIAL_CAP; tried++) {
+    yield { ...choices, [pick.slot]: at.map((i) => units[i]!) };
+    let i = n - 1;
+    while (i >= 0 && at[i] === units.length - n + i) i--;
+    if (i < 0) return;
+    at[i]!++;
+    for (let j = i + 1; j < n; j++) at[j] = at[j - 1]! + 1;
+  }
+}
+
+/**
+ * The default pick for a pick its cost's X counts (`InPlayCostPick.count`; review of PR #1204), for
+ * `defaultInPlayPicks`: the trial pick (`countedPickTrials`) at the least X in the cost's range with which the whole cost
+ * can be planned, the other default picks made; failing that, the first pick at the least X that has enough candidates,
+ * so `planCost` says why it cannot be paid; null when no X has enough. A count read from the X paid for a card printed
+ * with cost X, with no `chooseX`, is sized by its caller (`sizedAtX`) and not here.
+ */
+function defaultCountedPick(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  picks: CostChoices,
+): readonly InstanceId[] | null {
+  const pick = cost.chooseTargets;
+  if (!cost.chooseX || pick?.count === undefined) return null;
+  const range = chosenXRange(state, deps, sourceId, playerId, cost.chooseX, null);
+  if (!range) return null;
+  const last = Math.min(range.max, range.min + X_LIST_CAP - 1, Math.max(range.min, chosenXCeiling(state)));
+  let fallback: readonly InstanceId[] | null = null;
+  for (let x = range.min; x <= last; x++) {
+    for (const trial of countedPickTrials(state, deps, sourceId, playerId, cost, picks, { [cost.chooseX.bind]: x })) {
+      const ids = trial[pick.slot] ?? [];
+      fallback ??= ids;
+      if (!isFault(planCost(state, deps, sourceId, playerId, cost, trial, new Set(), { x }))) return ids;
+    }
+  }
+  return fallback;
 }
 
 const NO_REQUIREMENT: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
@@ -4478,6 +4539,16 @@ export function defaultInPlayPicks(
       // "Each support you control" (`InPlayCostPick.each`) is no pick: `planCost` takes the whole set itself and
       // reports why it cannot. Its cards are still kept out of the later picks.
       for (const id of candidates) taken.add(id);
+      continue;
+    }
+    // "Choose X, then choose X characters →" (`InPlayCostPick.count`): sized at an X the cost can pay, not at the
+    // written `min` (review of PR #1204).
+    if (pick.count !== undefined && cost?.chooseX) {
+      const counted = defaultCountedPick(state, deps, sourceId, playerId, cost, picks);
+      if (counted) {
+        picks[pick.slot] = counted;
+        for (const id of counted) taken.add(id);
+      }
       continue;
     }
     if (candidates.length < pick.min) continue;

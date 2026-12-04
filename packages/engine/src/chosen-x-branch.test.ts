@@ -61,6 +61,61 @@ const COUNTED = stubAbility(
     effects: [mark],
   }),
 );
+const allies: TargetQuery = { categories: ["ally"], controller: "you" };
+const recovers = (cost: AbilityCost) => ({
+  trigger: { kind: "interrupt", forced: false, on: { on: "basicRecovery", playerIs: "controller" } },
+  cost,
+  effects: [mark],
+});
+/** X from 2: the written `min: 1` of the pick is not what it is sized at. */
+const COUNTED_FROM_2_COST: AbilityCost = {
+  chooseX: { min: 2, max: 3, bind: "x" },
+  chooseTargets: { slot: "chosen", query: allies, min: 1, count: x },
+};
+const COUNTED_FROM_2 = stubAbility("counted2.interrupt", def(recovers(COUNTED_FROM_2_COST) as AbilityDefinition));
+const COUNTED_FROM_2_ACTION = stubAbility(
+  "counted2.action",
+  def({ trigger: { kind: "action" }, cost: COUNTED_FROM_2_COST, effects: [mark] }),
+);
+/** "Choose X, then choose X allies; remove a charge counter from the chosen one →": X = 1 only, on a charged ally. */
+const COUNTED_CHARGE_COST: AbilityCost = {
+  chooseX: { min: 1, max: 2, bind: "x" },
+  chooseTargets: { slot: "chosen", query: allies, min: 1, count: x },
+  spendCounters: { counterType: "charge", amount: 1, target: { kind: "slot", slot: "chosen" } },
+};
+const COUNTED_CHARGE = stubAbility("charge.interrupt", def(recovers(COUNTED_CHARGE_COST) as AbilityDefinition));
+const COUNTED_CHARGE_ACTION = stubAbility(
+  "charge.action",
+  def({ trigger: { kind: "action" }, cost: COUNTED_CHARGE_COST, effects: [mark] }),
+);
+/** "… remove all charge counters from them →": each chosen ally must hold one. */
+const COUNTED_ALL_CHARGE_ACTION = stubAbility(
+  "all-charge.action",
+  def({
+    trigger: { kind: "action" },
+    cost: {
+      ...COUNTED_CHARGE_COST,
+      spendCounters: { counterType: "charge", amount: 1, all: true, target: { kind: "slot", slot: "chosen" } },
+    },
+    effects: [mark],
+  }),
+);
+/** "Exhaust an ally you control, choose X, then choose X allies you control →": another pick before the counted one. */
+const EXHAUST_THEN_COUNTED = stubAbility(
+  "exhaust-counted.interrupt",
+  def(
+    recovers({
+      exhaustCards: { slot: "exhausted", query: allies, min: 1, max: 1 },
+      ...COUNTED_COST,
+    }) as AbilityDefinition,
+  ),
+);
+/** "Either exhaust this card, or choose X and deal X damage to a character you control →" on a response. */
+const X_BRANCH_RESPONSE = stubAbility(
+  "x-branch.interrupt",
+  def(recovers({ either: [exhaustThis, damageX(1, 3)] }) as AbilityDefinition),
+);
+
 /** The same cost on an action. */
 const COUNTED_ACTION = stubAbility(
   "counted.action",
@@ -74,9 +129,43 @@ const X_FIRST_CARD = card("x-first", X_FIRST);
 const TWO_X_CARD = card("two-x", TWO_X);
 const COUNTED_CARD = card("counted", COUNTED);
 const COUNTED_ACTION_CARD = card("counted-action", COUNTED_ACTION);
+const COUNTED_FROM_2_CARD = card("counted2", COUNTED_FROM_2);
+const COUNTED_FROM_2_ACTION_CARD = card("counted2-action", COUNTED_FROM_2_ACTION);
+const COUNTED_CHARGE_CARD = card("charge", COUNTED_CHARGE);
+const COUNTED_CHARGE_ACTION_CARD = card("charge-action", COUNTED_CHARGE_ACTION);
+const COUNTED_ALL_CHARGE_ACTION_CARD = card("all-charge-action", COUNTED_ALL_CHARGE_ACTION);
+const EXHAUST_THEN_COUNTED_CARD = card("exhaust-counted", EXHAUST_THEN_COUNTED);
+const X_BRANCH_RESPONSE_CARD = card("x-branch", X_BRANCH_RESPONSE);
 const PAL = stubAlly({ id: "pal", cost: 0, atk: 1, thw: 1, hp: 5 });
-const CARDS = [X_SECOND_CARD, X_FIRST_CARD, TWO_X_CARD, COUNTED_CARD, COUNTED_ACTION_CARD, PAL];
-const deps: EngineDeps = depsOf(X_SECOND, X_FIRST, TWO_X, COUNTED, COUNTED_ACTION);
+const CARDS = [
+  X_SECOND_CARD,
+  X_FIRST_CARD,
+  TWO_X_CARD,
+  COUNTED_CARD,
+  COUNTED_ACTION_CARD,
+  COUNTED_FROM_2_CARD,
+  COUNTED_FROM_2_ACTION_CARD,
+  COUNTED_CHARGE_CARD,
+  COUNTED_CHARGE_ACTION_CARD,
+  COUNTED_ALL_CHARGE_ACTION_CARD,
+  EXHAUST_THEN_COUNTED_CARD,
+  X_BRANCH_RESPONSE_CARD,
+  PAL,
+];
+const deps: EngineDeps = depsOf(
+  X_SECOND,
+  X_FIRST,
+  TWO_X,
+  COUNTED,
+  COUNTED_ACTION,
+  COUNTED_FROM_2,
+  COUNTED_FROM_2_ACTION,
+  COUNTED_CHARGE,
+  COUNTED_CHARGE_ACTION,
+  COUNTED_ALL_CHARGE_ACTION,
+  EXHAUST_THEN_COUNTED,
+  X_BRANCH_RESPONSE,
+);
 
 function table(...cards: readonly { readonly id: (typeof PAL)["id"] }[]) {
   let state = gameAtFirstTurn({ cards: CARDS, deps, deck: [...CARDS.map((c) => c.id), PAL.id, PAL.id, PAL.id] });
@@ -93,6 +182,13 @@ type Patch = Partial<Pick<ReturnType<typeof mustInstance>, "damage" | "exhausted
 const patched = (state: GameState, id: InstanceId, patch: Patch): GameState => ({
   ...state,
   instances: { ...state.instances, [id]: { ...mustInstance(state, id), ...patch } },
+});
+const charged = (state: GameState, ...ids: readonly InstanceId[]): GameState => ({
+  ...state,
+  instances: {
+    ...state.instances,
+    ...Object.fromEntries(ids.map((id) => [id, { ...mustInstance(state, id), counters: { charge: 1 } }])),
+  },
 });
 const exhausted = (state: GameState, id: InstanceId): GameState => patched(state, id, { exhausted: true });
 /** The hero hurt, so it can recover. */
@@ -124,7 +220,11 @@ const legalUse = (state: GameState, id: InstanceId) => {
 function run(
   state: GameState,
   commands: readonly Command[],
-  answers: { readonly xs?: readonly number[]; readonly picks?: (choice: PendingChoice) => readonly string[] } = {},
+  answers: {
+    readonly xs?: readonly number[];
+    readonly picks?: (choice: PendingChoice) => readonly string[];
+    readonly option?: string;
+  } = {},
   asked: PendingChoice[] = [],
 ) {
   const xs = [...(answers.xs ?? [])];
@@ -137,6 +237,10 @@ function run(
       const next = xs.shift();
       if (next === undefined) throw new Error("an unexpected X prompt");
       return [String(next)];
+    }
+    if (choice.prompt.kind === "chooseOption" && answers.option !== undefined) {
+      asked.push(choice);
+      return [answers.option];
     }
     if (choice.prompt.kind === "chooseCostCards") {
       asked.push(choice);
@@ -240,5 +344,114 @@ describe("a pick the cost's X counts: 'choose X, then choose X allies you contro
     const state = run(t.state, [use(id, COUNTED_ACTION.ref.id, { chosen: [a, b, c] }, { x: 3 })]);
     expect(marks(state, id)).toBe(3);
     expect(applyCommand(t.state, use(id, COUNTED_ACTION.ref.id, { chosen: [a, b] }, { x: 3 }), deps).ok).toBe(false);
+  });
+});
+
+describe("a counted pick whose X starts above its written min (review of PR #1204, blocker)", () => {
+  it("a turn action is listed with X from 2 and three allies, and pays X = 2 by default", () => {
+    const t = table(COUNTED_FROM_2_ACTION_CARD, PAL, PAL, PAL);
+    const [id, a, b] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const legal = legalUse(t.state, id);
+    expect(legal?.costX).toEqual([2, 3]);
+    const example = legal?.example;
+    expect(example?.type === "useAbility" && example.costChoices?.chosen).toEqual([a, b]);
+    const state = run(t.state, [example!]);
+    expect(marks(state, id)).toBe(2);
+  });
+
+  it("a response opens with X from 2 and three allies: X asked among 2 and 3, then a pick of two (X = 3 is forced)", () => {
+    const t = table(COUNTED_FROM_2_CARD, PAL, PAL, PAL);
+    const [id] = t.ids as [InstanceId];
+    const asked: PendingChoice[] = [];
+    const state = run(
+      hurt(t),
+      [{ type: "basicRecover", playerId: P1 }],
+      { xs: [2], picks: (choice) => choice.options.slice(1).map((o) => o.optionId) },
+      asked,
+    );
+    expect(asked.map((choice) => choice.prompt.kind)).toEqual(["chooseNumber", "chooseCostCards"]);
+    expect(asked[0]!.options.map((o) => o.optionId)).toEqual(["2", "3"]);
+    expect(asked[1]!.maxSelections).toBe(2);
+    expect(marks(state, id)).toBe(2);
+  });
+
+  it("one payable X (2, with two allies) is taken without asking, and the forced pick of both is paid", () => {
+    const t = table(COUNTED_FROM_2_CARD, PAL, PAL);
+    const [id] = t.ids as [InstanceId];
+    const asked: PendingChoice[] = [];
+    const state = run(hurt(t), [{ type: "basicRecover", playerId: P1 }], {}, asked);
+    expect(asked).toEqual([]);
+    expect(marks(state, id)).toBe(2);
+  });
+});
+
+describe("a counted pick with a part that reads the picked cards (review of PR #1204)", () => {
+  it("'remove a charge counter from the chosen one': X = 1 is listed though the first ally holds none", () => {
+    const t = table(COUNTED_CHARGE_ACTION_CARD, PAL, PAL, PAL);
+    const [id, , , c] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const state = charged(t.state, c);
+    const legal = legalUse(state, id);
+    expect(legal?.costX).toEqual([1]);
+    expect(legal?.example.type === "useAbility" && legal.example.costChoices?.chosen).toEqual([c]);
+  });
+
+  it("'remove all charge counters from them': the second and third allies hold one, X = 1 and 2 are listed", () => {
+    const t = table(COUNTED_ALL_CHARGE_ACTION_CARD, PAL, PAL, PAL);
+    const [id, , b, c] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    expect(legalUse(charged(t.state, b, c), id)?.costX).toEqual([1, 2]);
+  });
+
+  it("in a window: the lone X (1) is recorded, the pick is asked, and the charged ally pays", () => {
+    const t = table(COUNTED_CHARGE_CARD, PAL, PAL, PAL);
+    const [id, , , c] = t.ids as [InstanceId, InstanceId, InstanceId, InstanceId];
+    const asked: PendingChoice[] = [];
+    const state = run(
+      hurt({ state: charged(t.state, c), hero: t.hero }),
+      [{ type: "basicRecover", playerId: P1 }],
+      { picks: () => [c] },
+      asked,
+    );
+    expect(asked.map((choice) => [choice.prompt.kind, choice.maxSelections])).toEqual([["chooseCostCards", 1]]);
+    expect(mustInstance(state, c).counters.charge ?? 0).toBe(0);
+    expect(marks(state, id)).toBe(1);
+  });
+});
+
+describe("window prompt order for X costs (review of PR #1204)", () => {
+  it("another pick, then X, then the pick X counts, which leaves out the card already picked", () => {
+    const t = table(EXHAUST_THEN_COUNTED_CARD, PAL, PAL, PAL);
+    const [id] = t.ids as [InstanceId];
+    const asked: PendingChoice[] = [];
+    const picks = (choice: PendingChoice): readonly string[] => [choice.options[0]!.optionId];
+    const state = run(hurt(t), [{ type: "basicRecover", playerId: P1 }], { xs: [1], picks }, asked);
+    expect(
+      asked.map((choice) => (choice.prompt.kind === "chooseCostCards" ? choice.prompt.slot : choice.prompt.kind)),
+    ).toEqual(["exhausted", "chooseNumber", "chosen"]);
+    const exhaustedAlly = asked[0]!.options[0]!.optionId as InstanceId;
+    expect(asked[0]!.options).toHaveLength(3);
+    // Two allies left for the counted pick: X is 1 or 2, and the pick of one is asked among the two.
+    expect(asked[1]!.options.map((o) => o.optionId)).toEqual(["1", "2"]);
+    expect(asked[2]!.options.map((o) => o.optionId)).not.toContain(exhaustedAlly);
+    expect(asked[2]!.options).toHaveLength(2);
+    expect(asked[2]!.maxSelections).toBe(1);
+    expect(mustInstance(state, exhaustedAlly).exhausted).toBe(true);
+    expect(marks(state, id)).toBe(1);
+  });
+
+  it("an X inside an either branch: branch, then its damage pick, then its X", () => {
+    const t = table(X_BRANCH_RESPONSE_CARD, PAL);
+    const [id, pal] = t.ids as [InstanceId, InstanceId];
+    const asked: PendingChoice[] = [];
+    const state = run(
+      hurt(t),
+      [{ type: "basicRecover", playerId: P1 }],
+      { option: "1", xs: [2], picks: () => [pal] },
+      asked,
+    );
+    expect(asked.map((choice) => choice.prompt.kind)).toEqual(["chooseOption", "chooseCostCards", "chooseNumber"]);
+    expect(asked[2]!.options.map((o) => o.optionId)).toEqual(["1", "2", "3"]);
+    expect(mustInstance(state, pal).damage).toBe(2);
+    expect(mustInstance(state, id).exhausted).toBe(false);
+    expect(marks(state, id)).toBe(2);
   });
 });
