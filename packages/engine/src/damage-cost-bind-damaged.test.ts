@@ -169,6 +169,41 @@ const BOMB = stubAbility(
   }),
 );
 
+/**
+ * The same redirect onto a Genius, written inside an `if` in the replacement ("instead, if a Genius is in play, deal
+ * that damage to each Genius ally"): the branch must still report as the replaced damage (`replacesReport` carried
+ * into `if` branches).
+ */
+const TO_GENIUS_IF = stubAbility(
+  "to-genius-if.interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { trait: DECOY } } },
+    effects: [
+      {
+        kind: "replaceTriggeringEvent",
+        with: [
+          {
+            kind: "if",
+            condition: {
+              kind: "refMatches",
+              ref: { kind: "each", query: { categories: ["ally"], trait: GENIUS_TRAIT } },
+              query: { trait: GENIUS_TRAIT },
+            },
+            then: [
+              {
+                kind: "dealDamage",
+                target: { kind: "each", query: { categories: ["ally"], trait: GENIUS_TRAIT } },
+                amount: { kind: "eventAmount" },
+                sourceFromEvent: true,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }),
+);
+
 const SHIELDED = trait("Shielded");
 const SORE = trait("Sore");
 /** "Forced Interrupt: when a [Shielded] character would take damage, prevent 1 of it." (partial prevention) */
@@ -204,6 +239,7 @@ const PAIR_CARD = stubSupport({ id: "pair", cost: 0, abilities: [PAIR.ref] });
 const EVENT_CARD = stubEvent({ id: "event-twice", cost: 0, abilities: [EVENT_TWICE.ref] });
 const REDIRECT_CARD = stubSupport({ id: "redirect", cost: 0, abilities: [REDIRECT.ref] });
 const TO_GENIUS_CARD = stubSupport({ id: "to-genius", cost: 0, abilities: [TO_GENIUS.ref] });
+const TO_GENIUS_IF_CARD = stubSupport({ id: "to-genius-if", cost: 0, abilities: [TO_GENIUS_IF.ref] });
 const BOMB_CARD = stubSupport({ id: "bomb", cost: 0, abilities: [BOMB.ref] });
 const DECOY_ALLY = stubAlly({ id: "decoy", traits: [DECOY], cost: 0, atk: 1, thw: 1, hp: 5 });
 const BRAINSTORM = stubAlly({ id: "brainstorm", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 5 });
@@ -228,6 +264,7 @@ const CARDS = [
   EVENT_CARD,
   REDIRECT_CARD,
   TO_GENIUS_CARD,
+  TO_GENIUS_IF_CARD,
   BOMB_CARD,
   DECOY_ALLY,
   SHIELD_CARD,
@@ -240,7 +277,7 @@ const CARDS = [
   DOOMED_GENIUS,
   PAL,
 ];
-const deps: EngineDeps = depsOf(TWICE, PAIR, EVENT_TWICE, REDIRECT, TO_GENIUS, BOMB, SHIELD, ACHE, DOOM);
+const deps: EngineDeps = depsOf(TWICE, PAIR, EVENT_TWICE, REDIRECT, TO_GENIUS, TO_GENIUS_IF, BOMB, SHIELD, ACHE, DOOM);
 
 const tough = { stunned: 0, confused: 0, tough: 1 } as const;
 const withTough = (state: GameState, id: InstanceId): GameState => ({
@@ -343,6 +380,17 @@ describe("damageCards bindDamaged: who took the cost's damage, read by the effec
     expect(count(state, twice, "genius")).toBe(1);
     expect(count(state, brainstorm, "hit")).toBe(1);
     expect(count(state, decoy, "hit")).toBe(0);
+  });
+
+  it('redirected onto a Genius from inside an "if" in the replacement: the Genius is still bound', () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_IF_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, decoy).damage).toBe(0);
+    expect(mustInstance(state, brainstorm).damage).toBe(2);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(1);
   });
 
   it("redirected onto a Genius whose interrupt prevents part of it: she is bound, with what she took", () => {

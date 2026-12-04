@@ -54,9 +54,9 @@ next matching card you play", whichever it is.
 character that took at least 1 of it (one a tough status card or a prevention saved is left out; the cost is paid
 either way) and `varOf("hit.amount")` is the damage taken in all. Read it with `refMatches(chosen("hit"), query,
 { anywhere: true })`, since the damage may have defeated the character. Damage a "deal that damage to … instead"
-interrupt moves is still the cost's damage: the character it moves to is in it (and the one it moved off is not). Damage
-a separate response deals is not in it. `bindDamaged` is
-refused on a resource ability and on an additional cost to play, which have no effects frame for it to be bound on.
+interrupt moves is still the cost's damage: the character it moves to is in it (and the one it moved off is not).
+Damage a separate response deals is not in it. `bindDamaged` is refused on a resource ability and on an additional cost
+to play, which have no effects frame for it to be bound on.
 
 ## Alternate identity printings
 

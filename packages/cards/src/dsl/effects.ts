@@ -1349,7 +1349,14 @@ export interface ForEachCardOptions {
 }
 export const preventThreat = (n?: Amount): EffectSpec =>
   n === undefined ? { kind: "preventThreat" } : { kind: "preventThreat", amount: amount(n) };
-/** "… instead": the interrupted event doesn't happen; these resolve in its place (RRG "Replacement Effect"). */
+/**
+ * "… instead": the interrupted event doesn't happen; these resolve in its place (RRG "Replacement Effect").
+ *
+ * Replacing damage, every `dealDamage` among these (in an `ifThen` branch too) is "that damage", redirected: it reports
+ * where the replaced damage would have, so "each character damaged this way" and `damageCardsCost`'s `bindDamaged` name
+ * the character it reaches (ruling November 14, 2024, #34). A `dealDamage` with its own `bind` reports to that bind
+ * instead.
+ */
 export const instead = (...effects: readonly EffectArg[]): EffectSpec => ({
   kind: "replaceTriggeringEvent",
   with: flatten(effects),
