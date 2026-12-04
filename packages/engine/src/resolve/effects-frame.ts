@@ -3827,6 +3827,8 @@ function executeSpendResources(
     if (!playerId || options.length === 0 || times <= 0) return finish(false);
     const required = effect.required === true;
     if (required && !requiredSpendPayable(ctx, effect, context)) return finish(false);
+    // Not asked when nothing the player holds could pay it in full: picking too few would not pay either.
+    if (!canPaySpend(ctx.state, ctx.deps, playerId, requirement, distinctTypes)) return finish(false);
     // A payment in full from the fewest options goes first and sets the minimum (`fewestSpend`), so the first
     // `minSelections` options are a legal answer here as for any choice.
     const fewest = required ? fewestSpend(ctx.state, ctx.deps, playerId, effect.resources, distinctTypes) : null;

@@ -97,8 +97,25 @@ const DIRECTIONS_ACTION = stubAbility(
 );
 const DIRECTIONS = stubEvent({ id: "directions", cost: 0, abilities: [DIRECTIONS_ACTION.ref] });
 
-const CARDS = [PHYS, MENT, WILD, DOUBLE_PHYS, PHYS_MENT, GENERATOR, RELAY, GIZMO, DIRECTIONS];
-const deps = depsOf(GENERATOR_RESOURCE, RELAY_RESOURCE, DIRECTIONS_ACTION);
+/** "You may spend 2 resources. If you do, draw 2 cards." on a 0-cost event: an ungated, optional spend. */
+const TRADE_ACTION = stubAbility(
+  "trade.action",
+  def({
+    trigger: { kind: "action" },
+    effects: [
+      { kind: "spendResources", player: { kind: "controller" }, resources: { generic: 2 }, bind: "spent" },
+      {
+        kind: "if",
+        condition: { kind: "varAtLeast", name: "spent.made", amount: 1 },
+        then: [{ kind: "draw", player: { kind: "controller" }, amount: { kind: "const", value: 2 } }],
+      },
+    ],
+  }),
+);
+const TRADE = stubEvent({ id: "trade", cost: 0, abilities: [TRADE_ACTION.ref] });
+
+const CARDS = [PHYS, MENT, WILD, DOUBLE_PHYS, PHYS_MENT, GENERATOR, RELAY, GIZMO, DIRECTIONS, TRADE];
+const deps = depsOf(GENERATOR_RESOURCE, RELAY_RESOURCE, DIRECTIONS_ACTION, TRADE_ACTION);
 const DECK: readonly CardId[] = CARDS.flatMap((card) => [card.id, card.id, card.id]);
 
 const start = (players: 1 | 2 = 1): GameState => gameAtFirstTurn({ cards: CARDS, deps, players, deck: DECK });
@@ -235,5 +252,40 @@ describe("the canPayResources predicate gates a 'Choose one' option", () => {
     expect(offered).toEqual([]);
     // Drew 1 card; both physical cards are still in hand.
     expect(mustPlayer(state, P1).hand).toHaveLength(3);
+  });
+});
+
+describe("a spend nothing held could pay in full is not asked", () => {
+  function playTrade(hand: readonly string[]): { asked: boolean; state: GameState } {
+    const staged = withHand(start(), [TRADE.id, ...hand]);
+    const event = mustPlayer(staged, P1).hand[0] as InstanceId;
+    let asked = false;
+    const pick = (state: GameState): readonly string[] => {
+      const choice = state.pendingChoice;
+      if (choice?.prompt.kind === "spendResources") {
+        asked = true;
+        return choice.options.map((o) => o.optionId);
+      }
+      return defaultPick(state);
+    };
+    const driven = driveSession(
+      startSession(staged),
+      deps,
+      [{ type: "playCard", playerId: P1, cardInstanceId: event, payment: [], attachToInstanceId: null }],
+      pick,
+    );
+    return { asked, state: driven.session.state };
+  }
+
+  it("one resource for a spend of 2: no prompt, nothing spent, no draw", () => {
+    const { asked, state } = playTrade([PHYS.id]);
+    expect(asked).toBe(false);
+    expect(mustPlayer(state, P1).hand).toHaveLength(1);
+  });
+
+  it("two resources: asked, paid, and the draw follows", () => {
+    const { asked, state } = playTrade([PHYS.id, MENT.id]);
+    expect(asked).toBe(true);
+    expect(mustPlayer(state, P1).hand).toHaveLength(2);
   });
 });
