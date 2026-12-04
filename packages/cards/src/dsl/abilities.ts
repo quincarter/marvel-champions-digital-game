@@ -3285,10 +3285,27 @@ export const discardTuckedCost = (
  * "Deal 1 damage to a [Web-Warrior] character you control →" (Thwip Thwip!, `spdr` 31017; Quick Quip, `silk` 52034):
  * the picked character is dealt `amount` damage from this card, and the cost is paid even if some or all of it is
  * prevented (`AbilityCost.damageCards`; RRG 1.8 "Cost", p. 14; ruling 2026-06-25 R6 and 2026-07-09 R2). Same picking rules as `exhaustCardsCost`; the cards are bound to `"damaged"`.
+ *
+ * `bindDamaged`: "… if a Genius was damaged this way" (Twice the Genius, `powerhouse-dh`): once the damage is dealt,
+ * slot `bindDamaged` holds each character that took at least 1 of it (a pick whose damage was all prevented, by a tough
+ * status card or otherwise, is not in it) and `varOf("<bindDamaged>.amount")` the damage taken in all
+ * (`DamageCostPick.bindDamaged`). `ifThen(refMatches(chosen("hit"), query([], { trait: GENIUS }), { anywhere: true }),
+ * …)` reads it; `anywhere`, since a character the damage defeated has left play.
  */
-export const damageCardsCost = (q: TargetQuery, n: Amount, opts: InPlayCostOptions = {}): AbilityCost => ({
-  damageCards: { ...inPlayPick(q, opts, "damaged"), amount: typeof n === "number" ? n : amount(n) },
-});
+export const damageCardsCost = (
+  q: TargetQuery,
+  n: Amount,
+  opts: InPlayCostOptions & { readonly bindDamaged?: string } = {},
+): AbilityCost => {
+  const { bindDamaged, ...pick } = opts;
+  return {
+    damageCards: {
+      ...inPlayPick(q, pick, "damaged"),
+      amount: typeof n === "number" ? n : amount(n),
+      ...(bindDamaged !== undefined ? { bindDamaged } : {}),
+    },
+  };
+};
 /**
  * "… X …" in a cost (#1172; RRG 1.8 "Non-Numerical Variable", p. 30: X "is defined by card ability or player choice"):
  * the payer picks X from `min` (default 1) to `max` as the cost is determined, before the rest of it is read, and it is

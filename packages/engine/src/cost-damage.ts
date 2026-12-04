@@ -20,7 +20,7 @@ import type { AbilityCost, DamageSelfChoice, EngineDeps } from "./abilities.js";
 import { type Ctx, emit, setFrame } from "./ctx.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { characterProfile, getInstance, getPlayer } from "./query.js";
-import { addFrameVars, type Frame } from "./resolve/frames.js";
+import { addFrameSlots, addFrameVars, type Frame } from "./resolve/frames.js";
 import { cannotTakeDamage, damagePreventerOf, damageTakenAfterConstants, damageTakenAllowance } from "./rules.js";
 import { type EffectContext, isAlly, resolveValue } from "./select.js";
 import type { EffectSpec } from "./spec.js";
@@ -130,9 +130,57 @@ export function canBeDealtCostDamage(
  * damage to each picked card, bound in `slot` on the pushed frame. Never settled: the cost is paid whatever of it is
  * prevented or reduced (RRG 1.8 "Cost", p. 14; ruling 2026-06-25 R6 and 2026-07-09 R2), as `AbilityCost.dealDamage`
  * (`attach-cost.ts`) is.
+ *
+ * `report` (`DamageCostPick.bindDamaged`): the damage is bound on this step's frame as `#costDamage` (the `dealDamage`
+ * effect's own `<bind>.damaged` slot and `<bind>.amount` var, which only damage actually taken reaches), and a last
+ * `reportCostDamage` step copies them to the frame paid for. That step runs only once the damage event, with its
+ * interrupts and responses, has finished above it, so the effects read what was taken, not what was picked.
+ *
+ * A redirect ("deal that damage to Powerhouse instead") replaces the cost's damage event, so the picked character took
+ * none and is not bound (RRG 1.8 "Prevent", p. 35, "Replacement Effect", p. 37; ruling #225, Green Goblin, Aug 2024).
+ * Known gap: the character the replacement damages is the sourced reading of "damaged this way" (ruling 34, Nov 14,
+ * 2024: redirected damage is still the original effect's), but it is not bound. Its damage is the replacing ability's
+ * own `dealDamage`, reported to that ability's frame; binding it needs a replacement to report to the replaced event's
+ * frame (`replaceTriggeringEvent` in `resolve/apply-effect.ts`), a change to every bound damage effect (Bombshell's
+ * "each character damaged this way" too).
  */
-export function pickedCostDamageEffects(slot: string, amount: number): EffectSpec[] {
-  return [{ kind: "dealDamage", target: { kind: "slot", slot }, amount: { kind: "const", value: amount } }];
+export function pickedCostDamageEffects(
+  slot: string,
+  amount: number,
+  report?: { readonly bindDamaged: string; readonly paidFor: Frame<"ability"> | Frame<"playCard"> | null },
+): EffectSpec[] {
+  // A name no script can bind ("#" is in no DSL slot or var name), on this step's own frame.
+  const bind = "#costDamage";
+  return [
+    {
+      kind: "dealDamage",
+      target: { kind: "slot", slot },
+      amount: { kind: "const", value: amount },
+      ...(report ? { bind } : {}),
+    },
+    ...(report
+      ? [{ kind: "reportCostDamage" as const, bind, to: report.bindDamaged, paidFor: report.paidFor?.frameId ?? null }]
+      : []),
+  ];
+}
+
+/**
+ * The `reportCostDamage` step: the characters the cost's damage was taken by, and how much was taken in all, bound on
+ * the frame it paid for (`DamageCostPick.bindDamaged`). An event card's `playCard` frame hands its bindings and vars to
+ * the ability frames it pushes, so they reach its effects too. Bound in pick order, then any further character the
+ * damage reached; deterministic, plain data on the stack, so a replay rebuilds it.
+ */
+export function executeReportCostDamage(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: Extract<EffectSpec, { kind: "reportCostDamage" }>,
+): void {
+  setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
+  const damaged = frame.bindings[`${effect.bind}.damaged`] ?? [];
+  const taken = frame.vars[`${effect.bind}.amount`] ?? 0;
+  addFrameSlots(ctx, effect.paidFor, { [effect.to]: damaged });
+  // Written even at 0 (`addFrameVars` adds the delta to an absent var as to 0), so "if none was taken" reads 0.
+  addFrameVars(ctx, effect.paidFor, { [`${effect.to}.amount`]: taken });
 }
 
 /**

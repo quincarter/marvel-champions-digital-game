@@ -440,6 +440,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.choose-targets-remove-all",
       "engine-only.choose-x-damage",
       "engine-only.choose-x-deal-damage",
+      "engine-only.damage-cost-bind-damaged",
       "engine-only.damage-prevented",
       "engine-only.deck-discard-at",
       "engine-only.defeated-without-threat",

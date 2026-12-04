@@ -17,6 +17,7 @@ import {
   type AbilityDefinition,
   type AbilityRegistry,
   type CardSelector,
+  type DamageCostPick,
   type EffectSpec,
   type EventPattern,
   type ValueSpec,
@@ -338,6 +339,13 @@ function checkCost(definition: AbilityDefinition, problems: string[]): void {
   // `changeFormCost`: the change and its event need the frame being paid for (engine `AbilityCost.changeForm`).
   if (definition.trigger.kind === "resource" && looks.some((part) => part.changeForm !== undefined))
     problems.push("cost changeForm: not on a resource ability");
+  // `damageCardsCost`'s `bindDamaged` is written on the frame being paid for once the damage resolves; a resource
+  // ability (paid in the middle of another payment) and an additional cost to play (paid as a held cost) have none.
+  const bindsDamaged = looks.some((part) => part.damageCards?.bindDamaged !== undefined);
+  if (bindsDamaged && definition.trigger.kind === "resource")
+    problems.push("cost damageCards: bindDamaged is not on a resource ability (nothing would be bound)");
+  if (bindsDamaged && definition.trigger.kind === "constant" && definition.trigger.additionalCostToPlay !== undefined)
+    problems.push("cost damageCards: bindDamaged is not on an additional cost to play (nothing would be bound)");
   if (looks.some((part) => part.changeFormFolded !== undefined))
     problems.push("cost changeFormFolded: the engine's own marker, never scripted");
   // The engine asks for the player a cost deals to only as an action is initiated (`AbilityCost.dealEncounterCardsTo`).
@@ -554,6 +562,7 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
   const damage = cost.damageCards?.amount;
   if (typeof damage === "number" && (!Number.isInteger(damage) || damage < 1))
     problems.push("cost damageCards: amount must be a whole number of at least 1");
+  if (cost.damageCards?.bindDamaged === "") problems.push("cost damageCards: bindDamaged needs a slot name");
   // docs/phase7-wave6.md §3.49: "attach it to a character other than Rogue and deal 2 damage to that character →".
   if (cost.attach && cost.attach.to.slot === "") problems.push("cost attach: needs a slot for the host");
   // docs/phase7-wave10-box-heroes.md B3.1: "search the encounter deck and discard pile for a minion and put it into play".
@@ -646,7 +655,10 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
     ...(cost.dealEncounterCardsTo ? [cost.dealEncounterCardsTo.slot] : []),
     ...(cost.healCharacter ? [cost.healCharacter.slot] : []),
     ...(cost.chooseTarget ? [cost.chooseTarget.slot] : []),
-    ...inPlayPicksOf(cost).flatMap(({ pick }) => [pick.slot, ...(pick.bindHosts ? [pick.bindHosts] : [])]),
+    ...inPlayPicksOf(cost).flatMap(({ pick }) => {
+      const damaged = (pick as DamageCostPick).bindDamaged;
+      return [pick.slot, ...(pick.bindHosts ? [pick.bindHosts] : []), ...(damaged !== undefined ? [damaged] : [])];
+    }),
   ];
   if (new Set(slots).size !== slots.length)
     problems.push(`cost components pick into the same slot (${slots.join(", ")}); give each its own slot`);
@@ -2210,6 +2222,12 @@ function checkBindings(definition: AbilityDefinition, problems: string[]): void 
       if (pick.bindHosts) scope.slots.add(pick.bindHosts);
       if (pick.snapshotStats) for (const stat of ["thw", "atk", "def"]) scope.vars.add(`${pick.slot}.${stat}`);
       if (pick.bind) scope.vars.add(pick.bind);
+      // "… if a Genius was damaged this way" (`DamageCostPick.bindDamaged`): who took the cost's damage, and how much.
+      const damaged = (pick as DamageCostPick).bindDamaged;
+      if (damaged !== undefined) {
+        scope.slots.add(damaged);
+        scope.vars.add(`${damaged}.amount`);
+      }
     }
   }
   if (definition.trigger.kind === "constant") {

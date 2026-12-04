@@ -49,6 +49,14 @@ resolve as that card's own play finishes, before any "after you play" response t
 it. A canceled card still counts as played, so they resolve for it too. `afterNextCardPlayed(you, filter, ...)` is "the
 next matching card you play", whichever it is.
 
+"Deal X damage to a character you control → … if a Genius was damaged this way" is
+`damageCardsCost(query, n, { bindDamaged: "hit" })`: once the cost's damage has resolved, `chosen("hit")` is each
+character that took at least 1 of it (one a tough status card or a prevention saved is left out; the cost is paid
+either way) and `varOf("hit.amount")` is the damage taken in all. Read it with `refMatches(chosen("hit"), query,
+{ anywhere: true })`, since the damage may have defeated the character. Damage a "deal that damage to … instead"
+interrupt moves is the interrupt's own and is not in it, and so is damage a response to it deals. `bindDamaged` is
+refused on a resource ability and on an additional cost to play, which have no effects frame for it to be bound on.
+
 ## Alternate identity printings
 
 A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,

@@ -179,7 +179,7 @@ import type { EffectSpec, PlayerRef, StatusName, TargetQuery, TargetRef, ValueSp
 import type { Bindings, ResolvedCountVar, StackFrame, TriggerCandidate } from "../stack.js";
 import { executeSettleBasicThwartCost } from "../thwart-cost.js";
 import { executePayAttackCost } from "../attack-cost.js";
-import { executeSettleCostDamage } from "../cost-damage.js";
+import { executeReportCostDamage, executeSettleCostDamage } from "../cost-damage.js";
 import { executePayEncounterLookDiscard } from "../encounter-look-cost.js";
 import { executeSettleEnemyAttackCost } from "../enemy-attack-cost.js";
 import { executeSettleResolveAbilityCost } from "../resolve-ability-cost.js";
@@ -501,6 +501,8 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "payRemoveThreatCost") return executePayRemoveThreatCost(ctx, frame, effect);
   // docs/phase7-wave8.md §3.54: "ready [a card] →", settled once the ready has resolved.
   if (effect.kind === "settleReadyCardsCost") return executeSettleReadyCardsCost(ctx, frame, effect);
+  // "… if a Genius was damaged this way": a picked damage cost's damage, as taken, bound for the effects.
+  if (effect.kind === "reportCostDamage") return executeReportCostDamage(ctx, frame, effect);
   // docs/phase7-wave5.md §4.1 Q49: allies and minions defeated by one effect, resolved together.
   if (effect.kind === "defeatedTogether") return executeDefeatedTogether(ctx, frame, effect);
   // docs/phase7-wave11-scenarios.md §S3.15: the Setup abilities of cards a `putIntoPlay` put into play.

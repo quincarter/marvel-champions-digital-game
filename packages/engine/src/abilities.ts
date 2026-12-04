@@ -3921,6 +3921,27 @@ export interface EncounterSearchIntoPlayCost {
  */
 export interface DamageCostPick extends InPlayCostPick {
   readonly amount: number | ValueSpec;
+  /**
+   * "… if a Genius was damaged this way" (Twice the Genius, community pack `powerhouse-dh`): what the cost's damage
+   * did, bound for the effects once it has been dealt. Slot `bindDamaged` holds each character that took at least 1 of it
+   * after prevention, reduction and tough status cards, so a pick whose damage was all prevented is not in it; var
+   * `<bindDamaged>.amount` is the damage taken in all (0 when none was). The picks themselves stay in `slot`.
+   *
+   * Timing: costs are paid before effects (RRG 1.8 "Initiating Abilities", p. 24, steps 5 and 6; "Cost Arrow Icon",
+   * p. 14), and the damage is dealt in a step above the ability's frame, so its interrupts (prevention, a tough status
+   * card) and responses have all resolved before the bind is written and the effects read it.
+   *
+   * Redirection: a "deal that damage to [another character] instead" interrupt is a replacement (RRG 1.8 "Replacement
+   * Effect", p. 37), so the picked character was not damaged and is not in the slot (RRG 1.8 "Prevent", p. 35; ruling
+   * #225, Green Goblin, Aug 2024). The redirect's target is, by the sourced reading, "damaged this way" too (ruling 34,
+   * Nov 14, 2024: redirected damage is still the original effect's damage), but it is **not bound: a known gap**. The
+   * replacing damage is the replacing ability's own `dealDamage`, reported to that ability's frame, not this cost's
+   * (`cost-damage.ts`, `pickedCostDamageEffects`).
+   *
+   * Not on a resource ability or an additional cost to play: those are paid with no frame for the bind to go on
+   * (`paidFor` is null), so `@mc/cards`' validator refuses it there.
+   */
+  readonly bindDamaged?: string;
 }
 
 /**

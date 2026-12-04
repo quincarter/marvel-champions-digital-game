@@ -5186,9 +5186,15 @@ export function payCost(
       // "Deal 1 damage to a [Web-Warrior] character you control →" (`damageCards`, `cost-damage.ts`): dealt above the
       // ability's own frame, so it resolves first; paid even if prevented (RRG 1.8 "Cost", p. 14), so never settled.
       // In a payment (Clarity of Purpose), held for `announceResourcesSpent` to push above the card paid for (#813).
+      // `bindDamaged`: who took it, bound on the frame paid for once dealt ("if a Genius was damaged this way").
+      const { amount, bindDamaged } = pick as DamageCostPick;
       if (ids.length > 0) {
         pushCostStep({
-          effects: pickedCostDamageEffects(pick.slot, sizedAmount((pick as DamageCostPick).amount)),
+          effects: pickedCostDamageEffects(
+            pick.slot,
+            sizedAmount(amount),
+            bindDamaged !== undefined ? { bindDamaged, paidFor } : undefined,
+          ),
           selfInstanceId: sourceId,
           controllerId: playerId,
           bindings: { [pick.slot]: ids },

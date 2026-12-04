@@ -6270,6 +6270,20 @@ export type EffectSpec =
    */
   | { readonly kind: "settleReadyCardsCost"; readonly slot: string; readonly paidFor: FrameId | null }
   /**
+   * **Engine-internal; no DSL builder.** The last step of paying a picked "deal N damage to a [chosen] character →" cost
+   * with `DamageCostPick.bindDamaged` (`cost-damage.ts`): once the cost's `dealDamage` (bound as `bind` on this step's
+   * frame) has resolved with its interrupts and responses, the characters that took at least 1 of it (`<bind>.damaged`)
+   * are bound to slot `to` on the frame `paidFor`, and the damage taken in all (`<bind>.amount`) to var `<to>.amount`.
+   * No log entry of its own: the `damageDealt` entries it reads already say who took what. Never marks the cost unpaid
+   * (RRG 1.8 "Cost", p. 14).
+   */
+  | {
+      readonly kind: "reportCostDamage";
+      readonly bind: string;
+      readonly to: string;
+      readonly paidFor: FrameId | null;
+    }
+  /**
    * **Engine-internal; no DSL builder.** The timing point "the villain phase begins", for the lasting effects that end
    * there (`LastingDuration nextVillainPhaseBegins`, docs/phase7-wave8.md §3.13). Pushed as the player phase finishes,
    * beneath everything its end queues and above the villain phase's own beginning, and only when such an effect exists.

@@ -157,6 +157,8 @@ import { putIntoPlay } from "./effects.js";
 import { find } from "./values.js";
 // A delayed effect tied to the card a payment is for (#1208 Magic and Technology).
 import { afterThatCardPlayed } from "./effects.js";
+// Who a "deal X damage to a character you control →" cost actually damaged (Twice the Genius, `powerhouse-dh`).
+import { refMatches } from "./values.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -564,6 +566,22 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       cost: [chooseXCost({ max: 5 }), damageCardsCost(query(["identity", "ally"], { controller: "you" }), varOf("x"))],
     },
     draw(varOf("x")),
+  ),
+  // "Deal X damage to a character you control → … If a Genius was damaged this way, …" (Twice the Genius, community pack
+  // `powerhouse-dh`): `damageCardsCost`'s `bindDamaged`, the characters that took the cost's damage after prevention
+  // (slot `hit`) and the damage taken (`hit.amount`), read once the cost's damage has resolved.
+  "engine-only.damage-cost-bind-damaged": action(
+    {
+      cost: [
+        chooseXCost({ max: 5 }),
+        damageCardsCost(query(["identity", "ally"], { controller: "you" }), varOf("x"), { bindDamaged: "hit" }),
+      ],
+    },
+    ifThen(
+      refMatches(chosen("hit"), query([], { trait: trait("Genius") }), { anywhere: true }),
+      draw(varOf("hit.amount")),
+      draw(1),
+    ),
   ),
   // The same with the character picked by `dealDamageToChosenCost`.
   "engine-only.choose-x-deal-damage": action(
