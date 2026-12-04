@@ -3786,7 +3786,8 @@ export interface AbilityCost {
    * number to `bind`. Unlike the other `InPlayCostPick`s any player's card or an enemy may be chosen (as
    * `chooseTarget`: it is the target of the ability, not a card the cost is paid with, RRG 1.8 "Cost", p. 14), and a
    * chosen card may still pay another part of the cost. Asked as every pick of cards in play is, so a timing window
-   * asks it too (`chooseCostCards`, mode `choose`).
+   * asks it too (`chooseCostCards`, mode `choose`). `count` sizes it exactly from a value, X included
+   * (`InPlayCostPick.count`).
    */
   readonly chooseTargets?: InPlayCostPick;
 }
@@ -4149,6 +4150,14 @@ export interface InPlayCostPick {
    * - Not with `each`, and not for a tucked pick (a tucked card has no powers).
    */
   readonly combined?: InPlayCombined;
+  /**
+   * "Remove all flame counters from **X enemies** →" on an event printed with cost X (Radiate, community pack
+   * `human-torch-dh`; review of #1172): exactly this many cards, read as the cost is determined (RRG 1.8 "Initiating
+   * Abilities", p. 24, step 3) with the X paid for the card bound as var `x` (RRG 1.8 "Non-Numerical Variable", p. 30)
+   * and a `chooseX` cost's own X bound before it. It replaces `min` and `max`; a count below 1 cannot be paid (nothing
+   * would be chosen). Read only on `AbilityCost.chooseTargets` (`sizeCostPicks`).
+   */
+  readonly count?: ValueSpec;
 }
 
 /** `InPlayCostPick.combined`: the picks' total `stat` must be greater than `moreThan`. */

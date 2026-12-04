@@ -192,7 +192,11 @@ export function assemblePack(source: PackSource): PackInput {
     description: author.description,
     requires: {
       app: author.requires.app,
-      dslFeatures: dslFeatures(abilities, campaignDefinitionsOf(campaigns), { cards, printings }),
+      dslFeatures: dslFeatures(abilities, campaignDefinitionsOf(campaigns), {
+        cards,
+        printings,
+        scenarios: source.scenarios,
+      }),
       packs: author.requires.packs ?? [],
     },
     contents: {

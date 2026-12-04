@@ -30,6 +30,7 @@ import {
   settleAbilityPaidTypes,
   logAbilityWildTypes,
   upToCounterChoice,
+  anyCounterCostChoice,
   statusPickUnits,
 } from "../actions.js";
 import { inPlayPicksOf, resourcesChoiceOf } from "../abilities.js";
@@ -551,6 +552,7 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
     if (askCostX(ctx, picking, next, rest)) return;
+    if (askCostCounterTypes(ctx, picking, next, rest)) return;
     if (next.fromHand) return requestWindowPayment(ctx, picking, next, rest);
     return triggerCandidate(ctx, { ...picking, queue: rest }, next);
   }
@@ -927,6 +929,7 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
   return {
     ...(picks?.counters === undefined ? {} : { counters: picks.counters }),
     ...(picks?.x === undefined ? {} : { x: picks.x }),
+    ...(picks?.counterTypes === undefined ? {} : { counterTypes: picks.counterTypes }),
   };
 }
 
@@ -935,10 +938,11 @@ function costSelectionFor(frame: Frame<"window">, candidate: TriggerCandidate): 
  * ability in this window is asked again rather than reusing it.
  */
 function spendCostCounters(ctx: Ctx, frame: Frame<"window">): void {
-  if (frame.costPicks?.counters === undefined && frame.costPicks?.x === undefined) return;
+  const picked = frame.costPicks;
+  if (picked?.counters === undefined && picked?.x === undefined && picked?.counterTypes === undefined) return;
   updateFrame(ctx, frame.frameId, (current) => {
     if (current.kind !== "window" || !current.costPicks) return current;
-    const { counters: _spent, x: _x, ...picks } = current.costPicks;
+    const { counters: _spent, x: _x, counterTypes: _types, ...picks } = current.costPicks;
     return { ...current, costPicks: picks };
   });
 }
@@ -983,6 +987,89 @@ function askCostX(
     frameId: frame.frameId,
   });
   return true;
+}
+
+/**
+ * Asks the candidate's payer which counters its "remove a counter of any type" cost takes (`chooseCounters`, reason
+ * `remove`; review of #1172), after its picks, count and X and before its payment, when the card holds more than one
+ * type and fewer go than it holds (`anyCounterCostChoice`): a Uses card holding its last Uses counter and an
+ * all-purpose one is discarded only if the Uses counter goes (RRG 1.8 "Uses", p. 46). The options are one per counter,
+ * `<type>#<n>`, as an effect's `chooseCounters` (`askAnyCounters`).
+ */
+function askCostCounterTypes(
+  ctx: Ctx,
+  frame: Frame<"window">,
+  candidate: TriggerCandidate,
+  rest: readonly TriggerCandidate[],
+): boolean {
+  const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
+  const selection = costSelectionFor(frame, candidate);
+  if (!cost || selection.counterTypes !== undefined) return false;
+  const payer = costPayerOf(ctx, candidate);
+  const choices = costChoicesFor(frame, candidate);
+  const event = answered(ctx, frame, candidate).event;
+  const choice = anyCounterCostChoice(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    payer,
+    cost,
+    choices,
+    selection,
+    event,
+  );
+  if (!choice) return false;
+  setFrame(ctx, {
+    ...frame,
+    queue: rest,
+    awaiting: "costCounterTypes",
+    paying: candidate,
+    costPicks: { key: candidateKey(candidate), choices, ...selection },
+  });
+  requestChoice(ctx, {
+    playerId: payer,
+    prompt: {
+      kind: "chooseCounters",
+      instanceId: choice.instanceId,
+      amount: choice.amount,
+      reason: "remove",
+      byType: choice.byType,
+    },
+    options: Object.entries(choice.byType).flatMap(([type, count]) =>
+      Array.from({ length: Math.min(count, choice.amount) }, (_, index) => ({
+        optionId: `${type}#${index + 1}`,
+        label: type,
+        ref: { kind: "none" } as const,
+      })),
+    ),
+    minSelections: choice.amount,
+    maxSelections: choice.amount,
+    frameId: frame.frameId,
+  });
+  return true;
+}
+
+/** The answer to `askCostCounterTypes`: record the types and put the candidate back at the head of the queue. */
+function absorbCostCounterTypes(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
+  const candidate = frame.paying;
+  const cleared = { ...frame, answer: null, awaiting: null, paying: null };
+  if (!candidate) return setFrame(ctx, cleared);
+  // The choice offered only `<type>#<n>` ids, exactly `amount` of them (`resolveChoice` refuses anything else).
+  const counterTypes: Record<string, number> = {};
+  for (const optionId of answer) {
+    const type = optionId.slice(0, optionId.lastIndexOf("#"));
+    counterTypes[type] = (counterTypes[type] ?? 0) + 1;
+  }
+  setFrame(ctx, {
+    ...cleared,
+    queue: [candidate, ...frame.queue],
+    costPicks: {
+      key: candidateKey(candidate),
+      choices: costChoicesFor(frame, candidate),
+      ...costSelectionFor(frame, candidate),
+      counterTypes,
+    },
+  });
 }
 
 /** The answer to `askCostX`: record X and put the candidate back at the head of the queue. */
@@ -1513,6 +1600,7 @@ function absorbWindowAnswer(ctx: Ctx, frame: Frame<"window">, answer: readonly s
   if (frame.awaiting === "costPick") return absorbCostPick(ctx, frame, answer, frame.costPicks?.asking ?? null);
   if (frame.awaiting === "costCounters") return absorbCostCounters(ctx, frame, answer);
   if (frame.awaiting === "costX") return absorbCostX(ctx, frame, answer);
+  if (frame.awaiting === "costCounterTypes") return absorbCostCounterTypes(ctx, frame, answer);
   if (frame.awaiting === "pay") {
     return frame.paying?.fromHand === false
       ? payWindowAbility(ctx, frame, answer)

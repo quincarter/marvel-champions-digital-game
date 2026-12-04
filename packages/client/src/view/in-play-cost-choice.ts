@@ -21,7 +21,9 @@ import {
   choiceId,
   inPlayCostCandidates,
   inPlayPicksOf,
+  minimumChosenX,
   resolveValue,
+  sizedAtX,
   statusPickUnits,
   type AbilityCost,
   type AbilityDefinition,
@@ -73,15 +75,51 @@ export interface InPlayCostChoiceState {
   readonly picks: Readonly<Record<string, readonly InstanceId[]>>;
 }
 
+/** The Action ability an entry's play names (`playCard.abilityId`), when the player chose one of an event's several. */
+export const playedAbilityOf = (entry: LegalAction): AbilityId | undefined =>
+  entry.example.type === "playCard" ? entry.example.abilityId : undefined;
+
 /** The ability whose cost an action pays: a used ability, or an event's action-triggered ability when it is played. */
-function abilityOf(state: GameState, deps: EngineDeps, action: LegalAction["action"]): AbilityDefinition | undefined {
+function abilityOf(
+  state: GameState,
+  deps: EngineDeps,
+  action: LegalAction["action"],
+  abilityId?: AbilityId,
+): AbilityDefinition | undefined {
   if (action.kind === "useAbility") return deps.abilities[action.abilityId];
   if (action.kind !== "playCard") return undefined;
   for (const ref of activeAbilityRefs(state, action.instanceId)) {
+    if (abilityId !== undefined && ref.id !== abilityId) continue;
     const definition = deps.abilities[ref.id];
     if (definition?.trigger.kind === "action") return definition;
   }
   return undefined;
+}
+
+/** More X than any hand pays for: how far a pick sized by X is probed (`countedPickRange`). */
+const X_PICK_PROBE = 30;
+
+/**
+ * The sizes a pick sized by a value can take (`InPlayCostPick.count`; Radiate's "X enemies" on an event printed with
+ * cost X): its count read at each X the play may name, from the card's least (`minimumChosenX`), as the engine sizes it
+ * (`sizedAtX`). The player names X by how many they pick; the payment step then holds X to it. Null when no X gives
+ * a size of at least 1.
+ */
+function countedPickRange(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  action: LegalAction["action"],
+  cost: AbilityCost,
+  abilityId: AbilityId | undefined,
+): { readonly min: number; readonly max: number } | null {
+  if (action.kind !== "playCard") return null;
+  const least = minimumChosenX(state, deps, action.instanceId, abilityId);
+  const sizes = Array.from({ length: X_PICK_PROBE + 1 }, (_, i) => {
+    const pick = sizedAtX(state, deps, action.instanceId, playerId, cost, least + i)?.chooseTargets;
+    return pick && pick.count === undefined ? pick.min : 0;
+  }).filter((n) => n >= 1);
+  return sizes.length === 0 ? null : { min: Math.min(...sizes), max: Math.max(...sizes) };
 }
 
 /**
@@ -118,14 +156,20 @@ export function beginInPlayCostChoice(
   const ref = action.action;
   if (ref.kind !== "playCard" && ref.kind !== "useAbility") return null;
   const playerId = action.example.playerId;
-  const cost = costOnBranch(actionAbilityCost(state, deps, playerId, ref), action, branch);
+  const abilityId = playedAbilityOf(action);
+  const cost = costOnBranch(actionAbilityCost(state, deps, playerId, ref, abilityId), action, branch);
+  // A pick sized by X (`InPlayCostPick.count`): any size an X could give, the most the table offers at the top.
+  const counted = cost?.chooseTargets?.count ? countedPickRange(state, deps, playerId, ref, cost, abilityId) : null;
   const found = inPlayPicksOf(cost).map(({ mode, pick }) => ({
     mode,
     pick,
     // A status pick offers each status card, so a character holding two is a candidate twice (#1172).
     candidates: statusPickUnits(state, pick, inPlayCostCandidates(state, deps, ref.instanceId, playerId, mode, pick)),
   }));
-  const asked = found.filter(({ pick, candidates }) => !pick.each && candidates.length > pick.min);
+  const asked = found.filter(
+    ({ pick, candidates }) =>
+      !pick.each && candidates.length > (pick.count !== undefined && counted ? counted.min : pick.min),
+  );
   if (asked.length === 0) return null;
   // Cards the unasked picks already use (the engine's own default for a forced pick, every card an "each" pick takes)
   // cannot also pay an asked one: one card pays one part of a cost (RRG 1.8 "Cost", p. 13).
@@ -140,12 +184,13 @@ export function beginInPlayCostChoice(
   }
   const slots = asked.map(({ mode, pick, candidates }): InPlayCostSlot => {
     const offered = candidates.filter((id) => !forced.has(id));
+    const range = pick.count !== undefined && counted ? counted : null;
     return {
       slot: pick.slot,
       mode,
-      min: pick.min,
-      max: Math.min(pick.max ?? offered.length, offered.length),
-      uncapped: pick.max === undefined,
+      min: range?.min ?? pick.min,
+      max: Math.min(range?.max ?? pick.max ?? offered.length, offered.length),
+      uncapped: range === null && pick.max === undefined,
       ...(pick.bind ? { bind: pick.bind } : {}),
       ...(pick.combined ? { combined: combinedOf(state, deps, ref.instanceId, playerId, pick.combined) } : {}),
       candidates: offered,
@@ -327,7 +372,7 @@ function scaledAmount(
  * effect scales with the picks, or the number cannot be read yet.
  */
 export function previewOf(state: GameState, deps: EngineDeps, choice: InPlayCostChoiceState): string | null {
-  const definition = abilityOf(state, deps, choice.action.action);
+  const definition = abilityOf(state, deps, choice.action.action, playedAbilityOf(choice.action));
   if (!definition) return null;
   const slots = new Set(choice.slots.map(({ slot }) => slot));
   const vars = new Set(choice.slots.flatMap(({ bind }) => (bind ? [bind] : [])));
@@ -425,9 +470,12 @@ export function inPlayCostChoiceView(
 }
 
 /** `abilityOf`'s ability by id, for the sheet's prompt. */
-function abilityIdOf(state: GameState, deps: EngineDeps, action: LegalAction["action"]): AbilityId | null {
+function abilityIdOf(state: GameState, deps: EngineDeps, entry: LegalAction): AbilityId | null {
+  const action = entry.action;
   if (action.kind === "useAbility") return action.abilityId;
   if (action.kind !== "playCard") return null;
+  const played = playedAbilityOf(entry);
+  if (played !== undefined) return played;
   const ref = activeAbilityRefs(state, action.instanceId).find((r) => deps.abilities[r.id]?.trigger.kind === "action");
   return ref?.id ?? null;
 }
@@ -444,7 +492,7 @@ export function inPlayCostPendingChoice(
   choice: InPlayCostChoiceState,
 ): PendingChoice | null {
   const slot = currentSlot(choice);
-  const abilityId = abilityIdOf(state, deps, choice.action.action);
+  const abilityId = abilityIdOf(state, deps, choice.action);
   if (abilityId === null) return null;
   const offered = offeredNow(choice);
   return {

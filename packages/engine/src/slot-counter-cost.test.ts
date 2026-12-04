@@ -12,7 +12,8 @@ import { trait } from "@mc/content";
 import { describe, expect, it } from "vitest";
 import type { AbilityDefinition, EngineDeps } from "./abilities.js";
 import type { PendingChoice } from "./choices.js";
-import type { Command, CostChoices } from "./commands.js";
+import { anyCounterCostChoice } from "./actions.js";
+import type { Command, CostChoices, CostSelection } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
@@ -83,6 +84,21 @@ const SURGE = stubAbility(
     effects: [one],
   }),
 );
+/** "When you recover, remove a counter from Armor → place a mark counter here": a window asks which type. */
+const SURGE_RECOVERY = stubAbility(
+  "surge-recovery.interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: false, on: { on: "basicRecovery", playerIs: "controller" } },
+    cost: {
+      spendCounters: {
+        counterType: "any",
+        amount: 1,
+        target: { kind: "each", query: { categories: ["upgrade"], controller: "you", trait: TECH } },
+      },
+    },
+    effects: [one],
+  }),
+);
 /** "Remove up to 3 charge counters from a chosen upgrade → place that many mark counters here". */
 const SIPHON = stubAbility(
   "siphon.action",
@@ -106,6 +122,7 @@ const RADIATE_CARD = stubSupport({ id: "radiate", cost: 0, abilities: [RADIATE.r
 const RADIATE_RECOVERY_CARD = stubSupport({ id: "radiate-recovery", cost: 0, abilities: [RADIATE_RECOVERY.ref] });
 const SURGE_CARD = stubSupport({ id: "surge", cost: 0, abilities: [SURGE.ref] });
 const SIPHON_CARD = stubSupport({ id: "siphon", cost: 0, abilities: [SIPHON.ref] });
+const SURGE_RECOVERY_CARD = stubSupport({ id: "surge-recovery", cost: 0, abilities: [SURGE_RECOVERY.ref] });
 const ARMOR = stubUpgrade({
   id: "armor",
   cost: 0,
@@ -114,8 +131,8 @@ const ARMOR = stubUpgrade({
 });
 const GOON = stubMinion({ id: "goon", atk: 1, sch: 1, hp: 5, boostIcons: 0 });
 const BRUTE = stubMinion({ id: "brute", atk: 1, sch: 1, hp: 6, boostIcons: 0 });
-const PLAYER_CARDS = [RADIATE_CARD, RADIATE_RECOVERY_CARD, SURGE_CARD, SIPHON_CARD, ARMOR];
-const deps: EngineDeps = depsOf(RADIATE, RADIATE_HELD, RADIATE_RECOVERY, SURGE, SIPHON);
+const PLAYER_CARDS = [RADIATE_CARD, RADIATE_RECOVERY_CARD, SURGE_CARD, SIPHON_CARD, SURGE_RECOVERY_CARD, ARMOR];
+const deps: EngineDeps = depsOf(RADIATE, RADIATE_HELD, RADIATE_RECOVERY, SURGE, SIPHON, SURGE_RECOVERY);
 
 type Patch = Partial<Pick<ReturnType<typeof mustInstance>, "counters" | "damage">>;
 const patched = (state: GameState, id: InstanceId, patch: Patch): GameState => ({
@@ -145,14 +162,19 @@ function table(cards: readonly (typeof PLAYER_CARDS)[number][], flames: readonly
   return { state, ids, goon: goon.id, brute: brute.id, hero: state.players[0]!.identity.instanceId };
 }
 
-const use = (card: InstanceId, abilityId: string, costChoices?: CostChoices, counters?: number): Command => ({
+const use = (
+  card: InstanceId,
+  abilityId: string,
+  costChoices?: CostChoices,
+  counters?: number | CostSelection,
+): Command => ({
   type: "useAbility",
   playerId: P1,
   cardInstanceId: card,
   abilityId: abilityId as never,
   payment: [],
   ...(costChoices ? { costChoices } : {}),
-  ...(counters !== undefined ? { costSelection: { counters } } : {}),
+  ...(counters === undefined ? {} : { costSelection: typeof counters === "number" ? { counters } : counters }),
 });
 
 function run(state: GameState, commands: readonly Command[], pick = defaultPick) {
@@ -284,6 +306,91 @@ describe("a counter of any type from a chosen card: 'remove a counter from a [[T
     expect(state.instances[armor] === undefined || !state.players[0]!.playArea.includes(armor)).toBe(true);
     expect(count(state, card, "mark")).toBe(1);
   });
+});
+
+describe("Energy Surge on a Uses upgrade holding its last Uses counter and an all-purpose one: the payer picks the type", () => {
+  /** Armor (Uses 3 charge) down to 1 charge counter, with 1 all-purpose counter placed on it. */
+  const mixed = (cards: readonly (typeof PLAYER_CARDS)[number][]) => {
+    const t = table(cards);
+    const armor = t.ids[t.ids.length - 1]!;
+    return { ...t, armor, start: patched(t.state, armor, { counters: { charge: 1, allPurpose: 1 } }) };
+  };
+  const inPlay = (state: GameState, id: InstanceId) => state.players[0]!.playArea.includes(id);
+
+  it("the choice is the engine's to report: one counter, from Armor, of either type", () => {
+    const t = mixed([SURGE_CARD, ARMOR]);
+    const choice = anyCounterCostChoice(t.start, deps, t.ids[0]!, P1, SURGE.definition.cost, { tech: [t.armor] });
+    expect(choice).toEqual({ instanceId: t.armor, amount: 1, byType: { charge: 1, allPurpose: 1 } });
+  });
+
+  it("the all-purpose counter: Armor keeps its last charge counter and stays in play", () => {
+    const t = mixed([SURGE_CARD, ARMOR]);
+    const [card] = t.ids as [InstanceId];
+    const state = run(t.start, [use(card, SURGE.ref.id, { tech: [t.armor] }, { counterTypes: { allPurpose: 1 } })]);
+    expect(inPlay(state, t.armor)).toBe(true);
+    expect(mustInstance(state, t.armor).counters).toMatchObject({ charge: 1 });
+    expect(count(state, t.armor, "allPurpose")).toBe(0);
+    expect(count(state, card, "mark")).toBe(1);
+  });
+
+  it("the charge counter: Armor's last Uses counter goes and it is discarded (RRG 1.8 'Uses', p. 46)", () => {
+    const t = mixed([SURGE_CARD, ARMOR]);
+    const [card] = t.ids as [InstanceId];
+    const state = run(t.start, [use(card, SURGE.ref.id, { tech: [t.armor] }, { counterTypes: { charge: 1 } })]);
+    expect(inPlay(state, t.armor)).toBe(false);
+    expect(count(state, card, "mark")).toBe(1);
+  });
+
+  it("a pick of the wrong size, or of a type Armor does not hold, is refused", () => {
+    const t = mixed([SURGE_CARD, ARMOR]);
+    const [card] = t.ids as [InstanceId];
+    for (const counterTypes of [{ charge: 1, allPurpose: 1 }, { charge: 2 }, { energy: 1 }, {}]) {
+      const result = applyCommand(t.start, use(card, SURGE.ref.id, { tech: [t.armor] }, { counterTypes }), deps);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("invalid_choice");
+    }
+  });
+
+  it("with one type on the card there is no choice, and a pick is not needed", () => {
+    const t = mixed([SURGE_CARD, ARMOR]);
+    const start = patched(t.start, t.armor, { counters: { charge: 2 } });
+    expect(anyCounterCostChoice(start, deps, t.ids[0]!, P1, SURGE.definition.cost, { tech: [t.armor] })).toBeNull();
+  });
+
+  for (const [picked, staysInPlay] of [
+    ["allPurpose", true],
+    ["charge", false],
+  ] as const) {
+    it(`a timing window asks which (chooseCounters): ${picked} ${staysInPlay ? "keeps Armor" : "discards Armor"}`, () => {
+      const t = mixed([SURGE_RECOVERY_CARD, ARMOR]);
+      const [card] = t.ids as [InstanceId];
+      const asked: PendingChoice[] = [];
+      const pick = (current: GameState): readonly string[] => {
+        const choice = current.pendingChoice;
+        if (choice?.prompt.kind === "chooseTriggers") return choice.options.map((o) => o.optionId);
+        if (choice?.prompt.kind === "chooseCounters") {
+          asked.push(choice);
+          return [`${picked}#1`];
+        }
+        return defaultPick(current);
+      };
+      const state = run(patched(t.start, t.hero, { damage: 4 }), [{ type: "basicRecover", playerId: P1 }], pick);
+      expect(asked.map((c) => [c.prompt, c.options.map((o) => o.optionId)])).toEqual([
+        [
+          {
+            kind: "chooseCounters",
+            instanceId: t.armor,
+            amount: 1,
+            reason: "remove",
+            byType: { charge: 1, allPurpose: 1 },
+          },
+          ["charge#1", "allPurpose#1"],
+        ],
+      ]);
+      expect(inPlay(state, t.armor)).toBe(staysInPlay);
+      expect(count(state, card, "mark")).toBe(1);
+    });
+  }
 });
 
 describe("an 'up to' counter cost read from a chosen card", () => {

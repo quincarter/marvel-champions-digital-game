@@ -580,6 +580,18 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     },
     draw(varOf("x")),
   ),
+  // "Remove all flame counters from X enemies →" on an event printed with cost X (Radiate's Action, community pack
+  // `human-torch-dh`; review of #1172): the pick sized by the X paid (`count: varOf("x")`, `InPlayCostPick.count`).
+  "engine-only.choose-targets-count-x": action(
+    {
+      minX: 1,
+      cost: {
+        ...chooseTargetCost(query(["minion", "villain"], { hasCounter: "flame" }), "flamed", { count: varOf("x") }),
+        ...removeAllCounters("flame", { from: chosen("flamed"), bind: "removed" }),
+      },
+    },
+    draw(varOf("removed")),
+  ),
   // "Remove a counter from a [[Tech]] upgrade →" (Energy Surge, community pack `infamous-iron-man-aqt`; #1172): a
   // counter cost of any type, read off the upgrade the cost chooses.
   "engine-only.any-counter-cost": alterEgoAction(

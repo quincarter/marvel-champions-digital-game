@@ -6,6 +6,7 @@ import type { AnyCard, HeroIdentityCard } from "./cards/index.js";
 import { trait } from "./common.js";
 import { abilityId, cardId } from "./ids.js";
 import {
+  alterEgoPrintingPictureCode,
   heroFacePictureCode,
   identityPrintingChoices,
   withIdentityPrinting,
@@ -154,5 +155,69 @@ describe("identity printings: a pack printing a base-game identity", () => {
   it("files a seated printing's hero face picture under the printing's code", () => {
     expect(heroFacePictureCode("01001a", "x.test.01f")).toBe("x.test.01f");
     expect(heroFacePictureCode("01001a")).toBe("01001a");
+  });
+});
+
+describe("identity printings: a paired printing's alter-ego face (The Thing's 01c/01d)", () => {
+  /** The Guardian Thing's shape: hero 01c changes traits, alter-ego 01d is its own picture with the same data. */
+  const PAIRED: IdentityPrinting = {
+    id: cardId("x.test.01c"),
+    name: "Guardian",
+    hero: { traits: [trait("Guardian"), trait("Stone")] },
+    alterEgo: { id: cardId("x.test.01d") },
+  };
+  /** A pair whose alter-ego face also changes data. */
+  const PAIRED_DATA: IdentityPrinting = {
+    id: cardId("x.test.01e"),
+    name: "Pilot",
+    alterEgo: { id: cardId("x.test.01f"), faceName: "Peter (Pilot)", rec: 4, traits: [trait("Pilot")] },
+  };
+  const PAIRED_CARD: HeroIdentityCard = { ...SPIDER, alternatePrintings: [PAIRED, PAIRED_DATA, TRAITS_ONLY] };
+
+  it("validates a paired printing, and refuses an alter-ego part without its own code or with bad fields", () => {
+    expect(validateCard(PAIRED_CARD).errors).toEqual([]);
+    const bad = {
+      ...SPIDER,
+      alternatePrintings: [
+        { id: "x.test.01c", name: "No code", alterEgo: { rec: 2 } },
+        { id: "x.test.01e", name: "Same code", alterEgo: { id: "x.test.01e" } },
+        { id: "x.test.01g", name: "Reused", alterEgo: { id: "x.test.01e" } },
+        {
+          id: "x.test.01h",
+          name: "Bad fields",
+          alterEgo: { id: "x.test.01i", rec: -1, handSize: 0, faceName: "", abilities: [SPIDER.hero.abilities[0]] },
+        },
+        { id: "x.test.01j", name: "Not an object", alterEgo: "x.test.01k" },
+      ],
+    } as unknown as AnyCard;
+    const errors = validateCard(bad).errors.join("\n");
+    expect(errors).toMatch(/x\.test\.01c alterEgo needs an id/);
+    expect(errors).toMatch(/x\.test\.01e alterEgo needs its own code/);
+    expect(errors).toMatch(/x\.test\.01g alterEgo code x\.test\.01e is already used/);
+    expect(errors).toMatch(/alterEgo rec must be a non-negative whole number/);
+    expect(errors).toMatch(/alterEgo handSize must be a positive whole number/);
+    expect(errors).toMatch(/alterEgo faceName must not be empty/);
+    expect(errors).toMatch(/alterEgo ability .* is also on a hero face/);
+    expect(errors).toMatch(/x\.test\.01j alterEgo must be an object/);
+  });
+
+  it("seats the printing's alter-ego fields, keeps the main face's otherwise, and leaves the picture code out", () => {
+    const guardian = withIdentityPrinting(PAIRED_CARD, "x.test.01c")!;
+    expect(guardian.alterEgo).toEqual(SPIDER.alterEgo);
+    expect("id" in guardian.alterEgo).toBe(false);
+    const pilot = withIdentityPrinting(PAIRED_CARD, "x.test.01e")!;
+    expect(pilot.alterEgo).toMatchObject({ faceName: "Peter (Pilot)", rec: 4, traits: ["PILOT"] });
+    expect(pilot.alterEgo.handSize).toBe(SPIDER.alterEgo.handSize);
+    expect(pilot.alterEgo.abilities).toEqual(SPIDER.alterEgo.abilities);
+    expect(pilot.hero).toEqual(SPIDER.hero);
+    // Applying it again to the seated record changes nothing (a client applies it to a seated identity too).
+    expect(withIdentityPrinting(pilot, "x.test.01e")).toEqual(pilot);
+  });
+
+  it("files the alter-ego picture under the pair's alter-ego code, and the main one otherwise", () => {
+    expect(alterEgoPrintingPictureCode(PAIRED_CARD, "x.test.01c")).toBe("x.test.01d");
+    expect(alterEgoPrintingPictureCode(PAIRED_CARD, "x.test.01g")).toBeUndefined();
+    expect(alterEgoPrintingPictureCode(PAIRED_CARD)).toBeUndefined();
+    expect(alterEgoPrintingPictureCode(PAIRED_CARD, "x.test.99")).toBeUndefined();
   });
 });

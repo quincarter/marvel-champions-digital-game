@@ -210,6 +210,7 @@ export function sameTarget(a: FocusTarget | null, b: FocusTarget | null): boolea
 export const BUTTON_ONLY_SELECTIONS: ReadonlySet<string> = new Set([
   "choosingForm",
   "choosingCostSelection",
+  "choosingCounterTypes",
   "choosingCostHelp",
   "confirmingAllianceHelp",
 ]);

@@ -13,9 +13,20 @@ import { EngineInvariantError } from "../errors.js";
 import { cardsMatch, isUnique } from "../unique.js";
 import { sameIdentity } from "./ops.js";
 
-/** The hero switches a seat may still take (`CampaignOp offerHeroSwitch`), for the screen that offers them. */
-export const heroSwitchOffersOf = (log: CampaignLog, seatNumber: number): readonly HeroSwitchOffer[] =>
-  log.seats.find((seat) => seat.seatNumber === seatNumber)?.heroSwitchOffers ?? [];
+/**
+ * The hero switches a seat may still take (`CampaignOp offerHeroSwitch`), for the screen that offers them: an offer of
+ * a hero another seat now plays is left out, since the switch would be refused (RRG 1.8 "Unique Icon", p. 45: identities
+ * cannot match). `pool` lets that check use the cards' names, as setup does; without it only the same identity counts.
+ */
+export const heroSwitchOffersOf = (
+  log: Pick<CampaignLog, "seats">,
+  seatNumber: number,
+  pool: CardPool = [],
+): readonly HeroSwitchOffer[] => {
+  const offers = log.seats.find((seat) => seat.seatNumber === seatNumber)?.heroSwitchOffers ?? [];
+  const index = cardIndexOf(pool);
+  return offers.filter((offer) => !takenBy(log, seatNumber, offer.identityCardId, index));
+};
 
 /**
  * A seat takes an offered hero switch ("a player may switch their hero with Namor for the rest of the campaign"): the
@@ -23,8 +34,9 @@ export const heroSwitchOffersOf = (log: CampaignLog, seatNumber: number): readon
  * identity), which the caller has already checked as a legal deck without any campaign-added card. The offer's
  * `keepGrants` decides which of the seat's grants follow it (`HeroSwitchKeepGrants`, default `"legal"`); each kept one
  * is added to that deck as it was given. The per-seat fields belonged to the old hero, so they are cleared, then the
- * offer's `record` writes its fields (the booklet's "record 11"). Every offer the seat held is gone. Refused while a
- * game is composed (discard it first) or when no such offer is open. `pool` judges `"legal"`.
+ * offer's `record` writes its fields (the booklet's "record 11"). Every offer the seat held is gone, and the other
+ * seats' offers of the same hero are withdrawn. Refused while a game is composed (discard it first), when no such offer
+ * is open, or when another seat already plays a matching hero. `pool` judges `"legal"` and the match.
  */
 export function switchSeatHero(
   definition: CampaignDefinition,
@@ -41,6 +53,15 @@ export function switchSeatHero(
   );
   if (!offer)
     throw new EngineInvariantError(`seat ${seatNumber} has no open offer to switch to ${deck.identityCardId}`);
+  // RRG 1.8 "Unique Icon" (p. 45): players cannot play matching identities, judged as setup judges them (`cardsMatch`),
+  // so a second seat cannot take a hero the first already switched to. Refused before anything changes.
+  const index = cardIndexOf(pool);
+  const holder = takenBy(log, seatNumber, offer.identityCardId, index);
+  if (holder) {
+    throw new EngineInvariantError(
+      `seat ${holder.seatNumber} already plays ${offer.identityCardId}: the players cannot play matching heroes`,
+    );
+  }
   const fields: Record<string, LogValue> = {};
   for (const write of offer.record ?? []) {
     const declared = definition.logFields.find((field) => field.id === write.field);
@@ -59,8 +80,39 @@ export function switchSeatHero(
     grants: kept.grants,
     fields,
   };
-  return { ...log, seats: log.seats.map((candidate) => (candidate === seat ? switched : candidate)) };
+  // The hero is now taken, so the same offer is withdrawn from every other seat.
+  const withdrawn = (other: CampaignSeat): CampaignSeat => {
+    const open = other.heroSwitchOffers;
+    if (!open) return other;
+    const left = open.filter((candidate) => !identitiesMatch(candidate.identityCardId, offer.identityCardId, index));
+    if (left.length === open.length) return other;
+    const { heroSwitchOffers: _gone, ...rest } = other;
+    return left.length > 0 ? { ...rest, heroSwitchOffers: left } : rest;
+  };
+  return { ...log, seats: log.seats.map((candidate) => (candidate === seat ? switched : withdrawn(candidate))) };
 }
+
+const cardIndexOf = (pool: CardPool): ReadonlyMap<string, AnyCard> =>
+  new Map((Array.isArray(pool) ? pool : Object.values(pool)).map((card: AnyCard) => [card.id as string, card]));
+
+/** Two identities the players cannot both play: the same identity, or (when both cards are known) matching cards. */
+function identitiesMatch(a: string, b: string, index: ReadonlyMap<string, AnyCard>): boolean {
+  if (sameIdentity(a, b)) return true;
+  const x = index.get(a);
+  const y = index.get(b);
+  return x !== undefined && y !== undefined && cardsMatch(x, y);
+}
+
+/** The other seat already playing an identity that matches `identity`, if any. */
+const takenBy = (
+  log: Pick<CampaignLog, "seats">,
+  seatNumber: number,
+  identity: string,
+  index: ReadonlyMap<string, AnyCard>,
+): CampaignSeat | undefined =>
+  log.seats.find(
+    (other) => other.seatNumber !== seatNumber && identitiesMatch(other.identityCardId as string, identity, index),
+  );
 
 function logValueOf(kind: string, value: number | string | boolean, field: string): LogValue {
   if (kind === "number" && typeof value === "number") return { kind: "number", value };
@@ -82,7 +134,7 @@ function keptGrants(
 ): { readonly grants: readonly CampaignGrant[]; readonly cards: readonly DeckCardEntry[] } {
   let cards: DeckCardEntry[] = deck.cards.map((line) => ({ ...line }));
   if (mode === "none") return { grants: [], cards };
-  const index = new Map((Array.isArray(pool) ? pool : Object.values(pool)).map((card: AnyCard) => [card.id, card]));
+  const index = cardIndexOf(pool);
   const identityCard = index.get(deck.identityCardId);
   const identity = identityCard?.type === "hero_identity" ? identityCard : undefined;
   const kept: CampaignGrant[] = [];

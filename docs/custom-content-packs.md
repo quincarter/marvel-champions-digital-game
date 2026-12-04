@@ -385,9 +385,9 @@ What this means in practice:
 - **Card data** a released app would read past without a word is recorded in `requires.dslFeatures` too
   (`CARD_DATA_FEATURES` in `@mc/mod-sdk`): `card:completionToCardText` (a main scheme stage, #1192),
   `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
-  #1164), `identity:alternatePrintings` and `pack:printings` (#1186), and `keyword:<name>` for a keyword released apps
-  do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the
-  ability keys.
+  #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
+  `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
+  scenario, and `keyword:<name>` for a keyword released apps do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and
@@ -1164,9 +1164,9 @@ waves 1 to 11, 64 packs (`BUILTIN_PACKS`).
 
 Some community heroes ship a second printing of an identity that is not just alternate art: The Thing's Guardian
 printing changes the hero face's traits, and the Future Foundation faces of She-Hulk, Wolverine, Black Panther and
-Spider-Man change the stats, hand size, hit points, traits, text and hero ability. A printing replaces the **hero face**
-only: the alter-ego, the obligation, the nemesis set, the deckbuilding rules and the rest of the deck stay the
-identity's own. The player picks a printing per deck in the deck builder; the deck stores it (`Deck.identityPrinting`),
+Spider-Man change the stats, hand size, hit points, traits, text and hero ability. A printing replaces the **hero face**,
+and the alter-ego face too when it prints one (`alterEgo`, below); the obligation, the nemesis set, the deckbuilding
+rules and the rest of the deck stay the identity's own. The player picks a printing per deck in the deck builder; the deck stores it (`Deck.identityPrinting`),
 and the game, a save, a replay, a campaign and a live room all seat that printing.
 
 A printing (`IdentityPrinting`, `@mc/content`) has its own card code under the pack's prefix, a display `name`, and the
@@ -1175,6 +1175,22 @@ fields it changes; every field it leaves out keeps the main printing's. `hero` i
 `abilities` and `keywords` replace the main face's lists whole. `hp` and `subtitle` are the identity's. The printing's
 abilities are scripted under its own code (`<printing code>.<slug>` in `abilities/index.ts`), and its hero face picture
 is `cards/<lang>/<printing code>.webp`.
+
+**Paired printings.** A printing printed as a pair of faces (The Thing's Guardian printing: `01c` hero, `01d`
+alter-ego) gives `alterEgo`: the alter-ego face's own code (`id`, under the pack's prefix like the printing's) and any
+alter-ego face fields it changes (`faceName`, `rec`, `handSize`, `traits`, `keywords`, `text`, `abilities`,
+`statStars`, `schemeIcons`; `abilities` and `keywords` replace the main face's lists whole). Its picture is
+`cards/<lang>/<alterEgo.id>.webp`, so when the seat flips to alter-ego the paired face follows the choice; the hover,
+Inspect and the generated face read its fields. Without `alterEgo`, the alter-ego face and picture are the main
+printing's.
+
+```jsonc
+"alternatePrintings": [
+  { "id": "x.the-thing-dh.01c", "name": "Guardian",
+    "hero": { "traits": ["FANTASTIC FOUR", "GUARDIAN", "STONE"] },
+    "alterEgo": { "id": "x.the-thing-dh.01d" } }, // same data as the main alter-ego: only the picture differs
+]
+```
 
 Two shapes, by who owns the identity:
 
@@ -1214,7 +1230,9 @@ Two shapes, by who owns the identity:
   printed record (`withIdentityPrinting`) in the game's card pool, so every rule reads the printing as printed, and the
   state records it in `PlayerState.identityPrinting`. A printing the identity lacks is refused.
 - **`mc-pack validate`** checks: a printing has its own code under the pack's prefix, not any card's or another
-  printing's; a name; valid values for every field it gives; ability ids not on the alter-ego or another hero form; a
+  printing's; a name; valid values for every field it gives; ability ids not on the alter-ego or another hero form; an
+  `alterEgo` with its own code under the pack's prefix (unique like a printing's, and the code its picture may be filed
+  under), valid alter-ego fields and ability ids not on a hero face; a
   `printings` entry names a hero identity of the base game, a required pack or the pack itself, and one it does not
   already list. A printing's unscripted ability is reported like a card's.
 - **Playability.** `unscriptedCards` judges a deck on its chosen printing's abilities.

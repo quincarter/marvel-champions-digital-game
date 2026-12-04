@@ -113,7 +113,9 @@ describe("cardSideToggle on an identity opened on a printing (#1186)", () => {
 
   it("keeps the printing on the face it draws, so the sheet reads the printing's own record", () => {
     expect(cardSideToggle(identity, printed, 0)?.face).toEqual(printed);
-    expect(cardSideToggle(identity, printed, 1)?.face).toEqual({ kind: "alterEgo" });
+    // A paired printing prints its own alter-ego face too (The Thing's 01c/01d).
+    expect(cardSideToggle(identity, printed, 1)?.face).toEqual({ kind: "alterEgo", printing: "x.frog.01g" });
+    expect(cardSideToggle(identity, { kind: "alterEgo", printing: "x.frog.01g" }, 1)?.face).toEqual(printed);
   });
 
   it("keeps it when the toggle wraps back to the hero side", () => {

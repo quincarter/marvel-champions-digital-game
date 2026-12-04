@@ -139,5 +139,10 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
     expect(lt("Modular set")).toBe("Conjunto modular");
     expect(lt("Ticking Away · Your pick")).toBe("Ticking Away · Tu elección");
     expect(lt("Random")).toBe("Al azar");
+    // The row's help is translated by the same layer as every Table setup row (Codex review, PR #1204).
+    const help =
+      "Ticking Away sets one of these modular sets aside with itself at setup and shuffles it into the encounter deck when it is revealed. Masters of Evil is always set aside with it too.";
+    expect(lt(help)).not.toBe(help);
+    expect(lt(help)).toContain("Ticking Away");
   });
 });

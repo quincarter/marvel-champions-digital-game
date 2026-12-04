@@ -189,6 +189,7 @@ export {
   outstandingForcedActions,
   doubledPaymentSource,
   paymentFor,
+  sizedAtX,
   tryPayment,
   type OutstandingForcedAction,
 } from "./legal.js";
@@ -197,7 +198,9 @@ export {
 export type { PlayCost, PlayCostContribution } from "./actions.js";
 export {
   PAID_FOR_SLOT,
+  PRINTED_X_VAR,
   additionalPlayCostOf,
+  anyCounterCostChoice,
   basicPowerCost,
   basicPowerDivisionTotal,
   costAsDetermined,

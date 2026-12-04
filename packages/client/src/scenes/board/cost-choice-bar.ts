@@ -33,7 +33,11 @@ export function costChoiceBarHeight(width: number, prompt: CostChoicePrompt): nu
   return prompt.kind === "counters" ? costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height : BAR_ROW;
 }
 
-function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "branch" }>): void {
+function drawBranches(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
+): void {
   const { scene, controller } = ctx;
   const titleWidth = Math.min(220, rect.width * 0.28);
   const title = scene.add
@@ -51,15 +55,26 @@ function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostCho
   const gap = 6;
   const left = rect.x + titleWidth;
   const right = rect.x + rect.width - cancelWidth - 10 - gap;
-  const count = Math.max(1, prompt.options.length);
+  // A branch of an either/or cost, or which counters an "any type" counter cost takes (Energy Surge, review of #1172).
+  const options =
+    prompt.kind === "branch"
+      ? prompt.options.map((option) => ({
+          label: option.label,
+          pick: () => controller.chooseCostBranch(option.branch),
+        }))
+      : prompt.options.map((option) => ({
+          label: option.label,
+          pick: () => controller.chooseCostCounterTypes(option.counterTypes),
+        }));
+  const count = Math.max(1, options.length);
   const width = Math.max(60, (right - left - gap * (count - 1)) / count);
-  prompt.options.forEach((option, index) => {
+  options.forEach((option, index) => {
     addBarButton(ctx, {
       kind: "secondary",
       label: option.label,
       type: typeRole.label,
       rect: { x: left + index * (width + gap), y: rect.y + 4, width, height: rect.height - 8 },
-      onClick: () => void controller.chooseCostBranch(option.branch),
+      onClick: () => void option.pick(),
     });
   });
   addBarCancel(ctx, {

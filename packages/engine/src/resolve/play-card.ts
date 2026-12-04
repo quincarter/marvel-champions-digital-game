@@ -18,7 +18,9 @@ import {
   type Vars,
 } from "../stack.js";
 import { PLAYED_DAMAGED_ENEMIES_RESULT, PLAYED_SCHEMES_RESULT, type TriggerEvent } from "../trigger-events.js";
-import { RESOURCE_TYPES, type ResourceType } from "../resources.js";
+import { RESOURCE_TYPES, TYPED_RESOURCES, type ResourceType, type TypedResource } from "../resources.js";
+import type { EngineDeps } from "../abilities.js";
+import type { GameState } from "../state.js";
 import { additionalPlayCostOf, type PlayOrigin } from "../actions.js";
 import {
   endUntilCardPlayedEffects,
@@ -33,7 +35,7 @@ import { declareWildTypes } from "./declare-wilds.js";
 import { enterPlay, playerSideSchemeEntersPlay, schemeEntryThreat } from "./enter-play.js";
 import { placeInScenarioPlayArea } from "./game-areas.js";
 import { abilityFrame, announce, base, pushEffects, type Frame, pushEvent, pushEvents } from "./frames.js";
-import { heard } from "./triggers.js";
+import { candidatesFor, eachTimeEffectsFor, heard } from "./triggers.js";
 
 /** The play's origin as its trigger events carry it (`TriggerEvent cardPlayed.from` / `countsAsFrom`). */
 const playedFromOf = (frame: Frame<"playCard">): Pick<PlayOrigin, "from" | "countsAsFrom"> => ({
@@ -113,14 +115,95 @@ function openBeingPlayedWindow(ctx: Ctx, frame: Frame<"playCard">): void {
  * The resource types among the resources paid toward a play's cost (`TriggerEvent cardPaidFor.paidTypes`), from the
  * play's `paid.*` vars: each wild as its player declared it where the payment recorded declared types (`paid.as.*`),
  * otherwise each resource as generated, a wild as `"wild"`. Empty when the cost took nothing (`paid.count` 0: RRG 1.8
- * "Cost", p. 13, overpaid resources "were not paid for that cost"; FAQ "Unstoppable Force (#6)", p. 60). Without a
- * declaration, which of several generated resources were the overpaid ones is not recorded, so every type generated
- * is listed: the player names the overpaid ones (FFG ruling May 16, 2024, #187).
+ * "Cost", p. 13, overpaid resources "were not paid for that cost"; FAQ "Unstoppable Force (#6)", p. 60). A
+ * `paidUsing` listener is a reader of the payment (`paidUsingTypesHeard`), so when one is in force the paid set is
+ * recorded (the player chooses it where it matters: FFG ruling May 16, 2024, #187) and only its types are listed.
+ * Without any reader nothing reads these types, so the types as generated stand in.
  */
 export function paidResourceTypes(vars: Vars): readonly ResourceType[] {
   if ((vars["paid.count"] ?? vars["paid.total"] ?? 0) <= 0) return [];
   const declared = RESOURCE_TYPES.some((type) => vars[`${PAID_AS_PREFIX}${type}`] !== undefined);
   return RESOURCE_TYPES.filter((type) => (vars[declared ? `${PAID_AS_PREFIX}${type}` : `paid.${type}`] ?? 0) > 0);
+}
+
+/** Whether an ability definition or a lasting effect names `paidUsing` anywhere: a cheap gate before probing. */
+const mentionsPaidUsing = (value: unknown): boolean => JSON.stringify(value ?? null).includes('"paidUsing"');
+
+/**
+ * The abilities of a registry that may listen with `paidUsing`: those whose definition names it (its own trigger, or an
+ * ability it grants written inline), and those naming one of them by id (a grant by id). Read once per registry.
+ */
+const PAID_USING_ABILITIES = new WeakMap<EngineDeps["abilities"], ReadonlySet<string>>();
+function paidUsingAbilities(deps: EngineDeps): ReadonlySet<string> {
+  const known = PAID_USING_ABILITIES.get(deps.abilities);
+  if (known) return known;
+  const entries = Object.entries(deps.abilities).map(([id, definition]) => [id, JSON.stringify(definition ?? null)]);
+  const listeners = new Set(entries.filter(([, text]) => text!.includes('"paidUsing"')).map(([id]) => id!));
+  const granting = entries.filter(([, text]) => [...listeners].some((id) => text!.includes(`"${id}"`)));
+  const found: ReadonlySet<string> = new Set([...listeners, ...granting.map(([id]) => id!)]);
+  PAID_USING_ABILITIES.set(deps.abilities, found);
+  return found;
+}
+
+/**
+ * Whether this game can hear a `paidUsing` pattern at all: a card in it (any zone: an event in hand may answer, a card
+ * may enter play) prints an ability that may listen, or a lasting effect names one. Read once per `instances` record,
+ * so a registry that holds a pack's listener costs a play nothing in a game without its cards (review of #1175).
+ */
+const GAME_HEARS_PAID_USING = new WeakMap<GameState["instances"], boolean>();
+export function gameHearsPaidUsing(state: GameState, deps: EngineDeps): boolean {
+  const abilities = paidUsingAbilities(deps);
+  if (abilities.size === 0) return false;
+  if (
+    state.lastingEffects.some((effect) => {
+      const text = JSON.stringify(effect);
+      return text.includes('"paidUsing"') || [...abilities].some((id) => text.includes(`"${id}"`));
+    })
+  )
+    return true;
+  const cached = GAME_HEARS_PAID_USING.get(state.instances);
+  if (cached !== undefined) return cached;
+  const cardIds = new Set(Object.values(state.instances).map((instance) => instance.cardId));
+  const hears = [...cardIds].some((cardId) => {
+    const card = state.cardPool[cardId];
+    return card !== undefined && printedAbilityRefs(card).some((ref) => abilities.has(ref.id));
+  });
+  GAME_HEARS_PAID_USING.set(state.instances, hears);
+  return hears;
+}
+
+/**
+ * The resource types some ability in force reads of `playerId`'s payment for `instanceId` through
+ * `EventPattern.paidUsing` ("after you pay for an event using a [energy] resource", Neptune's Trident; issue #1175):
+ * each type whose `cardPaidFor` would be answered by a listener that does not answer the same play paid with nothing
+ * typed. These are payment readers (`paidTypeReads`), so when more is generated than the cost takes and the paid
+ * resources could differ in that type, the player says which were paid (`choosePaidResources`) and declares any wild
+ * (`declareWildTypes`): RRG 1.8 "Cost" (p. 13), overpaid resources "were not paid for that cost"; FFG ruling May 16,
+ * 2024 (#187), the player chooses which resources pay and which overpay.
+ */
+export function paidUsingTypesHeard(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+): readonly TypedResource[] {
+  if (
+    !gameHearsPaidUsing(state, deps) &&
+    !state.lastingEffects.some((effect) => effect.kind === "eachTime" && mentionsPaidUsing(effect.on))
+  )
+    return [];
+  const probe = (paidTypes: readonly ResourceType[]): ReadonlySet<unknown> => {
+    const event: TriggerEvent = { kind: "cardPaidFor", instanceId, playerId, from: "hand", paidTypes };
+    const found = new Set<unknown>(eachTimeEffectsFor(state, deps, event));
+    for (const timing of ["interrupt", "response"] as const) {
+      for (const forced of [true, false]) {
+        for (const c of candidatesFor(state, deps, event, timing, forced)) found.add(`${c.instanceId}/${c.abilityId}`);
+      }
+    }
+    return found;
+  };
+  const untyped = probe([]);
+  return TYPED_RESOURCES.filter((type) => [...probe([type])].some((listener) => !untyped.has(listener)));
 }
 
 /**

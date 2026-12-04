@@ -115,6 +115,16 @@ export interface CostSelection {
    */
   readonly x?: number;
   /**
+   * Which counters a "remove a counter from a [[Tech]] upgrade →" cost takes (`spendCounters.counterType` `"any"`;
+   * Energy Surge, community pack `infamous-iron-man-aqt`; review of #1172) when its one card holds more than one type
+   * and fewer counters go than it holds: counter type → how many of that type, adding up to the counters the cost
+   * removes and no more of a type than the card holds; anything else is refused. The payer's choice: a Uses card holding
+   * its last Uses counter and an all-purpose counter is discarded only if the Uses counter goes (RRG 1.8 "Uses", p. 46).
+   * Absent: the engine's default order (`anyCounterTake`), and a timing window asks (`chooseCounters`). Ignored when
+   * there is no choice (`anyCounterCostChoice`).
+   */
+  readonly counterTypes?: Readonly<Record<string, number>>;
+  /**
    * Another player paying a part of this cost in the user's place (`RuleSpec costsPayableByAnyPlayer`, "While paying
    * costs on attached card, any player may help pay those costs"; docs/phase7-wave10-hero-packs.md H3.19, owner answer
    * 21B), or of the costs of an alliance card being played (RRG 1.8 "Alliance", p. 6; owner answer 48B): the player

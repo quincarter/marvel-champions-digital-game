@@ -38,8 +38,9 @@ import type { AbilityRegistry, CampaignDefinition } from "@mc/engine";
  *   or policy holds); an in-game step's effects and a node's `scenarioRuleSpecs` are read like an ability's
  *   (`effect:*`, `rule:*`).
  *
- * - A pack's card data adds the `CARD_DATA_FEATURES` keys it uses (`card:<field>`, `identity:<field>`, `pack:<file>`):
- *   card and pack fields added after the released baseline that an older app would read past without a word.
+ * - A pack's card data adds the `CARD_DATA_FEATURES` keys it uses (`card:<field>`, `identity:<field>`, `pack:<file>`,
+ *   `scenario:<field>`): card, scenario and pack fields added after the released baseline that an older app would read
+ *   past without a word.
  *
  * The `.<field>` keys make a field a client has never read (a new option on a known effect) a feature of its own,
  * so an old client refuses the pack instead of silently ignoring it.
@@ -60,10 +61,14 @@ export function dslFeatures(
   return [...found].sort();
 }
 
-/** A pack's card data, as `dslFeatures` reads it: its cards and its identity printings (`data/printings.json`). */
+/**
+ * A pack's card data, as `dslFeatures` reads it: its cards, its identity printings (`data/printings.json`) and its
+ * scenarios (`data/scenarios.json`).
+ */
 export interface PackCardData {
   readonly cards?: readonly unknown[];
   readonly printings?: readonly unknown[];
+  readonly scenarios?: readonly unknown[];
 }
 
 /**
@@ -74,7 +79,12 @@ export interface PackCardData {
  * - `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect`: deckbuilding
  *   rules on an identity's `deckbuilding`;
  * - `identity:alternatePrintings`: an identity's own alternate printings (#1186);
+ * - `identity:alternatePrintings.alterEgo`: a printing's paired alter-ego face (`IdentityPrinting.alterEgo`), on an
+ *   identity's `alternatePrintings` or in the pack's `printings`;
  * - `pack:printings`: printings of identities the pack does not own (`PackContents.printings`, #1186);
+ * - `scenario:setupVariants`: a scenario's optional setup variants (`Scenario.setupVariants`, #1194);
+ * - `scenario:mainSchemeModularSets`: modular sets set aside with a main scheme (`Scenario.mainSchemeModularSets`,
+ *   #1193). An older app sets the scenario up without them;
  * - `keyword:<name>`: a keyword on a card or printing that is not in `RELEASED_KEYWORD_NAMES` (`keyword:focus`, #1169).
  *   A released app's content validation does not refuse an unknown keyword name on a card, it plays the card without it.
  */
@@ -83,9 +93,12 @@ export const CARD_DATA_FEATURES: readonly string[] = [
   "keyword:focus",
   "identity:alliesShareTrait",
   "identity:alternatePrintings",
+  "identity:alternatePrintings.alterEgo",
   "identity:copyLimits",
   "identity:offAspectAllowance.maxCardsPerAspect",
   "pack:printings",
+  "scenario:mainSchemeModularSets",
+  "scenario:setupVariants",
 ];
 
 /**
@@ -166,6 +179,16 @@ function collectCardData(data: PackCardData, found: Set<string>): void {
       found.add("identity:offAspectAllowance.maxCardsPerAspect");
   }
   if ((data.printings?.length ?? 0) > 0) found.add("pack:printings");
+  const ownPrintings = (data.cards ?? []).flatMap((card) =>
+    isRecord(card) && Array.isArray(card.alternatePrintings) ? card.alternatePrintings : [],
+  );
+  if ([...ownPrintings, ...(data.printings ?? [])].some((p) => isRecord(p) && p.alterEgo !== undefined))
+    found.add("identity:alternatePrintings.alterEgo");
+  for (const scenario of data.scenarios ?? []) {
+    if (!isRecord(scenario)) continue;
+    if (scenario.setupVariants !== undefined) found.add("scenario:setupVariants");
+    if (scenario.mainSchemeModularSets !== undefined) found.add("scenario:mainSchemeModularSets");
+  }
 }
 
 /** The definitions a pack's `campaigns/*.json` entries carry (`{ definition, ... }`); anything else is skipped. */

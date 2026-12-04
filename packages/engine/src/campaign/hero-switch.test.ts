@@ -122,7 +122,43 @@ describe("offerHeroSwitch", () => {
     expect(one!.deck.identityCardId).toBe(NAMOR);
     expect(one!.heroSwitchOffers).toBeUndefined();
     expect(two!.identityCardId).toBe("hero-b");
-    expect(heroSwitchOffersOf(switched, 2)).toHaveLength(1);
+    // Namor is taken now, so the other seat's offer of him is withdrawn.
+    expect(two!.heroSwitchOffers).toBeUndefined();
+  });
+
+  it("refuses a second seat the same unique hero, without changing the log, and keeps its other offers", () => {
+    const log = afterOffer();
+    const both: CampaignLog = {
+      ...log,
+      seats: log.seats.map((seat) =>
+        seat.seatNumber === 2
+          ? { ...seat, heroSwitchOffers: [...seat.heroSwitchOffers!, { identityCardId: cardId("x.other.01a") }] }
+          : seat,
+      ),
+    };
+    const first = switchSeatHero(definition, both, 1, deck(NAMOR), []);
+    expect(first.seats[0]!.identityCardId).toBe(NAMOR);
+    // Seat 2's Namor offer is withdrawn, its other offer stays.
+    expect(first.seats[1]!.heroSwitchOffers).toEqual([{ identityCardId: "x.other.01a" }]);
+    // Had seat 2 still held the offer (an old save), taking it is refused and nothing changes.
+    const stale: CampaignLog = {
+      ...first,
+      seats: first.seats.map((seat) => (seat.seatNumber === 2 ? both.seats[1]! : seat)),
+    };
+    const before = structuredClone(stale);
+    expect(heroSwitchOffersOf(stale, 2)).toEqual([{ identityCardId: "x.other.01a" }]);
+    expect(() => switchSeatHero(definition, stale, 2, deck(NAMOR), [])).toThrow(/seat 1 already plays/);
+    expect(stale).toEqual(before);
+  });
+
+  it("judges the match by the cards' names when the pool has them (RRG 1.8 Unique Icon)", () => {
+    const log = afterOffer();
+    const hero = (id: string, name: string, alterEgo: string) =>
+      ({ id: cardId(id), type: "hero_identity", name, unique: true, alterEgo: { faceName: alterEgo } }) as AnyCard;
+    // Another printing of the same character under a different card id still matches seat 1's hero.
+    const pool = [hero("hero-a", "Namor", "Namor McKenzie"), hero(NAMOR, "Namor", "Namor McKenzie")];
+    expect(heroSwitchOffersOf(log, 2, pool)).toEqual([]);
+    expect(() => switchSeatHero(definition, log, 2, deck(NAMOR), pool)).toThrow(/seat 1 already plays/);
   });
 
   it("keeps the deck's identity printing on the switched seat, and drops the old hero's", () => {

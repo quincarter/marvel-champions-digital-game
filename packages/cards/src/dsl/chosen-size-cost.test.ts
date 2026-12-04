@@ -18,7 +18,7 @@ import {
   removeCounter,
 } from "./abilities.js";
 import { draw } from "./effects.js";
-import { validateDefinition } from "./validate.js";
+import { printedXCostClashes, validateDefinition } from "./validate.js";
 import { chosen, query, statOf, varOf, YOUR_IDENTITY, yourIdentity } from "./values.js";
 
 const yours = query(["identity", "ally"], { controller: "you" });
@@ -128,5 +128,31 @@ describe("chosen counter holders and counters of any type (#1172)", () => {
       amount: 1,
       target: chosen("tech"),
     });
+  });
+});
+
+describe("a pick sized by the X paid (review of #1172)", () => {
+  const radiate = (minX?: number) =>
+    action(
+      {
+        ...(minX === undefined ? {} : { minX }),
+        cost: {
+          ...chooseTargetCost(query(["minion", "villain"], { hasCounter: "flame" }), "flamed", { count: varOf("x") }),
+          ...removeAllCounters("flame", { from: chosen("flamed"), bind: "removed" }),
+        },
+      },
+      draw(varOf("removed")),
+    );
+
+  it("needs minX: 1, or the card could never be played (X = 0 chooses no card)", () => {
+    expect(validateDefinition(radiate())).toContain(
+      'cost chooseTargets: a count read from X (var "x") chooses no card at X = 0; give the ability minX: 1',
+    );
+    expect(validateDefinition(radiate(1))).toEqual([]);
+  });
+
+  it("a chooseX cost binding x on a printed-X card is reported by printedXCostClashes", () => {
+    expect(printedXCostClashes(action({ cost: chooseXCost({ max: 5 }) }, draw(varOf("x"))))).toHaveLength(1);
+    expect(printedXCostClashes(action({ cost: chooseXCost({ max: 5 }, "n") }, draw(varOf("n"))))).toEqual([]);
   });
 });

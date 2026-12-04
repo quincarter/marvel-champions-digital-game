@@ -2733,18 +2733,25 @@ export function chooseTargetCost(
    * exactly, or `min` (default 1) to `max` (default any number), bound to `slot`, their number to `bind`. Asked like
    * any pick of cards in play, so a response or interrupt may use it too (`AbilityCost.chooseTargets`). Pair it with
    * `removeAllCounters(type, { from: chosen(slot), bind })` to take every counter from each, summed into `bind`.
+   *
+   * A `count` given as a value is exact and read as the cost is determined (`InPlayCostPick.count`): on an event
+   * printed with cost X, `varOf("x")` is the X paid for it, so Radiate's "X enemies" is `{ count: varOf("x") }` and a
+   * play naming more or fewer enemies than X is refused. Give the ability `minX: 1`: X = 0 chooses nothing.
    */
-  opts?: { readonly count?: number; readonly min?: number; readonly max?: number; readonly bind?: string },
+  opts?: { readonly count?: Amount; readonly min?: number; readonly max?: number; readonly bind?: string },
 ): AbilityCost {
   if (!opts) return { chooseTarget: { slot, query: q } };
-  const min = opts.count ?? opts.min ?? 1;
-  const max = opts.count ?? opts.max;
+  const counted = opts.count !== undefined && typeof opts.count !== "number" ? amount(opts.count) : undefined;
+  const fixed = typeof opts.count === "number" ? opts.count : undefined;
+  const min = fixed ?? opts.min ?? 1;
+  const max = fixed ?? opts.max;
   return {
     chooseTargets: {
       slot,
       query: q,
       min,
-      ...(max !== undefined ? { max } : {}),
+      ...(max !== undefined && !counted ? { max } : {}),
+      ...(counted ? { count: counted } : {}),
       ...(opts.bind ? { bind: opts.bind } : {}),
     },
   };

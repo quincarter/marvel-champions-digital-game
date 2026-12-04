@@ -2057,6 +2057,7 @@ export const en = {
   "deckBuilder.savedNote": "Saved to your decks.",
   "deckBuilder.campaignGone": "This campaign run is gone — nothing was saved.",
   "deckBuilder.saveFailed": "This deck could not be saved.",
+  "deckBuilder.heroSwitchTaken": "Another player in this campaign already plays {name}, so this switch can't be made.",
   "deckBuilder.deleteFailed": "This deck could not be deleted. It is still in your decks.",
   "deckBuilder.rewardFailed": "This reward could not be changed.",
   "deckBuilder.typeLineCost": "{type} · cost {cost}",
@@ -3910,4 +3911,8 @@ export const en = {
   // #1135: a mill too long for the strip keeps a tile that opens every card.
   "mill.more": "+{count} more",
   "mill.viewAll": "View all",
+  // Review of #1172: which counters an "any type" counter cost takes (Energy Surge).
+  "costChoice.counterTypes.title": "Remove which counters?",
+  "costChoice.counterTypes.allPurpose": "all-purpose",
+  "costChoice.counterTypes.option": "{count} {type}",
 } as const;

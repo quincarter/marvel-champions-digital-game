@@ -26,6 +26,7 @@ import {
   paymentFor,
   playCostOf,
   searchFindableIfSpent,
+  sizedAtX,
   type ActionRef,
   type Command,
   type CostChoices,
@@ -335,7 +336,9 @@ export function beginPayment(
   into?: string,
 ): PaymentState | null {
   const prints = printsXCost(state, action);
-  const least = prints && action.kind === "playCard" ? minimumChosenX(state, deps, action.instanceId, abilityId) : 0;
+  const fewest = prints && action.kind === "playCard" ? minimumChosenX(state, deps, action.instanceId, abilityId) : 0;
+  // "Remove all flame counters from X enemies →": the picks named X, so the pay step starts (and stays) at that X.
+  const least = prints ? (xOfCountedPicks(state, deps, playerId, action, abilityId, costChoices, fewest) ?? fewest) : 0;
   const query = paymentFor(
     state,
     playerId,
@@ -459,6 +462,33 @@ function mostX(
     best = x;
   }
   return best;
+}
+
+/**
+ * The least X at which the cost's pick sized by X (`InPlayCostPick.count`; Radiate's "X enemies") takes as many cards
+ * as the player picked, as the engine sizes it (`sizedAtX`). The engine refuses every other X for those picks, so the
+ * pay step's X range starts here and `mostX` stops where the count no longer fits. Undefined for a play with no such
+ * pick, or no pick made for it.
+ */
+function xOfCountedPicks(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  action: ActionRef,
+  abilityId: AbilityId | undefined,
+  costChoices: CostChoices | undefined,
+  least: number,
+): number | undefined {
+  if (action.kind !== "playCard") return undefined;
+  const cost = actionAbilityCost(state, deps, playerId, action, abilityId);
+  const pick = cost?.chooseTargets;
+  const picked = pick?.count ? costChoices?.[pick.slot]?.length : undefined;
+  if (picked === undefined) return undefined;
+  for (let x = least; x <= least + X_PROBE_LIMIT; x += 1) {
+    const sized = sizedAtX(state, deps, action.instanceId, playerId, cost, x)?.chooseTargets;
+    if (sized && sized.count === undefined && sized.min === picked) return x;
+  }
+  return undefined;
 }
 
 /** More than any hand and table can pay for; the probe stops at the first X the engine cannot be paid for anyway. */

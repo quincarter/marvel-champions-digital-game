@@ -417,6 +417,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.card-unattached",
       "engine-only.cards-readied-at-phase-end",
       "engine-only.change-form-if-changed",
+      "engine-only.choose-targets-count-x",
       "engine-only.choose-targets-remove-all",
       "engine-only.choose-x-damage",
       "engine-only.choose-x-deal-damage",

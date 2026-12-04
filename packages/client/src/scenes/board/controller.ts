@@ -45,7 +45,13 @@ import {
 } from "../../view/change-form-choice.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { characterPanel } from "../../view/board-model.js";
-import { costChoicePromptFor, mergedCostSelection, type CostChoicePrompt } from "../../view/cost-choice-model.js";
+import {
+  costChoicePromptFor,
+  counterTypesPromptFor,
+  mergedCostSelection,
+  withCounterTypes,
+  type CostChoicePrompt,
+} from "../../view/cost-choice-model.js";
 import type { CostReductionOption } from "../../view/cost-reduction-model.js";
 import {
   beginDiscardChoice,
@@ -1679,7 +1685,10 @@ export class BoardController {
 
   /** The branch/counter prompt open right now, or null outside that mode. */
   costChoiceView(): CostChoicePrompt | null {
-    return this.#selection.kind === "choosingCostSelection" ? this.#selection.prompt : null;
+    const selection = this.#selection;
+    return selection.kind === "choosingCostSelection" || selection.kind === "choosingCounterTypes"
+      ? selection.prompt
+      : null;
   }
 
   /**
@@ -1829,6 +1838,16 @@ export class BoardController {
   async chooseCostBranch(branch: number): Promise<void> {
     if (this.#readOnly) return;
     await this.#continueWithCostSelection({ branch });
+  }
+
+  /**
+   * Which counters an "any type" counter cost takes (`counterTypesPromptFor`, review of #1172): the command that waited
+   * on it goes on with them named, as it would have gone (`#send`).
+   */
+  async chooseCostCounterTypes(counterTypes: Readonly<Record<string, number>>): Promise<void> {
+    if (this.#readOnly || this.#selection.kind !== "choosingCounterTypes") return;
+    const { command, payment } = this.#selection;
+    await this.#send(withCounterTypes(command, counterTypes), payment);
   }
 
   /** Picks how many counters an "up to N" cost removes, then continues as usual. */
@@ -2074,6 +2093,14 @@ export class BoardController {
    */
   async #send(command: Command, payment: PaymentState | null = null): Promise<void> {
     const { game, perspectiveId } = appSession().store.state;
+    // Every way a play or an ability use is sent passes here, so its "remove a counter of any type" cost is asked here:
+    // which counters go is the payer's (Energy Surge; review of #1172), once its picks and payment are made.
+    const counterTypes = game ? counterTypesPromptFor(game, gameDeps(), command) : null;
+    if (counterTypes) {
+      this.#selection = { kind: "choosingCounterTypes", command, payment, prompt: counterTypes };
+      this.#host.redraw();
+      return;
+    }
     const helpers =
       game && perspectiveId !== null
         ? consentHelpersOf(game, perspectiveId, command, payment ? allianceHelpersOf(game, perspectiveId, payment) : [])

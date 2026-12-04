@@ -2,7 +2,10 @@
  * The builder's flows that leave the screen or touch storage: Back (which asks once about unsaved changes), Save, Delete
  * (asks first), a campaign reward and deck freeze, Review, and reading everyone's decks for From your games.
  */
-import type { CardId, Deck } from "@mc/content";
+import type { AnyCard, CardId, Deck } from "@mc/content";
+import { heroSwitchOffersOf, type CampaignLog } from "@mc/engine";
+import { campaignCardsById } from "../../content/campaign-pool.js";
+import { cardDisplayName } from "../../view/hero-names.js";
 import { campaignService, deckStorage } from "../../session.js";
 import { noteDeckFeat } from "../../progression/deck-feats.js";
 import { refreshUnlocks } from "../../progression/progression.js";
@@ -110,6 +113,33 @@ export async function deleteDeck(host: BuilderHost): Promise<void> {
 }
 
 /**
+ * The switched-to hero's name when the seat's offer of it is no longer open because another seat plays a matching hero
+ * (`heroSwitchOffersOf` leaves such offers out), else null. Only the identities the check compares are looked up.
+ */
+function switchTaken(record: Pick<CampaignLog, "seats">, seatNumber: number, identityCardId: string): string | null {
+  const offered = record.seats
+    .find((seat) => seat.seatNumber === seatNumber)
+    ?.heroSwitchOffers?.some((offer) => (offer.identityCardId as string) === identityCardId);
+  // No such offer at all is the engine's to refuse (its message is the fallback below).
+  if (!offered) return null;
+  const cards = campaignCardsById();
+  const ids = record.seats.flatMap((seat) => [
+    seat.identityCardId as string,
+    ...(seat.heroSwitchOffers ?? []).map((offer) => offer.identityCardId as string),
+  ]);
+  const pool = ids.flatMap((id): AnyCard[] => {
+    const card = cards.get(id);
+    return card ? [card] : [];
+  });
+  const open = heroSwitchOffersOf(record, seatNumber, pool).some(
+    (offer) => (offer.identityCardId as string) === identityCardId,
+  );
+  if (open) return null;
+  const card = cards.get(identityCardId);
+  return card ? cardDisplayName(card) : identityCardId;
+}
+
+/**
  * Between-issue save (`scenes/campaign/deck-edit.ts`): reloads the run fresh rather than trusting whatever record
  * `deck-edit.ts` happened to load before handing off, so a save can never write over a run that changed under it.
  */
@@ -119,6 +149,15 @@ async function saveCampaignDeck(host: BuilderHost, campaign: DeckBuilderCampaign
   if (!record) {
     state.busy = false;
     state.status = t("deckBuilder.campaignGone");
+    host.compose();
+    return;
+  }
+  // Another seat switched to (or plays) a matching hero since this switch was offered: the engine refuses it (RRG 1.8
+  // "Unique Icon", p. 45), so say so in words rather than with the engine's own refusal.
+  const taken = campaign.switchTo ? switchTaken(record, campaign.seatNumber, campaign.switchTo) : null;
+  if (taken !== null) {
+    state.busy = false;
+    state.status = t("deckBuilder.heroSwitchTaken", { name: taken });
     host.compose();
     return;
   }

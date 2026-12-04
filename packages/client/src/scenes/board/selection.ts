@@ -165,6 +165,17 @@ export type Selection =
       readonly prompt: CostChoicePrompt;
     }
   /**
+   * Which counters a play or an ability use about to be sent takes for its "remove a counter of any type" cost, when its
+   * card holds more than one type (`counterTypesPromptFor`; review of #1172). The command is built: the answer only adds
+   * `costSelection.counterTypes` to it, and it goes on as it would have (`payment` for the alliance-help step).
+   */
+  | {
+      readonly kind: "choosingCounterTypes";
+      readonly command: Command;
+      readonly payment: PaymentState | null;
+      readonly prompt: CostChoicePrompt;
+    }
+  /**
    * An ability whose cost any player may help pay (`LegalAction.costHelp`, Coordinated Effort) asks, before anything
    * else, who pays each part another player can take over ("Who takes the damage?"). One prompt at a time, `index` of
    * `prompts`; `answers` grow by one per answer and become `costSelection.paidBy` of the entry's command. `resume` is

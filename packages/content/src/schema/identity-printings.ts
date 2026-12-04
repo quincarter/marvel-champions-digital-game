@@ -2,8 +2,10 @@
  * Alternate identity printings (issue #1186): a second printing of an identity's hero face that a deck may choose in
  * place of the main one. Not alternate art: a printing has its own card data (The Thing's Guardian printing changes
  * only the hero face's traits; the Future Foundation faces change the stats, hand size, hit points, traits, text and
- * hero ability). The alter-ego face, the obligation, the nemesis set, the deckbuilding requirements and the rest of
- * the deck are the identity's own and never change.
+ * hero ability). A printing may also print its own alter-ego face (`IdentityPrinting.alterEgo`): The Thing's Guardian
+ * printing is a pair of faces, 01c (hero) and 01d (alter-ego), so its alter-ego picture follows the choice too. Without
+ * one, the alter-ego face is the main printing's. The obligation, the nemesis set, the deckbuilding requirements and
+ * the rest of the deck are the identity's own and never change.
  *
  * Two places declare a printing:
  * - a pack's own identity lists its printings on its card record (`HeroIdentityCard.alternatePrintings`);
@@ -16,12 +18,28 @@
  * printing's face as the printed one.
  */
 import type { AnyCard } from "./cards/index.js";
-import type { HeroFace, HeroIdentityCard } from "./cards/identity.js";
+import type { AlterEgoFace, HeroFace, HeroIdentityCard } from "./cards/identity.js";
 import type { Trait } from "./common.js";
 import type { CardId } from "./ids.js";
 
 /** A hero face with its traits, as `HeroIdentityCard.hero` holds it. */
 export type HeroFaceWithTraits = HeroFace & { readonly traits: readonly Trait[] };
+
+/** An alter-ego face with its traits, as `HeroIdentityCard.alterEgo` holds it. */
+export type AlterEgoFaceWithTraits = AlterEgoFace & { readonly traits: readonly Trait[] };
+
+/**
+ * The alter-ego face a printing prints alongside its hero face (`IdentityPrinting.alterEgo`): its own picture code, and
+ * the alter-ego face fields it changes (none when only the picture differs). `abilities` and `keywords` replace the
+ * main face's lists wholesale, as for `hero`.
+ */
+export interface IdentityPrintingAlterEgo extends Partial<AlterEgoFaceWithTraits> {
+  /**
+   * The paired alter-ego face's own code, under the same prefix as the printing's (`x.the-thing-dh.01d` beside hero
+   * `01c`): its picture is filed under it (`cards/<lang>/<id>.webp`), and it is never a card of its own.
+   */
+  readonly id: CardId;
+}
 
 /**
  * One alternate printing of an identity (`HeroIdentityCard.alternatePrintings`). Every field given replaces the main
@@ -46,6 +64,12 @@ export interface IdentityPrinting {
    * printing that keeps a main ability lists its reference again).
    */
   readonly hero?: Partial<HeroFaceWithTraits>;
+  /**
+   * The printing's own alter-ego face, when it prints one (a paired printing, The Thing's 01c/01d): its picture always
+   * stands in for the main alter-ego's, and the fields it gives replace the main alter-ego face's. Absent: the main
+   * printing's alter-ego face and picture.
+   */
+  readonly alterEgo?: IdentityPrintingAlterEgo;
 }
 
 /**
@@ -79,7 +103,7 @@ export function withPackPrintings(
 
 /**
  * The picture code of a seat's hero face: the chosen printing's own code (its picture is filed under it,
- * `cards/<lang>/<printing id>.webp`), else the identity's. The alter-ego face's picture never changes.
+ * `cards/<lang>/<printing id>.webp`), else the identity's. The alter-ego face's is `alterEgoPrintingPictureCode`.
  */
 export const heroFacePictureCode = (identityCardId: string, identityPrinting?: string): string =>
   identityPrinting ?? identityCardId;
@@ -90,7 +114,18 @@ export function identityPrintingOf(card: HeroIdentityCard, printingId: string): 
 }
 
 /**
- * `card` as printed by `printingId`: its hero face, hit points and subtitle replaced where the printing gives them.
+ * The picture code of a seat's alter-ego face when its chosen printing prints its own (`IdentityPrinting.alterEgo.id`,
+ * The Thing's 01d). Undefined for the main printing and for a printing without an alter-ego face: the seat then shows
+ * the identity's own alter-ego picture.
+ */
+export function alterEgoPrintingPictureCode(card: HeroIdentityCard, printingId?: string): string | undefined {
+  if (printingId === undefined) return undefined;
+  return identityPrintingOf(card, printingId)?.alterEgo?.id as string | undefined;
+}
+
+/**
+ * `card` as printed by `printingId`: its hero face, alter-ego face, hit points and subtitle replaced where the printing
+ * gives them (the alter-ego face's own code, `alterEgo.id`, names its picture and is not a face field).
  * Undefined when the card has no such printing. The result keeps the identity's id, so every deck, obligation and
  * nemesis reference still finds it.
  */
@@ -102,7 +137,14 @@ export function withIdentityPrinting(card: HeroIdentityCard, printingId: string)
     ...(printing.subtitle !== undefined ? { subtitle: printing.subtitle } : {}),
     ...(printing.hp !== undefined ? { hp: printing.hp } : {}),
     hero: { ...card.hero, ...printing.hero },
+    ...(printing.alterEgo ? { alterEgo: { ...card.alterEgo, ...alterEgoFields(printing.alterEgo) } } : {}),
   };
+}
+
+/** The alter-ego face fields of a printing's alter-ego part: everything but its picture code. */
+function alterEgoFields(alterEgo: IdentityPrintingAlterEgo): Partial<AlterEgoFaceWithTraits> {
+  const { id: _picture, ...fields } = alterEgo;
+  return fields;
 }
 
 /** One choice the deck builder offers for an identity: the main printing (`id: null`) or an alternate one. */

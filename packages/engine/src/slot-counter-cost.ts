@@ -15,7 +15,7 @@
 
 import type { AbilityCost, EngineDeps } from "./abilities.js";
 import type { CostSelection } from "./commands.js";
-import { ANY_COUNTER, anyCounterTake, countersOfType } from "./counter-types.js";
+import { allPurposeCountersOn, ANY_COUNTER, anyCounterTake, countersOfType } from "./counter-types.js";
 import type { EngineErrorCode } from "./errors.js";
 import type { InstanceId, PlayerId } from "./ids.js";
 import { mustPlayer } from "./query.js";
@@ -116,15 +116,93 @@ export function planSlotCounterCost(
 }
 
 /**
+ * The choice a determined "remove a counter of any type" cost (`counterType` `ANY_COUNTER`, a number of counters, one
+ * holder) leaves its payer: which types go, when the holder stores more than one and fewer go than it holds (Energy
+ * Surge on a Uses upgrade holding its last Uses counter and an all-purpose one; review of #1172). Null when there is no
+ * choice: another counter type, `all`, an amount still unread, or one type or every counter on the card.
+ */
+export function anyCounterCostTake(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  counters: CounterCost | undefined,
+  bindings: Bindings,
+): {
+  readonly instanceId: InstanceId;
+  readonly amount: number;
+  readonly byType: Readonly<Record<string, number>>;
+} | null {
+  if (counters?.counterType !== ANY_COUNTER || counters.all || typeof counters.amount !== "number") return null;
+  const holders = counterCostHolders(state, deps, sourceId, playerId, counters.target, bindings);
+  if (holders.length !== 1) return null;
+  const instanceId = holders[0]!;
+  const { take, ambiguous } = anyCounterTake(state, instanceId, counters.amount, undefined, deps);
+  if (!ambiguous) return null;
+  return { instanceId, amount: take, byType: Object.fromEntries(allPurposeCountersOn(state, instanceId)) };
+}
+
+/**
+ * The payer's named types for an "any type" counter cost (`CostSelection.counterTypes`), checked against the choice
+ * the cost leaves (`anyCounterCostTake`): whole counts of types the card holds, no more of a type than it holds,
+ * adding up to the counters removed. No `pick` when nothing was named or there is no choice to make (the name is
+ * ignored, as `CostSelection` fields are on a cost without the decision).
+ */
+export function anyCounterCostPick(
+  choice: ReturnType<typeof anyCounterCostTake>,
+  named: Readonly<Record<string, number>> | undefined,
+): { readonly pick?: Readonly<Record<string, number>> } | CostFault {
+  if (!choice || !named) return {};
+  const entries = Object.entries(named).filter(([, count]) => count !== 0);
+  const fits = entries.every(
+    ([type, count]) => Number.isInteger(count) && count > 0 && count <= (choice.byType[type] ?? 0),
+  );
+  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  if (!fits || total !== choice.amount) {
+    const held = Object.entries(choice.byType)
+      .map(([type, count]) => `${count} ${type}`)
+      .join(", ");
+    return { code: "invalid_choice", message: `choose ${choice.amount} of the counters it holds (${held})` };
+  }
+  return { pick: Object.fromEntries(entries) };
+}
+
+/**
+ * "Remove all flame counters from X enemies →" on an event printed with cost X (`InPlayCostPick.count`; Radiate,
+ * community pack `human-torch-dh`; review of #1172): the cost's `chooseTargets` sized to exactly the number its count
+ * reads now, with `vars` (the X paid for the card, a `chooseX` cost's X) bound. RRG 1.8 "Initiating Abilities" (p. 24):
+ * the cost is determined (step 3) before anything is paid. A count below 1 chooses nothing and cannot be paid. The
+ * cost as it is when it has no counted pick.
+ */
+export function sizeCostPicks(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  vars: Vars,
+  event: TriggerEvent | null = null,
+): AbilityCost | CostFault {
+  const pick = cost.chooseTargets;
+  if (pick?.count === undefined) return cost;
+  const context: EffectContext = { selfInstanceId: sourceId, controllerId: playerId, event, bindings: {}, vars, deps };
+  const n = Math.max(0, Math.floor(resolveValue(state, pick.count, context, deps)));
+  if (n < 1) return { code: "invalid_choice", message: "this cost chooses no card: its count is 0" };
+  const { count: _count, max: _max, ...rest } = pick;
+  return { ...cost, chooseTargets: { ...rest, min: n, max: n } };
+}
+
+/**
  * What a determined counter cost removes, holder by holder and type by type: one holder (or, for `all`, each one the
- * picks name), and for `ANY_COUNTER` the types the holder stores, its own defined type first (`anyCounterTake`'s
- * default order; the payer is not asked which, an open item of #1172).
+ * picks name), and for `ANY_COUNTER` the types the holder stores: `pick` when the payer named them
+ * (`anyCounterCostPick`), else its own defined type first (`anyCounterTake`'s default order).
  */
 export function counterCostRemovals(
   state: GameState,
   deps: EngineDeps,
   holders: readonly InstanceId[],
   counters: CounterCost,
+  pick?: Readonly<Record<string, number>>,
 ): readonly (readonly [InstanceId, string, number])[] {
   if (typeof counters.amount !== "number") return [];
   const amount = counters.amount;
@@ -134,6 +212,6 @@ export function counterCostRemovals(
       const held = state.instances[id]?.counters[counters.counterType] ?? 0;
       return [[id, counters.counterType, take ?? held] as const];
     }
-    return anyCounterTake(state, id, take, undefined, deps).byType.map(([type, count]) => [id, type, count] as const);
+    return anyCounterTake(state, id, take, pick, deps).byType.map(([type, count]) => [id, type, count] as const);
   });
 }

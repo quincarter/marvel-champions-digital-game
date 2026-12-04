@@ -897,6 +897,7 @@ export function identityPrintingErrors(card: HeroIdentityCard): string[] {
       errors.push(`${label} subtitle, when present, must not be empty`);
     if (printing.hp !== undefined && !isPositiveInteger(printing.hp))
       errors.push(`${label} hp must be a positive whole number`);
+    if (printing.alterEgo !== undefined) errors.push(...printingAlterEgoErrors(card, printing, label, ids));
     const hero = printing.hero as Record<string, unknown> | undefined;
     if (hero === undefined) continue;
     if (typeof hero !== "object" || hero === null || Array.isArray(hero)) {
@@ -925,6 +926,56 @@ export function identityPrintingErrors(card: HeroIdentityCard): string[] {
     }
     if (hero.schemeIcons !== undefined) errors.push(...faceSchemeIconErrors(hero, `${label} hero`));
   }
+  return errors;
+}
+
+/**
+ * A printing's own alter-ego face (`IdentityPrinting.alterEgo`, a paired printing such as The Thing's 01c/01d): a code
+ * of its own for its picture, unique beside the identity's and every printing's, and valid alter-ego face fields. Its
+ * abilities may repeat the main alter-ego face's but not a hero face's.
+ */
+function printingAlterEgoErrors(
+  card: HeroIdentityCard,
+  printing: Record<string, unknown>,
+  label: string,
+  ids: Set<string>,
+): string[] {
+  const alterEgo = printing.alterEgo as Record<string, unknown>;
+  if (typeof alterEgo !== "object" || alterEgo === null || Array.isArray(alterEgo))
+    return [`${label} alterEgo must be an object with its own id and the alter-ego face fields it changes`];
+  const errors: string[] = [];
+  if (!isNonEmptyString(alterEgo.id)) errors.push(`${label} alterEgo needs an id (its picture's own card code)`);
+  else if (alterEgo.id === card.id || alterEgo.id === printing.id)
+    errors.push(`${label} alterEgo needs its own code, not the identity's or the printing's`);
+  else if (ids.has(alterEgo.id)) errors.push(`${label} alterEgo code ${alterEgo.id} is already used`);
+  else ids.add(alterEgo.id);
+  if (alterEgo.faceName !== undefined && !isNonEmptyString(alterEgo.faceName))
+    errors.push(`${label} alterEgo faceName must not be empty`);
+  if (alterEgo.text !== undefined && !isCardText(alterEgo.text))
+    errors.push(`${label} alterEgo text must have non-empty printed and current strings`);
+  if (alterEgo.handSize !== undefined && !isPositiveInteger(alterEgo.handSize))
+    errors.push(`${label} alterEgo handSize must be a positive whole number`);
+  if (alterEgo.rec !== undefined && !isNonNegativeInteger(alterEgo.rec))
+    errors.push(`${label} alterEgo rec must be a non-negative whole number`);
+  if (alterEgo.traits !== undefined && (!Array.isArray(alterEgo.traits) || !alterEgo.traits.every(isNonEmptyString)))
+    errors.push(`${label} alterEgo traits must be a list of traits`);
+  if (alterEgo.keywords !== undefined) errors.push(...keywordListErrors(alterEgo.keywords, `${label} alterEgo`));
+  if (alterEgo.abilities !== undefined) {
+    errors.push(...abilityRefErrors(alterEgo.abilities, `${label} alterEgo`));
+    const heroFaces = printing.hero as { abilities?: unknown } | undefined;
+    const heroIds = new Set(
+      [
+        ...(card.hero?.abilities ?? []),
+        ...(Array.isArray(heroFaces?.abilities) ? (heroFaces.abilities as readonly AbilityReference[]) : []),
+        ...(card.additionalHeroForms ?? []).flatMap((form) => form?.abilities ?? []),
+      ].map((ref) => ref?.id),
+    );
+    for (const ref of Array.isArray(alterEgo.abilities) ? (alterEgo.abilities as readonly AbilityReference[]) : []) {
+      if (ref && heroIds.has(ref.id))
+        errors.push(`${label} alterEgo ability ${ref.id} is also on a hero face; ability ids are unique per card`);
+    }
+  }
+  if (alterEgo.schemeIcons !== undefined) errors.push(...faceSchemeIconErrors(alterEgo, `${label} alterEgo`));
   return errors;
 }
 

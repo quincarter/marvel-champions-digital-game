@@ -54,6 +54,14 @@ const IDENTITY: HeroIdentityCard = {
         abilities: [PRINTED_ACTION.ref],
       },
     },
+    // A paired printing (The Thing's Guardian 01c/01d): its own alter-ego face, here with a hand size and traits of its
+    // own; `alterEgo.id` names only its picture.
+    {
+      id: cardId("hero-paired"),
+      name: "Paired",
+      hero: { traits: [trait("Guardian")] },
+      alterEgo: { id: cardId("hero-paired-ae"), handSize: 7, traits: [trait("Pilot")] },
+    },
   ],
 };
 
@@ -115,6 +123,33 @@ describe("alternate identity printings (issue #1186)", () => {
     expect(traitsOf(state, identityOf(state), deps)).toEqual(["FUTURE FOUNDATION"]);
     expect(usable(state)).toContain("hero-ff.lab-work");
     expect(usable(state)).not.toContain("hero.main-action");
+  });
+
+  it("seats a paired printing's alter-ego face while in alter-ego form, and its hero face after the flip", () => {
+    const start = settle(setUp("hero-paired"), defaultPick, deps);
+    const record = start.cardPool[IDENTITY.id] as HeroIdentityCard;
+    expect(record.alterEgo).toEqual({ ...IDENTITY.alterEgo, handSize: 7, traits: [trait("Pilot")] });
+    expect(traitsOf(start, identityOf(start), deps)).toEqual(["PILOT"]);
+    expect(handSize(start, P1, deps)).toBe(7);
+    const flipped = run(start, { type: "changeForm", playerId: P1 });
+    expect(traitsOf(flipped, identityOf(flipped), deps)).toEqual(["GUARDIAN"]);
+    expect(handSize(flipped, P1, deps)).toBe(HERO.hero.handSize);
+    // A printing without an alter-ego face keeps the main one.
+    const guardian = settle(setUp("hero-guardian"), defaultPick, deps);
+    expect((guardian.cardPool[IDENTITY.id] as HeroIdentityCard).alterEgo).toEqual(IDENTITY.alterEgo);
+    expect(handSize(guardian, P1, deps)).toBe(HERO.alterEgo.handSize);
+  });
+
+  it("replays a paired printing through a flip: the saved log keeps the printing and its alter-ego face", () => {
+    let session = startSession(settle(setUp("hero-paired"), defaultPick, deps));
+    const step = sessionApply(session, { type: "changeForm", playerId: P1 }, deps);
+    if (!step.ok) throw new Error(step.error.message);
+    session = step.session;
+    const saved = JSON.parse(JSON.stringify(session.log)) as typeof session.log;
+    const replayed = replay(saved, deps);
+    expect(replayed.ok && replayed.state).toEqual(session.state);
+    expect(replayed.ok && replayed.state.players[0]!.identityPrinting).toBe("hero-paired");
+    expect(replayed.ok && (replayed.state.cardPool[IDENTITY.id] as HeroIdentityCard).alterEgo.handSize).toBe(7);
   });
 
   it("refuses a printing the identity does not have", () => {

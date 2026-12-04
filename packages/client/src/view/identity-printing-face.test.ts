@@ -23,6 +23,7 @@ describe("a hero face naming an identity printing (issue #1186)", () => {
     expect(printed.id).toBe(identity.id);
     expect(cardForFace(identity, { kind: "hero" })).toBe(identity);
     expect(cardForFace(identity, { kind: "alterEgo" })).toBe(identity);
+    expect(cardForFace(identity, { kind: "alterEgo", printing: "x.t.1g" }).hp).toBe(12);
     expect(cardForFace(identity, { kind: "hero", printing: "x.t.unknown" })).toBe(identity);
     const other = { id: "01020", type: "event" } as unknown as AnyCard;
     expect(cardForFace(other, { kind: "hero", printing: "x.t.1g" })).toBe(other);
@@ -51,5 +52,42 @@ describe("a hero face naming an identity printing (issue #1186)", () => {
     );
     expect(artFor(identity, face)?.url).toBe("blob:g");
     expect(artFor(identity, { kind: "hero" })).toEqual(plain);
+  });
+});
+
+describe("a paired printing's alter-ego face (The Thing's 01c/01d, issue #1186)", () => {
+  const paired: HeroIdentityCard = {
+    ...base,
+    alternatePrintings: [
+      {
+        id: cardId("x.t.01c"),
+        name: "Guardian",
+        hero: { traits: [trait("guardian")] },
+        alterEgo: { id: cardId("x.t.01d"), traits: [trait("pilot")], rec: 5 },
+      },
+      { id: cardId("x.t.01e"), name: "Hero only", hero: { traits: [trait("kree")] } },
+    ],
+  };
+  const pairedFace = { kind: "alterEgo", printing: "x.t.01c" } as const;
+  const pictures = (code: string) =>
+    code === "x.t.01c" || code === "x.t.01d"
+      ? { key: `art:pack:t@1/cards/en/${code}.webp`, url: `blob:${code}` }
+      : null;
+
+  test("the alter-ego face draws the pair's own picture, and the main one without a pair or a printing", () => {
+    const plain = artFor(paired, { kind: "alterEgo" });
+    setPackArtResolver(pictures);
+    expect(artFor(paired, pairedFace)?.url).toBe("blob:x.t.01d");
+    expect(artFor(paired, { kind: "hero", printing: "x.t.01c" })?.url).toBe("blob:x.t.01c");
+    expect(artFor(paired, { kind: "alterEgo" })).toEqual(plain);
+    expect(artFor(paired, { kind: "alterEgo", printing: "x.t.01e" })).toEqual(plain);
+  });
+
+  test("hover, Inspect and the generated face read the pair's alter-ego data", () => {
+    expect(cardForFace(paired, pairedFace).alterEgo.rec).toBe(5);
+    expect(cardInspectModel(paired, pairedFace).traits).toContain("PILOT");
+    expect(cardInspectModel(paired, { kind: "alterEgo" }).traits).not.toContain("PILOT");
+    expect(cardInspectModel(paired, { kind: "alterEgo", printing: "x.t.01e" }).traits).not.toContain("PILOT");
+    expect(faceModelOf(paired, pairedFace).stats.find((stat) => stat.label === "REC")?.value).toBe("5");
   });
 });

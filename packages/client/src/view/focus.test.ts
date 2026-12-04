@@ -222,10 +222,11 @@ describe("a decision's bar on the route", () => {
     expect(withBarStops([card("a")], { count: 0, cancel: true })).toEqual([card("a"), { kind: "cancel" }]);
   });
 
-  test("the four button-only decisions have no table stops of their own", () => {
+  test("the button-only decisions have no table stops of their own", () => {
     expect([...BUTTON_ONLY_SELECTIONS].sort()).toEqual([
       "choosingCostHelp",
       "choosingCostSelection",
+      "choosingCounterTypes",
       "choosingForm",
       "confirmingAllianceHelp",
     ]);

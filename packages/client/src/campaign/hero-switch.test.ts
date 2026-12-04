@@ -66,3 +66,16 @@ test("a seat switches hero for the rest of the campaign, with a new deck and the
   expect(stored?.seats[0]?.identityCardId).toBe("01010a");
   expect(heroSwitchOfferOf({ record: switched } as never, 1)).toBeNull();
 });
+
+test("a seat is not offered a hero another seat now plays", () => {
+  const offer = { identityCardId: "01010a" };
+  const record = {
+    seats: [
+      { seatNumber: 1, identityCardId: "01010a", heroSwitchOffers: [] },
+      { seatNumber: 2, identityCardId: "01001a", heroSwitchOffers: [offer] },
+    ],
+  };
+  expect(heroSwitchOfferOf({ record } as never, 2)).toBeNull();
+  const free = { seats: [{ ...record.seats[0]!, identityCardId: "01019a" }, record.seats[1]!] };
+  expect(heroSwitchOfferOf({ record: free } as never, 2)?.identityCardId).toBe("01010a");
+});

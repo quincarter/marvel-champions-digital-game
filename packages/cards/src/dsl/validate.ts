@@ -9,6 +9,7 @@ import {
   PAID_FOR_SLOT,
   PLAYED_DAMAGED_ENEMIES_SLOT,
   PLAYED_THREAT_REMOVED_FROM_SLOT,
+  PRINTED_X_VAR,
   READIED_CARDS_SLOT,
   TOGETHER_TARGETS_SLOT,
   UNRESOLVED_VAR,
@@ -95,6 +96,7 @@ export function validateDefinition(definition: AbilityDefinition): readonly stri
   checkPod(definition, problems);
   checkCompetitiveOnly(definition.effects, false, problems);
   checkCost(definition, problems);
+  checkCountedPicks(definition, problems);
   checkAttackCostRules(definition, problems);
   checkSharedCostRules(definition, problems);
   checkScaled(definition, "definition", problems);
@@ -260,6 +262,55 @@ function namesItsMoment(pattern: EventPattern): boolean {
   return pattern.anyOf !== undefined && pattern.anyOf.length > 0 && pattern.anyOf.every(namesItsMoment);
 }
 
+/** Whether a value reads var `name` anywhere in it. */
+function readsVar(value: unknown, name: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => readsVar(item, name));
+  if (value === null || typeof value !== "object") return false;
+  const record = value as Readonly<Record<string, unknown>>;
+  if (record.kind === "var" && record.name === name) return true;
+  return Object.values(record).some((item) => readsVar(item, name));
+}
+
+/** A cost and every branch it may become (`either`, `conditional`). */
+const costBranchesOf = (cost: AbilityCost): readonly AbilityCost[] => [
+  cost,
+  ...(cost.either ?? []),
+  ...(cost.conditional ? [cost.conditional.then, cost.conditional.else] : []),
+];
+
+/**
+ * "Remove all flame counters from X enemies →" (`chooseTargetCost(..., { count: varOf("x") })`, review of #1172): a
+ * pick sized by the X paid for the card chooses nothing at X = 0, which the engine refuses, and `legalActions` probes a
+ * play at its least X (`minX`, default 0). Without `minX: 1` the card could never be played.
+ */
+function checkCountedPicks(definition: AbilityDefinition, problems: string[]): void {
+  const cost = definition.cost;
+  if (!cost || (definition.minX ?? 0) >= 1) return;
+  for (const branch of costBranchesOf(cost)) {
+    const count = branch.chooseTargets?.count;
+    // A `chooseX` cost binding "x" sizes it instead (its own range says what X may be).
+    if (count && readsVar(count, PRINTED_X_VAR) && !costBranchesOf(cost).some((b) => b.chooseX?.bind === PRINTED_X_VAR))
+      problems.push(
+        `cost chooseTargets: a count read from X (var "${PRINTED_X_VAR}") chooses no card at X = 0; give the ability minX: 1`,
+      );
+  }
+}
+
+/**
+ * Why a `chooseX` cost on an ability of a card printed with cost X (`specialCost: "X"`) cannot bind var "x": that is
+ * the X paid for the card (`PRINTED_X_VAR`), bound by the play, and the two would overwrite each other. Empty when it
+ * binds another name. Read by pack validation, which knows the card each ability is printed on.
+ */
+export function printedXCostClashes(definition: AbilityDefinition): readonly string[] {
+  const cost = definition.cost;
+  if (!cost) return [];
+  return costBranchesOf(cost).some((branch) => branch.chooseX?.bind === PRINTED_X_VAR)
+    ? [
+        `cost chooseX: on a card printed with cost X, var "${PRINTED_X_VAR}" is the X paid for the card; bind the cost's X to another name (chooseXCost(range, "n"))`,
+      ]
+    : [];
+}
+
 /** Cost shapes TypeScript can't see. */
 function checkCost(definition: AbilityDefinition, problems: string[]): void {
   const cost = definition.cost;
@@ -361,6 +412,9 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
     };
     const tucked = tuckedPickOf(pick);
     const name = tucked ? "discardTucked" : names[mode];
+    // `InPlayCostPick.count` (a pick sized by a value, X included) is read only on a cost's chosen targets.
+    if (pick.count !== undefined && mode !== "choose")
+      problems.push(`cost ${name}: count (a pick sized by a value) is for chooseTargets only`);
     // "Discard a card tucked here →" (`TuckedCostPick`): a pick among out-of-play cards, so nothing that reads a card
     // in play applies to it.
     if (pick.combined && (tucked || pick.each))

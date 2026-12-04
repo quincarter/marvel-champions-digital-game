@@ -18,7 +18,7 @@ async function game(): Promise<GameState> {
 }
 
 describe("faceOf an identity with a printing", () => {
-  test("is the hero face naming the printing, only on the hero side and the printed hero form", async () => {
+  test("is the hero or alter-ego face naming the printing, and the main face without one", async () => {
     const state = await game();
     const seat = state.players[0]!;
     const seated: GameState = {
@@ -26,8 +26,9 @@ describe("faceOf an identity with a printing", () => {
       players: state.players.map((one) => ({ ...one, identityPrinting: cardId("x.t.1g") })),
     };
     const id = seat.identity.instanceId;
-    // Spectrum starts in alter-ego form: the alter-ego face never changes.
-    expect(faceOf(seated, id)).toEqual({ kind: "alterEgo" });
+    // Spectrum starts in alter-ego form: the face names the printing, whose paired alter-ego picture (The Thing's 01d)
+    // the art then draws, or the main one for a printing without its own alter-ego face.
+    expect(faceOf(seated, id)).toEqual({ kind: "alterEgo", printing: "x.t.1g" });
     const asHero: GameState = {
       ...seated,
       players: seated.players.map((one) => ({ ...one, identity: { ...one.identity, form: "hero", heroFormIndex: 0 } })),
@@ -38,5 +39,10 @@ describe("faceOf an identity with a printing", () => {
       players: asHero.players.map(({ identityPrinting: _printing, ...one }) => one),
     };
     expect(faceOf(plain, id)).toEqual({ kind: "hero" });
+    const plainAlterEgo: GameState = {
+      ...plain,
+      players: plain.players.map((one) => ({ ...one, identity: { ...one.identity, form: "alterEgo" } })),
+    };
+    expect(faceOf(plainAlterEgo, id)).toEqual({ kind: "alterEgo" });
   });
 });

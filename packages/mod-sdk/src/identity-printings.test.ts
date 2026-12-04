@@ -4,6 +4,7 @@ import { createGame, handSize, maxHitPoints, playerId, unscriptedCards, type Gam
 import { describe, expect, it } from "vitest";
 import { tinyPack } from "./fixtures/load.js";
 import { campaignGameWithPacks, cardPoolWithPack, gameDepsWithPack, scenarioWithPacks } from "./game.js";
+import { sha256Hex } from "./sha256.js";
 import { readPackInput, validatePack, type PackInput } from "./validate.js";
 
 /**
@@ -43,6 +44,9 @@ async function withPrintings(printings: readonly unknown[]): Promise<PackInput> 
   );
 }
 
+/** The feature a pack declares once any printing prints its own alter-ego face. */
+const ALTER_EGO_KEY = "identity:alternatePrintings.alterEgo";
+
 /** `input` with `keys` added to its manifest's `requires.dslFeatures`, as a build of the changed pack declares them. */
 const declaring = (input: PackInput, keys: readonly string[]): PackInput => ({
   ...input,
@@ -51,6 +55,22 @@ const declaring = (input: PackInput, keys: readonly string[]): PackInput => ({
     requires: { ...input.manifest.requires, dslFeatures: [...input.manifest.requires.dslFeatures, ...keys].sort() },
   },
 });
+
+/** `input` with English card pictures at these codes, listed in its manifest as a build lists them. */
+function withPictures(input: PackInput, codes: readonly string[]): PackInput {
+  const files = new Map(input.files);
+  const listed = [...input.manifest.files];
+  for (const code of codes) {
+    const path = `cards/en/${code}.webp`;
+    const bytes = new TextEncoder().encode(code);
+    files.set(path, bytes);
+    listed.push({ path, bytes: bytes.length, sha256: sha256Hex(bytes) });
+  }
+  listed.sort((a, b) => (a.path < b.path ? -1 : 1));
+  const totalBytes = listed.reduce((sum, file) => sum + file.bytes, 0);
+  const manifest = { ...input.manifest, languages: { base: "en", available: ["en"] }, files: listed, totalBytes };
+  return { ...input, files, manifest } as PackInput;
+}
 
 const messages = (input: PackInput): string =>
   validatePack(input)
@@ -84,6 +104,35 @@ describe("mod SDK: alternate identity printings", () => {
     expect(issues).toMatch(/alternate printing code "x\.tiny-pack\.02" is already used/);
     expect(issues).toMatch(/needs a name/);
     expect(issues).toMatch(/handSize must be a positive whole number/);
+  });
+
+  it("accepts a paired printing (The Thing's 01c hero, 01d alter-ego) with a picture for each face", async () => {
+    const paired = {
+      id: "x.tiny-pack.01c",
+      name: "Guardian",
+      hero: { traits: ["GUARDIAN"] },
+      alterEgo: { id: "x.tiny-pack.01d" },
+    };
+    const input = withPictures(declaring(await withPrintings([paired]), [ALTER_EGO_KEY]), [
+      "x.tiny-pack.01c",
+      "x.tiny-pack.01d",
+    ]);
+    expect(messages(input)).toBe("");
+    const identity = input.cards.find((card) => card.id === IDENTITY) as HeroIdentityCard;
+    expect(identityPrintingChoices(identity)[1]!.card.alterEgo).toEqual(identity.alterEgo);
+  });
+
+  it("refuses a paired alter-ego code outside the prefix, already used, or missing", async () => {
+    const issues = messages(
+      await withPrintings([
+        { id: "x.tiny-pack.01c", name: "Outside", alterEgo: { id: "x.other-pack.01d" } },
+        { id: "x.tiny-pack.01e", name: "Taken", alterEgo: { id: "x.tiny-pack.02" } },
+        { id: "x.tiny-pack.01g", name: "Missing", alterEgo: { rec: 3 } },
+      ]),
+    );
+    expect(issues).toMatch(/alternate printing code "x\.other-pack\.01d" must be "x\.tiny-pack\.<number>"/);
+    expect(issues).toMatch(/alternate printing code "x\.tiny-pack\.02" is already used/);
+    expect(issues).toMatch(/alterEgo needs an id/);
   });
 
   it("reports a printing's ability nobody scripted as unscripted", async () => {
@@ -179,6 +228,20 @@ describe("mod SDK: printings of an identity the pack does not own (a base-game h
     expect(issues).toMatch(/handSize must be a positive whole number/);
     expect(issues).toMatch(/printings\/x\.tiny-pack\.01a: printing code is already used/);
     expect(messages(await printingPack("nope" as never))).toMatch(/must be a list of printings/);
+  });
+
+  it("files a paired printing's alter-ego picture under its own code, a number no card of the pack has", async () => {
+    const paired = { ...FF, alterEgo: { id: "x.tiny-pack.12d", traits: ["FUTURE FOUNDATION"] } };
+    const declared = declaring(await printingPack([paired]), [ALTER_EGO_KEY]);
+    expect(messages(withPictures(declared, ["x.tiny-pack.10f", "x.tiny-pack.12d"]))).toBe("");
+    const bad = { ...FF, alterEgo: { id: "x.other.12d" } };
+    expect(messages(await printingPack([bad]))).toMatch(
+      /printings\/x\.tiny-pack\.10f: alter-ego printing code "x\.other\.12d" must be "x\.tiny-pack\.<number>"/,
+    );
+    // Without its alter-ego code, a picture under that number is no card of the pack.
+    expect(messages(withPictures(await printingPack([FF]), ["x.tiny-pack.12d"]))).toMatch(
+      /"x\.tiny-pack\.12d" is not a card of this pack/,
+    );
   });
 
   it("reports a printing's unscripted ability", async () => {

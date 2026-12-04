@@ -29,6 +29,14 @@ const SCENARIO = "sample-scenario-clockwork";
 const GEARS = "sample-scenario-gears";
 const PRECON = "core-spider-man-justice";
 
+/** A changed pack whose manifest declares the scenario feature keys its new data needs (`requires.dslFeatures`). */
+const declaring = (input: object, ...keys: string[]): PackInput => {
+  const pack = input as PackInput;
+  const requires = pack.manifest.requires;
+  const dslFeatures = [...new Set([...requires.dslFeatures, ...keys])].sort();
+  return { ...pack, manifest: { ...pack.manifest, requires: { ...requires, dslFeatures } } };
+};
+
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
@@ -493,7 +501,7 @@ describe("scenarioWithPacks: refusals and options", () => {
     };
     const withVariant = { ...record, setupVariants: [variant] };
     expect(customScenarioProblems(withVariant as never, content)).toEqual([]);
-    const changed = { ...pack, scenarios: [withVariant] } as unknown as PackInput;
+    const changed = declaring({ ...pack, scenarios: [withVariant] }, "scenario:setupVariants");
     expect(validatePack(changed)).toEqual([]);
     // Refused: a stage the villain lacks, a card nobody has, a bad shape.
     const lacking = { ...record, setupVariants: [{ ...variant, villainStages: [1, 3] }] };
@@ -555,7 +563,7 @@ describe("scenarioWithPacks: refusals and options", () => {
       revealCardId: reveal,
     };
     const withBoth = { ...record, setAsideCardIds: [reveal], setupVariants: [variant] };
-    const changed = { ...pack, scenarios: [withBoth] } as unknown as PackInput;
+    const changed = declaring({ ...pack, scenarios: [withBoth] }, "scenario:setupVariants");
     expect(validatePack(changed)).toEqual([]);
     const expert = { players: [{ starterDeckId: PRECON }], seed: 1, difficulty: "expert" } as const;
     const deps = gameDepsWithPacks(PLAYABLE_DEPS, [changed]);
@@ -591,7 +599,7 @@ describe("scenarioWithPacks: refusals and options", () => {
     };
     const withSets = { ...record, mainSchemeModularSets: [entry] };
     expect(customScenarioProblems(withSets as never, content)).toEqual([]);
-    const changed = { ...pack, scenarios: [withSets] } as unknown as PackInput;
+    const changed = declaring({ ...pack, scenarios: [withSets] }, "scenario:mainSchemeModularSets");
     expect(validatePack(changed)).toEqual([]);
     const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
     const bound = (config: ReturnType<typeof scenarioWithPacks>) =>
@@ -657,7 +665,7 @@ describe("scenarioWithPacks: refusals and options", () => {
     const withSets = { ...record, mainSchemeModularSets: entries };
     const content = { cards, encounterSets: pack.encounterSets!, scenarios: [] };
     expect(customScenarioProblems(withSets as never, content)).toEqual([]);
-    const changed = { ...pack, cards, scenarios: [withSets] } as unknown as PackInput;
+    const changed = declaring({ ...pack, cards, scenarios: [withSets] }, "scenario:mainSchemeModularSets");
     expect(validatePack(changed)).toEqual([]);
     const seat = { players: [{ starterDeckId: PRECON }], seed: 1 } as const;
     const config = scenarioWithPacks(SCENARIO, { ...seat, mainSchemeModularChoices: { [second]: 1 } }, [changed]);

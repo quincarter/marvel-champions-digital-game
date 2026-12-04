@@ -2085,6 +2085,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "deckBuilder.savedNote": "Guardado en tus mazos.",
   "deckBuilder.campaignGone": "Esta campaña ya no existe: no se guardó nada.",
   "deckBuilder.saveFailed": "No se pudo guardar este mazo.",
+  "deckBuilder.heroSwitchTaken":
+    "Otro jugador de esta campaña ya juega con {name}, así que este cambio no se puede hacer.",
   "deckBuilder.deleteFailed": "No se pudo borrar este mazo. Sigue en tus mazos.",
   "deckBuilder.rewardFailed": "No se pudo cambiar esta recompensa.",
   "deckBuilder.typeLineCost": "{type} · coste {cost}",
@@ -3977,4 +3979,8 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   // #1135: a mill too long for the strip keeps a tile that opens every card.
   "mill.more": "+{count} más",
   "mill.viewAll": "Ver todo",
+  // The guide's "contador genérico" (all-purpose counter, guide line 795).
+  "costChoice.counterTypes.title": "¿Qué contadores quitas?",
+  "costChoice.counterTypes.allPurpose": "genérico",
+  "costChoice.counterTypes.option": "{count} {type}",
 };

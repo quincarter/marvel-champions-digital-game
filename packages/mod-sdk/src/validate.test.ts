@@ -96,6 +96,22 @@ describe("validatePack", () => {
     expect(issues).toMatch(/abilities\/x.tiny-pack.02.test-rally-action: an attack effect belongs to/);
   });
 
+  // Review of #1172: on a card printed with cost X, var "x" is the X paid for it; a `chooseX` cost may not bind it too.
+  it("rejects a chooseX cost binding var x on a card printed with cost X", async () => {
+    const withChooseX = (specialCost: boolean) =>
+      broken((p) => {
+        if (specialCost) p.cards[1].specialCost = "X";
+        p.abilities["x.tiny-pack.02.test-rally-action"] = {
+          trigger: { kind: "action" },
+          cost: { chooseX: { min: 1, max: 3, bind: "x" } },
+          effects: [{ kind: "draw", player: { kind: "controller" }, count: { kind: "var", name: "x" } }],
+        };
+      });
+    const clash = /abilities\/x.tiny-pack.02.test-rally-action: cost chooseX: on a card printed with cost X/;
+    expect(messages(await withChooseX(true))).toMatch(clash);
+    expect(messages(await withChooseX(false))).not.toMatch(clash);
+  });
+
   // Issue #1012: a keyword grant written as a bare string was ignored without a word.
   it("rejects a keyword written as a bare string instead of a keyword object", async () => {
     const issues = messages(

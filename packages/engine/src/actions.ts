@@ -225,6 +225,7 @@ import {
 } from "./resolve/index.js";
 import { limitReached } from "./resolve/ability.js";
 import { recoveryHealEvent, recoveryHealHeard, thwartBlockedOn } from "./resolve/event.js";
+import { paidUsingTypesHeard } from "./resolve/play-card.js";
 import {
   abilityLacksValidTarget,
   abilityTargetFault,
@@ -321,10 +322,13 @@ import { healAsCost, payHealCost, planHealCost } from "./heal-cost.js";
 import { planChooseTargetCost } from "./choose-target-cost.js";
 import { countersOfType } from "./counter-types.js";
 import {
+  anyCounterCostPick,
+  anyCounterCostTake,
   counterCostHolders,
   counterCostRemovals,
   counterTargetReadsSlot,
   planSlotCounterCost,
+  sizeCostPicks,
 } from "./slot-counter-cost.js";
 import {
   chosenXFault,
@@ -3236,6 +3240,11 @@ export interface CostPlan {
    * parts the cost holds, each with a player other than the user. Absent: the user pays every part.
    */
   readonly paidBy?: CostPartPayers;
+  /**
+   * The counter types the payer named for an "any type" counter cost that leaves a choice (`CostSelection.counterTypes`,
+   * checked by `anyCounterCostPick`): what `payCost` removes. Absent: the default order (`anyCounterTake`).
+   */
+  readonly counterPick?: Readonly<Record<string, number>>;
 }
 
 /** Why a part of a cost cannot be handed to another player: the parts naming the user's own card, or the card itself. */
@@ -3465,6 +3474,30 @@ export function upToCounterChoice(
   return { counterType: counters.counterType, max: Math.min(counters.amount, held) };
 }
 
+/**
+ * The choice of counter types a "remove a counter from a [[Tech]] upgrade →" cost (`spendCounters.counterType` `"any"`)
+ * leaves its payer with these picks and decisions (Energy Surge, community pack `infamous-iron-man-aqt`; review of
+ * #1172): the card the counters come off, how many go and what it holds of each type. Null when the cost cannot be
+ * planned or there is nothing to choose (`anyCounterCostTake`). The payer answers with `CostSelection.counterTypes`; a
+ * timing window asks it as `chooseCounters` once the cost's cards are picked, a client before it sends the command.
+ */
+export function anyCounterCostChoice(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  written: AbilityCost | undefined,
+  choices: CostChoices = {},
+  selection: CostSelection = {},
+  event: TriggerEvent | null = null,
+): ReturnType<typeof anyCounterCostTake> {
+  if (!written) return null;
+  const { counterTypes: _named, ...rest } = selection;
+  const plan = planCost(state, deps, sourceId, playerId, written, choices, new Set(), rest, event);
+  if (isFault(plan)) return null;
+  return anyCounterCostTake(state, deps, sourceId, playerId, (plan.cost ?? written).spendCounters, plan.bindings);
+}
+
 const NO_REQUIREMENT: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
 
 function zoneMatches(
@@ -3560,6 +3593,12 @@ export function planCost(
   selection: CostSelection = {},
   /** The event a triggered ability answers, for a computed X that reads it (`costResourceRequirement`). */
   event: TriggerEvent | null = null,
+  /**
+   * The X paid for a card printed with cost X (`playCard.x`), bound as var `x` before the cost is determined, so a
+   * pick it sizes ("remove all flame counters from X enemies →", `InPlayCostPick.count`) reads it. Absent for every
+   * other cost (RRG 1.8 "Non-Numerical Variable", p. 30).
+   */
+  printedX?: number,
 ): CostPlan | PriceFault {
   if (!cost) return { requirement: NO_REQUIREMENT, bindings: {}, vars: {}, payingFor: null };
   const source = getInstance(state, sourceId);
@@ -3577,9 +3616,22 @@ export function planCost(
       written,
       event,
       (n) =>
-        !isFault(planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...selection, x: n }, event)),
+        !isFault(
+          planCost(
+            state,
+            deps,
+            sourceId,
+            playerId,
+            written,
+            choices,
+            reserved,
+            { ...selection, x: n },
+            event,
+            printedX,
+          ),
+        ),
     );
-    return planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...selection, x }, event);
+    return planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...selection, x }, event, printedX);
   }
   // Conditional, either/or and "up to N" costs become the cost actually paid (docs/phase7-wave3.md §3.32, §3.36, §3.49).
   const selected =
@@ -3613,6 +3665,12 @@ export function planCost(
     if (fault) return fault;
     vars[cost.chooseX.bind] = selection.x ?? 0;
   }
+  if (printedX !== undefined) vars[PRINTED_X_VAR] = printedX;
+  // "… from X enemies →" (`InPlayCostPick.count`): the pick sized now, with X bound, before any pick is checked.
+  const counted = sizeCostPicks(state, deps, sourceId, playerId, cost, vars, event);
+  if (isFault(counted)) return counted;
+  const picksSized = counted !== cost;
+  cost = counted;
   const asked = costResourceRequirement(state, deps, sourceId, playerId, cost, event);
   let requirement = asked.requirement;
   let payingFor: InstanceId | null = null;
@@ -4089,13 +4147,20 @@ export function planCost(
     cost = { ...cost, spendCounters: read.counters };
     countersRead = true;
   }
+  // "Remove a counter from a [[Tech]] upgrade →" on a card holding two types (`CostSelection.counterTypes`): the payer's.
+  const named = anyCounterCostPick(
+    anyCounterCostTake(state, deps, sourceId, playerId, cost.spendCounters, bindings),
+    selection.counterTypes,
+  );
+  if (isFault(named)) return named;
   return {
     requirement,
     bindings,
     vars,
     payingFor,
-    ...(selected || countersRead || folded || amountsRead ? { cost } : {}),
+    ...(selected || countersRead || folded || amountsRead || picksSized ? { cost } : {}),
     ...(Object.keys(payers).length > 0 ? { paidBy: payers } : {}),
+    ...(named.pick ? { counterPick: named.pick } : {}),
   };
 }
 
@@ -4775,7 +4840,8 @@ export function payCost(
       single === null
         ? counterCostHolders(ctx.state, ctx.deps, sourceId, playerId, counters.target, plan.bindings)
         : [single];
-    for (const [holderId, counterType, amount] of counterCostRemovals(ctx.state, ctx.deps, holders, counters)) {
+    const removals = counterCostRemovals(ctx.state, ctx.deps, holders, counters, plan.counterPick);
+    for (const [holderId, counterType, amount] of removals) {
       const held = mustInstance(ctx.state, holderId).counters[counterType] ?? 0;
       const removed = removeCounters(ctx, holderId, counterType, amount);
       // Announced (response only) above the frame being paid for, so "after the last power counter is removed from
@@ -5577,8 +5643,9 @@ export interface PaidTypesInput {
  * Everything that reads the resource types of `playerId`'s payment for `cardInstanceId` (docs/phase7-wave8.md §3.62):
  * the ability the play triggers when it is marked `readsPaidTypes` (every printed ability of a card that names none),
  * and each `readsPaymentTypesOf` rule in force whose speaker is the paying player and whose `cards` match the card
- * ("After you play a THWART event …", Jubilee's Coat). Empty for every other payment, which then asks nothing and
- * records no types.
+ * ("After you play a THWART event …", Jubilee's Coat), and each type an `EventPattern.paidUsing` listener in force
+ * reads ("after you pay for an event using a [energy] resource", `paidUsingTypesHeard`). Empty for every other
+ * payment, which then asks nothing and records no types.
  */
 export function paidTypeReads(
   state: GameState,
@@ -5595,6 +5662,7 @@ export function paidTypeReads(
     if (!matchesQuery(state, cardInstanceId, active.rule.cards, active.context)) continue;
     reads.push(active.rule.reads ?? { count: true });
   }
+  for (const type of paidUsingTypesHeard(state, deps, playerId, cardInstanceId)) reads.push({ types: [type] });
   return reads;
 }
 
@@ -5748,6 +5816,9 @@ export const playFrameCost = (priced: PricedPlay, bindings: Bindings = priced.pl
   ...(priced.types?.undeclared ? { undeclaredWilds: priced.types.undeclared } : {}),
 });
 
+/** The var a card printed with cost X binds the X paid for it to, for its cost (`planCost`) and its effects. */
+export const PRINTED_X_VAR = "x";
+
 /**
  * The least X a player may name when playing this card (`AbilityDefinition.minX`), for a card with a printed X cost
  * (`specialCost: "X"`); 0 for every other card. Read from `abilityId`, the ability the play triggers, when it is
@@ -5787,6 +5858,16 @@ export function pricePlay(
   /** The ability the play triggers and the declared types of its wilds (`settlePaidTypes`; docs/phase7-wave8.md §3.62). */
   paidTypes: PaidTypesInput = {},
 ): PricedPlay | PriceFault {
+  const card = mustCardOf(ctx.state, cardInstanceId);
+  const printedX = "specialCost" in card && card.specialCost === "X";
+  if (x !== undefined && (!printedX || !Number.isInteger(x) || x < 0))
+    return {
+      code: "invalid_choice",
+      message: "X is chosen only for a cost printed X, as a whole number of at least 0",
+    };
+  const xValue = printedX ? (x ?? 0) : 0;
+  // The X paid is bound before the additional costs are determined: "remove all flame counters from X enemies →"
+  // chooses exactly that many (`InPlayCostPick.count`; RRG 1.8 "Non-Numerical Variable", p. 30).
   const plan = planCost(
     ctx.state,
     ctx.deps,
@@ -5797,16 +5878,9 @@ export function pricePlay(
     handCardsIn(payment),
     selection,
     event,
+    printedX ? xValue : undefined,
   );
   if (isFault(plan)) return plan;
-  const card = mustCardOf(ctx.state, cardInstanceId);
-  const printedX = "specialCost" in card && card.specialCost === "X";
-  if (x !== undefined && (!printedX || !Number.isInteger(x) || x < 0))
-    return {
-      code: "invalid_choice",
-      message: "X is chosen only for a cost printed X, as a whole number of at least 0",
-    };
-  const xValue = printedX ? (x ?? 0) : 0;
   // "Choose X schemes …": an ability that only acts on X chosen things cannot be played with an X that chooses none
   // (`AbilityDefinition.minX`; the owner's answer 52B, 2026-10-13).
   const minX = printedX ? minimumChosenX(ctx.state, ctx.deps, cardInstanceId, paidTypes.abilityId) : 0;
@@ -5869,7 +5943,7 @@ export function pricePlay(
       ...paymentSourceVars(ctx, playerId, payment, payingFor),
       ...paidCardVars(ctx, paidCards),
       ...paidOnlyKeywordVars(ctx.state, ctx.deps, payment),
-      ...(printedX ? { x: xValue } : {}),
+      ...(printedX ? { [PRINTED_X_VAR]: xValue } : {}),
     },
     paidRequirementOf(pool, requirement, plan.cost ?? cost, vars),
     paymentOnlyTypes(ctx.state, ctx.deps, payingFor),

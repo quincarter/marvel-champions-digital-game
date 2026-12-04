@@ -1,0 +1,3 @@
+kind: Engine
+body: An event printed with cost X can size a cost's choice of cards by the X paid, so Radiate's "remove all flame counters from X enemies" takes exactly X enemies; pack validation refuses such a cost without a minimum X of 1.
+time: 2026-12-04T06:57:33.6877747-05:00

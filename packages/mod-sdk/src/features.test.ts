@@ -298,6 +298,7 @@ describe("dslFeatures", () => {
       "cost:discardStatuses.status",
       "cost:chooseTargets",
       "cost:chooseTargets.bind",
+      "cost:chooseTargets.count",
       "cost:spendCounters.all",
     ]) {
       expect(SUPPORTED_DSL_FEATURES).toContain(feature);
@@ -437,6 +438,16 @@ describe("card data features", () => {
     expect(keysOf([], [{ id: "x.p.90", identityCardId: "01001a", name: "Future Foundation" }])).toEqual([
       "pack:printings",
     ]);
+    // A paired printing's alter-ego face (The Thing's 01c/01d), on an identity or in the pack's printings.
+    const paired = { id: "x.p.01c", name: "Guardian", alterEgo: { id: "x.p.01d" } };
+    expect(keysOf([identity({}, { alternatePrintings: [paired] })])).toEqual([
+      "identity:alternatePrintings",
+      "identity:alternatePrintings.alterEgo",
+    ]);
+    expect(keysOf([], [{ ...paired, id: "x.p.90", identityCardId: "01001a" }])).toEqual([
+      "identity:alternatePrintings.alterEgo",
+      "pack:printings",
+    ]);
   });
 
   it("records a keyword released apps do not know, on a card, a face or a printing (Focus, #1169)", () => {
@@ -494,5 +505,57 @@ describe("card data features", () => {
       [...plain.manifest.requires.dslFeatures, "identity:alliesShareTrait", "pack:printings"].sort(),
     );
     expect(validatePack(built)).toEqual([]);
+  });
+});
+
+describe("scenario data features", () => {
+  const scenario = (extra: object = {}): unknown => ({ id: "x.p.rhino", name: "Rhino", ...extra });
+  const keysOf = (scenarios: readonly unknown[]): readonly string[] => dslFeatures({}, [], { scenarios });
+  const variants = { setupVariants: [{ id: "doom", name: "Doom Mode", description: "d", villainStages: {} }] };
+  const bound = { mainSchemeModularSets: [{ mainSchemeCardId: "x.p.10a", always: ["x.p.set"] }] };
+
+  it("records each later scenario field a pack scenario uses", () => {
+    expect(keysOf([scenario(variants)])).toEqual(["scenario:setupVariants"]);
+    expect(keysOf([scenario(bound)])).toEqual(["scenario:mainSchemeModularSets"]);
+    expect(keysOf([scenario(variants), scenario(bound)])).toEqual([
+      "scenario:mainSchemeModularSets",
+      "scenario:setupVariants",
+    ]);
+  });
+
+  it("records nothing new for a scenario every released app reads", () => {
+    expect(keysOf([scenario({ modularSetCount: 1, villainStages: { standard: {}, expert: {} } })])).toEqual([]);
+    expect(dslFeatures(tiny)).toEqual(dslFeatures(tiny, [], { scenarios: [] }));
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists both keys", () => {
+    expect(SUPPORTED_DSL_FEATURES).toContain("scenario:setupVariants");
+    expect(SUPPORTED_DSL_FEATURES).toContain("scenario:mainSchemeModularSets");
+  });
+
+  it("the build writes the key; an older app refuses the pack, and a manifest without the key is reported", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const plain = assemblePack(source);
+    for (const [field, key] of [
+      [variants, "scenario:setupVariants"],
+      [bound, "scenario:mainSchemeModularSets"],
+    ] as const) {
+      const scenarios = [scenario(field)] as unknown as typeof source.scenarios;
+      const built = assemblePack({ ...source, scenarios });
+      expect(built.manifest.requires.dslFeatures).toEqual([...plain.manifest.requires.dslFeatures, key].sort());
+      // The features an app from before this field supports: everything but the key.
+      const older = SUPPORTED_DSL_FEATURES.filter((feature) => !feature.startsWith("scenario:"));
+      const refused = validatePack(built, { supportedFeatures: older }).map((issue) => issue.message);
+      expect(refused).toContain(`uses DSL feature "${key}", which this game version lacks`);
+      // A manifest written before the key existed no longer lists exactly what the pack uses.
+      const stale = {
+        ...built,
+        manifest: {
+          ...built.manifest,
+          requires: { ...built.manifest.requires, dslFeatures: plain.manifest.requires.dslFeatures },
+        },
+      };
+      expect(validatePack(stale).map((issue) => issue.path)).toContain("pack.json requires.dslFeatures");
+    }
   });
 });

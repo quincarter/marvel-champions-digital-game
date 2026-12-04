@@ -38,6 +38,7 @@ import {
   isAlternativeAmount,
   isWhenSpentUse,
   minimumChosenX,
+  PRINTED_X_VAR,
   mostFromEachHandCard,
   whenSpentCostSize,
   spentCardOptionId,
@@ -79,6 +80,7 @@ import { chooseTargetCostChoices } from "./choose-target-cost.js";
 import { countersOfType } from "./counter-types.js";
 import { payableChosenX } from "./chosen-size-cost.js";
 import { removeThreatCostChoices } from "./remove-threat-cost.js";
+import { sizeCostPicks } from "./slot-counter-cost.js";
 import { encounterSearchCostCandidates } from "./encounter-search-cost.js";
 import { resolveAbilityCostCandidates } from "./resolve-ability-cost.js";
 import { encounterDiscardCostRange } from "./encounter-discard-cost.js";
@@ -1304,6 +1306,24 @@ function evaluatePlay(state: GameState, deps: EngineDeps, playerId: PlayerId, id
   return { legal: { ...first.evaluated.legal, abilities: legal.map((entry) => entry.abilityId) } };
 }
 
+/**
+ * A play's cost with its counted pick (`InPlayCostPick.count`) sized at the X paid, so the picks offered and checked
+ * are as many as the play at that X chooses (`sizeCostPicks`). A count that reads 0 leaves the cost as written, for
+ * `planCost` to refuse with its reason.
+ */
+export function sizedAtX(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  x: number,
+): AbilityCost | undefined {
+  if (!cost?.chooseTargets?.count) return cost;
+  const sized = sizeCostPicks(state, deps, id, playerId, cost, { [PRINTED_X_VAR]: x });
+  return "code" in sized ? cost : sized;
+}
+
 function evaluatePlayOf(
   state: GameState,
   deps: EngineDeps,
@@ -1314,8 +1334,18 @@ function evaluatePlayOf(
   ability: AbilityDefinition | undefined,
   abilityId: AbilityId | undefined,
 ): Evaluated {
-  // With the card's additional cost to play (`playCostWith`, box-heroes B3.1), as the play command plans it.
-  const cost = costAsDetermined(state, deps, id, playerId, playCostWith(state, deps, id, playerId, ability?.cost));
+  // A printed X cost is probed at the least X the card may be played with (`AbilityDefinition.minX`; 0 for most).
+  const leastX = minimumChosenX(state, deps, id, abilityId);
+  // With the card's additional cost to play (`playCostWith`, box-heroes B3.1), as the play command plans it, and a pick
+  // sized by the X paid ("remove all flame counters from X enemies →", `InPlayCostPick.count`) sized at that X.
+  const cost = sizedAtX(
+    state,
+    deps,
+    id,
+    playerId,
+    costAsDetermined(state, deps, id, playerId, playCostWith(state, deps, id, playerId, ability?.cost)),
+    leastX,
+  );
   const picks = discardPicks(state, deps, playerId, id, cost);
   const reserved = new Set([id, ...picks]);
   const spend = spendOrder(state, deps, playerId, reserved, id);
@@ -1347,8 +1377,6 @@ function evaluatePlayOf(
     [],
     ...reducers.map((reducer) => [reducer]),
   ];
-  // A printed X cost is probed at the least X the card may be played with (`AbilityDefinition.minX`; 0 for most).
-  const leastX = minimumChosenX(state, deps, id, abilityId);
   const variantsOver = (over: readonly (InstanceId | null)[]): Variant[] => {
     const variants: Variant[] = [];
     for (const reductions of reductionSets) for (const host of over) variants.push(...variantsOn(reductions, host));
@@ -2090,13 +2118,17 @@ function chosenCostChoiceSet(
   cost: AbilityCost | undefined,
   sets: readonly CostChoiceSet[],
   options: PaymentContext,
+  /** The X paid for a card printed with cost X, which the plan reads (`planCost`). */
+  printedX?: number,
 ): CostChoiceSet | undefined {
   const picked = sets.find((set) => set.target !== null && set.target === options.target);
   if (picked || sets.length < 2) return picked ?? sets[0];
   const plannable = sets.find((set) => {
     const choices = mergeChoices(set.costChoices, options.costChoices) ?? {};
+    const selection = options.costSelection;
     return (
-      "requirement" in planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, options.costSelection)
+      "requirement" in
+      planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, selection, null, printedX)
     );
   });
   return plannable ?? sets[0];
@@ -2138,16 +2170,27 @@ function payableFor(
     // usable one, which is what `LegalAction.example` triggers.
     const query = card ? eventActionForQuery(createCtx(state, deps), card, id, playerId, options.abilityId) : null;
     const abilityId = query?.named ? query.action?.abilityId : undefined;
-    const cost = costAsDetermined(
+    // The X of a printed X cost: the player's (`PaymentContext.x`), else the least the card may be played with. A pick
+    // the X sizes is sized at it (`sizedAtX`) and the plan reads it (`planCost`'s `printedX`).
+    const x = options.x ?? minimumChosenX(state, deps, id, abilityId);
+    const printedX = card && "specialCost" in card && card.specialCost === "X" ? x : undefined;
+    const cost = sizedAtX(
       state,
       deps,
       id,
       playerId,
-      playCostWith(state, deps, id, playerId, query?.action?.definition.cost),
+      costAsDetermined(
+        state,
+        deps,
+        id,
+        playerId,
+        playCostWith(state, deps, id, playerId, query?.action?.definition.cost),
+      ),
+      x,
     );
     const picks = options.costChoices?.discard ?? discardPicks(state, deps, playerId, id, cost);
     const sets = costChoiceSets(state, deps, playerId, id, cost, picks);
-    const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options);
+    const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options, printedX);
     const costChoices = mergeChoices(chosen?.costChoices, options.costChoices);
     const controllerId = options.controllerId;
     const context: EffectContext = {
@@ -2161,10 +2204,8 @@ function payableFor(
       card?.type === "upgrade" && card.attachesTo ? attachmentHostCandidates(state, card.attachesTo, context) : [];
     const host = options.target && hosts.includes(options.target) ? options.target : (hosts[0] ?? null);
     const selection = options.costSelection;
-    const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection);
+    const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection, null, printedX);
     const planned = "requirement" in plan ? plan : null;
-    // The X of a printed X cost: the player's (`PaymentContext.x`), else the least the card may be played with.
-    const x = options.x ?? minimumChosenX(state, deps, id, abilityId);
     const requirement =
       card && planned
         ? playRequirement(

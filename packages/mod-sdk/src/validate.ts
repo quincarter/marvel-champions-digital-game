@@ -3,6 +3,7 @@ import {
   customScenarioProblems,
   isBaseEncounterSetId,
   isBaseScenarioId,
+  printedXCostClashes,
   validateDefinition,
 } from "@mc/cards";
 import {
@@ -202,14 +203,15 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   for (const card of cards) {
     if (card.type !== "hero_identity" || !Array.isArray(card.alternatePrintings)) continue;
     for (const printing of card.alternatePrintings as unknown[]) {
-      const code = isObj(printing) && typeof printing.id === "string" ? printing.id : "";
       const at = `cards/${String(card.id)}`;
-      if (code === "") continue; // the content check reports it
-      if (!code.startsWith(prefix) || !CARD_NUMBER.test(code.slice(prefix.length)))
-        add(at, `alternate printing code "${code}" must be "${prefix}<number>" with an optional face letter`);
-      else if (packCodes.has(code) || printingCodes.has(code))
-        add(at, `alternate printing code "${code}" is already used by a card or another printing`);
-      printingCodes.add(code);
+      // A paired printing's alter-ego face (The Thing's 01d) has a picture code of its own too.
+      for (const code of printingCodesOf(printing)) {
+        if (!code.startsWith(prefix) || !CARD_NUMBER.test(code.slice(prefix.length)))
+          add(at, `alternate printing code "${code}" must be "${prefix}<number>" with an optional face letter`);
+        else if (packCodes.has(code) || printingCodes.has(code))
+          add(at, `alternate printing code "${code}" is already used by a card or another printing`);
+        printingCodes.add(code);
+      }
     }
   }
   checkPackPrintings(input, prefix, printingCodes, packCodes, options, add);
@@ -241,6 +243,11 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   }
   for (const card of cards) {
     for (const ref of abilityRefsOf(card)) {
+      // A card printed with cost X binds var "x" to the X paid; its own `chooseX` cost cannot bind it too.
+      const own = has(abilities, ref) ? abilities[ref] : undefined;
+      if (card.specialCost === "X" && isObj(own))
+        for (const problem of printedXCostClashes(own as unknown as AbilityDefinition))
+          add(`abilities/${ref}`, problem);
       if (!has(abilities, ref) && !has(baseAbilities, ref))
         add(
           `cards/${String(card.id)}`,
@@ -264,7 +271,11 @@ function validateInto(input: PackInput, options: ValidateOptions, add: Add): voi
   const features = dslFeatures(
     abilities,
     campaignDefinitionsOf(Array.isArray(input.campaigns) ? input.campaigns : undefined),
-    { cards, printings: Array.isArray(input.printings) ? input.printings : [] },
+    {
+      cards,
+      printings: Array.isArray(input.printings) ? input.printings : [],
+      scenarios: Array.isArray(input.scenarios) ? input.scenarios : [],
+    },
   );
   for (const feature of features) {
     if (!supported.has(feature)) add("abilities", `uses DSL feature "${feature}", which this game version lacks`);
@@ -1025,6 +1036,16 @@ export function readPackInput(manifest: PackManifest, files: ReadonlyMap<string,
 }
 
 /**
+ * The codes a printing files abilities and pictures under: its own, and its paired alter-ego face's
+ * (`IdentityPrinting.alterEgo.id`) when it prints one. A missing or empty code is left to the content check.
+ */
+function printingCodesOf(printing: unknown): readonly string[] {
+  if (!isObj(printing)) return [];
+  const alterEgo = isObj(printing.alterEgo) ? printing.alterEgo.id : undefined;
+  return [printing.id, alterEgo].filter((code): code is string => typeof code === "string" && code !== "");
+}
+
+/**
  * The pack's `printings` file (issue #1186): each entry names a hero identity of the base game, a required pack or the
  * pack itself, has a code of its own under the pack's prefix, passes the content schema's printing checks against that
  * identity, and names only scripted abilities. The codes join `printingCodes`, so abilities and pictures may be filed
@@ -1064,12 +1085,13 @@ function checkPackPrintings(
       );
       continue;
     }
-    if (code !== "") {
-      if (!code.startsWith(prefix) || !CARD_NUMBER.test(code.slice(prefix.length)))
-        add(where, `printing code must be "${prefix}<number>" with an optional face letter`);
-      else if (packCodes.has(code) || printingCodes.has(code))
-        add(where, "printing code is already used by a card or another printing");
-      printingCodes.add(code);
+    for (const own of printingCodesOf(printing)) {
+      const label = own === code ? "printing code" : `alter-ego printing code "${own}"`;
+      if (!own.startsWith(prefix) || !CARD_NUMBER.test(own.slice(prefix.length)))
+        add(where, `${label} must be "${prefix}<number>" with an optional face letter`);
+      else if (packCodes.has(own) || printingCodes.has(own))
+        add(where, `${label} is already used by a card or another printing`);
+      printingCodes.add(own);
     }
     const { identityCardId: _identity, ...own } = printing;
     const known = (identity.alternatePrintings as unknown[] | undefined) ?? [];

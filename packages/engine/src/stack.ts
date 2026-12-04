@@ -638,7 +638,7 @@ export type StackFrame =
       /** Optional tiers ask each controller in player order; this is who is left to ask. */
       readonly askingPlayerIds: readonly PlayerId[];
       readonly pending: readonly TriggerCandidate[];
-      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | "costX" | null;
+      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | "costX" | "costCounterTypes" | null;
       /** The in-hand event whose cost the window is currently collecting. */
       readonly paying: TriggerCandidate | null;
       /**
@@ -651,6 +651,9 @@ export type StackFrame =
        * Cleared when the candidate is paid for, so a later use of the same ability is asked again.
        *
        * `x`: the X the player chose for the candidate's `chooseX` cost (#1172), kept and cleared the same way.
+       *
+       * `counterTypes`: the counter types the player chose for the candidate's "remove a counter of any type" cost
+       * (`CostSelection.counterTypes`, `chooseCounters`; review of #1172), kept and cleared the same way.
        */
       readonly costPicks?: {
         readonly key: string;
@@ -658,6 +661,7 @@ export type StackFrame =
         readonly asking?: string;
         readonly counters?: number;
         readonly x?: number;
+        readonly counterTypes?: Readonly<Record<string, number>>;
       };
     })
   /** Resolves one ability: checks its limit, records the use, runs its effects. */
