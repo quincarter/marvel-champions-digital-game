@@ -47,8 +47,11 @@ import type { BoardModel } from "../../view/board-model.js";
 import { characterPanel } from "../../view/board-model.js";
 import {
   costChoicePromptFor,
+  costCountValues,
   counterTypesPromptFor,
   mergedCostSelection,
+  stepperMove,
+  stepperStart,
   withCounterTypes,
   type CostChoicePrompt,
 } from "../../view/cost-choice-model.js";
@@ -1678,9 +1681,37 @@ export class BoardController {
     if (!game) return false;
     const prompt = costChoicePromptFor(game, gameDeps(), entry);
     if (!prompt) return false;
-    this.#selection = { kind: "choosingCostSelection", action: entry, target, controllerId, prompt };
+    this.#selection = {
+      kind: "choosingCostSelection",
+      action: entry,
+      target,
+      controllerId,
+      prompt,
+      stepIndex: stepperStart(),
+    };
     this.#host.redraw();
     return true;
+  }
+
+  /** The stepper's current value for the open counter prompt, or null outside one. */
+  costStepValue(): number | null {
+    const s = this.#selection;
+    if (s.kind !== "choosingCostSelection" || s.prompt.kind !== "counters") return null;
+    return costCountValues(s.prompt)[s.stepIndex] ?? null;
+  }
+
+  /** Steps the open prompt's stepper one value (sparse payable values are skipped over), then redraws. */
+  stepCostX(delta: number): void {
+    const s = this.#selection;
+    if (s.kind !== "choosingCostSelection" || s.prompt.kind !== "counters") return;
+    this.#selection = { ...s, stepIndex: stepperMove(s.stepIndex, delta, costCountValues(s.prompt).length) };
+    this.#host.redraw();
+  }
+
+  /** Pays the stepper's held value. */
+  async confirmCostStep(): Promise<void> {
+    const value = this.costStepValue();
+    if (value !== null) await this.chooseCostCounters(value);
   }
 
   /** The branch/counter prompt open right now, or null outside that mode. */

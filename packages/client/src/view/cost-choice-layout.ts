@@ -30,6 +30,44 @@ export interface CostCountsLayout {
   readonly cancel: BarBox;
 }
 
+export interface CostStepperLayout {
+  /** The bar's whole height: one `rowHeight`, plus the question's own line when it is stacked above the controls. */
+  readonly height: number;
+  /** The question: beside the controls when there is room, else on its own line above them. */
+  readonly question: BarBox & { readonly stacked: boolean };
+  readonly minus: BarBox;
+  readonly value: BarBox;
+  readonly plus: BarBox;
+  readonly confirm: BarBox;
+  readonly cancel: BarBox;
+}
+
+/** The − value + Confirm … Cancel stepper a long list of counts becomes: one `rowHeight` row, the question beside or above. */
+export function costStepperLayout(barWidth: number, rowHeight: number): CostStepperLayout {
+  const cancelWidth = cancelWidthOf(barWidth);
+  const cancelX = barWidth - cancelWidth - 10;
+  const step = 44;
+  const valueWidth = 56;
+  const confirmWidth = 72;
+  const controls = step + valueWidth + step + confirmWidth + COUNT_GAP * 3;
+  const besideWidth = cancelX - COUNT_GAP - controls - 12;
+  const beside = besideWidth >= 90;
+  const top = beside ? 0 : QUESTION_ROW;
+  const left = beside ? 12 + Math.min(besideWidth, 220) + 4 : Math.max(6, cancelX - COUNT_GAP - controls);
+  const box = (x: number, width: number): BarBox => ({ x, y: top + 4, width, height: rowHeight - 8 });
+  return {
+    height: top + rowHeight,
+    question: beside
+      ? { x: 12, y: 0, width: Math.min(besideWidth, 220), height: rowHeight, stacked: false }
+      : { x: 12, y: 4, width: barWidth - 24, height: QUESTION_ROW - 4, stacked: true },
+    minus: box(left, step),
+    value: box(left + step + COUNT_GAP, valueWidth),
+    plus: box(left + step + valueWidth + COUNT_GAP * 2, step),
+    confirm: box(left + 2 * step + valueWidth + COUNT_GAP * 3, confirmWidth),
+    cancel: box(cancelX, cancelWidth),
+  };
+}
+
 const cancelWidthOf = (barWidth: number): number => Math.max(64, Math.min(110, barWidth * 0.12));
 
 /** `count` buttons on a bar `barWidth` wide whose single row is `rowHeight` tall. */

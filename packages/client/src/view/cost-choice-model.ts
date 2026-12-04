@@ -59,6 +59,23 @@ export function costCountValues(prompt: Extract<CostChoicePrompt, { kind: "count
   return prompt.values ?? Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
 }
 
+/** Up to this many numbers are one button each (one or two rows on a phone); more become a stepper. */
+export const COUNT_BUTTON_LIMIT = 12;
+
+/**
+ * How a counter-count prompt is drawn: a button per number, or, when a "Choose X" cost lists hundreds of payable values,
+ * a − / + stepper over the sorted values (one bar row however many there are).
+ */
+export function costCountsMode(prompt: Extract<CostChoicePrompt, { kind: "counters" }>): "buttons" | "stepper" {
+  return costCountValues(prompt).length > COUNT_BUTTON_LIMIT ? "stepper" : "buttons";
+}
+
+/** The stepper's position in the sorted values: where it starts (the smallest), and one step either way, clamped. */
+export const stepperStart = (): number => 0;
+export function stepperMove(index: number, delta: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, index + delta));
+}
+
 /**
  * The question the cost-choice bar asks. A counter count says what the number is for ("Remove how many chi counters?"):
  * "How many chi?" alone read as a caption, and the numbers beside it went unpressed (issue #856).

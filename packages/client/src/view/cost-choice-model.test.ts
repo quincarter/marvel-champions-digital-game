@@ -17,7 +17,11 @@ import { POOL_DEPS } from "../content/pool.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
+  COUNT_BUTTON_LIMIT,
+  costCountsMode,
   costCountValues,
+  stepperMove,
+  stepperStart,
   describeCost,
   impliedCostSelection,
   mergedCostSelection,
@@ -232,5 +236,34 @@ describe("impliedCostSelection / mergedCostSelection (issue #993)", () => {
     expect(mergedCostSelection(entry([1]), { counters: 2 })).toEqual({ branch: 1, counters: 2 });
     expect(mergedCostSelection(entry([0, 1]), { branch: 0 })).toEqual({ branch: 0 });
     expect(mergedCostSelection(entry())).toBeUndefined();
+  });
+});
+
+describe("long counter lists become a stepper", () => {
+  const prompt = (n: number): Extract<CostChoicePrompt, { kind: "counters" }> => ({
+    kind: "counters",
+    min: 1,
+    max: n,
+    label: "X",
+    selects: "x",
+    values: Array.from({ length: n }, (_, i) => i + 1),
+  });
+  test("up to the button limit stays one button per number", () => {
+    expect(costCountsMode(prompt(COUNT_BUTTON_LIMIT))).toBe("buttons");
+    expect(costCountsMode(prompt(COUNT_BUTTON_LIMIT + 1))).toBe("stepper");
+  });
+  test("stepping starts at the smallest, moves one value, and clamps at both ends", () => {
+    expect(stepperStart()).toBe(0);
+    expect(stepperMove(0, -1, 300)).toBe(0);
+    expect(stepperMove(0, 1, 300)).toBe(1);
+    expect(stepperMove(299, 1, 300)).toBe(299);
+  });
+});
+
+describe("stepper over sparse values", () => {
+  test("+ from 2 in [1,2,5,9] lands on 5, never an unpayable 3", () => {
+    const values = [1, 2, 5, 9];
+    expect(values[stepperMove(1, 1, values.length)]).toBe(5);
+    expect(values[stepperMove(3, 1, values.length)]).toBe(9);
   });
 });
