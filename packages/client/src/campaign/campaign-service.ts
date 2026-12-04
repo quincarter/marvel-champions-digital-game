@@ -463,9 +463,12 @@ export class CampaignService {
     const next: CampaignRecord = {
       ...rest,
       ...(on ? { easierStartNodeId: attempt.nodeId } : {}),
-      updatedAt: this.#now(),
     };
-    return this.storage.put(next);
+    // Written against the revision the caller read, as the setup variant is (`setSetupVariant`).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the Briefing read it; nothing was written");
+    return outcome.record;
   }
 
   /**
@@ -486,9 +489,13 @@ export class CampaignService {
     const next: CampaignRecord = {
       ...rest,
       ...(id !== null ? { setupVariant: { nodeId: attempt.nodeId, id } } : {}),
-      updatedAt: this.#now(),
     };
-    return this.storage.put(next);
+    // Written against the revision the caller read, so a stale Briefing never puts back an older run (a deck edit, a
+    // game result, an abandon).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the Briefing read it; nothing was written");
+    return outcome.record;
   }
 
   /**

@@ -430,10 +430,19 @@ export class BriefingFlow {
       campaignService().setSetupVariant(record, setupVariantOn(record) === id ? null : id),
     );
     if (outcome.status === "stale" || !this.#alive) return;
-    state.toggling = false;
     if (outcome.status === "ok") state.record = outcome.value;
-    else state.startError = outcome.error instanceof Error ? outcome.error.message : t("briefing.error.variant");
-    if (this.#alive) this.#redraw();
+    else {
+      // Refused (the run changed since this screen read it, or the variant is no longer offered): show the run as it is
+      // now, so the next tap is judged on it, never on the stale copy.
+      state.startError = t("briefing.error.variant");
+      const current = await campaignService()
+        .load(record.id)
+        .catch(() => null);
+      if (!this.#alive) return;
+      if (current) state.record = current;
+    }
+    state.toggling = false;
+    this.#redraw();
   }
 
   /** Flips the toggle (stored on the run, off by default) and redraws; nothing is composed again. */

@@ -5,14 +5,17 @@
  *
  * A resource is a Focus resource when the card it comes from has the Focus keyword as the payment is priced: a card
  * spent from a hand, or the card in play whose "Resource" ability generated it. Engine reading (the keyword is not in
- * RRG 1.8; its only definition is the reminder text above): each source of a payment is judged by its own card, so a
- * payment is "only Focus resources" when it has at least one source and every source has the keyword.
+ * RRG 1.8; its only definition is the reminder text above): each source of a payment is judged by its own card. A
+ * payment is "only Focus resources" when every source has the keyword, or when its Focus sources alone pay the cost
+ * (reduced by the keyword's own reduction): the rest are then overpaid. Overpaid resources are not "paid for" the cost
+ * (RRG v1.8 "Cost" p. 13); the player declares which resources pay and which overpay (FFG ruling May 16, 2024 #187,
+ * Drop Kick; reaffirmed Nov 16, 2025, Firebird), so a non-Focus resource that is only overpaid does not deny it.
  *
- * - `paid.onlyKeyword.<name>` (`Predicate paidWithOnlyKeyword`): 1 when every source of the payment has keyword
- *   `<name>`, for each such keyword. Absent for an empty payment.
+ * - `paid.onlyKeyword.<name>` (`Predicate paidWithOnlyKeyword`): 1 when the payment counts as paid with only
+ *   `<name>` resources (`keywordsPaidOnly`), for each such keyword. Absent for an empty payment.
  * - `PAID_ONLY_WITH_KEYWORD_REDUCTION`: the keywords whose reminder text reduces a card's resource cost when it is
  *   paid for with only their resources (`pricePlay`). Focus reduces by 1.
- * - `AbilityCost.resourcesWithKeyword`: every source spent on the cost has the keyword (`keywordCostFault`), and only
+ * - `AbilityCost.resourcesWithKeyword`: the sources spent on the cost have the keyword (`keywordCostFault`), and only
  *   those sources are offered when deciding whether the cost can be paid (`keywordCostSources`).
  */
 import type { KeywordName } from "@mc/content";
@@ -51,21 +54,57 @@ export function keywordsOfEverySource(
   return common ?? [];
 }
 
-/** `paid.onlyKeyword.<name>` = 1 for each keyword every source of the payment has. */
+/**
+ * Whether a subset of a payment (its sources with one keyword) pays the cost on its own, given the cost reduction that
+ * keyword makes when it does. The caller prices the subset as it prices the whole payment.
+ */
+export type KeywordSubsetPays = (subset: readonly Payment[], reduction: number) => boolean;
+
+/**
+ * The keyword names the payment counts as paid with only: those every source has, and, with `pays`, those whose
+ * sources alone pay the cost (the others overpaid; see the header).
+ */
+export function keywordsPaidOnly(
+  state: GameState,
+  deps: EngineDeps,
+  payment: readonly Payment[],
+  pays?: KeywordSubsetPays,
+): readonly KeywordName[] {
+  const every = keywordsOfEverySource(state, deps, payment);
+  if (!pays || payment.length === 0) return every;
+  const names = new Set(every);
+  const candidates = new Set(
+    payment.flatMap((entry) => keywordsOf(state, paymentSourceId(entry), deps).map((keyword) => keyword.name)),
+  );
+  for (const name of candidates) {
+    if (names.has(name)) continue;
+    const subset = payment.filter((entry) => hasKeywordNow(state, deps, paymentSourceId(entry), name));
+    if (subset.length > 0 && pays(subset, PAID_ONLY_WITH_KEYWORD_REDUCTION[name] ?? 0)) names.add(name);
+  }
+  return [...names];
+}
+
+/** `paid.onlyKeyword.<name>` = 1 for each keyword the payment counts as paid with only (`keywordsPaidOnly`). */
 export function paidOnlyKeywordVars(
   state: GameState,
   deps: EngineDeps,
   payment: readonly Payment[],
+  pays?: KeywordSubsetPays,
 ): Record<string, number> {
   const vars: Record<string, number> = {};
-  for (const name of keywordsOfEverySource(state, deps, payment)) vars[`${PAID_ONLY_KEYWORD_PREFIX}${name}`] = 1;
+  for (const name of keywordsPaidOnly(state, deps, payment, pays)) vars[`${PAID_ONLY_KEYWORD_PREFIX}${name}`] = 1;
   return vars;
 }
 
 /** How much paying with only one keyword's resources takes off a played card's resource cost (the largest that applies). */
-export function paidOnlyKeywordReduction(state: GameState, deps: EngineDeps, payment: readonly Payment[]): number {
+export function paidOnlyKeywordReduction(
+  state: GameState,
+  deps: EngineDeps,
+  payment: readonly Payment[],
+  pays?: KeywordSubsetPays,
+): number {
   let reduction = 0;
-  for (const name of keywordsOfEverySource(state, deps, payment))
+  for (const name of keywordsPaidOnly(state, deps, payment, pays))
     reduction = Math.max(reduction, PAID_ONLY_WITH_KEYWORD_REDUCTION[name] ?? 0);
   return reduction;
 }
@@ -75,17 +114,22 @@ const hasKeywordNow = (state: GameState, deps: EngineDeps, id: InstanceId, name:
 
 /**
  * "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`): a payment holding a source whose card does not have
- * the keyword is refused, as a payment of the wrong type is for "You can only spend [physical] resources" (`priceOf`).
+ * the keyword is refused unless its keyword sources alone pay the cost (`pays`), as a payment of the wrong type is for
+ * "You can only spend [physical] resources" (`priceOf`).
  */
 export function keywordCostFault(
   state: GameState,
   deps: EngineDeps,
   payment: readonly Payment[],
   cost: AbilityCost | undefined,
+  pays?: KeywordSubsetPays,
 ): { readonly code: EngineErrorCode; readonly message: string } | null {
   const name = cost?.resourcesWithKeyword;
   if (!name) return null;
   if (payment.every((entry) => hasKeywordNow(state, deps, paymentSourceId(entry), name))) return null;
+  // Its keyword sources alone pay the cost: the others are overpaid, not spent on it (see the header).
+  const subset = payment.filter((entry) => hasKeywordNow(state, deps, paymentSourceId(entry), name));
+  if (pays && subset.length > 0 && pays(subset, 0)) return null;
   return { code: "insufficient_resources", message: `only ${name} resources can pay this cost` };
 }
 

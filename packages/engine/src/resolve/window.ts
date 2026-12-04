@@ -25,6 +25,7 @@ import {
   playCostContributions,
   priceAfterReductions,
   priceOrNull,
+  keywordSubsetPricer,
   pricePlay,
   resourceVars,
   settleAbilityPaidTypes,
@@ -1434,8 +1435,10 @@ function payWindowAbility(ctx: Ctx, frame: Frame<"window">, answer: readonly str
   const payingFor = plan.payingFor ?? candidate.instanceId;
   const pool = priceOrNull(ctx, controller, payment, null, payingFor);
   if (!pool || !satisfies(pool, plan.requirement)) return;
-  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): another source is a decline.
-  if (keywordCostFault(ctx.state, ctx.deps, payment, plan.cost ?? definition.cost)) return;
+  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): another source is a decline, unless the
+  // keyword sources alone pay and it is only overpaid (RRG v1.8 "Cost" p. 13).
+  const subsetPays = keywordSubsetPricer(ctx, controller, payment, null, payingFor, () => plan.requirement);
+  if (keywordCostFault(ctx.state, ctx.deps, payment, plan.cost ?? definition.cost, subsetPays)) return;
   // The same checks and vars an action's payment gets: "of the same type" / "of different types", X
   // (docs/phase7-wave3.md §3.43). A payment that fails one is a decline, as an under-payment is.
   const paidVars = resourceVars(pool, plan.cost ?? definition.cost, plan.requirement);

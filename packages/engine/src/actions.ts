@@ -270,6 +270,7 @@ import {
   type PaidTypesRead,
   type ResolvedRequirement,
   type ResourcePool,
+  type ResourceRequirement,
   type ResourceType,
   type TypedResource,
 } from "./resources.js";
@@ -347,7 +348,12 @@ import {
 } from "./form-change-cost.js";
 import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
 import { characterTitledAs } from "./titles.js";
-import { keywordCostFault, paidOnlyKeywordReduction, paidOnlyKeywordVars } from "./keyword-resources.js";
+import {
+  keywordCostFault,
+  paidOnlyKeywordReduction,
+  paidOnlyKeywordVars,
+  type KeywordSubsetPays,
+} from "./keyword-resources.js";
 import { inactiveTeamMessage, teamOf } from "./team.js";
 import { entersPlayWhenPlayed, matchingCardInPlay, uniqueBlockedMessageIn } from "./unique.js";
 
@@ -2532,6 +2538,29 @@ export function priceOrNull(
 ): ResourcePool | null {
   const priced = priceOf(ctx, playerId, payment, excludeInstanceId, payingFor);
   return isFault(priced) ? null : payingPool(priced, overpayOnlyPool(ctx, playerId, payment, payingFor));
+}
+
+/**
+ * Prices a subset of `payment` (its sources with one keyword) for `keywordsPaidOnly` / `keywordCostFault`: whether those
+ * sources alone cover `requirementFor(reduction)`, the rest of the payment being overpaid. Never when a waiting "double
+ * the next card spent" grant would double a different card in the subset than in the whole payment: the subset would
+ * then be judged on resources the real payment does not make.
+ */
+export function keywordSubsetPricer(
+  ctx: Ctx,
+  playerId: PlayerId,
+  payment: readonly Payment[],
+  excludeInstanceId: InstanceId | null,
+  payingFor: InstanceId | null,
+  requirementFor: (reduction: number) => ResourceRequirement,
+): KeywordSubsetPays {
+  const doubled = doubledSpentCard(ctx.state, ctx.deps, playerId, payment)?.instanceId ?? null;
+  return (subset, reduction) => {
+    if (doubled !== null && (doubledSpentCard(ctx.state, ctx.deps, playerId, subset)?.instanceId ?? null) !== doubled)
+      return false;
+    const pool = priceOrNull(ctx, playerId, subset, excludeInstanceId, payingFor);
+    return pool !== null && satisfies(pool, requirementFor(reduction));
+  };
 }
 
 /** Every resource a player could spend right now, as fully described choice options. */
@@ -5907,16 +5936,17 @@ export function pricePlay(
     extraReduction,
   );
   // "(If you pay for a card using only Focus resources, reduce its resource cost by 1.)" (`keyword-resources.ts`,
-  // #1169): off the card's own resource cost, never below 0, judged on this payment's sources.
-  const keywordReduction = Math.min(
-    paidOnlyKeywordReduction(ctx.state, ctx.deps, payment),
-    ownPlayCost(ctx.state, playerId, cardInstanceId, ctx.deps, attachTo, xValue, extraReduction),
-  );
-  const requirement =
-    keywordReduction > 0
-      ? { ...listedRequirement, generic: Math.max(0, listedRequirement.generic - keywordReduction) }
-      : listedRequirement;
+  // #1169): off the card's own resource cost, never below 0, judged on this payment's sources. A non-Focus source the
+  // Focus ones do not need is overpaid, and does not deny it (RRG v1.8 "Cost" p. 13; FFG ruling May 16, 2024 #187).
   const payingFor = plan.payingFor ?? cardInstanceId;
+  const ownCost = ownPlayCost(ctx.state, playerId, cardInstanceId, ctx.deps, attachTo, xValue, extraReduction);
+  const reducedBy = (reduction: number) =>
+    reduction > 0
+      ? { ...listedRequirement, generic: Math.max(0, listedRequirement.generic - Math.min(reduction, ownCost)) }
+      : listedRequirement;
+  const subsetPays = keywordSubsetPricer(ctx, playerId, payment, cardInstanceId, payingFor, reducedBy);
+  const keywordReduction = Math.min(paidOnlyKeywordReduction(ctx.state, ctx.deps, payment, subsetPays), ownCost);
+  const requirement = reducedBy(keywordReduction);
   const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor);
   if (isFault(everything)) return everything;
   // A resource generated "to overpay for a card" (`AbilityDefinition.overpayOnly`; hero-packs H3.14) is no part of
@@ -5942,7 +5972,7 @@ export function pricePlay(
       ...vars,
       ...paymentSourceVars(ctx, playerId, payment, payingFor),
       ...paidCardVars(ctx, paidCards),
-      ...paidOnlyKeywordVars(ctx.state, ctx.deps, payment),
+      ...paidOnlyKeywordVars(ctx.state, ctx.deps, payment, subsetPays),
       ...(printedX ? { [PRINTED_X_VAR]: xValue } : {}),
     },
     paidRequirementOf(pool, requirement, plan.cost ?? cost, vars),
@@ -7242,7 +7272,15 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   const pool = priceOf(ctx, command.playerId, command.payment, null, payingFor);
   if (isFault(pool)) return engineError(pool.code, pool.message, command);
   // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169).
-  const keywordFault = keywordCostFault(ctx.state, ctx.deps, command.payment, plan.cost ?? definition.cost);
+  const subsetPays = keywordSubsetPricer(
+    ctx,
+    command.playerId,
+    command.payment,
+    null,
+    payingFor,
+    () => plan.requirement,
+  );
+  const keywordFault = keywordCostFault(ctx.state, ctx.deps, command.payment, plan.cost ?? definition.cost, subsetPays);
   if (keywordFault) return engineError(keywordFault.code, keywordFault.message, command);
   if (!satisfies(pool, plan.requirement)) {
     return engineError(
@@ -7257,7 +7295,7 @@ export function useAbility(ctx: Ctx, command: Command & { type: "useAbility" }, 
   // Read before paying: paying may exhaust or discard the source.
   const sources = {
     ...paymentSourceVars(ctx, command.playerId, command.payment, payingFor),
-    ...paidOnlyKeywordVars(ctx.state, ctx.deps, command.payment),
+    ...paidOnlyKeywordVars(ctx.state, ctx.deps, command.payment, subsetPays),
     ...paidCardVars(
       ctx,
       cardsThatPaid(

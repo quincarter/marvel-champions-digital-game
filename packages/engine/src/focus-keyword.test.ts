@@ -74,6 +74,7 @@ const PRICEY_ACTION = stubAbility("pricey.action", {
 });
 const PRICEY = stubEvent({ id: "pricey", cost: 2, abilities: [PRICEY_ACTION.ref] });
 const CHEAP = stubEvent({ id: "cheap", cost: 1, abilities: [PRICEY_ACTION.ref] });
+const DEAR = stubEvent({ id: "dear", cost: 3, abilities: [PRICEY_ACTION.ref] });
 
 /** "Action: Spend 2 Focus resources → draw 1 card." */
 const SPEND_ACTION = stubAbility("spender.action", {
@@ -84,7 +85,7 @@ const SPEND_ACTION = stubAbility("spender.action", {
 const SPENDER = stubUpgrade({ id: "spender", cost: 0, abilities: [SPEND_ACTION.ref] });
 
 const deps: EngineDeps = depsOf(GRANT, PRICEY_ACTION, SPEND_ACTION);
-const PLAYER_CARDS = [FOCUS_CARD, PLAIN_CARD, TACTIC_CARD, BRAINSTORMING, PRICEY, CHEAP, SPENDER];
+const PLAYER_CARDS = [FOCUS_CARD, PLAIN_CARD, TACTIC_CARD, BRAINSTORMING, PRICEY, CHEAP, DEAR, SPENDER];
 const PLAYER_DECK = [...PLAYER_CARDS.map((c) => c.id), FOCUS_CARD.id, PLAIN_CARD.id, TACTIC_CARD.id];
 
 function game(): GameState {
@@ -160,10 +161,24 @@ describe("Focus: a card paid for with only Focus resources costs 1 less", () => 
     expect(play(PRICEY.id, [PLAIN_CARD.id]).error).toMatch(/Needs 2/);
   });
 
-  it("a Focus and a plain resource pay the full cost, and the payment is not only Focus (no draw)", () => {
+  it("a Focus and a plain resource: the Focus one pays the reduced cost and the plain one is overpaid (still only Focus)", () => {
+    // Overpaid resources are not "paid for" the cost (RRG v1.8 "Cost" p. 13; FFG ruling May 16, 2024 #187).
     const { error, handBefore, handAfter } = play(PRICEY.id, [FOCUS_CARD.id, PLAIN_CARD.id]);
     expect(error).toBeUndefined();
+    expect(handAfter).toBe(handBefore - 3 + 1);
+  });
+
+  it("two plain resources pay the full cost: not only Focus (no draw)", () => {
+    const { error, handBefore, handAfter } = play(PRICEY.id, [PLAIN_CARD.id, PLAIN_CARD.id]);
+    expect(error).toBeUndefined();
     expect(handAfter).toBe(handBefore - 3);
+  });
+
+  it("a Focus part too small for the reduced cost: the plain ones pay too, so the full cost is due and it is not only Focus", () => {
+    const { error, handBefore, handAfter } = play(DEAR.id, [FOCUS_CARD.id, PLAIN_CARD.id, PLAIN_CARD.id]);
+    expect(error).toBeUndefined();
+    expect(handAfter).toBe(handBefore - 4);
+    expect(play(DEAR.id, [FOCUS_CARD.id, PLAIN_CARD.id]).error).toMatch(/Needs 3/);
   });
 
   it("a cost of 1 still needs a Focus resource spent: nothing paid is not paid with only Focus", () => {
@@ -215,6 +230,9 @@ describe("Spend N Focus resources → (`resourcesWithKeyword`)", () => {
     if (!mixed.ok) expect(mixed.error.message).toMatch(/only focus resources/);
     const paid = applyCommand(given.state, useSpender(given.state, spender, [focusA!, focusB!]), deps);
     expect(paid.ok).toBe(true);
+    // A plain resource the Focus ones do not need is overpaid, not spent on the cost.
+    const overpaid = applyCommand(given.state, useSpender(given.state, spender, [focusA!, focusB!, plain!]), deps);
+    expect(overpaid.ok).toBe(true);
   });
 
   it("legalActions offers it, paying with Focus sources only, when they can pay; otherwise not", () => {

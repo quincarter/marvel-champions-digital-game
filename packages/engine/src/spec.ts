@@ -1855,8 +1855,9 @@ export type Predicate =
   /**
    * "If you paid for this card using only Focus resources" (community pack `brainstorm-dh`; issue #1169): the payment had
    * at least one source and the card of every source (a hand card spent, or the card whose "Resource" ability was used)
-   * had `keyword` as it was priced (`paid.onlyKeyword.<keyword>`, `keyword-resources.ts`). Each source counts, an
-   * overpaid one included. False for a card paid with nothing. `of` as for `paidWith`.
+   * had `keyword` as it was priced (`paid.onlyKeyword.<keyword>`, `keyword-resources.ts`), or its sources with `keyword`
+   * alone paid the cost and the rest were only overpaid (RRG v1.8 "Cost" p. 13). False for a card paid with nothing.
+   * `of` as for `paidWith`.
    */
   | { readonly kind: "paidWithOnlyKeyword"; readonly keyword: KeywordName; readonly of?: TargetRef }
   /**

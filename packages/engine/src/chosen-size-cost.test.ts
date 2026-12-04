@@ -18,6 +18,7 @@ import type { Command, CostChoices } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
+import { payableChosenX } from "./chosen-size-cost.js";
 import { characterProfile, mustInstance, mustPlayer } from "./query.js";
 import type { EffectSpec, TargetQuery } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -354,5 +355,14 @@ describe("discardStatuses: 'discard any number of tough status cards from charac
     const [forceful] = t.ids as [InstanceId];
     expect(legalUse(t.state, forceful).legal).toBeUndefined();
     expect(legalUse(t.state, forceful).illegal).toBeDefined();
+  });
+});
+
+describe("payableChosenX: the whole range is scanned", () => {
+  it("offers a payable X past 40 in a wide range, and only the payable ones", () => {
+    const cost = { chooseX: { min: 0, max: 60, bind: "x" } } as AbilityCost;
+    const { state, deps } = { state: {} as GameState, deps: {} as EngineDeps };
+    const payable = payableChosenX(state, deps, "i1" as InstanceId, P1, cost, null, (x) => x === 55 || x === 60);
+    expect(payable).toEqual([55, 60]);
   });
 });

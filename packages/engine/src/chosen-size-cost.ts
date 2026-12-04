@@ -28,12 +28,6 @@ interface CostFault {
   readonly message: string;
 }
 
-/**
- * The most X values a chosen-X range is scanned over for payable ones (`payableChosenX`). A printed X is small; a
- * value-bounded one ("up to your remaining hit points") stays well under this.
- */
-const MOST_X_SCANNED = 40;
-
 const contextOf = (
   sourceId: InstanceId,
   playerId: PlayerId,
@@ -63,7 +57,8 @@ export function chosenXRange(
 
 /**
  * The X values of a `chooseX` cost that the whole cost can pay right now, in increasing order: each X in the range
- * for which `plans(x)` (the cost planned with that X named) succeeds. At most `MOST_X_SCANNED` values are tried.
+ * for which `plans(x)` (the cost planned with that X named) succeeds. The whole range is tried: its bounds are printed
+ * numbers or game values, so it stays small, and a payable X past any fixed cut-off must still be offered.
  */
 export function payableChosenX(
   state: GameState,
@@ -78,7 +73,7 @@ export function payableChosenX(
   const range = chosenXRange(state, deps, sourceId, playerId, cost.chooseX, event);
   if (!range) return [];
   const payable: number[] = [];
-  for (let x = range.min; x <= Math.min(range.max, range.min + MOST_X_SCANNED - 1); x++) if (plans(x)) payable.push(x);
+  for (let x = range.min; x <= range.max; x++) if (plans(x)) payable.push(x);
   return payable;
 }
 
