@@ -52,7 +52,7 @@ import {
   setRewardIncluded,
 } from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
-import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
+import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
 import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
@@ -636,9 +636,13 @@ export class CampaignService {
       },
       this.#depsFor(record).pool,
     );
+    // Building the record sets the open run's packs (`#heroPacksAfter`); a refused write puts them back as they were.
+    const openPacks = openRunPacksNow();
     const outcome = await this.putIfUnchanged(record, this.#nextRecord(record, switched, {}));
-    if (outcome.status === "conflict")
+    if (outcome.status === "conflict") {
+      setOpenRunPacks(openPacks);
       throw new Error("the run changed since the hero switch was offered; nothing was written");
+    }
     return outcome.record;
   }
 

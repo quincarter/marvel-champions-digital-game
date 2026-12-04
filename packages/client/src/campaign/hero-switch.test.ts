@@ -9,6 +9,7 @@ import { MemoryCampaignStorage } from "../engine/campaign-storage.js";
 import { preconDecks } from "../view/deck-list-model.js";
 import { heroSwitchOfferOf } from "./hero-switch.js";
 import { CampaignService } from "./campaign-service.js";
+import { openRunPacksNow } from "./run-packs.js";
 
 const CAMPAIGN = "switch-test";
 const cite = "test p. 1";
@@ -66,7 +67,9 @@ test("a seat switches hero for the rest of the campaign, with a new deck and the
   expect(stored?.seats[0]?.identityCardId).toBe("01010a");
   expect(heroSwitchOfferOf({ record: switched } as never, 1)).toBeNull();
   // A switch made from a stale read is refused and writes nothing (Codex review of PR #1204): the run already moved on.
+  const packsBefore = openRunPacksNow();
   await expect(svc.switchSeatHero(offered, 1, marvel)).rejects.toThrow(/changed since/);
+  expect(openRunPacksNow()).toBe(packsBefore);
   expect((await svc.load(signed.id))?.updatedAt).toBe(stored?.updatedAt);
 });
 
