@@ -70,6 +70,12 @@ const DISCARD_HAND_THEN_CHOSEN = event("discard-hand-then-chosen", [
   { kind: "discardFromHand", player: you, amount: n(1), random: true, bind: "gone" },
   { kind: "discardFromHand", player: you, amount: n(1), bind: "gone" },
 ]);
+/** "Choose an ally. Return it to its owner's hand, then discard it": the discard finds it out of play. */
+const RETURN_THEN_DISCARD = event("return-then-discard", [
+  { kind: "chooseTarget", slot: "picked", query: { name: "buddy" }, chooser: you },
+  { kind: "takeIntoHand", cards: { kind: "ref", ref: { kind: "slot", slot: "picked" } }, player: you },
+  { kind: "discardFromPlay", target: { kind: "slot", slot: "picked" }, bind: "gone" },
+]);
 /** "Each player discards 1 card from their hand": a chosen discard asked of each player in turn. */
 const EACH_DISCARDS = event("each-discards", [
   { kind: "discardFromHand", player: { kind: "each" }, amount: n(1), bind: "gone" },
@@ -84,6 +90,7 @@ const EVENTS = [
   DISCARD_HAND_TWICE,
   DISCARD_HAND_THEN_CHOSEN,
   EACH_DISCARDS,
+  RETURN_THEN_DISCARD,
 ];
 
 const def = (definition: AbilityDefinition) => definition;
@@ -388,5 +395,17 @@ describe("a bind is opened once per discard effect", () => {
       expect(bound).toBeGreaterThanOrEqual(1);
       expectReplays(session, t.deps);
     }
+  });
+});
+
+describe("a chosen card that left play before its discard (RRG 1.8 'In Play and Out of Play', p. 23)", () => {
+  it("is not discarded from the hand it went back to, and binds nothing", () => {
+    const t = table();
+    const { state, session } = playFree(t.state, t.deps, RETURN_THEN_DISCARD.card.id);
+    expect(mustPlayer(state, P1).hand).toContain(t.buddy);
+    expect(mustPlayer(state, P1).discard).not.toContain(t.buddy);
+    expect(counters(state, t.board).count ?? 0).toBe(0);
+    expect(counters(state, t.board)).toMatchObject({ noAlly: 1 });
+    expectReplays(session, t.deps);
   });
 });

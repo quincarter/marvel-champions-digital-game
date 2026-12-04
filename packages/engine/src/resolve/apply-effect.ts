@@ -262,6 +262,7 @@ import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
 import { openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
+import { IN_PLAY_ZONES } from "../entered-since.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
   beingRevealed,
@@ -668,15 +669,6 @@ function activationToQueueBehind(state: GameState, afterCurrent: boolean): Frame
   // outer activation both queue behind it.
   return resolvingEnemyActivation(state.stack);
 }
-/** Zones a card leaves the game for: a `discardFromPlay` finds nothing to discard there. */
-const OUT_OF_THE_GAME_ZONES: ReadonlySet<string> = new Set([
-  "discard",
-  "encounterDiscard",
-  "separateDiscard",
-  "scenarioDiscard",
-  "removedFromGame",
-  "victoryDisplay",
-]);
 /** How many of its players a paused `drawUpTo` effect has finished refilling; absent when it is not paused. */
 const REFILL_PLAYERS_DONE_VAR = "$refillPlayersDone";
 /**
@@ -2493,9 +2485,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           : undefined;
       if (bound) openDiscardBind(ctx, bound);
       for (const id of targets(effect.target)) {
-        // A card already discarded, or out of the game, is not in play to be discarded from (RRG 1.8 "In Play and Out
-        // of Play", p. 23): "Discard this card" of an ability that resumed after its card left ("Krahllak's Blessing").
-        if (OUT_OF_THE_GAME_ZONES.has(locateCard(ctx.state, id)?.kind ?? "")) continue;
+        // Only a card in play is discarded from play (RRG 1.8 "In Play and Out of Play", p. 23): not one already
+        // discarded or out of the game ("Discard this card" of an ability that resumed after its card left, "Krahllak's
+        // Blessing"), nor one back in a hand or a deck (a chosen ally returned to hand before "discard it" resolves).
+        const where = locateCard(ctx.state, id)?.kind;
+        if (where === undefined || !IN_PLAY_ZONES.has(where)) continue;
         if (effect.defeated === true) defeatFromPlay(ctx, id, effect.insteadTo, source);
         // "Players cannot discard attachments that are attached to friendly characters." (§3.44 of wave 4.)
         else if (frame.byPlayer && playersCannotDiscard(ctx.state, ctx.deps, id, context.controllerId)) {

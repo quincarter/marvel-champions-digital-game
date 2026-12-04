@@ -12,6 +12,7 @@ import {
   defineAbilities,
   dealIndirectDamage,
   discard,
+  discardFromHand,
   each,
   encounterCards,
   enemyActivates,
@@ -77,7 +78,9 @@ export const WINTER_SOLDIER_OBLIGATION_NEMESIS: AbilityRegistry = defineAbilitie
       selectCards("hand", zone("hand", you)),
       bindTargets("highest", superlative("highest", chosen("hand"), printedCostOf(chosen("candidate")))),
       chooseCards("pick", cards(chosen("highest")), { min: 1, max: 1 }),
-      discard(chosen("pick")),
+      // From the hand, not from play: a play discard does not reach a card in hand (RRG 1.8 "In Play and Out of Play",
+      // p. 23). The one card the filter matches is discarded without a further choice.
+      discardFromHand(1, you, { filter: { inSlot: "pick" } }),
       dealIndirectDamage(you, printedCostOf(chosen("pick"))),
     ],
   }),
