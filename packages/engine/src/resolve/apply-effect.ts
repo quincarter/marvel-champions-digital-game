@@ -782,6 +782,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               : {}),
             ...(namedBy(effect.by) === null ? { noPlayer: true } : {}),
             ...ofAttack?.damage,
+            // "This damage gains piercing" (`EffectSpec dealDamage.piercing`): its own, attack or not.
+            ...(effect.piercing ? { piercing: true } : {}),
             // "Deal damage … equal to your ATK" as an attack's damage (docs/phase7-wave10.md §3.17).
             ...(effect.usesAtk && (effect.fromAttack === true || ofAttack) ? { usedStat: "atk" as const } : {}),
           };

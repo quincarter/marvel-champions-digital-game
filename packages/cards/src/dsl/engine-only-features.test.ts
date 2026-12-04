@@ -374,6 +374,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.min-damage-taken",
       "engine-only.overdefeated",
       "engine-only.per-player-blank",
+      "engine-only.piercing-damage",
       "engine-only.put-into-area",
       "engine-only.random-from-area",
       "engine-only.random-in-play",

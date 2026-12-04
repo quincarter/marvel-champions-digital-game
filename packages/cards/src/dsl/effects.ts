@@ -139,12 +139,19 @@ export const dealDamage = (
     readonly usesAtk?: boolean;
     /** "N unpreventable damage" (docs/phase7-wave11-hero-packs.md §H3.3): `EffectSpec dealDamage.unpreventable`. */
     readonly unpreventable?: boolean;
+    /**
+     * "This damage gains piercing" (community pack `the-thing-dh`, Yancy Street Gang; RRG 1.8 "Piercing", p. 32): the
+     * target's tough status cards are discarded and the damage is still dealt. `EffectSpec dealDamage.piercing`. With
+     * `bind`, "if a tough status card was discarded this way" is `varAtLeast("<bind>.toughDiscarded")`.
+     */
+    readonly piercing?: boolean;
   } = {},
 ): EffectSpec => ({
   kind: "dealDamage",
   target,
   amount: amount(n),
   ...(opts.unpreventable ? { unpreventable: true } : {}),
+  ...(opts.piercing ? { piercing: true as const } : {}),
   ...(opts.additional ? { additional: true as const } : {}),
   ...(opts.fromAttack !== undefined ? { fromAttack: opts.fromAttack } : {}),
   // Not marked on an instruction kept out of the attack: that damage is no attack's.

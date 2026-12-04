@@ -2164,7 +2164,8 @@ export type ScenarioDeckSource = "encounterDeck" | "setAside";
  * (the excess overkill would spill: damage taken beyond remaining hit points; RRG 1.8 "Overkill", p. 31) and
  * `<bind>.excessAsDealt` (the excess of the damage dealt, before reductions to damage taken; `excessAsDealtOf`). A damage
  * effect (`dealDamage`, `dealIndirectDamage`) also binds the slot `<bind>.damaged` to each character that took at
- * least 1 of its damage, after prevention ("each character damaged this way").
+ * least 1 of its damage, after prevention ("each character damaged this way"), and `<bind>.toughDiscarded`, the tough
+ * status cards it discarded (by piercing, or one used to prevent it; "if a tough status card was discarded this way").
  */
 export type EffectSpec =
   /**
@@ -2197,6 +2198,14 @@ export type EffectSpec =
        */
       readonly usesAtk?: true;
       readonly ignoreTough?: boolean;
+      /**
+       * "Deal 1 damage to a character. This damage gains piercing" (community pack `the-thing-dh`, Yancy Street Gang):
+       * the target's tough status cards are discarded before the damage is dealt, and the damage is still dealt, as an
+       * attack with piercing does (RRG 1.8 "Piercing", p. 32). Stamped on the damage event as `piercing`; it pierces
+       * whether or not the damage is an attack's. With `bind`, `<bind>.toughDiscarded` is how many tough status cards
+       * this damage discarded (0 when the target had none).
+       */
+      readonly piercing?: true;
       /**
        * "N unpreventable damage" (Luke Cage 62001a, Internal Injury 62028; docs/phase7-wave11-hero-packs.md §H3.3):
        * the MC62 insert's "cannot be reduced or prevented", tough not removed. Implies `ignoreTough`; no constant

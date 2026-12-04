@@ -57,6 +57,7 @@ import {
   findCard,
   giveBasicPowerBoostCard,
   giveTough,
+  ifThen,
   instead,
   loseKeywordUntil,
   loseTraitUntil,
@@ -64,6 +65,7 @@ import {
   moveCards,
   option,
   putIntoPlayFacedown,
+  ready,
   removeThreat,
   repeatTimes,
   replaceNextVillainPhaseWithPlayerPhase,
@@ -97,6 +99,7 @@ import {
   statOf,
   taggedAbilitiesOn,
   theVillain,
+  varAtLeast,
   you,
   YOUR_IDENTITY,
   yourIdentity,
@@ -363,6 +366,15 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
         slot: "exhausted",
       }),
     },
+  ),
+  // "Action: Exhaust Yancy Street Gang → deal 1 damage to a character. This damage gains piercing. If a tough status
+  // card was discarded this way, ready Yancy Street Gang." (community pack `the-thing-dh`): damage that is no attack's
+  // with piercing (`EffectSpec dealDamage.piercing`), and its `<bind>.toughDiscarded` result.
+  "engine-only.piercing-damage": action(
+    { cost: exhaustThis },
+    chooseTarget("character", query("character")),
+    dealDamage(1, chosen("character"), { piercing: true, bind: "hit" }),
+    ifThen(varAtLeast("hit.toughDiscarded"), ready(self)),
   ),
   "engine-only.generates-for-aspect": resource(
     { wild: 1 },

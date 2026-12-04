@@ -189,6 +189,8 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("event:endPhaseCardsReadied");
     // "After an identity-specific card is discarded by an ability" from a hand ("Don't Make Me Angry!", #922).
     expect(SUPPORTED_DSL_FEATURES).toContain("event:cardDiscardedFromHand");
+    // "This damage gains piercing", damage that is no attack's (`the-thing-dh` Yancy Street Gang, #1167).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:dealDamage.piercing");
     // "Generate a [wild] resource for an upgrade ability" (With Great Firepower, #890 item 3).
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:generatesForAbility");
     // "Resolve an 'Action' ability on a card you control", out of turn and paying its cost (War Machine Armor, item 6).

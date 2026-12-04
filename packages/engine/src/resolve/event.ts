@@ -1519,13 +1519,22 @@ function applyDefeat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterDe
 
 type DamageEvent = Extract<TriggerEvent, { kind: "dealDamage" }>;
 
+/** The damage event's result `<bind>.toughDiscarded`: tough status cards the damage discarded (`applyDamage`). */
+const TOUGH_DISCARDED_RESULT = "toughDiscarded";
+
 /**
- * Whether this damage is an attack's, dealt to the character it attacks, by an attack with piercing: the attacker's own
- * keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`). Attack damage dealt to a
+ * Whether this damage pierces. An attack's damage, dealt to the character it attacks, by an attack with piercing: the
+ * attacker's own keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`). Damage that
+ * is no attack's pierces when its effect says "this damage gains piercing" (`EffectSpec dealDamage.piercing`; community
+ * pack `the-thing-dh`, Yancy Street Gang): RRG 1.8 "Piercing" (p. 32) defines the keyword for an attack, and the card
+ * extends it to its own damage, which is read the same way (its tough status cards discarded before the damage is
+ * dealt, the damage still dealt). "Attacks … lose piercing" does not reach it: it is no attack. Attack damage dealt to a
  * character the attack is not against (`notAttacked`, docs/phase7-wave6.md §3.36, §4.1 Q18) does not pierce, nor does
  * an indirect or divided share dealt to a character that was not attacked (`pierceExempt`, RRG 1.8 pp. 24, 32).
  */
 function attackPierces(ctx: Ctx, event: DamageEvent): boolean {
+  // Damage that is no attack's pierces only when its own effect gives it piercing (`EffectSpec dealDamage.piercing`).
+  if (!event.fromAttack) return event.piercing === true && event.pierceExempt !== true;
   const source = event.sourceInstanceId;
   return (
     event.fromAttack &&
@@ -2011,10 +2020,11 @@ export function applyDamage(
   // An attack that deals no damage (amount 0: a defense that covered it all) discards nothing, RRG 1.8 p. 32.
   // Each pierced tough card is announced (docs/phase7-wave6.md §3.5); their shared window opens once the damage and any
   // defeat it starts have resolved, since those are pushed above it.
-  announceStatusDiscarded(
-    ctx,
-    event.toughPierced !== undefined ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event),
-  );
+  const pierced = event.toughPierced !== undefined ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event);
+  announceStatusDiscarded(ctx, pierced);
+  // `<bind>.toughDiscarded`: the tough status cards this damage discarded, by piercing or by using one to prevent it
+  // ("If a tough status card was discarded this way", community pack `the-thing-dh`, Yancy Street Gang).
+  if (pierced.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: pierced.length });
   // RRG 1.8 "In Play and Out of Play" (p. 23): abilities "only interact with … cards that are in play". Damage waiting
   // on the stack for a card that has since left play (an ally's consequential damage after Speed Demon's attack
   // defeated it, docs/phase7-wave4.md §4 Q20) is not dealt, rather than left on the discarded card.
@@ -2173,6 +2183,7 @@ export function applyDamage(
     // One tough card is used up (RRG 1.8 "Tough", p. 44), and announced (docs/phase7-wave6.md §3.5).
     const used = discardStatusCards(ctx, event.targetInstanceId, "tough", "preventedDamage", target.statuses.tough - 1);
     announceStatusDiscarded(ctx, used);
+    if (used.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: used.length });
     return;
   }
   if (uncapped < event.amount) {
