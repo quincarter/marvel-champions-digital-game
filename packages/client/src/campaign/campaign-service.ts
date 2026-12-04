@@ -615,28 +615,31 @@ export class CampaignService {
    * A seat takes a hero switch the campaign offered it (`CampaignOp offerHeroSwitch`, "a player may switch their hero
    * with Namor for the rest of the campaign"): the seat plays the offered identity with `deck`, which the caller has
    * already validated as that hero's. Its per-seat fields belong to the old hero and are cleared by the engine
-   * (`switchSeatHero`), which keeps the rewards the offer's `keepGrants` says follow the seat; the hero's pack is copied into the run like any other pack a deck needs (#978). Refused
-   * while an issue is composed, as `setSeatDeck` is.
+   * (`switchSeatHero`), which keeps the rewards the offer's `keepGrants` says follow the seat; the hero's pack is copied
+   * into the run like any other pack a deck needs (#978). Refused while an issue is composed, as `setSeatDeck` is.
+   * Written against the revision the caller read (`putIfUnchanged`), so a switch made from a stale read never overwrites
+   * a newer run or brings back a deleted one: the caller reloads and asks again.
    */
   async switchSeatHero(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
     if (record.attempt) throw new Error("discard the composed issue before switching a hero");
     const clash = this.#packVersionClash(record, deck);
     if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
-    return this.#put(
+    const switched = switchSeatHero(
+      this.definitionFor(record),
       record,
-      switchSeatHero(
-        this.definitionFor(record),
-        record,
-        seatNumber,
-        {
-          identityCardId: deck.identityCardId,
-          aspects: deck.aspects,
-          cards: deck.cards,
-          ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting } : {}),
-        },
-        this.#depsFor(record).pool,
-      ),
+      seatNumber,
+      {
+        identityCardId: deck.identityCardId,
+        aspects: deck.aspects,
+        cards: deck.cards,
+        ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting } : {}),
+      },
+      this.#depsFor(record).pool,
     );
+    const outcome = await this.putIfUnchanged(record, this.#nextRecord(record, switched, {}));
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the hero switch was offered; nothing was written");
+    return outcome.record;
   }
 
   /**

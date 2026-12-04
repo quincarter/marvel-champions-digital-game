@@ -65,6 +65,9 @@ test("a seat switches hero for the rest of the campaign, with a new deck and the
   const stored = await svc.load(signed.id);
   expect(stored?.seats[0]?.identityCardId).toBe("01010a");
   expect(heroSwitchOfferOf({ record: switched } as never, 1)).toBeNull();
+  // A switch made from a stale read is refused and writes nothing (Codex review of PR #1204): the run already moved on.
+  await expect(svc.switchSeatHero(offered, 1, marvel)).rejects.toThrow(/changed since/);
+  expect((await svc.load(signed.id))?.updatedAt).toBe(stored?.updatedAt);
 });
 
 test("a seat is not offered a hero another seat now plays", () => {
