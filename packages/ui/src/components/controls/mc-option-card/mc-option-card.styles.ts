@@ -103,5 +103,17 @@ export const McOptionCardStyles = [
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
+    /* A wide stepper's value is a set's name: on a narrow card the name sits over it, so the value gets the whole row. */
+    @container (max-width: 420px) {
+      .frame:has(mc-stepper.wide) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+      }
+      .frame:has(mc-stepper.wide) .names {
+        flex: none;
+        max-width: none;
+      }
+    }
   `,
 ];

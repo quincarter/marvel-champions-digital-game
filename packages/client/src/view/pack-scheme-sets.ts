@@ -87,8 +87,8 @@ export function packSchemeSetRows(draft: SetupDraft, setNames: ReadonlyMap<strin
     const fixed = (entry.always ?? []) as readonly string[];
     return {
       id: `schemeSets:${schemeId}`,
-      name: `Modular set with ${scheme}`,
-      meta: stop === null ? "Chosen at random" : stop === entry.recommendedChoice ? "Recommended" : "Your pick",
+      name: "Modular set",
+      meta: `${scheme} · ${stop === null ? "Chosen at random" : stop === entry.recommendedChoice ? "Recommended" : "Your pick"}`,
       span: 2,
       active: stop !== null && stop !== entry.recommendedChoice,
       help: `${scheme} sets one of these modular sets aside with itself at setup and shuffles it into the encounter deck when it is revealed.${fixed.length > 0 ? ` ${label(fixed)} is always set aside with it too.` : ""}`,

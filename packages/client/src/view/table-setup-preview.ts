@@ -136,8 +136,11 @@ export function stageRangeFor(
   difficulty: SetupDifficulty,
   startStageIndex?: number,
   skirmishVersion?: string,
+  variantStages?: readonly [number, number],
 ): readonly [number, number] {
   if (skirmishVersion !== undefined) return [Number(skirmishVersion), Number(skirmishVersion)];
+  // A setup variant's range stands in for the mode's (`Scenario.setupVariants`, #1194).
+  if (variantStages) return [variantStages[0], variantStages[1]];
   const [lo, hi] = stageRangeOfDifficulty(scenario, difficulty);
   return startStageIndex !== undefined && startStageIndex + 1 < lo ? [startStageIndex + 1, hi] : [lo, hi];
 }
@@ -157,8 +160,9 @@ function villainTotalHp(
   startStageIndex?: number,
   villains?: GameSetupConfig["villains"],
   skirmishVersion?: string,
+  variantStages?: readonly [number, number],
 ): { readonly total: number; readonly infinite: boolean } {
-  const [lo, hi] = stageRangeFor(scenario, difficulty, startStageIndex, skirmishVersion);
+  const [lo, hi] = stageRangeFor(scenario, difficulty, startStageIndex, skirmishVersion, variantStages);
   const configured = scenario.multipleVillains ? villains : undefined;
   const villainCardIds: readonly CardId[] = configured
     ? configured.map((v) => v.villainCardId)
@@ -446,9 +450,11 @@ export function tableSetupPreviewOf(
   blind: BlindReveal | null = null,
   /** Skirmish mode's chosen villain version (`PlayModes.skirmish`). */
   skirmishVersion?: string,
+  /** The villain stages of the setup variant that is on, first and last: they stand in for the difficulty's. */
+  variantStages?: readonly [number, number],
 ): TableSetupPreview {
   const playerCount = config.players.length;
-  const stageRange = stageRangeFor(scenario, difficulty, config.villainStartStageIndex, skirmishVersion);
+  const stageRange = stageRangeFor(scenario, difficulty, config.villainStartStageIndex, skirmishVersion, variantStages);
   const mainScheme = cardsById.get(scenario.mainSchemeCardId as string);
   if (!mainScheme || mainScheme.type !== "main_scheme")
     throw new Error(`scenario ${scenario.id} main scheme ${scenario.mainSchemeCardId} not found`);
@@ -486,6 +492,7 @@ export function tableSetupPreviewOf(
     config.villainStartStageIndex,
     config.villains,
     skirmishVersion,
+    variantStages,
   );
   const villainCard = cardsById.get(scenario.villainCardId as string);
   const villainSide =

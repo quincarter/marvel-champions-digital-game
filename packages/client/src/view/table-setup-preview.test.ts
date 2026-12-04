@@ -24,6 +24,29 @@ describe("stageRangeFor", () => {
     expect(stageRangeFor(rhino, "expert")).toEqual([2, 3]);
   });
 
+  test("a setup variant's range stands in for the difficulty's, so the summary follows it", () => {
+    expect(stageRangeFor(rhino, "standard", undefined, undefined, [2, 2])).toEqual([2, 2]);
+    const config = buildScenario("rhino", {
+      difficulty: "standard",
+      players: [{ starterDeckId: "core-spider-man-justice" }],
+      seed: 1,
+    });
+    const preview = tableSetupPreviewOf(
+      config,
+      rhino,
+      "standard",
+      CARDS_BY_ID,
+      POOL_ENCOUNTER_SETS,
+      POOL_DEPS,
+      null,
+      undefined,
+      [2, 2],
+    );
+    expect(preview.villainStageLabel).toBe("II");
+    expect(preview.villainStageSpan).toBe(1);
+    expect(gameSummaryRowsOf(preview)[0]!.value).toMatch(/^.+ II · \d+ HP$/);
+  });
+
   test("extreme is the union of standard and expert (Breakout: A and B both)", () => {
     expect(stageRangeFor(breakout, "extreme")).toEqual([1, 2]);
   });

@@ -79,12 +79,12 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
   it("shows the recommended option, steps through the options and sends only a pick", async () => {
     await load(0);
     const d = draft();
-    expect(row(d)).toMatchObject({ name: "Modular set with Ticking Away", meta: "Recommended" });
+    expect(row(d)).toMatchObject({ name: "Modular set", meta: "Ticking Away · Recommended" });
     expect(optionActionsOf([row(d)!])).toEqual([`${ROW}:prev`, `${ROW}:next`]);
     expect(toSessionConfig(d, PLAYERS, scenario()).mainSchemeModularChoices).toBeUndefined();
     const next = applySetupOption(d, `${ROW}:next`);
     expect(next.mainSchemeModularChoices).toEqual({ [SCHEME]: 1 });
-    expect(row(next)?.meta).toBe("Your pick");
+    expect(row(next)?.meta).toBe("Ticking Away · Your pick");
     expect(toSessionConfig(next, PLAYERS, scenario()).mainSchemeModularChoices).toEqual({ [SCHEME]: 1 });
     // The game takes the pick: the second option is set aside beside the fixed set, both bound to the scheme.
     const built = buildScenarioWithLoadedPacks(SCENARIO, {
@@ -103,7 +103,7 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
     await load();
     const d = draft();
     expect(value(d)).toBe("Random");
-    expect(row(d)?.meta).toBe("Chosen at random");
+    expect(row(d)?.meta).toBe("Ticking Away · Chosen at random");
     expect(applySetupOption(d, `${ROW}:next`).mainSchemeModularChoices).toEqual({ [SCHEME]: 0 });
     expect(applySetupOption(d, "schemeSets:nope:next")).toBe(d);
     expect(setupOptionRowsOf({ ...d, scenarioId: "rhino" }, new Map()).some((r) => r.id === ROW)).toBe(false);
@@ -130,12 +130,14 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
       })) as never,
     );
     const stageRow = setupOptionRowsOf(draft(), new Map()).find((r) => r.id === `schemeSets:${stageId}`);
-    expect(stageRow?.name).toBe("Modular set with Last Hour");
+    expect(stageRow?.name).toBe("Modular set");
+    expect(stageRow?.meta).toContain("Last Hour");
   });
 
   it("has its row name and Random in Spanish", () => {
     useSpanish();
-    expect(lt("Modular set with Ticking Away")).toBe("Conjunto modular con Ticking Away");
+    expect(lt("Modular set")).toBe("Conjunto modular");
+    expect(lt("Ticking Away · Your pick")).toBe("Ticking Away · Tu elección");
     expect(lt("Random")).toBe("Al azar");
   });
 });

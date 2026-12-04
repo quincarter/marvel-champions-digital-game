@@ -191,6 +191,7 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
         undefined,
         blindRevealOf(options, null),
         options.modes?.skirmish?.villainVersion,
+        scenario.setupVariants?.find((variant) => variant.id === draft.setupVariantId)?.villainStages,
       );
       compositionRows = compositionRowsOf(preview.encounterDeck);
       whatsInThereRows = whatsInThereRowsOf(preview.encounterDeck);

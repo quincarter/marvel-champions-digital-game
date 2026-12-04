@@ -3551,6 +3551,7 @@ export const es: Readonly<Partial<Record<keyof typeof en, string>>> = {
   "briefing.easier.on": "Sí · empieza en la fase I",
   "briefing.easier.off": "No · empieza en la fase II",
   "briefing.variant.on": "Sí · fases del villano {first} a {last}",
+  "briefing.variant.onOne": "Sí · fase del villano {stage}",
   "briefing.variant.off": "No",
   "briefing.error.variant": "No se pudo guardar la opción de preparación",
   "briefing.modes.heading": "Modos de este número",

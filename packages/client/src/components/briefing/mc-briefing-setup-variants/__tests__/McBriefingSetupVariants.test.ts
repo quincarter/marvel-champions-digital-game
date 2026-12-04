@@ -22,7 +22,12 @@ describe("mc-briefing-setup-variants", () => {
   it("while on it wears the red frame and names the stages", async () => {
     const el = await mount("mc-briefing-setup-variants", { variants: [{ ...doom, on: true }] });
     expect(find(el, "mc-press-card")!.hasAttribute("selected")).toBe(true);
-    expect(wordsOf(el)).toContain("On · villain stages II to IV");
+    expect(wordsOf(el)).toContain("On · villain stages II to IV · Doom starts early.");
+  });
+
+  it("says one stage for a single-stage range", async () => {
+    const el = await mount("mc-briefing-setup-variants", { variants: [{ ...doom, on: true, villainStages: [2, 2] }] });
+    expect(wordsOf(el)).toContain("On · villain stage II · Doom starts early.");
   });
 
   it("leaves out the shared heading when the easier-start card above carries it", async () => {

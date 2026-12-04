@@ -477,7 +477,11 @@ export function setupOptionRowsOf(
     rows.push({
       id: `setupVariant:${variant.id}`,
       name: variant.name,
-      meta: on ? `On · stages ${romanStage(first)} to ${romanStage(last)}` : "Off",
+      meta: on
+        ? first === last
+          ? `On · stage ${romanStage(first)}`
+          : `On · stages ${romanStage(first)} to ${romanStage(last)}`
+        : "Off",
       span: 1,
       active: on,
       help: variant.description,

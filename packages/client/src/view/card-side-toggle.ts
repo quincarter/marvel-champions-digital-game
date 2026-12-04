@@ -66,7 +66,12 @@ function identityToggle(card: HeroIdentityCard, face: CardFace, step: number): C
     0,
     faces.findIndex((f) => heroFormIndexOf(f) === heroFormIndexOf(face)),
   );
-  const at = (offset: number): CardFace => faces[(start + offset) % faces.length]!;
+  // The hero face keeps the printing the sheet opened on (#1186): the alter-ego and extra forms are the main record's.
+  const printing = face.kind === "hero" ? face.printing : undefined;
+  const at = (offset: number): CardFace => {
+    const next = faces[(start + offset) % faces.length]!;
+    return printing && next.kind === "hero" ? { kind: "hero", printing } : next;
+  };
   return { face: at(step), label: `Show ${identityFaceLabel(card, at(step + 1))}` };
 }
 

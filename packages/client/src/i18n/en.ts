@@ -3487,6 +3487,7 @@ export const en = {
   "briefing.easier.on": "On · begins at stage I",
   "briefing.easier.off": "Off · begins at stage II",
   "briefing.variant.on": "On · villain stages {first} to {last}",
+  "briefing.variant.onOne": "On · villain stage {stage}",
   "briefing.variant.off": "Off",
   "briefing.error.variant": "Couldn't save the setup option",
   "briefing.modes.heading": "Modes for this issue",

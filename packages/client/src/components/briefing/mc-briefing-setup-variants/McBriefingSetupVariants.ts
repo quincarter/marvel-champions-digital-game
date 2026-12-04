@@ -51,12 +51,16 @@ export class McBriefingSetupVariants extends LitElement {
             stop: `setup-variant:${variant.id}`,
             action: { type: "toggle-variant", id: variant.id },
             title: variant.name,
-            body: variant.on
-              ? t("briefing.variant.on", {
-                  first: romanStage(variant.villainStages[0]),
-                  last: romanStage(variant.villainStages[1]),
-                })
-              : `${t("briefing.variant.off")} · ${variant.description}`,
+            body: `${
+              variant.on
+                ? variant.villainStages[0] === variant.villainStages[1]
+                  ? t("briefing.variant.onOne", { stage: romanStage(variant.villainStages[0]) })
+                  : t("briefing.variant.on", {
+                      first: romanStage(variant.villainStages[0]),
+                      last: romanStage(variant.villainStages[1]),
+                    })
+                : t("briefing.variant.off")
+            } · ${variant.description}`,
             available: true,
             on: variant.on,
           }}

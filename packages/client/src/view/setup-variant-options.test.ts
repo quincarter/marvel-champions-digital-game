@@ -54,6 +54,17 @@ describe("a pack scenario's setup variant row", () => {
     expect(applySetupOption(on, "setupVariant:doom-mode", offerOf("expert")).setupVariantId).toBeNull();
   });
 
+  test("reads one stage, not a range from a stage to itself", () => {
+    const one = { ...scenario, setupVariants: [{ ...scenario.setupVariants![0]!, villainStages: [2, 2] }] } as Scenario;
+    const draft = { ...draftOf("expert"), setupVariantId: "doom-mode" };
+    const row = setupOptionRowsOf(draft, new Map(), packScenarioOffer(one, { difficulty: "expert" })).find(
+      (r) => r.id === "setupVariant:doom-mode",
+    );
+    expect(row?.meta).toBe("On · stage II");
+    useSpanish();
+    expect(lt("On · stage II")).toBe("Sí · etapa II");
+  });
+
   test("is refused where the offer does not list it (standard mode, a stale id)", () => {
     const draft = draftOf("standard");
     expect(applySetupOption(draft, "setupVariant:doom-mode", offerOf("standard"))).toBe(draft);
