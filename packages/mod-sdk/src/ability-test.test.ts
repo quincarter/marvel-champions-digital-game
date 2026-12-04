@@ -51,6 +51,13 @@ describe("abilityTest on the tiny pack", () => {
     expect(t.zoneKind(side)).toBe("villainArea");
   });
 
+  it("names a pack ability by its slug, and a base card's ability as written", () => {
+    const t = abilityTest(pack);
+    expect(t.abilityIdOf("02.test-rally-action")).toBe("x.tiny-pack.02.test-rally-action");
+    const base = Object.keys(t.deps.abilities).find((id) => !id.startsWith("x.") && id.includes("."))!;
+    expect(t.abilityIdOf(base)).toBe(base);
+  });
+
   it("does not offer the event in alter-ego form (Hero Action is hero form only)", () => {
     const t = abilityTest(pack, { form: "alterEgo" });
     t.giveResources(1);

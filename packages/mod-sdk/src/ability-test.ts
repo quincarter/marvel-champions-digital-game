@@ -142,7 +142,10 @@ export class AbilityTest {
 
   /** The abilities id for a card's ability slug: `"02.test-rally-action"` becomes the pack's full ability id. */
   abilityIdOf(ability: string): string {
-    return ability.startsWith("x.") || !ability.includes(".") ? ability : `${this.packPrefix}${ability}`;
+    // A base card's ability ("19002.mantis-action") is used as named; a pack ability may drop the pack prefix.
+    if (ability.startsWith("x.") || !ability.includes(".") || this.deps.abilities[ability] !== undefined)
+      return ability;
+    return `${this.packPrefix}${ability}`;
   }
 
   /** Every instance of a card in the game (a code resolves as in `cardIdOf`). */
