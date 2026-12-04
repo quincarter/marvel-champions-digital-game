@@ -1421,6 +1421,9 @@ function drawStatusTags(
 
 type FootTone = "ability" | "note" | "damage" | "threat";
 
+/** The narrowest a wrapped foot strip's caption is laid out at: about one caption letter. */
+const FOOT_CAPTION_MIN_ROOM = 12;
+
 /**
  * The height a strip needs for `text`, measured with the real font rather than `footStripLayout`'s estimate: the estimate
  * reserved two lines for "▶ EXHAUST YOUR IDENTITY" in Maria Hill's 103px column, the words did not fit two at the caption
@@ -1429,7 +1432,8 @@ type FootTone = "ability" | "note" | "damage" | "threat";
  */
 export function measuredFootStripHeight(scene: Phaser.Scene, text: string, width: number, tagWidth = 0): number {
   const estimate = footStripLayout(text, width, tagWidth);
-  if (estimate.lines === 1) return estimate.height;
+  // A column squeezed mid-resize (#1205) has no room to measure in: the estimate stands until it is back.
+  if (estimate.lines === 1 || width - 10 - tagWidth < FOOT_CAPTION_MIN_ROOM) return estimate.height;
   for (let lines = estimate.lines; lines <= 3; lines += 1) {
     const probe = label(scene, -2000, -2000, text, typeRole.label, surface.paper.hex, 1);
     fitWrapped(probe, width - 10 - tagWidth, lines, typeRole.label.size);
@@ -1488,7 +1492,14 @@ export function drawFootStrip(
     const lines = Math.max(2, 1 + Math.round((rect.height - FOOT_STRIP_HEIGHT) / 12));
     // Two pixels tighter at the edges than a one-row strip: the narrow card column is where a long word has to fit.
     caption.setX(rect.x + 7);
-    fitWrapped(caption, rect.width - 10 - tagWidth, lines, typeRole.label.size);
+    const room = rect.width - 10 - tagWidth;
+    // A card column squeezed for a moment while the villain dock resizes (#1205) has no room for even a letter: draw
+    // the strip without its caption until the column is back.
+    if (room < FOOT_CAPTION_MIN_ROOM) {
+      caption.setVisible(false);
+      return;
+    }
+    fitWrapped(caption, room, lines, typeRole.label.size);
     caption.setOrigin(0, 0).setY(rect.y + Math.max(2, (rect.height - caption.height) / 2));
     return;
   }
