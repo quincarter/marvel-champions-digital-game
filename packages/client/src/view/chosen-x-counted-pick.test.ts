@@ -33,6 +33,8 @@ interface Board {
   readonly eitherEntry: LegalAction;
   /** The same cost with X fixed at 1 (`chooseX {min:1,max:1}`): one payable X, so no X prompt opens. */
   readonly singleEntry: LegalAction;
+  /** An outer `chooseX` plus an either/or: branch 0 exhausts the card, branch 1 picks X allies. */
+  readonly outerEntry: LegalAction;
 }
 
 /** The engine test builders used, typed by the part read (a type import would pull the engine's source into this program). */
@@ -118,11 +120,32 @@ beforeAll(async () => {
     ],
   } satisfies AbilityDefinition);
   const support3 = stubSupport({ id: "chosen-x-single", cost: 0, abilities: [single.ref] });
-  const deps = depsOf(ability, either, single);
+  const outer = stubAbility("chosen-x.outer", {
+    trigger: { kind: "action" },
+    cost: {
+      chooseX: { min: 1, max: 3, bind: "x" },
+      either: [
+        { exhaustSelf: true },
+        {
+          chooseTargets: {
+            slot: "allies",
+            query: { categories: ["ally"], controller: "you" },
+            min: 1,
+            count: { kind: "var", name: "x" },
+          },
+        },
+      ],
+    },
+    effects: [
+      { kind: "addCounters", target: { kind: "self" }, counterType: "mark", amount: { kind: "var", name: "x" } },
+    ],
+  } satisfies AbilityDefinition);
+  const support4 = stubSupport({ id: "chosen-x-outer", cost: 0, abilities: [outer.ref] });
+  const deps = depsOf(ability, either, single, outer);
   let state = gameAtFirstTurn({
-    cards: [support, support2, support3, ally],
+    cards: [support, support2, support3, support4, ally],
     deps,
-    deck: [support.id, support2.id, support3.id, ally.id, ally.id, ally.id, ally.id],
+    deck: [support.id, support2.id, support3.id, support4.id, ally.id, ally.id, ally.id, ally.id],
   });
   const placed = playerCardIntoPlay(state, support.id);
   state = placed.state;
@@ -130,6 +153,8 @@ beforeAll(async () => {
   state = placed2.state;
   const placed3 = playerCardIntoPlay(state, support3.id);
   state = placed3.state;
+  const placed4 = playerCardIntoPlay(state, support4.id);
+  state = placed4.state;
   const allies: InstanceId[] = [];
   for (let i = 0; i < 4; i++) {
     const next = playerCardIntoPlay(state, ally.id);
@@ -144,7 +169,19 @@ beforeAll(async () => {
   if (!eitherEntry) throw new Error("the either/or Action is not listed");
   const singleEntry = legal.legal.find((e) => e.action.kind === "useAbility" && e.action.instanceId === placed3.id);
   if (!singleEntry) throw new Error("the single-X Action is not listed");
-  board = { state, deps, support: placed.id, allies, entry, abilityId: ability.ref.id, eitherEntry, singleEntry };
+  const outerEntry = legal.legal.find((e) => e.action.kind === "useAbility" && e.action.instanceId === placed4.id);
+  if (!outerEntry) throw new Error("the outer-X Action is not listed");
+  board = {
+    state,
+    deps,
+    support: placed.id,
+    allies,
+    entry,
+    abilityId: ability.ref.id,
+    eitherEntry,
+    singleEntry,
+    outerEntry,
+  };
 });
 
 describe("a chosen X sizes the in-play pick of a used ability", () => {
@@ -230,5 +267,19 @@ describe("an X written inside an either/or branch sizes the pick on that branch"
     );
     if (!attempt.ok) throw new Error(attempt.message);
     expect(attempt.command).toMatchObject({ costSelection: { branch: 1, x: 2 }, costChoices: { allies: picks } });
+  });
+});
+
+describe("an outer chooseX on an either/or cost", () => {
+  test("the branch is asked first, then X, and nothing is implied before the branch", () => {
+    const { state, deps, outerEntry, allies } = board;
+    expect(outerEntry.costBranches).toEqual([0, 1]);
+    expect(costChoicePromptFor(state, deps, outerEntry)?.kind).toBe("branch");
+    expect(mergedCostSelection(outerEntry)).toBeUndefined();
+    const xs = outerEntry.costXByBranch?.[1] ?? [];
+    expect(costChoicePromptFor(state, deps, outerEntry, { branch: 1 })).toMatchObject({ selects: "x", values: xs });
+    const choice = beginInPlayCostChoice(state, deps, outerEntry, { branch: 1, x: 2 })!;
+    expect(choice.slots.map(({ min, max }) => ({ min, max }))).toEqual([{ min: 2, max: 2 }]);
+    void allies;
   });
 });

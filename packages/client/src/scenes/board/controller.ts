@@ -1412,6 +1412,7 @@ export class BoardController {
     ) {
       return;
     }
+    // `example` names no X of its own choosing: a cost with a choice of X asked above, else the engine's default stands.
     let aimed: Command = entry.example;
     if (target !== null && game) {
       const built = this.#freeAimed(game, entry, target, controllerId, aim.costChoices);
@@ -1542,6 +1543,8 @@ export class BoardController {
     if (this.#tryOpenCostChoice(entry, target, null)) return;
     if (this.#tryOpenInPlayCost(entry, target, null)) return;
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
+    // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
+    // several payable Xs has already asked above.
     void this.#send(entry.example);
   }
 

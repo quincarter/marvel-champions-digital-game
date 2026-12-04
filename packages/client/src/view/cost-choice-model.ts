@@ -279,7 +279,7 @@ export function impliedCostSelection(entry: LegalAction): CostSelection | undefi
 export function mergedCostSelection(entry: LegalAction, picked?: CostSelection): CostSelection | undefined {
   const implied = impliedCostSelection(entry);
   const merged = implied || picked ? { ...implied, ...picked } : undefined;
-  // An X only one value can pay is never asked (`costChoicePromptFor`), so it is named here: the engine's own smallest,
+  // The list is judged on the example's picks (`LegalAction.costX`). An X only one value can pay is never asked (`costChoicePromptFor`), so it is named here: the engine's own smallest,
   // sent with the play, and what a pick sized by X reads (`beginInPlayCostChoice`).
   const only = merged?.x === undefined ? onlyPayableX(entry, merged?.branch) : undefined;
   return only === undefined ? merged : { ...merged, x: only };

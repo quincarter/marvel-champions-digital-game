@@ -218,18 +218,20 @@ describe("cost-choice mode: a compound cost is asked one answer at a time", () =
     expect(costChoicePromptFor(state, POOL_DEPS, entry)).toMatchObject({ values: [1, 2] });
   });
 
-  test("an either cost with its own outer X, no branch named: costX is offered, and none is implied", () => {
-    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+  test("an either cost with its own outer X: the branch is asked first, then that branch's list, nothing implied", () => {
     const entry: LegalAction = {
-      ...rest,
+      ...grandCollectionAction(),
+      costBranches: [0, 1],
       costX: [1, 2, 3],
       costXByBranch: [
         [1, 2, 3],
-        [1, 2, 3],
+        [2, 3],
       ],
     };
-    expect(costChoicePromptFor(state, POOL_DEPS, entry)).toMatchObject({ selects: "x", values: [1, 2, 3] });
-    const lone: LegalAction = { ...rest, costX: [2], costXByBranch: [[2], [2, 3]] };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ selects: "x", values: [2, 3] });
+    expect(mergedCostSelection(entry)).toBeUndefined();
+    const lone: LegalAction = { ...entry, costX: [2], costXByBranch: [[2], [2, 3]] };
     expect(mergedCostSelection(lone)).toBeUndefined();
     expect(mergedCostSelection(lone, { branch: 0 })).toEqual({ branch: 0, x: 2 });
   });
