@@ -1676,10 +1676,15 @@ export class BoardController {
    * (docs/phase7-wave3.md §3.32, §3.36; `view/cost-choice-model.ts`). Returns false when there is nothing to ask —
    * no such cost, or only one legal answer — so the caller falls through to its usual payment/dispatch path.
    */
-  #tryOpenCostChoice(entry: LegalAction, target: InstanceId | null, controllerId: PlayerId | null): boolean {
+  #tryOpenCostChoice(
+    entry: LegalAction,
+    target: InstanceId | null,
+    controllerId: PlayerId | null,
+    answers: CostSelection = {},
+  ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
-    const prompt = costChoicePromptFor(game, gameDeps(), entry);
+    const prompt = costChoicePromptFor(game, gameDeps(), entry, answers);
     if (!prompt) return false;
     this.#selection = {
       kind: "choosingCostSelection",
@@ -1688,6 +1693,7 @@ export class BoardController {
       controllerId,
       prompt,
       stepIndex: stepperStart(),
+      answers,
     };
     this.#host.redraw();
     return true;
@@ -1895,7 +1901,12 @@ export class BoardController {
   async #continueWithCostSelection(costSelection: CostSelection): Promise<void> {
     if (this.#selection.kind !== "choosingCostSelection") return;
     const { action, target, controllerId } = this.#selection;
+    // Keep the earlier answers, and ask the next prompt the cost still owes (branch, then counters, then X) before
+    // anything is paid or sent; Cancel at any step drops the whole play.
+    const answered: CostSelection = { ...this.#selection.answers, ...costSelection };
     this.#selection = { kind: "idle" };
+    if (this.#tryOpenCostChoice(action, target, controllerId, answered)) return;
+    costSelection = answered;
     if (this.#tryOpenInPlayCost(action, target, controllerId, costSelection)) return;
     if (this.#openPayment(action, target, controllerId, costSelection)) return;
     // Nothing to pay (a free branch, or a fixed cost the engine already sizes) — build the command directly, the

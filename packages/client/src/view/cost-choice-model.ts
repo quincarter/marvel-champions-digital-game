@@ -286,8 +286,19 @@ export function mergedCostSelection(entry: LegalAction, picked?: CostSelection):
  * cost at all, only one branch is payable right now, or the counter range has no real width (`min === max`, the
  * only case `legalActions` itself would already have answered unambiguously).
  */
-export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: LegalAction): CostChoicePrompt | null {
-  if (entry.costBranches && entry.costBranches.length > 1) {
+export function costChoicePromptFor(
+  state: GameState,
+  deps: EngineDeps,
+  entry: LegalAction,
+  /**
+   * What the payer has already answered. A cost can owe several answers (a branch, then a counter count, then X); the
+   * next call skips each one already given, so the bar asks them in turn and the play is sent once all are in.
+   * Engine-owned order: branch (it changes what the cost is), counter count, then X (`LegalAction.costX` is judged on
+   * `example`'s picks, which is the branch the engine lists first).
+   */
+  answered: CostSelection = {},
+): CostChoicePrompt | null {
+  if (answered.branch === undefined && entry.costBranches && entry.costBranches.length > 1) {
     const cost = actionAbilityCost(state, deps, entry.example.playerId, entry.action);
     const branches = cost?.either ?? [];
     const selfInstanceId = "instanceId" in entry.action ? entry.action.instanceId : null;
@@ -302,7 +313,7 @@ export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: L
       })),
     };
   }
-  if (entry.costCounters && entry.costCounters.min < entry.costCounters.max) {
+  if (answered.counters === undefined && entry.costCounters && entry.costCounters.min < entry.costCounters.max) {
     const cost = actionAbilityCost(state, deps, entry.example.playerId, entry.action);
     const counterType = cost?.spendCounters?.counterType ?? "counters";
     return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: counterType };
@@ -311,7 +322,7 @@ export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: L
   // paid, so the engine's default (the smallest) is never taken for the player. Only the payable values are offered:
   // the list can have gaps (an X that would ask for more than can be paid in between).
   const xs = [...(entry.costX ?? [])].sort((a, b) => a - b);
-  if (xs.length > 1)
+  if (answered.x === undefined && xs.length > 1)
     return { kind: "counters", min: xs[0]!, max: xs[xs.length - 1]!, label: "X", selects: "x", values: xs };
   return null;
 }

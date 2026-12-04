@@ -152,3 +152,53 @@ describe("Choose X stepper position", () => {
     expect(pick).toHaveBeenCalledWith(9);
   });
 });
+
+describe("a cost with a branch and an X (review of #1204)", () => {
+  /** The Ferry entry keeps two payable branches and also lists X values. */
+  const withBranchesAndX = (): void => {
+    const store = (
+      appSession() as unknown as { store: { state: { legal: { actions: ReturnType<typeof legalActions> } } } }
+    ).store;
+    const actions = store.state.legal.actions;
+    if (actions.kind !== "turn") throw new Error("expected a turn");
+    store.state.legal = {
+      ...store.state.legal,
+      actions: {
+        ...actions,
+        legal: actions.legal.map((e) =>
+          e.action.kind === "useAbility" && e.action.abilityId === FERRY_ACTION
+            ? { ...e, costBranches: [0, 1], costX: [1, 2, 5] }
+            : e,
+        ),
+      },
+    };
+  };
+
+  test("answering the branch opens the X prompt, keeps the branch, and Cancel backs out of the play", async () => {
+    withBranchesAndX();
+    const controller = open();
+    expect(controller.costChoiceView()?.kind).toBe("branch");
+    await controller.chooseCostBranch(1);
+    expect(controller.selection.kind).toBe("choosingCostSelection");
+    expect(controller.costChoiceView()).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 5] });
+    expect(controller.selection.kind === "choosingCostSelection" && controller.selection.answers).toEqual({
+      branch: 1,
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+    controller.cancel();
+    expect(controller.selection.kind).toBe("idle");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  test("only after X is answered is the play paid or sent, with both answers", async () => {
+    withBranchesAndX();
+    const controller = open();
+    await controller.chooseCostBranch(1);
+    controller.stepCostX(1);
+    await controller.confirmCostStep();
+    expect(controller.costChoiceView()).toBeNull();
+    // Branch 1 exhausts a card in play, so the answers go on into that picker, not back to the bar and not out yet.
+    expect(controller.selection.kind).toBe("choosingInPlayCost");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});

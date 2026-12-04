@@ -165,6 +165,8 @@ export type Selection =
       readonly prompt: CostChoicePrompt;
       /** The value a long counter list's stepper rests on (`view/cost-choice-model.ts`), kept here so a redraw keeps it. */
       readonly stepIndex: number;
+      /** The answers already given to earlier prompts of the same cost (branch, counter count), kept until all are in. */
+      readonly answers: CostSelection;
     }
   /**
    * Which counters a play or an ability use about to be sent takes for its "remove a counter of any type" cost, when its

@@ -159,6 +159,21 @@ describe("cost-choice mode: an 'up to N' counter cost (We Are Groot)", () => {
   });
 });
 
+describe("cost-choice mode: a compound cost is asked one answer at a time", () => {
+  beforeEach(intoTurn);
+
+  test("branch, then counters, then X; each answered prompt is skipped, and none is left at the end", () => {
+    const entry: LegalAction = { ...grandCollectionAction(), costCounters: { min: 0, max: 3 }, costX: [1, 2, 3] };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    const afterBranch = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 });
+    expect(afterBranch).toMatchObject({ kind: "counters", min: 0, max: 3, label: "counters" });
+    expect((afterBranch as { selects?: string }).selects).toBeUndefined();
+    const afterCounters = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2 });
+    expect(afterCounters).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 3] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2, x: 3 })).toBeNull();
+  });
+});
+
 /**
  * `describeCost`'s own `discardFromDeck` phrasing (line ~72's own bug report): a plain number renders as a number,
  * not `[object Object]`; a `ValueSpec` count (Shield Spell, `mts` 21061: `eventAmount`; Aunt May & Uncle Ben, `spdr`
