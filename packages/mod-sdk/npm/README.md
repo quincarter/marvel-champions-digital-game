@@ -135,7 +135,7 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
   `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `identityPrinting` (an alternate
   printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`.
-- Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo })`, `useAbility(card, "<code>.<slug>")`,
+- Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo, x, wildAs, costChoices, costSelection })`, `useAbility(card, "<code>.<slug>")`,
   `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
   `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.
 - Prompts: `prompt`, `options()`, `answer(...matchers)` (option id, exact label or a label pattern), `decline()` for an
@@ -151,7 +151,10 @@ Two things to know when staging:
 
 - `play` and `useAbility` take the cost's picks from the engine's legal example, which picks the fewest it can. For a
   cost that takes several cards ("discard 2 cards", "exhaust X allies"), name the picks yourself:
-  `t.do({ ...t.playCommand(card), costChoices })`.
+  `t.play(card, { costChoices })` (or `useAbility(card, ability, pay, { costChoices })`). A card with an X cost takes
+  `x`, and a payment's wilds take `wildAs`.
+- The DSL predicate `inPlay(name)` (and any `{ name }` query) matches a card's printed name only, never its
+  subtitle: an identity is found by its hero or alter-ego name, and a subtitle in the string matches nothing.
 - `endTurn` readies the player's cards at the end of the turn before the villain phase. State set before it
   (`setExhausted` most of all) is undone, so set it at the villain phase's first prompt, after `endTurn` returns.
 

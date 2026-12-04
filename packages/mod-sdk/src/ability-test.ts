@@ -85,6 +85,14 @@ export interface PlayOptions {
   readonly pay?: readonly InstanceId[];
   /** The card an upgrade attaches to. */
   readonly attachTo?: InstanceId;
+  /** The X chosen for a card whose cost is X. */
+  readonly x?: number;
+  /** The type each wild resource of the payment is used as, in the order the payment generates them. */
+  readonly wildAs?: Extract<Command, { type: "playCard" }>["wildAs"];
+  /** The cards the play's cost discards, exhausts or removes counters from, by its slot. */
+  readonly costChoices?: Extract<Command, { type: "playCard" }>["costChoices"];
+  /** The branch or counter count of the played event's either/or cost. */
+  readonly costSelection?: Extract<Command, { type: "playCard" }>["costSelection"];
 }
 
 /**
@@ -322,15 +330,23 @@ export class AbilityTest {
   }
 
   playCommand(card: InstanceId, options: PlayOptions = {}): Command {
+    const { pay, attachTo, x, wildAs, costChoices, costSelection } = options;
+    const extras = {
+      ...(x !== undefined ? { x } : {}),
+      ...(wildAs !== undefined ? { wildAs } : {}),
+      ...(costChoices !== undefined ? { costChoices } : {}),
+      ...(costSelection !== undefined ? { costSelection } : {}),
+    };
     const found = this.legal().find((a) => a.action.kind === "playCard" && a.action.instanceId === card);
-    if (options.pay === undefined && options.attachTo === undefined && found?.example.type === "playCard")
-      return found.example;
+    if (pay === undefined && attachTo === undefined && found?.example.type === "playCard")
+      return { ...found.example, ...extras };
     return {
       type: "playCard",
       playerId: this.player,
       cardInstanceId: card,
-      payment: (options.pay ?? []).map((fromHand): Payment => ({ fromHand })),
-      attachToInstanceId: options.attachTo ?? null,
+      payment: (pay ?? []).map((fromHand): Payment => ({ fromHand })),
+      attachToInstanceId: attachTo ?? null,
+      ...extras,
     };
   }
 

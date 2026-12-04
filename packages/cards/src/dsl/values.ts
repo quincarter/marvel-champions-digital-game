@@ -1322,7 +1322,7 @@ export const exists = (q: TargetQuery): Predicate => ({ kind: "exists", query: q
  * same pool the removal does, so a player whose only matching cards are permanent "cannot" (RRG 1.8 "Permanent", p. 32).
  */
 export const anyIn = (ref: TargetRef): Predicate => valueAtLeast(refCount(ref), 1);
-/** "If Bomb Scare is in play" (exact printed name). */
+/** "If Bomb Scare is in play": the exact printed name, never the subtitle. */
 export const inPlay = (name: string): Predicate => exists({ name });
 export const not = (of: Predicate): Predicate => ({ kind: "not", of });
 /**

@@ -76,6 +76,18 @@ describe("abilityTest on the tiny pack", () => {
     expect(t.rejection(t.playCommand(rally, { pay: [] }))).toMatch(/insufficient_resources/);
   });
 
+  it("puts an X, a wild declaration and cost picks on the play command", () => {
+    const t = abilityTest(pack);
+    t.giveResources(1);
+    const rally = t.hand("02");
+    const costChoices = { discard: [rally] } as never;
+    const command = t.playCommand(rally, { x: 3, wildAs: ["mental"], costChoices });
+    expect(command).toMatchObject({ type: "playCard", cardInstanceId: rally, x: 3, wildAs: ["mental"], costChoices });
+    const paid = t.playCommand(rally, { pay: [], x: 2 });
+    expect(paid).toMatchObject({ payment: [], x: 2 });
+    expect("wildAs" in paid).toBe(false);
+  });
+
   it("changes form with a real command and reads the events", () => {
     const t = abilityTest(pack, { form: "alterEgo" });
     t.changeForm();
