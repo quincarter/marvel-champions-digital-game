@@ -17,6 +17,7 @@ import {
   type LegalAction,
   type PlayerId,
 } from "@mc/engine";
+import { costChoicePromptFor, mergedCostSelection } from "./cost-choice-model.js";
 import { beginInPlayCostChoice, costChoicesOf, inPlayCostChoiceView, toggleInPlayPick } from "./in-play-cost-choice.js";
 
 const MODULES = import.meta.glob(["../../../engine/src/testing/{abilities,fixtures,wave3}.ts"]);
@@ -28,6 +29,10 @@ interface Board {
   readonly allies: readonly InstanceId[];
   readonly entry: LegalAction;
   readonly abilityId: string;
+  /** The same cost written in the second branch of an either/or cost (branch 0 exhausts the card). */
+  readonly eitherEntry: LegalAction;
+  /** The same cost with X fixed at 1 (`chooseX {min:1,max:1}`): one payable X, so no X prompt opens. */
+  readonly singleEntry: LegalAction;
 }
 
 /** The engine test builders used, typed by the part read (a type import would pull the engine's source into this program). */
@@ -76,14 +81,55 @@ beforeAll(async () => {
   } satisfies AbilityDefinition);
   const support = stubSupport({ id: "chosen-x-support", cost: 0, abilities: [ability.ref] });
   const ally = stubAlly({ id: "chosen-x-ally", cost: 0, atk: 1, thw: 1, hp: 3 });
-  const deps = depsOf(ability);
+  const either = stubAbility("chosen-x.either", {
+    trigger: { kind: "action" },
+    cost: {
+      either: [
+        { exhaustSelf: true },
+        {
+          chooseX: { min: 1, max: 3, bind: "x" },
+          chooseTargets: {
+            slot: "allies",
+            query: { categories: ["ally"], controller: "you" },
+            min: 1,
+            count: { kind: "var", name: "x" },
+          },
+        },
+      ],
+    },
+    effects: [
+      { kind: "addCounters", target: { kind: "self" }, counterType: "mark", amount: { kind: "const", value: 1 } },
+    ],
+  } satisfies AbilityDefinition);
+  const support2 = stubSupport({ id: "chosen-x-either", cost: 0, abilities: [either.ref] });
+  const single = stubAbility("chosen-x.single", {
+    trigger: { kind: "action" },
+    cost: {
+      chooseX: { min: 1, max: 1, bind: "x" },
+      chooseTargets: {
+        slot: "allies",
+        query: { categories: ["ally"], controller: "you" },
+        min: 1,
+        count: { kind: "var", name: "x" },
+      },
+    },
+    effects: [
+      { kind: "addCounters", target: { kind: "self" }, counterType: "mark", amount: { kind: "const", value: 1 } },
+    ],
+  } satisfies AbilityDefinition);
+  const support3 = stubSupport({ id: "chosen-x-single", cost: 0, abilities: [single.ref] });
+  const deps = depsOf(ability, either, single);
   let state = gameAtFirstTurn({
-    cards: [support, ally],
+    cards: [support, support2, support3, ally],
     deps,
-    deck: [support.id, ally.id, ally.id, ally.id, ally.id],
+    deck: [support.id, support2.id, support3.id, ally.id, ally.id, ally.id, ally.id],
   });
   const placed = playerCardIntoPlay(state, support.id);
   state = placed.state;
+  const placed2 = playerCardIntoPlay(state, support2.id);
+  state = placed2.state;
+  const placed3 = playerCardIntoPlay(state, support3.id);
+  state = placed3.state;
   const allies: InstanceId[] = [];
   for (let i = 0; i < 4; i++) {
     const next = playerCardIntoPlay(state, ally.id);
@@ -94,7 +140,11 @@ beforeAll(async () => {
   if (legal.kind !== "turn") throw new Error("not a turn");
   const entry = legal.legal.find((e) => e.action.kind === "useAbility" && e.action.instanceId === placed.id);
   if (!entry) throw new Error("the Action is not listed");
-  board = { state, deps, support: placed.id, allies, entry, abilityId: ability.ref.id };
+  const eitherEntry = legal.legal.find((e) => e.action.kind === "useAbility" && e.action.instanceId === placed2.id);
+  if (!eitherEntry) throw new Error("the either/or Action is not listed");
+  const singleEntry = legal.legal.find((e) => e.action.kind === "useAbility" && e.action.instanceId === placed3.id);
+  if (!singleEntry) throw new Error("the single-X Action is not listed");
+  board = { state, deps, support: placed.id, allies, entry, abilityId: ability.ref.id, eitherEntry, singleEntry };
 });
 
 describe("a chosen X sizes the in-play pick of a used ability", () => {
@@ -130,9 +180,55 @@ describe("a chosen X sizes the in-play pick of a used ability", () => {
     });
   });
 
-  test("with no X named the size is unknown: the picker falls back to the printed range", () => {
-    const { state, deps, entry } = board;
-    const choice = beginInPlayCostChoice(state, deps, entry);
-    expect(choice?.slots[0]?.min ?? 1).toBeGreaterThanOrEqual(1);
+  test("one payable X is never asked, so it is named for the picker: exactly X cards, Confirm waits for them", () => {
+    const { state, deps, singleEntry, allies } = board;
+    expect(singleEntry.costX).toEqual([1]);
+    expect(costChoicePromptFor(state, deps, singleEntry)).toBeNull();
+    const selection = mergedCostSelection(singleEntry);
+    expect(selection).toEqual({ x: 1 });
+    const choice = beginInPlayCostChoice(state, deps, singleEntry, selection)!;
+    expect(choice.slots.map(({ min, max }) => ({ min, max }))).toEqual([{ min: 1, max: 1 }]);
+    const after = (n: number) =>
+      inPlayCostChoiceView(
+        state,
+        deps,
+        allies.slice(0, n).reduce((c, id) => toggleInPlayPick(c, id), choice),
+      );
+    expect(after(0).canConfirm).toBe(false);
+    expect(after(1).canConfirm).toBe(true);
+    const costChoices = costChoicesOf(allies.slice(0, 1).reduce((c, id) => toggleInPlayPick(c, id), choice));
+    const attempt = tryPayment(
+      state,
+      "p1" as PlayerId,
+      singleEntry.action,
+      [],
+      { costSelection: selection!, costChoices },
+      deps,
+    );
+    if (!attempt.ok) throw new Error(attempt.message);
+    expect(attempt.command).toMatchObject({ costSelection: { x: 1 } });
+  });
+});
+
+describe("an X written inside an either/or branch sizes the pick on that branch", () => {
+  test("branch 1 with X=2: exactly two allies, and the play carries branch, X and the picks", () => {
+    const { state, deps, eitherEntry, allies } = board;
+    expect(eitherEntry.costXByBranch).toEqual([undefined, [1, 2, 3]]);
+    // Branch 0 (exhaust this card) has no counted pick: nothing to ask.
+    expect(beginInPlayCostChoice(state, deps, eitherEntry, { branch: 0 })).toBeNull();
+    const choice = beginInPlayCostChoice(state, deps, eitherEntry, { branch: 1, x: 2 })!;
+    expect(choice.slots.map(({ min, max }) => ({ min, max }))).toEqual([{ min: 2, max: 2 }]);
+    const picks = allies.slice(0, 2);
+    const costChoices = costChoicesOf(picks.reduce((c, id) => toggleInPlayPick(c, id), choice));
+    const attempt = tryPayment(
+      state,
+      "p1" as PlayerId,
+      eitherEntry.action,
+      [],
+      { costSelection: { branch: 1, x: 2 }, costChoices },
+      deps,
+    );
+    if (!attempt.ok) throw new Error(attempt.message);
+    expect(attempt.command).toMatchObject({ costSelection: { branch: 1, x: 2 }, costChoices: { allies: picks } });
   });
 });

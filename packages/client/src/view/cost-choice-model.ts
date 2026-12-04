@@ -278,7 +278,27 @@ export function impliedCostSelection(entry: LegalAction): CostSelection | undefi
  */
 export function mergedCostSelection(entry: LegalAction, picked?: CostSelection): CostSelection | undefined {
   const implied = impliedCostSelection(entry);
-  return implied || picked ? { ...implied, ...picked } : undefined;
+  const merged = implied || picked ? { ...implied, ...picked } : undefined;
+  // An X only one value can pay is never asked (`costChoicePromptFor`), so it is named here: the engine's own smallest,
+  // sent with the play, and what a pick sized by X reads (`beginInPlayCostChoice`).
+  const only = merged?.x === undefined ? onlyPayableX(entry, merged?.branch) : undefined;
+  return only === undefined ? merged : { ...merged, x: only };
+}
+
+/** The X an either/or branch's cost (or the cost itself) can pay: `costXByBranch[branch]` when listed, else `costX`. */
+function payableXs(entry: LegalAction, branch: number | undefined): readonly number[] {
+  if (entry.costXByBranch && branch !== undefined) return entry.costXByBranch[branch] ?? [];
+  // No branch named yet: the cost's own X (an either/or cost with its own outer `chooseX`), judged on the default branch.
+  return entry.costX ?? [];
+}
+
+/** The one X the cost can pay on `branch`, or undefined when none or several can. */
+function onlyPayableX(entry: LegalAction, branch: number | undefined): number | undefined {
+  const named = branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined);
+  // With several branches and none named, the list is the default branch's: not the one the player will pay.
+  if (entry.costXByBranch && named === undefined) return undefined;
+  const xs = payableXs(entry, named);
+  return xs.length === 1 ? xs[0] : undefined;
 }
 
 /**
@@ -334,7 +354,11 @@ export function costChoicePromptFor(
   // "Deal X damage to a character you control →" (`LegalAction.costX`, #1172): asked whenever more than one X can be
   // paid, so the engine's default (the smallest) is never taken for the player. Only the payable values are offered:
   // the list can have gaps (an X that would ask for more than can be paid in between).
-  const xs = [...(entry.costX ?? [])].sort((a, b) => a - b);
+  // On an either/or cost the X is the answered branch's own (`costXByBranch`, review of PR #1204: a `chooseX` written
+  // inside one branch, asked after the branch); with no list, or no branch known yet, the cost's own (`costX`).
+  const xs = [
+    ...payableXs(entry, answered.branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined)),
+  ].sort((a, b) => a - b);
   if (answered.x === undefined && xs.length > 1)
     return { kind: "counters", min: xs[0]!, max: xs[xs.length - 1]!, label: "X", selects: "x", values: xs };
   return null;

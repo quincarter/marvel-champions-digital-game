@@ -182,6 +182,58 @@ describe("cost-choice mode: a compound cost is asked one answer at a time", () =
     expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2, x: 3 })).toBeNull();
   });
 
+  // Review of PR #1204: a chooseX written inside an either/or branch (`LegalAction.costXByBranch`) is asked after the
+  // branch, from that branch's own list, and sent with the branch.
+  test("X in branch 2 only: none after branch 1, [1,2,3] after branch 2, and the selection carries both", () => {
+    const entry: LegalAction = { ...grandCollectionAction(), costXByBranch: [undefined, [1, 2, 3]] };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 0 })).toBeNull();
+    const afterBranch = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 });
+    expect(afterBranch).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 3] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, x: 2 })).toBeNull();
+    expect(mergedCostSelection(entry, { branch: 1, x: 2 })).toEqual({ branch: 1, x: 2 });
+  });
+
+  test("each branch offers its own X list, and a one-value list is not asked", () => {
+    const entry: LegalAction = {
+      ...grandCollectionAction(),
+      costXByBranch: [
+        [1, 2],
+        [2, 3, 4],
+      ],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 0 })).toMatchObject({ values: [1, 2] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ values: [2, 3, 4] });
+    const single: LegalAction = { ...entry, costXByBranch: [[2], [2, 3, 4]] };
+    expect(costChoicePromptFor(state, POOL_DEPS, single, { branch: 0 })).toBeNull();
+  });
+
+  test("a branch with an X list asks it on the one payable branch too, ahead of the cost's own costX", () => {
+    const entry: LegalAction = {
+      ...grandCollectionAction(),
+      costBranches: [1],
+      costX: [9],
+      costXByBranch: [undefined, [1, 2]],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)).toMatchObject({ values: [1, 2] });
+  });
+
+  test("an either cost with its own outer X, no branch named: costX is offered, and none is implied", () => {
+    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+    const entry: LegalAction = {
+      ...rest,
+      costX: [1, 2, 3],
+      costXByBranch: [
+        [1, 2, 3],
+        [1, 2, 3],
+      ],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)).toMatchObject({ selects: "x", values: [1, 2, 3] });
+    const lone: LegalAction = { ...rest, costX: [2], costXByBranch: [[2], [2, 3]] };
+    expect(mergedCostSelection(lone)).toBeUndefined();
+    expect(mergedCostSelection(lone, { branch: 0 })).toEqual({ branch: 0, x: 2 });
+  });
+
   test("a branch with no counter removal asks no count, though costCounters spans every branch", () => {
     const entry: LegalAction = { ...grandCollectionAction(), costCounters: { min: 0, max: 3 }, costX: [1, 2] };
     // Grand Collection's branches (exhaust your hero; spend 2 resources) remove no counters: straight to X.

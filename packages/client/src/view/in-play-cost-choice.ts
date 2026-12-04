@@ -116,13 +116,17 @@ function countedPickRange(
   abilityId: AbilityId | undefined,
   selection: CostSelection | undefined,
 ): { readonly min: number; readonly max: number } | null {
+  if (action.kind !== "playCard" && action.kind !== "useAbility") return null;
+  // A chosen X not yet answered leaves the size unknown. The controller asks X first, or names the one X that can be
+  // paid (`mergedCostSelection`), before this picker opens.
+  if (cost.chooseX && selection?.x === undefined) return null;
+  const count = cost.chooseTargets?.count;
+  if (!count) return null;
   const chosen: Record<string, number> =
     cost.chooseX && selection?.x !== undefined ? { [cost.chooseX.bind]: selection.x } : {};
-  if (action.kind !== "playCard" && action.kind !== "useAbility") return null;
+  // As `sizeCostPicks` reads it: the count under these vars, floored (a count below 1 chooses nothing). Costs the
+  // engine adds to the plan's vars before sizing (a selected cost's `vars`, `planCost`) are not read here.
   const sizeAt = (vars: Readonly<Record<string, number>>): number => {
-    const count = cost.chooseTargets?.count;
-    if (!count) return 0;
-    // As `sizeCostPicks` reads it: the count under these vars, floored (a count below 1 chooses nothing).
     const context = {
       selfInstanceId: action.instanceId,
       controllerId: playerId,
@@ -133,13 +137,10 @@ function countedPickRange(
     };
     return Math.max(0, Math.floor(resolveValue(state, count, context, deps)));
   };
-  // A chosen X not yet answered leaves the size unknown: the ability's own prompt asks X before this picker opens.
-  if (cost.chooseX && selection?.x === undefined) return null;
+  const least = action.kind === "playCard" ? minimumChosenX(state, deps, action.instanceId, abilityId) : 0;
   const sizes =
     action.kind === "playCard"
-      ? Array.from({ length: X_PICK_PROBE + 1 }, (_, i) =>
-          sizeAt({ ...chosen, [PRINTED_X_VAR]: minimumChosenX(state, deps, action.instanceId, abilityId) + i }),
-        )
+      ? Array.from({ length: X_PICK_PROBE + 1 }, (_, i) => sizeAt({ ...chosen, [PRINTED_X_VAR]: least + i }))
       : [sizeAt(chosen)];
   const sized = sizes.filter((n) => n >= 1);
   return sized.length === 0 ? null : { min: Math.min(...sized), max: Math.max(...sized) };
