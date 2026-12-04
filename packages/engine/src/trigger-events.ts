@@ -232,6 +232,14 @@ export type TriggerEventBody =
       readonly amount: number;
       /** The card whose ability heals it, read by `RuleSpec cannotBeHealed` (docs/phase7-wave6.md §3.12). */
       readonly sourceInstanceId?: InstanceId | null;
+      /**
+       * The player who heals it, and this event's player (`playerIs: "controller"`, `on.healed`'s `byYou`): the
+       * recovering player for a basic recovery; else the player resolving the heal effect, as `removeThreat.playerId`
+       * reads it (`threatRemoverOf`: the player using the ability, else the player its card acts for). Null or absent
+       * for healing no player does: an encounter card's effect. RRG 1.8 "You, Your" (p. 49), "Heal" (p. 22).
+       * Community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing: "After you heal 4 or more damage from Ben Grimm".
+       */
+      readonly playerId?: PlayerId | null;
     }
   | {
       readonly kind: "placeThreat";
@@ -2778,7 +2786,7 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
     case "damagePrevented":
       return of([event.preventerInstanceId], [event.targetInstanceId], []);
     case "healDamage":
-      return of([], [event.targetInstanceId], []);
+      return of([], [event.targetInstanceId], [event.playerId ?? null]);
     case "placeThreat":
       return of([event.sourceInstanceId], [event.schemeInstanceId], []);
     case "removeThreat":

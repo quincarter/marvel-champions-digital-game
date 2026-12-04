@@ -1808,6 +1808,7 @@ function executeHealDivide(
       targetInstanceId,
       amount: points,
       sourceInstanceId: frame.selfInstanceId,
+      playerId: threatRemoverOf(ctx, frame),
     })),
     effect.bind ? { frameId: frame.frameId, prefix: effect.bind } : null,
   );

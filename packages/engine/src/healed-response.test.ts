@@ -6,7 +6,9 @@
  *
  * Sources: RRG 1.8 "Recover, Recovery" (p. 36): the alter-ego heals damage equal to its REC; "Heal" (p. 22): healing
  * removes damage the character has sustained, so a heal on a character with less damage heals only what it had.
- * "Triggering Condition" (p. 45): the recovery and its healing share one response window.
+ * "Triggering Condition" (p. 45): the recovery and its healing share one response window. `byYou` ("After **you** heal"):
+ * only healing the Thing's controller does, their recovery or a heal effect they resolve, is heard; another player's
+ * heal on the same identity and an encounter card's are not (RRG 1.8 "You, Your", p. 49; "Heal", p. 22).
  */
 
 import { describe, expect, it } from "vitest";
@@ -20,15 +22,24 @@ import type { EffectSpec } from "./spec.js";
 import type { GameState } from "./state.js";
 import { depsOf, stubAbility } from "./testing/abilities.js";
 import { driveSession } from "./testing/drive.js";
-import { stubAlly, stubEvent, stubSupport } from "./testing/fixtures.js";
-import { gameAtFirstTurn, P1, playerCardIntoPlay, playFree } from "./testing/wave3.js";
+import { stubAlly, stubEnvironment, stubEvent, stubSupport } from "./testing/fixtures.js";
+import { TREACHERY } from "./testing/scenario.js";
+import {
+  copiesOf,
+  encounterCardInVillainArea,
+  gameAtFirstTurn,
+  P1,
+  P2,
+  playerCardIntoPlay,
+  playFree,
+} from "./testing/wave3.js";
 
 const def = (definition: AbilityDefinition) => definition;
 const n = (value: number) => ({ kind: "const", value }) as const;
 const yourIdentity = { kind: "identityOf", player: { kind: "controller" } } as const;
 
 /**
- * What `response(after.healed(YOUR_IDENTITY, { atLeast: 4 }), giveTough(yourIdentity))` compiles to, made forced here
+ * What `response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity))` compiles to, made forced here
  * so the driver uses it without a choice (the trigger is what is under test).
  */
 const THING_RESPONSE = stubAbility(
@@ -41,6 +52,7 @@ const THING_RESPONSE = stubAbility(
         on: "healDamage",
         targetIs: { categories: ["identity"], controller: "you" },
         requireResults: { amount: 4 },
+        playerIs: "controller",
       },
     },
     effects: [{ kind: "giveStatus", target: yourIdentity, status: "tough" }],
@@ -82,9 +94,28 @@ const MEND = heal("mend", yourIdentity);
 /** "Heal 4 damage from 'buddy'." */
 const MEND_ALLY = heal("mendally", { kind: "named", name: "buddy" });
 const BUDDY = stubAlly({ id: "buddy", cost: 0, atk: 1, thw: 1, hp: 8 });
+/** "Heal 4 damage from each other player's identity": played by P2, it heals P1's. */
+const MEND_OTHER = heal("mendother", { kind: "each", query: { categories: ["identity"], controller: "other" } });
+/** An environment: "Forced Response: After a player makes a basic recovery, heal 4 damage from each identity." */
+const SPRING_RESPONSE = stubAbility(
+  "spring.response",
+  def({
+    trigger: { kind: "response", forced: true, on: { on: "basicRecovery" } },
+    effects: [{ kind: "heal", target: { kind: "each", query: { categories: ["identity"] } }, amount: n(4) }],
+  }),
+);
+const SPRING = stubEnvironment({ id: "spring", abilities: [SPRING_RESPONSE.ref] });
 
-const CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY];
-const deps = depsOf(THING_RESPONSE, REC_UP, RECOVERED_RESPONSE, MEND.ability, MEND_ALLY.ability);
+const CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card, SPRING];
+const deps = depsOf(
+  THING_RESPONSE,
+  REC_UP,
+  RECOVERED_RESPONSE,
+  MEND.ability,
+  MEND_ALLY.ability,
+  MEND_OTHER.ability,
+  SPRING_RESPONSE,
+);
 const recover: Command = { type: "basicRecover", playerId: P1 };
 const identityOf = (state: GameState) => mustPlayer(state, P1).identity.instanceId;
 const toughOf = (state: GameState) => mustInstance(state, identityOf(state)).statuses.tough;
@@ -93,9 +124,22 @@ const withDamage = (state: GameState, id: InstanceId, damage: number): GameState
   instances: { ...state.instances, [id]: { ...mustInstance(state, id), damage } },
 });
 
-/** P1's alter-ego with `damage` damage and the given supports in play. */
+const PLAYER_CARDS = [THING, BRACE, RECOVERED, MEND.card, MEND_ALLY.card, BUDDY, MEND_OTHER.card];
+
+/** P1's alter-ego with `damage` damage and the given supports in play (P1 only). */
 function start(damage: number, ...supports: readonly (typeof THING)[]): GameState {
-  let state = gameAtFirstTurn({ cards: CARDS, deps, deck: CARDS.map((card) => card.id) });
+  return startWith(1, damage, ...supports);
+}
+
+/** As `start`, with `players` seats; P1 holds the supports. */
+function startWith(players: 1 | 2, damage: number, ...supports: readonly (typeof THING)[]): GameState {
+  let state = gameAtFirstTurn({
+    cards: CARDS,
+    deps,
+    players,
+    deck: PLAYER_CARDS.map((card) => card.id),
+    encounter: [SPRING.id, ...copiesOf(TREACHERY.id, 30)],
+  });
   for (const support of supports) state = playerCardIntoPlay(state, support.id).state;
   expect(mustPlayer(state, P1).identity.form).toBe("alterEgo");
   return withDamage(state, identityOf(state), damage);
@@ -169,6 +213,41 @@ describe("issue #1165: `on.healed` hears a basic recovery and a heal effect", ()
     const { state: after, events } = playFree(state, deps, MEND_ALLY.card.id);
     expect(healed(events)).toEqual([4]);
     expect(mustInstance(after, placed.id).damage).toBe(1);
+    expect(toughOf(after)).toBe(0);
+  });
+});
+
+describe("issue #1165: `on.healed` `byYou` hears only the healing its controller does (2 players)", () => {
+  it("your basic recovery that heals 4 gives the tough status card", () => {
+    const { state: after, events } = run(startWith(2, 5, THING, BRACE));
+    expect(healed(events)).toEqual([4]);
+    expect(toughOf(after)).toBe(1);
+    // The recovery's healing names the recovering player.
+    expect(
+      events.some((e) => e.type === "triggerEvent" && e.event.kind === "healDamage" && e.event.playerId === P1),
+    ).toBe(true);
+  });
+
+  it("another player's heal 4 on your identity does not", () => {
+    const state = startWith(2, 6, THING);
+    const { state: after, events } = playFree(state, deps, MEND_OTHER.card.id, P2);
+    expect(healed(events)).toEqual([4]);
+    expect(mustInstance(after, identityOf(after)).damage).toBe(2);
+    expect(toughOf(after)).toBe(0);
+  });
+
+  it("your own heal 4 card on your identity does", () => {
+    const { state: after, events } = playFree(startWith(2, 6, THING), deps, MEND.card.id);
+    expect(healed(events)).toEqual([4]);
+    expect(toughOf(after)).toBe(1);
+  });
+
+  it("an encounter card's heal 4 on your identity does not", () => {
+    // REC 3 heals 3 (not enough), then the environment heals 4: no player heals that 4.
+    const placed = encounterCardInVillainArea(startWith(2, 10, THING), SPRING.id);
+    const { state: after, events } = run(placed.state);
+    expect(healed(events)).toEqual(expect.arrayContaining([3, 4]));
+    expect(mustInstance(after, identityOf(after)).damage).toBe(3);
     expect(toughOf(after)).toBe(0);
   });
 });

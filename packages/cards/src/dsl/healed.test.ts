@@ -11,8 +11,8 @@ import { validateDefinition } from "./validate.js";
 import { YOUR_IDENTITY, yourIdentity } from "./values.js";
 
 describe("issue #1165 `on.healed`", () => {
-  it("Ever-Lovin' Blue-Eyed Thing's shape: after your identity heals 4 or more, give it a tough status card", () => {
-    const definition = response(after.healed(YOUR_IDENTITY, { atLeast: 4 }), giveTough(yourIdentity));
+  it("Ever-Lovin' Blue-Eyed Thing's shape: after you heal 4 or more from your identity, give it a tough status card", () => {
+    const definition = response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity));
     expect(validateDefinition(definition)).toEqual([]);
     expect(definition.trigger).toMatchObject({
       kind: "response",
@@ -20,8 +20,13 @@ describe("issue #1165 `on.healed`", () => {
         on: "healDamage",
         targetIs: { categories: ["identity"], controller: "you" },
         requireResults: { amount: 4 },
+        playerIs: "controller",
       },
     });
+  });
+
+  it("without byYou, anyone's healing (no player scope)", () => {
+    expect(on.healed(YOUR_IDENTITY, { atLeast: 4 })).not.toHaveProperty("playerIs");
   });
 
   it("with no amount, any healing at all (1 or more)", () => {

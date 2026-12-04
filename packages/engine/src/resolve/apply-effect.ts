@@ -817,6 +817,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           targetInstanceId: id,
           amount,
           sourceInstanceId: frame.selfInstanceId,
+          // The healing player, as for a threat removal: "after you heal" (`on.healed` `byYou`, issue #1165).
+          playerId: threatRemoverOf(ctx, frame),
         })),
         reportTo(effect.bind),
       );

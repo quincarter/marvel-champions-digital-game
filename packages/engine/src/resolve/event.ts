@@ -3184,10 +3184,19 @@ export function healRecovery(ctx: Ctx, identityId: InstanceId, leader: FrameId |
   pushEventsJoiningResponses(ctx, [heal], leader);
 }
 
-/** The `healDamage` event of `identityId`'s basic recovery as it would be made now: its current REC, its own source. */
+/**
+ * The `healDamage` event of `identityId`'s basic recovery as it would be made now: its current REC, its own source,
+ * healed by the recovering player (the identity's controller), so "after you heal" hears it (`on.healed` `byYou`).
+ */
 export function recoveryHealEvent(ctx: Ctx, identityId: InstanceId): Extract<TriggerEvent, { kind: "healDamage" }> {
   const rec = characterProfile(ctx.state, identityId, ctx.deps)?.rec ?? 0;
-  return { kind: "healDamage", targetInstanceId: identityId, amount: rec, sourceInstanceId: identityId };
+  return {
+    kind: "healDamage",
+    targetInstanceId: identityId,
+    amount: rec,
+    sourceInstanceId: identityId,
+    playerId: controllerOf(ctx.state, identityId),
+  };
 }
 
 /**

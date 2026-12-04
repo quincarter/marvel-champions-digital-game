@@ -178,8 +178,8 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
     attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase"),
   ),
   // "After you heal 4 or more damage from Ben Grimm, give him a tough status card" (community pack `the-thing-dh`,
-  // Ever-Lovin' Blue-Eyed Thing; #1165): `on.healed`, which hears a basic recovery's healing too.
-  "engine-only.healed": response(after.healed(YOUR_IDENTITY, { atLeast: 4 }), giveTough(yourIdentity)),
+  // Ever-Lovin' Blue-Eyed Thing; #1165): `on.healed` `byYou`, which hears your basic recovery's healing too.
+  "engine-only.healed": response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity)),
   // "The minion with the lowest SCH gets +1 ATK and +1 SCH" (community pack `the-thing-dh`, Pulling The Strings;
   // #1181): `TargetQuery.rankedBy`, a constant's target ranked by a stat among the cards in play.
   "engine-only.ranked-by": constant(
