@@ -261,6 +261,7 @@ import { isUnpreventableDamage } from "./unpreventable.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
 import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
+import { openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
   beingRevealed,
@@ -2095,13 +2096,18 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         how: "effect",
         ...madeBy,
       } as const;
+      // `bind`: the cards really discarded (`resolve/discarded-this-way.ts`); one a "would discard" interrupt replaced
+      // is not one.
+      const bound = effect.bind !== undefined ? { frameId: frame.frameId, prefix: effect.bind } : undefined;
+      if (bound) openDiscardBind(ctx, bound);
       for (const playerId of resolvePlayers(ctx.state, effect.player, context)) {
         // A filter narrows the pool the random pick draws from, by excluding everything that doesn't match.
         const excluded = filter
           ? mustPlayer(ctx.state, playerId).hand.filter((id) => !matchesQuery(ctx.state, id, filter, context))
           : [];
         if (!listensForWouldDiscard(ctx.deps)) {
-          discardRandomFromHand(ctx, playerId, amount, excluded, by);
+          for (const id of discardRandomFromHand(ctx, playerId, amount, excluded, by))
+            recordIfDiscarded(ctx, bound, id);
           continue;
         }
         // With an ability that hears "would discard a card you control" in the game (docs/phase7-wave9.md §4.1 Q20):
@@ -2110,8 +2116,12 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           kind: "hand",
           random: true,
           ...madeBy,
+          ...(bound ? { reportTo: bound } : {}),
         });
-        for (const id of split.now) discardFromHand(ctx, playerId, id, by);
+        for (const id of split.now) {
+          discardFromHand(ctx, playerId, id, by);
+          recordIfDiscarded(ctx, bound, id);
+        }
         waiting.push(...split.waiting);
       }
       if (waiting.length > 0) pushEvents(ctx, waiting);
@@ -2476,6 +2486,12 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       return;
     case "discardFromPlay": {
       const source = leaveSourceOf(ctx, frame);
+      // `bind`: the cards really discarded, and how many (`resolve/discarded-this-way.ts`); a defeat binds nothing.
+      const bound =
+        effect.bind !== undefined && effect.defeated !== true
+          ? { frameId: frame.frameId, prefix: effect.bind }
+          : undefined;
+      if (bound) openDiscardBind(ctx, bound);
       for (const id of targets(effect.target)) {
         // A card already discarded, or out of the game, is not in play to be discarded from (RRG 1.8 "In Play and Out
         // of Play", p. 23): "Discard this card" of an ability that resumed after its card left ("Krahllak's Blessing").
@@ -2484,7 +2500,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // "Players cannot discard attachments that are attached to friendly characters." (§3.44 of wave 4.)
         else if (frame.byPlayer && playersCannotDiscard(ctx.state, ctx.deps, id, context.controllerId)) {
           emit(ctx, { type: "discardRefused", instanceId: id });
-        } else discardFromPlay(ctx, id, source, false, effectDiscarderOf(ctx, frame, effect.target, context));
+        } else discardFromPlay(ctx, id, source, false, effectDiscarderOf(ctx, frame, effect.target, context), bound);
       }
       return;
     }

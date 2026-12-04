@@ -1,6 +1,7 @@
 /** Card selectors and bulk card moves used by effects. */
 
 import { announceDeckTops } from "../deck-top.js";
+import { recordIfDiscarded } from "./discarded-this-way.js";
 import type { CardId } from "@mc/content";
 import {
   type Ctx,
@@ -1239,6 +1240,9 @@ export function applyLeavingPlay(ctx: Ctx, frame: Frame<"event">): boolean {
   }
   const left = inPlay && !cardsInPlay(ctx.state).includes(id);
   const where = locateCard(ctx.state, id);
+  // A bound discard's card (`discardFromPlay.bind`): "discarded this way" only if it landed in a discard pile, not where
+  // an interrupt's "instead" sent it (`resolve/discarded-this-way.ts`).
+  if (left) recordIfDiscarded(ctx, frame.reportTo, id);
   updateFrame(ctx, frame.frameId, (f) => {
     if (f.kind !== "event" || f.event.kind !== "cardLeavesPlay") return f;
     const { leaving: _, ...rest } = f.event;

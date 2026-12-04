@@ -1859,6 +1859,9 @@ function bindsOf(effect: EffectSpec, scope: Scope): void {
     case "putIntoPlay":
     case "putIntoPlayAsHost":
     case "addVillain":
+    // The cards a discard really discarded and `<bind>.count` (`resolve/discarded-this-way.ts`).
+    case "discardFromPlay":
+    case "discardFromHand":
     // An effect's play: the card played and `<bind>.count`, 0 when none was ("If you do"; #1173).
     case "playFromHand":
       if (effect.bind) {

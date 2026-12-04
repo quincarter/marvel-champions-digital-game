@@ -73,6 +73,7 @@ import {
   createCtx,
   type Ctx,
   emit,
+  findFrame,
   moveCard,
   popFrame,
   pushFrames,
@@ -81,6 +82,7 @@ import {
   updateFrame,
   updatePlayer,
 } from "../ctx.js";
+import { openDiscardBind, recordIfDiscarded } from "./discarded-this-way.js";
 import {
   addLastingEffect,
   areaCostReductionFor,
@@ -2363,7 +2365,18 @@ function executeDiscardFromHand(
   const players = resolvePlayers(ctx.state, effect.player, context).filter(
     (id) => getPlayer(ctx.state, id)?.eliminated === false,
   );
-  const vars: Record<string, number> = { ...frame.vars };
+  // `bind`: the cards really discarded (`resolve/discarded-this-way.ts`), written on the frame as they go; the frame is
+  // read back after each write, since it is set again below.
+  const bound = effect.bind !== undefined ? { frameId: frame.frameId, prefix: effect.bind } : undefined;
+  const reread = (): void => {
+    const current = findFrame(ctx.state, frame.frameId);
+    if (current?.kind === "effects") frame = current;
+  };
+  if (bound) {
+    openDiscardBind(ctx, bound);
+    reread();
+  }
+  let vars: Record<string, number> = { ...frame.vars };
   let index = vars[`${DISCARD_HAND}index`] ?? 0;
   if (frame.answer !== null) {
     const answering = players[index];
@@ -2383,9 +2396,20 @@ function executeDiscardFromHand(
         ctx,
         frame.answer.map((optionId) => asInstanceId(optionId)),
         by,
-        { kind: "hand", ...(by.madeBy !== undefined ? { madeBy: by.madeBy } : {}) },
+        {
+          kind: "hand",
+          ...(by.madeBy !== undefined ? { madeBy: by.madeBy } : {}),
+          ...(bound ? { reportTo: bound } : {}),
+        },
       );
-      for (const id of now) discardFromHand(ctx, answering, id, by);
+      for (const id of now) {
+        discardFromHand(ctx, answering, id, by);
+        recordIfDiscarded(ctx, bound, id);
+      }
+      if (bound) {
+        reread();
+        vars = { ...frame.vars };
+      }
       if (waiting.length > 0) {
         setFrame(ctx, { ...frame, answer: null, vars: { ...vars, [`${DISCARD_HAND}index`]: index } });
         pushEvents(ctx, waiting);

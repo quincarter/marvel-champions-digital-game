@@ -394,8 +394,17 @@ export const replaceStatus = (target: TargetRef, from: StatusName, to: StatusNam
 });
 export const exhaust = (target: TargetRef): EffectSpec => ({ kind: "exhaust", target });
 export const ready = (target: TargetRef): EffectSpec => ({ kind: "ready", target });
-/** "Discard X" for a card in play. */
-export const discard = (target: TargetRef): EffectSpec => ({ kind: "discardFromPlay", target });
+/**
+ * "Discard X" for a card in play. `bind`: the cards really discarded go to that slot and their number to
+ * `<bind>.count`; a card whose discard an "instead" replaced (sent to a hand, a deck, under a card, out of the game) is
+ * not one. "Each player discards an ally they control. If no ally was discarded this way, …" reads it with
+ * `not(refMatches(chosen(bind), query("ally"), { anywhere: true }))` (`EffectSpec discardFromPlay.bind`).
+ */
+export const discard = (target: TargetRef, opts: { readonly bind?: string } = {}): EffectSpec => ({
+  kind: "discardFromPlay",
+  target,
+  ...withBind(opts.bind),
+});
 /**
  * "Defeat a non-[Elite] minion." (Nova Prime, `stld` 17002; docs/phase7-wave3.md §3.9): a character defeated by
  * effect rather than by damage. Everything that sees an ordinary defeat sees this one (interrupts, When Defeated,
@@ -2381,17 +2390,21 @@ export const setVar = (name: string, value: Amount): EffectSpec => ({ kind: "set
  * `filter` narrows which hand cards count: "1 resource of any type" (Power Drain) is `{ filter: ANY_RESOURCE }`, a
  * card with a printed resource icon of any of the four types. A player holding fewer matching cards than `n`
  * discards every matching one they hold.
+ *
+ * `bind`: the cards really discarded and `<bind>.count`, as `discard`'s; a card a "would be discarded" interrupt kept
+ * in the hand is not one.
  */
 export const discardFromHand = (
   n: Amount,
   player: PlayerRef = you,
-  opts: { readonly random?: boolean; readonly filter?: TargetQuery } = {},
+  opts: { readonly random?: boolean; readonly filter?: TargetQuery; readonly bind?: string } = {},
 ): EffectSpec => ({
   kind: "discardFromHand",
   player,
   amount: amount(n),
   ...(opts.random ? { random: true } : {}),
   ...(opts.filter ? { filter: opts.filter } : {}),
+  ...withBind(opts.bind),
 });
 
 /**

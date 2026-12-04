@@ -42,6 +42,7 @@ import type { GameState } from "../state.js";
 import type { OutOfPlayDiscard, TriggerEvent } from "../trigger-events.js";
 import { moveCardsTo } from "./cards.js";
 import { dropFromBoundSet, recountDeckDiscardIcons } from "./deck-discard.js";
+import { recordIfDiscarded } from "./discarded-this-way.js";
 import { heard } from "./triggers.js";
 
 type BeingDiscarded = Extract<TriggerEvent, { kind: "cardBeingDiscarded" }>;
@@ -168,6 +169,7 @@ export function applyWouldDiscard(ctx: Ctx, event: BeingDiscarded): boolean {
       how: "effect",
       ...(event.discard.madeBy !== undefined ? { madeBy: event.discard.madeBy } : {}),
     });
+    recordIfDiscarded(ctx, event.discard.reportTo, event.instanceId);
     return true;
   }
   const { boundOn } = event.discard;

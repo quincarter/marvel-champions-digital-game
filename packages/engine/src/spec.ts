@@ -4763,6 +4763,9 @@ export type EffectSpec =
    * card they hold and no more (the same "do what you can" the random form already uses; ruling, Feb 28, 2026 (4)).
    *
    * `random` discards at random instead of asking, and honors `filter` the same way.
+   *
+   * `bind`: the cards this effect really discarded are bound to that slot and their number is `<bind>.count`, as
+   * `discardFromPlay.bind` (`resolve/discarded-this-way.ts`): a card whose discard an "instead" replaced is not one.
    */
   | {
       readonly kind: "discardFromHand";
@@ -4770,6 +4773,7 @@ export type EffectSpec =
       readonly amount: ValueSpec;
       readonly random?: boolean;
       readonly filter?: TargetQuery;
+      readonly bind?: string;
     }
   /** Turns the top N encounter cards faceup without revealing them (RRG "Search"). */
   | {
@@ -4918,12 +4922,21 @@ export type EffectSpec =
    * owner's hand instead of discarding it", Regroup; a constant `defeatDestination`). Victory X still wins, since the
    * victory display replaces the defeat's placement, not a discard (docs/phase7-wave3.md §3.45). Set by the engine's
    * ally and minion defeat, which leaves play only after its When Defeated abilities (RRG 1.8 p. 48).
+   *
+   * `bind` (not with `defeated`): the cards this discard really put in a discard pile are bound to that slot, in the
+   * order they landed, and their number is `<bind>.count` (0 when none was): "If no ally was discarded this way"
+   * (Incited Conflict, community pack Namor) is `not(refMatches(chosen(bind), query("ally"), { anywhere: true }))`.
+   * RRG 1.8 "Discard" (p. 16) and "Replacement Effect" (p. 37): a card an "instead" sent elsewhere (a hand, a deck,
+   * under a card, out of the game), a cancelled leaving, a card that could not leave play ("cannot leave play",
+   * Permanent) and a discard players cannot make are not "discarded this way"; a card a response moves on after it
+   * reached the discard pile still is. `resolve/discarded-this-way.ts`.
    */
   | {
       readonly kind: "discardFromPlay";
       readonly target: TargetRef;
       readonly defeated?: boolean;
       readonly insteadTo?: DefeatPlacement;
+      readonly bind?: string;
     }
   /**
    * "Create 'The Collection' game area" (The Grand Collection 1A, `gmw` 16073a): an empty scenario out-of-play area named

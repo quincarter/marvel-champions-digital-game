@@ -445,6 +445,7 @@ describe("engine-only DSL primitives", () => {
       "engine-only.damage-prevented",
       "engine-only.deck-discard-at",
       "engine-only.defeated-without-threat",
+      "engine-only.discard-bind",
       "engine-only.discard-statuses",
       "engine-only.discarded-by-you",
       "engine-only.double-next-card-spent",

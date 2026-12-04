@@ -160,6 +160,8 @@ import { find } from "./values.js";
 import { afterThatCardPlayed } from "./effects.js";
 // Who a "deal X damage to a character you control →" cost actually damaged (Twice the Genius, `powerhouse-dh`).
 import { refMatches } from "./values.js";
+// Incited Conflict (community pack Namor).
+import { discardFromHand } from "./effects.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -705,6 +707,14 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       eventTarget,
       addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
     ),
+  ),
+  // "If no ally was discarded this way" (Incited Conflict, community pack Namor), not its printed text: discard every
+  // ally (`discard`'s `bind`) and 1 random card from each player's hand (`discardFromHand`'s `bind`), then, if no ally
+  // was really discarded (an "instead" elsewhere is not one), draw as many cards as were discarded from hands.
+  "engine-only.discard-bind": whenRevealed(
+    discard(each(query("ally")), { bind: "gone" }),
+    discardFromHand(1, eachPlayer, { random: true, bind: "goneFromHand" }),
+    ifThen(not(refMatches(chosen("gone"), query("ally"), { anywhere: true })), draw(varOf("goneFromHand.count"))),
   ),
 };
 

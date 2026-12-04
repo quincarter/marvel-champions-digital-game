@@ -349,6 +349,9 @@ describe("dslFeatures", () => {
     }
     // "The villain attacks Vibranium Vault. (This attack can be defended against.)" (Doom (Vibranium Heist), #1201).
     expect(SUPPORTED_DSL_FEATURES).toContain("effect:enemyAttack.targetCard");
+    // "If no ally was discarded this way" (community pack Namor, Incited Conflict): a discard's bind.
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromPlay.bind");
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:discardFromHand.bind");
   });
 
   it("TARGET_QUERY_FIELDS is every field of the engine's TargetQuery interface", () => {
