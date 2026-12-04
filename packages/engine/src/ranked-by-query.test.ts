@@ -98,7 +98,10 @@ describe("`TargetQuery.rankedBy` in a constant's target", () => {
     expect(stats(state, alsoOne)).toEqual({ atk: 2, sch: 1 });
   });
 
-  it("the pick holds while it is still tied, and moves on when it leaves play", () => {
+  // Known gap (stopgap): a tie goes to the first tied card in play order, recomputed on every read. The ruling of
+  // 2025-03-16 (Thunderbolt Backup) has the first player choose, and the choice may stay while still tied: a tie
+  // that forms later with a minion earlier in play order moves the bonus here, where the first player could keep it.
+  it("a tie goes to the first tied minion in play order, and moves on when it leaves play", () => {
     const { state, ids } = engage(game(), ONE.id, ALSO_ONE.id);
     const [one, alsoOne] = ids as [InstanceId, InstanceId];
     // Another minion arriving with a higher SCH, and damage on the chosen one, change nothing.

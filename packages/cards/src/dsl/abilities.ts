@@ -3651,8 +3651,9 @@ export const on = {
    * less damage heals only what it had, and one with none heals nothing and is not heard (RRG 1.8 "Heal", p. 22:
    * healing removes damage the character "has sustained"). `atLeast` (default 1): at least that much healed at once.
    * Community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing: `response(after.healed(YOUR_IDENTITY, { atLeast: 4 }),
-   * giveTough(yourIdentity))`. A response pattern only, since the amount is known once the healing has resolved; "when
-   * X would heal" is an interrupt to the same event, not this pattern.
+   * giveTough(yourIdentity))`. A response pattern only: `healDamage` is announced at its response step, so it has no
+   * interrupt window. Not heard: healing paid as a cost (`cost.healIdentity`) and damage moved off a character, which
+   * heal without a `healDamage` event.
    */
   healed: (who: Who, opts: { readonly atLeast?: number } = {}): EventPattern =>
     pattern("healDamage", asTarget(who), { requireResults: { amount: opts.atLeast ?? 1 } }),
