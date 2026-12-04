@@ -29,6 +29,7 @@ import type {
   CampaignStepTrace,
   CampaignValue,
   CollectionFilter,
+  HeroSwitchOffer,
   LogValue,
   LogWrite,
   LogWriteMode,
@@ -401,6 +402,10 @@ export function campaignValues(run: CampaignRun, value: CampaignValue): readonly
   }
 }
 
+/** Whether two identity card ids are the same hero, whichever face (`x.pack.01a` and `x.pack.01`) each names. */
+export const sameIdentity = (a: string, b: string): boolean =>
+  a === b || a.replace(/(?<=\d)[a-z]$/, "") === b.replace(/(?<=\d)[a-z]$/, "");
+
 const zero: CampaignValue = { kind: "const", value: 0 };
 
 export const campaignNumber = (run: CampaignRun, value: CampaignValue): number =>
@@ -462,6 +467,8 @@ export function evaluateCampaignPredicate(run: CampaignRun, predicate: CampaignP
       return slotFilled(run, predicate.slot);
     case "modes":
       return matchesModes(run.modes, predicate.of);
+    case "seatPlays":
+      return run.working.seats.some((seat) => sameIdentity(seat.identityCardId, predicate.identity));
     case "not":
       return !evaluateCampaignPredicate(run, predicate.of);
     case "and":
@@ -1206,6 +1213,22 @@ export function runCampaignOp(run: CampaignRun, op: CampaignOp, instruction: Cam
               grantCard(run, seatNumber, cardId as CardId, op.permanence, op.deckSize, op.inclusion);
             }
           }
+        });
+      }
+      return;
+    case "offerHeroSwitch":
+      for (const seatNumber of targetSeats(run, op.seat)) {
+        if (seatNumber === null) continue;
+        run.working.seats = run.working.seats.map((seat) => {
+          if (seat.seatNumber !== seatNumber || sameIdentity(seat.identityCardId, op.identity)) return seat;
+          const open = seat.heroSwitchOffers ?? [];
+          if (open.some((offer) => sameIdentity(offer.identityCardId, op.identity))) return seat;
+          const offer: HeroSwitchOffer = {
+            identityCardId: op.identity as CardId,
+            ...(op.record !== undefined ? { record: op.record.map((write) => ({ ...write })) } : {}),
+            ...(op.keepGrants !== undefined ? { keepGrants: op.keepGrants } : {}),
+          };
+          return { ...seat, heroSwitchOffers: [...open, offer] };
         });
       }
       return;

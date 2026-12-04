@@ -502,6 +502,8 @@ const INTRODUCED_IN: Record<GlossaryId, Intro> = {
   prerequisite: { box: "cycle11" },
   starting: { box: "cycle11" },
   vulnerable: { box: "cycle9" },
+  // A community pack's keyword (`brainstorm-dh`, #1169): no box of the app's pool prints it.
+  focus: { box: "later" },
   // Status cards: all three are in the Core Set.
   confused: { box: "core" },
   stunned: { box: "core" },
@@ -1005,6 +1007,15 @@ const KEYWORD_RAW: Record<KeywordName, UntaggedEntry<KeywordName>> = {
     // 61034, Innate Perception 61036, Innate Inspiration 61037) and the Fear No Evil rulebook, p. 3. No RRG entry.
     sources: [{ kind: "insert-not-in-repo", product: "Fear No Evil rulebook, p. 3" }],
     unverified: true,
+  },
+  focus: {
+    id: "focus",
+    kind: "keyword",
+    displayName: "Focus",
+    definition:
+      "A resource from a card with Focus is a Focus resource. If you pay for a card using only Focus resources, its resource cost is reduced by 1.",
+    // A community pack's keyword, defined only by its reminder text (issue #1169).
+    sources: [{ kind: "card", cards: "Brainstorming (community pack Brainstorm)" }],
   },
 };
 

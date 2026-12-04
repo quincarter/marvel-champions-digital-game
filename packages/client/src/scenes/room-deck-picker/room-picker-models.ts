@@ -33,8 +33,8 @@ export const MIN_TILE = { narrow: 140, wide: 176 } as const;
 const CORE_ASPECTS: readonly string[] = ["aggression", "justice", "leadership", "protection", "basic", "pool"];
 
 /** A hero's face as the picture the elements draw: the hero's own picture, or the identity's scan, on the plain ground. */
-export function heroPictureSource(cardId: string, leases: PackLeases): PictureSource {
-  const picture = heroPictureOf(currentCardsById().get(cardId), leases);
+export function heroPictureSource(cardId: string, leases: PackLeases, printing?: string): PictureSource {
+  const picture = heroPictureOf(currentCardsById().get(cardId), leases, "tile", undefined, printing);
   return {
     src: picture.src,
     fill: "var(--mc-fill-spent)",
@@ -82,6 +82,7 @@ function listRowOf(row: PickerRow, picture: PictureSource): McDeckRowModel {
     ...(row.checking ? { mark: "…" } : {}),
     picture,
     cardId: row.cardId,
+    ...(row.identityPrinting !== undefined ? { identityPrinting: row.identityPrinting } : {}),
     ...(row.current ? { heavy: true } : {}),
     seatLabel: t("room.picker.choose"),
     disabled: row.seatable ? null : (row.blockedReason ?? t("room.picker.stillChecking")),
@@ -93,9 +94,15 @@ function listRowOf(row: PickerRow, picture: PictureSource): McDeckRowModel {
 
 /** One deck as a tile or a row. */
 function itemOf(row: PickerRow, mode: PickerViewMode, selected: string | null, leases: PackLeases): DeckGridItem {
-  const picture = heroPictureSource(row.cardId, leases);
+  const picture = heroPictureSource(row.cardId, leases, row.identityPrinting);
   const heavy = row.current || row.id === selected;
-  const base = { id: row.id, cardId: row.cardId, picture, heavy };
+  const base = {
+    id: row.id,
+    cardId: row.cardId,
+    ...(row.identityPrinting !== undefined ? { identityPrinting: row.identityPrinting } : {}),
+    picture,
+    heavy,
+  };
   if (mode === "list") return { ...base, lines: [], stripe: [], row: { ...listRowOf(row, picture), heavy } };
   const status = deckStatusOf(row, tPlural("room.deck.cards", row.cards));
   const who = [row.heroName, row.aspects].filter((p) => p !== "").join(" · ");
@@ -163,7 +170,8 @@ export function deckDetailsModelOf(details: DeckDetails, leases: PackLeases): De
         : null;
   return {
     cardId: details.cardId,
-    picture: heroPictureSource(details.cardId, leases),
+    ...(details.identityPrinting !== undefined ? { identityPrinting: details.identityPrinting } : {}),
+    picture: heroPictureSource(details.cardId, leases, details.identityPrinting),
     title: details.title,
     who: [details.heroName, details.aspects].filter((p) => p !== "").join(" · "),
     counts: [details.countText, details.averageCostText].filter((p): p is string => p !== null).join(" · "),

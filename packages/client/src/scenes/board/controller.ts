@@ -45,7 +45,16 @@ import {
 } from "../../view/change-form-choice.js";
 import type { BoardModel } from "../../view/board-model.js";
 import { characterPanel } from "../../view/board-model.js";
-import { costChoicePromptFor, mergedCostSelection, type CostChoicePrompt } from "../../view/cost-choice-model.js";
+import {
+  costChoicePromptFor,
+  costCountValues,
+  counterTypesPromptFor,
+  mergedCostSelection,
+  stepperMove,
+  stepperStart,
+  withCounterTypes,
+  type CostChoicePrompt,
+} from "../../view/cost-choice-model.js";
 import type { CostReductionOption } from "../../view/cost-reduction-model.js";
 import {
   beginDiscardChoice,
@@ -1403,6 +1412,7 @@ export class BoardController {
     ) {
       return;
     }
+    // `example` names no X of its own choosing: a cost with a choice of X asked above, else the engine's default stands.
     let aimed: Command = entry.example;
     if (target !== null && game) {
       const built = this.#freeAimed(game, entry, target, controllerId, aim.costChoices);
@@ -1533,6 +1543,8 @@ export class BoardController {
     if (this.#tryOpenCostChoice(entry, target, null)) return;
     if (this.#tryOpenInPlayCost(entry, target, null)) return;
     if (entry.needsPayment && this.#openPayment(entry, target)) return;
+    // No X is named: the engine's default (the smallest payable X, `LegalAction.costX`) stands in, and a cost with
+    // several payable Xs has already asked above.
     void this.#send(entry.example);
   }
 
@@ -1667,19 +1679,67 @@ export class BoardController {
    * (docs/phase7-wave3.md §3.32, §3.36; `view/cost-choice-model.ts`). Returns false when there is nothing to ask —
    * no such cost, or only one legal answer — so the caller falls through to its usual payment/dispatch path.
    */
-  #tryOpenCostChoice(entry: LegalAction, target: InstanceId | null, controllerId: PlayerId | null): boolean {
+  #tryOpenCostChoice(
+    entry: LegalAction,
+    target: InstanceId | null,
+    controllerId: PlayerId | null,
+    answers: CostSelection = {},
+  ): boolean {
     const { game } = appSession().store.state;
     if (!game) return false;
-    const prompt = costChoicePromptFor(game, gameDeps(), entry);
+    const prompt = costChoicePromptFor(game, gameDeps(), entry, answers);
     if (!prompt) return false;
-    this.#selection = { kind: "choosingCostSelection", action: entry, target, controllerId, prompt };
+    this.#costPromptSerial += 1;
+    this.#selection = {
+      kind: "choosingCostSelection",
+      action: entry,
+      target,
+      controllerId,
+      prompt,
+      stepIndex: stepperStart(),
+      answers,
+    };
     this.#host.redraw();
     return true;
   }
 
+  #costPromptSerial = 0;
+
+  /**
+   * Counts cost prompts opened. Every prompt of a compound cost is the same selection kind, so a bar focus would carry
+   * from one to the next; the board resets it to the first stop when this changes.
+   */
+  costPromptSerial(): number {
+    return this.#costPromptSerial;
+  }
+
+  /** The stepper's current value for the open counter prompt, or null outside one. */
+  costStepValue(): number | null {
+    const s = this.#selection;
+    if (s.kind !== "choosingCostSelection" || s.prompt.kind !== "counters") return null;
+    return costCountValues(s.prompt)[s.stepIndex] ?? null;
+  }
+
+  /** Steps the open prompt's stepper one value (sparse payable values are skipped over), then redraws. */
+  stepCostX(delta: number): void {
+    const s = this.#selection;
+    if (s.kind !== "choosingCostSelection" || s.prompt.kind !== "counters") return;
+    this.#selection = { ...s, stepIndex: stepperMove(s.stepIndex, delta, costCountValues(s.prompt).length) };
+    this.#host.redraw();
+  }
+
+  /** Pays the stepper's held value. */
+  async confirmCostStep(): Promise<void> {
+    const value = this.costStepValue();
+    if (value !== null) await this.chooseCostCounters(value);
+  }
+
   /** The branch/counter prompt open right now, or null outside that mode. */
   costChoiceView(): CostChoicePrompt | null {
-    return this.#selection.kind === "choosingCostSelection" ? this.#selection.prompt : null;
+    const selection = this.#selection;
+    return selection.kind === "choosingCostSelection" || selection.kind === "choosingCounterTypes"
+      ? selection.prompt
+      : null;
   }
 
   /**
@@ -1696,7 +1756,7 @@ export class BoardController {
     if (!game) return false;
     // The one payable branch when nobody asked which: Confirm's payment step reads its cost, not the first branch's.
     const selection = mergedCostSelection(entry, costSelection);
-    const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection?.branch);
+    const choice = beginInPlayCostChoice(game, gameDeps(), entry, selection);
     if (!choice) return false;
     this.#selection = {
       kind: "choosingInPlayCost",
@@ -1831,16 +1891,36 @@ export class BoardController {
     await this.#continueWithCostSelection({ branch });
   }
 
+  /**
+   * Which counters an "any type" counter cost takes (`counterTypesPromptFor`, review of #1172): the command that waited
+   * on it goes on with them named, as it would have gone (`#send`).
+   */
+  async chooseCostCounterTypes(counterTypes: Readonly<Record<string, number>>): Promise<void> {
+    if (this.#readOnly || this.#selection.kind !== "choosingCounterTypes") return;
+    const { command, payment } = this.#selection;
+    await this.#send(withCounterTypes(command, counterTypes), payment);
+  }
+
   /** Picks how many counters an "up to N" cost removes, then continues as usual. */
   async chooseCostCounters(counters: number): Promise<void> {
     if (this.#readOnly) return;
-    await this.#continueWithCostSelection({ counters });
+    // The same number picker asks a cost's X (`selects: "x"`, #1172).
+    const asksX =
+      this.#selection.kind === "choosingCostSelection" &&
+      this.#selection.prompt.kind === "counters" &&
+      this.#selection.prompt.selects === "x";
+    await this.#continueWithCostSelection(asksX ? { x: counters } : { counters });
   }
 
   async #continueWithCostSelection(costSelection: CostSelection): Promise<void> {
     if (this.#selection.kind !== "choosingCostSelection") return;
     const { action, target, controllerId } = this.#selection;
+    // Keep the earlier answers, and ask the next prompt the cost still owes (branch, then counters, then X) before
+    // anything is paid or sent; Cancel at any step drops the whole play.
+    const answered: CostSelection = { ...this.#selection.answers, ...costSelection };
     this.#selection = { kind: "idle" };
+    if (this.#tryOpenCostChoice(action, target, controllerId, answered)) return;
+    costSelection = answered;
     if (this.#tryOpenInPlayCost(action, target, controllerId, costSelection)) return;
     if (this.#openPayment(action, target, controllerId, costSelection)) return;
     // Nothing to pay (a free branch, or a fixed cost the engine already sizes) — build the command directly, the
@@ -1856,7 +1936,7 @@ export class BoardController {
       {
         target,
         ...(controllerId ? { controllerId } : {}),
-        ...optionalSelection(withEntryPayers(action, costSelection)),
+        ...optionalSelection(withEntryPayers(action, mergedCostSelection(action, costSelection))),
         ...paymentIntoOf({ into: intoOf(action) ?? null }),
       },
       gameDeps(),
@@ -2069,6 +2149,14 @@ export class BoardController {
    */
   async #send(command: Command, payment: PaymentState | null = null): Promise<void> {
     const { game, perspectiveId } = appSession().store.state;
+    // Every way a play or an ability use is sent passes here, so its "remove a counter of any type" cost is asked here:
+    // which counters go is the payer's (Energy Surge; review of #1172), once its picks and payment are made.
+    const counterTypes = game ? counterTypesPromptFor(game, gameDeps(), command) : null;
+    if (counterTypes) {
+      this.#selection = { kind: "choosingCounterTypes", command, payment, prompt: counterTypes };
+      this.#host.redraw();
+      return;
+    }
     const helpers =
       game && perspectiveId !== null
         ? consentHelpersOf(game, perspectiveId, command, payment ? allianceHelpersOf(game, perspectiveId, payment) : [])

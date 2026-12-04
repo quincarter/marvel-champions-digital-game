@@ -23,4 +23,6 @@ export interface DossierPageModel {
   readonly body: DossierBodyModel | null;
   /** The Heroes tab's one action ("EDIT HAWKEYE'S DECK"); null for none. */
   readonly edit: DossierEditBarModel | null;
+  /** "SWITCH TO NAMOR": the chosen seat holds an open hero switch; absent or null for none. */
+  readonly switchHero?: DossierEditBarModel | null;
 }

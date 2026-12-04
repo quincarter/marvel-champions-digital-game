@@ -433,6 +433,18 @@ describe("promptTitleOf, restricted discard", () => {
   });
 });
 
+describe("promptTitleOf, a tie for a ranked constant (#1183)", () => {
+  test("names the stat and the order the tie is for", () => {
+    const prompt = {
+      kind: "chooseRankedTie",
+      key: "k",
+      sourceInstanceId: "i1",
+      ranked: { order: "lowest", stat: "sch" },
+    } as ChoicePrompt;
+    expect(promptTitleOf(prompt, POOL_DEPS)).toBe("Tied for the lowest SCH: choose one");
+  });
+});
+
 describe("promptTitleOf, wave 6 prompts", () => {
   test("chooseNumber names its range (§3.69)", () => {
     expect(promptTitleOf({ kind: "chooseNumber", min: 0, max: 4 }, POOL_DEPS)).toBe("Choose a number from 0 to 4");

@@ -280,7 +280,9 @@ export class DecksActions {
     const face =
       card?.type === "villain"
         ? ({ kind: "villainStage", sideIndex: 0, stageIndex: 0 } as const)
-        : ({ kind: "hero" } as const);
+        : option.deck.identityPrinting
+          ? ({ kind: "hero", printing: option.deck.identityPrinting as string } as const)
+          : ({ kind: "hero" } as const);
     const note =
       (option.checking ? t("room.picker.checking") : deckReasonText(option.blockedReason)) ?? option.warning ?? null;
     this.screen.launch(SCENES.inspect, {
@@ -402,7 +404,8 @@ export class DecksActions {
     const sheet: DeckActionsSheetData = {
       from: screen.key,
       identityCardId: deck.identityCardId as string,
-      picture: deckPicture(this.st, deck.identityCardId as string),
+      ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting as string } : {}),
+      picture: deckPicture(this.st, deck.identityCardId as string, deck.identityPrinting),
       // Read on every draw of the sheet: a status the worker sends, or an unlock, while it is up shows at once.
       current: () => {
         const latest = this.deckFor(deckId);

@@ -35,6 +35,8 @@ export interface McDeckRowModel {
   readonly mark?: string;
   /** The card the picture stands for: a hover popover and Inspect on the picture. Left out, none. */
   readonly cardId?: string | null;
+  /** The identity printing the picture shows (a hero's alternate face): the hover and Inspect open that printing. */
+  readonly identityPrinting?: string | null;
   /**
    * The deck as an entry of a list the player browses (Decks & Collection) rather than a row with a button: the whole row is
    * the press (`mc-deck-pick`, never the lift that ends a swipe), a hold or the route's Inspect raises `mc-deck-inspect`, and

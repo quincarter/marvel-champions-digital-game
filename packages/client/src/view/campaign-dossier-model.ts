@@ -159,6 +159,8 @@ export interface DossierOverviewRow {
 export interface DossierOverviewSeat {
   readonly seatNumber: number;
   readonly identityCardId: string;
+  /** The identity printing the seat plays (`CampaignSeat.identityPrinting`, #1186), for its picture. */
+  readonly identityPrinting?: string;
   readonly heroName: string;
   readonly locked: true;
   readonly rows: readonly DossierOverviewRow[];
@@ -360,6 +362,11 @@ const WORLD_FIELD_PRESENTATION: Readonly<Record<string, FieldPresentation | { re
   resultFind: { hidden: true },
 };
 
+const printingOf = (record: CampaignLog, seatNumber: number): { readonly identityPrinting?: string } => {
+  const printing = record.seats.find((seat) => seat.seatNumber === seatNumber)?.identityPrinting;
+  return printing ? { identityPrinting: printing as string } : {};
+};
+
 /**
  * MC10 p. 3 vs MC16 p. 4: both print the same "reset and try again with no penalty" retry rule (`LossPolicy`'s own
  * doc comment), but a rewind isn't a log field the way every other "In force now" row above is, so it has no field
@@ -404,6 +411,7 @@ export function campaignDossierOverview(
     return {
       seatNumber: seatSheet.seatNumber,
       identityCardId: seatSheet.identityCardId as string,
+      ...printingOf(record, seatSheet.seatNumber),
       heroName: heroNameOf(seatSheet.identityCardId as string),
       locked: true,
       rows,
@@ -1111,6 +1119,8 @@ export interface DossierHeroStatRow {
 export interface DossierHero {
   readonly seatNumber: number;
   readonly identityCardId: string;
+  /** The identity printing the seat plays (#1186), for its picture and hover. */
+  readonly identityPrinting?: string;
   readonly heroName: string;
   readonly alterEgoName: string | null;
   readonly quote: string | null;
@@ -1214,6 +1224,7 @@ export function campaignDossierHero(
   return {
     seatNumber: seat.seatNumber,
     identityCardId: seat.identityCardId as string,
+    ...printingOf(record, seatNumber),
     heroName,
     alterEgoName: alterEgo?.alterEgo.faceName ?? null,
     quote: quoteFor(definition, record, seat.identityCardId as string),

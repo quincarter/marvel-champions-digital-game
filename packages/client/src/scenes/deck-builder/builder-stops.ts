@@ -88,6 +88,7 @@ export function buildStops(
   const out = (order: readonly string[]): StopsResult => ({ stops: [...stops.values()], order, boxes });
 
   const aspectIds = [...SELECTABLE_ASPECTS];
+  const printingIds = keysWith(stops, "printing:").map((key) => key.slice("printing:".length));
   const typeFilterIds = [...SHOW_TOGGLE_IDS, ...TYPE_FILTERS.map((f) => f.id)];
   const quickFilterIds = QUICK_FILTERS.map((f) => f.id);
   const poolCardIds = pool.map((card) => card.id as string);
@@ -122,6 +123,7 @@ export function buildStops(
     ? deckBuilderFocusOrder({
         identityChosen: true,
         identityIds: [],
+        printingIds,
         aspectIds,
         typeFilterIds,
         quickFilterIds,
@@ -150,6 +152,7 @@ export function buildStops(
         filtersFolded: folded,
         filtersOpen: state.filtersOpen,
         filterTextEntered: state.filterText !== "",
+        printingIds,
         aspectIds,
         typeFilterIds,
         quickFilterIds,

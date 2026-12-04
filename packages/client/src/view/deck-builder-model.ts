@@ -201,6 +201,7 @@ export function duplicateDeck(deck: Deck, id: string, now: string, existingNames
     poolVersion: deck.poolVersion,
     source: { kind: "userBuilt", createdAt: now },
     updatedAt: now,
+    ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting } : {}),
   };
 }
 
@@ -523,7 +524,10 @@ export function poolRowNote(
   const offered = cardOfferedToDeck(card, identity, chosenAspects);
   if (!offered.offered) return "not allowed in this deck";
   if (offered.via === "allowance") {
-    const bySlot = identity.deckbuilding?.offAspectAllowance?.anyTrait === undefined;
+    const allowance = identity.deckbuilding?.offAspectAllowance;
+    if (allowance?.maxCardsPerAspect !== undefined)
+      return `${identity.name}: up to ${allowance.maxCardsPerAspect} from each other aspect`;
+    const bySlot = allowance?.anyTrait === undefined;
     return `${identity.name}: ${bySlot ? "any aspect" : "other aspect"}`;
   }
   if (offered.via === "package") return `${identity.name}: other aspect`;
@@ -635,6 +639,16 @@ export function removeCard(deck: Deck, cardId: CardId): Deck {
 
 export function setAspects(deck: Deck, aspects: readonly CoreAspect[]): Deck {
   return { ...deck, aspects };
+}
+
+/**
+ * The deck with identity printing `printing` (issue #1186; null: the main printing, which omits the field). The same deck
+ * back when it already uses it.
+ */
+export function setIdentityPrinting(deck: Deck, printing: CardId | null): Deck {
+  if ((deck.identityPrinting ?? null) === printing) return deck;
+  const { identityPrinting: _old, ...rest } = deck;
+  return printing === null ? rest : { ...rest, identityPrinting: printing };
 }
 
 export function setName(deck: Deck, name: string): Deck {

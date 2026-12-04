@@ -92,6 +92,7 @@ import {
 } from "./board-model.js";
 import { aspectName } from "./aspect-stamp.js";
 import { foeWord } from "./foe-words.js";
+import { cardForFace } from "./identity-printing-face.js";
 
 /** One action ability this card could use right now, named and priced. */
 export interface UsableAbility {
@@ -894,6 +895,7 @@ export function cardInspectModel(
   face: CardFace,
   blind: BlindReveal | null = null,
 ): InspectModel {
+  card = cardForFace(card, face);
   const model = printedInspectModel(card, face);
   if (!blind || blind.stage2Reached || card?.type !== "main_scheme" || face.kind !== "mainSchemeStage") return model;
   const stage = card.stages[face.stageIndex];

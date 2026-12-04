@@ -12,11 +12,13 @@
  */
 import {
   activeAbilityRefs,
+  anyCounterCostChoice,
   costAsDetermined,
   inPlayPicksOf,
   playCostWith,
   resolveValue,
   type AbilityCost,
+  type Command,
   type CostSelection,
   type EngineDeps,
   type GameState,
@@ -24,11 +26,55 @@ import {
   type LegalAction,
   type PlayerId,
 } from "@mc/engine";
+import type { AbilityId } from "@mc/content";
+import { t } from "../i18n/translate.js";
 import { eachPlayerPhrase } from "./ability-label.js";
 
 export type CostChoicePrompt =
   | { readonly kind: "branch"; readonly options: readonly { readonly branch: number; readonly label: string }[] }
-  | { readonly kind: "counters"; readonly min: number; readonly max: number; readonly label: string };
+  | {
+      readonly kind: "counters";
+      readonly min: number;
+      readonly max: number;
+      readonly label: string;
+      /** `"x"`: the number is a cost's X (`LegalAction.costX`, #1172), sent as `costSelection.x`, not a counter count. */
+      readonly selects?: "x";
+      /** The numbers offered when they are not every one from `min` to `max` (a cost's payable X values). */
+      readonly values?: readonly number[];
+    }
+  /**
+   * "Remove a counter from a [[Tech]] upgrade →" on a card holding more than one type (`counterTypesPromptFor`; review
+   * of #1172): each way of making up the count from the types it holds, sent as `costSelection.counterTypes`.
+   */
+  | {
+      readonly kind: "counterTypes";
+      readonly options: readonly {
+        readonly counterTypes: Readonly<Record<string, number>>;
+        readonly label: string;
+      }[];
+    };
+
+/** The numbers a counter-count prompt offers: its `values`, else every one from `min` to `max`. */
+export function costCountValues(prompt: Extract<CostChoicePrompt, { kind: "counters" }>): readonly number[] {
+  return prompt.values ?? Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
+}
+
+/** Up to this many numbers are one button each (one or two rows on a phone); more become a stepper. */
+export const COUNT_BUTTON_LIMIT = 12;
+
+/**
+ * How a counter-count prompt is drawn: a button per number, or, when a "Choose X" cost lists hundreds of payable values,
+ * a − / + stepper over the sorted values (one bar row however many there are).
+ */
+export function costCountsMode(prompt: Extract<CostChoicePrompt, { kind: "counters" }>): "buttons" | "stepper" {
+  return costCountValues(prompt).length > COUNT_BUTTON_LIMIT ? "stepper" : "buttons";
+}
+
+/** The stepper's position in the sorted values: where it starts (the smallest), and one step either way, clamped. */
+export const stepperStart = (): number => 0;
+export function stepperMove(index: number, delta: number, count: number): number {
+  return Math.max(0, Math.min(count - 1, index + delta));
+}
 
 /**
  * The question the cost-choice bar asks. A counter count says what the number is for ("Remove how many chi counters?"):
@@ -36,6 +82,8 @@ export type CostChoicePrompt =
  */
 export function costChoiceTitle(prompt: CostChoicePrompt): string {
   if (prompt.kind === "branch") return "Choose how to pay";
+  if (prompt.kind === "counterTypes") return t("costChoice.counterTypes.title");
+  if (prompt.selects === "x") return "Choose X";
   const noun = prompt.label === "counters" ? "counters" : `${prompt.label} counters`;
   return `Remove how many ${noun}?`;
 }
@@ -50,6 +98,8 @@ export function actionAbilityCost(
   deps: EngineDeps,
   playerId: PlayerId,
   action: LegalAction["action"],
+  /** The event's Action ability being played, when the player chose one of several (`playCard.abilityId`). */
+  abilityId?: AbilityId,
 ): AbilityCost | undefined {
   if (action.kind === "useAbility") {
     return costAsDetermined(state, deps, action.instanceId, playerId, deps.abilities[action.abilityId]?.cost);
@@ -62,7 +112,7 @@ export function actionAbilityCost(
     deps,
     action.instanceId,
     playerId,
-    eventActionCost(state, deps, playerId, action.instanceId),
+    eventActionCost(state, deps, playerId, action.instanceId, abilityId),
   );
 }
 
@@ -72,8 +122,10 @@ function eventActionCost(
   deps: EngineDeps,
   playerId: PlayerId,
   instanceId: InstanceId,
+  abilityId?: AbilityId,
 ): AbilityCost | undefined {
   for (const ref of activeAbilityRefs(state, instanceId)) {
+    if (abilityId !== undefined && ref.id !== abilityId) continue;
     const definition = deps.abilities[ref.id];
     if (definition?.trigger.kind === "action") {
       return costAsDetermined(state, deps, instanceId, playerId, definition.cost);
@@ -89,6 +141,8 @@ const IN_PLAY_VERB = {
   discard: "discard",
   damage: "deal 1 damage to",
   flip: "flip",
+  status: "discard a status card from",
+  choose: "choose",
 } as const;
 
 /**
@@ -97,8 +151,10 @@ const IN_PLAY_VERB = {
  */
 function inPlayPickPhrase(cost: AbilityCost): readonly string[] {
   return inPlayPicksOf(cost).map(({ mode, pick }) => {
-    const count =
-      pick.max === undefined
+    // A pick sized by a value ("X enemies", `InPlayCostPick.count`) is said as X.
+    const count = pick.count
+      ? "X"
+      : pick.max === undefined
         ? pick.min <= 1
           ? "any number of"
           : `${pick.min} or more`
@@ -222,7 +278,27 @@ export function impliedCostSelection(entry: LegalAction): CostSelection | undefi
  */
 export function mergedCostSelection(entry: LegalAction, picked?: CostSelection): CostSelection | undefined {
   const implied = impliedCostSelection(entry);
-  return implied || picked ? { ...implied, ...picked } : undefined;
+  const merged = implied || picked ? { ...implied, ...picked } : undefined;
+  // The list is judged on the example's picks (`LegalAction.costX`). An X only one value can pay is never asked (`costChoicePromptFor`), so it is named here: the engine's own smallest,
+  // sent with the play, and what a pick sized by X reads (`beginInPlayCostChoice`).
+  const only = merged?.x === undefined ? onlyPayableX(entry, merged?.branch) : undefined;
+  return only === undefined ? merged : { ...merged, x: only };
+}
+
+/** The X an either/or branch's cost (or the cost itself) can pay: `costXByBranch[branch]` when listed, else `costX`. */
+function payableXs(entry: LegalAction, branch: number | undefined): readonly number[] {
+  if (entry.costXByBranch && branch !== undefined) return entry.costXByBranch[branch] ?? [];
+  // No branch named yet: the cost's own X (an either/or cost with its own outer `chooseX`), judged on the default branch.
+  return entry.costX ?? [];
+}
+
+/** The one X the cost can pay on `branch`, or undefined when none or several can. */
+function onlyPayableX(entry: LegalAction, branch: number | undefined): number | undefined {
+  const named = branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined);
+  // With several branches and none named, the list is the default branch's: not the one the player will pay.
+  if (entry.costXByBranch && named === undefined) return undefined;
+  const xs = payableXs(entry, named);
+  return xs.length === 1 ? xs[0] : undefined;
 }
 
 /**
@@ -230,8 +306,20 @@ export function mergedCostSelection(entry: LegalAction, picked?: CostSelection):
  * cost at all, only one branch is payable right now, or the counter range has no real width (`min === max`, the
  * only case `legalActions` itself would already have answered unambiguously).
  */
-export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: LegalAction): CostChoicePrompt | null {
-  if (entry.costBranches && entry.costBranches.length > 1) {
+export function costChoicePromptFor(
+  state: GameState,
+  deps: EngineDeps,
+  entry: LegalAction,
+  /**
+   * What the payer has already answered. A cost can owe several answers (a branch, then a counter count, then X); the
+   * next call skips each one already given, so the bar asks them in turn and the play is sent once all are in.
+   * Engine-owned order: branch (it changes what the cost is), counter count, then X. `LegalAction.costX` is judged on
+   * `example`'s picks: the first payable branch, with the most counters. The engine re-checks X when it pays, so an X
+   * that branch cannot pay is refused there rather than guessed at here.
+   */
+  answered: CostSelection = {},
+): CostChoicePrompt | null {
+  if (answered.branch === undefined && entry.costBranches && entry.costBranches.length > 1) {
     const cost = actionAbilityCost(state, deps, entry.example.playerId, entry.action);
     const branches = cost?.either ?? [];
     const selfInstanceId = "instanceId" in entry.action ? entry.action.instanceId : null;
@@ -246,10 +334,99 @@ export function costChoicePromptFor(state: GameState, deps: EngineDeps, entry: L
       })),
     };
   }
-  if (entry.costCounters && entry.costCounters.min < entry.costCounters.max) {
+  if (answered.counters === undefined && entry.costCounters && entry.costCounters.min < entry.costCounters.max) {
     const cost = actionAbilityCost(state, deps, entry.example.playerId, entry.action);
-    const counterType = cost?.spendCounters?.counterType ?? "counters";
-    return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: counterType };
+    // `costCounters` spans every branch, but the engine reads counters only from the cost (or the branch) that has an
+    // "up to" removal: a branch without one is paid with no count, so none is asked for it.
+    const branch = answered.branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined);
+    const upTo =
+      cost?.spendCounters?.upTo === true
+        ? cost.spendCounters
+        : branch !== undefined
+          ? cost?.either?.[branch]?.spendCounters?.upTo === true
+            ? cost.either[branch]!.spendCounters
+            : undefined
+          : cost?.either?.find((b) => b.spendCounters?.upTo === true)?.spendCounters;
+    if (upTo) {
+      return { kind: "counters", min: entry.costCounters.min, max: entry.costCounters.max, label: upTo.counterType };
+    }
   }
+  // "Deal X damage to a character you control →" (`LegalAction.costX`, #1172): asked whenever more than one X can be
+  // paid, so the engine's default (the smallest) is never taken for the player. Only the payable values are offered:
+  // the list can have gaps (an X that would ask for more than can be paid in between).
+  // On an either/or cost the X is the answered branch's own (`costXByBranch`, review of PR #1204: a `chooseX` written
+  // inside one branch, asked after the branch); with no list, or no branch known yet, the cost's own (`costX`).
+  const xs = [
+    ...payableXs(entry, answered.branch ?? (entry.costBranches?.length === 1 ? entry.costBranches[0] : undefined)),
+  ].sort((a, b) => a - b);
+  if (answered.x === undefined && xs.length > 1)
+    return { kind: "counters", min: xs[0]!, max: xs[xs.length - 1]!, label: "X", selects: "x", values: xs };
   return null;
+}
+
+/**
+ * A counter type as a player reads it: the engine's `allPurpose` is "all-purpose" ("genérico" in Spanish). Other types
+ * are the card's own words (a Uses keyword's "charge"), shown as the card data names them.
+ */
+const counterTypeName = (type: string): string =>
+  type === "allPurpose" ? t("costChoice.counterTypes.allPurpose") : type;
+
+/** Every way of taking `amount` counters from what a card holds, `byType`, the card's own order kept. */
+function counterSplits(
+  byType: Readonly<Record<string, number>>,
+  amount: number,
+): readonly Readonly<Record<string, number>>[] {
+  const types = Object.entries(byType);
+  const splits: Record<string, number>[] = [];
+  const walk = (index: number, left: number, taken: Record<string, number>): void => {
+    if (index === types.length) {
+      if (left === 0) splits.push(taken);
+      return;
+    }
+    const [type, held] = types[index]!;
+    for (let n = Math.min(held, left); n >= 0; n -= 1)
+      walk(index + 1, left - n, n > 0 ? { ...taken, [type]: n } : taken);
+  };
+  walk(0, amount, {});
+  return splits;
+}
+
+/**
+ * The question a play or an ability use about to be sent still owes its payer: which counters its "remove a counter of
+ * any type" cost takes, when its card holds more than one type and fewer go than it holds (Energy Surge on a Uses
+ * upgrade with its last Uses counter and an all-purpose one: the Uses counter going discards it; RRG 1.8 "Uses",
+ * p. 46). The engine says whether there is a choice (`anyCounterCostChoice`), with the command's own picks. Null when
+ * there is none, or the command already names the types.
+ */
+export function counterTypesPromptFor(state: GameState, deps: EngineDeps, command: Command): CostChoicePrompt | null {
+  if (command.type !== "useAbility" && command.type !== "playCard") return null;
+  if (command.costSelection?.counterTypes !== undefined) return null;
+  const source = command.cardInstanceId;
+  const cost =
+    command.type === "useAbility"
+      ? deps.abilities[command.abilityId]?.cost
+      : actionAbilityCost(state, deps, command.playerId, { kind: "playCard", instanceId: source }, command.abilityId);
+  const choice = anyCounterCostChoice(
+    state,
+    deps,
+    source,
+    command.playerId,
+    cost,
+    command.costChoices ?? {},
+    command.costSelection ?? {},
+  );
+  if (!choice) return null;
+  const options = counterSplits(choice.byType, choice.amount).map((counterTypes) => ({
+    counterTypes,
+    label: Object.entries(counterTypes)
+      .map(([type, n]) => t("costChoice.counterTypes.option", { count: n, type: counterTypeName(type) }))
+      .join(" + "),
+  }));
+  return options.length > 1 ? { kind: "counterTypes", options } : null;
+}
+
+/** The command with the payer's answer to `counterTypesPromptFor` in its cost selection. */
+export function withCounterTypes(command: Command, counterTypes: Readonly<Record<string, number>>): Command {
+  if (command.type !== "useAbility" && command.type !== "playCard") return command;
+  return { ...command, costSelection: { ...command.costSelection, counterTypes } };
 }

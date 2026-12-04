@@ -201,6 +201,13 @@ export interface SessionConfig {
    * `Scenario.villainOptions`' villain cards. Absent is the setup's own seeded random draw, and absent everywhere else.
    */
   readonly villainCardId?: string;
+  /**
+   * A pack scenario's optional setup variant turned on (`Scenario.setupVariants`, e.g. Doom Mode, #1194): its id. Absent
+   * is none, and absent on every save written before this field existed.
+   */
+  readonly setupVariantId?: string;
+  /** A pack scenario's option at each main scheme that sets a modular set aside with itself (#1193), by scheme card id. */
+  readonly mainSchemeModularChoices?: Readonly<Record<string, number>>;
   /** Protection Racket (standard mode): each seat's main scheme card, in seat order. Absent everywhere else. */
   readonly mainSchemePicks?: readonly string[];
   /**

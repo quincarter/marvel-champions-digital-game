@@ -1,0 +1,3 @@
+kind: Fixed
+body: A cost that writes X inside an either/or option asks X after the option, and a single payable X is used without asking
+time: 2026-12-04T14:24:21.6937835-05:00

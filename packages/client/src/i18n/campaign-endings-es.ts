@@ -11,6 +11,7 @@ export const ENDINGS_ES: Readonly<Partial<Record<keyof typeof ENDINGS_EN, string
   "deckEdit.noContent": "Esta versión no puede editar un mazo de «{box}».",
   "deckEdit.failed": "No se pudo abrir este mazo. Inténtalo de nuevo.",
   "deckEdit.seatTitle": "{name} — Asiento núm. {number}: {hero}",
+  "deckEdit.switchTitle": "{name} — Asiento núm. {number}: cambia a {hero}",
   "frozen.title": "Mazo de {name}",
   "frozen.titleFallback": "Mazo",
   "frozen.right": "Campaña Experto",

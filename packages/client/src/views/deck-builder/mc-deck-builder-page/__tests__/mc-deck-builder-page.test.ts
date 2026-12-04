@@ -36,6 +36,7 @@ const buttonModel = { label: "x", on: false };
 
 const build = (over: Partial<BuildModel> = {}): BuildModel => ({
   identity: { cardId: "01001a", label: "Identity", name: "Spider-Man", cue: "Read card", picture: { src: null } },
+  printings: null,
   aspects: {
     label: "Aspect",
     chips: [
@@ -187,6 +188,47 @@ describe("mc-deck-builder-page", () => {
     ])
       expect(keys, key).toContain(key);
     expect(inner(el, ".rail-right")).not.toBeNull();
+  });
+
+  it("draws the printing picker above the aspects, and a press on it is the builder's printing event", async () => {
+    const printings = {
+      label: "identity printing",
+      options: [
+        {
+          id: null,
+          name: "Main",
+          stats: "s",
+          traits: "",
+          cardId: "01001a",
+          picture: { src: null },
+          selected: true,
+          selectedLabel: "chosen",
+        },
+        {
+          id: "x.t.1g",
+          name: "Guardian",
+          stats: "s",
+          traits: "",
+          cardId: "01001a",
+          picture: { src: null },
+          selected: false,
+          selectedLabel: "chosen",
+        },
+      ],
+      disabled: null,
+    };
+    const el = await mount<McDeckBuilderPage>("mc-deck-builder-page", { model: built({ printings }), layout: "wide" });
+    const keys = stopKeys(el);
+    expect(keys.indexOf("printing:main")).toBeGreaterThan(-1);
+    expect(keys.indexOf("printing:x.t.1g")).toBeLessThan(keys.indexOf("aspect:justice"));
+    const seen = builderEvents(el);
+    press(stop(el, "printing:x.t.1g"));
+    expect(seen).toEqual([{ type: "printing", id: "x.t.1g" }]);
+  });
+
+  it("draws no printing picker for an identity without printings", async () => {
+    const el = await mount<McDeckBuilderPage>("mc-deck-builder-page", { model: built(), layout: "wide" });
+    expect(stopKeys(el).some((key) => key.startsWith("printing:"))).toBe(false);
   });
 
   it("draws the narrow layout as tabs over one body, Save pinned under the Deck tab", async () => {

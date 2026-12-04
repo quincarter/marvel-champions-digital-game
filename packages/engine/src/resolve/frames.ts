@@ -3,7 +3,7 @@
 import type { AbilityId, AbilityReference, CardId } from "@mc/content";
 import { type Ctx, nextFrameId, pushFrames, updateFrame } from "../ctx.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
-import { cardOf, villainOf, villainStageOf } from "../query.js";
+import { cardOf, getInstance, villainOf, villainStageOf } from "../query.js";
 import {
   abilityIsOneAttack,
   activeAbilityRefs,
@@ -30,9 +30,9 @@ import {
   type UndeclaredWilds,
 } from "../stack.js";
 import { carriedByEvent, isAnnouncement, type DefeatedSnapshot, type TriggerEvent } from "../trigger-events.js";
-import { placeExhausted } from "../effects.js";
+import { exhaustCard, placeExhausted } from "../effects.js";
 import { entersPlayExhausted } from "../rules.js";
-import { hasCandidates } from "./triggers.js";
+import { hasCandidates, heard } from "./triggers.js";
 import { withSides } from "../event-sides.js";
 import { discardedCardGone, stillDiscardedTargets } from "./discarded-card.js";
 
@@ -267,6 +267,41 @@ export function pushEventsJoiningResponses(
 /** An event whose state change has already happened; only responses can fire. */
 export const announce = (ctx: Ctx, event: TriggerEvent): FrameId => pushEvent(ctx, event);
 
+/**
+ * Exhausts a card and returns its `cardExhausted` announcement (issue #1166), for the caller to push or hold: null when
+ * the card was already exhausted (RRG 1.8 "Exhausted", p. 19: nothing was exhausted) or no ability could react, so a
+ * game without "after … exhaust" abilities resolves as before. `sourceInstanceId` is the card whose effect exhausts it
+ * (absent for a cost or a basic power), as `exhaustCard` logs it.
+ */
+export function exhaustHeard(
+  ctx: Ctx,
+  id: InstanceId,
+  playerId: PlayerId | null,
+  sourceInstanceId: InstanceId | null = null,
+): TriggerEvent | null {
+  const wasReady = getInstance(ctx.state, id)?.exhausted === false;
+  exhaustCard(ctx, id, sourceInstanceId);
+  if (!wasReady) return null;
+  const event: TriggerEvent = {
+    kind: "cardExhausted",
+    instanceId: id,
+    playerId,
+    ...(sourceInstanceId ? { sourceInstanceId } : {}),
+  };
+  return heard(ctx.state, ctx.deps, event) ? event : null;
+}
+
+/** `exhaustHeard`, pushed at once when heard: an effect's exhaust, or a cost paid above the frame it pays for. */
+export function exhaustAndAnnounce(
+  ctx: Ctx,
+  id: InstanceId,
+  playerId: PlayerId | null,
+  sourceInstanceId: InstanceId | null = null,
+): void {
+  const event = exhaustHeard(ctx, id, playerId, sourceInstanceId);
+  if (event) pushEvent(ctx, event);
+}
+
 export function pushEffects(
   ctx: Ctx,
   spec: {
@@ -306,6 +341,8 @@ export function pushEffects(
     readonly eachTimePass?: boolean;
     /** `Frame<"effects">.replacesEvent`. */
     readonly replacesEvent?: TriggerEvent;
+    /** `Frame<"effects">.replacesReport`. */
+    readonly replacesReport?: ReportTarget;
   },
 ): void {
   if (spec.effects.length === 0) return;
@@ -338,11 +375,56 @@ export function pushEffects(
       ...(spec.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: spec.defeatedLeavingSource } : {}),
       ...(spec.sentence ? { sentence: true as const } : {}),
       ...(spec.eachTimePass ? { eachTimePass: true as const } : {}),
-      ...(spec.replacesEvent !== undefined ? { replacesEvent: spec.replacesEvent } : {}),
+      ...replacementOf(ctx, spec),
       ...guardsAtInitiationOf(ctx, spec),
       ...publicDiscardsOf(ctx, spec),
     },
   ]);
+}
+
+/**
+ * `Frame<"effects">.replacesEvent` / `.replacesReport` for a frame being pushed: the spec's own
+ * (`replaceTriggeringEvent` pushing its replacement), or else, for a branch of a replacing frame, that frame's. Every
+ * frame that belongs to the same "… instead" instruction (an `if` or "then" branch, a sentence, a chosen option, a
+ * loop's pass) is part of the replacement, so damage it deals is the replaced damage, redirected, and reports where it
+ * would have (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37). A branch is the frame on top (the
+ * one resolving, as `guardsAtInitiationOf` reads it) pushing effects of its own ability and card with its event and no
+ * event frame of its own; an independently triggered ability (a response to the redirected damage) is pushed from its
+ * own trigger, with its own event frame, and never inherits.
+ */
+function replacementOf(
+  ctx: Ctx,
+  spec: {
+    readonly abilityId?: AbilityId | undefined;
+    readonly selfInstanceId: InstanceId | null;
+    readonly event?: TriggerEvent | null;
+    readonly eventFrameId?: FrameId | null;
+    readonly replacesEvent?: TriggerEvent;
+    readonly replacesReport?: ReportTarget;
+  },
+): { readonly replacesEvent?: TriggerEvent; readonly replacesReport?: ReportTarget } {
+  if (spec.replacesEvent !== undefined)
+    return {
+      replacesEvent: spec.replacesEvent,
+      ...(spec.replacesReport !== undefined ? { replacesReport: spec.replacesReport } : {}),
+    };
+  const parent = ctx.state.stack[0];
+  if (
+    parent?.kind !== "effects" ||
+    parent.replacesEvent === undefined ||
+    parent.abilityId !== spec.abilityId ||
+    parent.selfInstanceId !== spec.selfInstanceId ||
+    (parent.eventFrameId ?? null) !== null ||
+    (spec.eventFrameId ?? null) !== null ||
+    // By object identity on purpose: a branch push passes the resolving frame's own event object; a rebuilt event (one
+    // `withResults` made, say) is a new event, and a frame pushed with it does not inherit.
+    (spec.event ?? null) !== parent.event
+  )
+    return {};
+  return {
+    replacesEvent: parent.replacesEvent,
+    ...(parent.replacesReport !== undefined ? { replacesReport: parent.replacesReport } : {}),
+  };
 }
 
 /**

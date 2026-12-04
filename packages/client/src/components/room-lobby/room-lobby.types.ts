@@ -183,6 +183,8 @@ export interface LobbyStartResultModel {
 
 export interface LobbySeatDeckModel {
   readonly cardId: string;
+  /** The identity printing the picture shows (issue #1186), for its hover. */
+  readonly identityPrinting?: string;
   readonly hero: string;
   /** "Justice · Spidey's deck · 40 cards". */
   readonly detail: string;

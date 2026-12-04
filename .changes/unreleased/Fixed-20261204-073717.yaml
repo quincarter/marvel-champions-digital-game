@@ -1,0 +1,3 @@
+kind: Fixed
+body: Mod SDK validate refuses a response to an encounter card being revealed, which never fires, and points to on.youRevealEncounterCard
+time: 2026-12-04T07:37:17.7189678-05:00

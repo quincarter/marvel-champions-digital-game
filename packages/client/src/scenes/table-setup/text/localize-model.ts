@@ -20,7 +20,7 @@ function row(r: SetupOptionRow): SetupOptionRow {
             })),
           }
         : r.control;
-  return { ...r, name: lt(r.name), meta: lt(r.meta), control } as SetupOptionRow;
+  return { ...r, name: lt(r.name), meta: lt(r.meta), help: lt(r.help), control } as SetupOptionRow;
 }
 
 export function localizeModel(m: TableModel): TableModel {

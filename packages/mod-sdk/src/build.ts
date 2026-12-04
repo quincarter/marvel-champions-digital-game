@@ -15,6 +15,7 @@ import {
   type AnyCard,
   type EncounterSet,
   type PackFile,
+  type PackIdentityPrinting,
   type PackManifest,
   type StarterDeck,
 } from "@mc/content";
@@ -60,6 +61,8 @@ export interface PackSource {
   readonly encounterSets?: readonly EncounterSet[];
   /** The pack's campaigns (`campaigns/*.json`), carried through untouched. Absent: none. */
   readonly campaigns?: readonly unknown[];
+  /** Printings of identities the pack does not own (`printings/*.json`, one `PackIdentityPrinting` each). Absent: none. */
+  readonly printings?: readonly PackIdentityPrinting[];
   /**
    * Static files to ship, by their path in the pack: `art/**`, the per-language card pictures `cards/<lang>/**`, the
    * alternate art `alt-art/**`, the store cover `pack.json` names (`cover`), `CREDITS.md` and `PERMISSION.md`.
@@ -122,6 +125,7 @@ export async function loadPackSource(srcDir: string, options: LoadOptions = {}):
   const scenarios = readJsonFiles(join(srcDir, "scenarios"));
   const encounterSets = readJsonFiles(join(srcDir, "encounter-sets")) as EncounterSet[];
   const campaigns = readJsonFiles(join(srcDir, "campaigns"));
+  const printings = readJsonFiles(join(srcDir, "printings")) as PackIdentityPrinting[];
   let abilities: AbilityRegistry = {};
   const abilitiesEntry = join(srcDir, "abilities", "index.ts");
   if (existsSync(abilitiesEntry)) {
@@ -153,7 +157,7 @@ export async function loadPackSource(srcDir: string, options: LoadOptions = {}):
     const full = join(srcDir, ...cover.split("/"));
     if (existsSync(full) && statSync(full).isFile()) assets.set(cover, new Uint8Array(readFileSync(full)));
   }
-  return { author, cards, abilities, decks, scenarios, encounterSets, campaigns, assets };
+  return { author, cards, abilities, decks, scenarios, encounterSets, campaigns, printings, assets };
 }
 
 const byCode = (a: AnyCard, b: AnyCard): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -172,6 +176,8 @@ export function assemblePack(source: PackSource): PackInput {
   if (encounterSets.length > 0) files.set("data/encounter-sets.json", json(encounterSets));
   const campaigns = source.campaigns ?? [];
   if (campaigns.length > 0) files.set("data/campaigns.json", json(campaigns));
+  const printings = [...(source.printings ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (printings.length > 0) files.set("data/printings.json", json(printings));
   for (const [path, bytes] of source.assets) files.set(path, bytes);
   const sorted = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
   const listed: PackFile[] = sorted.map(([path, bytes]) => ({ path, bytes: bytes.length, sha256: sha256Hex(bytes) }));
@@ -186,7 +192,11 @@ export function assemblePack(source: PackSource): PackInput {
     description: author.description,
     requires: {
       app: author.requires.app,
-      dslFeatures: dslFeatures(abilities, campaignDefinitionsOf(campaigns)),
+      dslFeatures: dslFeatures(abilities, campaignDefinitionsOf(campaigns), {
+        cards,
+        printings,
+        scenarios: source.scenarios,
+      }),
       packs: author.requires.packs ?? [],
     },
     contents: {
@@ -196,6 +206,7 @@ export function assemblePack(source: PackSource): PackInput {
       ...(files.has("data/decks.json") ? { decks: "data/decks.json" } : {}),
       ...(files.has("data/encounter-sets.json") ? { encounterSets: "data/encounter-sets.json" } : {}),
       ...(files.has("data/campaigns.json") ? { campaigns: "data/campaigns.json" } : {}),
+      ...(files.has("data/printings.json") ? { printings: "data/printings.json" } : {}),
     },
     ...(author.pictures ? { pictures: author.pictures } : {}),
     ...(author.languages ? { languages: author.languages } : {}),
@@ -223,6 +234,7 @@ export function assemblePack(source: PackSource): PackInput {
     scenarios: source.scenarios,
     ...(encounterSets.length > 0 ? { encounterSets } : {}),
     ...(campaigns.length > 0 ? { campaigns } : {}),
+    ...(printings.length > 0 ? { printings } : {}),
   };
 }
 

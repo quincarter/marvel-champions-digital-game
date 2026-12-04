@@ -19,6 +19,7 @@ import {
   createCampaignLog,
   removedCardIdsOf,
   resolveBetweenGames,
+  switchSeatHero,
   withRemovedCardsOutOfDecks,
   type CampaignChoiceAnswer,
   type CampaignDefinition,
@@ -51,12 +52,13 @@ import {
   setRewardIncluded,
 } from "../view/campaign-deck-edit-model.js";
 import { embeddedDefinitionOf, rememberRunPack } from "./pack-campaigns.js";
-import { packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
+import { openRunPacksNow, packsClashingWithRun, poolWithRunPacks, runPacksOf, setOpenRunPacks } from "./run-packs.js";
 import { t } from "../i18n/translate.js";
 
 import { setupHouseRules, withRequiredPacks, type PackRuntime } from "../packs/pack-runtime.js";
 import { campaignLaunchConfig, campaignPostGameFold } from "../view/campaign-step-model.js";
 import { easierStartBriefingOf, easierStartIsOn, withEasierStart } from "../view/campaign-easier-start-model.js";
+import { setupVariantOn, setupVariantsOffered, withSetupVariant } from "../view/campaign-setup-variant-model.js";
 import { BALANCED_CAMPAIGN_ID } from "../view/campaign-balanced-model.js";
 import { clearLegacyDeckFreezeOptIn, legacyDeckFreezeOptIn, writeLegacyDeckFreezeOptIn } from "./deck-freeze-choice.js";
 
@@ -74,7 +76,7 @@ export function enteredPlayAtSetup(initialState: GameState): readonly GameEvent[
 }
 
 /** What `heroPacksOf` reads of a seat: its deck's identity, aspects and cards. */
-type HeroPackSeat = { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards"> };
+type HeroPackSeat = { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards" | "identityPrinting"> };
 
 /** The `heroPacks` a log the runner returned still carries (it spreads the whole record), or undefined. */
 const heroPacksCarriedBy = (log: object): readonly PackRuntime[] | undefined =>
@@ -279,6 +281,8 @@ export class CampaignService {
         identityCardId: seat.identityCardId,
         // The campaign's own copy (design Q5): only the contents, never the `mc-decks` id it was copied from.
         deck: { identityCardId: seat.deck.identityCardId, aspects: seat.deck.aspects, cards: seat.deck.cards },
+        // The deck's identity printing (issue #1186) is the seat's for the whole campaign, like its identity.
+        ...(seat.deck.identityPrinting !== undefined ? { identityPrinting: seat.deck.identityPrinting } : {}),
       })),
       modes,
       ...(balanced ? { hiddenFields: gmwBalancedHiddenFields({ enabled: true, toggles: balanced.toggles }) } : {}),
@@ -428,7 +432,10 @@ export class CampaignService {
 
   /** The `SessionConfig` that starts the composed issue through the ordinary host path. */
   launchConfig(record: CampaignRecord): SessionConfig {
-    const config = withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record);
+    const config = withSetupVariant(
+      withEasierStart(campaignLaunchConfig(this.definitionFor(record), record), record),
+      record,
+    );
     // A run's game carries the run's own pack content (its campaign's and its heroes'), never what is installed now
     // (`withLoadedPacks` keeps it), so updating or removing a pack never changes a run in progress.
     const packs = carriedPacksOf(record);
@@ -456,9 +463,39 @@ export class CampaignService {
     const next: CampaignRecord = {
       ...rest,
       ...(on ? { easierStartNodeId: attempt.nodeId } : {}),
-      updatedAt: this.#now(),
     };
-    return this.storage.put(next);
+    // Written against the revision the caller read, as the setup variant is (`setSetupVariant`).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the Briefing read it; nothing was written");
+    return outcome.record;
+  }
+
+  /**
+   * Switches a pack scenario's setup variant (Doom Mode, #1194) on for the composed issue, or off with `null` (the Briefing's
+   * toggle; off by default). Refused unless the composed issue offers that variant, so a stale tap changes nothing. Stored on
+   * the record for this node only, kept through a deck edit or a mode change and dropped when the game is folded.
+   */
+  async setSetupVariant(record: CampaignRecord, id: string | null): Promise<CampaignRecord> {
+    const attempt = record.attempt;
+    if (!attempt) throw new Error("compose the issue before choosing its setup");
+    if (id !== null) {
+      const config = campaignLaunchConfig(this.definitionFor(record), record);
+      if (!setupVariantsOffered(record, config).some((variant) => variant.id === id))
+        throw new Error(`issue "${attempt.nodeId}" does not offer the setup variant "${id}"`);
+    }
+    if (setupVariantOn(record) === id) return record;
+    const { setupVariant: _off, ...rest } = record;
+    const next: CampaignRecord = {
+      ...rest,
+      ...(id !== null ? { setupVariant: { nodeId: attempt.nodeId, id } } : {}),
+    };
+    // Written against the revision the caller read, so a stale Briefing never puts back an older run (a deck edit, a
+    // game result, an abandon).
+    const outcome = await this.putIfUnchanged(record, next);
+    if (outcome.status === "conflict")
+      throw new Error("the run changed since the Briefing read it; nothing was written");
+    return outcome.record;
   }
 
   /**
@@ -572,6 +609,41 @@ export class CampaignService {
           : candidate,
       ),
     });
+  }
+
+  /**
+   * A seat takes a hero switch the campaign offered it (`CampaignOp offerHeroSwitch`, "a player may switch their hero
+   * with Namor for the rest of the campaign"): the seat plays the offered identity with `deck`, which the caller has
+   * already validated as that hero's. Its per-seat fields belong to the old hero and are cleared by the engine
+   * (`switchSeatHero`), which keeps the rewards the offer's `keepGrants` says follow the seat; the hero's pack is copied
+   * into the run like any other pack a deck needs (#978). Refused while an issue is composed, as `setSeatDeck` is.
+   * Written against the revision the caller read (`putIfUnchanged`), so a switch made from a stale read never overwrites
+   * a newer run or brings back a deleted one: the caller reloads and asks again.
+   */
+  async switchSeatHero(record: CampaignRecord, seatNumber: number, deck: Deck): Promise<CampaignRecord> {
+    if (record.attempt) throw new Error("discard the composed issue before switching a hero");
+    const clash = this.#packVersionClash(record, deck);
+    if (clash) throw new Error(t("campaign.deck.packVersionClash", clash));
+    const switched = switchSeatHero(
+      this.definitionFor(record),
+      record,
+      seatNumber,
+      {
+        identityCardId: deck.identityCardId,
+        aspects: deck.aspects,
+        cards: deck.cards,
+        ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting } : {}),
+      },
+      this.#depsFor(record).pool,
+    );
+    // Building the record sets the open run's packs (`#heroPacksAfter`); a refused write puts them back as they were.
+    const openPacks = openRunPacksNow();
+    const outcome = await this.putIfUnchanged(record, this.#nextRecord(record, switched, {}));
+    if (outcome.status === "conflict") {
+      setOpenRunPacks(openPacks);
+      throw new Error("the run changed since the hero switch was offered; nothing was written");
+    }
+    return outcome.record;
   }
 
   /**
@@ -764,6 +836,8 @@ export class CampaignService {
         deck: {
           ...seat.deck,
           cards: [...seat.deck.cards, ...(seat.grants ?? []).map((grant) => ({ cardId: grant.cardId, quantity: 1 }))],
+          // The pack that prints the seat's identity printing (#1186), which may own none of the deck's cards.
+          ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
         },
       })),
     );
@@ -828,13 +902,19 @@ export class CampaignService {
       (options.composedAgain === true ||
         log.attempt?.nodeId === previous.easierStartNodeId ||
         (!log.attempt && !previous.attempt));
+    const keepSetupVariant =
+      previous.setupVariant !== undefined &&
+      (options.composedAgain === true ||
+        log.attempt?.nodeId === previous.setupVariant.nodeId ||
+        (!log.attempt && !previous.attempt));
     const keepIssueModes = options.composedAgain === true || log.attempt !== undefined || !previous.attempt;
     // The runner spreads the whole record into the log it returns, so a stale flag must be taken off before it is decided.
     const {
       easierStartNodeId: _stale,
       issueModes: _staleModes,
+      setupVariant: _staleVariant,
       ...bare
-    } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes">;
+    } = log as CampaignLog & Pick<CampaignRecord, "easierStartNodeId" | "issueModes" | "setupVariant">;
     const heroPacks = this.#heroPacksAfter(previous, bare);
     const next: CampaignRecord = {
       ...bare,
@@ -850,6 +930,7 @@ export class CampaignService {
       ...(previous.pack ? { pack: previous.pack } : {}),
       ...(heroPacks.length > 0 ? { heroPacks } : {}),
       ...(keepEasierStart ? { easierStartNodeId: previous.easierStartNodeId } : {}),
+      ...(keepSetupVariant ? { setupVariant: previous.setupVariant } : {}),
       ...(previous.adjusted === true || options.adjusted === true ? { adjusted: true as const } : {}),
       ...(keepIssueModes && previous.issueModes ? { issueModes: previous.issueModes } : {}),
     };

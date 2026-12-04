@@ -1,8 +1,9 @@
 import type { AbilityId, CardId, Trait } from "@mc/content";
-import type { EventPattern } from "./abilities.js";
+import type { AbilityTriggerSpec, EventPattern } from "./abilities.js";
 import type { BasicPowerShare, Command } from "./commands.js";
 import type { EncounterDeckId, FrameId, GameAreaId, GroupId, InstanceId, PlayerId } from "./ids.js";
 import type { StatusDiscardCause } from "./events.js";
+import type { ResourceType } from "./resources.js";
 import type {
   CardDestination,
   DefeatPlacement,
@@ -13,7 +14,15 @@ import type {
   TargetCategory,
   ValueSpec,
 } from "./spec.js";
-import { PAID_CARDS_SLOT, PAID_IN_PLAY_CARDS_SLOT, READIED_CARDS_SLOT, type Bindings, type Vars } from "./stack.js";
+import {
+  PAID_CARDS_SLOT,
+  PAID_IN_PLAY_CARDS_SLOT,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
+  READIED_CARDS_SLOT,
+  type Bindings,
+  type Vars,
+} from "./stack.js";
 import type { DeckDiscard, MainSchemeAdvancedBy, StatusCounts, ZoneId } from "./state.js";
 
 /**
@@ -119,6 +128,12 @@ export type TriggerEventBody =
        * damage that opened no window (the amount before the constants, less what interrupts prevented).
        */
       readonly constantsApplied?: { readonly removed: number };
+      /**
+       * The damage prevented so far, ahead of the damage step: constant reductions applied before the "would take"
+       * interrupts (`damageConstantsBeforeWouldTake`), "prevent N of that damage", "reduce that damage to N" and
+       * "reduce that damage by N" interrupts. The damage step adds what it prevents itself and announces the total (`damageTotalPrevented`).
+       */
+      readonly prevented?: number;
       readonly sourceInstanceId: InstanceId | null;
       /** Damage from an attack; defense, retaliate and overkill key off this. */
       readonly fromAttack: boolean;
@@ -232,6 +247,22 @@ export type TriggerEventBody =
       readonly amount: number;
       /** The card whose ability heals it, read by `RuleSpec cannotBeHealed` (docs/phase7-wave6.md §3.12). */
       readonly sourceInstanceId?: InstanceId | null;
+      /**
+       * The player who heals it, and this event's player (`playerIs: "controller"`, `on.healed`'s `byYou`): the
+       * recovering player for a basic recovery; else the player performing the heal effect (`effectPerformerOf`: the
+       * player using the ability, else a player card's controller). Null or absent for healing no player does: an
+       * encounter card's effect, even one attached to your hero or in your area. RRG 1.8 "You, Your" (p. 49), "Heal"
+       * (p. 22).
+       * Community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing: "After you heal 4 or more damage from Ben Grimm".
+       */
+      readonly playerId?: PlayerId | null;
+      /**
+       * Healed as a cost (`AbilityCost.healIdentity`, `healCharacter`; `heal-cost.ts` `healAsCost`, issue #1184), by
+       * the paying player (`playerId`). A cost is paid at once (RRG 1.8 "Cost", p. 13), so the damage is already
+       * healed and `amount` (and the `results.amount` it carries from the start) is what was: an announcement, response
+       * only, with no apply step.
+       */
+      readonly paidAsCost?: true;
     }
   | {
       readonly kind: "placeThreat";
@@ -290,6 +321,11 @@ export type TriggerEventBody =
       readonly movePlacementFrameId?: FrameId;
       /** Threat removed by a thwart made from another group of the pod (`TriggerEvent dealDamage.remoteHit`). */
       readonly remoteHit?: RemoteHit;
+      /**
+       * The ability whose effect removes this threat, for a `threatCannotBeRemoved` rule with `exceptAbility` (issue
+       * #1168). Absent for a removal no ability makes; a thwart's removal reads its thwart's `abilityId` instead.
+       */
+      readonly abilityId?: AbilityId;
     }
   | {
       readonly kind: "attack";
@@ -463,6 +499,8 @@ export type TriggerEventBody =
        * activation places its threat on, and `amount` (the thwart's) is 0. See `EffectSpec modifyAttack.threatBonus`.
        */
       readonly reducesThreatPlaced?: { readonly activationFrameId: FrameId; readonly amount: number };
+      /** The ability making this thwart (a thwart effect's), for `threatCannotBeRemoved.exceptAbility`; absent on a basic thwart. */
+      readonly abilityId?: AbilityId;
     }
   /** A defender was declared (basic defense) or a "(defense)" ability made the identity the defender. */
   | {
@@ -503,6 +541,13 @@ export type TriggerEventBody =
       readonly deferredBonus?: DeferredActivationBonus;
       /** As on `attack`: a condition derived for a character this attack's overkill damaged. */
       readonly overkillSpill?: true;
+      /**
+       * Moved onto an enemy (`retargetAttack`) and not defended since: the attack is against that enemy, not a player,
+       * so "after [enemy] attacks you" hears it for nobody (FFG ruling July 25, 2025, answer 2,
+       * docs/rulings/post-rrg-1-6/12-july-2025.md). `attackedPlayerId` / `targetPlayerId` still name the player who may
+       * defend it. A declared defender clears it: the attack is then against the defender as usual.
+       */
+      readonly againstEnemy?: true;
       /** The keyword that made this attack: a minion's quickstrike as it engages (the log says so; issue #1135). */
       readonly keyword?: "quickstrike";
     }
@@ -742,6 +787,14 @@ export type TriggerEventBody =
        * and `notPlayedVia`. Absent for every other play.
        */
       readonly via?: InstanceId;
+      /**
+       * A played event's own doings (`resolve/played-event-results.ts`; issues #1202, #1203): each enemy it damaged
+       * and each distinct scheme it removed threat from, handed to an answering ability as slots
+       * `PLAYED_DAMAGED_ENEMIES_SLOT` / `PLAYED_THREAT_REMOVED_FROM_SLOT` (`carriedByEvent`) and counted in its
+       * `results` (`PLAYED_DAMAGED_ENEMIES_RESULT`, `PLAYED_SCHEMES_RESULT`). Absent when it did neither.
+       */
+      readonly damagedEnemies?: readonly InstanceId[];
+      readonly threatRemovedFrom?: readonly InstanceId[];
     }
   /**
    * A card has been paid for and is about to resolve: "When you play an [Attack] event" (Embiggen!, Shrink). An
@@ -756,6 +809,32 @@ export type TriggerEventBody =
       /** As `cardPlayed.from` / `countsAsFrom`. */
       readonly from?: PlayedFrom;
       readonly countsAsFrom?: "hand";
+      /** The cards that paid for the play, as `cardPlayed.paidCards` has them; absent when no card paid. */
+      readonly paidCards?: readonly InstanceId[];
+      /** As `cardPlayed.paidInPlayCards`. */
+      readonly paidInPlayCards?: readonly InstanceId[];
+    }
+  /**
+   * A card's costs have been paid and it has not resolved yet: "Response: After you pay for an event using a [energy]
+   * resource" (community pack `namor-ody`, Neptune's Trident; issue #1175). RRG 1.8 "Initiating Abilities" (p. 24):
+   * costs are paid at step 5, and a response "may be initiated immediately after that triggering condition becomes
+   * true", so its window resolves before step 6 (the `cardBeingPlayed` interrupt window) and step 7 (an event's
+   * effects, a card entering play). What a response there does is in place when the card resolves. An announcement
+   * (responses only), pushed by the play frame only when an ability hears it (`heard`).
+   */
+  | {
+      readonly kind: "cardPaidFor";
+      readonly instanceId: InstanceId;
+      readonly playerId: PlayerId;
+      /** As `cardPlayed.from` / `countsAsFrom`. */
+      readonly from?: PlayedFrom;
+      readonly countsAsFrom?: "hand";
+      /**
+       * The resource types among the resources paid toward the cost, a wild as `"wild"` (`paidResourceTypes`): empty
+       * when the cost took nothing (a cost of 0, a free play; FAQ "Unstoppable Force (#6)", RRG 1.8 p. 60). Read by
+       * `EventPattern.paidUsing`.
+       */
+      readonly paidTypes: readonly ResourceType[];
       /** The cards that paid for the play, as `cardPlayed.paidCards` has them; absent when no card paid. */
       readonly paidCards?: readonly InstanceId[];
       /** As `cardPlayed.paidInPlayCards`. */
@@ -836,6 +915,24 @@ export type TriggerEventBody =
   | {
       readonly kind: "resourcesSpent";
       readonly cardInstanceIds: readonly InstanceId[];
+      readonly playerId: PlayerId;
+      readonly forPlayerId: PlayerId;
+      readonly payingForInstanceId: InstanceId | null;
+      readonly purpose: "playCard" | "ability" | "effect";
+    }
+  /**
+   * One card spent from a hand as a resource, heard by another card (issue #1176): "After you spend a [Superpower] card
+   * as a resource …, return it to your hand" (community pack `mister-fantastic-dh`, Flexibility). `resourcesSpent`
+   * lists a payment's cards as its sources, so a card in play cannot name one of them; this event names each spent
+   * card as its target (`eventTarget`, now in its discard pile). `playerId` is the spender ("you"); `forPlayerId`,
+   * `payingForInstanceId` and `purpose` are as on `resourcesSpent`.
+   *
+   * Response only (an announcement): pushed with the payment's `resourcesSpent`, in the same response window, one event
+   * per card in payment order, and only when an ability hears it (`announceResourcesSpent`).
+   */
+  | {
+      readonly kind: "cardSpentFromHand";
+      readonly instanceId: InstanceId;
       readonly playerId: PlayerId;
       readonly forPlayerId: PlayerId;
       readonly payingForInstanceId: InstanceId | null;
@@ -1666,9 +1763,10 @@ export type TriggerEventBody =
    *
    * Which discards: an `EffectSpec discardFromHand` (chosen or random, the "would" window's discard included), a
    * `moveCards` to the discard pile of a card in a hand, a cost that discards cards from a hand (chosen or random) and
-   * the "discard this card from your hand to play …" additional cost, each card its own event. **Not** heard: the cards
-   * spent to pay a cost (RRG 1.8 "Resource", p. 37: spent, not discarded by an ability), the discard down to hand size
-   * and a mulligan (the game's own steps), and a manual adjustment.
+   * the "discard this card from your hand to play …" additional cost, each card its own event, and the discard down to
+   * hand size (`how: "handSize"`, heard only by a pattern asking for it). **Not** heard: the cards spent to pay a cost
+   * (RRG 1.8 "Resource", p. 37: spent, not discarded by an ability; `cardSpentFromHand` hears those), a mulligan, and a
+   * manual adjustment.
    *
    * Response only: announced after the card has reached its discard pile, between frames (`announceHandDiscards`), so
    * the cards one effect or one cost discarded share one response window (RRG 1.8 "Discard", p. 16: "Responses to the
@@ -1684,7 +1782,13 @@ export type TriggerEventBody =
       readonly to: "discard";
       readonly sourceInstanceId: InstanceId | null;
       readonly by?: LeaveCauseSide;
-      readonly how: "effect" | "cost";
+      /**
+       * An ability's effect or cost, or `"handSize"`: the end-of-phase discard down to hand size (RRG 1.8 "End of
+       * Player Phase", p. 18, step 1; issue #1176), every card the player discards in that step, with no source card.
+       * A hand-size discard is heard only by a pattern whose `eventIs.how` names `"handSize"` (`matchesRest`), so a
+       * pattern written for "discarded by an ability" keeps hearing only abilities' discards.
+       */
+      readonly how: "effect" | "cost" | "handSize";
     }
   /**
    * A card leaves play (docs/phase7-wave5.md §3.13): "Interrupt: When Spider-Man leaves play, …" (`sm` 27017,
@@ -1738,6 +1842,15 @@ export type TriggerEventBody =
        * threat, a uses card emptied, the ally limit, an attachment going with its host), or an ability's cost.
        */
       readonly by?: LeaveCauseSide;
+      /**
+       * The player who discarded it (issue #1176): "When **you** discard The Silver Surfboard" (community pack
+       * `silver-surfer-dh`) is `discardedByYou` on this event. Set for a discard paid as a cost (whichever card's
+       * ability it is: the player paying it discards the card) and for a discard that is a player card's effect (the
+       * player resolving that ability). Absent for any other leaving: a move that is no discard, an encounter card's
+       * effect, and the game's own discards (a defeat, an attachment going with its host, the ally limit). Engine
+       * reading of RRG 1.8 "You, Your" (p. 49) and "Cost" (p. 13): a cost is paid by the player who triggers the ability.
+       */
+      readonly discardedBy?: PlayerId;
       readonly leaving?: LeaveRequest;
       readonly interruptsResolved?: true;
     }
@@ -1918,6 +2031,55 @@ export type TriggerEventBody =
    * fact about a ready that happened.
    */
   | { readonly kind: "cardReadied"; readonly instanceId: InstanceId }
+  /**
+   * A card **has** exhausted (issue #1166): "Response: After you exhaust Valeria Richards, …" (community pack
+   * `brainstorm-dh`, Brainstorm). An announcement made only when a ready card turned exhausted (RRG 1.8 "Exhausted",
+   * p. 19: an exhausted card cannot be exhausted again), and only when an ability could react, by a cost (an ability's
+   * or a basic power's: attack, thwart, defense, recovery) or a card effect. Not made for a card that enters play
+   * exhausted (`placeExhausted`), a constant's kept exhaustion, or a manual adjustment. The `cardExhausted` game event
+   * logs the exhaust itself; this one only opens the response window. A cost's is announced above the frame it pays
+   * for, so its responses resolve before the text after the cost arrow (RRG 1.8 "Cost", p. 13). A basic power's
+   * exhaust is that power's cost (RRG 1.8 "Stun, Stunned", p. 41; "Confuse, Confused", p. 13), announced on top of the
+   * power, so its responses resolve before the power does: an engine reading, by analogy with the cost arrow.
+   */
+  | {
+      readonly kind: "cardExhausted";
+      readonly instanceId: InstanceId;
+      /**
+       * The player who exhausts it, this event's player (`playerIs: "controller"`, `on.exhausted`'s `byYou`): the
+       * player paying the cost or using the basic power, else the player performing the effect (`effectPerformerOf`).
+       * Null for an encounter card's effect, even one attached to your hero or in your area, which no player performs
+       * (RRG 1.8 "You, Your", p. 49).
+       */
+      readonly playerId: PlayerId | null;
+      /** The card whose effect exhausts it; absent for a cost or a basic power. */
+      readonly sourceInstanceId?: InstanceId;
+    }
+  /**
+   * A character became the target of an ability's effect (issue #1177; RRG 1.8 "Target", p. 42: a game element an
+   * ability "is directed toward"): picked by a `chooseTarget`, or named by a fixed or group ref ("each hero", "the
+   * attacking enemy"), but not by a self-reference to the ability's own card or to its player ("you", "your hero").
+   * Pushed before the effect resolves, so "When X is targeted" is an interrupt (Namor, Arrogance, community pack
+   * `namor-ody`). Only pushed when an ability listens (`resolve/targeted.ts`). The source subject is the performing
+   * character, the target subject the targeted character, the player subject the ability's controller.
+   */
+  | {
+      readonly kind: "targetChosen";
+      readonly targetId: InstanceId;
+      /** The card whose ability it is. */
+      readonly sourceInstanceId: InstanceId | null;
+      /** The ability's timing (`AbilityTriggerSpec` kind: "action", "response", ...); `eventIs.abilityTiming`. */
+      readonly abilityTiming: AbilityTriggerSpec["kind"];
+      /**
+       * The character performing the ability (`actingCharacterOf`; RRG 1.8 "You, Your", p. 49): a character's own,
+       * an event's player's identity, an upgrade's host ally or identity (else its controller's identity); null for a
+       * support or an encounter card that is no character.
+       */
+      readonly performerInstanceId: InstanceId | null;
+      /** `eventIs.performer`: "target" (it targets itself), "other" (another character) or "none" (no performer). */
+      readonly performer: "target" | "other" | "none";
+      readonly controllerId: PlayerId | null;
+    }
   | { readonly kind: "turnStarted"; readonly playerId: PlayerId }
   /**
    * A minion engaged a player (RRG 1.8 "Engage", p. 18): it entered play in their area, was put into play engaged with
@@ -2164,6 +2326,25 @@ export type TriggerEventBody =
       readonly fromAttack: boolean;
       /** The card dealing the damage. */
       readonly sourceInstanceId: InstanceId | null;
+    }
+  /**
+   * "After Iron Man prevents any amount of damage, ... X is the amount of damage prevented" (The Iron Mage, community
+   * pack `infamous-iron-man-aqt`; issue #1180): one damage event's damage to `targetInstanceId` was prevented, `amount`
+   * in all, whatever prevented it (owner decision 2026-12-04): a tough status card, a constant reduction of the damage
+   * taken, "prevent N of that damage" and "reduce that damage to N" interrupts, a "prevent all damage" constant or
+   * attack flag, an attack's prevent budget, `preventAttackDamageAtMost`, and a "would be dealt" `reduceDamage`
+   * interrupt (owner decision 2026-12-04, #1180 comment: "damage reduction from events" counts, though RRG 1.8
+   * "Damage", p. 14, makes it a change to the damage dealt). Not counted: damage above a sustained or per-phase cap
+   * (wave 6 §4.1 Q9), "cannot take damage" / "cannot be dealt damage" (RRG 1.8 "Cannot", p. 11), and consequential
+   * damage skipped (#1178). Announced once per damage event, after the damage step, only when an ability listens.
+   */
+  | {
+      readonly kind: "damageTotalPrevented";
+      readonly targetInstanceId: InstanceId;
+      readonly amount: number;
+      readonly fromAttack: boolean;
+      /** The card dealing the damage. */
+      readonly sourceInstanceId: InstanceId | null;
     };
 
 /**
@@ -2341,6 +2522,14 @@ export const EXACTLY_DEFEATED_RESULT = "exactlyDefeated";
 export const ATTACK_DAMAGE_RESULT = "attackDamage";
 
 /**
+ * The result keys a played event's `cardPlayed` records its own doings under (issues #1202, #1203): how many enemies
+ * it damaged ("after you play an event that damages an enemy") and how many distinct schemes it removed threat from
+ * ("after you remove any amount of threat from 2 or more schemes with a single event"). Absent (0) when none.
+ */
+export const PLAYED_DAMAGED_ENEMIES_RESULT = "damagedEnemies";
+export const PLAYED_SCHEMES_RESULT = "threatRemovedFromSchemes";
+
+/**
  * The result key a damage event, and the attack it belongs to, record the excess of the damage **dealt** under: the
  * amount dealt beyond the target's remaining hit points, before anything that changes the damage taken (a constant
  * reduction, a tough status card, a prevention; `excessAsDealtOf`, `resolve/event.ts`, which says what "dealt" is in
@@ -2442,6 +2631,8 @@ export type LeaveRequest =
       readonly patch?: LeavePatch;
       readonly sourceCardId?: CardId;
       readonly asCost?: true;
+      /** The player discarding it (`TriggerEvent cardLeavesPlay.discardedBy`, `discarderOf`). */
+      readonly discardedBy?: PlayerId;
     }
   | {
       readonly kind: "moveCards";
@@ -2449,6 +2640,8 @@ export type LeaveRequest =
       readonly into?: PlayerId;
       readonly sourceCardId?: CardId;
       readonly asCost?: true;
+      /** The player discarding it (`TriggerEvent cardLeavesPlay.discardedBy`, `discarderOf`). */
+      readonly discardedBy?: PlayerId;
     }
   | { readonly kind: "defeat"; readonly insteadTo?: DefeatPlacement; readonly sourceCardId?: CardId }
   /**
@@ -2558,6 +2751,8 @@ export type HostStep =
       readonly flippedBy?: PlayerId;
       /** `flipCard.keepCounters`: the counter types it keeps through the change of type. */
       readonly keepCounters?: readonly string[];
+      /** The host its new controller chose for an upgrade face (`flipHostCandidates`). */
+      readonly host?: InstanceId;
     }
   /**
    * `swapMainScheme` (docs/phase7-wave11-scenarios.md §S3.2): the main scheme in play swapped out with `incoming`, a
@@ -2639,8 +2834,10 @@ export const BASIC_POWER_STAT = {
  */
 export function isAnnouncement(event: TriggerEvent): boolean {
   switch (event.kind) {
-    case "dealDamage":
+    // Healing paid as a cost is done already (`paidAsCost`, issue #1184): only responses answer.
     case "healDamage":
+      return event.paidAsCost === true;
+    case "dealDamage":
     case "placeThreat":
     case "removeThreat":
     case "attack":
@@ -2699,6 +2896,8 @@ export function isAnnouncement(event: TriggerEvent): boolean {
     case "surgeResolving":
     // "When you choose the 'Avoid' effect" (`optionChoosing`): the option is still to resolve.
     case "optionChoosing":
+    // "When Namor is targeted" (issue #1177): the targeting effect is still to resolve.
+    case "targetChosen":
     case "cardBeingPlayed":
     // docs/phase7-wave3.md §3.2: "When the villain phase begins/ends" are interrupts to these timing points.
     case "phaseBeginning":
@@ -2777,8 +2976,10 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
       return of([event.sourceInstanceId], [event.targetInstanceId], []);
     case "damagePrevented":
       return of([event.preventerInstanceId], [event.targetInstanceId], []);
+    case "damageTotalPrevented":
+      return of([event.sourceInstanceId], [event.targetInstanceId], []);
     case "healDamage":
-      return of([], [event.targetInstanceId], []);
+      return of([], [event.targetInstanceId], [event.playerId ?? null]);
     case "placeThreat":
       return of([event.sourceInstanceId], [event.schemeInstanceId], []);
     case "removeThreat":
@@ -2812,6 +3013,7 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
     case "cardEntersPlay":
     case "cardPlayed":
     case "cardBeingPlayed":
+    case "cardPaidFor":
     case "cardRevealed":
     case "encounterCardRevealing":
     case "encounterCardBeingRevealed":
@@ -2887,6 +3089,12 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
     // was, which is why neither of these carries a player subject.
     case "cardReadied":
       return of([], [event.instanceId], []);
+    // The exhausted card is the target; whoever exhausted it is the player ("after **you** exhaust", issue #1166).
+    case "cardExhausted":
+      return of([event.sourceInstanceId ?? null], [event.instanceId], [event.playerId]);
+    // The performing character is the source ("by another friendly character"), the targeted character the target.
+    case "targetChosen":
+      return of([event.performerInstanceId], [event.targetId], [event.controllerId]);
     case "boostCardTurnedFaceup":
     case "boostCardTurningFaceup":
       return of([event.enemyInstanceId], [event.boostInstanceId], [event.playerId]);
@@ -2952,6 +3160,9 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
         [event.purpose === "playCard" ? event.payingForInstanceId : null],
         event.forPlayerId === event.playerId ? [event.playerId] : [event.forPlayerId, event.playerId],
       );
+    // The spent card is the target ("it"), the spender "you".
+    case "cardSpentFromHand":
+      return of([], [event.instanceId], [event.playerId]);
     case "resourcesGenerated":
       // The generating player first: "that player" (`eventPlayer`) is who generated them.
       return of(
@@ -2962,6 +3173,17 @@ export function eventSubjects(event: TriggerEvent): EventSubjects {
     default:
       return of([], [], []);
   }
+}
+
+/**
+ * Whether a pattern asks for the discard down to hand size (`cardDiscardedFromHand` with `how: "handSize"`, issue
+ * #1176): `eventIs: { how: "handSize" }` (or a list holding it) on it or on one of its `anyOf` alternatives. Only such a
+ * pattern hears one, so a pattern written for an ability's discards never hears the game's own.
+ */
+export function hearsHandSizeDiscard(pattern: EventPattern): boolean {
+  const how = pattern.eventIs?.how;
+  if (how === "handSize" || (Array.isArray(how) && how.includes("handSize"))) return true;
+  return (pattern.anyOf ?? []).some(hearsHandSizeDiscard);
 }
 
 /**
@@ -3067,14 +3289,19 @@ export function carriedByEvent(event: TriggerEvent | null | undefined): typeof N
   if (event?.kind === "abilityResolved" && event.carried) return { bindings: prefixed(event.carried), vars: {} };
   // The cards that paid for a play, under the slot's own name: there is one play, so nothing to keep apart (§3.46 (b)).
   // So do the cards in play whose resource ability paid (`PAID_IN_PLAY_CARDS_SLOT`).
+  // A played event's damaged enemies and schemes it removed threat from, likewise (issues #1202, #1203).
+  const damaged = event?.kind === "cardPlayed" ? (event.damagedEnemies ?? []) : [];
+  const schemes = event?.kind === "cardPlayed" ? (event.threatRemovedFrom ?? []) : [];
   if (
-    (event?.kind === "cardPlayed" || event?.kind === "cardBeingPlayed") &&
-    (event.paidCards?.length || event.paidInPlayCards?.length)
+    (event?.kind === "cardPlayed" || event?.kind === "cardBeingPlayed" || event?.kind === "cardPaidFor") &&
+    (event.paidCards?.length || event.paidInPlayCards?.length || damaged.length || schemes.length)
   )
     return {
       bindings: {
         ...(event.paidCards?.length ? { [PAID_CARDS_SLOT]: event.paidCards } : {}),
         ...(event.paidInPlayCards?.length ? { [PAID_IN_PLAY_CARDS_SLOT]: event.paidInPlayCards } : {}),
+        ...(damaged.length ? { [PLAYED_DAMAGED_ENEMIES_SLOT]: damaged } : {}),
+        ...(schemes.length ? { [PLAYED_THREAT_REMOVED_FROM_SLOT]: schemes } : {}),
       },
       vars: {},
     };

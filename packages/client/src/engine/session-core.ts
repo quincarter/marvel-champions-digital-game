@@ -306,6 +306,8 @@ const scenarioFor = (config: SessionConfig) => {
     ...(config.easierStart ? { easierStart: true } : {}),
     ...(config.villainSetId ? { villainSetId: config.villainSetId } : {}),
     ...(config.villainCardId ? { villainCardId: config.villainCardId } : {}),
+    ...(config.setupVariantId ? { setupVariantId: config.setupVariantId } : {}),
+    ...(config.mainSchemeModularChoices ? { mainSchemeModularChoices: config.mainSchemeModularChoices } : {}),
     ...(config.mainSchemePicks ? { mainSchemePicks: config.mainSchemePicks } : {}),
     ...(config.setAsideModularSetIds ? { setAsideModularSetIds: config.setAsideModularSetIds } : {}),
     ...(config.extraModularSetIds ? { extraModularSetIds: config.extraModularSetIds } : {}),

@@ -31,7 +31,7 @@ export function runPacksOf(record: {
  * only.
  */
 export function heroPacksForSeats(
-  seats: readonly { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards"> }[],
+  seats: readonly { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards" | "identityPrinting"> }[],
   loaded: readonly PackRuntime[],
 ): readonly PackRuntime[] {
   if (loaded.length === 0) return [];
@@ -39,6 +39,8 @@ export function heroPacksForSeats(
     identityCardId: deck.identityCardId as string,
     aspects: deck.aspects,
     deck: deck.cards.map((entry) => entry.cardId as string),
+    // The pack that prints the chosen identity printing (#1186), which may own none of the deck's cards.
+    ...(deck.identityPrinting !== undefined ? { identityPrinting: deck.identityPrinting as string } : {}),
   }));
   return withRequiredPacks(packsUsedBySeats(players, loaded), loaded);
 }

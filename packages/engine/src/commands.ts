@@ -109,6 +109,22 @@ export interface CostSelection {
    */
   readonly discardFromEncounterDeck?: number;
   /**
+   * The X of a cost whose X the payer chooses (`AbilityCost.chooseX`; RRG 1.8 "Non-Numerical Variable", p. 30): a whole
+   * number in the cost's range that the rest of the cost can pay in full; anything else is refused. Absent: the
+   * smallest payable X (a window asks instead, when more than one can be paid). A cost without `chooseX` ignores it.
+   */
+  readonly x?: number;
+  /**
+   * Which counters a "remove a counter from a [[Tech]] upgrade →" cost takes (`spendCounters.counterType` `"any"`;
+   * Energy Surge, community pack `infamous-iron-man-aqt`; review of #1172) when its one card holds more than one type
+   * and fewer counters go than it holds: counter type → how many of that type, adding up to the counters the cost
+   * removes and no more of a type than the card holds; anything else is refused. The payer's choice: a Uses card holding
+   * its last Uses counter and an all-purpose counter is discarded only if the Uses counter goes (RRG 1.8 "Uses", p. 46).
+   * Absent: the engine's default order (`anyCounterTake`), and a timing window asks (`chooseCounters`). Ignored when
+   * there is no choice (`anyCounterCostChoice`).
+   */
+  readonly counterTypes?: Readonly<Record<string, number>>;
+  /**
    * Another player paying a part of this cost in the user's place (`RuleSpec costsPayableByAnyPlayer`, "While paying
    * costs on attached card, any player may help pay those costs"; docs/phase7-wave10-hero-packs.md H3.19, owner answer
    * 21B), or of the costs of an alliance card being played (RRG 1.8 "Alliance", p. 6; owner answer 48B): the player
@@ -223,6 +239,17 @@ export type Command =
        * the wrong number of entries, or a declaration under which the payment no longer pays the cost, is refused.
        */
       readonly wildAs?: readonly ResourceType[];
+      /**
+       * Which allocation a payment takes when only some of its sources have a cost-reducing keyword and those alone
+       * pay the reduced cost ("If you pay for a card using only Focus resources, reduce its resource cost by 1"):
+       * `"reduced"`, they pay the reduced cost and the rest is overpaid; `"full"`, every resource pays the full cost
+       * (RRG v1.8 "Cost" p. 13; FFG ruling May 16, 2024 #187: the player says which resources pay and which overpay).
+       * Absent, the engine takes `"reduced"` unless that is not legal or counts fewer resources toward an X
+       * (`pricePlay`). Present, it must be a legal allocation of this payment: one that does not apply to it is refused with
+       * `invalid_choice`, one the payment cannot meet with that allocation's own fault (`insufficient_resources`, a
+       * resource-type rule).
+       */
+      readonly keywordAllocation?: "reduced" | "full";
     }
   | {
       readonly type: "useAbility";

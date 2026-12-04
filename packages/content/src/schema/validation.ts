@@ -654,8 +654,15 @@ export function validateHeroIdentityCard(card: HeroIdentityCard): ValidationResu
       !(Array.isArray(type) ? type.length > 0 && type.every(isNonEmptyString) : isNonEmptyString(type))
     )
       errors.push("offAspectAllowance cardType, when present, must be a card type or a list of them");
-    else if (type === undefined && allowance.anyTrait === undefined && allowance.printedResource === undefined)
-      errors.push("offAspectAllowance needs a cardType, an anyTrait or a printedResource");
+    else if (
+      type === undefined &&
+      allowance.anyTrait === undefined &&
+      allowance.printedResource === undefined &&
+      allowance.maxCardsPerAspect === undefined
+    )
+      errors.push("offAspectAllowance needs a cardType, an anyTrait, a printedResource or a maxCardsPerAspect");
+    if (allowance.maxCardsPerAspect !== undefined && !isPositiveInteger(allowance.maxCardsPerAspect))
+      errors.push("offAspectAllowance maxCardsPerAspect must be a positive whole number");
     // docs/phase7-wave10-hero-packs.md §H3.15 (Simon Williams's Ionic Energy Being).
     if (allowance.printedResource !== undefined && !RESOURCE_ICON_TYPES.includes(allowance.printedResource))
       errors.push("offAspectAllowance printedResource must be physical, mental, energy or wild");
@@ -663,6 +670,40 @@ export function validateHeroIdentityCard(card: HeroIdentityCard): ValidationResu
   // docs/phase7-wave4.md §1.4 (Adam Warlock's Avatar of Life).
   if (card.deckbuilding?.maxCopiesPerTitle !== undefined && !isPositiveInteger(card.deckbuilding.maxCopiesPerTitle))
     errors.push("deckbuilding maxCopiesPerTitle must be a positive whole number");
+  const copyLimits = card.deckbuilding?.copyLimits;
+  if (copyLimits !== undefined) {
+    if (!Array.isArray(copyLimits) || copyLimits.length === 0)
+      errors.push("deckbuilding copyLimits, when present, must list at least one limit");
+    else
+      for (const limit of copyLimits) {
+        const filter = limit?.filter;
+        if (!isPositiveInteger(limit?.max)) errors.push("deckbuilding copyLimits max must be a positive whole number");
+        if (filter === undefined || filter === null || typeof filter !== "object") {
+          errors.push("deckbuilding copyLimits filter must be an object");
+          continue;
+        }
+        const type = filter.cardType;
+        if (
+          type !== undefined &&
+          !(Array.isArray(type) ? type.length > 0 && type.every(isNonEmptyString) : isNonEmptyString(type))
+        )
+          errors.push("deckbuilding copyLimits filter cardType, when present, must be a card type or a list of them");
+        if (filter.trait !== undefined && !isNonEmptyString(filter.trait))
+          errors.push("deckbuilding copyLimits filter trait, when present, must be a trait");
+        if (filter.anyAspect !== undefined && typeof filter.anyAspect !== "boolean")
+          errors.push("deckbuilding copyLimits filter anyAspect, when present, must be true or false");
+        if (filter.anyAspect === undefined && filter.trait === undefined && type === undefined)
+          errors.push("deckbuilding copyLimits filter needs an anyAspect, a trait or a cardType");
+      }
+  }
+  const alliesShare = card.deckbuilding?.alliesShareTrait;
+  if (
+    alliesShare !== undefined &&
+    (alliesShare === null ||
+      typeof alliesShare !== "object" ||
+      (alliesShare.includeIdentitySpecific !== undefined && typeof alliesShare.includeIdentitySpecific !== "boolean"))
+  )
+    errors.push("deckbuilding alliesShareTrait must be an object, with includeIdentitySpecific true or false if given");
   if (!isNonNegativeNumber(card.hp) || card.hp < 1) errors.push("identity hp must be a positive number");
   if ("keywords" in card) errors.push("identity keywords live on each face, not on the card (Phase 2)");
   if (!isNonEmptyString(card.obligationCardId)) errors.push("identity must reference its obligationCardId");
@@ -819,7 +860,123 @@ export function validateHeroIdentityCard(card: HeroIdentityCard): ValidationResu
       }
     }
   }
+  errors.push(...identityPrintingErrors(card));
   return result(errors);
+}
+
+/**
+ * `HeroIdentityCard.alternatePrintings` (issue #1186): each printing has its own code and a name, and every field it
+ * gives is a valid value of the field it replaces. Its abilities may repeat the main hero face's (only one printing is
+ * ever in play) but not another face's.
+ */
+export function identityPrintingErrors(card: HeroIdentityCard): string[] {
+  const printings: unknown = card.alternatePrintings;
+  if (printings === undefined) return [];
+  if (!Array.isArray(printings) || printings.length === 0)
+    return ["identity alternatePrintings must list at least one printing when present"];
+  const errors: string[] = [];
+  const otherFaceIds = new Set(
+    [
+      ...(card.alterEgo?.abilities ?? []),
+      ...(card.additionalHeroForms ?? []).flatMap((form) => form?.abilities ?? []),
+    ].map((ref) => ref?.id),
+  );
+  const ids = new Set<string>();
+  for (const [index, printing] of (printings as readonly Record<string, unknown>[]).entries()) {
+    const label = `alternate printing ${isNonEmptyString(printing?.id) ? printing.id : index + 1}`;
+    if (typeof printing !== "object" || printing === null) {
+      errors.push(`${label} must be an object`);
+      continue;
+    }
+    if (!isNonEmptyString(printing.id)) errors.push(`${label} needs an id (its own card code)`);
+    else if (printing.id === card.id) errors.push(`${label} needs its own code, not the identity's`);
+    else if (ids.has(printing.id)) errors.push(`${label} is listed twice`);
+    else ids.add(printing.id);
+    if (!isNonEmptyString(printing.name)) errors.push(`${label} needs a name`);
+    if (printing.subtitle !== undefined && !isNonEmptyString(printing.subtitle))
+      errors.push(`${label} subtitle, when present, must not be empty`);
+    if (printing.hp !== undefined && !isPositiveInteger(printing.hp))
+      errors.push(`${label} hp must be a positive whole number`);
+    if (printing.alterEgo !== undefined) errors.push(...printingAlterEgoErrors(card, printing, label, ids));
+    const hero = printing.hero as Record<string, unknown> | undefined;
+    if (hero === undefined) continue;
+    if (typeof hero !== "object" || hero === null || Array.isArray(hero)) {
+      errors.push(`${label} hero must be an object of the hero face fields it changes`);
+      continue;
+    }
+    if (hero.faceName !== undefined && !isNonEmptyString(hero.faceName))
+      errors.push(`${label} hero faceName must not be empty`);
+    if (hero.text !== undefined && !isCardText(hero.text))
+      errors.push(`${label} hero text must have non-empty printed and current strings`);
+    if (hero.handSize !== undefined && !isPositiveInteger(hero.handSize))
+      errors.push(`${label} hero handSize must be a positive whole number`);
+    for (const stat of ["atk", "thw", "def"] as const) {
+      if (hero[stat] !== undefined && !isNonNegativeInteger(hero[stat]))
+        errors.push(`${label} hero ${stat} must be a non-negative whole number`);
+    }
+    if (hero.traits !== undefined && (!Array.isArray(hero.traits) || !hero.traits.every(isNonEmptyString)))
+      errors.push(`${label} hero traits must be a list of traits`);
+    if (hero.keywords !== undefined) errors.push(...keywordListErrors(hero.keywords, `${label} hero`));
+    if (hero.abilities !== undefined) {
+      errors.push(...abilityRefErrors(hero.abilities, `${label} hero`));
+      for (const ref of Array.isArray(hero.abilities) ? (hero.abilities as readonly AbilityReference[]) : []) {
+        if (ref && otherFaceIds.has(ref.id))
+          errors.push(`${label} ability ${ref.id} is also on another face; ability ids are unique per card`);
+      }
+    }
+    if (hero.schemeIcons !== undefined) errors.push(...faceSchemeIconErrors(hero, `${label} hero`));
+  }
+  return errors;
+}
+
+/**
+ * A printing's own alter-ego face (`IdentityPrinting.alterEgo`, a paired printing such as The Thing's 01c/01d): a code
+ * of its own for its picture, unique beside the identity's and every printing's, and valid alter-ego face fields. Its
+ * abilities may repeat the main alter-ego face's but not a hero face's.
+ */
+function printingAlterEgoErrors(
+  card: HeroIdentityCard,
+  printing: Record<string, unknown>,
+  label: string,
+  ids: Set<string>,
+): string[] {
+  const alterEgo = printing.alterEgo as Record<string, unknown>;
+  if (typeof alterEgo !== "object" || alterEgo === null || Array.isArray(alterEgo))
+    return [`${label} alterEgo must be an object with its own id and the alter-ego face fields it changes`];
+  const errors: string[] = [];
+  if (!isNonEmptyString(alterEgo.id)) errors.push(`${label} alterEgo needs an id (its picture's own card code)`);
+  else if (alterEgo.id === card.id || alterEgo.id === printing.id)
+    errors.push(`${label} alterEgo needs its own code, not the identity's or the printing's`);
+  else if (ids.has(alterEgo.id)) errors.push(`${label} alterEgo code ${alterEgo.id} is already used`);
+  else ids.add(alterEgo.id);
+  if (alterEgo.faceName !== undefined && !isNonEmptyString(alterEgo.faceName))
+    errors.push(`${label} alterEgo faceName must not be empty`);
+  if (alterEgo.text !== undefined && !isCardText(alterEgo.text))
+    errors.push(`${label} alterEgo text must have non-empty printed and current strings`);
+  if (alterEgo.handSize !== undefined && !isPositiveInteger(alterEgo.handSize))
+    errors.push(`${label} alterEgo handSize must be a positive whole number`);
+  if (alterEgo.rec !== undefined && !isNonNegativeInteger(alterEgo.rec))
+    errors.push(`${label} alterEgo rec must be a non-negative whole number`);
+  if (alterEgo.traits !== undefined && (!Array.isArray(alterEgo.traits) || !alterEgo.traits.every(isNonEmptyString)))
+    errors.push(`${label} alterEgo traits must be a list of traits`);
+  if (alterEgo.keywords !== undefined) errors.push(...keywordListErrors(alterEgo.keywords, `${label} alterEgo`));
+  if (alterEgo.abilities !== undefined) {
+    errors.push(...abilityRefErrors(alterEgo.abilities, `${label} alterEgo`));
+    const heroFaces = printing.hero as { abilities?: unknown } | undefined;
+    const heroIds = new Set(
+      [
+        ...(card.hero?.abilities ?? []),
+        ...(Array.isArray(heroFaces?.abilities) ? (heroFaces.abilities as readonly AbilityReference[]) : []),
+        ...(card.additionalHeroForms ?? []).flatMap((form) => form?.abilities ?? []),
+      ].map((ref) => ref?.id),
+    );
+    for (const ref of Array.isArray(alterEgo.abilities) ? (alterEgo.abilities as readonly AbilityReference[]) : []) {
+      if (ref && heroIds.has(ref.id))
+        errors.push(`${label} alterEgo ability ${ref.id} is also on a hero face; ability ids are unique per card`);
+    }
+  }
+  if (alterEgo.schemeIcons !== undefined) errors.push(...faceSchemeIconErrors(alterEgo, `${label} alterEgo`));
+  return errors;
 }
 
 export function validateVillainCard(card: VillainCard): ValidationResult {
@@ -1139,6 +1296,11 @@ export function validateMainSchemeCard(card: MainSchemeCard): ValidationResult {
       // docs/phase7-wave3.md §3.37: present only as `true`.
       if (stage.completionLoses !== undefined && stage.completionLoses !== true)
         errors.push(`${label} completionLoses must be true when present`);
+      // #1192: present only as `true`, and never with a completion that loses or flips.
+      if (stage.completionToCardText !== undefined && stage.completionToCardText !== true)
+        errors.push(`${label} completionToCardText must be true when present`);
+      if (stage.completionToCardText === true && (stage.completionLoses === true || stage.onCompletion !== undefined))
+        errors.push(`${label} completionToCardText cannot be combined with completionLoses or onCompletion`);
       // docs/phase7-wave5.md §1.1: the stage's other face, emitted as its own card, and completion flipping to it.
       if (stage.otherFaceId !== undefined && !isNonEmptyString(stage.otherFaceId))
         errors.push(`${label} otherFaceId must be a card id when present`);
@@ -1295,6 +1457,8 @@ export function statStarsErrors(card: AnyCard): string[] {
   check(any.hero, "hero face");
   check(any.alterEgo, "alter-ego face");
   for (const form of (any.additionalHeroForms as unknown[] | undefined) ?? []) check(form, "hero form");
+  for (const printing of (any.alternatePrintings as { hero?: unknown }[] | undefined) ?? [])
+    check(printing?.hero, "alternate printing hero face");
   for (const side of (any.sides as { stages?: unknown[] }[] | undefined) ?? [])
     for (const stage of side.stages ?? []) check(stage, "villain stage");
   return errors;
@@ -1737,6 +1901,8 @@ function wave2ScenarioErrors(scenario: Scenario): string[] {
   }
   errors.push(...separateDeckListErrors(scenario.separateDecks, "scenario"));
   errors.push(...setAsideCardErrors(scenario));
+  errors.push(...setupVariantErrors(scenario));
+  errors.push(...mainSchemeModularSetErrors(scenario));
   errors.push(...neutralCardErrors(scenario));
   errors.push(...referenceCardErrors(scenario));
   return errors;
@@ -1783,6 +1949,77 @@ function referenceCardErrors(scenario: Scenario): string[] {
       if (seen.has(card.id)) errors.push(`scenario referenceCards repeats id ${card.id}`);
       seen.add(card.id);
     }
+  }
+  return errors;
+}
+
+/** `Scenario.mainSchemeModularSets` (#1193): the shape only; the cards and sets are checked where they are known. */
+function mainSchemeModularSetErrors(scenario: Scenario): string[] {
+  const list: unknown = scenario.mainSchemeModularSets;
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length === 0)
+    return ["scenario mainSchemeModularSets must be a non-empty list when present"];
+  const errors: string[] = [];
+  const schemes = new Set<string>();
+  const setIds = (value: unknown): value is readonly string[] => Array.isArray(value) && value.every(isNonEmptyString);
+  for (const [index, entry] of (list as readonly Record<string, unknown>[]).entries()) {
+    const at = `scenario mainSchemeModularSets[${index}]`;
+    if (typeof entry !== "object" || entry === null) {
+      errors.push(`${at} must be an object`);
+      continue;
+    }
+    if (!isNonEmptyString(entry.mainSchemeCardId)) errors.push(`${at} needs a mainSchemeCardId`);
+    else if (schemes.has(entry.mainSchemeCardId))
+      errors.push(`${at}: main scheme or stage ${entry.mainSchemeCardId} is listed twice`);
+    else schemes.add(entry.mainSchemeCardId);
+    if (entry.always !== undefined && !setIds(entry.always))
+      errors.push(`${at} always must be a list of encounter set ids`);
+    const choices = entry.choices;
+    if (choices !== undefined) {
+      if (!Array.isArray(choices) || choices.length === 0 || !choices.every((c) => setIds(c) && c.length > 0))
+        errors.push(`${at} choices must be a non-empty list of options, each a non-empty list of encounter set ids`);
+    }
+    if (entry.always === undefined && choices === undefined) errors.push(`${at} needs always or choices`);
+    const recommended = entry.recommendedChoice;
+    if (recommended !== undefined) {
+      if (
+        !Array.isArray(choices) ||
+        !Number.isSafeInteger(recommended) ||
+        (recommended as number) < 0 ||
+        (recommended as number) >= choices.length
+      )
+        errors.push(`${at} recommendedChoice must be an index into choices`);
+    }
+  }
+  return errors;
+}
+
+/** `Scenario.setupVariants` (#1194): each a named option with a stage range, a mode it is offered in and a card. */
+function setupVariantErrors(scenario: Scenario): string[] {
+  const list: unknown = scenario.setupVariants;
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length === 0)
+    return ["scenario setupVariants must be a non-empty list when present"];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  for (const [index, variant] of (list as readonly Record<string, unknown>[]).entries()) {
+    const at = `scenario setupVariants[${index}]`;
+    if (typeof variant !== "object" || variant === null) {
+      errors.push(`${at} must be an object`);
+      continue;
+    }
+    if (!isNonEmptyString(variant.id)) errors.push(`${at} needs an id`);
+    else if (seen.has(variant.id)) errors.push(`${at}: id "${variant.id}" is used twice`);
+    else seen.add(variant.id);
+    if (!isNonEmptyString(variant.name)) errors.push(`${at} needs a name`);
+    if (!isNonEmptyString(variant.description)) errors.push(`${at} needs a description`);
+    if (variant.mode !== undefined && variant.mode !== "standard" && variant.mode !== "expert")
+      errors.push(`${at} mode must be "standard" or "expert"`);
+    const range = variant.villainStages;
+    if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) || range[0] > range[1])
+      errors.push(`${at} villainStages must be [first stage, last stage] with first at most last`);
+    if (variant.revealCardId !== undefined && !isNonEmptyString(variant.revealCardId))
+      errors.push(`${at} revealCardId must be a card id`);
   }
   return errors;
 }

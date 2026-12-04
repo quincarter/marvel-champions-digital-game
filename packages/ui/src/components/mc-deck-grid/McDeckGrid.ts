@@ -63,7 +63,7 @@ export class McDeckGrid extends LitElement {
         .heavy=${item.heavy}
         .label=${item.lines[0]?.text ?? ""}
         card-id=${item.cardId}
-        .cardFace=${{ kind: "hero" }}
+        .cardFace=${item.identityPrinting ? { kind: "hero", printing: item.identityPrinting } : { kind: "hero" }}
         stop-key=${`deck:${item.id}`}
         activate-key=${`open:${item.id}`}
         @mc-activate=${(event: Event) => this.#say(event, `open:${item.id}`)}

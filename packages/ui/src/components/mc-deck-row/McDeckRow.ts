@@ -19,6 +19,8 @@ const MARKS: Readonly<Record<DeckRowStatus, string>> = { ok: "✓", warning: "!"
 const HAS_MARK = /^\s*[✓!✕]/u;
 /** A deck's picture is its hero (not the alter-ego side), for the card popover. */
 const HERO_FACE = { kind: "hero" } as const;
+/** The hero face a deck's picture stands for: the chosen printing's, else the main one. */
+const heroFaceOf = (printing: string | null | undefined) => (printing ? { kind: "hero", printing } : HERO_FACE);
 
 /** The verdict as shown: with its mark in front, so a state is never only a colour. */
 export function verdictOf(model: McDeckRowModel): { readonly status: DeckRowStatus; readonly text: string } {
@@ -155,7 +157,7 @@ export class McDeckRow extends LitElement {
         .artWidth=${media.artWidth ?? 0}
         .stamps=${media.stamps ?? []}
         .cardId=${row.cardId ?? ""}
-        .cardFace=${HERO_FACE}
+        .cardFace=${heroFaceOf(row.identityPrinting)}
         .group=${media.group ?? ""}
         .groupHeight=${media.groupHeight ?? 16}
         .selected=${media.selected ?? false}
@@ -188,7 +190,7 @@ export class McDeckRow extends LitElement {
               .picture=${row.picture}
               .ground=${seat ? "spent" : "parchment"}
               .cardId=${row.cardId ?? ""}
-              .cardFace=${seat ? undefined : HERO_FACE}
+              .cardFace=${seat ? undefined : heroFaceOf(row.identityPrinting)}
             ></mc-picture-tile>`
       }
       <div class="words">

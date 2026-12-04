@@ -215,6 +215,7 @@ function summarize(deck: RoomDeck, preset: boolean): RoomDeckSummary {
     cards: deck.cards.reduce((n, line) => n + line.quantity, 0),
     mods: deck.mods.map((m) => ({ id: m.id, version: m.version })),
     ...(preset ? { preset: true as const } : {}),
+    ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
   };
 }
 
@@ -497,6 +498,7 @@ function cleanDeck(deck: RoomDeck): RoomDeck | null {
     cards: deck.cards.map((c) => ({ cardId: text(c.cardId, 64), quantity: c.quantity })),
     mods: deck.mods.map((m) => ({ id: text(m.id, 64), version: text(m.version, 32) })),
     ...(deck.deckId ? { deckId: text(deck.deckId, 64) } : {}),
+    ...(deck.identityPrinting ? { identityPrinting: text(deck.identityPrinting, 64) } : {}),
   };
 }
 

@@ -96,7 +96,7 @@ export function pickerModelOf(
     if (entry.kind === "heading") return { kind: "heading", text: entry.text };
     const option = options[entry.optionIndex]!;
     const identity = currentCardsById().get(option.identityId);
-    const hero = heroPictureOf(identity, leases);
+    const hero = heroPictureOf(identity, leases, "tile", undefined, option.deck.identityPrinting);
     return {
       kind: "row",
       stop: pickStopOf(option.deck.id as string),

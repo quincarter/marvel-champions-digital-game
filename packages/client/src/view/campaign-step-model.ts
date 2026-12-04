@@ -357,6 +357,7 @@ export function campaignLaunchConfig(definition: CampaignDefinition, log: Campai
       identityCardId: seat.identityCardId,
       deck: [...seat.deck],
       aspects: seat.aspects,
+      ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting as string } : {}),
     })),
     seed: start.input.seed,
     campaign: start.input,

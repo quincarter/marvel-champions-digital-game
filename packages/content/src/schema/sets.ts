@@ -441,6 +441,47 @@ export interface SeparateGameAreas {
   readonly joining: "sideSchemesAndEngagedMinionsMove";
 }
 
+/**
+ * The modular sets one main scheme sets aside with itself (`Scenario.mainSchemeModularSets`, #1193): "Setup: Choose 1 of
+ * the following modular sets and set it aside with this main scheme" and "Shuffle the selected modular set into the
+ * encounter deck" (DesignHacker's Doctor Doom 06a-14a). The scheme's own When Revealed shuffles in what is bound to it
+ * (`shuffleInBoundModularSet`).
+ */
+export interface MainSchemeModularSets {
+  /**
+   * The main scheme card the sets are set aside with, or one stage of a main scheme card by its `printedCardId` when
+   * several schemes are modelled as named stages of one card (#1192): each stage then sets its own sets aside, and its
+   * When Revealed shuffles in only those. Unique among the entries.
+   */
+  readonly mainSchemeCardId: CardId;
+  /** Sets always set aside with the scheme (a fixed pick, no choice). */
+  readonly always?: readonly EncounterSetId[];
+  /** The options of "choose 1 of the following": each is one or more sets set aside together. */
+  readonly choices?: readonly (readonly EncounterSetId[])[];
+  /** The index in `choices` the booklet fixes or recommends; absent, a seeded random option unless the seat picks. */
+  readonly recommendedChoice?: number;
+}
+
+/** One optional setup variant of a scenario (`Scenario.setupVariants`). */
+export interface ScenarioSetupVariant {
+  /** Stable id, unique at the scenario: what a game's options name. */
+  readonly id: string;
+  /** The option's name on the setup screen. */
+  readonly name: string;
+  /** The printed rule, one or two sentences, for the screen's help line. */
+  readonly description: string;
+  /** Offered only while playing this mode; absent: in either. Never offered in skirmish mode. */
+  readonly mode?: "standard" | "expert";
+  /** The villain stages used instead of the mode's `villainStages`, first and last. */
+  readonly villainStages: VillainStageRange;
+  /**
+   * The card that prints the option, revealed at setup when the variant is on: created set aside, never dealt into the
+   * encounter deck, and revealed by the first player after the Setup abilities (RRG 1.8 Appendix II step 12, p. 51),
+   * so its When Revealed text resolves.
+   */
+  readonly revealCardId?: CardId;
+}
+
 /** A scenario references its encounter sets, main scheme, and villain by id — it does not embed card data. */
 export interface Scenario {
   readonly id: ScenarioId;
@@ -460,6 +501,14 @@ export interface Scenario {
     readonly standard: VillainStageRange;
     readonly expert: VillainStageRange;
   };
+  /**
+   * Optional setup variants the players may turn on (a pack's Doom Mode, #1194: "Setup: You may reveal this card and use
+   * Doctor Doom (III) and Doctor Doom (IV) instead while playing expert mode"). At most one is on in a game. Read by a
+   * pack scenario's builder (`customScenario`) and offered by the setup screen. Absent: none.
+   */
+  readonly setupVariants?: readonly ScenarioSetupVariant[];
+  /** Modular sets set aside with a main scheme, each shuffled in by that scheme's When Revealed (#1193). Absent: none. */
+  readonly mainSchemeModularSets?: readonly MainSchemeModularSets[];
   /** Present when more than one villain is in play at once (The Wrecking Crew). Absent = one villain. */
   readonly multipleVillains?: MultipleVillains;
   /**

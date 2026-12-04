@@ -20,6 +20,7 @@ import { campaignService } from "../../../../session.js";
 import { sideSchemePickCards, type BriefingView, type PickCard } from "../../../../view/campaign-briefing-model.js";
 import type { BriefingPoolView } from "../../../../view/campaign-pool-model.js";
 import { easierStartBriefingOf } from "../../../../view/campaign-easier-start-model.js";
+import { setupVariantsBriefingOf } from "../../../../view/campaign-setup-variant-model.js";
 import { issueModeRowsOf } from "../../../../view/campaign-modes-model.js";
 import type { SideSchemeBriefing, SideSchemeRow } from "../../../../view/campaign-side-scheme-model.js";
 import { cardPicture } from "../pictures.js";
@@ -114,9 +115,22 @@ export function poolModelOf(pool: BriefingPoolView, leases: PictureLeases): Pool
   };
 }
 
+/** A record whose pack scenario cannot be read offers no variant, and never takes the easier start or the modes with it. */
+function variantsOf(
+  record: CampaignRecord,
+  config: ReturnType<ReturnType<typeof campaignService>["launchConfig"]>,
+): NonNullable<BriefingSectionsModel["variants"]> {
+  try {
+    return setupVariantsBriefingOf(record, config);
+  } catch {
+    return [];
+  }
+}
+
 function launchedOf(record: CampaignRecord): {
   easier: BriefingSectionsModel["easier"];
   modes: BriefingSectionsModel["modes"];
+  variants: NonNullable<BriefingSectionsModel["variants"]>;
 } {
   try {
     const config = campaignService().launchConfig(record);
@@ -124,9 +138,10 @@ function launchedOf(record: CampaignRecord): {
     return {
       easier: easier ? { on: easier.on } : null,
       modes: issueModeRowsOf(config.scenarioId, record.issueModes ?? {}, config.villainSetId),
+      variants: variantsOf(record, config),
     };
   } catch {
-    return { easier: null, modes: [] };
+    return { easier: null, modes: [], variants: [] };
   }
 }
 
@@ -147,13 +162,14 @@ export function sectionsModelOf(
 ): BriefingSectionsModel {
   const record = state.record;
   if (!record || !view) return NO_SECTIONS;
-  const launched = record.attempt ? launchedOf(record) : { easier: null, modes: [] };
+  const launched = record.attempt ? launchedOf(record) : { easier: null, modes: [], variants: [] };
   const scheme = view.sideScheme;
   return {
     scheme: scheme && hasSideScheme(scheme) ? schemeModelOf(scheme, leases, phone) : null,
     mission: view.missions,
     shield: view.shield ? shieldModelOf(view.shield, leases, phone) : null,
     easier: launched.easier,
+    variants: launched.variants,
     // Chosen before the issue opens: a game already on the table keeps the modes it was composed under.
     modes: state.inProgress ? [] : launched.modes,
   };

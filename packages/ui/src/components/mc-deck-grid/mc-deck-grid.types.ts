@@ -7,6 +7,8 @@ export interface DeckGridItem {
   readonly id: string;
   /** The hero identity card, which the hover popover shows from the picture. */
   readonly cardId: string;
+  /** The identity printing the picture shows, when it is an alternate: the hover opens that printing. */
+  readonly identityPrinting?: string | null;
   readonly picture: PictureSource;
   /** The words under a tile picture. */
   readonly lines: readonly TextLine[];

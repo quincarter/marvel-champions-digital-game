@@ -13,6 +13,7 @@ import type { GamesPanelModel } from "../../../components/deck-builder/mc-games-
 import type { IdentityPickerModel } from "../../../components/deck-builder/mc-identity-picker/mc-identity-picker.types.js";
 import type { IdentityRowModel } from "../../../components/deck-builder/mc-identity-row/mc-identity-row.types.js";
 import type { LegalityModel } from "../../../components/deck-builder/mc-legality-lines/mc-legality-lines.types.js";
+import type { PrintingPickerModel } from "../../../components/deck-builder/mc-printing-picker/mc-printing-picker.types.js";
 import type { PackSortModel } from "../../../components/deck-builder/mc-pack-sort/mc-pack-sort.types.js";
 import type { PoolListModel } from "../../../components/deck-builder/mc-pool-list/mc-pool-list.types.js";
 import type { PoolSearchModel } from "../../../components/deck-builder/mc-pool-search/mc-pool-search.types.js";
@@ -52,6 +53,8 @@ export interface FiltersFoldModel {
 export interface BuildModel {
   readonly identity: IdentityRowModel;
   readonly aspects: AspectPickerModel;
+  /** The identity's alternate printings (issue #1186); null when it has none. */
+  readonly printings: PrintingPickerModel | null;
   /** Null in a campaign (a campaign seat's deck has no name of its own). */
   readonly name: DeckNameModel | null;
   readonly legality: LegalityModel;

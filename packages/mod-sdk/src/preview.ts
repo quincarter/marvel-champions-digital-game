@@ -34,6 +34,8 @@ function featuredCardId(pack: PackInput): string | undefined {
   const firstOfType = (type: string): string | undefined =>
     pack.cards.find((card) => card.type === type)?.id as string | undefined;
   if (pack.manifest.kind === "hero") return firstOfType("hero_identity");
+  // Loose player cards have no villain or hero to lead with: the first card.
+  if (pack.manifest.kind === "player-cards") return pack.cards[0]?.id as string | undefined;
   // A house rule has no card of its own: it leads with the first official face it rebuilds (§11.11).
   if (pack.manifest.kind === "house-rule") {
     const base = pack.manifest.languages?.base;

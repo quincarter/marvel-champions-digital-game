@@ -2804,8 +2804,10 @@ placement, unlike a parenthesis on a placing ability.
 `RuleSpec counterLimit { card: self, counterType, max: ValueSpec }`. `addCounters` and a `moveCounters` arrival place
 `min(amount, max − held)`; the rest is not placed, announces nothing, and is logged
 `countersNotPlaced { instanceId, counterType, amount, reason: "limit" }`. `countersPlaced` carries the number really
-placed and is not announced for 0. A choice "on one of their Synergy environments" offers every environment, full or not
-(the card does not say "that can hold one"); choosing a full one places nothing.
+placed and is not announced for 0. ~~A choice "on one of their Synergy environments" offers every environment, full or
+not (the card does not say "that can hold one"); choosing a full one places nothing.~~ Superseded 2026-12-04 by RRG 1.8
+"Target" (p. 42), PR #1204: a full environment cannot take the counter, the only effect on it, so it is not offered;
+with every one full the choice has no valid target and nothing is placed.
 
 **Tests.** One player: a Fading Figment places 1 on Unified Front (max 1); Laufey's defeat then places 0 and logs the 1
 not placed. Three players: max 3; at 2, a Fading Figment's 3 places 1. Four players at 4: nothing. The Mangog defeated
@@ -3855,7 +3857,9 @@ question):
   abilities do not resolve (§3.60). The same for an identity under Mischief and Mayhem (§3.62).
 - (Pass 2c) The Avatar pool of a swap is the three set-aside cards; the outgoing card cannot be drawn by the swap that
   removes it (§3.60).
-- (Pass 2c) A choice of "one of their Synergy environments" may name a full one, placing nothing (§3.61).
+- (Pass 2c) ~~A choice of "one of their Synergy environments" may name a full one, placing nothing (§3.61).~~
+  Superseded 2026-12-04 by RRG 1.8 "Target" (p. 42), PR #1204: a full one is no valid target, so it is not offered,
+  and with every one full nothing is chosen or placed.
 - (Pass 2c) The per group and per player counts are those that began the scenario (the Reminder card; RRG p. 32 for the
   per player icon), though MC55 p. 4 says "the number of groups in the respective pod" without "began". One group either
   way; the multiplayer phase's question (plan Q-B).

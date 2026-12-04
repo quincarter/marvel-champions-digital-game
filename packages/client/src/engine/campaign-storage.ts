@@ -82,6 +82,12 @@ export interface CampaignRecord extends CampaignLog {
    */
   readonly easierStartNodeId?: string;
   /**
+   * The pack scenario setup variant (`Scenario.setupVariants`, e.g. Doom Mode, #1194) switched on for the composed issue, with
+   * the node it was set on (`view/campaign-setup-variant-model.ts`; the Briefing's toggle, off by default). Per attempt, like
+   * `easierStartNodeId`: kept while that issue is composed or composed again, dropped when its game is folded.
+   */
+  readonly setupVariant?: { readonly nodeId: string; readonly id: string };
+  /**
    * The modes the next issue is played under, beside the campaign's own (`view/campaign-modes-model.ts`; the Briefing's
    * choice, RRG 1.8 p. 29). Kept while that issue is composed or composed again, dropped when its game is folded.
    * Optional: absent is standard mode, and so is every older record.

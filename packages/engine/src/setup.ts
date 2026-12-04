@@ -11,6 +11,7 @@ import type {
   ScenarioSeparateDeck,
   VillainSideLetter,
 } from "@mc/content";
+import { withIdentityPrinting } from "@mc/content";
 import { DEFAULT_DEPS, type EngineDeps, type RuleSpec } from "./abilities.js";
 import { NO_CAMPAIGN_WRITES, type CampaignGameInput } from "./campaign.js";
 import {
@@ -98,6 +99,12 @@ export interface PlayerSetup {
    * is false.
    */
   readonly outsideFacts?: OutsideFacts;
+  /**
+   * The identity printing this seat plays (`IdentityPrinting.id` in the identity's `alternatePrintings`, issue #1186).
+   * Absent: the main printing. The game's card pool holds the identity as that printing prints it
+   * (`withIdentityPrinting`), so every rule reads the printing's hero face, hit points and abilities as printed.
+   */
+  readonly identityPrinting?: CardId;
 }
 
 /** A seat's expanded deck list collapsed into decklist lines, in first-appearance order. */
@@ -366,7 +373,12 @@ export interface GameSetupConfig {
    * Standard/Expert classification set (RRG 1.8 "Standard Set", p. 40), is the scenario builder's choice.
    * docs/phase7-wave4.md §3.18.
    */
-  readonly setAsideModularSets?: readonly { readonly encounterSetId: string; readonly cardIds: readonly CardId[] }[];
+  readonly setAsideModularSets?: readonly {
+    readonly encounterSetId: string;
+    readonly cardIds: readonly CardId[];
+    /** The main scheme card or stage the set is set aside with (#1193): see `SetAsideModularSet.boundTo`. */
+    readonly boundTo?: CardId;
+  }[];
   /** `Scenario.victory`. Absent: `"finalVillainStage"` (RRG 1.8 "Villain Defeat", p. 47). */
   readonly victory?: "finalVillainStage" | "cardAbility";
   /** Whether card abilities may create separate game areas (`Scenario.separateGameAreas` is present). Default false. */
@@ -1167,11 +1179,46 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
   const seatedIdentities: { readonly playerId: PlayerId; readonly card: HeroIdentityCard }[] = [];
   /** Each player's permanent cards, set aside before setup step 1, for the `cardsSetAside` log entry. */
   const permanentSetAside: { readonly playerId: PlayerId; readonly instanceIds: readonly InstanceId[] }[] = [];
+  // RRG 1.8 "Unique Icon": players cannot choose identities that match. Two seats naming the same identity card are
+  // refused here, by its id, before any seat's printing (issue #1186) is read: a printing may print another name and
+  // subtitle, so the `cardsMatch` check below cannot see that two printings are one identity, and the game's pool
+  // holds one record per identity id, so two printings of one could not both be seated.
+  const seatOfIdentity = new Map<CardId, PlayerId>();
   for (const [seatIndex, setup] of config.players.entries()) {
     const id = playerId(`p${seatIndex + 1}`);
-    const identityCard = pool[setup.identityCardId];
-    if (!identityCard || identityCard.type !== "hero_identity") {
+    const earlier = seatOfIdentity.get(setup.identityCardId);
+    if (earlier !== undefined) {
+      const listed = pool[setup.identityCardId];
+      const label = listed?.type === "hero_identity" ? identityLabel(listed) : String(setup.identityCardId);
+      return {
+        ok: false,
+        error: engineError(
+          "duplicate_unique_card",
+          `${label} is already chosen by ${earlier}: players cannot choose identities that match, so ${id} cannot play the same hero, in any printing`,
+        ),
+      };
+    }
+    seatOfIdentity.set(setup.identityCardId, id);
+  }
+  // Each seat reads its identity as the config lists it, never as another seat's printing wrote it into `pool`. Only a
+  // safeguard: the id check above is what keeps two seats' printings from sharing one overwritten record.
+  const basePool: Readonly<Record<string, AnyCard>> = Object.freeze({ ...pool });
+  for (const [seatIndex, setup] of config.players.entries()) {
+    const id = playerId(`p${seatIndex + 1}`);
+    const listedIdentity = basePool[setup.identityCardId];
+    if (!listedIdentity || listedIdentity.type !== "hero_identity") {
       return invalid(`${setup.identityCardId} is not an identity card`);
+    }
+    // An alternate printing (issue #1186) replaces the identity's record in this game's pool, so the state's
+    // `cardPool` (and a replay of the same config) reads the printing's hero face wherever the card is read.
+    let identityCard: HeroIdentityCard = listedIdentity;
+    if (setup.identityPrinting !== undefined) {
+      const printed = withIdentityPrinting(listedIdentity, setup.identityPrinting);
+      if (!printed) {
+        return invalid(`${identityLabel(listedIdentity)} has no printing ${String(setup.identityPrinting)}`);
+      }
+      identityCard = printed;
+      pool[identityCard.id] = printed;
     }
     // The SP//dr insert's "Separated Identity Card" (docs/phase7-wave5.md §3.24): the other physical card's two
     // non-identity sides join the game's card pool as cards of their own type (`separatedSideCard`).
@@ -1359,6 +1406,7 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
       eliminated: false,
       ...(extraMulligans > 0 ? { extraMulligans } : {}),
       ...(wonPreviousGame === true ? { outsideFacts: { wonPreviousGame } } : {}),
+      ...(setup.identityPrinting !== undefined ? { identityPrinting: setup.identityPrinting } : {}),
     });
   }
 
@@ -1477,7 +1525,11 @@ export function createGame(requested: GameSetupConfig, deps: EngineDeps = DEFAUL
       encounterSetAside.push(id);
       instanceIds.push(id);
     }
-    setAsideModularSets.push({ encounterSetId: set.encounterSetId, instanceIds });
+    setAsideModularSets.push({
+      encounterSetId: set.encounterSetId,
+      instanceIds,
+      ...(set.boundTo !== undefined ? { boundTo: set.boundTo } : {}),
+    });
   }
   // "The chosen villain" (`VillainChoiceSetup`): the villain itself, or its set-aside card created just below.
   let chosenVillainId: InstanceId | undefined =

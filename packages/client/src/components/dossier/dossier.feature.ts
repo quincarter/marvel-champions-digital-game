@@ -13,6 +13,7 @@ export const DOSSIER_FEATURE = defineFeature<DossierEvent>(DOSSIER_EVENT, {
     seat: ["number"],
   },
   "edit-deck": {},
+  "switch-hero": {},
   issue: {
     nodeId: ["string"],
   },

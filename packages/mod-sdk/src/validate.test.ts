@@ -66,6 +66,14 @@ describe("validatePack", () => {
     );
   });
 
+  it("rejects a name or subtitle typed in capitals, which a title match would never find", async () => {
+    expect(messages(await broken((p) => (p.cards[1].subtitle = "SUE STORM")))).toMatch(
+      /subtitle "SUE STORM" is written in capitals/,
+    );
+    expect(messages(await broken((p) => (p.cards[1].name = "MACH-IV")))).not.toMatch(/written in capitals/);
+    expect(messages(await broken((p) => (p.cards[1].name = "Assault on NORAD")))).not.toMatch(/written in capitals/);
+  });
+
   it("rejects duplicate card codes", async () => {
     expect(messages(await broken((p) => (p.cards[1].id = p.cards[0].id)))).toMatch(/used by two cards/);
   });
@@ -94,6 +102,22 @@ describe("validatePack", () => {
       }),
     );
     expect(issues).toMatch(/abilities\/x.tiny-pack.02.test-rally-action: an attack effect belongs to/);
+  });
+
+  // Review of #1172: on a card printed with cost X, var "x" is the X paid for it; a `chooseX` cost may not bind it too.
+  it("rejects a chooseX cost binding var x on a card printed with cost X", async () => {
+    const withChooseX = (specialCost: boolean) =>
+      broken((p) => {
+        if (specialCost) p.cards[1].specialCost = "X";
+        p.abilities["x.tiny-pack.02.test-rally-action"] = {
+          trigger: { kind: "action" },
+          cost: { chooseX: { min: 1, max: 3, bind: "x" } },
+          effects: [{ kind: "draw", player: { kind: "controller" }, count: { kind: "var", name: "x" } }],
+        };
+      });
+    const clash = /abilities\/x.tiny-pack.02.test-rally-action: cost chooseX: on a card printed with cost X/;
+    expect(messages(await withChooseX(true))).toMatch(clash);
+    expect(messages(await withChooseX(false))).not.toMatch(clash);
   });
 
   // Issue #1012: a keyword grant written as a bare string was ignored without a word.
@@ -594,5 +618,43 @@ describe("validatePack: settings", () => {
     );
     expect(messages(await withSettings([{ ...toggle, script: "x" }]))).toContain("script is not a setting field");
     expect(messages(await withSettings("nope"))).toContain("must be a list");
+  });
+});
+
+describe("validatePack: identity deckbuilding rules (#1164)", () => {
+  const withRules = async (deckbuilding: unknown, declare: readonly string[] = []): Promise<PackInput> =>
+    broken((p) => {
+      p.cards.find((c) => c.type === "hero_identity").deckbuilding = deckbuilding;
+      p.manifest.requires.dslFeatures = [...p.manifest.requires.dslFeatures, ...declare].sort();
+    });
+  const rules = {
+    alliesShareTrait: {},
+    copyLimits: [{ filter: { anyAspect: true, trait: "TECH" }, max: 1 }],
+    offAspectAllowance: { maxCardsPerAspect: 2 },
+  };
+  const keys = ["identity:alliesShareTrait", "identity:copyLimits", "identity:offAspectAllowance.maxCardsPerAspect"];
+
+  it("accepts alliesShareTrait, copyLimits and a per-aspect off-aspect allowance", async () => {
+    expect(messages(await withRules(rules, keys))).toBe("");
+  });
+
+  it("needs the manifest to declare them, so an app without them refuses the pack", async () => {
+    const issues = messages(await withRules(rules));
+    expect(issues).toContain("pack.json requires.dslFeatures: must list exactly");
+    for (const key of keys) expect(issues).toContain(key);
+  });
+
+  it("rejects malformed copy limits, allies rule and per-aspect cap", async () => {
+    const issues = messages(
+      await withRules({
+        alliesShareTrait: { includeIdentitySpecific: "yes" },
+        copyLimits: [{ filter: {}, max: 0 }],
+        offAspectAllowance: { maxCardsPerAspect: 0 },
+      }),
+    );
+    expect(issues).toMatch(/copyLimits max must be a positive whole number/);
+    expect(issues).toMatch(/copyLimits filter needs an anyAspect, a trait or a cardType/);
+    expect(issues).toMatch(/alliesShareTrait must be an object/);
+    expect(issues).toMatch(/maxCardsPerAspect must be a positive whole number/);
   });
 });

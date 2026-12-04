@@ -33,6 +33,10 @@ import { announceStatusDiscarded } from "./status-discarded.js";
 
 type DamageEvent = Extract<TriggerEvent, { kind: "dealDamage" }>;
 
+/** A member whose damage was dealt: neither cancelled by an interrupt nor aimed at a card that had left play. */
+const wasDealt = (member: Frame<"damageGroup">["members"][number]): boolean =>
+  !member.cancelled && member.notDealt !== true;
+
 export const damageGroupFrame = (
   ctx: Ctx,
   events: readonly DamageEvent[],
@@ -100,7 +104,12 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
         // Its response window (stage three) reads the member's event: the target as it took the damage.
         const event = asDamaged(ctx, withUsedStat(ctx.state, member.event));
         stampAttackTarget(ctx, event);
-        applyDamage(ctx, event, frame.frameId, false);
+        // Aimed at a card that has left play (an earlier member's interrupt discarded it): not dealt, so it did not
+        // happen, as a single `dealDamage` that finds its target gone (`applyDamage`, `applyEvent`).
+        if (applyDamage(ctx, event, frame.frameId, false) === false) {
+          members.push({ ...member, event, notDealt: true, vars: {} });
+          continue;
+        }
         const vars: Record<string, number> = {};
         const taken = (getInstance(ctx.state, target)?.damage ?? before) - before;
         if (taken > 0) vars.amount = taken;
@@ -118,7 +127,7 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       // A divided basic attack's shares: one defeat sweep, each share's damage defeating, spilling and reporting as an
       // attack's damage does (`damageDefeatHint`; wave 5 Q49).
       if (frame.attackShares) {
-        const dealt = members.filter((member) => !member.cancelled);
+        const dealt = members.filter(wasDealt);
         const villainsBefore = dealt.map((member) => villainOf(ctx.state, member.event.targetInstanceId));
         checkDefeats(
           ctx,
@@ -132,22 +141,20 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       // Each member's excess rides onto its defeat, for "if this minion was defeated with excess damage" (§4.1 Q68).
       checkDefeats(
         ctx,
-        members
-          .filter((member) => !member.cancelled)
-          .map((member) => {
-            const source = member.event.sourceInstanceId;
-            const excessDamage = member.vars?.excessDealt ?? 0;
-            return {
-              targetId: member.event.targetInstanceId,
-              parentFrameId: member.event.parentFrameId ?? null,
-              overkill: undefined,
-              defeatedByPlayerId: sourcePlayerOf(ctx.state, member.event),
-              sourceInstanceId: source,
-              fromAttack: member.event.fromAttack,
-              ...(excessDamage > 0 ? { excessDamage } : {}),
-              ...(member.event.consequential === true ? { consequential: true } : {}),
-            };
-          }),
+        members.filter(wasDealt).map((member) => {
+          const source = member.event.sourceInstanceId;
+          const excessDamage = member.vars?.excessDealt ?? 0;
+          return {
+            targetId: member.event.targetInstanceId,
+            parentFrameId: member.event.parentFrameId ?? null,
+            overkill: undefined,
+            defeatedByPlayerId: sourcePlayerOf(ctx.state, member.event),
+            sourceInstanceId: source,
+            fromAttack: member.event.fromAttack,
+            ...(excessDamage > 0 ? { excessDamage } : {}),
+            ...(member.event.consequential === true ? { consequential: true } : {}),
+          };
+        }),
       );
       return;
     }
@@ -155,21 +162,19 @@ export function executeDamageGroupFrame(ctx: Ctx, frame: Frame<"damageGroup">): 
       setFrame(ctx, { ...frame, stage: "done" });
       pushFrames(
         ctx,
-        frame.members
-          .filter((member) => !member.cancelled)
-          .map((member): StackFrame => ({
-            ...base(ctx),
-            kind: "event",
-            event: member.event,
-            stage: "responses",
-            cancelled: false,
-            vars: member.vars,
-            // `<bind>.damaged`: this member's character, when it took at least 1 of its damage (`applyDamage`).
-            slots: (member.vars.amount ?? 0) > 0 ? { damaged: [member.event.targetInstanceId] } : {},
-            reportTo: frame.reportTo,
-            endEffects: [],
-            ...(frame.responsesWith !== undefined ? { responsesWith: frame.responsesWith } : {}),
-          })),
+        frame.members.filter(wasDealt).map((member): StackFrame => ({
+          ...base(ctx),
+          kind: "event",
+          event: member.event,
+          stage: "responses",
+          cancelled: false,
+          vars: member.vars,
+          // `<bind>.damaged`: this member's character, when it took at least 1 of its damage (`applyDamage`).
+          slots: (member.vars.amount ?? 0) > 0 ? { damaged: [member.event.targetInstanceId] } : {},
+          reportTo: frame.reportTo,
+          endEffects: [],
+          ...(frame.responsesWith !== undefined ? { responsesWith: frame.responsesWith } : {}),
+        })),
       );
       return;
     }

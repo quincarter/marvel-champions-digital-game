@@ -1,0 +1,3 @@
+kind: Fixed
+body: A response whose cost chooses X and then X cards asks for X first, then for exactly X cards
+time: 2026-12-04T14:17:57.2834892-05:00

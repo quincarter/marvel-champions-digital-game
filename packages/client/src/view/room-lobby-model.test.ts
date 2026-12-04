@@ -211,6 +211,15 @@ describe("seat decks", () => {
     const changed = room({ role: "host", seats: [seat({ holder: "h", mine: true, deck: deck({ name: "Other" }) })] });
     expect(seatRows(changed, { installed: [], refused })[0]?.problem).toBeNull();
   });
+  it("refreshes a seat's refusal when only its identity printing changes (issue #1186)", () => {
+    const refused = [{ seat: "s1", code: "mod-missing" as const, reason: "No fan-pack.", deckKey: deckKeyOf(deck()) }];
+    expect(deckKeyOf(deck({ identityPrinting: "x.t.1g" }))).not.toBe(deckKeyOf(deck()));
+    const changed = room({
+      role: "host",
+      seats: [seat({ holder: "h", mine: true, deck: deck({ identityPrinting: "x.t.1g" }) })],
+    });
+    expect(seatRows(changed, { installed: [], refused })[0]?.problem).toBeNull();
+  });
   it("names the mods my seat's deck needs that this device lacks", () => {
     const mods = [
       { id: "fan-pack", version: "1.2.0" },

@@ -19,6 +19,9 @@ export const BUILDER_FEATURE = defineFeature<DeckBuilderEventDetail>(BUILDER_EVE
   },
   "start-back": {},
   "identity-card": {},
+  printing: {
+    id: ["string", "null"],
+  },
   aspect: {
     aspect: ["string"],
   },

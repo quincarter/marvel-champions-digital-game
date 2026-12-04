@@ -237,7 +237,8 @@ export function overviewModelOf(overview: DossierOverview, leases: PictureLeases
     seats: seatsShown
       ? overview.seats.map((seat) => ({
           cardId: seat.identityCardId,
-          picture: heroFace(leases, seat.identityCardId),
+          ...(seat.identityPrinting ? { identityPrinting: seat.identityPrinting } : {}),
+          picture: heroFace(leases, seat.identityCardId, seat.identityPrinting),
           name: seat.heroName,
           plate: t("dossier.seatLocked", { number: seat.seatNumber }),
           rows: seat.rows.map((row) => ({

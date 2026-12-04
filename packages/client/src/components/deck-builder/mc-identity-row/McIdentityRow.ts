@@ -44,7 +44,7 @@ export class McIdentityRow extends McPress {
     return html`<mc-card-art
         .picture=${model.picture}
         card-id=${model.cardId}
-        .face=${{ kind: "hero" }}
+        .face=${model.printing ? { kind: "hero", printing: model.printing } : { kind: "hero" }}
         .frame=${0}
       ></mc-card-art>
       <div class="words">

@@ -20,7 +20,7 @@ export interface BuilderHost {
   /** Something drawn over the builder owns the keys and the pad: Inspect, the cheat sheet, the pack picker. */
   overlayUp(): boolean;
   /** Opens Inspect on a card (once: a hold that also taps would open it twice). */
-  inspect(cardId: string, face: { readonly kind: string } | null): void;
+  inspect(cardId: string, face: { readonly kind: string; readonly printing?: string } | null): void;
   /** The deck as it stands changed. */
   setDeck(deck: Deck): void;
   /** From your games is on screen: its narrow tab, or the wide rail's second tab. */

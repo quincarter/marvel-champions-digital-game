@@ -27,6 +27,7 @@ import {
   PLAYABLE_CARDS,
   WAVE10_SCENARIOS,
   WAVE11_SCENARIOS,
+  difficultyOf,
   difficultySetChoiceErrors,
   type AnyCard,
   type CivilWarSide,
@@ -34,6 +35,7 @@ import {
   type EncounterSet,
   type PlayModes,
   type Scenario,
+  type ScenarioSetupVariant,
 } from "@mc/content";
 import { COMPETITIVE_MODE_UNAVAILABLE_MESSAGE, type GameMode } from "@mc/engine";
 import { resolveModes } from "../core/setup.js";
@@ -200,6 +202,19 @@ export function skirmishOffer(
   return { versions: Array.from({ length: last - first + 1 }, (_, i) => String(first + i)), printed: false };
 }
 
+/**
+ * The setup variants a game of `scenario` may turn on under `modes` (`Scenario.setupVariants`, #1194): those offered in
+ * the mode being played. None in skirmish mode, which keeps one version of the villain whatever the variant says.
+ */
+export function setupVariantsFor(
+  scenario: Pick<Scenario, "setupVariants"> | undefined,
+  modes: PlayModes = {},
+): readonly ScenarioSetupVariant[] {
+  if (!scenario?.setupVariants || modes.skirmish) return [];
+  const mode = difficultyOf(modes);
+  return scenario.setupVariants.filter((variant) => variant.mode === undefined || variant.mode === mode);
+}
+
 export interface GenePoolThreatOffer {
   /** The most threat per player the control takes; the least is 0, which is off. */
   readonly max: number;
@@ -357,6 +372,8 @@ export interface PlayableScenarioOffer {
   readonly villains: VillainChoiceOffer | null;
   /** Each player's main scheme to choose among (Protection Racket, standard); null everywhere else and on expert. */
   readonly mainSchemePicks: MainSchemePicksOffer | null;
+  /** A pack scenario's optional setup variants offered in this mode (`setupVariantsFor`); absent or empty: none. */
+  readonly setupVariants?: readonly ScenarioSetupVariant[];
 }
 
 const SIDE_NAMES: Readonly<Record<CivilWarSide, string>> = { registration: "Registration", resistance: "Resistance" };
@@ -499,10 +516,13 @@ export function packScenarioOffer(
     | "villainOptions"
     | "victory"
     | "victoryCondition"
+    | "setupVariants"
   >,
   choices: Pick<PlayableScenarioChoices, "difficulty" | "modes"> = {},
 ): PlayableScenarioOffer {
+  const setupVariants = setupVariantsFor(scenario, resolveModes(choices.difficulty, choices.modes));
   return {
+    ...(setupVariants.length > 0 ? { setupVariants } : {}),
     difficultySets: difficultySetAlternativesFor(scenario),
     horsemanSides: null,
     skirmish: skirmishOffer(scenario, resolveModes(choices.difficulty, choices.modes)),

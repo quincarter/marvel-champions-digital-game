@@ -15,6 +15,7 @@ import {
 import {
   type DeckDiscarder,
   defeatFromPlay,
+  discarderOf,
   drawCards,
   isDiscardDestination,
   isWaitingLeave,
@@ -309,7 +310,9 @@ export function selectCards(ctx: Ctx, selector: CardSelector, context: EffectCon
         const pool: InstanceId[] = [];
         for (const name of zones) {
           const zone = name === "hand" ? player.hand : name === "deck" ? player.deck : player.discard;
-          pool.push(...(selector.top ? zone.slice(0, Math.max(0, resolveValue(state, selector.top, context))) : zone));
+          const fromTop = selector.top ? zone.slice(0, Math.max(0, resolveValue(state, selector.top, context))) : zone;
+          const bottom = selector.bottom ? Math.max(0, resolveValue(state, selector.bottom, context)) : null;
+          pool.push(...(bottom === null ? fromTop : fromTop.slice(Math.max(0, fromTop.length - bottom))));
         }
         let matching = [...filtered(pool, selector.filter)];
         if (selector.random) {
@@ -349,6 +352,8 @@ export function moveCardsTo(
    * (`EffectSpec moveCards.encounterTop`).
    */
   encounterTop?: number,
+  /** The player paying the cost or resolving the ability, for who discards a card in play (`discarderOf`). */
+  player?: PlayerId | null,
 ): void {
   // Empty scenario decks reset once the whole batch has moved (`Ctx.scenarioResetsHeld`), not at its first card.
   ctx.scenarioResetsHeld = (ctx.scenarioResetsHeld ?? 0) + 1;
@@ -412,12 +417,14 @@ export function moveCardsTo(
     // "When X leaves play" interrupts resolve before it moves (docs/phase7-wave5.md §4.1 Q17): this card's move waits,
     // whole, for its `cardLeavesPlay` to apply (`applyLeavingPlay` runs it again for this one card).
     if (inPlay.has(id)) {
+      const discardedBy = discarderOf(player, isDiscardDestination(destination), sourceCardId);
       const request: LeaveRequest = {
         kind: "moveCards",
         destination,
         ...(into !== undefined ? { into } : {}),
         ...(sourceCardId !== undefined ? { sourceCardId } : {}),
         ...(asCost ? { asCost: true as const } : {}),
+        ...(discardedBy !== undefined ? { discardedBy } : {}),
       };
       if (waitsForLeaveInterrupts(ctx, id, request, moveDestinationKind(ctx.state, ctx.deps, id, destination)))
         continue;
@@ -578,7 +585,7 @@ export function moveCardsTo(
     // docs/phase7-wave5.md).
     // The victory display is faceup too, like the other open out-of-play areas.
     if (discarding || destination === "victoryDisplay") updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
-    if (inPlay.has(id)) leavePlay(ctx, id, to, position, discarding, undefined, sourceCardId, asCost);
+    if (inPlay.has(id)) leavePlay(ctx, id, to, position, discarding, undefined, sourceCardId, asCost, player);
     else {
       // From a player's deck to that player's discard pile: a discard from the top of the deck (docs/phase7-wave7.md
       // §3.55), whichever card's effect this is. Looked for when an ability hears one or keeps a set of these cards.
@@ -1201,10 +1208,22 @@ export function applyLeavingPlay(ctx: Ctx, frame: Frame<"event">): boolean {
           move.patch,
           move.sourceCardId,
           move.asCost === true,
+          move.discardedBy,
         );
         break;
       case "moveCards":
-        moveCardsTo(ctx, [id], move.destination, move.into, move.sourceCardId, undefined, move.asCost);
+        moveCardsTo(
+          ctx,
+          [id],
+          move.destination,
+          move.into,
+          move.sourceCardId,
+          undefined,
+          move.asCost,
+          undefined,
+          undefined,
+          move.discardedBy,
+        );
         break;
       case "defeat":
         defeatFromPlay(ctx, id, move.insteadTo, move.sourceCardId);

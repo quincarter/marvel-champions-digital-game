@@ -129,8 +129,18 @@ export type CardFace =
       /** A picture of what the hidden card is treated as, shown instead of the back (`StandIn`). Never the card's face. */
       readonly standIn?: StandIn;
     }
-  | { readonly kind: "hero" }
-  | { readonly kind: "alterEgo" }
+  /**
+   * The hero face. `printing` is the identity printing the seat plays (`PlayerState.identityPrinting`, issue #1186): its
+   * picture is filed under the printing's own code, so it stands in for the identity's; a printing with no picture of its
+   * own draws the identity's.
+   */
+  | { readonly kind: "hero"; readonly printing?: string }
+  /**
+   * The alter-ego face. `printing` is the identity printing the seat plays, as for `hero`: a paired printing that prints
+   * its own alter-ego face (`IdentityPrinting.alterEgo`, The Thing's 01d) files its picture under that face's code; a
+   * printing without one draws the identity's own alter-ego.
+   */
+  | { readonly kind: "alterEgo"; readonly printing?: string }
   /**
    * An additional hero face beyond the identity's own printed `hero` — Spectrum's energy/density/mass forms
    * (`mts` 21001a), the same `additionalHeroForms` mechanic Ant-Man's Giant form introduced (docs/phase7-wave2.md
@@ -213,6 +223,15 @@ export function artFor(card: AnyCard | undefined, face: CardFace): ArtSource | n
     return face.standIn && shownStandIns.has(face.standIn.kind) ? standInArt(face.standIn) : CARD_BACKS[face.back];
   }
   if (!card) return null;
+  if (face.kind === "hero" && face.printing) {
+    const printed = packArtResolver?.(face.printing, artLanguage);
+    if (printed) return printed;
+  }
+  const alterEgoCode = face.kind === "alterEgo" ? printedAlterEgoCode(card, face.printing) : undefined;
+  if (alterEgoCode) {
+    const printed = packArtResolver?.(alterEgoCode, artLanguage);
+    if (printed) return printed;
+  }
   // A custom card's picture is a file of its installed pack, never a scan under `assets/card-art/` (`pack-art.ts`).
   if ((card.id as string).startsWith("x.")) {
     for (const code of packPictureCodes(card, face)) {
@@ -225,6 +244,15 @@ export function artFor(card: AnyCard | undefined, face: CardFace): ArtSource | n
   if (local) return promoOrFace(`${local as string}.png`);
   const upstream = imageRefFor(card, face);
   return upstream ? promoOrFace(upstream as string) : null;
+}
+
+/**
+ * The picture code of a paired printing's alter-ego face (`IdentityPrinting.alterEgo.id`). A local copy of
+ * `alterEgoPrintingPictureCode` (`@mc/content`), which this module cannot import at runtime.
+ */
+function printedAlterEgoCode(card: AnyCard, printing: string | undefined): string | undefined {
+  if (printing === undefined || card.type !== "hero_identity") return undefined;
+  return card.alternatePrintings?.find((one) => (one.id as string) === printing)?.alterEgo?.id as string | undefined;
 }
 
 /**

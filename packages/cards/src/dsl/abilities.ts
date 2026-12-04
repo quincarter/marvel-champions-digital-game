@@ -37,13 +37,30 @@ import type {
   PlayerRef,
   PlayableAsIfInHandSpec,
   TraitGrantSpec,
+  TriggerEvent,
   TriggerEventKind,
   TypedResource,
   ZoneId,
 } from "@mc/engine";
-import { EXACTLY_DEFENDED_RESULT, GRANTED_BY_SLOT, POD_MOMENT } from "@mc/engine";
+import {
+  EXACTLY_DEFENDED_RESULT,
+  GRANTED_BY_SLOT,
+  PLAYED_DAMAGED_ENEMIES_RESULT,
+  PLAYED_SCHEMES_RESULT,
+  POD_MOMENT,
+} from "@mc/engine";
 import { flatten, ifThen, type EffectArg } from "./effects.js";
-import { amount, eachPlayer, isAlterEgo, isHero, type Amount, type AttackKeyword } from "./values.js";
+import {
+  amount,
+  eachPlayer,
+  isAlterEgo,
+  isHero,
+  statOf,
+  varOf,
+  yourIdentity,
+  type Amount,
+  type AttackKeyword,
+} from "./values.js";
 
 /**
  * Abilities — the sentence structure of the DSL. `heroInterrupt(when.x, …)`
@@ -1044,14 +1061,50 @@ export const pairLimit = (area: string, opts: { readonly while?: Predicate } = {
  */
 export const cannotThwart = (
   player: PlayerRef,
-  opts: { readonly schemes?: TargetQuery; readonly while?: Predicate } = {},
+  opts: { readonly schemes?: TargetQuery; readonly while?: Predicate; readonly basicOnly?: boolean } = {},
 ): ConstantPart =>
   rule({
     kind: "cannotThwart",
     player,
     ...(opts.schemes ? { schemes: opts.schemes } : {}),
     ...(opts.while ? { while: opts.while } : {}),
+    ...(opts.basicOnly ? { basicOnly: true } : {}),
   });
+/**
+ * "Attached character cannot use basic powers" (Bound, community pack `alicia-masters-est`; issue #1174): its thwart
+ * half → `constant(cannotMakeBasicThwarts())`. `thwarter` (default: the card this one is attached to) may not use its
+ * basic thwart power; a thwart event, a "(thwart)" ability and any other thwart effect are untouched, as
+ * `cannotMakeBasicAttacks` leaves attacks made by abilities alone. The engine's `RuleSpec cannotThwart` with `basicOnly`.
+ */
+export const cannotMakeBasicThwarts = (
+  thwarter: TargetQuery = { hostOfSelf: true },
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart =>
+  rule({ kind: "cannotThwart", thwarter, basicOnly: true, ...(opts.while ? { while: opts.while } : {}) });
+/**
+ * "Attached character cannot use basic powers" (Bound, community pack `alicia-masters-est`): its defense half →
+ * `constant(cannotMakeBasicDefenses())`. `character` (default: the card this one is attached to) makes no basic
+ * defense: a hero is not offered at the Declare Defender step and is not declared the defender by a card ability (that
+ * is a basic defense, RRG 1.8 "Defend, Defense", p. 15). A "(defense)"-labeled ability still makes the hero the defender
+ * (p. 16), and an ally still defends (it uses no basic power to, FFG ruling Mar 16, 2025). The engine's `RuleSpec
+ * cannotDefend` with `basicOnly`.
+ */
+export const cannotMakeBasicDefenses = (
+  character: TargetQuery = { hostOfSelf: true },
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart =>
+  rule({ kind: "cannotDefend", target: character, basicOnly: true, ...(opts.while ? { while: opts.while } : {}) });
+/**
+ * "You cannot spend cards with a printed [wild] resource." (Restrained Wild Side, community pack `powerhouse-dh`;
+ * issue #1174) → `constant(cannotSpendCards(you, { printedResource: "wild" }))`. `player` cannot spend a card `cards`
+ * matches as a resource: it is not offered in a payment, suggested or auto-paid, and a payment naming it is refused.
+ * The engine's `RuleSpec cannotSpendCards`.
+ */
+export const cannotSpendCards = (
+  player: PlayerRef,
+  cards: TargetQuery,
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart => rule({ kind: "cannotSpendCards", player, cards, ...(opts.while ? { while: opts.while } : {}) });
 /**
  * "Attached identity cannot thwart, attack, defend, or recover" (Wrapped in Metal, `mut_gen` 32150;
  * docs/phase7-wave6.md §3.14): the recover clause is `constant(cannotRecover(controllerOf(host)))`. That player's basic
@@ -1134,6 +1187,18 @@ export const activatesBeforeVillain = (
   opts: { readonly while?: Predicate } = {},
 ): ConstantPart =>
   rule({ kind: "activatesBeforeVillain", target: minion, ...(opts.while ? { while: opts.while } : {}) });
+/**
+ * A card that is no side scheme, defeated when its last threat is removed as a side scheme is (#1198; `RuleSpec
+ * defeatedWithoutThreat`): DesignHacker's Fantastic Four campaign obligations, "Hinder 4[per_hero]. Permanent. / Action:
+ * Exhaust your identity → remove threat from here equal to your REC. / When Defeated: Flip this card." →
+ * `constant(defeatedWithoutThreat())` with `whenDefeated(flipCard(self, { controller: defeatingPlayer }))`. The
+ * defeating player is the one who removed the last threat. Its own text defeats a permanent card (RRG 1.8 "Permanent",
+ * p. 32: "except by card abilities in the same set").
+ */
+export const defeatedWithoutThreat = (
+  card: TargetQuery = { self: true },
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart => rule({ kind: "defeatedWithoutThreat", target: card, ...(opts.while ? { while: opts.while } : {}) });
 /**
  * "Ronan the Accuser cannot be stunned." → `constant(cannotHaveStatus(["stunned"]))`; "Minions cannot stun him" (The
  * Punisher community scenario) → `constant(cannotHaveStatus(["stunned"], { from: query("minion") }))`: no status card of
@@ -1564,6 +1629,25 @@ export const onlySourceRemovesThreat = (
     ...(opts.while ? { while: opts.while } : {}),
   });
 /**
+ * "Threat can only be removed from this scheme by Brainstorm's 'String Theory' ability." (Broad Theory, Dangerous
+ * Theory, community pack `brainstorm-dh`; issue #1168): `constant(onlyAbilityRemovesThreat({ self: true },
+ * "<String Theory's ability id>"))`, a `threatCannotBeRemoved` with `exceptAbility`. Every removal is stopped (RRG 1.8
+ * "'Cannot'", p. 11) except one made by the ability registered under `ability`: its effect's removal, its "(thwart)"
+ * thwart, or its move of threat off the scheme. The same card's basic thwart and its other abilities are stopped, and
+ * the scheme is not a legal target of a basic thwart or of another ability's thwart.
+ */
+export const onlyAbilityRemovesThreat = (
+  target: TargetQuery,
+  ability: string,
+  opts: { readonly while?: Predicate } = {},
+): ConstantPart =>
+  rule({
+    kind: "threatCannotBeRemoved",
+    target,
+    exceptAbility: abilityId(ability),
+    ...(opts.while ? { while: opts.while } : {}),
+  });
+/**
  * "The villain cannot take damage unless the attacker or attack has the [AERIAL] trait, or the attack has ranged."
  * (Out of Reach, `next_evol` 40153; docs/phase7-wave7.md §3.30): `constant(takesDamageOnlyFromAttacks(query("villain"),
  * { attacker: { trait: AERIAL }, attackCard: { trait: AERIAL }, attackKeyword: "ranged" }))`, a `cannotTakeDamage`
@@ -1814,6 +1898,23 @@ export const cannotBeHealed = (
  */
 export const preventAllDamageTo = (target: TargetQuery, opts: { readonly while?: Predicate } = {}): ConstantPart =>
   rule({ kind: "preventAllDamage", target, ...(opts.while ? { while: opts.while } : {}) });
+/**
+ * "When The Maker would take 3 or less damage from an attack, if he has a tough status card, prevent all of that damage
+ * (he keeps the tough card)." (community pack `brainstorm-dh` 12; issue #1170): an attack's damage that would have
+ * `target` (default this card) take `n` or less, read after DEF and constant reductions and before a tough status card,
+ * is prevented in full by this card, so the tough card stays and `on.thisPreventsDamage` hears it.
+ * `constant(preventsAttackDamageAtMost(3, { while: hasStatus(self, "tough") }))`.
+ */
+export const preventsAttackDamageAtMost = (
+  n: number,
+  opts: { readonly while?: Predicate; readonly target?: TargetQuery } = {},
+): ConstantPart =>
+  rule({
+    kind: "preventAttackDamageAtMost",
+    target: opts.target ?? { self: true },
+    amount: n,
+    ...(opts.while ? { while: opts.while } : {}),
+  });
 /** Which consequential damage a §3.31 rule reaches: `from` the ally's attack, thwart (default either), and `if`. */
 export interface ConsequentialDamageOptions {
   readonly from?: "attack" | "thwart";
@@ -2562,6 +2663,14 @@ export const spendPrinted = (resources: ResourceRequirement | number): AbilityCo
  */
 export const spendSameType = (n: number): AbilityCost => ({ resources: n, sameResourceType: true });
 /**
+ * "Spend 3 Focus resources →" (Strained Relationships, community pack `brainstorm-dh`; issue #1169): `n` resources, each
+ * from a card with `keyword` (a hand card spent, or the card whose "Resource" ability is used).
+ */
+export const spendWithKeyword = (n: number, keyword: KeywordName): AbilityCost => ({
+  resources: n,
+  resourcesWithKeyword: keyword,
+});
+/**
  * "Spend X resources of any type, where X is the number of villains under Routed →" (Bolstered by Wrath, `next_evol`
  * 40082): a number of resources of any type the board gives, read when the cost is determined and recorded as
  * `varOf("cost.resources")`. For an X the payer chooses, see `spendX` and `spendUpTo`.
@@ -2604,7 +2713,10 @@ const counterCostTarget = (opts: {
  * the ability (`AbilityCost.spendCounters.target`). `from`: any other card, the one card in play the ref names, read
  * with the payer as "you": "Remove 1 power counter from Phoenix Force →" (Psionic Bond, `phoenix` 34001a;
  * docs/phase7-wave6.md §3.85) is `{ from: each(query("upgrade", { name: "Phoenix Force", controller: "you" })) }`; the
- * cost cannot be paid while no such card, or more than one, is in play, or it holds too few.
+ * cost cannot be paid while no such card, or more than one, is in play, or it holds too few. `from` may name a card
+ * the cost itself picks (`chosen(slot)` of `chooseTargetCost`), read once the pick is made. `counterType` `"any"`
+ * (`ANY_COUNTER`; Energy Surge, community pack `infamous-iron-man-aqt`: "remove a counter from a [[Tech]] upgrade →";
+ * #1172) takes counters of whatever type the card stores, its own defined type first.
  */
 export const removeCounter = (
   counterType: string,
@@ -2626,9 +2738,37 @@ export const removeCounter = (
  * X is a value naming `chosen(slot)` (read after the pick, never below 0), and a minion X is too large for is no
  * legal pick. Only on an action.
  */
-export const chooseTargetCost = (q: TargetQuery, slot = "costTarget"): AbilityCost => ({
-  chooseTarget: { slot, query: q },
-});
+export function chooseTargetCost(
+  q: TargetQuery,
+  slot = "costTarget",
+  /**
+   * "Remove all flame counters from **X enemies** →" (Radiate, community pack `human-torch-dh`; #1172): `count` cards
+   * exactly, or `min` (default 1) to `max` (default any number), bound to `slot`, their number to `bind`. Asked like
+   * any pick of cards in play, so a response or interrupt may use it too (`AbilityCost.chooseTargets`). Pair it with
+   * `removeAllCounters(type, { from: chosen(slot), bind })` to take every counter from each, summed into `bind`.
+   *
+   * A `count` given as a value is exact and read as the cost is determined (`InPlayCostPick.count`): on an event
+   * printed with cost X, `varOf("x")` is the X paid for it, so Radiate's "X enemies" is `{ count: varOf("x") }` and a
+   * play naming more or fewer enemies than X is refused. Give the ability `minX: 1`: X = 0 chooses nothing.
+   */
+  opts?: { readonly count?: Amount; readonly min?: number; readonly max?: number; readonly bind?: string },
+): AbilityCost {
+  if (!opts) return { chooseTarget: { slot, query: q } };
+  const counted = opts.count !== undefined && typeof opts.count !== "number" ? amount(opts.count) : undefined;
+  const fixed = typeof opts.count === "number" ? opts.count : undefined;
+  const min = fixed ?? opts.min ?? 1;
+  const max = fixed ?? opts.max;
+  return {
+    chooseTargets: {
+      slot,
+      query: q,
+      min,
+      ...(max !== undefined && !counted ? { max } : {}),
+      ...(counted ? { count: counted } : {}),
+      ...(opts.bind ? { bind: opts.bind } : {}),
+    },
+  };
+}
 /** "Take N damage →" (your identity). */
 /**
  * "Deal yourself N facedown encounter card(s) →" (Star-Lord's "What could go wrong?"; Daring Escape; Library
@@ -2664,7 +2804,9 @@ export const removeUpToCounters = (
 /**
  * "Remove **each** [type] counter from [Bishop] →" (Bishop, `gambit` 37011): every counter of the type, no choice; the
  * number removed is bound to var `bind` ("for each counter discarded this way"). Needs at least one counter (RRG 1.8
- * "Cost", p. 14, by analogy with "any number" / "up to"). `fromIdentity` and `from` as `removeCounter`'s.
+ * "Cost", p. 14, by analogy with "any number" / "up to"). `fromIdentity` and `from` as `removeCounter`'s. With `from`
+ * naming a cost's chosen cards (`chosen(slot)` of `chooseTargetCost(q, slot, { min })`; #1172), every one of them
+ * gives up each counter of the type, and `bind` reads the total.
  */
 export const removeAllCounters = (
   counterType: string,
@@ -3156,9 +3298,74 @@ export const discardTuckedCost = (
  * "Deal 1 damage to a [Web-Warrior] character you control →" (Thwip Thwip!, `spdr` 31017; Quick Quip, `silk` 52034):
  * the picked character is dealt `amount` damage from this card, and the cost is paid even if some or all of it is
  * prevented (`AbilityCost.damageCards`; RRG 1.8 "Cost", p. 14; ruling 2026-06-25 R6 and 2026-07-09 R2). Same picking rules as `exhaustCardsCost`; the cards are bound to `"damaged"`.
+ *
+ * `bindDamaged`: "… if a Genius was damaged this way" (Twice the Genius, `powerhouse-dh`): once the damage is dealt,
+ * slot `bindDamaged` holds each character that took at least 1 of it (a pick whose damage was all prevented, by a tough
+ * status card or otherwise, is not in it) and `varOf("<bindDamaged>.amount")` the damage taken in all
+ * (`DamageCostPick.bindDamaged`). `ifThen(refMatches(chosen("hit"), query([], { trait: GENIUS }), { anywhere: true }),
+ * …)` reads it; `anywhere`, since a character the damage defeated has left play.
  */
-export const damageCardsCost = (q: TargetQuery, amount: number, opts: InPlayCostOptions = {}): AbilityCost => ({
-  damageCards: { ...inPlayPick(q, opts, "damaged"), amount },
+export const damageCardsCost = (
+  q: TargetQuery,
+  n: Amount,
+  opts: InPlayCostOptions & { readonly bindDamaged?: string } = {},
+): AbilityCost => {
+  const { bindDamaged, ...pick } = opts;
+  return {
+    damageCards: {
+      ...inPlayPick(q, pick, "damaged"),
+      amount: typeof n === "number" ? n : amount(n),
+      ...(bindDamaged !== undefined ? { bindDamaged } : {}),
+    },
+  };
+};
+/**
+ * "… X …" in a cost (#1172; RRG 1.8 "Non-Numerical Variable", p. 30: X "is defined by card ability or player choice"):
+ * the payer picks X from `min` (default 1) to `max` as the cost is determined, before the rest of it is read, and it is
+ * `varOf(bind)` for the rest of the cost and the effects. Only an X the whole cost can pay is legal, and the ability is
+ * offered while one can (`AbilityCost.chooseX`). "Deal X damage to a character you control → … X" (Twice the Genius,
+ * `powerhouse-dh`) is `[chooseXCost({ max: 5 }), damageCardsCost(q, varOf("x"))]`.
+ */
+export const chooseXCost = (range: { readonly min?: Amount; readonly max: Amount }, bind = "x"): AbilityCost => ({
+  chooseX: {
+    min: typeof range.min === "object" ? amount(range.min) : (range.min ?? 1),
+    max: typeof range.max === "number" ? range.max : amount(range.max),
+    bind,
+  },
+});
+/**
+ * "When you recover, reduce your REC by X → shuffle X Powerhouse cards …" (Franklin Richards, `powerhouse-dh`; #1172):
+ * the payer picks X (`chooseXCost`, `min` default 1, `max` default your identity's current `stat`), and your identity's
+ * `stat` is lowered by X for the event the ability answers only (the recovery, for "when you recover"). Payable only
+ * while the stat is at least X, and only on an interrupt or response (`AbilityCost.reduceStat`). X is `varOf(bind)`.
+ */
+export const reduceStatCost = (
+  stat: StatName,
+  bind = "x",
+  range: { readonly min?: Amount; readonly max?: Amount } = {},
+): AbilityCost => ({
+  ...chooseXCost({ min: range.min ?? 1, max: range.max ?? statOf(yourIdentity, stat) }, bind),
+  reduceStat: { stat, amount: varOf(bind) },
+});
+/**
+ * "Discard any number of tough status cards from characters you control → 3 damage for each" (Forceful,
+ * `invisible-woman-dh`; #1172): the payer picks `min` (default 1: RRG 1.8 "Cost", p. 14) to `max` (default any) cards
+ * they control matching `q` that hold a `status` status card, and one is discarded from each, before the effects. The
+ * count is `varOf(bind)`; the cards are `chosen(slot)` (default `"discarded"`). `AbilityCost.discardStatuses`.
+ */
+export const discardStatusesCost = (
+  status: StatusName,
+  q: TargetQuery,
+  opts: { readonly min?: number; readonly max?: number; readonly bind?: string; readonly slot?: string } = {},
+): AbilityCost => ({
+  discardStatuses: {
+    slot: opts.slot ?? "discarded",
+    query: q,
+    status,
+    min: opts.min ?? 1,
+    ...(opts.max !== undefined ? { max: opts.max } : {}),
+    ...(opts.bind ? { bind: opts.bind } : {}),
+  },
 });
 /**
  * "Find Touched and attach it to a character other than Rogue →" (Energy Transfer, `rogue` 38007, erratum RRG 1.8 p. 69;
@@ -3231,8 +3438,12 @@ export const dealDamageCost = (target: TargetRef, n: number): AbilityCost => ({ 
  * "If dealing damage is a cost, that cost is considered paid even if some or all of that damage is prevented").
  * `AbilityCost.dealDamage.choose`.
  */
-export const dealDamageToChosenCost = (q: TargetQuery, n: number, slot = "damaged"): AbilityCost => ({
-  dealDamage: { target: { kind: "slot", slot }, amount: n, choose: { slot, query: q } },
+export const dealDamageToChosenCost = (q: TargetQuery, n: Amount, slot = "damaged"): AbilityCost => ({
+  dealDamage: {
+    target: { kind: "slot", slot },
+    amount: typeof n === "number" ? n : amount(n),
+    choose: { slot, query: q },
+  },
 });
 /** "Pay the printed cost of [a card] →" */
 /**
@@ -3389,6 +3600,8 @@ const enemyAttacks = (by: Who, opts: EnemyAttackOptions = {}): EventPattern =>
 
 /** A basic power, as `basicPowerUsing`/`basicPowerUsed` name it. */
 type BasicPowerName = "attack" | "thwart" | "defense" | "recover";
+/** What discarded a card from a hand (`TriggerEvent cardDiscardedFromHand.how`). */
+type HandDiscardHow = Extract<TriggerEvent, { kind: "cardDiscardedFromHand" }>["how"];
 
 const kindsOf = (one: EventPattern): readonly TriggerEventKind[] => (typeof one.on === "string" ? [one.on] : one.on);
 
@@ -3492,9 +3705,17 @@ export const on = {
       playerIs: "controller",
       subjectIs: { categories: ["identity"], controller: "you" },
     }),
-  /** "After X thwarts"; `basic`: "X makes a **basic** thwart" (Entangling Vines, `gmw` 16008). */
-  thwarts: (by: Who, opts: { readonly basic?: boolean } = {}): EventPattern =>
-    pattern("thwart", asSource(by), opts.basic ? { attackKind: "basic" } : {}),
+  /**
+   * "After X thwarts"; `basic`: "X makes a **basic** thwart" (Entangling Vines, `gmw` 16008); `target`: "thwarts
+   * **this scheme**" (`{ self: true }`; Insectoid Ambush, #1200).
+   */
+  thwarts: (by: Who, opts: { readonly basic?: boolean; readonly target?: TargetQuery } = {}): EventPattern =>
+    pattern(
+      "thwart",
+      asSource(by),
+      opts.basic ? { attackKind: "basic" } : {},
+      opts.target ? { targetIs: opts.target } : {},
+    ),
   /** "When/After X attacks or thwarts" (Cosmo, Adam Warlock, `stld`): either player-side power, by source. */
   attacksOrThwarts: (by: Who): EventPattern => pattern(["attack", "thwart"], asSource(by)),
   /**
@@ -3596,6 +3817,42 @@ export const on = {
    */
   youPlayedCard: (what: TargetQuery): EventPattern => pattern("cardPlayed", { targetIs: what, playerIs: "controller" }),
   /**
+   * "After you play an event that damages an enemy" / "After you remove any amount of threat from 2 or more schemes
+   * with a single event" (community pack `ff-player-cards-dh`, Afterburn and Force Majeure; issues #1202, #1203):
+   * `youPlayedCard` heard only when the event did so while it resolved. `damagesEnemy`: it damaged at least one enemy
+   * (damage taken, an "(attack)" ability's damage and its overkill spill included); each such enemy is the answering
+   * ability's `playedDamagedEnemies` ("that enemy": `forEachCard("enemy", playedDamagedEnemies, …)`).
+   * `threatRemovedFromAtLeast`: it removed threat from at least this many different schemes, each the ability's
+   * `playedThreatRemovedFrom`. Damage or threat removal by another card's response while it resolved is not the event's.
+   */
+  youPlayedEventThat: (
+    what: TargetQuery,
+    did: { readonly damagesEnemy?: boolean; readonly threatRemovedFromAtLeast?: number },
+  ): EventPattern =>
+    pattern("cardPlayed", {
+      targetIs: what,
+      playerIs: "controller",
+      requireResults: {
+        ...(did.damagesEnemy ? { [PLAYED_DAMAGED_ENEMIES_RESULT]: 1 } : {}),
+        ...(did.threatRemovedFromAtLeast !== undefined
+          ? { [PLAYED_SCHEMES_RESULT]: did.threatRemovedFromAtLeast }
+          : {}),
+      },
+    }),
+  /**
+   * "After you pay for [an event] [using a [energy] resource]" (community pack `namor-ody`, Neptune's Trident; issue
+   * #1175): `cardPaidFor`, once the play's costs are paid and before the card resolves (RRG 1.8 "Initiating
+   * Abilities", p. 24: step 5, ahead of `youPlay`'s interrupt window at step 6 and the card's effects at step 7), so a
+   * response's effect is in place when "that event" resolves. `using`: a resource of that type or a wild was paid
+   * toward the cost (`EventPattern.paidUsing`); a cost of 0 takes nothing. `eventTarget` is the card paid for.
+   */
+  youPaidFor: (what: TargetQuery, opts: { readonly using?: TypedResource } = {}): EventPattern =>
+    pattern("cardPaidFor", {
+      targetIs: what,
+      playerIs: "controller",
+      ...(opts.using !== undefined ? { paidUsing: opts.using } : {}),
+    }),
+  /**
    * "After **a player** plays [X]" (Knowhere, `stld` 17022: "after a player plays a guardian ally") — no `playerIs`
    * scope, unlike `youPlayThis`'s hardcoded "you"; the player who played it is named with `eventPlayer`.
    */
@@ -3633,17 +3890,71 @@ export const on = {
       readonly taken?: boolean;
       readonly consequential?: boolean;
       readonly indirect?: boolean;
+      /** Dealt by a card matching this as it is played (`EventPattern.fromPlayOf`; see `on.threatRemoved`). */
+      readonly fromPlayOf?: TargetQuery;
     } = {},
   ): EventPattern =>
     pattern(
       "dealDamage",
       asTarget(to),
+      opts.fromPlayOf !== undefined ? { fromPlayOf: opts.fromPlayOf } : {},
       opts.fromAttack !== undefined ? { fromAttack: opts.fromAttack } : {},
       opts.fromEnemy ? { sourceIs: { categories: ["enemy"] } } : {},
       opts.consequential !== undefined ? { consequential: opts.consequential } : {},
       opts.indirect !== undefined ? { indirect: opts.indirect } : {},
       opts.dealt !== undefined ? { eventAtLeast: { dealt: opts.dealt === true ? 1 : opts.dealt } } : {},
       opts.taken ? { requireResults: { amount: 1 } } : {},
+    ),
+  /**
+   * "After [character] heals [N or more] damage": a response to healing on `who` (`healDamage`), a card's heal effect
+   * or a basic recovery. Reads the damage actually healed (the event's `amount` result): a heal on a character with
+   * less damage heals only what it had, and one with none heals nothing and is not heard (RRG 1.8 "Heal", p. 22:
+   * healing removes damage the character "has sustained"). `atLeast` (default 1): at least that much healed at once.
+   * `byYou`: "after **you** heal": the healing is this ability's controller's (`playerIs: "controller"` on the event's
+   * healing player): their basic recovery, or a heal effect they resolve; not another player's healing on the same
+   * character, nor an encounter card's (RRG 1.8 "You, Your", p. 49; "Heal", p. 22). Community pack `the-thing-dh`,
+   * Ever-Lovin' Blue-Eyed Thing, "After you heal 4 or more damage from Ben Grimm":
+   * `response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity))`. A response pattern
+   * only, as it reads the damage healed; `on.wouldHeal` is the interrupt. Not heard: healing paid as a cost
+   * (`cost.healIdentity`) and damage moved off a character, which heal without a `healDamage` event. `fromPlayOf`:
+   * healed by a card matching this as it is played (`EventPattern.fromPlayOf`; see `on.threatRemoved`).
+   */
+  healed: (
+    who: Who,
+    opts: { readonly atLeast?: number; readonly byYou?: boolean; readonly fromPlayOf?: TargetQuery } = {},
+  ): EventPattern =>
+    pattern(
+      "healDamage",
+      asTarget(who),
+      { requireResults: { amount: opts.atLeast ?? 1 } },
+      opts.byYou ? { playerIs: "controller" } : {},
+      opts.fromPlayOf !== undefined ? { fromPlayOf: opts.fromPlayOf } : {},
+    ),
+  /**
+   * "When [a card] would heal [character]": an interrupt to a heal effect's pending `healDamage` on `who` (default any
+   * character), before the damage is removed, so `increaseAmount` can raise it (issue #1171). `fromPlayOf` as on
+   * `on.threatRemoved`. A basic recovery's healing opens no interrupt window, so it is not heard here.
+   */
+  wouldHeal: (
+    who: Who = { categories: ["character"] },
+    opts: { readonly fromPlayOf?: TargetQuery } = {},
+  ): EventPattern =>
+    pattern("healDamage", asTarget(who), opts.fromPlayOf !== undefined ? { fromPlayOf: opts.fromPlayOf } : {}),
+  /**
+   * "When/After threat would be / is removed from [scheme]" (`removeThreat`; default any scheme). As an interrupt it
+   * reads the pending removal, which `increaseAmount` can raise. `fromPlayOf`: the removal is made by a card matching
+   * this **as it is played** (`EventPattern.fromPlayOf`, issue #1171): an event's own effects, and a non-event's effects
+   * that resolve during its play ("enters play", "after you play"). An ally's later basic thwart or an upgrade's later
+   * Action is not (owner ruling 2026-12-04). Community pack `powerhouse-dh`, Empowerment, "When an aspect or basic card
+   * would remove threat, deal damage or heal, increase that amount by 1": `forcedInterrupt(on.either(
+   * on.threatRemoved(undefined, { fromPlayOf: q }), on.damage(any, { fromPlayOf: q }), on.wouldHeal(any, { fromPlayOf:
+   * q })), increaseAmount(1))`, with `q` an aspect or basic card that is not a player side scheme.
+   */
+  threatRemoved: (from?: Who, opts: { readonly fromPlayOf?: TargetQuery } = {}): EventPattern =>
+    pattern(
+      "removeThreat",
+      asTarget(from ?? { categories: ["scheme"] }),
+      opts.fromPlayOf !== undefined ? { fromPlayOf: opts.fromPlayOf } : {},
     ),
   /**
    * "After [ally] takes consequential damage from performing an attack[, if that attack defeated an enemy]" (Martyr,
@@ -3764,6 +4075,24 @@ export const on = {
       "damagePrevented",
       { selfIs: "source" },
       opts.fromAttack !== undefined ? { fromAttack: opts.fromAttack } : {},
+      opts.atLeast !== undefined ? { eventAtLeast: { amount: opts.atLeast } } : {},
+    ),
+  /**
+   * "After Iron Man prevents any amount of damage, ... X is the amount of damage prevented" (The Iron Mage, community
+   * pack `infamous-iron-man-aqt` 08; issue #1180): one damage event's damage `to` a character was prevented, by
+   * whatever prevented it (owner decision 2026-12-04): a tough status card, a constant or event reduction of the damage
+   * taken, a "prevent N of that damage" effect, a "prevent all damage" rule. Heard once per damage event, with the total
+   * prevented as the event's `amount` (`eventAmount`). `source`: the card dealing the damage; `atLeast` (default 1): at
+   * least that much prevented. A "would be dealt" `reduceDamage` counts too (owner decision 2026-12-04); "cannot take
+   * damage" and damage above a sustained or per-phase cap do not. A response pattern only.
+   */
+  damagePrevented: (
+    opts: { readonly to?: Who; readonly source?: TargetQuery; readonly atLeast?: number } = {},
+  ): EventPattern =>
+    pattern(
+      "damageTotalPrevented",
+      opts.to !== undefined ? asTarget(opts.to) : {},
+      opts.source !== undefined ? { sourceIs: opts.source } : {},
       opts.atLeast !== undefined ? { eventAtLeast: { amount: opts.atLeast } } : {},
     ),
   /**
@@ -4063,11 +4392,20 @@ export const on = {
    * the routes that are no card's effect never match: a defeat at zero hit points, whatever dealt the damage ("Defeat",
    * p. 15), an attachment going with its host ("Leaves Play", p. 27), a uses card emptied ("Uses", p. 46), the ally
    * limit, and a cost ("Cost", p. 13: the arrow "distinguishes a cost from an effect").
+   *
+   * `by: "you"` is "When **you** discard [it]" (The Silver Surfboard, community pack `silver-surfer-dh`; issue #1176):
+   * discarded by this ability's controller (`EventPattern.discardedByYou`), as a cost they paid (whichever card's) or
+   * by a player card's effect they resolved; never an encounter card's effect nor the game's own discards.
    */
-  playerCardDiscardedFromPlay: (opts: { readonly who?: Who; readonly by?: LeaveCauseSide } = {}): EventPattern =>
-    pattern("cardLeavesPlay", opts.who === undefined ? {} : asTarget(opts.who), {
-      eventIs: { to: "discard", ...(opts.by === undefined ? {} : { by: opts.by }) },
-    }),
+  playerCardDiscardedFromPlay: (
+    opts: { readonly who?: Who; readonly by?: LeaveCauseSide | "you" } = {},
+  ): EventPattern =>
+    pattern(
+      "cardLeavesPlay",
+      opts.who === undefined ? {} : asTarget(opts.who),
+      { eventIs: { to: "discard", ...(opts.by === undefined || opts.by === "you" ? {} : { by: opts.by }) } },
+      opts.by === "you" ? { discardedByYou: true } : {},
+    ),
   /**
    * "When an encounter card effect would discard **a card you control**" in full (Front Organization, `aos` 50028;
    * docs/phase7-wave9.md §4.1 Q20 = B): a card in play (`playerCardDiscardedFromPlay`, `cardLeavesPlay`) and a card in
@@ -4196,7 +4534,10 @@ export const on = {
    * Angry!"), on a card in play: each card a card's ability discards from a hand, by its effect or its cost, "that card"
    * being `eventTarget` in its discard pile and the hand's player `eventPlayer`. Not the cards spent to pay, the discard
    * down to hand size or a mulligan. `card` narrows the discarded card; `by` the side of the discarding card, `how`
-   * its effect or its cost; `yours`: only from this card's controller's hand. A response only: the cards one effect or
+   * its effect or its cost (one or a list); `yours`: only from this card's controller's hand. `how: "handSize"` (alone or
+   * in a list) also hears the end-of-phase discard down to hand size, every card discarded in that step ("discard it
+   * from your hand without it being played", Mister Fantastic's Flexibility, `mister-fantastic-dh`; issue #1176); no
+   * other pattern does. A response only: the cards one effect or
    * cost discarded share one window, which resolves before that ability goes on. Merge it with the deck and play
    * patterns in one `on: [...]` list to give one ability one limit for every place a card is discarded from.
    */
@@ -4204,7 +4545,7 @@ export const on = {
     opts: {
       readonly card?: TargetQuery;
       readonly by?: LeaveCauseSide;
-      readonly how?: "effect" | "cost";
+      readonly how?: HandDiscardHow | readonly HandDiscardHow[];
       readonly yours?: boolean;
     } = {},
   ): EventPattern =>
@@ -4536,6 +4877,50 @@ export const on = {
    * own target, matching `cardReadying`; "after **you** ready X" is said by the query's own `controller: "you"`.
    */
   cardReadied: (what: Who): EventPattern => pattern("cardReadied", asTarget(what)),
+  /**
+   * "After [card] is exhausted" (issue #1166): a ready card turned exhausted, by a cost (an ability's, or a basic
+   * attack, thwart, defense or recovery) or a card effect. Not heard for a card already exhausted, one entering play
+   * exhausted, or a constant's kept exhaustion. A cost's responses resolve before the text after its arrow (RRG 1.8
+   * "Cost", p. 13), and a basic power's before the power (an engine reading: exhausting is its cost, "Stun, Stunned",
+   * p. 41). `byYou`: "after **you** exhaust": the exhausting player is this ability's controller (they paid
+   * the cost, used the power or resolved the effect; RRG 1.8 "You, Your", p. 49), not another player or an encounter
+   * card. Community pack `brainstorm-dh`, Brainstorm: "Response: After you exhaust Valeria Richards, …":
+   * `response(after.exhausted("self", { byYou: true }), …)`. A response pattern only: the exhaust has no interrupt
+   * window.
+   */
+  exhausted: (who: Who, opts: { readonly byYou?: boolean } = {}): EventPattern =>
+    pattern("cardExhausted", asTarget(who), opts.byYou ? { playerIs: "controller" } : {}),
+  /**
+   * "When [character] is targeted by …" (issue #1177): an ability's effect is directed at the character (RRG 1.8
+   * "Target", p. 42): picked by a `chooseTarget`, or named by a fixed or group ref ("each hero"), never by a
+   * self-reference to the ability's own card or its player ("you"). Use with `interrupt`: the event is pushed before
+   * the effect resolves. Not heard for a basic power or a cost's choice. `byTiming`: the ability's timing
+   * (`"action"` for "an Action"; events, allies, identities and upgrades alike). `byOther`: performed by a character
+   * other than the targeted one. `byFriendly`: performed by a player's character. The performer follows RRG 1.8
+   * "You, Your" (p. 49): an ally or identity itself, an event's player's identity, an upgrade's host ally or identity;
+   * a support performs nothing, so it never matches `byOther` or `byFriendly` (rules expert, 2026-12-04). Namor,
+   * Arrogance (community pack `namor-ody`): `interrupt(on.targeted("self", { byTiming: "action", byOther: true,
+   * byFriendly: true }), …)`. The performer is `eventSource`, the targeted character `eventTarget`.
+   */
+  targeted: (
+    who: Who,
+    opts: {
+      readonly byTiming?: AbilityTriggerSpec["kind"] | readonly AbilityTriggerSpec["kind"][];
+      readonly byOther?: boolean;
+      readonly byFriendly?: boolean;
+    } = {},
+  ): EventPattern => {
+    const eventIs = {
+      ...(opts.byTiming !== undefined ? { abilityTiming: opts.byTiming } : {}),
+      ...(opts.byOther ? { performer: "other" } : {}),
+    };
+    return pattern(
+      "targetChosen",
+      asTarget(who),
+      Object.keys(eventIs).length > 0 ? { eventIs } : {},
+      opts.byFriendly ? { sourceIs: { categories: ["character"], not: { controller: "encounter" } } } : {},
+    );
+  },
   /** "When boost icons on an encounter card would be counted" (Chaos Control, Crest; docs/phase7-wave2.md §3.6). */
   boostIconsCounted: (): EventPattern => pattern("boostIconsCounting", {}),
   /**
@@ -4545,6 +4930,20 @@ export const on = {
    * engine keeps the spent card's own ability on this event live while it resolves (RRG 1.8 "Resource Card", p. 37).
    * "For a player" / "that player" is `PlayerRef { kind: "eventPlayer" }`.
    */
+  /**
+   * "After you spend a [Superpower] card as a resource" (Mister Fantastic's Flexibility, community pack
+   * `mister-fantastic-dh`; issue #1176), on a card in play: each card spent from a hand to pay, "it" being
+   * `eventTarget` in its discard pile and the spender `eventPlayer` (`TriggerEvent cardSpentFromHand`). `card` narrows
+   * the spent card; `yours`: only cards this card's controller spent. A response only; the cards of one payment share
+   * one window with the payment's `resourcesSpent`, before the card or ability paid for resolves. A "Resource:" ability
+   * of a card in play is not a card spent from hand.
+   */
+  cardSpentFromHand: (opts: { readonly card?: TargetQuery; readonly yours?: boolean } = {}): EventPattern =>
+    pattern(
+      "cardSpentFromHand",
+      opts.yours ? { playerIs: "controller" } : {},
+      opts.card && Object.keys(opts.card).length > 0 ? { targetIs: opts.card } : {},
+    ),
   youSpendThis: (opts: { readonly toPlay?: TargetQuery } = {}): EventPattern =>
     pattern(
       "resourcesSpent",

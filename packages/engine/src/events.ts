@@ -56,6 +56,11 @@ export type PreThenFailure =
   | "revealCancelled"
   | "nothingToCancel"
   | "attackCancelled"
+  /**
+   * An `attack` effect made no attack: every enemy it named may not be attacked (guard, a `cannotAttack` rule), each
+   * logged as `attackTargetSkipped` (RRG 1.8 "Guard", p. 21). `instanceId`: the first enemy it named.
+   */
+  | "attackNotMade"
   | "activationDidNotHappen"
   /** A swap that could not be completed (`swapRefused`, docs/phase7-wave6.md §3.47). */
   | "swapNotCompleted"
@@ -977,6 +982,16 @@ export type GameEvent =
     }
   /** An interrupt increased a pending damage event by `amount` (`increaseDamage`, docs/phase7-wave4.md §3.52). */
   | { readonly type: "damageIncreased"; readonly targetInstanceId: InstanceId; readonly amount: number }
+  /**
+   * An interrupt increased the threat a pending removal removes, or the damage a pending heal heals, by `amount`
+   * (`EffectSpec increaseAmount`, issue #1171). `targetInstanceId` is the scheme or the character.
+   */
+  | {
+      readonly type: "amountIncreased";
+      readonly of: "removeThreat" | "healDamage";
+      readonly targetInstanceId: InstanceId;
+      readonly amount: number;
+    }
   /** An interrupt reduced the damage a pending damage event deals by `amount` (`EffectSpec reduceDamage`). */
   | { readonly type: "damageReduced"; readonly targetInstanceId: InstanceId; readonly amount: number }
   | { readonly type: "threatPrevented"; readonly schemeInstanceId: InstanceId; readonly amount: number }
@@ -1149,7 +1164,9 @@ export type GameEvent =
    * dealt none of that instruction's damage (RRG 1.8 "Guard", p. 21; owner ruling Q49, docs/phase7-wave8.md §4.1,
    * narrowed 2026-11-15 by #525 item 6: only guard minions engaged when the attack was initiated count, still engaged
    * and with guard as that enemy would be attacked). The instruction's other
-   * targets are dealt theirs. `sourceInstanceId`: the card whose ability it is.
+   * targets are dealt theirs. `sourceInstanceId`: the card whose ability it is. Also logged for an enemy an `attack`
+   * effect names that may not be attacked; when it names no enemy that may be, no attack is made
+   * (`preThenUnresolved { cause: "attackNotMade" }`).
    *
    * `reason: "attackCancelled"`: the enemy could be attacked, but the ability's attack was cancelled, so the
    * instruction's damage to it is not dealt (owner decision, 2026-10-08, docs/phase7-wave8.md §4.1 row 65; RRG 1.8
@@ -2292,7 +2309,8 @@ export type GameEvent =
    * logged as any basic power's is. `useAtk`: a thwart they chose to make with ATK (`RuleSpec thwartWithAtk`).
    * `divide`: they divided it (a character who may: `RuleSpec divideBasicPower`; owner decision, 2026-10-08,
    * docs/phase7-wave8.md §4.1 row 82), with each target's share in the order chosen; `targetInstanceId` is the first.
-   * `withoutExhausting`, `ignores`: the effect's `BasicPowerTerms` (docs/phase7-wave11-hero-packs.md §H3.14).
+   * `withoutExhausting`, `ignores`, `noConsequentialDamage`: the effect's `BasicPowerTerms`
+   * (docs/phase7-wave11-hero-packs.md §H3.14).
    */
   | {
       readonly type: "basicPowerInstructed";
@@ -2305,6 +2323,7 @@ export type GameEvent =
       readonly divide?: readonly { readonly targetInstanceId: InstanceId; readonly amount: number }[];
       readonly withoutExhausting?: true;
       readonly ignores?: readonly ("patrol" | "crisis")[];
+      readonly noConsequentialDamage?: true;
     }
   /**
    * `EffectSpec basicPowerBy` made no basic power. `noLegalUse`: the player has no ready character with a legal
@@ -2399,7 +2418,7 @@ export type GameEvent =
    * A simultaneous `damageGroup` (indirect damage, a divided basic attack's shares, damage to several characters at
    * once; `resolve/damage-group.ts`) has placed its members' damage, or was taken off before placing any. One entry
    * per member, in member order: `taken` is the damage actually placed on that member's target (0 included: a tough
-   * status card, a prevention to 0, a cancelled member), measured as the group applied it, so it is that member's
+   * status card, a prevention to 0, a cancelled member, a target that left play before it was dealt), measured as the group applied it, so it is that member's
    * alone even when another member, or a nested effect, damaged the same character. `aborted`: the group was taken off
    * before its damage was placed (an attack ended by a player's elimination, RRG 1.8 p. 34), so every `taken` is 0.
    * Logged before the group's defeat sweep and response windows. Informational only: nothing in the engine reads it

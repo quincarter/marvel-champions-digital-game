@@ -8,6 +8,7 @@ import {
   AFFECTED_SLOT,
   cardsInPlay,
   constantAbilityRefs,
+  constantLeftOutOfRanking,
   constantYouOf,
   constantSources,
   evaluate,
@@ -150,6 +151,9 @@ export function modifiersFor(
     for (const ref of constantAbilityRefs(state, sourceId, deps)) {
       const definition = deps.abilities[ref.id];
       if (!definition || definition.trigger.kind !== "constant") continue;
+      // A `TargetQuery.rankedBy` of this card's own is ranking: its stats are read without this card's ranked
+      // constants (the others still count).
+      if (constantLeftOutOfRanking(sourceId, definition)) continue;
       // "You" is the card's speaker (`constantYouOf`): "Your hero gets -1 THW" on an obligation speaks for the player
       // whose play area holds it (RRG 1.8 "Obligation", p. 30), an engaged minion's "you" is its engaged player.
       const context: EffectContext = {

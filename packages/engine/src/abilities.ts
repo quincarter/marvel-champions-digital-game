@@ -1,4 +1,4 @@
-import type { AbilityId, CardId, KeywordInstance, SchemeIcon, Trait } from "@mc/content";
+import type { AbilityId, CardId, KeywordInstance, KeywordName, SchemeIcon, Trait } from "@mc/content";
 import type { InstanceId, PlayerId } from "./ids.js";
 import type { PaidTypesRead, ResourcePool, ResourceRequirement, ResourceType, TypedResource } from "./resources.js";
 import type {
@@ -242,6 +242,33 @@ export interface EventPattern {
    * An event that carries no origin is a play from the hand.
    */
   readonly playedFromHand?: true;
+  /**
+   * On `cardPaidFor` only: "After you pay for an event **using a [energy] resource**" (community pack `namor-ody`,
+   * Neptune's Trident; issue #1175). A resource of that type, or a wild (RRG 1.8 "Wild Resource", p. 48), is among the
+   * resources paid toward the cost (`TriggerEvent cardPaidFor.paidTypes`), read as `Predicate paidWith` reads one
+   * type. A cost of 0 took nothing, so nothing was paid using it. Any other event kind does not match.
+   */
+  readonly paidUsing?: TypedResource;
+  /**
+   * On `dealDamage`, `removeThreat` and `healDamage` only: the damage, removal or healing is done by a card **while that
+   * card is being played**, and the card matches this query ("When an aspect or basic card would remove threat, deal
+   * damage or heal", community pack `powerhouse-dh`, Empowerment; issue #1171). The card is the one the event names as
+   * doing it, as `played-event-results.ts` reads it: damage's `damageSourceCard`, a thwart's removal its ability's card
+   * (`thwart.sourceInstanceId`), else the event's source. It must have a `playCard` frame on the stack: an event's own
+   * effects, and what a non-event's play resolves before the play is done (its "enters play" and "after you play"
+   * windows, an additional cost's effects). Owner ruling 2026-12-04 (#1171): a played card counts only for that, so an
+   * ally's later basic attack or thwart and an upgrade's later Action do not; player side schemes do not count either,
+   * which the query says (`not: { playerSideScheme: true }`). Any other event kind does not match.
+   */
+  readonly fromPlayOf?: TargetQuery;
+  /**
+   * On `cardLeavesPlay` only: "When **you** discard [this card]" (The Silver Surfboard, community pack
+   * `silver-surfer-dh`; issue #1176). The card was discarded by this ability's controller
+   * (`TriggerEvent cardLeavesPlay.discardedBy`): as a cost they paid, whatever card's ability it is, or by a player
+   * card's effect they resolved. Never an encounter card's effect, nor the game's own discards. Any other event kind
+   * does not match.
+   */
+  readonly discardedByYou?: true;
 }
 
 /**
@@ -999,6 +1026,11 @@ export type RuleSpec =
    * which the engine follows over p. 49's line that supports and allies are not extensions (engine interpretation).
    * An ally's basic thwart is the ally's. A `removeThreat.noPlayer` removal has no removing card and is bound. The
    * scheme is not a legal target of a basic thwart or thwart ability the rule stops.
+   *
+   * `exceptAbility` scopes it by the removing **ability** (issue #1168): "Threat can only be removed from this scheme by
+   * Brainstorm's 'String Theory' ability" is `{ target: { self: true }, exceptAbility: <String Theory's id> }`. Every
+   * other removal is stopped, the same card's basic thwart and its other abilities included; a removal made by that
+   * ability (an unlabeled removal, a "(thwart)" ability's thwart or a move of threat off the scheme) gets through.
    */
   | {
       readonly kind: "threatCannotBeRemoved";
@@ -1009,6 +1041,7 @@ export type RuleSpec =
       readonly exceptBy?: TargetQuery;
       readonly exceptThwartBy?: TargetQuery;
       readonly exceptFromSource?: TargetQuery;
+      readonly exceptAbility?: AbilityId;
     }
   /**
    * "While Baron Zemo is engaged with you, you cannot thwart." `player` is resolved with "you" as the rule card's
@@ -1024,6 +1057,10 @@ export type RuleSpec =
    * same player controls still thwarts. Matched against the thwarting character with "you" as the rule card's speaker
    * (`ActiveRule.context`), so an obligation's or attachment's "your identity" is its holder's. A rule with neither
    * `player` nor `thwarter` binds every player.
+   *
+   * `basicOnly`: only the basic thwart power is stopped ("Attached character cannot use basic powers", Bound, community
+   * pack `alicia-masters-est`; issue #1174), as `cannotAttack.basicOnly` stops only basic attacks. A thwart event, a
+   * "(thwart)" ability and a thwart effect are untouched (RRG 1.8 "Basic Power", pp. 10–11).
    */
   | {
       readonly kind: "cannotThwart";
@@ -1031,6 +1068,7 @@ export type RuleSpec =
       readonly thwarter?: TargetQuery;
       readonly schemes?: TargetQuery;
       readonly while?: Predicate;
+      readonly basicOnly?: true;
     }
   /**
    * "Attached identity cannot thwart, attack, defend, or recover" (Wrapped in Metal, `mut_gen` 32150;
@@ -1314,6 +1352,22 @@ export type RuleSpec =
       readonly while?: Predicate;
     }
   /**
+   * "When The Maker would take 3 or less damage from an attack, if he has a tough status card, prevent all of that
+   * damage (he keeps the tough card)." (community pack `brainstorm-dh` 12; issue #1170): an attack's damage event that
+   * would have a `target` character take `amount` or less is prevented in full by the card carrying this rule, so the
+   * tough status card is not used. Compared with the damage as it would be taken after DEF, "would be dealt"
+   * modifiers, constant reductions and caps, before a tough status card: the card text puts it ahead of tough (golden
+   * rule; RRG 1.8 "Damage", p. 14, orders tough before "would take" abilities; rules-expert verdict 2026-12-04).
+   * Piercing has discarded the tough cards by then, so a `while` asking for one fails. Unpreventable damage passes it.
+   * Announced as prevented by this card (`damagePrevented`), like `preventAllDamage`.
+   */
+  | {
+      readonly kind: "preventAttackDamageAtMost";
+      readonly target: TargetQuery;
+      readonly amount: number;
+      readonly while?: Predicate;
+    }
+  /**
    * "… cannot ready" (All Tied Up). `bySource: "playerCard"`: "Heroes and allies cannot be readied by player card
    * effects" (Unnatural Storm, `mts` 21159; docs/phase7-wave4.md §3.19): only a ready caused by a player card's ability
    * is stopped; the end-of-phase ready and encounter card effects still ready them.
@@ -1512,8 +1566,9 @@ export type RuleSpec =
    *   entirely is not imminent either, so no "would be placed" interrupt answers it.
    * - **A moved counter that cannot arrive does not move** (RRG 1.8 "Move", p. 30: "If there is no valid source or
    *   destination for a move, the move cannot be made"): it stays on the card it was on.
-   * - A choice of where to place a counter still offers a full card (the cards do not say "that can hold one");
-   *   choosing it places nothing.
+   * - A card at its limit (or barred, max 0) is not a valid target for a chosen placement of that counter when the
+   *   placement is the ability's only effect on it (RRG 1.8 "Target", p. 42; `resolve/target-validity.ts`): it is
+   *   not offered, and with no valid card the choice is skipped. A placement aimed some other way places nothing.
    * - Counters already over the limit when the rule comes into force stay; nothing is removed.
    */
   | {
@@ -1707,6 +1762,20 @@ export type RuleSpec =
    */
   | { readonly kind: "cannotPlay"; readonly player: PlayerRef; readonly cards: TargetQuery; readonly while?: Predicate }
   /**
+   * "You cannot spend cards with a printed [wild] resource." (Restrained Wild Side, community pack `powerhouse-dh`;
+   * issue #1174): `player` cannot spend a card matching `cards` as a resource, whether it is in their hand, tucked
+   * under a card they may spend from, or helping another player's payment. It is not offered by `paymentOptions`, so
+   * it is neither listed, suggested nor auto-paid, and a payment naming it is refused by `priceOf`. `cards` is matched
+   * with the same "you" `player` is resolved in, as `cannotPlay`'s is. Only spending is stopped: the card can still be
+   * played, discarded for a cost, or have its resources read.
+   */
+  | {
+      readonly kind: "cannotSpendCards";
+      readonly player: PlayerRef;
+      readonly cards: TargetQuery;
+      readonly while?: Predicate;
+    }
+  /**
    * "[A title] cannot enter play during this game." (a campaign instruction, MC45 p. 20; docs/phase7-wave8.md §3.43.)
    * A card matching `cards` cannot enter play from out of play by any means, for any player (RRG 1.8 "'Cannot'",
    * p. 11: the restriction "is absolute, and cannot be countermanded by other abilities"):
@@ -1843,6 +1912,16 @@ export type RuleSpec =
       readonly target: TargetQuery;
       readonly attacker?: TargetQuery;
       readonly while?: Predicate;
+      /**
+       * Only a **basic** defense is stopped ("Attached character cannot use basic powers", Bound, community pack
+       * `alicia-masters-est`), as `cannotThwart.basicOnly` / `cannotAttack.basicOnly` stop only the basic powers. A hero
+       * defending at the Declare Defender step, or declared the defender by a card ability ("that hero is considered to
+       * be making a basic defense", RRG 1.8 "Defend, Defense", p. 15), is stopped. A "(defense)"-labeled ability is not
+       * ("Resolving a defense-labeled ability is not a basic defense", p. 16), so its hero still becomes the defender.
+       * An ally's defense is never a basic one (FFG ruling Mar 16, 2025: allies have no DEF, so they do not "use a basic
+       * power" when they defend), so an ally is not stopped.
+       */
+      readonly basicOnly?: true;
     }
   /**
    * "Falcon does not exhaust to defend until the end of the phase." (Draw Their Fire, `falcon` 53011;
@@ -2527,6 +2606,16 @@ export type RuleSpec =
    * them." A scenario rule overriding RRG 1.8 "Defeat" (p. 15) under the Golden Rules (p. 4), carried by the main scheme.
    */
   | { readonly kind: "notDefeatedWithoutThreat"; readonly target: TargetQuery; readonly while?: Predicate }
+  /**
+   * The reverse, for a card that is not a side scheme (#1198): DesignHacker's Fantastic Four campaign obligations,
+   * "Hinder 4[per_hero]. Permanent. … When Defeated: Flip this card.", kept in the villain's area
+   * (`putIntoPlay.villainArea`). A matching card other than a main scheme is defeated when a removal takes its last
+   * threat, as a side scheme is (RRG 1.8 "Defeat", p. 15): a `schemeDefeated` event whose defeating player is the one
+   * who removed it, its When Defeated, then it leaves play unless that When Defeated flipped it. RRG 1.8 "Permanent"
+   * (p. 32) lets "card abilities in the same set" defeat a permanent card, so the rule defeats one when its own card
+   * is of that card's set (its own text, the usual case).
+   */
+  | { readonly kind: "defeatedWithoutThreat"; readonly target: TargetQuery; readonly while?: Predicate }
   /**
    * "While a [MISSION] side scheme is in play, when a player plays an ally, they must choose: either play that ally
    * into their game area per the normal rules of the game, or play it into the mission area." (MC45 p. 5;
@@ -3256,8 +3345,10 @@ export interface AbilityCost {
    * docs/phase7-wave3.md §3.36): pay exactly **one** of these costs, the player's choice, together with every other
    * component of this cost. The command names the branch (`costSelection.branch`, 0-based); with none, the first
    * branch that can be paid is. The ability can be initiated if any branch can be paid (RRG 1.8 "Choose (Option)",
-   * p. 12: an option whose cost cannot be paid cannot be chosen), and `legalActions` lists the payable branches.
-   * A branch may not itself contain `either`.
+   * p. 12: an option whose cost cannot be paid cannot be chosen), and `legalActions` lists the payable branches. On an
+   * interrupt or response, the timing window asks the payer which payable branch to pay before the branch's picks
+   * (`askCostBranch`, `resolve/window.ts`), and takes a lone payable branch without asking. A branch may not itself
+   * contain `either`.
    */
   readonly either?: readonly AbilityCost[];
   /**
@@ -3529,6 +3620,13 @@ export interface AbilityCost {
    */
   readonly printedResourcesOnly?: true;
   /**
+   * "Spend 3 Focus resources →" (Strained Relationships, community pack `brainstorm-dh`; issue #1169): every source the
+   * payment spends is a card with this keyword (a hand card spent, or the card whose "Resource" ability is used), read
+   * as the payment is priced (`keyword-resources.ts`). Checked where an action's or a window's payment is
+   * (`keywordCostFault`), and `legalActions` offers the ability only when those sources can pay it.
+   */
+  readonly resourcesWithKeyword?: KeywordName;
+  /**
    * "Exhaust Captain America's Shield →" (min 1, max 1) / "Exhaust any number of allies you control →" (min 1, no
    * max): exhaust cards in play, other than this ability's own card (`exhaustSelf`) or your identity
    * (`exhaustIdentity`). See `InPlayCostPick` for how the cards are picked and when the cost is payable.
@@ -3637,7 +3735,8 @@ export interface AbilityCost {
    */
   readonly dealDamage?: {
     readonly target: TargetRef;
-    readonly amount: number;
+    /** A value ("deal X damage"; `chooseX`) is read when the cost is determined, with the cost's picks and X bound. */
+    readonly amount: number | ValueSpec;
     readonly choose?: { readonly slot: string; readonly query: TargetQuery };
   };
   /**
@@ -3687,6 +3786,23 @@ export interface AbilityCost {
     readonly abilities?: readonly AbilityId[];
     readonly asIf?: { readonly remainingHpAtLeast?: number };
   };
+  /** "… X …" in a cost: X is the payer's pick, bound for the rest of the cost and the effects. See `ChosenXCost`. */
+  readonly chooseX?: ChosenXCost;
+  /** "Reduce your REC by X →", for the event the ability answers only. See `ReduceStatCost`. */
+  readonly reduceStat?: ReduceStatCost;
+  /** "Discard any number of tough status cards from characters you control →". See `StatusCostPick`. */
+  readonly discardStatuses?: StatusCostPick;
+  /**
+   * "Remove all flame counters from **X enemies** →" (Radiate, community pack `human-torch-dh`; #1172): cards in play the
+   * payer chooses as part of the cost, `min` to `max` of them, with nothing done to them; bound to `slot` for the rest
+   * of the cost (a counter cost naming `{ kind: "slot" }`, read once the picks are bound) and the effects, and their
+   * number to `bind`. Unlike the other `InPlayCostPick`s any player's card or an enemy may be chosen (as
+   * `chooseTarget`: it is the target of the ability, not a card the cost is paid with, RRG 1.8 "Cost", p. 14), and a
+   * chosen card may still pay another part of the cost. Asked as every pick of cards in play is, so a timing window
+   * asks it too (`chooseCostCards`, mode `choose`). `count` sizes it exactly from a value, X included
+   * (`InPlayCostPick.count`).
+   */
+  readonly chooseTargets?: InPlayCostPick;
 }
 
 /** The kinds of printed ability `EffectSpec resolveSpecials` resolves on another card's instruction (its `trigger`). */
@@ -3810,9 +3926,89 @@ export interface EncounterSearchIntoPlayCost {
   readonly zones: readonly ("deck" | "discard")[];
 }
 
-/** `AbilityCost.damageCards`: an `InPlayCostPick` whose picks are each dealt `amount` damage. */
+/**
+ * `AbilityCost.damageCards`: an `InPlayCostPick` whose picks are each dealt `amount` damage. A value ("deal X damage to
+ * a character you control →", `chooseX`) is read when the cost is determined, with X and the earlier picks bound.
+ */
 export interface DamageCostPick extends InPlayCostPick {
-  readonly amount: number;
+  readonly amount: number | ValueSpec;
+  /**
+   * "… if a Genius was damaged this way" (Twice the Genius, community pack `powerhouse-dh`): what the cost's damage
+   * did, bound for the effects once it has been dealt. Slot `bindDamaged` holds each character that took at least 1 of it
+   * after prevention, reduction and tough status cards, so a pick whose damage was all prevented is not in it; var
+   * `<bindDamaged>.amount` is the damage taken in all (0 when none was). The picks themselves stay in `slot`.
+   *
+   * Timing: costs are paid before effects (RRG 1.8 "Initiating Abilities", p. 24, steps 5 and 6; "Cost Arrow Icon",
+   * p. 14), and the damage is dealt in a step above the ability's frame, so its interrupts (prevention, a tough status
+   * card) and responses have all resolved before the bind is written and the effects read it.
+   *
+   * Redirection: a "deal that damage to [another character] instead" interrupt is a replacement (RRG 1.8 "Replacement
+   * Effect", p. 37), so the picked character was not damaged and is not in the slot (RRG 1.8 "Prevent", p. 35; ruling
+   * #225, Green Goblin, Aug 2024). The character the redirected damage reaches is "damaged this way" and is bound, with
+   * what it took (ruling November 14, 2024, #34: redirected damage is still the original effect's damage): the
+   * replacing `dealDamage` reports where the replaced damage would have (`Frame<"effects">.replacesReport`). Damage a
+   * separate response deals is that response's own and is not counted.
+   *
+   * Not on a resource ability or an additional cost to play: those are paid with no frame for the bind to go on
+   * (`paidFor` is null), so `@mc/cards`' validator refuses it there.
+   */
+  readonly bindDamaged?: string;
+}
+
+/**
+ * `AbilityCost.discardStatuses`: "Discard any number of tough status cards from characters you control →" (Forceful,
+ * community pack `invisible-woman-dh`; #1172). An `InPlayCostPick` (mode `status`) whose candidates are the cards the
+ * payer controls matching `query` that hold a `status` status card. Each pick is one status card: the text counts
+ * status cards, so a character holding several (Colossus) may be named once per card it holds (owner decision, #1172),
+ * and `min` / `max` count cards. One is discarded per pick, announced as `TriggerEvent statusDiscarded` with cause
+ * `cost` above the frame being paid for, as `AbilityCost.discardStatus` is. `bind` is the number of status cards
+ * discarded ("3 damage for each"); the slot holds each character once. RRG 1.8 "Cost" (p. 14): "any number" needs at
+ * least one, so `min` is at least 1. A window asks one option per status card (`<id>#2` for a character's second).
+ */
+export interface StatusCostPick extends InPlayCostPick {
+  readonly status: StatusName;
+}
+
+/** The plan slot holding a `StatusCostPick`'s picks as made, a character once per status card discarded from it. */
+export const statusPicksSlot = (slot: string): string => `_${slot}.statusPicks`;
+
+/** The pick as a `StatusCostPick` when it is one (`AbilityCost.discardStatuses`), else null. */
+export const statusPickOf = (pick: InPlayCostPick): StatusCostPick | null =>
+  "status" in pick ? (pick as StatusCostPick) : null;
+
+/**
+ * `AbilityCost.chooseX`: "for costs involving the letter X, the value of X is defined by card ability or player choice"
+ * (RRG 1.8 "Non-Numerical Variable", p. 30). The payer picks X as the cost is determined (RRG 1.8 "Initiating
+ * Abilities", p. 24, step 3), before any other part of the cost is read, and it is bound to var `bind` for the rest of
+ * the cost ("deal X damage", `damageCards.amount` / `dealDamage.amount` as `varOf(bind)`; "reduce your REC by X",
+ * `reduceStat.amount`) and for the effects ("shuffle X cards").
+ *
+ * - **The range.** `min` to `max`, read with the payer as `you`, the ability's card as `self` and the answered event as
+ *   the event; whole numbers, `min` never below 0. Only an X the rest of the cost can pay in full is legal (RRG 1.8
+ *   "Cost", p. 13): `planCost` checks the whole cost with that X, so an X past what can be paid is refused, and the
+ *   ability is offered only while some X in the range can be paid (`payableChosenX`).
+ * - **The pick.** `CostSelection.x` on a command; a window asks (`chooseNumber`) when more than one X can be paid. With
+ *   no X named the smallest payable one is used (`legalActions`' example; a range of one number is not asked).
+ *   `LegalAction.costX` lists the payable range for a client to ask.
+ */
+export interface ChosenXCost {
+  readonly min: number | ValueSpec;
+  readonly max: number | ValueSpec;
+  readonly bind: string;
+}
+
+/**
+ * `AbilityCost.reduceStat`: "When you recover, reduce your REC by X →" (Powerhouse, community pack `powerhouse-dh`;
+ * #1172): the payer's identity's `stat` is lowered by `amount` for the event the ability answers only, as a lasting
+ * stat modifier ending with that event's frame (a basic power's use for a "when you use a basic power" trigger:
+ * `basicPowerUseFrameId`, as `EffectSpec modifyBasicPower` times its bonus). Paid in full or not at all (RRG 1.8 "Cost",
+ * p. 13): payable only while the stat is at least `amount`, and only by an interrupt or response, which answers an
+ * event (an action has no event for it to last for). `amount` is read when the cost is determined, `varOf(bind)` of a
+ * `chooseX` for "by X".
+ */
+export interface ReduceStatCost {
+  readonly stat: StatName;
+  readonly amount: number | ValueSpec;
 }
 
 /**
@@ -3843,7 +4039,7 @@ export const tuckedPickOf = (pick: InPlayCostPick): TuckedCostPick | null =>
   "under" in pick ? (pick as TuckedCostPick) : null;
 
 /** How an `InPlayCostPick` spends its cards. */
-export type InPlayCostMode = "exhaust" | "ready" | "return" | "discard" | "damage" | "flip";
+export type InPlayCostMode = "exhaust" | "ready" | "return" | "discard" | "damage" | "flip" | "status" | "choose";
 
 /**
  * Every `InPlayCostPick` a cost makes, in the order they are checked: the exhaust picks, the ready pick, the return
@@ -3864,7 +4060,24 @@ export function inPlayPicksOf(
     ...(cost.discardTucked ? [{ mode: "discard" as const, pick: cost.discardTucked }] : []),
     ...(cost.damageCards ? [{ mode: "damage" as const, pick: cost.damageCards }] : []),
     ...listOf(cost.flipCards).map((pick) => ({ mode: "flip" as const, pick })),
+    ...(cost.discardStatuses ? [{ mode: "status" as const, pick: cost.discardStatuses }] : []),
+    ...(cost.chooseTargets
+      ? [{ mode: "choose" as const, pick: holdingCountersCostPaysWith(cost, cost.chooseTargets) }]
+      : []),
   ];
+}
+
+/**
+ * "Remove all [type] counters from X enemies →": each enemy chosen must give up at least one, or it pays nothing for
+ * the cost it was named for (RRG 1.8 "Cost", p. 13). The choice of the slot a `spendCounters.all` empties is narrowed
+ * to cards holding one (`TargetQuery.hasCounter`); `planSlotCounterCost` refuses the payment otherwise.
+ */
+function holdingCountersCostPaysWith(cost: AbilityCost, pick: InPlayCostPick): InPlayCostPick {
+  const counters = cost.spendCounters;
+  const target = counters?.target;
+  if (!counters?.all || typeof target !== "object" || target.kind !== "slot" || target.slot !== pick.slot) return pick;
+  if (pick.query.hasCounter !== undefined) return pick;
+  return { ...pick, query: { ...pick.query, hasCounter: counters.counterType } };
 }
 
 /**
@@ -3971,6 +4184,14 @@ export interface InPlayCostPick {
    * - Not with `each`, and not for a tucked pick (a tucked card has no powers).
    */
   readonly combined?: InPlayCombined;
+  /**
+   * "Remove all flame counters from **X enemies** →" on an event printed with cost X (Radiate, community pack
+   * `human-torch-dh`; review of #1172): exactly this many cards, read as the cost is determined (RRG 1.8 "Initiating
+   * Abilities", p. 24, step 3) with the X paid for the card bound as var `x` (RRG 1.8 "Non-Numerical Variable", p. 30)
+   * and a `chooseX` cost's own X bound before it. It replaces `min` and `max`; a count below 1 cannot be paid (nothing
+   * would be chosen). Read only on `AbilityCost.chooseTargets` (`sizeCostPicks`).
+   */
+  readonly count?: ValueSpec;
 }
 
 /** `InPlayCostPick.combined`: the picks' total `stat` must be greater than `moreThan`. */

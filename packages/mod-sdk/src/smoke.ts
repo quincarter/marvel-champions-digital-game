@@ -17,9 +17,20 @@
 import { isDeepStrictEqual } from "node:util";
 import { PLAYABLE_DEPS } from "@mc/cards";
 import { playToOutcome } from "@mc/cards/testing";
-import { CORE_SCENARIOS, CORE_STARTER_DECKS, PLAYABLE_CARDS, type Scenario, type StarterDeck } from "@mc/content";
+import {
+  CORE_SCENARIOS,
+  CORE_STARTER_DECKS,
+  PLAYABLE_CARDS,
+  starterDeckId,
+  type AnyCard,
+  type CardId,
+  type HeroIdentityCard,
+  type Scenario,
+  type StarterDeck,
+} from "@mc/content";
 import {
   applyCampaignResult,
+  cardOfferedToDeck,
   campaignResultOf,
   createCampaignLog,
   createGame,
@@ -141,6 +152,11 @@ export function smokeSchedule(pack: PackInput, options: SmokeOptions = {}): Smok
   const notes: string[] = [];
   const packDecks: readonly StarterDeck[] = pack.decks ?? [];
   const plans: SmokePlan[] = packDecks.map((deck) => ({ name: String(deck.id), deck, scenario }));
+  if (plans.length === 0 && pack.manifest.kind === "player-cards") {
+    const deck = playerCardsTestDeck(pack);
+    if (deck) plans.push({ name: String(deck.id), deck, scenario });
+    else notes.push("the pack has no player card a Core precon's hero could hold, so no test deck was built");
+  }
   if (plans.length === 0 && pack.cards.some((card) => card.type === "hero_identity"))
     notes.push("the pack has a hero but no deck in decks/: add its precon so mc-pack test can play it");
   const ownScenarios: readonly Scenario[] = packScenarioRecords([pack]);
@@ -159,6 +175,58 @@ export function smokeSchedule(pack: PackInput, options: SmokeOptions = {}): Smok
     plans.push({ name: SMOKE_BASE_DECK, scenario });
   }
   return { scenario, games, maxCommands, plans, campaigns: packCampaignRecords([pack]), notes };
+}
+
+const TEST_DECK_ASPECTS = ["justice", "aggression", "leadership", "protection"] as const;
+
+/**
+ * The test deck of a `player-cards` pack with no deck of its own: the Core precon of the aspect most of the pack's
+ * cards belong to, with its non-signature cards (its own aspect's and basic ones) swapped for the pack's cards the
+ * identity may hold (`cardOfferedToDeck`), one copy of each first, then more up to each card's deck limit. Null when the
+ * pack has no card a deck could hold.
+ */
+export function playerCardsTestDeck(pack: PackInput): StarterDeck | null {
+  const own = pack.cards as unknown as readonly AnyCard[];
+  const byId = new Map<string, AnyCard>(PLAYABLE_CARDS.map((card) => [String(card.id), card]));
+  const offered = (identity: HeroIdentityCard, aspect: (typeof TEST_DECK_ASPECTS)[number]): AnyCard[] =>
+    own.filter((card) => cardOfferedToDeck(card, identity, [aspect]).offered);
+  const starters = CORE_STARTER_DECKS.filter((deck) => !String(deck.id).endsWith("-tutorial"));
+  // Rank each aspect by how many of the pack's cards its Core precon's identity could hold with it.
+  let best: { deck: StarterDeck; identity: HeroIdentityCard; cards: AnyCard[] } | null = null;
+  for (const aspect of TEST_DECK_ASPECTS) {
+    const deck = starters.find((candidate) => candidate.aspects[0] === aspect);
+    const identity = deck ? byId.get(String(deck.identityCardId)) : undefined;
+    if (!deck || identity?.type !== "hero_identity") continue;
+    const cards = offered(identity, aspect);
+    if (cards.length > (best?.cards.length ?? 0)) best = { deck, identity, cards };
+  }
+  if (!best) return null;
+  const { deck, cards } = best;
+  const limitOf = (card: AnyCard): number => ("deckLimit" in card ? Math.max(1, card.deckLimit) : 1);
+  const swappable = (cardId: string): boolean => {
+    const card = byId.get(cardId);
+    return card !== undefined && "aspect" in card && (card.aspect === "basic" || card.aspect === deck.aspects[0]);
+  };
+  const kept = deck.cards.flatMap(({ cardId, quantity }) => Array.from({ length: quantity }, () => String(cardId)));
+  const slots = kept.filter(swappable).length;
+  // Round-robin by copy: every pack card once, then a second copy of those that allow it, and so on.
+  const picks: string[] = [];
+  for (let copy = 1; picks.length < slots; copy++) {
+    const round = cards.filter((card) => limitOf(card) >= copy).map((card) => String(card.id));
+    if (round.length === 0) break;
+    picks.push(...round.slice(0, slots - picks.length));
+  }
+  const rest = kept.filter((cardId) => !swappable(cardId));
+  const swappedOut = kept.filter(swappable).slice(0, Math.max(0, slots - picks.length));
+  const counts = new Map<string, number>();
+  for (const cardId of [...rest, ...swappedOut, ...picks]) counts.set(cardId, (counts.get(cardId) ?? 0) + 1);
+  return {
+    ...deck,
+    id: starterDeckId(`${pack.manifest.id}-test-${String(deck.id)}`),
+    name: `${pack.manifest.name} test deck`,
+    cards: [...counts].map(([cardId, quantity]) => ({ cardId: cardId as CardId, quantity })),
+    provenance: { verified: false, sources: [], note: `${deck.name} with the pack's cards swapped in` },
+  };
 }
 
 /** The pack's own cards played, or revealed from its encounter sets, among a game's events. */

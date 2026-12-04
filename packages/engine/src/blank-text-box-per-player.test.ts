@@ -201,10 +201,10 @@ describe("blankTextBox forPlayers: a blank for some players only (Cemented)", ()
 
   it("the other unscoped player rules: cannotDefend, cannotReady and playersCannotDiscard free p1 only", () => {
     const t = table();
-    expect(cannotDefend(t.state, deps, t.hero(P1), t.villain)).toBe(true);
+    expect(cannotDefend(t.state, deps, t.hero(P1), t.villain, true)).toBe(true);
     const state = breakFree(t.state);
-    expect(cannotDefend(state, deps, t.hero(P1), t.villain)).toBe(false);
-    expect(cannotDefend(state, deps, t.hero(P2), t.villain)).toBe(true);
+    expect(cannotDefend(state, deps, t.hero(P1), t.villain, true)).toBe(false);
+    expect(cannotDefend(state, deps, t.hero(P2), t.villain, true)).toBe(true);
     // A card's ready is bound by its controller; a discard by the discarding player.
     expect(cannotReady(state, deps, t.board(P1))).toBe(false);
     expect(cannotReady(state, deps, t.board(P2))).toBe(true);

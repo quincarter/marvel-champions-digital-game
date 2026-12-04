@@ -38,6 +38,8 @@ import {
   isAlternativeAmount,
   isWhenSpentUse,
   minimumChosenX,
+  payableCostX,
+  PRINTED_X_VAR,
   mostFromEachHandCard,
   whenSpentCostSize,
   spentCardOptionId,
@@ -76,7 +78,9 @@ import { areaCostReductionFor } from "./effects.js";
 import { applyCommand } from "./engine.js";
 import { attachCostCard, attachCostHosts, dealDamageCostChoices } from "./attach-cost.js";
 import { chooseTargetCostChoices } from "./choose-target-cost.js";
+import { countersOfType } from "./counter-types.js";
 import { removeThreatCostChoices } from "./remove-threat-cost.js";
+import { sizeCostPicks } from "./slot-counter-cost.js";
 import { encounterSearchCostCandidates } from "./encounter-search-cost.js";
 import { resolveAbilityCostCandidates } from "./resolve-ability-cost.js";
 import { encounterDiscardCostRange } from "./encounter-discard-cost.js";
@@ -138,6 +142,7 @@ import { healCostChoices } from "./heal-cost.js";
 import { anyThwartCost } from "./thwart-cost.js";
 import { onInactiveTeam } from "./team.js";
 import { firstPlayerOfCard } from "./team-phases.js";
+import { keywordCostSources } from "./keyword-resources.js";
 
 /** One thing a player could do on their turn, independent of target and payment. */
 export type ActionRef =
@@ -199,6 +204,22 @@ export interface LegalAction {
    * right now, sent as `costSelection.counters`. `example` removes the most. Absent for any other cost.
    */
   readonly costCounters?: { readonly min: number; readonly max: number };
+  /**
+   * A cost whose X the player chooses (`AbilityCost.chooseX`; #1172): the X values the whole cost can pay right now,
+   * judged with `example`'s picks, smallest first, sent as `costSelection.x`. `example` names none, which pays the
+   * smallest. Absent for any other cost. On an either/or cost it is the cost's own X judged on the branch a command
+   * naming none takes; read `costXByBranch` there.
+   */
+  readonly costX?: readonly number[];
+  /**
+   * An either/or cost with a `chooseX` in it, its own or written inside a branch ("Either exhaust this card, or choose
+   * X and deal X damage to a character you control →"; review of PR #1204): one entry per `AbilityCost.either` branch,
+   * by index, the X values that branch can pay right now, smallest first, judged with `example`'s picks as that branch
+   * takes them; `undefined` for a branch with no X or one not in `costBranches`. Once the player picks a branch, the
+   * client offers its entry and sends `costSelection.branch` with `costSelection.x`; naming no X pays that branch's
+   * smallest. X is judged at the default "up to N" counter count (as many as can go). Absent for any other cost.
+   */
+  readonly costXByBranch?: readonly (readonly number[] | undefined)[];
   /**
    * A cost that discards from the top of the encounter deck (`AbilityCost.discardFromEncounterDeck`;
    * docs/phase7-wave9.md §3.43 (a)): the numbers the player may choose from, `min` equal to `max` for a printed number,
@@ -336,13 +357,17 @@ function counterRange(
   playerId: PlayerId,
   source: InstanceId,
   cost: AbilityCost | undefined,
+  /** The legal example's picks: a holder read from one (`chooseTarget`, #1172) is read off it. */
+  evaluated?: Evaluated,
 ): { readonly min: number; readonly max: number } | undefined {
   const counters = [cost?.spendCounters, ...(cost?.either ?? []).map((branch) => branch.spendCounters)].find(
     (component) => component?.upTo,
   );
   if (!counters || typeof counters.amount !== "number") return undefined;
-  const holder = counterCostHolder(state, deps, source, playerId, counters.target);
-  const held = typeof holder === "string" ? (state.instances[holder]?.counters[counters.counterType] ?? 0) : 0;
+  const example = evaluated && "legal" in evaluated ? evaluated.legal.example : undefined;
+  const picks = example && "costChoices" in example ? (example.costChoices ?? {}) : {};
+  const holder = counterCostHolder(state, deps, source, playerId, counters.target, picks);
+  const held = typeof holder === "string" ? countersOfType(state, holder, counters.counterType) : 0;
   return { min: 1, max: Math.min(counters.amount, held) };
 }
 
@@ -378,13 +403,17 @@ function onBranch(
   const branchCost = either[branch];
   if (!branchCost) return costChoices;
   const flat = { ...common, ...branchCost };
-  const own = defaultInPlayPicks(state, deps, source, playerId, flat);
   // The branch's own hand discard ("… or discard 1 card from your hand →"): the picks for the whole cost read no
   // discard there, so that branch could never be offered (PR #903 review).
   const discard =
     branchCost.discardFromHand && !costChoices?.discard
       ? { discard: discardPicks(state, deps, playerId, source, flat) }
       : {};
+  // A counted pick (`defaultCountedPick`) is judged with the hand discard the command will name.
+  const handDiscard = "discard" in discard ? discard.discard : costChoices?.discard;
+  const own = defaultInPlayPicks(state, deps, source, playerId, flat, {
+    choices: handDiscard ? { discard: handDiscard } : {},
+  });
   return Object.keys(own).length > 0 || "discard" in discard ? { ...costChoices, ...own, ...discard } : costChoices;
 }
 const withChoices = (costChoices: CostChoices | undefined): { readonly costChoices?: CostChoices } =>
@@ -1138,9 +1167,10 @@ function pickChoiceSets(
   cost: AbilityCost | undefined,
   picks: readonly InstanceId[],
 ): readonly CostChoiceSet[] {
+  const discard = costWithChangeForm(state, deps, source, playerId, cost)?.discardFromHand ? { discard: picks } : {};
   const base: CostChoices = {
-    ...defaultInPlayPicks(state, deps, source, playerId, cost),
-    ...(costWithChangeForm(state, deps, source, playerId, cost)?.discardFromHand ? { discard: picks } : {}),
+    ...defaultInPlayPicks(state, deps, source, playerId, cost, { choices: discard }),
+    ...discard,
   };
   const baseChoices = Object.keys(base).length > 0 ? base : undefined;
   // "Choose an ATTACK event in your hand … →" (`chooseCard`, docs/phase7-wave6.md §3.42): one variant per card of the
@@ -1291,6 +1321,24 @@ function evaluatePlay(state: GameState, deps: EngineDeps, playerId: PlayerId, id
   return { legal: { ...first.evaluated.legal, abilities: legal.map((entry) => entry.abilityId) } };
 }
 
+/**
+ * A play's cost with its counted pick (`InPlayCostPick.count`) sized at the X paid, so the picks offered and checked
+ * are as many as the play at that X chooses (`sizeCostPicks`). A count that reads 0 leaves the cost as written, for
+ * `planCost` to refuse with its reason.
+ */
+export function sizedAtX(
+  state: GameState,
+  deps: EngineDeps,
+  id: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost | undefined,
+  x: number,
+): AbilityCost | undefined {
+  if (!cost?.chooseTargets?.count) return cost;
+  const sized = sizeCostPicks(state, deps, id, playerId, cost, { [PRINTED_X_VAR]: x });
+  return "code" in sized ? cost : sized;
+}
+
 function evaluatePlayOf(
   state: GameState,
   deps: EngineDeps,
@@ -1301,8 +1349,18 @@ function evaluatePlayOf(
   ability: AbilityDefinition | undefined,
   abilityId: AbilityId | undefined,
 ): Evaluated {
-  // With the card's additional cost to play (`playCostWith`, box-heroes B3.1), as the play command plans it.
-  const cost = costAsDetermined(state, deps, id, playerId, playCostWith(state, deps, id, playerId, ability?.cost));
+  // A printed X cost is probed at the least X the card may be played with (`AbilityDefinition.minX`; 0 for most).
+  const leastX = minimumChosenX(state, deps, id, abilityId);
+  // With the card's additional cost to play (`playCostWith`, box-heroes B3.1), as the play command plans it, and a pick
+  // sized by the X paid ("remove all flame counters from X enemies →", `InPlayCostPick.count`) sized at that X.
+  const cost = sizedAtX(
+    state,
+    deps,
+    id,
+    playerId,
+    costAsDetermined(state, deps, id, playerId, playCostWith(state, deps, id, playerId, ability?.cost)),
+    leastX,
+  );
   const picks = discardPicks(state, deps, playerId, id, cost);
   const reserved = new Set([id, ...picks]);
   const spend = spendOrder(state, deps, playerId, reserved, id);
@@ -1334,8 +1392,6 @@ function evaluatePlayOf(
     [],
     ...reducers.map((reducer) => [reducer]),
   ];
-  // A printed X cost is probed at the least X the card may be played with (`AbilityDefinition.minX`; 0 for most).
-  const leastX = minimumChosenX(state, deps, id, abilityId);
   const variantsOver = (over: readonly (InstanceId | null)[]): Variant[] => {
     const variants: Variant[] = [];
     for (const reductions of reductionSets) for (const host of over) variants.push(...variantsOn(reductions, host));
@@ -1394,7 +1450,7 @@ function evaluatePlayOf(
   const own = evaluate(state, deps, action, variants, tryWallets);
   const ranged = (evaluated: Evaluated): Evaluated =>
     withEncounterDiscard(
-      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost)),
+      withCounterRange(evaluated, counterRange(state, deps, playerId, id, cost, evaluated)),
       encounterDiscardRange(state, cost),
     );
   if ("legal" in own) return withDestinations(state, deps, id, ranged(own));
@@ -1482,6 +1538,75 @@ const withCounterRange = (
   range: { readonly min: number; readonly max: number } | undefined,
 ): Evaluated => ("legal" in evaluated && range ? { legal: { ...evaluated.legal, costCounters: range } } : evaluated);
 
+/**
+ * Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172), and, for an
+ * either/or cost with a `chooseX` in it (its own or a branch's), `costXByBranch`: the X values each payable branch can
+ * pay (review of PR #1204). Each is judged with `example`'s picks as that branch takes them (`onBranch`), less the pick
+ * the X counts (`withoutCountedPick`): the example's is a default (`defaultCountedPick`, made for the least X), not the
+ * player's, so each X is judged with trial picks of its own size (`payableCostX`). Kept, it fixed the pick for every X
+ * it matched in size: "choose X, then choose an ally; remove X charge counters from it" listed only the X its first
+ * ally could pay.
+ */
+function withChosenX(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  cost: AbilityCost | undefined,
+  evaluated: Evaluated,
+): Evaluated {
+  if (!("legal" in evaluated) || !cost) return evaluated;
+  const legal = evaluated.legal;
+  const example = legal.example;
+  const named = "costSelection" in example ? example.costSelection : undefined;
+  const given = ("costChoices" in example ? example.costChoices : undefined) ?? {};
+  const choices = withoutCountedPick(state, deps, instanceId, playerId, cost, named?.branch, given);
+  const paidBy = named?.paidBy;
+  const helped: CostSelection = paidBy ? { paidBy } : {};
+  // `costX` as before: the cost's own X, judged on the branch a command naming none would take.
+  const own = cost.chooseX ? { costX: payableCostX(state, deps, instanceId, playerId, cost, choices, helped) } : {};
+  const either = cost.either;
+  if (!either || !(cost.chooseX || either.some((branch) => branch.chooseX))) return { legal: { ...legal, ...own } };
+  const payable = new Set(legal.costBranches ?? []);
+  const costXByBranch = either.map((branch, index) => {
+    if (!payable.has(index) || !(cost.chooseX || branch.chooseX)) return undefined;
+    const onIt = withoutCountedPick(
+      state,
+      deps,
+      instanceId,
+      playerId,
+      cost,
+      index,
+      onBranch(state, deps, instanceId, playerId, cost, choices, index) ?? {},
+    );
+    return payableCostX(state, deps, instanceId, playerId, cost, onIt, { ...helped, branch: index });
+  });
+  return { legal: { ...legal, ...own, costXByBranch } };
+}
+
+/**
+ * `choices` less the picks of the pick its cost's X counts (`InPlayCostPick.count`), on the cost as the board determines
+ * it (a `conditional` component's branch, `costAsDetermined`) and paid on either/or branch `branch`: the slot is the
+ * counted pick's only there, so a pick of the same slot on another branch, or on a cost read with no branch, is kept.
+ */
+function withoutCountedPick(
+  state: GameState,
+  deps: EngineDeps,
+  instanceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  branch: number | undefined,
+  choices: CostChoices,
+): CostChoices {
+  const determined = costAsDetermined(state, deps, instanceId, playerId, cost);
+  if (!determined) return choices;
+  const { either, ...common } = determined;
+  const paid = either && branch !== undefined ? { ...common, ...either[branch] } : common;
+  const pick = paid.chooseTargets;
+  if (pick?.count === undefined || !(pick.slot in choices)) return choices;
+  return Object.fromEntries(Object.entries(choices).filter(([slot]) => slot !== pick.slot));
+}
+
 /** Adds `encounterDeckDiscard` to a legal action whose cost discards from the encounter deck (wave 9 §3.43 (a)). */
 const withEncounterDiscard = (evaluated: Evaluated, range: LegalAction["encounterDeckDiscard"]): Evaluated =>
   "legal" in evaluated && range ? { legal: { ...evaluated.legal, encounterDeckDiscard: range } } : evaluated;
@@ -1523,7 +1648,8 @@ function evaluateAbility(
   // resource abilities as sources (`paymentOptions`). Priced for no card, the Visor was left out, so Optic Blast with an
   // empty hand read as unaffordable ("need 1, paid 0", #349).
   const payingFor = instanceId;
-  const spend = spendOrder(state, deps, playerId, reserved, payingFor);
+  // "Spend 3 Focus resources →" (`AbilityCost.resourcesWithKeyword`, #1169): only cards with the keyword are spent.
+  const spend = keywordCostSources(state, deps, spendOrder(state, deps, playerId, reserved, payingFor), cost);
   const chosenSize = resourcesChoiceOf(cost);
   const variants: Variant[] = costChoiceSets(state, deps, playerId, instanceId, cost, picks).flatMap(
     ({ costChoices, target }) =>
@@ -1574,9 +1700,16 @@ function evaluateAbility(
       ),
     ),
   );
-  const ranged = withEncounterDiscard(
-    withCounterRange(evaluated, counterRange(state, deps, playerId, instanceId, cost)),
-    encounterDiscardRange(state, cost),
+  const ranged = withChosenX(
+    state,
+    deps,
+    playerId,
+    instanceId,
+    cost,
+    withEncounterDiscard(
+      withCounterRange(evaluated, counterRange(state, deps, playerId, instanceId, cost, evaluated)),
+      encounterDiscardRange(state, cost),
+    ),
   );
   return "legal" in ranged && chosenSize ? { legal: { ...ranged.legal, chosenResources: chosenSize } } : ranged;
 }
@@ -2045,13 +2178,17 @@ function chosenCostChoiceSet(
   cost: AbilityCost | undefined,
   sets: readonly CostChoiceSet[],
   options: PaymentContext,
+  /** The X paid for a card printed with cost X, which the plan reads (`planCost`). */
+  printedX?: number,
 ): CostChoiceSet | undefined {
   const picked = sets.find((set) => set.target !== null && set.target === options.target);
   if (picked || sets.length < 2) return picked ?? sets[0];
   const plannable = sets.find((set) => {
     const choices = mergeChoices(set.costChoices, options.costChoices) ?? {};
+    const selection = options.costSelection;
     return (
-      "requirement" in planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, options.costSelection)
+      "requirement" in
+      planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, selection, null, printedX)
     );
   });
   return plannable ?? sets[0];
@@ -2093,16 +2230,27 @@ function payableFor(
     // usable one, which is what `LegalAction.example` triggers.
     const query = card ? eventActionForQuery(createCtx(state, deps), card, id, playerId, options.abilityId) : null;
     const abilityId = query?.named ? query.action?.abilityId : undefined;
-    const cost = costAsDetermined(
+    // The X of a printed X cost: the player's (`PaymentContext.x`), else the least the card may be played with. A pick
+    // the X sizes is sized at it (`sizedAtX`) and the plan reads it (`planCost`'s `printedX`).
+    const x = options.x ?? minimumChosenX(state, deps, id, abilityId);
+    const printedX = card && "specialCost" in card && card.specialCost === "X" ? x : undefined;
+    const cost = sizedAtX(
       state,
       deps,
       id,
       playerId,
-      playCostWith(state, deps, id, playerId, query?.action?.definition.cost),
+      costAsDetermined(
+        state,
+        deps,
+        id,
+        playerId,
+        playCostWith(state, deps, id, playerId, query?.action?.definition.cost),
+      ),
+      x,
     );
     const picks = options.costChoices?.discard ?? discardPicks(state, deps, playerId, id, cost);
     const sets = costChoiceSets(state, deps, playerId, id, cost, picks);
-    const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options);
+    const chosen = chosenCostChoiceSet(state, deps, id, playerId, cost, sets, options, printedX);
     const costChoices = mergeChoices(chosen?.costChoices, options.costChoices);
     const controllerId = options.controllerId;
     const context: EffectContext = {
@@ -2116,10 +2264,8 @@ function payableFor(
       card?.type === "upgrade" && card.attachesTo ? attachmentHostCandidates(state, card.attachesTo, context) : [];
     const host = options.target && hosts.includes(options.target) ? options.target : (hosts[0] ?? null);
     const selection = options.costSelection;
-    const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection);
+    const plan = planCost(state, deps, id, playerId, cost, costChoices ?? {}, NO_RESERVED, selection, null, printedX);
     const planned = "requirement" in plan ? plan : null;
-    // The X of a printed X cost: the player's (`PaymentContext.x`), else the least the card may be played with.
-    const x = options.x ?? minimumChosenX(state, deps, id, abilityId);
     const requirement =
       card && planned
         ? playRequirement(

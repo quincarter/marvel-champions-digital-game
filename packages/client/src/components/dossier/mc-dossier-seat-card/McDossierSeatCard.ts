@@ -32,6 +32,7 @@ export class McDossierSeatCard extends LitElement {
     return html`<mc-card-art
         hover-only
         card-id=${m.cardId}
+        .face=${m.identityPrinting ? { kind: "hero", printing: m.identityPrinting } : undefined}
         .picture=${m.picture}
         ground="ink"
         .frame=${2}

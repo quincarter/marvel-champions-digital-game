@@ -106,3 +106,20 @@ describe("printedIdentitySide (issue #532)", () => {
     expect(printedIdentitySide(scheme, stageB, 1)).toBeNull();
   });
 });
+
+describe("cardSideToggle on an identity opened on a printing (#1186)", () => {
+  const identity = POOL_CARDS.find((card): card is HeroIdentityCard => card.type === "hero_identity")!;
+  const printed = { kind: "hero", printing: "x.frog.01g" } as const;
+
+  it("keeps the printing on the face it draws, so the sheet reads the printing's own record", () => {
+    expect(cardSideToggle(identity, printed, 0)?.face).toEqual(printed);
+    // A paired printing prints its own alter-ego face too (The Thing's 01c/01d).
+    expect(cardSideToggle(identity, printed, 1)?.face).toEqual({ kind: "alterEgo", printing: "x.frog.01g" });
+    expect(cardSideToggle(identity, { kind: "alterEgo", printing: "x.frog.01g" }, 1)?.face).toEqual(printed);
+  });
+
+  it("keeps it when the toggle wraps back to the hero side", () => {
+    const faces = 1 + 1 + (identity.additionalHeroForms?.length ?? 0);
+    expect(cardSideToggle(identity, printed, faces)?.face).toEqual(printed);
+  });
+});

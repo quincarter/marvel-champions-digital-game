@@ -67,9 +67,11 @@
  * is simply ready already is not judged yet, and a ready beside a part of its own stays initiable.
  *
  * An effect that names the chosen slot and is not one of the judged kinds (`thwart`, `removeThreat`, `dealDamage`,
- * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it) is assumed able to affect
- * the target: the "multiple effects" bullet makes the target valid if any one effect can, so an effect this module
- * cannot judge never makes a target invalid.
+ * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it,
+ * `addCounters` on it, `addCountersCanAffect`) is assumed able to affect the target: the "multiple effects" bullet
+ * makes the target valid if any one effect can, so an effect this module cannot judge never makes a target invalid.
+ * An `addCounters` is judged by the room its target has: under every `counterLimit` on the card, and under the
+ * ability's own "(to a maximum of X)" (`upTo`) when it has one.
  *
  * A replacement of a status card (`giveStatus` with `replacing`) is one effect, judged as a whole: it can affect a
  * character holding the card to replace that has room for the new one (`replacesStatusOn`). So "Replace that status
@@ -86,6 +88,7 @@
 
 import { discardedCardGone } from "./discarded-card.js";
 import { DISCARD_MOVED_SLOT } from "../select.js";
+import type { AbilityId } from "@mc/content";
 import type { AbilityDefinition, EngineDeps } from "../abilities.js";
 import type { InstanceId, PlayerId } from "../ids.js";
 import {
@@ -99,6 +102,8 @@ import {
 import { permanentStopsLeaving } from "../effects.js";
 import { areaOfPlayer, endOfPlayerPhaseCanStart, getInstance, getPlayer, isScheme, turnInProgress } from "../query.js";
 import { tuckRoom } from "../tuck-limit.js";
+import { counterRoom } from "../counter-limit.js";
+import { landingCounterType } from "../counter-types.js";
 import {
   cannotBeHealed,
   cannotFlip,
@@ -170,7 +175,24 @@ export const canRemoveThreatFrom = (
   schemeId: InstanceId,
   source: InstanceId | null,
   ignoreCrisis = false,
-): boolean => threatRemovalBlocked(state, deps, schemeId, source, false, ignoreCrisis) === null;
+  /** The removing ability (`EffectContext.abilityId`), for `threatCannotBeRemoved.exceptAbility`. */
+  abilityId: AbilityId | null = null,
+): boolean =>
+  threatRemovalBlocked(
+    state,
+    deps,
+    schemeId,
+    source,
+    false,
+    ignoreCrisis,
+    null,
+    null,
+    false,
+    false,
+    null,
+    false,
+    abilityId,
+  ) === null;
 
 /**
  * Whether a ready by `source` is allowed on this card: no `cannotReady` rule stops it (the check `readyOrAnnounce` makes
@@ -194,10 +216,24 @@ export const canMoveThreatFrom = (
   schemeId: InstanceId,
   source: InstanceId | null,
   removingPlayerId: PlayerId | null = null,
+  abilityId: AbilityId | null = null,
 ): boolean =>
   (getInstance(state, schemeId)?.threat ?? 0) > 0 &&
-  threatRemovalBlocked(state, deps, schemeId, source, false, false, null, null, false, false, removingPlayerId) ===
-    null;
+  threatRemovalBlocked(
+    state,
+    deps,
+    schemeId,
+    source,
+    false,
+    false,
+    null,
+    null,
+    false,
+    false,
+    removingPlayerId,
+    false,
+    abilityId,
+  ) === null;
 
 /**
  * Whether this card holds threat a removal could take: RRG 1.8 "Target" (p. 42), "A target is valid … if any part of
@@ -493,7 +529,14 @@ function judgedCanAffect(
     // A "(thwart)"-labeled ability's removal is a thwart by its controller's identity (`EffectContext.thwartLabeled`).
     if (context.thwartLabeled && isScheme(state, id))
       return canThwartScheme(state, deps, id, context, { ignoreCrisis: effect.ignoreCrisis });
-    return canRemoveThreatFrom(state, deps, id, context.selfInstanceId, effect.ignoreCrisis === true);
+    return canRemoveThreatFrom(
+      state,
+      deps,
+      id,
+      context.selfInstanceId,
+      effect.ignoreCrisis === true,
+      context.abilityId ?? null,
+    );
   }
   // A thwart of a scheme with no threat removes nothing. A confused thwarter's attempt needs no valid target (RRG 1.8
   // "Confuse, Confused", p. 13), so its schemes are judged as before.
@@ -542,6 +585,10 @@ export function canThwartScheme(
       context.controllerId,
       thwarter,
       thwart.ignorePatrol === true,
+      false,
+      null,
+      false,
+      context.abilityId ?? null,
     ) === null &&
     // docs/phase7-wave5.md §4.1 Q18: not a target if its additional thwart cost cannot be paid (RRG 1.8 "Cost", p. 13).
     (context.controllerId === null || thwartCostPayable(state, deps, context.controllerId, id, context.selfInstanceId))
@@ -564,13 +611,60 @@ function effectCanAffect(
     // The scheme the threat leaves is the move's source; a slot it only arrives on is not judged.
     const { from, ...others } = effect;
     if (!isSlotRef(from, slot) || refersToSlot(others, slot)) return undefined;
-    return canMoveThreatFrom(state, deps, id, context.selfInstanceId);
+    return canMoveThreatFrom(state, deps, id, context.selfInstanceId, null, context.abilityId ?? null);
+  }
+  if (effect.kind === "addCounters") {
+    const { target, ...others } = effect;
+    if (!isSlotRef(target, slot) || refersToSlot(others, slot)) return undefined;
+    return addCountersCanAffect(state, deps, effect, id, context);
   }
   if (!isJudged(effect)) return undefined;
   const { target, ...rest } = effect;
   if (!isSlotRef(target, slot) || refersToSlot(rest, slot)) return undefined;
   return judgedCanAffect(state, deps, effect, id, context);
 }
+
+/**
+ * Whether this `addCounters` can place at least one counter on `id`: under every `counterLimit` on it for the type the
+ * counters land as (`counterRoom`, an all-purpose counter as the type the card defines; a "cannot have flame counters
+ * placed on him" is a limit of 0). Combined with the target's other effects by `slotTargetValid`.
+ *
+ * Every source is judged, an encounter card's included: an encounter choice of "one of their Synergy environments" (The
+ * Mangog, Door Between Worlds) no longer offers a full one while another has room, and with every one full it has no
+ * valid target and places nothing (docs/phase7-wave9.md §3.61, its earlier engine reading superseded 2026-12-04 by RRG
+ * 1.8 p. 42, PR #1204).
+ *
+ * The ability's own "(to a maximum of X)" (`upTo`) is read as `apply-effect.ts` reads it: against every counter of
+ * the landing type the card holds, whoever placed them, so a card already holding X or more can take none from this
+ * ability and is no target for it. Ruling March 30, 2026 – Ruling 1: the maximum is local to the ability, but it caps
+ * the counters on the card ("If Groot had 10 growth counters on him, playing Root Stomp wouldn't add another"), and an
+ * ability at its maximum cannot be used for nothing ("If [George Stacy] is already at 3 cards attached, he can't
+ * trigger his own ability").
+ */
+function addCountersCanAffect(
+  state: GameState,
+  deps: EngineDeps,
+  effect: Extract<EffectSpec, { kind: "addCounters" }>,
+  id: InstanceId,
+  context: EffectContext,
+): boolean {
+  const counterType = landingCounterType(state, id, effect.counterType, deps);
+  const held = getInstance(state, id)?.counters[counterType] ?? 0;
+  // A maximum read from what the ability's own resolution decides (a var it binds, how it was paid for) is not known
+  // yet, and an unset var reads 0: it is taken as no maximum, as `branchesThatCouldRun` and `spentRemovals` do.
+  const unknown = effect.upTo !== undefined && (readsBindings(effect.upTo) || readsPayment(effect.upTo));
+  const upTo =
+    effect.upTo === undefined || unknown ? Number.POSITIVE_INFINITY : resolveValue(state, effect.upTo, context, deps);
+  // RRG 1.8 "Target" p. 42: valid only if some part of the ability can affect it; an enemy at its counter limit (or
+  // barred from that counter) cannot take the counter, so where that is the only effect on it, it is not a valid
+  // target. The attack label adds no effect (ruling March 19, 2026 – Ruling 2). With another effect that can affect it
+  // (damage), it stays valid (ruling April 30, 2026 – Ruling 1).
+  return Math.min(counterRoom(state, deps, id, counterType), upTo - held) > 0;
+}
+
+/** An `addCounters` with its own "(to a maximum of X)" on a chosen slot: one the fast path must judge. */
+const isCappedSlotPlacement = (effect: EffectSpec): boolean =>
+  effect.kind === "addCounters" && effect.upTo !== undefined && effect.target.kind === "slot";
 
 /**
  * Whether `id` is a valid target for `slot`, given the effects that follow the choice (`rest`): valid if any effect
@@ -630,10 +724,9 @@ function partCanAffect(
 /**
  * Whether anything in play could make a judged effect unable to affect its target right now: a patrol minion engaged
  * with `playerId`, a crisis icon in their game area, a `threatCannotBeRemoved`, `cannotThwart`, `cannotTakeDamage`,
- * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed` or `cannotReady` rule, a Permanent card in play, or a defeated card still in play for its When
- * Defeated abilities. The
- * common case (none of them) skips judging each candidate, which the offer paths (`legalActions`, every trigger
- * window) ask about constantly.
+ * `cannotLeavePlay`, `cannotFlip`, `cannotBeHealed`, `cannotReady` or `counterLimit` rule, a Permanent card in play,
+ * or a defeated card still in play for its When Defeated abilities. The common case (none of them) skips judging each
+ * candidate, which the offer paths (`legalActions`, every trigger window) ask about constantly.
  */
 function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: PlayerId | null): boolean {
   if (playerId !== null && patrolledBy(state, deps, playerId) !== null) return true;
@@ -647,6 +740,7 @@ function targetsCanBeInvalid(state: GameState, deps: EngineDeps, playerId: Playe
     activeRules(state, deps, "cannotFlip").length > 0 ||
     activeRules(state, deps, "cannotBeHealed").length > 0 ||
     activeRules(state, deps, "cannotReady").length > 0 ||
+    activeRules(state, deps, "counterLimit").length > 0 ||
     anyAlreadyDefeated(state) ||
     cardsInPlay(state).some((id) => isPermanent(state, id, deps))
   );
@@ -1056,7 +1150,7 @@ export function divisionCanRemoveThreat(
   if (!holdsThreat(state, id)) return false;
   return context.thwartLabeled
     ? canThwartScheme(state, deps, id, context)
-    : canRemoveThreatFrom(state, deps, id, context.selfInstanceId);
+    : canRemoveThreatFrom(state, deps, id, context.selfInstanceId, false, context.abilityId ?? null);
 }
 
 /** The targets a choice could choose right now: its candidates, less any the rest of the ability cannot affect. */
@@ -1081,6 +1175,24 @@ function choiceCandidates(
  * (`tuckUnderFullHost`).
  */
 export type TargetFault = "target" | "moveSource" | "tuckFull" | "period";
+
+/**
+ * The id of the ability being judged, when an active `threatCannotBeRemoved` rule excepts it (`exceptAbility`, issue
+ * #1168), so the removal it would make is judged as that ability's. A definition does not carry its id, so the rule's
+ * id is looked up in the registry; with no such rule nothing is read and nothing changes.
+ */
+function exceptedAbilityOf(
+  state: GameState,
+  deps: EngineDeps,
+  definition: AbilityDefinition,
+): { readonly abilityId?: AbilityId } {
+  for (const { rule } of activeRules(state, deps, "threatCannotBeRemoved")) {
+    if (rule.exceptAbility !== undefined && deps.abilities[rule.exceptAbility] === definition) {
+      return { abilityId: rule.exceptAbility };
+    }
+  }
+  return {};
+}
 
 /**
  * Why this player-initiated ability cannot be initiated for want of a valid target, or null: RRG 1.8 "Target" (p. 42),
@@ -1144,6 +1256,7 @@ export function abilityTargetFault(
     ...attackIgnoringOf(definition),
     ...(definition.label?.includes("thwart") && playerId !== null ? { thwartLabeled: true } : {}),
     ...(definition.label?.includes("attack") && playerId !== null ? { attackLabeled: true } : {}),
+    ...exceptedAbilityOf(state, deps, definition),
   };
   return effectsTargetFault(state, deps, definition.effects, context, playerId, definition.costEffects ?? 0);
 }
@@ -1266,11 +1379,14 @@ function inlinedTargetFault(
   const moves = effects.some((effect) => effect.kind === "moveThreat");
   // An "(attack)" ability's named enemy can be one its player may not attack (guard): judged whatever else is in play.
   // A removal of threat is judged whatever is in play: a scheme with no threat is no target for it.
+  const flat = flattenEffects(effects);
   const judge =
     moves ||
     context.attackLabeled === true ||
     removesThreat(effects) ||
-    flattenEffects(effects).some(isReplaceStatus) ||
+    flat.some(isReplaceStatus) ||
+    // An "(to a maximum of X)" placement on a chosen card is judged whatever is in play: a card at X takes none.
+    flat.some(isCappedSlotPlacement) ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that
@@ -1359,7 +1475,7 @@ function attackThreatRemovalInvalid(
       !schemes.some((id) =>
         asThwart
           ? canThwartScheme(state, deps, id, context)
-          : canRemoveThreatFrom(state, deps, id, context.selfInstanceId),
+          : canRemoveThreatFrom(state, deps, id, context.selfInstanceId, false, context.abilityId ?? null),
       )
     );
   });
@@ -1395,7 +1511,7 @@ function moveThreatLacksSource(
   const verdicts: boolean[] = [];
   const inPlay = cardsInPlay(state);
   const isSource = (id: InstanceId): boolean =>
-    canMoveThreatFrom(state, deps, id, context.selfInstanceId, context.controllerId);
+    canMoveThreatFrom(state, deps, id, context.selfInstanceId, context.controllerId, context.abilityId ?? null);
   const firstOther = effects.findIndex((effect) => !isChoice(effect));
   const opening = effects.slice(0, firstOther === -1 ? effects.length : firstOther);
   for (const effect of effects) {

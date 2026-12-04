@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import type { AnyCard } from "@mc/content";
+import { afterEach, describe, expect, it } from "vitest";
+import { setPackArtResolver } from "../art/art-source.js";
+import { PLAYABLE_CARDS, type AnyCard } from "@mc/content";
 import { HERO_ART } from "../art/hero-art.js";
 import { PackLeases } from "../art/pack-art.js";
 import { heroPictureOf, heroTilePictureOf } from "./hero-picture.js";
@@ -60,5 +61,24 @@ describe("heroTilePictureOf", () => {
 
   it("has nothing to show for no picture and no identity", () => {
     expect(heroTilePictureOf(null, undefined, leases).src).toBeNull();
+  });
+});
+
+const SPIDER = PLAYABLE_CARDS.find((one) => one.id === "01001a") as AnyCard;
+
+describe("heroPictureOf with an identity printing (issue #1186)", () => {
+  const leases = new PackLeases();
+  afterEach(() => setPackArtResolver(() => null));
+
+  it("shows the printing's own hero face, filed under the printing's code", () => {
+    setPackArtResolver((code) => (code === "x.ff.01g" ? { key: "scene:x.ff.01g", url: "/guardian.webp" } : null));
+    const shown = heroPictureOf(SPIDER, leases, "tile", null, "x.ff.01g");
+    expect(shown.src).toBe("/guardian.webp");
+    expect(shown.cover).toEqual({ x: 0.5, y: 0.3 });
+  });
+
+  it("falls back to the identity's own picture when the printing has none", () => {
+    const plain = heroPictureOf(SPIDER, leases, "tile", null);
+    expect(heroPictureOf(SPIDER, leases, "tile", null, "x.ff.01g")).toEqual(plain);
   });
 });

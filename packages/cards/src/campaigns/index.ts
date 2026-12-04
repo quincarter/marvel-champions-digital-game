@@ -27,6 +27,7 @@ export {
   AOA_PROTECT_THE_PROFESSOR,
 } from "./aoa.js";
 export { AOS_CAMPAIGN_DEFINITION } from "./aos.js";
+export { ENGINE_ONLY_CAMPAIGN_EXAMPLES } from "./engine-only.js";
 export { campaignDefinitionProblems, campaignInstructionsOf, cardIdsIn, fieldsIn, opsOfKind } from "./structure.js";
 export type { CampaignCheckContext } from "./structure.js";
 export { cardsOfComposedSets } from "./composed-sets.js";

@@ -8,9 +8,14 @@
 import { accent, surface, typeRole } from "../../tokens.js";
 import { textStyle } from "../../ui/theme.js";
 import { fitText, fitWrapped } from "../../ui/widgets.js";
-import { costChoiceTitle, type CostChoicePrompt } from "../../view/cost-choice-model.js";
+import {
+  costChoiceTitle,
+  costCountsMode,
+  costCountValues,
+  type CostChoicePrompt,
+} from "../../view/cost-choice-model.js";
 import type { CostHelpPrompt } from "../../view/cost-help-model.js";
-import { costCountsLayout } from "../../view/cost-choice-layout.js";
+import { costCountsLayout, costStepperLayout, type BarBox } from "../../view/cost-choice-layout.js";
 import type { Rect } from "../../view/layout.js";
 import { BAR_ROW } from "../../view/payment-bar-layout.js";
 import { addBarButton, addBarCancel } from "./bar-stops.js";
@@ -30,10 +35,16 @@ export function drawCostChoiceBar(ctx: BoardDrawContext, rect: Rect, prompt: Cos
  * stack under their question or wrap (`costCountsLayout`).
  */
 export function costChoiceBarHeight(width: number, prompt: CostChoicePrompt): number {
-  return prompt.kind === "counters" ? costCountsLayout(width, BAR_ROW, prompt.max - prompt.min + 1).height : BAR_ROW;
+  if (prompt.kind !== "counters") return BAR_ROW;
+  if (costCountsMode(prompt) === "stepper") return costStepperLayout(width, BAR_ROW).height;
+  return costCountsLayout(width, BAR_ROW, costCountValues(prompt).length).height;
 }
 
-function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "branch" }>): void {
+function drawBranches(
+  ctx: BoardDrawContext,
+  rect: Rect,
+  prompt: Extract<CostChoicePrompt, { kind: "branch" | "counterTypes" }>,
+): void {
   const { scene, controller } = ctx;
   const titleWidth = Math.min(220, rect.width * 0.28);
   const title = scene.add
@@ -51,15 +62,26 @@ function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostCho
   const gap = 6;
   const left = rect.x + titleWidth;
   const right = rect.x + rect.width - cancelWidth - 10 - gap;
-  const count = Math.max(1, prompt.options.length);
+  // A branch of an either/or cost, or which counters an "any type" counter cost takes (Energy Surge, review of #1172).
+  const options =
+    prompt.kind === "branch"
+      ? prompt.options.map((option) => ({
+          label: option.label,
+          pick: () => controller.chooseCostBranch(option.branch),
+        }))
+      : prompt.options.map((option) => ({
+          label: option.label,
+          pick: () => controller.chooseCostCounterTypes(option.counterTypes),
+        }));
+  const count = Math.max(1, options.length);
   const width = Math.max(60, (right - left - gap * (count - 1)) / count);
-  prompt.options.forEach((option, index) => {
+  options.forEach((option, index) => {
     addBarButton(ctx, {
       kind: "secondary",
       label: option.label,
       type: typeRole.label,
       rect: { x: left + index * (width + gap), y: rect.y + 4, width, height: rect.height - 8 },
-      onClick: () => void controller.chooseCostBranch(option.branch),
+      onClick: () => void option.pick(),
     });
   });
   addBarCancel(ctx, {
@@ -71,9 +93,78 @@ function drawBranches(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostCho
   });
 }
 
-function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
+/**
+ * A long list of payable values (a "Choose X" cost with no small printed max) as one row: − / + step through the sorted
+ * values, the current one is shown large, Confirm pays it. The position lives on the controller's selection, so a
+ * redraw (a focus move, a resize) keeps it.
+ */
+function drawStepper(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
   const { scene, controller } = ctx;
-  const values = Array.from({ length: prompt.max - prompt.min + 1 }, (_, i) => prompt.min + i);
+  const layout = costStepperLayout(rect.width, BAR_ROW);
+  const at = (box: BarBox): Rect => ({ x: rect.x + box.x, y: rect.y + box.y, width: box.width, height: box.height });
+  const q = at(layout.question);
+  const title = scene.add
+    .text(
+      q.x,
+      layout.question.stacked ? q.y : q.y + q.height / 2,
+      costChoiceTitle(prompt),
+      textStyle(typeRole.barTitle, surface.paper.hex),
+    )
+    .setOrigin(0, layout.question.stacked ? 0 : 0.5)
+    .setLetterSpacing(1);
+  if (layout.question.stacked) fitText(title, q.width, typeRole.barTitle.size);
+  else fitWrapped(title, q.width, 2, typeRole.barTitle.size);
+
+  const v = at(layout.value);
+  scene.add.graphics().fillStyle(surface.paper.hex, 1).fillRect(v.x, v.y, v.width, v.height);
+  const shown = scene.add
+    .text(
+      v.x + v.width / 2,
+      v.y + v.height / 2,
+      String(controller.costStepValue() ?? ""),
+      textStyle(typeRole.barTitle, surface.ink.hex),
+    )
+    .setOrigin(0.5);
+  fitText(shown, v.width - 6, typeRole.barTitle.size);
+
+  addBarButton(ctx, {
+    kind: "secondary",
+    label: "−",
+    type: typeRole.barTitle,
+    rect: at(layout.minus),
+    onClick: () => controller.stepCostX(-1),
+  });
+  addBarButton(ctx, {
+    kind: "secondary",
+    label: "+",
+    type: typeRole.barTitle,
+    rect: at(layout.plus),
+    onClick: () => controller.stepCostX(1),
+  });
+  addBarButton(
+    ctx,
+    {
+      kind: "secondary",
+      label: "Confirm",
+      type: typeRole.label,
+      rect: at(layout.confirm),
+      onClick: () => void controller.confirmCostStep(),
+    },
+    { primary: true },
+  );
+  addBarCancel(ctx, {
+    kind: "quiet",
+    label: "Cancel",
+    type: typeRole.label,
+    rect: at(layout.cancel),
+    onClick: () => controller.cancel(),
+  });
+}
+
+function drawCounts(ctx: BoardDrawContext, rect: Rect, prompt: Extract<CostChoicePrompt, { kind: "counters" }>): void {
+  if (costCountsMode(prompt) === "stepper") return drawStepper(ctx, rect, prompt);
+  const { scene, controller } = ctx;
+  const values = costCountValues(prompt);
   // Rows of the usual bar height, so the counts and Cancel keep the usual 44 px controls on every row.
   const layout = costCountsLayout(rect.width, BAR_ROW, values.length);
   const at = (box: { x: number; y: number; width: number; height: number }): Rect => ({

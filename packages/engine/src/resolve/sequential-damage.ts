@@ -25,6 +25,7 @@ import { type EffectContext, resolveValue, selectTargets } from "../select.js";
 import type { EffectSpec } from "../spec.js";
 import { effectChoiceAuthority, resolveChooser } from "../villain/authority.js";
 import { type Frame, pushEvents } from "./frames.js";
+import { announceChooserTargets } from "./targeted.js";
 
 const LEFT = "_pool.left";
 const POOL = "_pool.size";
@@ -48,6 +49,8 @@ export function executeSequentialDamage(
   const { [TARGET]: held, ...bindings } = frame.bindings;
 
   const deal = (target: InstanceId, amount: number): void => {
+    // "When X is targeted" (issue #1177), before its share: the frame runs again with the same answer afterwards.
+    if (announceChooserTargets(ctx, frame, [target])) return;
     setFrame(ctx, { ...frame, answer: null, bindings, vars: { ...vars, [LEFT]: left - amount } });
     // Above this frame: the damage, and whatever it causes, resolves before this effect looks at the pool again.
     pushEvents(ctx, [

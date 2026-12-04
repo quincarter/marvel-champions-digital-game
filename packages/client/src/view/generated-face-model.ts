@@ -5,6 +5,7 @@
  */
 import type { AnyCard } from "@mc/content";
 import type { CardFace } from "../art/art-source.js";
+import { cardForFace } from "./identity-printing-face.js";
 import { cardInspectModel, type InspectModel } from "./inspect-model.js";
 
 /** The part of an `InspectModel` the face reads. */
@@ -51,6 +52,7 @@ export function printedStatsOf(card: AnyCard, face: CardFace): { label: string; 
 
 /** The face's model for a record, which may come from an untrusted preview: a card the model cannot read shows its name. */
 export function faceModelOf(card: AnyCard, face: CardFace): GeneratedFaceModel {
+  card = cardForFace(card, face);
   try {
     const model = cardInspectModel(card, face);
     return model.stats.length > 0 ? model : { ...model, stats: printedStatsOf(card, face) };

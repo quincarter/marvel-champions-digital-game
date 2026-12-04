@@ -13,6 +13,7 @@ export const ENDINGS_EN = {
   "deckEdit.noContent": 'This build cannot edit a deck for "{box}".',
   "deckEdit.failed": "This deck could not be opened. Try again.",
   "deckEdit.seatTitle": "{name} — Seat {number}: {hero}",
+  "deckEdit.switchTitle": "{name} — Seat {number}: switching to {hero}",
   "frozen.title": "{name}'s deck",
   "frozen.titleFallback": "Deck",
   "frozen.right": "Expert campaign",

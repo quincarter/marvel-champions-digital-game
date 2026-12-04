@@ -37,8 +37,8 @@ export function sourcePicture(
 }
 
 /** A hero face for the seat header and the speaker, cropped toward the face; null for an identity with none. */
-export function heroFace(leases: PictureLeases, identityId: string): PictureSource | null {
-  const hero = heroPictureOf(campaignCardsById().get(identityId), leases);
+export function heroFace(leases: PictureLeases, identityId: string, printing?: string): PictureSource | null {
+  const hero = heroPictureOf(campaignCardsById().get(identityId), leases, "tile", undefined, printing);
   if (hero.src === null) return null;
   return { src: hero.src, cover: hero.cover, ...(hero.retry !== undefined ? { retry: hero.retry } : {}) };
 }

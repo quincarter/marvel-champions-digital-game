@@ -1633,11 +1633,17 @@ export function faceOf(state: GameState, instanceId: InstanceId, view?: ViewerCo
     case "hero_identity": {
       const player = state.players.find((seat) => seat.identity.instanceId === instance.instanceId);
       if (!player) return { kind: "hero" };
-      if (player.identity.form === "alterEgo") return { kind: "alterEgo" };
+      // A paired printing's alter-ego face (#1186, The Thing's 01d) is filed under its own code, so it names the printing.
+      if (player.identity.form === "alterEgo")
+        return player.identityPrinting
+          ? { kind: "alterEgo", printing: player.identityPrinting as string }
+          : { kind: "alterEgo" };
       // Spectrum's energy/density/mass forms and Ant-Man/Wasp's Giant form (docs/phase7-wave2.md §3.2, docs/
       // phase7-wave4.md §5): `heroFormIndex` 0 is the printed `hero` face itself, n > 0 is `additionalHeroForms[n - 1]`.
       const formIndex = player.identity.heroFormIndex ?? 0;
-      return formIndex > 0 ? { kind: "heroForm", index: formIndex } : { kind: "hero" };
+      if (formIndex > 0) return { kind: "heroForm", index: formIndex };
+      // The identity printing the seat plays (#1186): its hero face is filed under the printing's own code.
+      return player.identityPrinting ? { kind: "hero", printing: player.identityPrinting as string } : { kind: "hero" };
     }
     case "villain": {
       // A villain card that is no `VillainState` (Whisper in the Dark's chosen villain, in play as an Elite minion)
@@ -1711,8 +1717,12 @@ export function abilityFaceOf(
   const liveAbilities =
     live.kind === "alterEgo" ? card.alterEgo.abilities : heroFormAbilities(live.kind === "heroForm" ? live.index : 0);
   if (prints(liveAbilities)) return live;
-  if (prints(card.alterEgo.abilities)) return { kind: "alterEgo" };
-  if (prints(card.hero.abilities)) return { kind: "hero" };
+  // The seat's identity printing (#1186) names the hero and alter-ego faces it prints.
+  const printing = state.players.find((seat) => seat.identity.instanceId === instanceId)?.identityPrinting as
+    | string
+    | undefined;
+  if (prints(card.alterEgo.abilities)) return printing ? { kind: "alterEgo", printing } : { kind: "alterEgo" };
+  if (prints(card.hero.abilities)) return printing ? { kind: "hero", printing } : { kind: "hero" };
   const index = (card.additionalHeroForms ?? []).findIndex((form) => prints(form.abilities));
   return index >= 0 ? { kind: "heroForm", index: index + 1 } : live;
 }

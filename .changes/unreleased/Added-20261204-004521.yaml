@@ -1,0 +1,3 @@
+kind: Added
+body: 'Deck builder: pick an identity''s alternate printing for a deck; the Decks screen, briefing, seating, live lobby, table, card hover and Inspect show the chosen printing, and a campaign seat keeps it (#1186).'
+time: 2026-12-04T00:45:21.4582363-05:00

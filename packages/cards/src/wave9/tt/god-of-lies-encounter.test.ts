@@ -764,19 +764,53 @@ describe("The Mangog 55041 and Door Between Worlds 55046 (per group, from the wh
     expectReplays(sim);
   });
 
-  it("The Mangog defeated with the chosen environment already full: the shatter counters are placed, the synergy counter is not", () => {
+  // RRG 1.8 "Target" (p. 42): a full environment cannot take the synergy counter, the only effect on it, so it is no
+  // valid target. Supersedes 2026-12-04 the engine's earlier reading that offered a full one (docs/phase7-wave9.md
+  // §3.61, PR #1204).
+  it("The Mangog defeated with one environment full: the full one is not offered, another takes the synergy counter", () => {
     const sim = begin(open([SPIDER_MAN], { avatar: KNAVE }));
     villainPhase(sim, [BOOST, "55041"]);
     const mangog = need(stateOf(sim), "55041");
     edit(sim, (s) => patchInstance(s, need(s, MOUNTING), { counters: { synergy: 1 } }));
     const before = shatterOn(stateOf(sim));
-    finishOff(sim, mangog, (st) => pickEnvironment(MOUNTING)(st));
+    const offered: InstanceId[][] = [];
+    finishOff(sim, mangog, (st) => {
+      const c = st.pendingChoice;
+      if (c?.prompt.kind === "chooseTarget" && c.prompt.slot === "theirs")
+        offered.push(c.options.flatMap((x) => (x.ref.kind === "card" ? [x.ref.instanceId] : [])));
+      return pickEnvironment(UNIFIED)(st);
+    });
     const s = stateOf(sim);
+    expect(offered).toHaveLength(1);
+    expect([...offered[0]!].sort()).toEqual([DOMINEERING, FEIGNED, UNIFIED].map((code) => need(s, code)).sort());
     expect(shatterOn(s)).toBe(before + 3);
     expect(synergyOn(s, MOUNTING)).toBe(1);
-    expect(types(sim.events, "countersNotPlaced").map((e) => [e.counterType, e.amount, e.reason])).toEqual([
-      ["synergy", 1, "limit"],
-    ]);
+    expect(synergyOn(s, UNIFIED)).toBe(1);
+    expect(types(sim.events, "countersNotPlaced")).toEqual([]);
+    expectReplays(sim);
+  });
+
+  it("The Mangog defeated with every environment full: no valid target, so nothing is chosen and nothing placed", () => {
+    const sim = begin(open([SPIDER_MAN], { avatar: KNAVE }));
+    villainPhase(sim, [BOOST, "55041"]);
+    const mangog = need(stateOf(sim), "55041");
+    const ENVIRONMENTS = [DOMINEERING, FEIGNED, MOUNTING, UNIFIED];
+    edit(sim, (s) =>
+      ENVIRONMENTS.reduce((t, code) => patchInstance(t, need(t, code), { counters: { synergy: 1 } }), s),
+    );
+    const before = shatterOn(stateOf(sim));
+    let asked = false;
+    finishOff(sim, mangog, (st) => {
+      const c = st.pendingChoice;
+      if (c?.prompt.kind === "chooseTarget" && c.prompt.slot === "theirs") asked = true;
+      return firstLegal(st);
+    });
+    const s = stateOf(sim);
+    expect(asked).toBe(false);
+    expect(shatterOn(s)).toBe(before + 3);
+    for (const code of ENVIRONMENTS) expect(synergyOn(s, code)).toBe(1);
+    expect(types(sim.events, "countersNotPlaced")).toEqual([]);
+    expect(s.victoryDisplay).toContain(mangog);
     expectReplays(sim);
   });
 

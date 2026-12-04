@@ -149,6 +149,8 @@ export interface DeckBuilderFocusInput {
   /** True once an identity is chosen and the full builder (name, aspects, pool) shows; false while only the identity picker does. */
   readonly identityChosen: boolean;
   readonly identityIds: readonly string[];
+  /** The identity's printing options (`printing:<id>`, issue #1186), drawn above the aspects; none when it has no alternates. */
+  readonly printingIds?: readonly string[];
   readonly aspectIds: readonly string[];
   /** W1's type filter chips ("All, Ally, Event, Upgrade, Support, Resource"), by `PoolFilter.type` value (`"all"` for the null/no-filter case). */
   readonly typeFilterIds: readonly string[];
@@ -214,6 +216,7 @@ export function deckBuilderFocusOrder(input: DeckBuilderFocusInput): readonly st
     "back",
     // The chosen identity's Hero card button (issue #920).
     "identity-card",
+    ...(input.printingIds ?? []).map((id) => `printing:${id}`),
     ...input.aspectIds.map((id) => `aspect:${id}`),
     ...(input.filtersFolded ? [] : filters),
     ...(input.chartIds ?? []),

@@ -4,7 +4,13 @@
  * and none is narrower than a finger's 40 px (issue #856 review: four counts overlapped Cancel at 320 px).
  */
 import { describe, expect, test } from "vitest";
-import { MIN_COUNT_WIDTH, costCountsLayout, type BarBox } from "./cost-choice-layout.js";
+import {
+  MIN_COUNT_WIDTH,
+  QUESTION_ROW,
+  costCountsLayout,
+  costStepperLayout,
+  type BarBox,
+} from "./cost-choice-layout.js";
 
 const ROW = 52;
 const WIDTHS = [320, 375, 390, 412, 768, 1024, 1440];
@@ -62,5 +68,31 @@ describe("costCountsLayout", () => {
     const layout = costCountsLayout(1440, ROW, 10);
     expect(layout.question.stacked).toBe(false);
     expect(layout.height).toBe(ROW);
+  });
+});
+
+describe("costStepperLayout", () => {
+  for (const width of [320, ...WIDTHS]) {
+    test(`one row of controls clear of each other and Cancel on a ${width} px bar`, () => {
+      const l = costStepperLayout(width, ROW);
+      const boxes = [l.minus, l.value, l.plus, l.confirm, l.cancel];
+      boxes.forEach((a, i) => {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(width);
+        expect(a.height).toBe(ROW - 8);
+        boxes.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(false));
+      });
+      boxes.forEach((b) => expect(overlap(l.question, b)).toBe(false));
+      expect(l.height).toBeGreaterThanOrEqual(ROW);
+    });
+  }
+});
+
+describe("costStepperLayout height", () => {
+  test("a phone stacks the question over one row of controls; a desktop keeps it beside them", () => {
+    expect(costStepperLayout(375, ROW).height).toBe(ROW + QUESTION_ROW);
+    expect(costStepperLayout(375, ROW).question.stacked).toBe(true);
+    expect(costStepperLayout(1440, ROW).height).toBe(ROW);
+    expect(costStepperLayout(1440, ROW).question.stacked).toBe(false);
   });
 });

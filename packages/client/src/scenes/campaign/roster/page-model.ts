@@ -65,7 +65,7 @@ function seatModelOf(
   }
   const view = state.model?.seats[number - 1] ?? null;
   const identity = currentCardsById().get(deck.identityCardId as string);
-  const hero = heroPictureOf(identity, leases);
+  const hero = heroPictureOf(identity, leases, "tile", undefined, deck.identityPrinting);
   return {
     number,
     stop,

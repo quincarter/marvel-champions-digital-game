@@ -43,7 +43,6 @@ import { type Ctx, emit, requestChoice, setFrame } from "../ctx.js";
 import type { EngineDeps } from "../abilities.js";
 import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { characterProfile, getPlayer } from "../query.js";
-import { exhaustCard } from "../effects.js";
 import { additionalPowerCostFor, cannotDefend, defendsWithoutExhausting } from "../rules.js";
 import { cardsInPlay, categoriesOf, controllerOf, type EffectContext, resolvePlayers, resolveRef } from "../select.js";
 import type { EffectSpec } from "../spec.js";
@@ -51,7 +50,7 @@ import { defendedActivationFrameId } from "../stack.js";
 import type { GameState } from "../state.js";
 import { displayNameOf } from "../visibility.js";
 import { announceBasicDefense, legalDefenders } from "./enemy-activation.js";
-import { addFrameSlots, announce, type Frame } from "./frames.js";
+import { addFrameSlots, announce, exhaustHeard, type Frame, pushEvent } from "./frames.js";
 
 type FriendlyAttack = Extract<EffectSpec, { kind: "friendlyCharacterAttacks" }>;
 
@@ -147,7 +146,7 @@ export function declareFriendlyDefender(ctx: Ctx, frame: Frame<"event">): boolea
     playerId,
     ...(withoutExhausting ? { withoutExhausting: true as const } : {}),
   });
-  if (!withoutExhausting) exhaustCard(ctx, defender);
+  const exhausted = withoutExhausting ? null : exhaustHeard(ctx, defender, defenderPlayer);
   const heroDefends = defender === getPlayer(ctx.state, defenderPlayer)?.identity.instanceId;
   // The defender takes the attack (RRG 1.8 "Attack (Enemy Activation)" step 5, p. 9); a hero's DEF comes off it.
   setFrame(ctx, {
@@ -160,6 +159,9 @@ export function declareFriendlyDefender(ctx: Ctx, frame: Frame<"event">): boolea
   // defense power, announced last so it resolves first, as `declareDefenderByEffect` orders them.
   announceFriendlyDefense(ctx, frame.frameId, defender, attacker, defenderPlayer, heroDefends);
   if (heroDefends) announceBasicDefense(ctx, defender, defenderPlayer);
+  // Exhausting is the defense's cost: "after you exhaust" (issue #1166) resolves first, as a basic attack's does (an
+  // engine reading; RRG 1.8 "Stun, Stunned", p. 41, names exhausting a power's cost).
+  if (exhausted) pushEvent(ctx, exhausted);
   return true;
 }
 
@@ -200,6 +202,6 @@ export function declareLabeledFriendlyDefense(ctx: Ctx, playerId: PlayerId): voi
   if ((frame.slots[FRIENDLY_DEFENDER_SLOT] ?? []).length > 0) return;
   const identity = getPlayer(ctx.state, playerId)?.identity.instanceId;
   const attacker = frame.event.attackerInstanceId;
-  if (!identity || cannotDefend(ctx.state, ctx.deps, identity, attacker)) return;
+  if (!identity || cannotDefend(ctx.state, ctx.deps, identity, attacker, false)) return;
   announceFriendlyDefense(ctx, frame.frameId, identity, attacker, playerId, false);
 }

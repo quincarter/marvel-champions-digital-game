@@ -50,7 +50,7 @@ const readingSize = (px: number): number => (isDesktopType() ? px + 2 : px);
 const css = (hex: number): string => `#${hex.toString(16).padStart(6, "0")}`;
 
 /** A deck row hero picture: the bundled one chosen this visit, else a pack or the identity scan, leased by its key. */
-export function deckPicture(st: DecksState, identityId: string): ReturnType<typeof heroPictureOf> {
+export function deckPicture(st: DecksState, identityId: string, printing?: string): ReturnType<typeof heroPictureOf> {
   let chosen: Picture | null | undefined;
   if (!isCustomCard(identityId)) {
     chosen = st.deckPictures.get(identityId);
@@ -59,7 +59,7 @@ export function deckPicture(st: DecksState, identityId: string): ReturnType<type
       st.deckPictures.set(identityId, chosen);
     }
   }
-  return heroPictureOf(currentCardsById().get(identityId), st.pictures, "tile", chosen);
+  return heroPictureOf(currentCardsById().get(identityId), st.pictures, "tile", chosen, printing);
 }
 
 /** S8 quick-filter chips for this list: aspect, source, the list chips, and Legal only (a deck own legality, not a seating question). */
@@ -128,7 +128,7 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
   const thumbHeight = rowHeight - 4 - cardTop - 12;
   // Capped in a narrow column (desktop left pane) so the title and meta line keep most of the row.
   const thumbWidth = Math.round(Math.min(thumbHeight * DECK_THUMB_ASPECT, (width - 8) * 0.26));
-  const picture = deckPicture(st, option.deck.identityCardId as string);
+  const picture = deckPicture(st, option.deck.identityCardId as string, option.deck.identityPrinting);
   const textWidth = width - 8 - 6 - thumbWidth - 10 - 10;
   const metaOptions = row.offer ? communityMetaCandidates(row.offer) : deckMetaCandidates(option, currentPool());
   // A deck from an installed custom pack says so first, so a long line giving up its tail never loses it.
@@ -156,6 +156,7 @@ export function deckRowModel({ st, row, width, rowHeight }: RowInput): McDeckRow
     seatLabel: "",
     disabled: null,
     cardId: option.deck.identityCardId as string,
+    ...(option.deck.identityPrinting !== undefined ? { identityPrinting: option.deck.identityPrinting as string } : {}),
     listing: {
       ...(row.groupLabel ? { group: row.groupLabel } : {}),
       look: "deck",

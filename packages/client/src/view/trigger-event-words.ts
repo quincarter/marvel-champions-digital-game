@@ -27,9 +27,11 @@ export const TRIGGER_EVENT_WORDS: Readonly<Record<TriggerEventKind, string>> = {
   cardEntersPlay: "a card entering play",
   cardPlayed: "a card played",
   cardBeingPlayed: "a card being played",
+  cardPaidFor: "a card paid for",
   cardRevealed: "a card revealed",
   encounterCardResolved: "an encounter card resolved",
   resourcesSpent: "resources spent",
+  cardSpentFromHand: "a card spent from a hand",
   resourcesGenerated: "resources generated",
   characterDefeated: "a character defeated",
   encounterCardRevealing: "an encounter card being revealed",
@@ -70,6 +72,8 @@ export const TRIGGER_EVENT_WORDS: Readonly<Record<TriggerEventKind, string>> = {
   characterWouldAct: "a character about to attack or thwart",
   cardReadying: "a card readying",
   cardReadied: "a card readied",
+  cardExhausted: "a card exhausted",
+  targetChosen: "a character targeted",
   turnStarted: "a turn starting",
   minionEngaged: "a minion engaging",
   turnEnding: "a turn ending",
@@ -90,6 +94,7 @@ export const TRIGGER_EVENT_WORDS: Readonly<Record<TriggerEventKind, string>> = {
   villainStepStarting: "a villain step starting",
   discardRedirected: "a discard redirected",
   damagePrevented: "damage prevented",
+  damageTotalPrevented: "damage prevented",
 };
 
 /** The words for one event kind. */

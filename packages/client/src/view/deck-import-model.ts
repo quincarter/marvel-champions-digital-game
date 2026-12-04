@@ -89,6 +89,7 @@ export function importFromPasteText(text: string, env: ImportEnv): ImportOutcome
       poolVersion: env.poolVersion,
       source: { kind: "imported", site: "marvelcdb", marvelcdbDeckId: null, url: null, importedAt: now },
       updatedAt: now,
+      ...(result.identityPrinting !== undefined ? { identityPrinting: result.identityPrinting } : {}),
     },
   };
 }

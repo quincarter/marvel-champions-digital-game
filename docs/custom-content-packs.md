@@ -216,7 +216,7 @@ needs a paid Workers plan to survive another Reddit day.
   "schema": 1,
   "id": "fan-moon-knight",
   "version": "1.2.0",
-  "kind": "hero", // hero | scenario | modular | campaign | art
+  "kind": "hero", // hero | scenario | modular | campaign | art | house-rule | player-cards (loose player cards: no identity, villain or encounter set)
   "name": "Moon Knight",
   "authors": ["…"],
   "description": "A fan-made hero pack.",
@@ -232,6 +232,8 @@ needs a paid Workers plan to survive another Reddit day.
     "encounterSets": "data/encounter-sets.json", // EncounterSet records: id "<pack-id>-<name>", a display name, a nemesis link
     "decks": "data/decks.json", // the precon, in the app's own deck format
     "campaigns": "data/campaigns.json", // PackCampaign records: the engine's CampaignDefinition plus a display record and an optional story (§11.10)
+
+    "printings": "data/printings.json", // PackIdentityPrinting records: alternate printings of identities the pack does not own (§11.14)
   },
   "pictures": { "hero": { "x.fan-moon-knight.01a": "pictures/hero.webp" } },
   // optional, added 2026-11-10 so community packs in several languages convert:
@@ -380,6 +382,12 @@ What this means in practice:
   instead of loading it.
 - The client keeps a list of the DSL features it supports (generated from the engine's effect/cost/trigger kinds),
   and refuses a pack whose scripts use a kind it doesn't know, by walking the JSON before the game starts.
+- **Card data** a released app would read past without a word is recorded in `requires.dslFeatures` too
+  (`CARD_DATA_FEATURES` in `@mc/mod-sdk`): `card:completionToCardText` (a main scheme stage, #1192),
+  `identity:copyLimits`, `identity:alliesShareTrait`, `identity:offAspectAllowance.maxCardsPerAspect` (deckbuilding,
+  #1164), `identity:alternatePrintings`, `identity:alternatePrintings.alterEgo` (a paired alter-ego face) and
+  `pack:printings` (#1186), `scenario:setupVariants` (#1194) and `scenario:mainSchemeModularSets` (#1193) on a
+  scenario, and `keyword:<name>` for a keyword released apps do not know (`keyword:focus`, #1169). `mc-pack build` writes them and `mc-pack validate` checks them like the ability keys.
 - **Scenarios** are `Scenario` records from `@mc/content` plus the encounter cards' scripts. A scenario whose setup
   fits the generic builder is pure data; one that needs a bespoke builder (like the Civil War leaders) needs app code
   first, the same rule as a new primitive. The generic builder takes the plain `Scenario` fields only (the ids and
@@ -388,6 +396,45 @@ What this means in practice:
   records with ids `<pack-id>-<name>`; every encounter set id on a pack card that starts with the pack id, and every
   hero's nemesis set (which also carries `nemesisOfIdentityId`), must have one. A pack modular set may be picked at a
   base scenario, and a pack scenario may name base or pack sets. `scenarioWithPacks` in `@mc/mod-sdk` builds the game.
+  **Scenario decks** (#1191): a pack scenario may declare `separateDecks` (`ScenarioSeparateDeck`: a `name`, `contents`
+  by `cardIds`, `encounterSetIds` + `cardType` / `trait`, or `wholeEncounterSetIds`, a `discardPile`, `whenEmpty`). The
+  game starts each one empty; the scenario's own text makes it, as the base game's does, with `buildScenarioDeck(name)`
+  (from the encounter deck) or `buildScenarioDeck(name, { from: ["setAside"] })` for cards the scenario's
+  `setAsideCardIds` held back ("Set aside the four environment cards ... to create the Stabilized Powers deck").
+  `scenarioDeck(name, { top: 1 })` / `revealTopOfScenarioDeck`, `toScenarioDeck` and `scenarioDeckCountOf(name)` (the
+  cards remaining, for "heal 2 damage for each card remaining in the deck") then work as for a base scenario. A deck
+  needs a name no base-game deck uses; a pack set may still not declare `separateDecks`.
+  **Setup variants** (#1194): a pack scenario may declare `setupVariants` (`ScenarioSetupVariant`: an `id`, a `name`, a
+  `description`, an optional `mode` of `"standard"` or `"expert"` it is offered in, `villainStages` `[first, last]` and an
+  optional `revealCardId`), for a printed option such as Doom Mode ("Setup: You may reveal this card and use Doctor Doom
+  (III) and Doctor Doom (IV) instead while playing expert mode"). Table setup shows each variant offered in the mode being
+  played as an option card (a toggle, after the scenario's other options); turning one on swaps its stage range for the
+  mode's, and the villain must have every stage in it. At most one is on, and none is offered in skirmish mode. The
+  `revealCardId` card (any non-villain, non-main-scheme card of the pack or base game) is never dealt into the encounter
+  deck; with the variant on it is created set aside and the first player reveals it after the Setup abilities (RRG 1.8
+  Appendix II step 12, p. 51), so its When Revealed text resolves. `scenarioWithPacks(id, { setupVariantId })` takes the
+  choice and refuses an id the scenario does not offer in that mode. The campaign Briefing does not offer variants yet.
+  **Modular sets set aside with a main scheme** (#1193): a pack scenario may declare `mainSchemeModularSets`
+  (`MainSchemeModularSets`: a `mainSchemeCardId`, `always` sets set aside with it, and `choices`, the options of "choose 1
+  of the following", each one or more sets). The fixed sets and the option taken are created set aside, bound to that
+  scheme, and never dealt; the scheme's When Revealed uses `shuffleInBoundModularSet()` ("Shuffle the selected modular set
+  into the encounter deck"), which shuffles in every set bound to its own card and no other (a random
+  `shuffleInSetAsideModularSet` never takes a bound set). The option is `recommendedChoice` (the booklet's fixed pick) or,
+  with none, a seeded random one; `scenarioWithPacks(id, { mainSchemeModularChoices: { [schemeCardId]: index } })`
+  overrides it. Every set must be a valid modular pick at the scenario and not also in `recommendedModularSetIds`. Table
+  setup offers it as a stepper per scheme (a first stop of Random when there is no `recommendedChoice`); the campaign
+  Briefing does not offer the choice yet. When the schemes are named stages of one card (below), give each entry the
+  stage's `printedCardId` as its `mainSchemeCardId`: each stage then sets its own sets aside, its When Revealed
+  `shuffleInBoundModularSet()` shuffles in only those (and any bound to the whole card), and Table setup names the row
+  for the stage.
+  **Main schemes that card text advances between** (#1192): model the schemes as named stages of one `main_scheme` card
+  (each stage a `printedCardId`, a `name` and the same `stageNumber`), set `completionToCardText: true` on each stage, and
+  have the card text that moves the game on say `advanceMainScheme({ to: { stageNumber, name } })` ("Advance to the set-aside
+  scheme Latverian Industriousness A"). Completing such a stage (threat at target, or `completeMainScheme`) never loses and
+  never advances by itself: the stage is marked complete, its When Completed abilities resolve and `on.mainSchemeCompleted`
+  fires ("After a main scheme is completed", Leyline Network), the final stage included. Losing stays a card's own text
+  (`endGame`). The stage cannot also set `completionLoses` or `onCompletion`. This replaces the `mainSchemeCompleting` +
+  `instead` workaround, which would swallow the completion that Leyline Network and Protection Spell read.
 - **Rules authority** for custom cards is the pack's own text, then the RRG and FFG rulings for everything the text
   doesn't override. Questions go to the `rules-expert` the same way; the pack's `CREDITS.md` or a `RULINGS.md` holds
   the author's own answers.
@@ -904,12 +951,57 @@ ids, that every in-game effect and node rule passes the DSL validator (including
 literal card ids and campaign sets resolve, that the definition is plain JSON, and that the story's node ids exist.
 `requires.dslFeatures` covers the campaign's instructions too (`campaign:<op>`, `effect:*`, `expr:campaignLog`).
 
+Between-games carry-over works as in the base campaigns. `setAsideCards` (in a Setup or Victory instruction, not a log
+upgrade) brings cards from outside the game, set aside and ownerless, for a paired in-game instruction to pick up by
+name: `grantOwnedCards(encounterSetAside(query("ally", { name })), "hand", superlativePlayer("lowest", remainingHpOf(identityOf(thatPlayer)), { ties: "first" }))`
+puts an ally into the hand of the player with the fewest remaining hit points, a `chooseCards` per seat followed by
+`putIntoPlay(chosen(slot), thatPlayer, { controllerStated: true })` lets each choose a card to put into play under
+their control (`copies: { "kind": "seatCount" }` sets one aside per seat), and `selectCards` plus `putIntoPlay` puts an
+upgrade into play. A literal card id must be a card of the game, a required pack or the pack itself.
+
+Expert campaign rules work too. An instruction or log field may carry `whenModes: { "expertCampaign": true }`; a
+per-seat `remainingHp` field written by `{ "kind": "remainingHitPointsCappedAtBase" }` in a `record` step and read by
+`setRemainingHitPoints(campaignLogValue("remainingHp", { seat: thatPlayer }), identityOf(thatPlayer))` at the next setup
+records and restores hit points; a flag written from `{ "kind": "atLeast", "of": { "kind": "cardsDefeated", "name": "…" },
+"amount": 1 }` gates a "heal all remaining damage" instruction (`heal(damageOn(identity), identity)`); a Defeat
+instruction with `endCampaign` ("the players lose the campaign") needs `loss.retry: "byInstruction"`, because `"free"`
+skips every Defeat block (refused with a sentence); and an `elimination` policy lets a defeated player sit out the
+Victory steps, its `rejoinAtPrintedHitPoints.field` a declared per-seat number field. `mc-pack test` plays the
+campaign in normal mode, so a gated instruction is not exercised by it.
+
+A seat can switch hero mid-campaign ("add the Namor hero pack to the campaign pool; if desired, a player may switch
+their hero with Namor for the rest of the campaign"). `{ "kind": "offerHeroSwitch", "seat": "each", "identity":
+"<hero identity card id>", "record": [{ "field": "remainingHp", "value": 11 }] }` offers the hero to each seat (or `"self"`
+inside a `forEachSeat`) that does not already play it; nothing changes until the player takes it. In the Dossier's Heroes
+tab the seat then has a "Switch to <hero>" button, which opens the deck builder with an empty deck for the new hero
+(aspects, set cards and the usual deck rules); saving it makes the switch. The seat's identity and deck are replaced,
+its per-seat log fields (which belonged to the old hero) are cleared, and `record` writes the fields the booklet records
+for a switching player (a per-seat field of the matching type: a number, a flag or text). No official rule covers a
+switch mid-campaign (the official campaigns forbid one), so the pack chooses what happens to the cards the campaign
+added to the seat's deck with `"keepGrants"`: `"legal"` (the default) keeps each one the new hero's deck may hold (a
+player card of any aspect that is not another hero's card or the new hero itself, with a copy left under its limit after
+the copies the player chose, or a campaign card, scenario card or obligation that is not the new hero itself) and drops the rest;
+`"none"` drops them all; `"all"` keeps them all, legal or not. Kept cards go into the new deck as they were given (a
+reward the player had left out stays out). Any per-seat
+field a later setup reads (such as recorded hit points in an expert campaign) must be in `record`, or it reads as 0. The
+offer stays open until it is taken, and is refused while an issue is composed. "If there is no Namor player" is
+`{ "kind": "not", "of": { "kind": "seatPlays", "identity": "<id>" } }` as an instruction's `when` (either face of the
+identity matches). The hero's pack must be one the campaign pack requires (`requires.packs`), so its cards are in the
+pool. `validatePack` checks the identity, the seat and the record's fields.
+
+A pack scenario's `setupVariants` (Doom Mode, #1194) show on the campaign Briefing as a toggle per variant (in the modes the
+issue is played under), off by default; the choice is kept on the run for that issue only and dropped when its game is
+folded, so a retry starts with it off. The expert campaign toggle is offered on a pack campaign's cover once a standard run
+of it has been won, as for a base campaign. A scenario's `mainSchemeModularSets` with a `recommendedChoice` (the booklet's
+fixed pick) is applied to a campaign game without any choice; one without it draws seeded at random.
+
+Putting an obligation into the villain's game area is not part of this (it is its own gap, issue #1198).
+
 First version limits, each refused with a sentence naming it:
 
 - the graph is `linear` and every node's scenario is `fixed`;
 - no market or shop (the `spend` op, Unit Cost filters), no roles, no `composition` (villain or set choice between
-  games), `requiredModularSetIds`, set-aside cards or per-seat sets, no log field gated by modes;
-- no expert campaign rules (`expertCampaign` gates) and no elimination policy;
+  games), `requiredModularSetIds` or per-seat sets;
 - `mc-pack test` plays a pack campaign with a base precon; a custom hero may still join it in the game (§7.4).
 
 `mc-pack test` plays each campaign through the real campaign runner with a base precon: between-games setup, a played
@@ -1067,6 +1159,83 @@ waves 1 to 11, 64 packs (`BUILTIN_PACKS`).
   recipes exist.
 - **Next:** the client's pool (`POOL_CARDS`, `POOL_DEPS`) can be assembled from `BUILTIN_PACKS` with the merge
   helpers installed packs use (gaps in `docs/builtin-content-packs.md` §4).
+
+### 11.14 Alternate identity printings (issue #1186, 2026-12-03)
+
+Some community heroes ship a second printing of an identity that is not just alternate art: The Thing's Guardian
+printing changes the hero face's traits, and the Future Foundation faces of She-Hulk, Wolverine, Black Panther and
+Spider-Man change the stats, hand size, hit points, traits, text and hero ability. A printing replaces the **hero face**,
+and the alter-ego face too when it prints one (`alterEgo`, below); the obligation, the nemesis set, the deckbuilding
+rules and the rest of the deck stay the identity's own. The player picks a printing per deck in the deck builder; the deck stores it (`Deck.identityPrinting`),
+and the game, a save, a replay, a campaign and a live room all seat that printing.
+
+A printing (`IdentityPrinting`, `@mc/content`) has its own card code under the pack's prefix, a display `name`, and the
+fields it changes; every field it leaves out keeps the main printing's. `hero` is any part of a hero face (`faceName`,
+`atk`, `thw`, `def`, `handSize`, `traits`, `keywords`, `text`, `abilities`, `statStars`, `schemeIcons`); its
+`abilities` and `keywords` replace the main face's lists whole. `hp` and `subtitle` are the identity's. The printing's
+abilities are scripted under its own code (`<printing code>.<slug>` in `abilities/index.ts`), and its hero face picture
+is `cards/<lang>/<printing code>.webp`.
+
+**Paired printings.** A printing printed as a pair of faces (The Thing's Guardian printing: `01c` hero, `01d`
+alter-ego) gives `alterEgo`: the alter-ego face's own code (`id`, under the pack's prefix like the printing's) and any
+alter-ego face fields it changes (`faceName`, `rec`, `handSize`, `traits`, `keywords`, `text`, `abilities`,
+`statStars`, `schemeIcons`; `abilities` and `keywords` replace the main face's lists whole). Its picture is
+`cards/<lang>/<alterEgo.id>.webp`, so when the seat flips to alter-ego the paired face follows the choice; the hover,
+Inspect and the generated face read its fields. Without `alterEgo`, the alter-ego face and picture are the main
+printing's.
+
+```jsonc
+"alternatePrintings": [
+  { "id": "x.the-thing-dh.01c", "name": "Guardian",
+    "hero": { "traits": ["FANTASTIC FOUR", "GUARDIAN", "STONE"] },
+    "alterEgo": { "id": "x.the-thing-dh.01d" } }, // same data as the main alter-ego: only the picture differs
+]
+```
+
+Two shapes, by who owns the identity:
+
+```jsonc
+// 1. The pack's own identity: on its card record (cards/x.ff-thing.01a.json).
+{
+  "id": "x.ff-thing.01a",
+  "type": "hero_identity",
+  // ...the main printing...
+  "alternatePrintings": [{ "id": "x.ff-thing.01g", "name": "Guardian", "hero": { "traits": ["GUARDIAN", "FANTASTIC FOUR"] } }],
+}
+
+// 2. An identity the pack does not own (a base-game hero): one file per printing in printings/, built into
+//    data/printings.json and named by contents.printings.
+// printings/x.ff-future.10f.json
+{
+  "identityCardId": "01001a",
+  "id": "x.ff-future.10f",
+  "name": "Future Foundation",
+  "hp": 11,
+  "hero": {
+    "faceName": "Spider-Man",
+    "atk": 2, "thw": 2, "def": 3, "handSize": 5,
+    "traits": ["FUTURE FOUNDATION"],
+    "keywords": [],
+    "text": { "printed": "Action: ...", "current": "Action: ..." },
+    "abilities": [{ "id": "x.ff-future.10f.lab-work" }],
+  },
+}
+```
+
+- **Pool.** A pack's `printings` are merged onto the identity they name when the pool is built with the pack installed
+  (`withPackPrintings`, from `cardPoolWithPack`, `cardPoolWithPacks` and `scenarioWithPacks`), so the deck builder lists
+  them (`identityPrintingChoices`). A game that seats one carries the pack (`packsUsedBySeats`), and a live-room deck
+  names it among its mods.
+- **Seating.** The seat's `identityPrinting` reaches the engine as `PlayerSetup.identityPrinting`; `createGame` puts the
+  printed record (`withIdentityPrinting`) in the game's card pool, so every rule reads the printing as printed, and the
+  state records it in `PlayerState.identityPrinting`. A printing the identity lacks is refused.
+- **`mc-pack validate`** checks: a printing has its own code under the pack's prefix, not any card's or another
+  printing's; a name; valid values for every field it gives; ability ids not on the alter-ego or another hero form; an
+  `alterEgo` with its own code under the pack's prefix (unique like a printing's, and the code its picture may be filed
+  under), valid alter-ego fields and ability ids not on a hero face; a
+  `printings` entry names a hero identity of the base game, a required pack or the pack itself, and one it does not
+  already list. A printing's unscripted ability is reported like a card's.
+- **Playability.** `unscriptedCards` judges a deck on its chosen printing's abilities.
 
 ## Sources
 

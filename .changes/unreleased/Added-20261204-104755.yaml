@@ -1,0 +1,3 @@
+kind: Added
+body: 'Mod SDK abilityTest: seat up to four players (players option) and act as any seat with t.as(seat); identityOf, players and activePlayer readers.'
+time: 2026-12-04T10:47:55.7016197-05:00

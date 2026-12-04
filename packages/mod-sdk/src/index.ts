@@ -3,7 +3,7 @@
  * (`@mc/mod-sdk/build`), which needs Node.
  */
 export * from "@mc/cards";
-export { campaignDefinitionsOf, dslFeatures, SUPPORTED_DSL_FEATURES } from "./features.js";
+export { campaignDefinitionsOf, CARD_DATA_FEATURES, dslFeatures, SUPPORTED_DSL_FEATURES } from "./features.js";
 export { definePackAbilities, PACK_ABILITY_ID } from "./define.js";
 export { sha256Hex } from "./sha256.js";
 export {

@@ -3,7 +3,6 @@
  * the hover service (the card popover in the DOM). Pages find the focus service through an event the shell answers
  * (`FocusStopsController`), so they name no global. One teardown stops both.
  */
-import { CARDS_BY_ID } from "../content/pool.js";
 import { hoverCardOf, hoverKindShown } from "../content/hover-card.js";
 import { deepActiveElement } from "../dom/element-stops.js";
 import { isTextEntry } from "../view/keyboard-intent.js";
@@ -36,7 +35,8 @@ export function installPageServices(
   // The dark mode button floating alone above a page is reached by Up from the page's top (#735).
   const focus = new FocusService(undefined, () => floatingThemeStop(win.document));
   const hover = new HoverService({
-    cardOf: (cardId) => CARDS_BY_ID.get(cardId),
+    // `hoverCardOf` includes installed pack cards, which the built-in `CARDS_BY_ID` lacks: without it no pack card hovered.
+    cardOf: hoverCardOf,
     scale: () => appSession().settings.cardHoverScale,
     viewport: () => ({ width: win.innerWidth, height: win.innerHeight }),
     // No card popover while the caret is in a text field (typing a search), nor under a modal overlay.

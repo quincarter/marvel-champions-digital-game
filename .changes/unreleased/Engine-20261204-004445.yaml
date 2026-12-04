@@ -1,0 +1,3 @@
+kind: Engine
+body: Packs can declare alternate printings of an identity, their own or a base-game hero's, with their own hero face; a deck's chosen printing carries through setup, saved games, campaigns, live rooms and decklist text (#1186).
+time: 2026-12-04T00:44:45.1292962-05:00

@@ -7,6 +7,7 @@
  */
 
 import type { AttachCost, EngineDeps } from "./abilities.js";
+import { sizedAmount } from "./chosen-size-cost.js";
 import type { CostChoices } from "./commands.js";
 import { type Ctx } from "./ctx.js";
 import type { EngineErrorCode } from "./errors.js";
@@ -28,7 +29,7 @@ import {
 } from "./select.js";
 import type { Bindings } from "./stack.js";
 import type { GameState, ZoneId } from "./state.js";
-import type { TargetQuery, TargetRef } from "./spec.js";
+import type { TargetQuery, TargetRef, ValueSpec } from "./spec.js";
 
 interface CostFault {
   readonly code: EngineErrorCode;
@@ -233,17 +234,19 @@ export function payDealDamageCost(
   ctx: Ctx,
   sourceId: InstanceId,
   playerId: PlayerId,
-  cost: { readonly target: TargetRef; readonly amount: number },
+  cost: { readonly target: TargetRef; readonly amount: number | ValueSpec },
   bindings: Bindings,
 ): void {
   const targets = dealDamageCostTargets(ctx.state, ctx.deps, sourceId, playerId, cost.target, bindings);
-  if (targets.length === 0 || cost.amount <= 0) return;
+  // A value ("deal X damage") was read by `planCost` (`sizeCostAmounts`), whose plan carries the number.
+  const amount = sizedAmount(cost.amount);
+  if (targets.length === 0 || amount <= 0) return;
   pushEvents(
     ctx,
     targets.map((targetInstanceId) => ({
       kind: "dealDamage" as const,
       targetInstanceId,
-      amount: cost.amount,
+      amount,
       sourceInstanceId: sourceId,
       fromAttack: false,
     })),

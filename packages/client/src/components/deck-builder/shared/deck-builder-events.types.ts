@@ -32,6 +32,8 @@ export type DeckBuilderEventDetail =
   | { readonly type: "start-back" }
   /** The chosen identity's row: open Inspect on its hero side. */
   | { readonly type: "identity-card" }
+  /** An identity printing chosen (issue #1186): its code, or null for the main printing. */
+  | { readonly type: "printing"; readonly id: string | null }
   | { readonly type: "aspect"; readonly aspect: string }
   | { readonly type: "aspect-info"; readonly aspect: string }
   /** A mouse rests on, or leaves, an aspect's "i": its tip opens after a pause and closes on leaving both. */

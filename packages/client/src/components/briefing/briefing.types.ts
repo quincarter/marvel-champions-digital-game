@@ -7,7 +7,7 @@
  *   toggle.
  * - `edit-decks` (no `seat`: the one a problem points at, else the "which deck?" chooser), `close-seat-picker`.
  * - `answer`: the pending call's answer (the options picked; empty for a decline).
- * - `toggle-easier`, `set-mode`: the easier-start card and a mode chip.
+ * - `toggle-easier`, `toggle-variant`, `set-mode`: the easier-start card, a pack scenario's setup variant card and a mode chip.
  * - `inspect`: a card picture or name pressed or held; `choice` adds a "Take this card" button to Inspect.
  */
 export const BRIEFING_EVENT = "mc-briefing";
@@ -21,6 +21,7 @@ export type BriefingDetail =
   | { readonly type: "close-seat-picker" }
   | { readonly type: "answer"; readonly picked: readonly string[] }
   | { readonly type: "toggle-easier" }
+  | { readonly type: "toggle-variant"; readonly id: string }
   | { readonly type: "set-mode"; readonly action: string }
   | {
       readonly type: "inspect";

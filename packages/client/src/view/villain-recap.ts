@@ -432,6 +432,7 @@ const AFTERMATH: ReadonlySet<string> = new Set([
   "damageCapped",
   "damageDoubled",
   "damageIncreased",
+  "amountIncreased",
   "damageReduced",
   "damageBeyondZeroLost",
   "overkillSpilled",

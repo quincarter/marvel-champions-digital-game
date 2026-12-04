@@ -36,7 +36,9 @@ export type ImportProblemCode =
   /** The decklist records no aspect at all. */
   | "missing_aspect"
   /** The same card was listed on two lines; total, don't overwrite. */
-  | "duplicate_line";
+  | "duplicate_line"
+  /** A `Printing:` line names no alternate printing of the deck's identity (`IdentityPrinting`, issue #1186). */
+  | "unknown_printing";
 
 export interface ImportProblem {
   readonly code: ImportProblemCode;
@@ -84,6 +86,8 @@ export type ImportResult =
       readonly deckName?: string | null;
       /** Non-fatal, player-visible observations about the import, e.g. reprint codes resolved to their original. */
       readonly notes?: readonly ImportNote[];
+      /** The identity printing a `Printing:` line chose (`Deck.identityPrinting`); absent: the main printing. */
+      readonly identityPrinting?: CardId;
     }
   | { readonly ok: false; readonly problems: readonly ImportProblem[] };
 

@@ -23,6 +23,8 @@ export interface DeckOptionsModel {
   readonly status: { readonly text: string; readonly problem: boolean };
   /** The hero's identity card, which the picture's hover popover and Inspect show. */
   readonly identityCardId: string;
+  /** The identity printing the picture shows (issue #1186), for its hover. */
+  readonly identityPrinting?: string;
   readonly picture: PictureSource | null;
   readonly buttons: readonly DeckOptionButton[];
   /** Delete's warning and why the last press did nothing. */

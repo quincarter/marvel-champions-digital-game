@@ -288,6 +288,7 @@ const EXCLUSION_WORDING: Record<ExclusionCode, string> = {
   wrongSignatureSideScheme: "not this villain's signature side scheme",
   notEngagedWithPlayer: "not engaged with the right player",
   notInPlayArea: "not in that player's play area",
+  notInHand: "not in that player's hand",
   wrongIdentitySet: "not from this identity's set",
   notNemesisMinion: "not this player's nemesis minion",
   notObligation: "not this player's obligation",

@@ -18,6 +18,7 @@
 import type { AnyCard } from "@mc/content";
 import type { CardHoverDetail } from "@mc/ui";
 import { artFor, defaultFaceFor, type ArtSource, type CardFace } from "../../art/art-source.js";
+import { cardForFace } from "../../view/identity-printing-face.js";
 import { faceModelOf } from "../../view/generated-face-model.js";
 import { renderGeneratedFace } from "./generated-face.js";
 import type { CardHoverScale } from "../../settings.js";
@@ -332,8 +333,9 @@ export class HoverService {
     face: unknown,
     sourced?: HoverSourced,
   ): { readonly card: AnyCard | undefined; readonly shownFace: CardFace; readonly art: ArtSource | null } {
-    const card = sourced?.card ?? this.#deps.cardOf(cardId);
-    const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(card);
+    const shownFace = (face as CardFace | undefined) ?? defaultFaceFor(sourced?.card ?? this.#deps.cardOf(cardId));
+    // A hero face naming an identity printing (#1186) is that printing's record: its own stats, traits and text.
+    const card = cardForFace(sourced?.card ?? this.#deps.cardOf(cardId), shownFace);
     return { card, shownFace, art: sourced?.art ?? artFor(card, shownFace) ?? null };
   }
 

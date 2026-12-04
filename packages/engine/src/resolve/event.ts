@@ -8,7 +8,7 @@ import {
   settleBasicAttackDivision,
 } from "./divided-basic-attack.js";
 import { applyMainSchemeTurnsToB } from "./main-scheme-side.js";
-import type { CardId } from "@mc/content";
+import type { AbilityId, CardId } from "@mc/content";
 import { applyStatusBeingGiven, statusGiveNotMade, statusStillToGive } from "./status-being-given.js";
 import { resolveTuck } from "./tuck.js";
 import {
@@ -75,9 +75,11 @@ import {
   defeatDestinationRule,
   excessDamageThreatSchemes,
   notDefeatedWithoutThreat,
+  defeatedWithoutThreatSources,
   patrolledBy,
   cannotReady,
   damagePreventerOf,
+  smallAttackDamagePreventerOf,
   readyCostFor,
   thwartCostFor,
   threatCannotBeRemoved,
@@ -115,7 +117,7 @@ import {
   openLeavingInterrupts,
   runCarriedHostStep,
 } from "./cards.js";
-import { defendedActivationFrameId, playFrameOf, type StackFrame, type Vars } from "../stack.js";
+import { defendedActivationFrameId, playFrameOf, resultsDestinations, type StackFrame, type Vars } from "../stack.js";
 import { releaseWaitingAbilities, resumeSuspended } from "./suspend.js";
 import { forgetEnteredWhileApplying } from "../entered-since.js";
 import { type AttackThisPhase, STATUS_NAMES, type GameState } from "../state.js";
@@ -196,6 +198,7 @@ import { cancelThwartSession, foldThwartInstance, openThwartSession, thwartSessi
 import { awaitEnclosingAbility, dropHeldResponses, refreshHeldResponses } from "./initiated-activation.js";
 import { pushUsingAfterWould, startCharacterBoost } from "./villainous.js";
 import { firstPlayerOfCard } from "../team-phases.js";
+import { notePlayedEventDamage, notePlayedEventThreatRemoved } from "./played-event-results.js";
 
 export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
   // The attack this `characterAttacked` belongs to ended with its player's elimination (RRG 1.8 p. 34): no retaliate,
@@ -355,7 +358,13 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       // timing priority over triggered abilities" (ruling January 17, 2026 (3) #2, on RRG 1.8 "Piercing", p. 32).
       const pierced =
         interrupts && frame.event.kind === "dealDamage" ? pierceBeforeInterrupts(ctx, frame.event) : frame.event;
-      if (pierced !== frame.event) setFrame(ctx, { ...frame, stage: "apply", event: pierced });
+      if (pierced !== frame.event) {
+        setFrame(ctx, { ...frame, stage: "apply", event: pierced });
+        // `<bind>.toughDiscarded` counts them now, as they go: an interrupt may still cancel or redirect the damage,
+        // and the tough cards were discarded this way all the same (`reportResults` reports it either way).
+        if (pierced.kind === "dealDamage" && (pierced.toughPierced ?? 0) > 0)
+          addFrameVars(ctx, frame.frameId, { [TOUGH_DISCARDED_RESULT]: pierced.toughPierced ?? 0 });
+      }
       // With no "would deal / be dealt" interrupt to run first, the window opens at step 3 ("would take"): the
       // constant modifiers to the damage taken have applied by then (`damageConstantsBeforeWouldTake`).
       const opened =
@@ -526,8 +535,8 @@ export function executeEventFrame(ctx: Ctx, frame: Frame<"event">): void {
       };
       updateFrame(ctx, frame.frameId, (f) => forgetEnteredWhileApplying(f, frame.event.enteredPlaySince, advanced));
       if (!happened) {
-        // The event found nothing to do (a defeat whose character was healed first):
-        // it didn't happen, so nothing responds to it.
+        // The event found nothing to do (a defeat whose character was healed first, damage aimed at a card that has
+        // left play): it didn't happen, so nothing responds to it.
         updateFrame(ctx, frame.frameId, (f) => (f.kind === "event" ? { ...f, stage: "done" } : f));
         if (frame.responsesLater) noLaterResponses(ctx, frame.frameId);
       } else if (frame.responsesLater) {
@@ -1012,14 +1021,24 @@ function openJoinedResponses(ctx: Ctx, frame: Frame<"event">): boolean {
 /** An event frame is finishing: hand its results (and whether it happened) to whoever asked for them. */
 function reportResults(ctx: Ctx, frame: Frame<"event">, happened: boolean): void {
   if (!frame.reportTo) return;
-  const { frameId, prefix, gatesThen } = frame.reportTo;
+  const { frameId, gatesThen } = frame.reportTo;
   if (!happened && gatesThen) {
     const about = "enemyInstanceId" in frame.event ? (frame.event.enemyInstanceId ?? undefined) : undefined;
     markPreThenUnresolved(ctx, frameId, "activationDidNotHappen", about);
   }
-  if (prefix === null) return;
+  // Each place it writes results, once (`ReportTarget.alsoReportTo`: a redirect binding its own damage result also
+  // reports where the damage it replaced would have).
+  for (const { frameId, prefix } of resultsDestinations(frame.reportTo))
+    writeResults(ctx, frame, happened, frameId, prefix);
+}
+
+function writeResults(ctx: Ctx, frame: Frame<"event">, happened: boolean, frameId: FrameId, prefix: string): void {
   const delta: Record<string, number> = { [`${prefix}.made`]: happened ? 1 : 0 };
   if (happened) for (const [key, amount] of Object.entries(frame.vars)) delta[`${prefix}.${key}`] = amount;
+  // Tough cards piercing discarded before an interrupt cancelled or redirected this damage stay discarded
+  // (`pierceBeforeInterrupts`), so "if a tough status card was discarded this way" still reads them.
+  else if (frame.vars[TOUGH_DISCARDED_RESULT])
+    delta[`${prefix}.${TOUGH_DISCARDED_RESULT}`] = frame.vars[TOUGH_DISCARDED_RESULT];
   addFrameVars(ctx, frameId, delta);
   if (happened) {
     const slots: Record<string, readonly InstanceId[]> = {};
@@ -1193,7 +1212,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
       addFrameVars(ctx, frame.frameId, {
         amount: removed,
         // `EffectSpec removeCounters.bind`: the per-card count, reported as `<bind>.amount.<instanceId>`.
-        ...(frame.reportTo?.prefix ? { [`amount.${event.instanceId}`]: removed } : {}),
+        ...(resultsDestinations(frame.reportTo).length > 0 ? { [`amount.${event.instanceId}`]: removed } : {}),
       });
       return removed > 0;
     }
@@ -1223,6 +1242,12 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
     case "formChanging": {
       // Its interrupts resolved with the old face showing; the identity turns now, and `formChanged` is announced.
       const changed = setForm(ctx, event.playerId, event.to, event.voluntary, event.heroFormIndex);
+      // A `changeForm` effect's `bind` reads the change once made (`<bind>.changed`, `<bind>.heroForm` from 1).
+      if (changed && resultsDestinations(frame.reportTo).length > 0)
+        addFrameVars(ctx, frame.frameId, {
+          changed: 1,
+          ...(event.to === "hero" ? { heroForm: event.heroFormIndex + 1 } : {}),
+        });
       if (changed) pushFrames(ctx, [eventFrame(ctx, changed)]);
       return;
     }
@@ -1260,7 +1285,7 @@ function applyEvent(ctx: Ctx, frame: Frame<"event">): boolean | void {
     }
     case "basicRecovery":
       // REC as it is now, so an interrupt that changed it first counts (docs/phase7-wave6.md §3.40).
-      healRecovery(ctx, event.characterInstanceId);
+      healRecovery(ctx, event.characterInstanceId, frame.frameId);
       return;
     case "characterWouldAct":
       // Nothing replaced the basic power: it is made now (docs/phase7-wave10.md §3.21). A labeled ability resolves
@@ -1519,13 +1544,22 @@ function applyDefeat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "characterDe
 
 type DamageEvent = Extract<TriggerEvent, { kind: "dealDamage" }>;
 
+/** The damage event's result `<bind>.toughDiscarded`: tough status cards the damage discarded (`applyDamage`). */
+const TOUGH_DISCARDED_RESULT = "toughDiscarded";
+
 /**
- * Whether this damage is an attack's, dealt to the character it attacks, by an attack with piercing: the attacker's own
- * keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`). Attack damage dealt to a
+ * Whether this damage pierces. An attack's damage, dealt to the character it attacks, by an attack with piercing: the
+ * attacker's own keyword, or one granted to this attack alone and stamped on the event (`attackKeywordsOf`). Damage that
+ * is no attack's pierces when its effect says "this damage gains piercing" (`EffectSpec dealDamage.piercing`; community
+ * pack `the-thing-dh`, Yancy Street Gang): RRG 1.8 "Piercing" (p. 32) defines the keyword for an attack, and the card
+ * extends it to its own damage, which is read the same way (its tough status cards discarded before the damage is
+ * dealt, the damage still dealt). "Attacks … lose piercing" does not reach it: it is no attack. Attack damage dealt to a
  * character the attack is not against (`notAttacked`, docs/phase7-wave6.md §3.36, §4.1 Q18) does not pierce, nor does
  * an indirect or divided share dealt to a character that was not attacked (`pierceExempt`, RRG 1.8 pp. 24, 32).
  */
 function attackPierces(ctx: Ctx, event: DamageEvent): boolean {
+  // Damage that is no attack's pierces only when its own effect gives it piercing (`EffectSpec dealDamage.piercing`).
+  if (!event.fromAttack) return event.piercing === true && event.pierceExempt !== true;
   const source = event.sourceInstanceId;
   return (
     event.fromAttack &&
@@ -1761,11 +1795,13 @@ export function damageConstantsBeforeWouldTake(
   if (taken < breakdown.taken) {
     emit(ctx, { type: "damageCapped", targetInstanceId: event.targetInstanceId, amount: breakdown.taken - taken });
   }
+  const reduced = Math.max(0, event.amount - breakdown.taken);
   const next = {
     ...event,
     amount: taken,
     dealt: event.dealt ?? event.amount,
     constantsApplied: { removed: event.amount - taken },
+    ...(reduced > 0 ? { prevented: (event.prevented ?? 0) + reduced } : {}),
   };
   setFrame(ctx, { ...frame, event: next });
   return next;
@@ -1849,6 +1885,28 @@ function spendAttackPreventBudget(
 /** `TriggerEvent damagePrevented`, pushed only when an ability listens (docs/phase7-wave4.md §3.20). */
 export function announceDamagePrevented(ctx: Ctx, event: Extract<TriggerEvent, { kind: "damagePrevented" }>): void {
   if (event.amount > 0 && heard(ctx.state, ctx.deps, event)) pushEvent(ctx, event);
+}
+
+/**
+ * `TriggerEvent damageTotalPrevented` for one damage event (issue #1180): what its interrupts and the constants ahead
+ * of them prevented (`dealDamage.prevented`) plus `preventedHere`, what the damage step itself prevented. Pushed only
+ * when it is positive and an ability listens.
+ */
+function announceDamageTotalPrevented(
+  ctx: Ctx,
+  event: Extract<TriggerEvent, { kind: "dealDamage" }>,
+  preventedHere: number,
+): void {
+  const amount = (event.prevented ?? 0) + preventedHere;
+  if (amount <= 0) return;
+  const total: TriggerEvent = {
+    kind: "damageTotalPrevented",
+    targetInstanceId: event.targetInstanceId,
+    amount,
+    fromAttack: event.fromAttack,
+    sourceInstanceId: event.sourceInstanceId,
+  };
+  if (heard(ctx.state, ctx.deps, total)) pushEvent(ctx, total);
 }
 
 /**
@@ -1998,23 +2056,29 @@ export function stampAttackTarget(ctx: Ctx, event: DamageEvent): void {
   );
 }
 
-/** RRG "Tough": a tough status prevents all damage and is discarded instead. */
-/** `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. */
+/**
+ * Places a damage event's damage on its target. RRG "Tough": a tough status prevents all damage and is discarded
+ * instead. `sweep` false: a `damageGroup` applies several at once and sweeps for defeats itself afterwards. Returns
+ * false when the target is no longer in play, so the damage is not dealt and did not happen.
+ */
 export function applyDamage(
   ctx: Ctx,
   event: Extract<TriggerEvent, { kind: "dealDamage" }>,
   frameId: FrameId,
   sweep = true,
-): void {
+): false | void {
   // Piercing comes first, before the attack deals its damage and whatever then keeps that damage from being taken
   // (`pierceForDamage`): done already when the damage had an interrupt window (`pierceBeforeInterrupts`), else here.
   // An attack that deals no damage (amount 0: a defense that covered it all) discards nothing, RRG 1.8 p. 32.
   // Each pierced tough card is announced (docs/phase7-wave6.md §3.5); their shared window opens once the damage and any
   // defeat it starts have resolved, since those are pushed above it.
-  announceStatusDiscarded(
-    ctx,
-    event.toughPierced !== undefined ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event),
-  );
+  const piercedEarlier = event.toughPierced !== undefined;
+  const pierced = piercedEarlier ? piercedBeforeInterrupts(event) : pierceForDamage(ctx, event);
+  announceStatusDiscarded(ctx, pierced);
+  // `<bind>.toughDiscarded`: the tough status cards this damage discarded, by piercing or by using one to prevent it
+  // ("If a tough status card was discarded this way", community pack `the-thing-dh`, Yancy Street Gang). Those pierced
+  // ahead of an interrupt window were counted then (`pierceBeforeInterrupts`' caller), so only these are added here.
+  if (!piercedEarlier && pierced.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: pierced.length });
   // RRG 1.8 "In Play and Out of Play" (p. 23): abilities "only interact with … cards that are in play". Damage waiting
   // on the stack for a card that has since left play (an ally's consequential damage after Speed Demon's attack
   // defeated it, docs/phase7-wave4.md §4 Q20) is not dealt, rather than left on the discarded card.
@@ -2036,8 +2100,13 @@ export function applyDamage(
   if (inPlay && dealt > 0 && event.notAttacked !== true) {
     addFrameVars(ctx, event.parentFrameId ?? event.spilledFromFrameId, { [ATTACK_DAMAGE_RESULT]: dealt });
   }
-  if (event.amount <= 0) return;
-  if (!inPlay) return;
+  // Not dealt, so it did not happen (`applyEvent` returns false): no response window opens and nothing reads it as
+  // dealt or taken, or a response that deals damage again ("after a [Doomed] character is dealt damage, deal 5 damage
+  // to it") would answer its own damage to the discarded card for ever.
+  if (!inPlay) return false;
+  // What the interrupts and the constants ahead of them prevented counts with what this step prevents
+  // (`damageTotalPrevented`), announced once below as the step ends; all of it, when nothing was left to take.
+  if (event.amount <= 0) return announceDamageTotalPrevented(ctx, event, 0);
   const source = event.sourceInstanceId;
 
   // RRG "Cannot": "cannot take damage" beats everything, including tough (which then isn't used). RRG 1.8 "Tough"
@@ -2051,7 +2120,7 @@ export function applyDamage(
       amount: event.amount,
       reason: "cannotTakeDamage",
     });
-    return;
+    return announceDamageTotalPrevented(ctx, event, 0);
   }
   // "Prevent all damage from that attack" (`modifyAttack.preventAllDamage`, set at attack initiation): the flag lives
   // on the attack's own event frame, so it reaches whatever damage that attack eventually deals, whoever defends.
@@ -2086,7 +2155,7 @@ export function applyDamage(
       fromAttack: event.fromAttack,
       sourceInstanceId: source,
     });
-    return;
+    return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   if (event.fromAttack && !unpreventable && preventedByAttackFlag(ctx, event)) {
     emit(ctx, {
@@ -2097,7 +2166,7 @@ export function applyDamage(
     });
     // "Deal that much damage to the attacking character" (`modifyAttack.bind`, docs/phase7-wave9.md §3.4).
     recordAttackDamagePrevented(ctx, event);
-    return;
+    return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   const target = getInstance(ctx.state, event.targetInstanceId);
   if (!target) return;
@@ -2150,7 +2219,7 @@ export function applyDamage(
       amount: event.amount,
       reason: "reduced",
     });
-    return;
+    return announceDamageTotalPrevented(ctx, event, event.amount);
   }
   // "Magneto cannot have more than N sustained damage" (`maxSustainedDamage`, docs/phase7-wave6.md §3.3), "Nimrod
   // cannot take more than 3 damage each phase" (§3.4): what is above the cap is dealt but neither taken nor prevented
@@ -2160,6 +2229,27 @@ export function applyDamage(
   const taken = allowance === null ? uncapped : Math.min(uncapped, allowance);
   if (taken < uncapped) {
     emit(ctx, { type: "damageCapped", targetInstanceId: event.targetInstanceId, amount: uncapped - taken });
+  }
+  // What the constant reductions (and a per-attack cap, logged with them as "reduced") took off here.
+  const reduced = Math.max(0, event.amount - uncapped);
+  // "When The Maker would take 3 or less damage from an attack, if he has a tough status card, prevent all of that
+  // damage (he keeps the tough card)" (`preventAttackDamageAtMost`, issue #1170): read on the damage as it would be
+  // taken, before a tough status card, as the card text says (golden rule; RRG 1.8 "Damage", p. 14, step 2 is tough).
+  const smallPreventer =
+    event.fromAttack && !unpreventable
+      ? smallAttackDamagePreventerOf(ctx.state, ctx.deps, event.targetInstanceId, taken)
+      : null;
+  if (smallPreventer !== null) {
+    emit(ctx, { type: "damagePrevented", targetInstanceId: event.targetInstanceId, amount: taken, reason: "effect" });
+    announceDamagePrevented(ctx, {
+      kind: "damagePrevented",
+      targetInstanceId: event.targetInstanceId,
+      amount: taken,
+      preventerInstanceId: smallPreventer,
+      fromAttack: true,
+      sourceInstanceId: source,
+    });
+    return announceDamageTotalPrevented(ctx, event, reduced + taken);
   }
   // "This damage ignores tough status cards" (Lightning Strike, errata RRG 1.8 p. 65): the damage is taken and the
   // status card stays. Piercing is the keyword the RRG defines as discarding it, so "ignores" does not (§3.13).
@@ -2173,7 +2263,10 @@ export function applyDamage(
     // One tough card is used up (RRG 1.8 "Tough", p. 44), and announced (docs/phase7-wave6.md §3.5).
     const used = discardStatusCards(ctx, event.targetInstanceId, "tough", "preventedDamage", target.statuses.tough - 1);
     announceStatusDiscarded(ctx, used);
-    return;
+    // Engine interpretation (no source answers it): a tough card used up preventing the damage was also "discarded
+    // this way", so `<bind>.toughDiscarded` counts it. Yancy Street Gang's piercing damage never reaches here.
+    if (used.length > 0) addFrameVars(ctx, frameId, { [TOUGH_DISCARDED_RESULT]: used.length });
+    return announceDamageTotalPrevented(ctx, event, reduced + taken);
   }
   if (uncapped < event.amount) {
     emit(ctx, {
@@ -2193,6 +2286,9 @@ export function applyDamage(
   // budget never reaches it.
   const prevented = event.fromAttack && !unpreventable ? spendAttackPreventBudget(ctx, event, taken) : 0;
   const landed = taken - prevented;
+  // Pushed before the damage is placed, so its response window opens after any defeat this damage starts, as the
+  // pierced tough cards' does.
+  announceDamageTotalPrevented(ctx, event, reduced + prevented);
   const maxHp = characterProfile(ctx.state, event.targetInstanceId, ctx.deps)?.maxHp;
   // Excess damage is measured on the damage taken, after the sustained-damage cap too, so capped damage yields no excess
   // and no overkill spill (RRG 1.8 "Overkill", p. 31, superseding ruling Jan 26, 2026 (3) and the "seen as dealt" half
@@ -2332,6 +2428,7 @@ function recordDamageTaken(
   // 31031): only damage actually taken gets here, so a prevented instance names nobody (RRG 1.8 "Indirect Damage",
   // p. 24). A `damageGroup` member sets the same slot on its response frame instead (`resolve/damage-group.ts`).
   addFrameSlots(ctx, frameId, { damaged: [event.targetInstanceId] });
+  notePlayedEventDamage(ctx, event, taken);
   // The attack's `damage`/`damaged` totals count the attacked character's damage ("after an enemy attack damages
   // you"), so damage redirected to another enemy (`notAttacked`, §3.36) reports only its per-character key, as a spill.
   if (event.notAttacked !== true) addFrameVars(ctx, event.parentFrameId, { damage: taken, damaged: 1 });
@@ -2561,7 +2658,9 @@ export function thwartForbiddenOn(
     !characterIgnores(state, deps, thwart.thwarterInstanceId, "patrol", thwart.basic === true)
   )
     return "patrol";
-  return cannotThwart(state, deps, thwart.playerId, schemeId, thwart.thwarterInstanceId) ? "rule" : null;
+  return cannotThwart(state, deps, thwart.playerId, schemeId, thwart.thwarterInstanceId, thwart.basic === true)
+    ? "rule"
+    : null;
 }
 
 /** Why threat cannot be removed from this scheme right now, or null. Shared by removal and `moveThreat`. */
@@ -2586,6 +2685,8 @@ export function threatRemovalBlocked(
   removingPlayerId: PlayerId | null = null,
   /** No player removes it although a player controls its source (`removeThreat.noPlayer`): no player-scoped rule applies. */
   noPlayer = false,
+  /** The ability removing it, for a rule with `exceptAbility` (issue #1168); null for a basic thwart or no ability. */
+  removingAbilityId: AbilityId | null = null,
 ): "crisis" | "patrol" | "rule" | null {
   // Threat on a card that is not a scheme is only tokens (docs/phase7-wave9.md §3.7 (a)): RRG 1.8 "Crisis Icon"
   // (p. 14) and "Patrol" (p. 32) speak of the main scheme, and a "threat cannot be removed" rule of schemes.
@@ -2640,7 +2741,18 @@ export function threatRemovalBlocked(
   // removal no player makes.
   const removing = noPlayer ? null : byThwart ? thwarterInstanceId : sourceInstanceId;
   const removingCards = removing === null ? [] : [removing];
-  return threatCannotBeRemoved(state, deps, schemeId, byThwart, removerId, characterId, removingCards) ? "rule" : null;
+  return threatCannotBeRemoved(
+    state,
+    deps,
+    schemeId,
+    byThwart,
+    removerId,
+    characterId,
+    removingCards,
+    removingAbilityId,
+  )
+    ? "rule"
+    : null;
 }
 
 /**
@@ -2655,7 +2767,7 @@ export function thwartBlockedOn(
   deps: EngineDeps,
   thwart: Pick<
     Extract<TriggerEvent, { kind: "thwart" }>,
-    "thwarterInstanceId" | "playerId" | "ignoreCrisis" | "ignorePatrol" | "basic"
+    "thwarterInstanceId" | "playerId" | "ignoreCrisis" | "ignorePatrol" | "basic" | "abilityId"
   >,
   schemeId: InstanceId,
 ): "crisis" | "patrol" | "rule" | null {
@@ -2671,6 +2783,8 @@ export function thwartBlockedOn(
     thwart.ignorePatrol === true,
     thwart.basic === true,
     thwart.playerId,
+    false,
+    thwart.abilityId ?? null,
   );
 }
 
@@ -2742,6 +2856,7 @@ export function removalBlockedOf(
     thwart?.basic === true,
     event.playerId ?? null,
     event.noPlayer === true,
+    (thwart ? thwart.abilityId : event.abilityId) ?? null,
   );
 }
 
@@ -2796,6 +2911,7 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
   // `byThwart`: this removal is a thwart's ("After your hero thwarts and removes all threat", Turn the Tide 15015),
   // not a plain "remove threat" effect of a card or an identity (RRG 1.8 "Thwart", p. 44).
   addFrameVars(ctx, frameId, { amount: removed, ...(thwart ? { byThwart: 1 } : {}) });
+  notePlayedEventThreatRemoved(ctx, event, thwart, removed);
   const after = mustInstance(ctx.state, event.schemeInstanceId);
   // A thwart's frame also reports `amount`, the key a plain removal reports, so a `bind` on a "(thwart)" ability's
   // `removeThreat` reads `<bind>.amount` whether or not the label made it a thwart. `removedLastThreat`: this removal
@@ -2821,11 +2937,21 @@ function applyRemoveThreat(ctx: Ctx, event: Extract<TriggerEvent, { kind: "remov
   // nothing answers "after you defeat a side scheme", and the scheme stays in play with no threat (owner ruling
   // 2026-10-05, docs/phase7-wave7.md §4.1). `lastThreatRemoved` above is how its own text answers. A non-permanent
   // scheme whose text says the same of itself carries a `notDefeatedWithoutThreat` rule.
-  const defeatedAtNoThreat =
-    isSideScheme &&
+  // A card that is no side scheme but a `defeatedWithoutThreat` rule makes defeated at no threat (#1198): the rule is
+  // a card ability, so a permanent card falls to one of its own set.
+  const defeatedByRule =
+    !isSideScheme &&
+    card?.type !== "main_scheme" &&
     after.threat === 0 &&
-    !permanentStopsLeaving(ctx.state, ctx.deps, event.schemeInstanceId, undefined) &&
-    !notDefeatedWithoutThreat(ctx.state, ctx.deps, event.schemeInstanceId);
+    defeatedWithoutThreatSources(ctx.state, ctx.deps, event.schemeInstanceId).some(
+      (source) => !permanentStopsLeaving(ctx.state, ctx.deps, event.schemeInstanceId, source),
+    );
+  const defeatedAtNoThreat =
+    defeatedByRule ||
+    (isSideScheme &&
+      after.threat === 0 &&
+      !permanentStopsLeaving(ctx.state, ctx.deps, event.schemeInstanceId, undefined) &&
+      !notDefeatedWithoutThreat(ctx.state, ctx.deps, event.schemeInstanceId));
   if (defeatedAtNoThreat) {
     emit(ctx, { type: "schemeDefeated", instanceId: event.schemeInstanceId, cardId: after.cardId });
     // "When the defeat is initiated" interrupts (Chance Encounter, "When attached side scheme is defeated") answer
@@ -3157,10 +3283,46 @@ function abortForLeftTarget(ctx: Ctx, frameId: FrameId, characterId: InstanceId,
   emit(ctx, { type: "framePopped", frameId: pending.frameId, frame: pending.kind });
 }
 
-/** A basic recovery's healing: the identity heals damage equal to its current REC (RRG 1.8 "Recover", p. 36). */
-export function healRecovery(ctx: Ctx, identityId: InstanceId): void {
+/**
+ * A basic recovery's healing: the identity heals damage equal to its current REC (RRG 1.8 "Recover", p. 36). It is
+ * healing like any other, so an ability that answers healing hears it (`recoveryHealEvent`): "Response: After Ben
+ * Grimm heals 4 or more damage" (community pack `the-thing-dh`, Ever-Lovin' Blue-Eyed Thing; issue #1165). Heard, it
+ * is a `healDamage` event pushed above the recovery's own frame (`leader`), whose response window it joins: one
+ * occurrence, one window (RRG 1.8 "Triggering Condition", p. 45). Unheard, it heals at once as before.
+ */
+export function healRecovery(ctx: Ctx, identityId: InstanceId, leader: FrameId | null = null): void {
+  const heal = recoveryHealEvent(ctx, identityId);
+  if (!recoveryHealHeard(ctx, heal)) {
+    healDamage(ctx, identityId, heal.amount, identityId);
+    return;
+  }
+  pushEventsJoiningResponses(ctx, [heal], leader);
+}
+
+/**
+ * The `healDamage` event of `identityId`'s basic recovery as it would be made now: its current REC, its own source,
+ * healed by the recovering player (the identity's controller), so "after you heal" hears it (`on.healed` `byYou`).
+ */
+export function recoveryHealEvent(ctx: Ctx, identityId: InstanceId): Extract<TriggerEvent, { kind: "healDamage" }> {
   const rec = characterProfile(ctx.state, identityId, ctx.deps)?.rec ?? 0;
-  healDamage(ctx, identityId, rec, identityId);
+  return {
+    kind: "healDamage",
+    targetInstanceId: identityId,
+    amount: rec,
+    sourceInstanceId: identityId,
+    playerId: controllerOf(ctx.state, identityId),
+  };
+}
+
+/**
+ * Whether an ability could answer this recovery's healing. "After X heals N or more damage" reads the amount actually
+ * healed (`results.amount`, `on.healed`), a result the event does not have before it resolves, so it is asked with
+ * the most the recovery could heal (its REC, capped by the identity's damage) as that result: a recovery that might
+ * heal enough is heard, and the resolved event decides.
+ */
+export function recoveryHealHeard(ctx: Ctx, heal: Extract<TriggerEvent, { kind: "healDamage" }>): boolean {
+  const damage = ctx.state.instances[heal.targetInstanceId]?.damage ?? 0;
+  return heard(ctx.state, ctx.deps, { ...heal, results: { amount: Math.min(heal.amount, damage) } });
 }
 
 /**

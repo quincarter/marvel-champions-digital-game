@@ -206,6 +206,8 @@ export interface RequestRow {
 export interface SeatDeckView {
   /** The hero's identity card, for the seat's picture. */
   readonly cardId: string;
+  /** The deck's identity printing (issue #1186); absent: the main printing. */
+  readonly identityPrinting?: string;
   readonly heroName: string;
   /** The aspects in words ("Justice", "Leadership + Protection"); empty for a deck with none. */
   readonly aspects: string;
@@ -295,15 +297,21 @@ export const problemOf = (code: DeckRefusalCode, reason: string): SeatProblemVie
 /** Tells one version of a seat's deck from another, so a refusal about the old one stops showing. */
 export const deckKeyOf = (deck: RoomSeat["deck"]): string =>
   deck
-    ? [deck.hero, deck.name, deck.cards, deck.aspects.join("+"), deck.mods.map((m) => m.id + m.version).join(",")].join(
-        "|",
-      )
+    ? [
+        deck.hero,
+        deck.name,
+        deck.cards,
+        deck.aspects.join("+"),
+        deck.mods.map((m) => m.id + m.version).join(","),
+        deck.identityPrinting ?? "",
+      ].join("|")
     : "";
 
 function deckViewOf(deck: RoomSeat["deck"]): SeatDeckView | null {
   if (!deck) return null;
   return {
     cardId: deck.hero,
+    ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
     heroName: localHeroName(deck.hero, deck.heroName),
     aspects: deck.aspects.map((a) => aspectName(a)).join(" + "),
     name: deckNameIn(deck.name, deck.hero, deck.aspects),

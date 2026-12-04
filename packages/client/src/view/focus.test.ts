@@ -6,6 +6,7 @@
 import { describe, expect, test } from "vitest";
 import type { InstanceId } from "@mc/engine";
 import {
+  firstBarStop,
   BUTTON_ONLY_SELECTIONS,
   focusOrder,
   primaryPressOf,
@@ -129,6 +130,13 @@ describe("stepFocus", () => {
   });
 });
 
+describe("firstBarStop", () => {
+  test("a bar focus goes back to the first stop when a new prompt opens; other focus stays", () => {
+    expect(firstBarStop({ kind: "bar", index: 3 })).toEqual({ kind: "bar", index: 0 });
+    expect(firstBarStop({ kind: "cancel" })).toEqual({ kind: "cancel" });
+  });
+});
+
 describe("sameTarget", () => {
   test("survives a redraw by identity, not by position", () => {
     expect(sameTarget({ kind: "card", instanceId: id("a") }, { kind: "card", instanceId: id("a") })).toBe(true);
@@ -222,10 +230,11 @@ describe("a decision's bar on the route", () => {
     expect(withBarStops([card("a")], { count: 0, cancel: true })).toEqual([card("a"), { kind: "cancel" }]);
   });
 
-  test("the four button-only decisions have no table stops of their own", () => {
+  test("the button-only decisions have no table stops of their own", () => {
     expect([...BUTTON_ONLY_SELECTIONS].sort()).toEqual([
       "choosingCostHelp",
       "choosingCostSelection",
+      "choosingCounterTypes",
       "choosingForm",
       "confirmingAllianceHelp",
     ]);

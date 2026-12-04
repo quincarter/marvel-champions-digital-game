@@ -174,8 +174,9 @@ const shatterThenSynergy = (environment: string): EffectSpec[] => [
 
 /**
  * The Mangog and Door Between Worlds: "Each group in your pod places 3 shatter counters on their Avatar of Loki villain
- * and 1 synergy counter on one of their Synergy environments." The environment is the group's first player's choice
- * (every one is offered, full or not: the card does not say "that can hold one").
+ * and 1 synergy counter on one of their Synergy environments." The environment is the group's first player's choice,
+ * among those with room: a full one is no valid target (RRG 1.8 "Target", p. 42; superseded 2026-12-04 the earlier
+ * reading that offered it), and with every one full nothing is chosen or placed.
  */
 const eachGroupShattersAndAddsSynergy = (): EffectSpec =>
   eachGroupInPod(

@@ -10,6 +10,9 @@ import {
   boostIconsCount,
   cannotBeAttachedUnlessInPlay,
   cannotHaveStatus,
+  cannotMakeBasicDefenses,
+  cannotMakeBasicThwarts,
+  cannotSpendCards,
   constant,
   costModifier,
   discardThis,
@@ -27,8 +30,10 @@ import {
   heroInterrupt,
   heroResponse,
   ignoreBoostAbilities,
+  interrupt,
   minDamageTaken,
   on,
+  onlyAbilityRemovesThreat,
   resource,
   resourcesGeneratedAsWild,
   response,
@@ -41,10 +46,13 @@ import {
   anAttackableEnemy,
   applyRuleUntil,
   attack,
+  attacksDealAdditionalDamageUntil,
+  basicPowerBy,
   blankTextBoxForPlayers,
   cancelBoostedActivation,
   cancelIt,
   cards,
+  changeForm,
   chooseOne,
   chooseTarget,
   dealDamage,
@@ -55,26 +63,61 @@ import {
   enemyAttacksEnemy,
   findCard,
   giveBasicPowerBoostCard,
+  giveTough,
+  ifThen,
   instead,
   loseKeywordUntil,
   loseTraitUntil,
   modifyAttack,
   moveCards,
   option,
+  playFromHandReducingCost,
   putIntoPlayFacedown,
+  ready,
   removeThreat,
   repeatTimes,
   replaceNextVillainPhaseWithPlayerPhase,
   resolveOneTagged,
   resolveTagged,
+  retargetAttack,
   scenarioArea,
   selectCards,
   topOfDeck,
   useActionAbility,
+  zone,
 } from "./effects.js";
 import { validateDefinition } from "./validate.js";
+// Costs with a chosen or variable size (#1172).
 import {
+  alterEgoInterrupt,
+  chooseTargetCost,
+  chooseXCost,
+  damageCardsCost,
+  dealDamageToChosenCost,
+  discardStatusesCost,
+  reduceStatCost,
+  removeAllCounters,
+  removeCounter,
+} from "./abilities.js";
+import { canPlayFromHand, varOf } from "./values.js";
+// The Focus keyword (#1169).
+import { alterEgoAction, spendWithKeyword } from "./abilities.js";
+import { paidWithOnlyKeyword } from "./values.js";
+// Damage prevention (#1170, #1180).
+import { preventsAttackDamageAtMost } from "./abilities.js";
+import { eventAmount, hasStatus } from "./values.js";
+// Deep's encounter deck count (#1199) and a basic thwart made with ATK (#1200).
+import { heal, useAtkInsteadOfThw } from "./effects.js";
+import { encounterDeckCount, valueAtMost } from "./values.js";
+// Increase threat removed, damage dealt or healed by a card as it is played (#1171).
+import { increaseAmount } from "./effects.js";
+// A scenario deck's size (#1191).
+import { scenarioDeckCountOf } from "./values.js";
+import {
+  allOf,
+  ANOTHER_CHARACTER_FOR_ENEMY_ATTACK,
   attackInProgress,
+  canUseBasicPower,
   chosen,
   countOf,
   each,
@@ -84,6 +127,7 @@ import {
   exists,
   hasTaggedAbility,
   lastPlayedThisRound,
+  lowestBy,
   min,
   not,
   overdefeated,
@@ -94,9 +138,28 @@ import {
   statOf,
   taggedAbilitiesOn,
   theVillain,
+  varAtLeast,
   you,
+  youHaveTrait,
   YOUR_IDENTITY,
+  yourIdentity,
 } from "./values.js";
+// What one played event did (#1202 Afterburn, #1203 Force Majeure).
+import { addCounters, forEachCard, removeEachCounterFrom } from "./effects.js";
+import { countersOn, playedDamagedEnemies, valueAtLeast } from "./values.js";
+// An enemy attack on a card that is no character, which players may defend (#1201 Vibranium Vault, Break In).
+import { enemyAttacksCard } from "./effects.js";
+import { whenRevealed } from "./abilities.js";
+import { shuffleInBoundModularSet } from "./effects.js";
+import { named } from "./values.js";
+// Campaign obligations kept in the villain's area, defeated at no threat (#1198).
+import { defeatedWithoutThreat } from "./abilities.js";
+import { putIntoPlay } from "./effects.js";
+import { find } from "./values.js";
+// A delayed effect tied to the card a payment is for (#1208 Magic and Technology).
+import { afterThatCardPlayed } from "./effects.js";
+// Who a "deal X damage to a character you control →" cost actually damaged (Twice the Genius, `powerhouse-dh`).
+import { refMatches } from "./values.js";
 
 /**
  * DSL shapes the engine supports that no base card uses yet, so the mod SDK's feature walk over the base registry
@@ -117,7 +180,43 @@ const ALREADY_STEADY_OR_STALWART = query("villain", {
   ],
 });
 
+/** An aspect or basic card that is not a player side scheme (`engine-only.increase-amount-from-play`). */
+const ASPECT_OR_BASIC_PLAYED = {
+  anyOf: [{ classification: "aspect" }, { classification: "basic" }],
+  not: { playerSideScheme: true },
+} as const;
+
 export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
+  // "Put each into play in the villain's game area" (`ff-campaign-cards-dh` booklet p. 10, #1198):
+  // `putIntoPlay.villainArea`, an obligation no player holds, whose abilities any player may resolve.
+  "engine-only.put-into-villain-area": action(
+    putIntoPlay(find(query("obligation", { name: "Extinguish Fires" })), you, { villainArea: true }),
+  ),
+  // Extinguish Fires' "When Defeated: Flip this card." on an obligation that holds threat (#1198): defeated when its
+  // last threat is removed, as a side scheme is (`RuleSpec defeatedWithoutThreat`).
+  "engine-only.defeated-without-threat": constant(defeatedWithoutThreat()),
+  // "After you play an Aerial or Fire event that damages an enemy, place 1 flame counter on that enemy. If they have 3
+  // or more flame counters on them, remove each flame counter and deal 3 damage to them." (community pack
+  // `ff-player-cards-dh`, Afterburn; #1202): `cardPlayed`'s `damagedEnemies` result, each enemy as `playedDamagedEnemies`.
+  "engine-only.played-event-damaged": heroResponse(
+    on.youPlayedEventThat(query("event", { anyTrait: [trait("Aerial"), trait("Fire")] }), { damagesEnemy: true }),
+    forEachCard(
+      "enemy",
+      playedDamagedEnemies,
+      addCounters("flame", 1, chosen("enemy")),
+      ifThen(valueAtLeast(countersOn(chosen("enemy"), "flame"), 3), [
+        removeEachCounterFrom(chosen("enemy"), "flame"),
+        dealDamage(3, chosen("enemy")),
+      ]),
+    ),
+  ),
+  // "After you remove any amount of threat from 2 or more schemes with a single event" (community pack
+  // `ff-player-cards-dh`, Force Majeure; #1203): `cardPlayed`'s `threatRemovedFromSchemes` result.
+  "engine-only.played-event-schemes": heroResponse(
+    on.youPlayedEventThat(query("event"), { threatRemovedFromAtLeast: 2 }),
+    { cost: exhaustThis },
+    giveTough(yourIdentity),
+  ),
   // Agile X: "reduce damage taken from undefended villain and villainous attacks by X" (`reduceDamageTaken`'s
   // `onlyUndefended` and `onlyAttacker`).
   "engine-only.agile": constant(agile(1, { categories: ["hero"], controller: "you" })),
@@ -136,6 +235,19 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   "engine-only.per-player-blank": action(blankTextBoxForPlayers(self, eachPlayer, "endOfPhase")),
   // "When [your hero] uses a basic power, you may give him a boost card" (`giveBasicPowerBoostCard`).
   "engine-only.basic-power-boost": heroInterrupt(on.basicPowerUsing(YOUR_IDENTITY), giveBasicPowerBoostCard()),
+  // "An ally you control uses a basic power ... it does not take consequential damage for this use." (community pack
+  // `alicia-masters-est`, Clay; #1178): `BasicPowerTerms.character` as a query, and `noConsequentialDamage`.
+  "engine-only.ally-basic-power-no-consequential": action(
+    {
+      while: canUseBasicPower(["attack", "thwart"], you, {
+        character: query("ally", { controller: "you" }),
+        noConsequentialDamage: true,
+      }),
+    },
+    basicPowerBy(you, ["attack", "thwart"], {
+      terms: { character: query("ally", { controller: "you" }), noConsequentialDamage: true },
+    }),
+  ),
   // A tagged ability with no trigger ("speech bubbles"; `AbilityTriggerSpec special.tag`): "Draw 1 card now".
   "engine-only.tagged": tagged("pinkBubble", draw(1)),
   // "Resolve whatever is written in a PINK BUBBLE in play" (`resolveSpecials` `tag` and `pick: "one"`).
@@ -163,6 +275,31 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // "You cannot flip [a card] until the start of the next villain phase" (`applyRuleUntil` with a `cannotFlip` rule).
   "engine-only.lasting-flip-lock": action(
     applyRuleUntil({ kind: "cannotFlip", target: query("upgrade", { controller: "you" }) }, "nextVillainPhaseBegins"),
+  ),
+  // "After you discard a tough status card from The Thing, your attacks deal 1 additional damage until the end of the
+  // phase" (community pack `the-thing-dh`, Take That!; #1182): a lasting `attacksDealExtraDamage` rule with `attacker`.
+  "engine-only.attacks-deal-additional-damage-until": response(
+    on.statusDiscarded("tough", YOUR_IDENTITY),
+    attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase"),
+  ),
+  // "After you heal 4 or more damage from Ben Grimm, give him a tough status card" (community pack `the-thing-dh`,
+  // Ever-Lovin' Blue-Eyed Thing; #1165): `on.healed` `byYou`, which hears your basic recovery's healing too. `byYou`
+  // is for text that says "you heal"; for "after Ben Grimm heals" (any source) leave it out.
+  "engine-only.healed": response(after.healed(YOUR_IDENTITY, { atLeast: 4, byYou: true }), giveTough(yourIdentity)),
+  // "After you pay for an event using a [energy] resource, …" (community pack `namor-ody`, Neptune's Trident; #1175):
+  // `on.youPaidFor`, a response after the costs are paid and before that event resolves.
+  "engine-only.paid-for": response(after.youPaidFor(query("event"), { using: "energy" }), draw(1)),
+  // "When Namor is targeted by another friendly character's Action, …" (community pack `namor-ody`, Arrogance; #1177):
+  // `TriggerEvent targetChosen`, raised before the targeting effect resolves.
+  "engine-only.targeted": interrupt(
+    on.targeted("self", { byTiming: "action", byOther: true, byFriendly: true }),
+    draw(1),
+  ),
+  // "The minion with the lowest SCH gets +1 ATK and +1 SCH" (community pack `the-thing-dh`, Pulling The Strings;
+  // #1181): `TargetQuery.rankedBy`, a constant's target ranked by a stat among the cards in play.
+  "engine-only.ranked-by": constant(
+    gets("atk", 1, lowestBy(query("minion"), "sch")),
+    gets("sch", 1, lowestBy(query("minion"), "sch")),
   ),
   // "Discard 1 upgrade you control at random" (`CardSelector ref.random`: a seeded random pick among cards in play).
   "engine-only.random-in-play": action(
@@ -345,9 +482,229 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
       }),
     },
   ),
+  // "Action: Exhaust Yancy Street Gang → deal 1 damage to a character. This damage gains piercing. If a tough status
+  // card was discarded this way, ready Yancy Street Gang." (community pack `the-thing-dh`): damage that is no attack's
+  // with piercing (`EffectSpec dealDamage.piercing`), and its `<bind>.toughDiscarded` result.
+  "engine-only.piercing-damage": action(
+    { cost: exhaustThis },
+    chooseTarget("character", query("character")),
+    dealDamage(1, chosen("character"), { piercing: true, bind: "hit" }),
+    ifThen(varAtLeast("hit.toughDiscarded"), ready(self)),
+  ),
+  // "Play a card from your hand, reducing its cost by 1. If you do, …" (Matter Manipulation, community pack
+  // `powerhouse-dh`; #1173): `playFromHand.bind`, `<bind>.count` 1 once a card is played.
+  "engine-only.play-if-you-do": action(
+    playFromHandReducingCost(1, you, { optional: true, bind: "played" }),
+    ifThen(varAtLeast("played.count"), draw(1)),
+  ),
+  // "Change your form. Then, if you changed to [Invisible] …" (Spectral Shift, community pack `invisible-woman-dh`;
+  // #1173): `changeForm.bind`, `<bind>.changed` 0 when the change was stopped.
+  // The same play gated on whether one can be made: "play a card from your hand, reducing its cost by 1" is offered only
+  // while a card could be played with that reduction (`canPlayFromHand` with `reduction`; Matter Manipulation,
+  // community pack `powerhouse-dh`).
+  "engine-only.play-if-playable-reduced": action(
+    ifThen(
+      canPlayFromHand(undefined, you, { kind: "const", value: 1 }, { ignoreActionTiming: true }),
+      playFromHandReducingCost(1, you, { bind: "played" }),
+    ),
+  ),
+  "engine-only.change-form-if-changed": action(
+    changeForm(you, undefined, { bind: "shift" }),
+    ifThen(allOf(varAtLeast("shift.changed"), youHaveTrait(trait("Invisible"))), draw(1)),
+  ),
+  // "Threat can only be removed from this scheme by Brainstorm's 'String Theory' ability." (Broad Theory, community
+  // pack `brainstorm-dh`; #1168): `threatCannotBeRemoved` with `exceptAbility`, here naming the example above.
+  "engine-only.only-ability-removes-threat": constant(
+    onlyAbilityRemovesThreat({ self: true }, "engine-only.piercing-damage"),
+  ),
+  // "Interrupt: When an enemy attacks you, choose another character in play to be the target of that attack" (Change
+  // of Plans, community pack `alicia-masters-est`; #1179): `retargetAttack` onto any character, an enemy included,
+  // chosen with `TargetQuery.canTakeEnemyAttackInProgress`.
+  "engine-only.retarget-enemy-attack": heroInterrupt(
+    on.enemyAttacks({ categories: ["enemy"] }, { againstYou: true }),
+    chooseTarget("newTarget", ANOTHER_CHARACTER_FOR_ENEMY_ATTACK),
+    retargetAttack(chosen("newTarget")),
+  ),
+  // "Response: After you exhaust Valeria Richards, …" (community pack `brainstorm-dh`, Brainstorm; #1166):
+  // `on.exhausted` `byYou`, heard after an exhaust cost, a basic power or an effect of yours.
+  "engine-only.exhausted": response(after.exhausted("self", { byYou: true }), draw(1)),
   "engine-only.generates-for-aspect": resource(
     { wild: 1 },
     { cost: exhaustThis, generatesFor: query([], { aspect: "pool" }) },
+  ),
+  // "Attached character cannot use basic powers" (community pack `alicia-masters-est`, Bound; #1174): its thwart half,
+  // `cannotThwart` with `basicOnly`; "(thwart)" abilities stay usable.
+  "engine-only.cannot-basic-thwart": constant(cannotMakeBasicThwarts()),
+  // Its defense half: `cannotDefend` with `basicOnly`; "(defense)" abilities stay usable.
+  "engine-only.cannot-basic-defend": constant(cannotMakeBasicDefenses()),
+  // "You cannot spend cards with a printed [wild] resource." (community pack `powerhouse-dh`, Restrained Wild Side;
+  // #1174): the `cannotSpendCards` rule.
+  "engine-only.cannot-spend-cards": constant(cannotSpendCards(you, { printedResource: "wild" })),
+  // "Interrupt: When you discard The Silver Surfboard, …" (community pack `silver-surfer-dh`; #1176): discarded by you,
+  // as a cost you pay, by a player card effect you resolve, or by an encounter effect you resolve that discards a card
+  // you control however it was picked (a choice, a superlative such as "the upgrade you control with the lowest cost",
+  // or a bound target; RRG v1.8 "You, Your", p. 49) (`EventPattern.discardedByYou`, `cardLeavesPlay.discardedBy`).
+  "engine-only.discarded-by-you": interrupt(on.playerCardDiscardedFromPlay({ who: "self", by: "you" }), draw(1)),
+  // "After you spend a [Superpower] card as a resource or discard it from your hand without it being played, return it
+  // to your hand." (Mister Fantastic's Flexibility, community pack `mister-fantastic-dh`; #1176): `cardSpentFromHand`,
+  // and `cardDiscardedFromHand` with the discard down to hand size (`how: "handSize"`).
+  "engine-only.card-spent-from-hand": response(
+    on.either(
+      on.cardSpentFromHand({ card: query([], { trait: trait("Superpower") }), yours: true }),
+      on.cardDiscardedFromHand({
+        card: query([], { trait: trait("Superpower") }),
+        yours: true,
+        how: ["effect", "cost", "handSize"],
+      }),
+    ),
+    moveCards(cards(eventTarget), "hand"),
+  ),
+  // "… shuffle the bottom-most 4 cards from your discard pile into your deck." (Atlantis, community pack `namor-ody`;
+  // #1176): `zone` with `bottom`.
+  "engine-only.zone-bottom": action(moveCards(zone("discard", you, { bottom: 4 }), "deckShuffle")),
+  // "Deal X damage to a character you control → …" (Twice the Genius, community pack `powerhouse-dh`; #1172): X the
+  // payer's pick (`chooseXCost`), dealt by a value-sized `damageCardsCost` and read by the effects.
+  "engine-only.choose-x-damage": action(
+    {
+      cost: [chooseXCost({ max: 5 }), damageCardsCost(query(["identity", "ally"], { controller: "you" }), varOf("x"))],
+    },
+    draw(varOf("x")),
+  ),
+  // "Deal X damage to a character you control → … If a Genius was damaged this way, …" (Twice the Genius, community pack
+  // `powerhouse-dh`): `damageCardsCost`'s `bindDamaged`, the characters that took the cost's damage after prevention
+  // (slot `hit`) and the damage taken (`hit.amount`), read once the cost's damage has resolved.
+  "engine-only.damage-cost-bind-damaged": action(
+    {
+      cost: [
+        chooseXCost({ max: 5 }),
+        damageCardsCost(query(["identity", "ally"], { controller: "you" }), varOf("x"), { bindDamaged: "hit" }),
+      ],
+    },
+    ifThen(
+      refMatches(chosen("hit"), query([], { trait: trait("Genius") }), { anywhere: true }),
+      draw(varOf("hit.amount")),
+      draw(1),
+    ),
+  ),
+  // The same with the character picked by `dealDamageToChosenCost`.
+  "engine-only.choose-x-deal-damage": action(
+    { cost: [chooseXCost({ max: 5 }), dealDamageToChosenCost(query(["identity", "ally"]), varOf("x"))] },
+    draw(varOf("x")),
+  ),
+  // "When you recover, reduce your REC by X → shuffle X Powerhouse cards …" (Franklin Richards, `powerhouse-dh`; #1172):
+  // `reduceStatCost`, for that recovery only.
+  "engine-only.reduce-stat": alterEgoInterrupt(
+    on.basicRecovery(YOUR_IDENTITY),
+    { cost: reduceStatCost("rec") },
+    draw(varOf("x")),
+  ),
+  // "Discard any number of tough status cards from characters you control → (3 damage for each)" (Forceful, community
+  // pack `invisible-woman-dh`; #1172): `discardStatusesCost`, the count bound.
+  "engine-only.discard-statuses": action(
+    { cost: discardStatusesCost("tough", query(["identity", "ally"], { controller: "you" }), { bind: "n" }) },
+    draw(varOf("n")),
+  ),
+  // "Remove all flame counters from X enemies → … heal 1 damage for each flame counter removed this way" (Radiate,
+  // community pack `human-torch-dh`; #1172): `chooseTargetCost` with a count, `removeAllCounters` summed over its slot.
+  "engine-only.choose-targets-remove-all": action(
+    {
+      cost: {
+        ...chooseTargetCost(query(["minion", "villain"], { hasCounter: "flame" }), "flamed", { bind: "n" }),
+        ...removeAllCounters("flame", { from: chosen("flamed"), bind: "x" }),
+      },
+    },
+    draw(varOf("x")),
+  ),
+  // "Remove all flame counters from X enemies →" on an event printed with cost X (Radiate's Action, community pack
+  // `human-torch-dh`; review of #1172): the pick sized by the X paid (`count: varOf("x")`, `InPlayCostPick.count`).
+  "engine-only.choose-targets-count-x": action(
+    {
+      minX: 1,
+      cost: {
+        ...chooseTargetCost(query(["minion", "villain"], { hasCounter: "flame" }), "flamed", { count: varOf("x") }),
+        ...removeAllCounters("flame", { from: chosen("flamed"), bind: "removed" }),
+      },
+    },
+    draw(varOf("removed")),
+  ),
+  // "Remove a counter from a [[Tech]] upgrade →" (Energy Surge, community pack `infamous-iron-man-aqt`; #1172): a
+  // counter cost of any type, read off the upgrade the cost chooses.
+  "engine-only.any-counter-cost": alterEgoAction(
+    {
+      cost: {
+        ...chooseTargetCost(query("upgrade", { controller: "you", trait: trait("Tech") }), "tech"),
+        ...removeCounter("any", 1, { from: chosen("tech") }),
+      },
+    },
+    draw(1),
+  ),
+  // "Cards in your hand with the Tactic trait gain Focus." (Brainstorming, community pack `brainstorm-dh`; #1169): a
+  // keyword grant to hand cards (`inHandOf`). The keyword's cost reduction is the engine's.
+  "engine-only.focus-in-hand": constant(gainsKeyword({ name: "focus" }, { trait: trait("TACTIC"), inHandOf: you })),
+  // "If you paid for this card using only Focus resources" (#1169): `paidWithOnlyKeyword`.
+  "engine-only.paid-only-with-keyword": action(ifThen(paidWithOnlyKeyword("focus"), draw(1))),
+  // "Alter-Ego Action: Spend 3 Focus resources → discard this obligation." (Strained Relationships, `brainstorm-dh`;
+  // #1169): `spendWithKeyword`.
+  "engine-only.spend-with-keyword": alterEgoAction({ cost: spendWithKeyword(3, "focus") }, draw(1)),
+  // "When The Maker would take 3 or less damage from an attack, if he has a tough status card, prevent all of that
+  // damage (he keeps the tough card)." (community pack `brainstorm-dh`; #1170): `preventsAttackDamageAtMost`.
+  "engine-only.prevents-attack-damage-at-most": constant(
+    preventsAttackDamageAtMost(3, { while: hasStatus(self, "tough") }),
+  ),
+  // "After Iron Man prevents any amount of damage, ... X is the amount of damage prevented" (The Iron Mage, community
+  // pack `infamous-iron-man-aqt`; #1180): `on.damagePrevented`, whatever prevented it, with the total as `eventAmount`.
+  "engine-only.damage-prevented": response(on.damagePrevented({ to: YOUR_IDENTITY }), draw(eventAmount)),
+  // Deep: "While there are 15 or fewer cards remaining in the encounter deck, this card gains quickstrike" (community
+  // pack Namor, Atlantean Wilds; #1199): `encounterDeckCount`, here of the deck this card belongs to.
+  "engine-only.encounter-deck-count": constant(
+    gainsKeyword({ name: "quickstrike" }, { self: true }, { while: valueAtMost(encounterDeckCount(self), 15) }),
+  ),
+  // "Heal 2 damage from each hero for each card remaining in the Stabilized Powers deck" (Super-Skrull, DesignHacker's
+  // Fantastic Four; #1191): `scenarioDeckCountOf`, the deck the scenario's `separateDecks` declares.
+  "engine-only.scenario-deck-count": action(heal(scaled(scenarioDeckCountOf("Stabilized Powers"), { times: 2 }), self)),
+  // "Hero Interrupt: When a hero uses a basic power to thwart this scheme, they may use their ATK instead of their
+  // THW." (Insectoid Ambush, community pack Annihilus; #1200): `useAtkInsteadOfThw`, `on.thwarts` with `target`.
+  "engine-only.use-atk-instead-of-thw": heroInterrupt(
+    on.thwarts(query("hero"), { basic: true, target: { self: true } }),
+    useAtkInsteadOfThw(),
+  ),
+  // "The villain attacks the Vibranium Vault. If no attack was made this way, they activate instead." (Break In,
+  // DesignHacker's Doom (Vibranium Heist); #1201): `enemyAttack.targetCard`, an enemy attack activation against a card
+  // that is no character, which any player may defend; `<bind>.made` 0 when no attack was made.
+  "engine-only.enemy-attacks-card": whenRevealed(
+    enemyAttacksCard(theVillain, named("Vibranium Vault"), { bind: "vault" }),
+    ifThen(not(varAtLeast("vault.made")), enemyActivates(theVillain)),
+  ),
+  // "When an aspect or basic card would remove threat, deal damage or heal, increase that amount by 1." (Empowerment,
+  // community pack `powerhouse-dh`; #1171): `increaseAmount` on each pending event, heard through `fromPlayOf` (owner
+  // ruling 2026-12-04: only what such a card does as it is played; player side schemes do not count).
+  "engine-only.increase-amount-from-play": forcedInterrupt(
+    on.either(
+      on.threatRemoved(undefined, { fromPlayOf: ASPECT_OR_BASIC_PLAYED }),
+      on.damage(query("character"), { fromPlayOf: ASPECT_OR_BASIC_PLAYED }),
+      on.wouldHeal(query("character"), { fromPlayOf: ASPECT_OR_BASIC_PLAYED }),
+    ),
+    { wouldBeDealt: true },
+    increaseAmount(1),
+  ),
+  // "When Revealed: Shuffle the selected modular set into the encounter deck." (a main scheme that set modular sets aside
+  // with itself, DesignHacker's Doctor Doom; #1193): `shuffleInBoundModularSet`, the sets bound to this card.
+  "engine-only.shuffle-in-bound-modular-set": whenRevealed(shuffleInBoundModularSet()),
+  // "After a card is discarded from your deck by a card's ability" read by where it was discarded to (`eventIs: { at }`
+  // on `cardDiscardedFromDeck`; community pack `hulk-angry-bf`, Don't Make Me Angry): a raw pattern, no builder reads it.
+  "engine-only.deck-discard-at": response(
+    { on: "cardDiscardedFromDeck", playerIs: "controller", eventIs: { at: "discard" } },
+    draw(1),
+  ),
+  // "Hero Response: After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech
+  // upgrade you control." once the paid card is in play (Magic and Technology, community pack `infamous-iron-man`;
+  // #1208): `afterThatCardPlayed`, tied to the play of the card paid for rather than the next card played.
+  "engine-only.after-that-card-played": heroResponse(
+    on.youSpendThis({ toPlay: query(["upgrade", "event"]) }),
+    afterThatCardPlayed(
+      eventTarget,
+      addCounters("allPurpose", 1, each(query("upgrade", { trait: trait("Tech"), controller: "you" }))),
+    ),
   ),
 };
 

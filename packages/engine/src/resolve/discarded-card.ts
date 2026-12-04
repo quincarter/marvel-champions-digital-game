@@ -289,6 +289,8 @@ const AMOUNT_KINDS: ReadonlySet<string> = new Set([
   "damage",
   "dealtEncounterCount",
   "deckCount",
+  "encounterDeckCount",
+  "scenarioDeckCount",
   "defeatExcessDamage",
   "defeatExcessThreat",
   "distinctAspects",

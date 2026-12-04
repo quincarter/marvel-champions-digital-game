@@ -124,7 +124,7 @@ export function validateBuiltinPack(pack: BuiltinPack, options: BuiltinValidateO
       add(`abilities/${id}`, `could not be checked: ${errorText(error)}`);
     }
   }
-  for (const feature of dslFeatures(pack.abilities)) {
+  for (const feature of dslFeatures(pack.abilities, [], { cards: pack.cards, scenarios: pack.scenarios })) {
     if (!supported.has(feature)) add("abilities", `uses DSL feature "${feature}", which this game version lacks`);
   }
 

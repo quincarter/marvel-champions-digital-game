@@ -1,12 +1,47 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { AbilityRegistry } from "@mc/engine";
-import { heroAction, thwartAScheme } from "@mc/cards";
-import { dslFeatures, SUPPORTED_DSL_FEATURES, TARGET_QUERY_FIELDS } from "./features.js";
+import {
+  canPlayFromHand,
+  heroAction,
+  heroInterrupt,
+  on,
+  playFromHandReducingCost,
+  query,
+  thwartAScheme,
+} from "@mc/cards";
+import type { AnyCard, PackIdentityPrinting } from "@mc/content";
+import { assemblePack, loadPackSource } from "./build.js";
+import {
+  CARD_DATA_FEATURES,
+  dslFeatures,
+  RELEASED_KEYWORD_NAMES,
+  EVENT_PATTERN_FIELDS,
+  RELEASED_EVENT_PATTERN_FIELDS,
+  SUPPORTED_DSL_FEATURES,
+  TARGET_QUERY_FIELDS,
+} from "./features.js";
 import { definePackAbilities } from "./define.js";
 import tiny from "./fixtures/tiny-pack/abilities/index.js";
+import { TINY_PACK_DIR } from "./fixtures/load.js";
+import { validatePack } from "./validate.js";
 
 describe("dslFeatures", () => {
+  it("a triggered ability's `while` predicate is walked as an expression, its fields never trigger options", () => {
+    const played = query(["event"], { anyOf: [{ classification: "basic" }, { classification: "aspect" }] });
+    const registry = {
+      "x.p.01.gated": heroInterrupt(
+        on.encounterCardRevealed(query(["treachery"])),
+        { while: canPlayFromHand(played, undefined, { kind: "const", value: 1 }) },
+        playFromHandReducingCost(1, undefined, { filter: played }),
+      ),
+    } as unknown as AbilityRegistry;
+    const features = dslFeatures(registry);
+    expect(features.filter((f) => f.startsWith("trigger-option:while."))).toEqual([]);
+    const supported = new Set(SUPPORTED_DSL_FEATURES);
+    expect(features.filter((f) => !supported.has(f))).toEqual([]);
+  });
+
   it("lists the features of a known registry, sorted", () => {
     const features = dslFeatures(tiny);
     expect(features).toEqual([...features].sort());
@@ -189,6 +224,70 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("event:endPhaseCardsReadied");
     // "After an identity-specific card is discarded by an ability" from a hand ("Don't Make Me Angry!", #922).
     expect(SUPPORTED_DSL_FEATURES).toContain("event:cardDiscardedFromHand");
+    // "After you spend a [Superpower] card as a resource" (`mister-fantastic-dh` Flexibility, #1176).
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:cardSpentFromHand");
+    // "After you pay for an event using a [energy] resource" (`namor-ody` Neptune's Trident, #1175).
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:cardPaidFor");
+    // "The bottom-most 4 cards from your discard pile" (`namor-ody` Atlantis, #1176).
+    expect(SUPPORTED_DSL_FEATURES).toContain("expr:zone.bottom");
+    // "An ally you control uses a basic power ... no consequential damage for this use" (`alicia-masters-est` Clay, #1178).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:basicPowerBy.terms.character.query");
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:basicPowerBy.terms.noConsequentialDamage");
+    expect(SUPPORTED_DSL_FEATURES).toContain("expr:canUseBasicPower.terms.noConsequentialDamage");
+    // "Choose another character in play to be the target of that attack", an enemy included (Change of Plans, #1179).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:retargetAttack");
+    expect(SUPPORTED_DSL_FEATURES).toContain("query:canTakeEnemyAttackInProgress");
+    // "This damage gains piercing", damage that is no attack's (`the-thing-dh` Yancy Street Gang, #1167).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:dealDamage.piercing");
+    // "When an aspect or basic card would remove threat, deal damage or heal, increase that amount by 1"
+    // (`powerhouse-dh` Empowerment, #1171).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:increaseAmount");
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:healDamage");
+    // "After you play an event that damages an enemy … on that enemy" (Afterburn, #1202): `cardPlayed` with its
+    // `damagedEnemies` result, each enemy walked with `forEachCard`. The result keys and slot names are literals,
+    // which the walk does not record, so these are the features a pack using them needs.
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:cardPlayed");
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:forEachCard");
+    // "After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech upgrade you
+    // control" once that card is played (`infamous-iron-man` Magic and Technology, #1208): its effects are walked.
+    const tied = dslFeatures(
+      raw({
+        trigger: { kind: "action" },
+        effects: [{ kind: "afterThatCardPlayed", card: { kind: "eventTarget" }, effects: [{ kind: "addCounters" }] }],
+      }),
+    );
+    expect(tied).toEqual(expect.arrayContaining(["effect:afterThatCardPlayed", "effect:addCounters"]));
+    expect(SUPPORTED_DSL_FEATURES).toEqual(expect.arrayContaining([...tied]));
+    // "If you do" after an effect's play, and "if you changed" after a change of form (#1173).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:playFromHand.bind");
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:changeForm.bind");
+    // "Threat can only be removed from this scheme by Brainstorm's 'String Theory' ability" (`brainstorm-dh`, #1168).
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:threatCannotBeRemoved.exceptAbility");
+    // "After you exhaust Valeria Richards" (`brainstorm-dh` Brainstorm, #1166).
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:cardExhausted");
+    // "When Namor is targeted by another friendly character's Action" (`namor-ody` Arrogance, #1177).
+    expect(SUPPORTED_DSL_FEATURES).toContain("event:targetChosen");
+    // "You cannot spend cards with a printed [wild] resource" (`powerhouse-dh` Restrained Wild Side, #1174) and
+    // "Attached character cannot use basic powers" (`alicia-masters-est` Bound, #1174).
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotSpendCards");
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotSpendCards.cards");
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotThwart.basicOnly");
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:cannotDefend.basicOnly");
+    // The Focus keyword (`brainstorm-dh` Brainstorming and Strained Relationships, #1169): "cards in your hand ... gain
+    // Focus", "if you paid using only Focus resources", "Spend 3 Focus resources →".
+    for (const feature of [
+      "query:inHandOf",
+      "expr:paidWithOnlyKeyword",
+      "expr:paidWithOnlyKeyword.keyword",
+      "cost:resources",
+      "cost:resourcesWithKeyword",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // DesignHacker's Fantastic Four campaign obligations (#1198): "put each into play in the villain's game area", and
+    // "When Defeated: Flip this card" on an obligation whose last threat is removed.
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:putIntoPlay.villainArea");
+    expect(SUPPORTED_DSL_FEATURES).toContain("rule:defeatedWithoutThreat");
     // "Generate a [wild] resource for an upgrade ability" (With Great Firepower, #890 item 3).
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:generatesForAbility");
     // "Resolve an 'Action' ability on a card you control", out of turn and paying its cost (War Machine Armor, item 6).
@@ -197,6 +296,59 @@ describe("dslFeatures", () => {
     expect(SUPPORTED_DSL_FEATURES).toContain("ability:activeIn");
     // Exposed as counters: attacks deal 1 additional damage per counter on the attacked character (item 10).
     expect(SUPPORTED_DSL_FEATURES).toContain("rule:attacksDealExtraDamage.perCounterOnTarget");
+    // "Your attacks deal 1 additional damage until the end of the phase" (`the-thing-dh` Take That!, #1182): the rule
+    // held by `applyRuleUntil`, scoped to your identity's attacks.
+    for (const feature of [
+      "expr:attacksDealExtraDamage",
+      "expr:attacksDealExtraDamage.amount",
+      "expr:attacksDealExtraDamage.target",
+      "expr:attacksDealExtraDamage.attacker",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // Deep, "while there are 15 or fewer cards remaining in the encounter deck" (Namor, #1199), and "they may use their
+    // ATK instead of their THW" on a basic thwart of this scheme (Insectoid Ambush, #1200).
+    for (const feature of [
+      "expr:encounterDeckCount",
+      "expr:encounterDeckCount.of",
+      "effect:modifyBasicPower.useStat",
+      "event:thwart",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "Heal 2 damage for each card remaining in the Stabilized Powers deck" (Super-Skrull, #1191).
+    expect(SUPPORTED_DSL_FEATURES).toContain("expr:scenarioDeckCount");
+    // Costs with a chosen or variable size (#1172): "deal X damage to a character you control →" (`powerhouse-dh` Twice
+    // the Genius), "reduce your REC by X →" (Franklin Richards), "discard any number of tough status cards from
+    // characters you control →" (`invisible-woman-dh` Forceful).
+    for (const feature of [
+      "cost:chooseX",
+      "cost:chooseX.bind",
+      "cost:damageCards.amount",
+      "cost:dealDamage.amount",
+      "cost:reduceStat",
+      "cost:reduceStat.stat",
+      "cost:discardStatuses",
+      "cost:discardStatuses.status",
+      "cost:chooseTargets",
+      "cost:chooseTargets.bind",
+      "cost:chooseTargets.count",
+      "cost:spendCounters.all",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "When The Maker would take 3 or less damage from an attack, ... prevent all of that damage" (`brainstorm-dh`,
+    // #1170) and "After Iron Man prevents any amount of damage" (`infamous-iron-man-aqt` The Iron Mage, #1180).
+    for (const feature of [
+      "rule:preventAttackDamageAtMost",
+      "rule:preventAttackDamageAtMost.amount",
+      "rule:preventAttackDamageAtMost.while",
+      "event:damageTotalPrevented",
+    ]) {
+      expect(SUPPORTED_DSL_FEATURES).toContain(feature);
+    }
+    // "The villain attacks Vibranium Vault. (This attack can be defended against.)" (Doom (Vibranium Heist), #1201).
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:enemyAttack.targetCard");
   });
 
   it("TARGET_QUERY_FIELDS is every field of the engine's TargetQuery interface", () => {
@@ -204,5 +356,240 @@ describe("dslFeatures", () => {
     const body = source.slice(source.indexOf("export interface TargetQuery {"));
     const declared = [...body.slice(0, body.indexOf("\n}")).matchAll(/^ {2}readonly (\w+)\??:/gm)].map((m) => m[1]);
     expect([...TARGET_QUERY_FIELDS].sort()).toEqual([...declared].sort());
+  });
+
+  it("EVENT_PATTERN_FIELDS is every field of the engine's EventPattern interface", () => {
+    const source = readFileSync(fileURLToPath(new URL("../../engine/src/abilities.ts", import.meta.url)), "utf8");
+    const body = source.slice(source.indexOf("export interface EventPattern {"));
+    const declared = [...body.slice(0, body.indexOf("\n}")).matchAll(/^ {2}readonly (\w+)\??:/gm)].map((m) => m[1]);
+    expect([...EVENT_PATTERN_FIELDS].sort()).toEqual([...declared].sort());
+  });
+
+  it("RELEASED_EVENT_PATTERN_FIELDS is the released EventPattern less this branch's fields", () => {
+    const added = EVENT_PATTERN_FIELDS.filter((field) => !RELEASED_EVENT_PATTERN_FIELDS.has(field));
+    expect(added.sort()).toEqual(["discardedByYou", "fromPlayOf", "paidUsing"]);
+  });
+
+  it("records nothing for a pattern released apps already read", () => {
+    // Released apps list no `pattern*:` key and refuse unknown ones (`loadPackRuntime`), so an existing pack rebuilt
+    // with this SDK must not start needing one.
+    const registry = {
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: {
+            on: "cardDiscardedFromHand",
+            selfIs: "target",
+            playerIs: "controller",
+            eventIs: { how: ["effect", "cost"], counterType: "fisk" },
+            requireResults: { damage: 1, lastThreatRemoved: 1 },
+            resultsAtMost: { damage: 0 },
+            eventAtLeast: { amount: 1 },
+            anyOf: [{ on: "removeThreat", fromAttack: true }],
+          },
+        },
+        effects: [],
+      },
+    } as unknown as AbilityRegistry;
+    expect(dslFeatures(registry).filter((f) => f.startsWith("pattern"))).toEqual([]);
+  });
+
+  it("records the pattern fields, result keys, event fields and enum values added since", () => {
+    const registry = {
+      "x.p.01.a": {
+        trigger: {
+          kind: "response",
+          on: {
+            on: "cardDiscardedFromHand",
+            playerIs: "controller",
+            eventIs: { how: ["handSize", "cost"], discardedBy: "p1" },
+            requireResults: { damagedEnemies: 1, damage: 1 },
+            eventAtLeast: { prevented: 1 },
+            anyOf: [
+              { on: "removeThreat", requireResults: { threatRemovedFromSchemes: 1 } },
+              { on: "cardLeavesPlay", discardedByYou: true },
+            ],
+          },
+        },
+        effects: [],
+      },
+    } as unknown as AbilityRegistry;
+    expect(dslFeatures(registry).filter((f) => f.startsWith("pattern"))).toEqual([
+      "pattern-is:discardedBy",
+      "pattern-is:how.handSize",
+      "pattern-number:prevented",
+      "pattern-result:damagedEnemies",
+      "pattern-result:threatRemovedFromSchemes",
+      "pattern:discardedByYou",
+    ]);
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists the pattern fields this branch added", () => {
+    for (const key of [
+      "pattern:discardedByYou",
+      "pattern:paidUsing",
+      "pattern:fromPlayOf",
+      "pattern-is:how.handSize",
+      "pattern-result:damagedEnemies",
+      "pattern-result:threatRemovedFromSchemes",
+    ])
+      expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
+    expect(SUPPORTED_DSL_FEATURES).not.toContain("pattern:playerIs");
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists the bound modular set shuffle (#1193)", () => {
+    expect(SUPPORTED_DSL_FEATURES).toContain("effect:shuffleInSetAsideModularSet.boundToSelf");
+  });
+});
+
+describe("card data features", () => {
+  const identity = (deckbuilding: object, extra: object = {}): unknown => ({
+    id: "x.p.01a",
+    type: "hero_identity",
+    deckbuilding,
+    ...extra,
+  });
+  const scheme = (stage: object): unknown => ({
+    id: "x.p.10a",
+    type: "main_scheme",
+    stages: [{ stageNumber: 1 }, stage],
+  });
+  const keysOf = (cards: readonly unknown[], printings: readonly unknown[] = []): readonly string[] =>
+    dslFeatures({}, [], { cards, printings });
+
+  it("records each later card field the pack uses", () => {
+    expect(keysOf([scheme({ stageNumber: 2, completionToCardText: true })])).toEqual(["card:completionToCardText"]);
+    expect(keysOf([identity({ copyLimits: [{ filter: { anyAspect: true }, max: 1 }] })])).toEqual([
+      "identity:copyLimits",
+    ]);
+    expect(keysOf([identity({ alliesShareTrait: {} })])).toEqual(["identity:alliesShareTrait"]);
+    expect(keysOf([identity({ offAspectAllowance: { maxCardsPerAspect: 2 } })])).toEqual([
+      "identity:offAspectAllowance.maxCardsPerAspect",
+    ]);
+    expect(keysOf([identity({}, { alternatePrintings: [{ id: "x.p.01c", name: "Guardian" }] })])).toEqual([
+      "identity:alternatePrintings",
+    ]);
+    expect(keysOf([], [{ id: "x.p.90", identityCardId: "01001a", name: "Future Foundation" }])).toEqual([
+      "pack:printings",
+    ]);
+    // A paired printing's alter-ego face (The Thing's 01c/01d), on an identity or in the pack's printings.
+    const paired = { id: "x.p.01c", name: "Guardian", alterEgo: { id: "x.p.01d" } };
+    expect(keysOf([identity({}, { alternatePrintings: [paired] })])).toEqual([
+      "identity:alternatePrintings",
+      "identity:alternatePrintings.alterEgo",
+    ]);
+    expect(keysOf([], [{ ...paired, id: "x.p.90", identityCardId: "01001a" }])).toEqual([
+      "identity:alternatePrintings.alterEgo",
+      "pack:printings",
+    ]);
+  });
+
+  it("records a keyword released apps do not know, on a card, a face or a printing (Focus, #1169)", () => {
+    const focus = { name: "focus" };
+    expect(keysOf([{ id: "x.p.03", type: "event", keywords: [focus] }])).toEqual(["keyword:focus"]);
+    expect(keysOf([identity({}, { hero: { keywords: [focus] } })])).toEqual(["keyword:focus"]);
+    expect(keysOf([], [{ id: "x.p.90", identityCardId: "01001a", name: "FF", hero: { keywords: [focus] } }])).toEqual([
+      "keyword:focus",
+      "pack:printings",
+    ]);
+    expect(
+      keysOf([{ id: "x.p.04", type: "ally", keywords: [{ name: "guard" }, { name: "retaliate", value: 1 }] }]),
+    ).toEqual([]);
+  });
+
+  it("every keyword name this build knows is released or listed as a card data feature", async () => {
+    const { KNOWN_KEYWORD_NAMES } = await import("@mc/content");
+    for (const name of KNOWN_KEYWORD_NAMES)
+      if (!RELEASED_KEYWORD_NAMES.has(name)) expect(CARD_DATA_FEATURES, name).toContain(`keyword:${name}`);
+  });
+
+  it("records nothing for card data every released app reads", () => {
+    expect(
+      keysOf([
+        scheme({ stageNumber: 2, completionLoses: true }),
+        identity({ offAspectAllowance: { cardType: "event", maxCards: 6 }, maxCopiesPerTitle: 1 }),
+        { id: "x.p.02", type: "event", deckbuilding: { copyLimits: [] } },
+      ]),
+    ).toEqual([]);
+    expect(dslFeatures(tiny)).toEqual(dslFeatures(tiny, [], { cards: [], printings: [] }));
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists every card data key, so this app accepts what older apps refuse", () => {
+    for (const key of CARD_DATA_FEATURES) expect(SUPPORTED_DSL_FEATURES, key).toContain(key);
+    expect(SUPPORTED_DSL_FEATURES).toEqual([...new Set(SUPPORTED_DSL_FEATURES)].sort());
+  });
+
+  it("the build writes the keys into the manifest, and the built pack validates", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const cards = source.cards.map((card) =>
+      card.type === "hero_identity"
+        ? ({ ...card, deckbuilding: { ...card.deckbuilding, alliesShareTrait: {} } } as AnyCard)
+        : card,
+    );
+    const printing = {
+      id: "x.tiny-pack.90",
+      identityCardId: "01001a",
+      name: "Future Foundation",
+      hero: { traits: ["AVENGER"] },
+    } as unknown as PackIdentityPrinting;
+    const plain = assemblePack(source);
+    expect(plain.manifest.requires.dslFeatures.filter((key) => CARD_DATA_FEATURES.includes(key))).toEqual([]);
+    const built = assemblePack({ ...source, cards, printings: [printing] });
+    expect(built.manifest.requires.dslFeatures).toEqual(
+      [...plain.manifest.requires.dslFeatures, "identity:alliesShareTrait", "pack:printings"].sort(),
+    );
+    expect(validatePack(built)).toEqual([]);
+  });
+});
+
+describe("scenario data features", () => {
+  const scenario = (extra: object = {}): unknown => ({ id: "x.p.rhino", name: "Rhino", ...extra });
+  const keysOf = (scenarios: readonly unknown[]): readonly string[] => dslFeatures({}, [], { scenarios });
+  const variants = { setupVariants: [{ id: "doom", name: "Doom Mode", description: "d", villainStages: {} }] };
+  const bound = { mainSchemeModularSets: [{ mainSchemeCardId: "x.p.10a", always: ["x.p.set"] }] };
+
+  it("records each later scenario field a pack scenario uses", () => {
+    expect(keysOf([scenario(variants)])).toEqual(["scenario:setupVariants"]);
+    expect(keysOf([scenario(bound)])).toEqual(["scenario:mainSchemeModularSets"]);
+    expect(keysOf([scenario(variants), scenario(bound)])).toEqual([
+      "scenario:mainSchemeModularSets",
+      "scenario:setupVariants",
+    ]);
+  });
+
+  it("records nothing new for a scenario every released app reads", () => {
+    expect(keysOf([scenario({ modularSetCount: 1, villainStages: { standard: {}, expert: {} } })])).toEqual([]);
+    expect(dslFeatures(tiny)).toEqual(dslFeatures(tiny, [], { scenarios: [] }));
+  });
+
+  it("SUPPORTED_DSL_FEATURES lists both keys", () => {
+    expect(SUPPORTED_DSL_FEATURES).toContain("scenario:setupVariants");
+    expect(SUPPORTED_DSL_FEATURES).toContain("scenario:mainSchemeModularSets");
+  });
+
+  it("the build writes the key; an older app refuses the pack, and a manifest without the key is reported", async () => {
+    const source = await loadPackSource(TINY_PACK_DIR);
+    const plain = assemblePack(source);
+    for (const [field, key] of [
+      [variants, "scenario:setupVariants"],
+      [bound, "scenario:mainSchemeModularSets"],
+    ] as const) {
+      const scenarios = [scenario(field)] as unknown as typeof source.scenarios;
+      const built = assemblePack({ ...source, scenarios });
+      expect(built.manifest.requires.dslFeatures).toEqual([...plain.manifest.requires.dslFeatures, key].sort());
+      // The features an app from before this field supports: everything but the key.
+      const older = SUPPORTED_DSL_FEATURES.filter((feature) => !feature.startsWith("scenario:"));
+      const refused = validatePack(built, { supportedFeatures: older }).map((issue) => issue.message);
+      expect(refused).toContain(`uses DSL feature "${key}", which this game version lacks`);
+      // A manifest written before the key existed no longer lists exactly what the pack uses.
+      const stale = {
+        ...built,
+        manifest: {
+          ...built.manifest,
+          requires: { ...built.manifest.requires, dslFeatures: plain.manifest.requires.dslFeatures },
+        },
+      };
+      expect(validatePack(stale).map((issue) => issue.path)).toContain("pack.json requires.dslFeatures");
+    }
   });
 });

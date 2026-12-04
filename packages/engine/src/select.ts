@@ -70,6 +70,8 @@ import {
   activationOrderOf,
   activeVillainIdFor,
   activeEncounterDeckId,
+  encounterDeckOf,
+  homeEncounterDeckId,
   areaOfCard,
   areaOfPlayer,
   maxHitPoints,
@@ -148,6 +150,7 @@ import {
   type Bindings,
   type Vars,
 } from "./stack.js";
+import { PAID_ONLY_KEYWORD_PREFIX } from "./keyword-resources.js";
 import {
   type AttachmentBound,
   lastingEffectWaiting,
@@ -165,6 +168,7 @@ import type {
   ValueSpec,
   AbilityTimingWord,
   StatComparison,
+  RankedBy,
 } from "./spec.js";
 import { characterTitledAs, identityCardTitledAs, sharesTitleWithAny } from "./titles.js";
 import { STATUS_NAMES, type Form, type GameAreaState, type GameState, type ZoneId } from "./state.js";
@@ -307,6 +311,12 @@ export interface EffectContext {
    * p. 18). Absent everywhere else.
    */
   readonly prohibitingAttack?: true;
+  /**
+   * The ability whose effects these are (`Frame<"effects">.abilityId`), read by a `threatCannotBeRemoved` rule with
+   * `exceptAbility` (issue #1168) when judging or making a removal. Set by `contextOf`, and by `abilityTargetFault`
+   * when such a rule excepts the ability being judged.
+   */
+  readonly abilityId?: AbilityId;
 }
 
 /** A card as it last was in play, as far as `EffectContext.lastKnown` carries it. */
@@ -449,6 +459,44 @@ export const AFFECTED_SLOT = "affected";
 
 /** The `enemyAttack` event frame slot a defense records its defender in (`resolve/enemy-activation.ts` `setDefender`). */
 export const DEFENDER_SLOT = "defender";
+
+type StackFrameOf<K> = Extract<GameState["stack"][number], { kind: K }>;
+
+/**
+ * The enemy attack an effect can still move onto another character (`EffectSpec retargetAttack`): the innermost
+ * uncancelled `enemyAttack` event and its procedure frame once pushed, while no defender is declared ("he attacks X"
+ * happens as the attack is initiated). Null with none, or once a defender is declared.
+ */
+export function enemyAttackToRetarget(
+  state: GameState,
+): { readonly attack: StackFrameOf<"event">; readonly procedure: StackFrameOf<"enemyAttack"> | undefined } | null {
+  const attack = state.stack.find(
+    (f): f is StackFrameOf<"event"> => f.kind === "event" && f.event.kind === "enemyAttack" && !f.cancelled,
+  );
+  if (!attack || attack.event.kind !== "enemyAttack") return null;
+  const procedure = state.stack.find(
+    (f): f is StackFrameOf<"enemyAttack"> => f.kind === "enemyAttack" && f.eventFrameId === attack.frameId,
+  );
+  if ((attack.slots[DEFENDER_SLOT] ?? []).length > 0 || (procedure && procedure.defenderInstanceId !== null))
+    return null;
+  return { attack, procedure };
+}
+
+/**
+ * Whether the enemy attack in progress (`enemyAttackToRetarget`) could be moved onto `id`: a character in play other
+ * than its attacker and its current target (`TargetQuery.canTakeEnemyAttackInProgress`).
+ */
+export function canTakeEnemyAttackInProgress(state: GameState, id: InstanceId): boolean {
+  const found = enemyAttackToRetarget(state);
+  if (!found || found.attack.event.kind !== "enemyAttack") return false;
+  const { enemyInstanceId, targetInstanceId } = found.attack.event;
+  return (
+    id !== enemyInstanceId &&
+    id !== targetInstanceId &&
+    cardsInPlay(state).includes(id) &&
+    categoriesOf(state, id).includes("character")
+  );
+}
 
 /**
  * Reported by an `enemyAttack` effect's `bind` once each attack it made has finished (`reportResults`,
@@ -1466,6 +1514,8 @@ export type QueryExclusion =
   | "notEngagedWithPlayer"
   /** Not in the play area of a player the query's `inPlayAreaOf` names (docs/phase7-wave4.md §3.16). */
   | "notInPlayArea"
+  /** Not in the hand of a player the query's `inHandOf` names (issue #1169). */
+  | "notInHand"
   | "wrongIdentitySet"
   | "notNemesisMinion"
   /** Not a copy of the obligation of a player the query's `obligationOf` names. */
@@ -1795,6 +1845,7 @@ export function explainQuery(
     const attack = playerAttackInProgress(state.stack);
     if (!attack || !canTakePlayerAttack(state, context.deps ?? DEFAULT_DEPS, attack, id)) return "cannotBeAttacked";
   }
+  if (query.canTakeEnemyAttackInProgress && !canTakeEnemyAttackInProgress(state, id)) return "cannotBeAttacked";
   if (query.canAttackOneOf) {
     const among = query.canAttackOneOf;
     const any = cardsInPlay(state).some(
@@ -1834,6 +1885,11 @@ export function explainQuery(
     )
       return "notInPlayArea";
   }
+  if (
+    query.inHandOf &&
+    !resolvePlayers(state, query.inHandOf, context).some((p) => getPlayer(state, p)?.hand.includes(id) === true)
+  )
+    return "notInHand";
   if (query.engagedWithPlayer) {
     if (engagedWith === null || !resolvePlayers(state, query.engagedWithPlayer, context).includes(engagedWith))
       return "notEngagedWithPlayer";
@@ -1974,7 +2030,98 @@ export function explainQuery(
     const value = campaignFieldRead(state, query.inCampaignLogField, context);
     if (!campaignLogContains(value, instance.cardId)) return "notInCampaignLog";
   }
+  // Last: it ranks the whole pool, which the clauses above have narrowed this card into.
+  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context) !== id)
+    return "statComparisonFailed";
   return null;
+}
+
+/**
+ * The cards whose constant modifiers a `rankedBy` read is leaving out, outermost first (`rankedFirst`). Module-level
+ * for the reason `highestStatReaders` is: the candidate's stat is read through `characterStat` → `modifiersFor`, which
+ * builds a fresh context per constant source. Only non-empty during that one synchronous read; never game state.
+ */
+const rankingWithout: InstanceId[] = [];
+
+/** Whether an ability definition holds a `TargetQuery.rankedBy` anywhere, read once per definition. */
+const ranksCache = new WeakMap<object, boolean>();
+const definitionRanks = (definition: object): boolean => {
+  let ranks = ranksCache.get(definition);
+  if (ranks === undefined) {
+    ranks = JSON.stringify(definition).includes('"rankedBy"');
+    ranksCache.set(definition, ranks);
+  }
+  return ranks;
+};
+
+/**
+ * `modifiersFor` skips a constant ability of this card that ranks (holds a `rankedBy` query) while a `rankedBy` query of
+ * the card's own is ranking (`rankedFirst`): "+1 SCH" on the lowest-SCH minion cannot move it off "lowest" nor make the
+ * read recurse. The card's other constants still count, so an unrelated "+2 SCH" from it still changes the ranking.
+ */
+export function constantLeftOutOfRanking(sourceId: InstanceId, definition: object): boolean {
+  return rankingWithout.includes(sourceId) && definitionRanks(definition);
+}
+
+/**
+ * `TargetQuery.rankedBy` (community pack `the-thing-dh`, Pulling The Strings): the card in play, among the matches of
+ * `query` without `rankedBy`, that ranks first by its current stat (`rankedTiedBest`). With a tie, the tied card stored
+ * for this query (`GameState.rankedPicks`, kept by `ranked-picks.ts` `syncRankedPicks` between frames, chosen by the
+ * first player or the card's controller) while it is still among the tied; else the first tied card in play order.
+ * Null with no card to rank.
+ */
+function rankedFirst(
+  state: GameState,
+  query: TargetQuery,
+  ranked: RankedBy,
+  context: EffectContext,
+): InstanceId | null {
+  const tied = rankedTiedBest(state, query, ranked, context);
+  if (tied.length > 1 && context.selfInstanceId) {
+    const held = state.rankedPicks?.[rankedPickKey(context.selfInstanceId, query)]?.instanceId;
+    if (held !== undefined && tied.includes(held)) return held;
+  }
+  return tied[0] ?? null;
+}
+
+/** The key of a `rankedBy` query's stored pick (`GameState.rankedPicks`): the asking card and the query, whole. */
+export function rankedPickKey(selfInstanceId: InstanceId, query: TargetQuery): string {
+  return `${selfInstanceId}|${JSON.stringify(query)}`;
+}
+
+/**
+ * Every card tied for first by `query.rankedBy` among the matches of `query` without it, in play order. Each stat is
+ * read without the query's own card's ranked constant modifiers (`constantLeftOutOfRanking`), so "+1 SCH" on the
+ * lowest-SCH minion cannot move it off "lowest" nor make the read recurse.
+ */
+export function rankedTiedBest(
+  state: GameState,
+  query: TargetQuery,
+  ranked: RankedBy,
+  context: EffectContext,
+): InstanceId[] {
+  const { rankedBy: _, ...rest } = query;
+  const self = context.selfInstanceId;
+  // Pushed before the pool is read: a filter of the rest of the query may read stats too.
+  if (self) rankingWithout.push(self);
+  try {
+    const pool = cardsInPlay(state).filter(
+      (id) => hasStat(state, id, ranked.stat) && matchesQuery(state, id, rest, context),
+    );
+    let best: InstanceId[] = [];
+    let bestValue = 0;
+    for (const id of pool) {
+      const value = characterStat(state, id, ranked.stat, context.deps ?? DEFAULT_DEPS) ?? 0;
+      const better = ranked.order === "lowest" ? value < bestValue : value > bestValue;
+      if (best.length === 0 || better) {
+        best = [id];
+        bestValue = value;
+      } else if (value === bestValue) best.push(id);
+    }
+    return best;
+  } finally {
+    if (self) rankingWithout.pop();
+  }
 }
 
 /**
@@ -3439,6 +3586,8 @@ export function resolveValue(
       }
       return Math.max(0, ...sizes.values());
     }
+    case "scenarioDeckCount":
+      return state.scenarioDecks[value.name]?.deck.length ?? 0;
     case "scenarioAreaCount": {
       const ids = state.scenarioAreas?.[value.name] ?? [];
       const filter = value.filter;
@@ -3466,6 +3615,11 @@ export function resolveValue(
     case "dealtEncounterCount": {
       const [playerId] = resolvePlayers(state, value.player, context);
       return playerId ? (getPlayer(state, playerId)?.dealtEncounter.length ?? 0) : 0;
+    }
+    case "encounterDeckCount": {
+      if (value.of === undefined) return encounterDeckOf(state, effectEncounterDeckId(state, context)).deck.length;
+      const [card] = resolveRef(state, value.of, context);
+      return card === undefined ? 0 : encounterDeckOf(state, homeEncounterDeckId(state, card)).deck.length;
     }
     case "min":
       return Math.min(...value.values.map((part) => resolveValue(state, part, context, deps)));
@@ -3592,6 +3746,23 @@ function paidVarsOf(state: GameState, of: TargetRef | undefined, context: Effect
   return playPaymentVars(state.stack, id);
 }
 
+/**
+ * `canPlayFromHand` asked by a card still in a hand (an event's `while`): read as if that card had already left the hand,
+ * as it has once it is played, so it is neither a card to play nor a resource to pay with (Powerhouse's Manipulation
+ * events). Any other asker: the state as it is.
+ */
+function withoutAskingCardInHand(state: GameState, askerId: InstanceId | null): GameState {
+  if (askerId === null) return state;
+  const holder = state.players.find((player) => player.hand.includes(askerId));
+  if (!holder) return state;
+  return {
+    ...state,
+    players: state.players.map((player) =>
+      player === holder ? { ...player, hand: player.hand.filter((id) => id !== askerId) } : player,
+    ),
+  };
+}
+
 export function evaluate(state: GameState, predicate: Predicate, context: EffectContext): boolean {
   // A condition is a read: it sees a card in a closed scenario area as what it is (docs/phase7-wave8.md §4.1 Q18 = A).
   if (state.scenarioPlayAreas !== undefined && context.reaches !== "all") context = { ...context, reaches: "all" };
@@ -3617,13 +3788,14 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
     case "canPlayFromHand":
       return (
         playFromHandCandidates(
-          state,
+          withoutAskingCardInHand(state, context.selfInstanceId),
           context.deps ?? DEFAULT_DEPS,
           {
             kind: "playFromHand",
             player: predicate.player,
             ...(predicate.filter ? { filter: predicate.filter } : {}),
             ...(predicate.reduction ? { costReduction: predicate.reduction } : {}),
+            ...(predicate.ignoreActionTiming ? { ignoreActionTiming: true } : {}),
           },
           context,
         ).length > 0
@@ -3631,7 +3803,7 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
     case "canUseBasicPower": {
       // docs/phase7-wave8.md §3.64: read as `EffectSpec basicPowerBy` would offer it.
       return resolvePlayers(state, predicate.player, context).some((playerId) =>
-        canUseBasicPower(state, context.deps ?? DEFAULT_DEPS, playerId, predicate.powers, predicate.terms),
+        canUseBasicPower(state, context.deps ?? DEFAULT_DEPS, playerId, predicate.powers, predicate.terms, context),
       );
     }
     case "inAdditionalForm": {
@@ -3665,6 +3837,8 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
             false,
             false,
             context.controllerId,
+            false,
+            context.abilityId ?? null,
           ) === null,
       );
     }
@@ -3890,6 +4064,8 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
       if (count <= 0) return false;
       return (vars[`paid.${predicate.resource}`] ?? 0) + (vars["paid.wild"] ?? 0) >= count;
     }
+    case "paidWithOnlyKeyword":
+      return (paidVarsOf(state, predicate.of, context)[`${PAID_ONLY_KEYWORD_PREFIX}${predicate.keyword}`] ?? 0) > 0;
     case "playedThisTurn": {
       const [playerId] = resolvePlayers(state, predicate.player, context);
       if (playerId === undefined) return false;

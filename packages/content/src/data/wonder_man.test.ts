@@ -158,7 +158,7 @@ describe("wonder_man: Ionic Energy Being (Simon Williams 58001b), the deck-build
     // allowance that names nothing is refused.
     expect(validateCard(withAllowance({ printedResource: "energy" })).errors).toEqual([]);
     expect(validateCard(withAllowance({})).errors).toEqual([
-      "offAspectAllowance needs a cardType, an anyTrait or a printedResource",
+      "offAspectAllowance needs a cardType, an anyTrait, a printedResource or a maxCardsPerAspect",
     ]);
   });
 });

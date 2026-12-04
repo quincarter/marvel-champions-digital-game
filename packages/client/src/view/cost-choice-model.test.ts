@@ -17,9 +17,15 @@ import { POOL_DEPS } from "../content/pool.js";
 import {
   costChoicePromptFor,
   costChoiceTitle,
+  COUNT_BUTTON_LIMIT,
+  costCountsMode,
+  costCountValues,
+  stepperMove,
+  stepperStart,
   describeCost,
   impliedCostSelection,
   mergedCostSelection,
+  type CostChoicePrompt,
 } from "./cost-choice-model.js";
 
 const ROCKET_VS_BADOON: SessionConfig = {
@@ -134,6 +140,108 @@ describe("cost-choice mode: an 'up to N' counter cost (We Are Groot)", () => {
     const fixed: LegalAction = { ...rest, costCounters: { min: 4, max: 4 } };
     expect(costChoicePromptFor(state, POOL_DEPS, fixed)).toBeNull();
   });
+
+  // #1172: a cost's X ("deal X damage to a character you control →") is the player's to choose, never the engine's
+  // default smallest, whenever more than one X can be paid.
+  test("a cost's X is asked when more than one can be paid, and only then", () => {
+    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+    const prompt = costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [1, 2, 3] });
+    expect(prompt).toEqual({ kind: "counters", min: 1, max: 3, label: "X", selects: "x", values: [1, 2, 3] });
+    expect(costChoiceTitle(prompt!)).toBe("Choose X");
+    expect(costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [2] })).toBeNull();
+  });
+
+  test("only the payable X values are offered when the list has gaps", () => {
+    const { costBranches: _dropped, ...rest } = grandCollectionAction();
+    const prompt = costChoicePromptFor(state, POOL_DEPS, { ...rest, costX: [1, 3, 4] });
+    expect(prompt).toMatchObject({ kind: "counters", min: 1, max: 4, values: [1, 3, 4] });
+    expect(costCountValues(prompt as Extract<CostChoicePrompt, { kind: "counters" }>)).toEqual([1, 3, 4]);
+  });
+});
+
+describe("cost-choice mode: a compound cost is asked one answer at a time", () => {
+  beforeEach(intoTurn);
+
+  test("branch, then counters, then X; each answered prompt is skipped, and none is left at the end", () => {
+    const base = grandCollectionAction();
+    if (base.action.kind !== "useAbility") throw new Error("expected a useAbility action");
+    // We Are Groot's "up to N growth counters" cost, given two payable branches and an X list.
+    const entry: LegalAction = {
+      ...base,
+      action: { ...base.action, abilityId: "16006.we-are-groot-action" as AbilityId },
+      costBranches: [0, 1],
+      costCounters: { min: 0, max: 3 },
+      costX: [1, 2, 3],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    const afterBranch = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 });
+    expect(afterBranch).toMatchObject({ kind: "counters", min: 0, max: 3, label: "growth" });
+    expect((afterBranch as { selects?: string }).selects).toBeUndefined();
+    const afterCounters = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2 });
+    expect(afterCounters).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 3] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, counters: 2, x: 3 })).toBeNull();
+  });
+
+  // Review of PR #1204: a chooseX written inside an either/or branch (`LegalAction.costXByBranch`) is asked after the
+  // branch, from that branch's own list, and sent with the branch.
+  test("X in branch 2 only: none after branch 1, [1,2,3] after branch 2, and the selection carries both", () => {
+    const entry: LegalAction = { ...grandCollectionAction(), costXByBranch: [undefined, [1, 2, 3]] };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 0 })).toBeNull();
+    const afterBranch = costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 });
+    expect(afterBranch).toMatchObject({ kind: "counters", selects: "x", values: [1, 2, 3] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, x: 2 })).toBeNull();
+    expect(mergedCostSelection(entry, { branch: 1, x: 2 })).toEqual({ branch: 1, x: 2 });
+  });
+
+  test("each branch offers its own X list, and a one-value list is not asked", () => {
+    const entry: LegalAction = {
+      ...grandCollectionAction(),
+      costXByBranch: [
+        [1, 2],
+        [2, 3, 4],
+      ],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 0 })).toMatchObject({ values: [1, 2] });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ values: [2, 3, 4] });
+    const single: LegalAction = { ...entry, costXByBranch: [[2], [2, 3, 4]] };
+    expect(costChoicePromptFor(state, POOL_DEPS, single, { branch: 0 })).toBeNull();
+  });
+
+  test("a branch with an X list asks it on the one payable branch too, ahead of the cost's own costX", () => {
+    const entry: LegalAction = {
+      ...grandCollectionAction(),
+      costBranches: [1],
+      costX: [9],
+      costXByBranch: [undefined, [1, 2]],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)).toMatchObject({ values: [1, 2] });
+  });
+
+  test("an either cost with its own outer X: the branch is asked first, then that branch's list, nothing implied", () => {
+    const entry: LegalAction = {
+      ...grandCollectionAction(),
+      costBranches: [0, 1],
+      costX: [1, 2, 3],
+      costXByBranch: [
+        [1, 2, 3],
+        [2, 3],
+      ],
+    };
+    expect(costChoicePromptFor(state, POOL_DEPS, entry)?.kind).toBe("branch");
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ selects: "x", values: [2, 3] });
+    expect(mergedCostSelection(entry)).toBeUndefined();
+    const lone: LegalAction = { ...entry, costX: [2], costXByBranch: [[2], [2, 3]] };
+    expect(mergedCostSelection(lone)).toBeUndefined();
+    expect(mergedCostSelection(lone, { branch: 0 })).toEqual({ branch: 0, x: 2 });
+  });
+
+  test("a branch with no counter removal asks no count, though costCounters spans every branch", () => {
+    const entry: LegalAction = { ...grandCollectionAction(), costCounters: { min: 0, max: 3 }, costX: [1, 2] };
+    // Grand Collection's branches (exhaust your hero; spend 2 resources) remove no counters: straight to X.
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1 })).toMatchObject({ selects: "x" });
+    expect(costChoicePromptFor(state, POOL_DEPS, entry, { branch: 1, x: 1 })).toBeNull();
+  });
 });
 
 /**
@@ -213,5 +321,34 @@ describe("impliedCostSelection / mergedCostSelection (issue #993)", () => {
     expect(mergedCostSelection(entry([1]), { counters: 2 })).toEqual({ branch: 1, counters: 2 });
     expect(mergedCostSelection(entry([0, 1]), { branch: 0 })).toEqual({ branch: 0 });
     expect(mergedCostSelection(entry())).toBeUndefined();
+  });
+});
+
+describe("long counter lists become a stepper", () => {
+  const prompt = (n: number): Extract<CostChoicePrompt, { kind: "counters" }> => ({
+    kind: "counters",
+    min: 1,
+    max: n,
+    label: "X",
+    selects: "x",
+    values: Array.from({ length: n }, (_, i) => i + 1),
+  });
+  test("up to the button limit stays one button per number", () => {
+    expect(costCountsMode(prompt(COUNT_BUTTON_LIMIT))).toBe("buttons");
+    expect(costCountsMode(prompt(COUNT_BUTTON_LIMIT + 1))).toBe("stepper");
+  });
+  test("stepping starts at the smallest, moves one value, and clamps at both ends", () => {
+    expect(stepperStart()).toBe(0);
+    expect(stepperMove(0, -1, 300)).toBe(0);
+    expect(stepperMove(0, 1, 300)).toBe(1);
+    expect(stepperMove(299, 1, 300)).toBe(299);
+  });
+});
+
+describe("stepper over sparse values", () => {
+  test("+ from 2 in [1,2,5,9] lands on 5, never an unpayable 3", () => {
+    const values = [1, 2, 5, 9];
+    expect(values[stepperMove(1, 1, values.length)]).toBe(5);
+    expect(values[stepperMove(3, 1, values.length)]).toBe(9);
   });
 });

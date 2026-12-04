@@ -1,0 +1,111 @@
+/**
+ * `player-cards` packs: loose basic and aspect cards with no identity, villain or encounter set. What `mc-pack validate`
+ * accepts, what the build's preview leads with, and the test deck `mc-pack test` plays when the pack has none.
+ */
+import { describe, expect, it } from "vitest";
+import { CORE_STARTER_DECKS, PLAYABLE_CARDS, type PlayerCard } from "@mc/content";
+import { assemblePack, type PackSource } from "./build.js";
+import { buildPreview } from "./preview.js";
+import { playSmokeGame, playerCardsTestDeck, smokeSchedule } from "./smoke.js";
+import { PLAYABLE_DEPS } from "@mc/cards";
+import { gameDepsWithPack } from "./game.js";
+import { validatePack, type PackInput } from "./validate.js";
+
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+const card = (n: number, aspect: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: `x.loose.0${n}`,
+  type: "ally",
+  name: `Loose Ally ${n}`,
+  setCode: "loose",
+  cycleId: "loose",
+  collectorNumber: String(n),
+  quantityInSet: 3,
+  unique: false,
+  cost: 1,
+  resourceIcons: {},
+  aspect,
+  traits: ["AVENGER"],
+  keywords: [],
+  deckLimit: 3,
+  text: { printed: "A loose ally.", current: "A loose ally." },
+  abilities: [],
+  atk: 1,
+  thw: 1,
+  hp: 2,
+  consequentialDamage: { attack: 1, thwart: 1 },
+  ...over,
+});
+
+function source(cards: Record<string, unknown>[]): PackSource {
+  return {
+    author: {
+      id: "loose",
+      version: "1.0.0",
+      kind: "player-cards",
+      name: "Loose Cards",
+      authors: ["Tester"],
+      description: "Loose player cards for the tests.",
+      license: "test",
+      requires: { app: ">=0.1.0" },
+    },
+    cards: cards as unknown as PackSource["cards"],
+    abilities: {},
+    decks: [],
+    scenarios: [],
+    assets: new Map([
+      ["CREDITS.md", bytes("credits")],
+      ["PERMISSION.md", bytes("permission")],
+    ]),
+  };
+}
+
+const issuesOf = (pack: PackInput): string[] => validatePack(pack).map((i) => `${i.path}: ${i.message}`);
+
+describe("player-cards packs", () => {
+  const pack = assemblePack(
+    source([card(1, "justice"), card(2, "basic"), card(3, "justice", { name: "Loose Ally 3" })]),
+  );
+
+  it("validates with no identity, villain, scenario or encounter set", () => {
+    expect(pack.manifest.kind).toBe("player-cards");
+    expect(issuesOf(pack)).toEqual([]);
+  });
+
+  it("leads its store preview with its first card", () => {
+    expect(buildPreview(pack).preview.featured?.cardId).toBe("x.loose.01");
+  });
+
+  it("builds a test deck from a Core precon of the pack's aspect, with the pack's cards swapped in", () => {
+    const deck = playerCardsTestDeck(pack)!;
+    expect(deck).not.toBeNull();
+    expect(deck.aspects).toEqual(["justice"]);
+    const ids = new Set(deck.cards.map((line) => String(line.cardId)));
+    for (const id of ["x.loose.01", "x.loose.02", "x.loose.03"]) expect(ids.has(id)).toBe(true);
+    const total = deck.cards.reduce((n, line) => n + line.quantity, 0);
+    const precon = CORE_STARTER_DECKS.find((d) => d.aspects[0] === "justice")!;
+    expect(total).toBe(precon.cards.reduce((n, line) => n + line.quantity, 0));
+    // Signature (identity-specific) cards stay.
+    const signature = deck.cards.filter((line) => {
+      const found = PLAYABLE_CARDS.find((c) => String(c.id) === String(line.cardId)) as PlayerCard | undefined;
+      return found?.aspect.startsWith("hero:");
+    });
+    expect(signature.length).toBeGreaterThan(0);
+  });
+
+  it("plans one game with that deck, and plays the pack's cards in it", () => {
+    const schedule = smokeSchedule(pack, { games: 1 });
+    expect(schedule.plans).toHaveLength(1);
+    expect(schedule.plans[0]!.deck).toBeDefined();
+    const deps = gameDepsWithPack(PLAYABLE_DEPS, pack);
+    const game = playSmokeGame(pack, deps, schedule.plans[0]!, 1, schedule.maxCommands);
+    expect(game.error).toBeUndefined();
+    expect(game.ok).toBe(true);
+    expect(game.packCardsPlayed.length).toBeGreaterThan(0);
+  });
+
+  it("builds no test deck when no card is one a Core hero could hold", () => {
+    const hero = assemblePack(source([card(1, "hero:x.nobody.01a")]));
+    expect(playerCardsTestDeck(hero)).toBeNull();
+  });
+});

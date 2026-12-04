@@ -25,7 +25,7 @@ import { canPaySpend } from "./payable.js";
 import { cardOf, getInstance, getPlayer, isMinion, mainSchemeStates, undefeatedVillains } from "./query.js";
 import { combineRequirements, type ResolvedRequirement } from "./resources.js";
 import { additionalPowerCostFor, mayThwartWithAtk } from "./rules.js";
-import { activeAbilityRefs, cardsInPlay, isAlly } from "./select.js";
+import { activeAbilityRefs, cardsInPlay, type EffectContext, isAlly, matchesQuery } from "./select.js";
 import type { BasicPowerTerms } from "./spec.js";
 import type { GameState } from "./state.js";
 
@@ -166,7 +166,8 @@ function declarable(
  * Every basic power among `powers` that `playerId` could make now, lazily: characters in play-area order (the
  * identity first), then `powers` in the order given, then targets in table order. A scheme a rule lets the character
  * thwart with ATK instead is yielded both ways, THW first. `terms` (`BasicPowerTerms`, docs/phase7-wave11-hero-packs.md
- * §H3.14) are the effect's: the identity alone, an exhausted character too, patrol or crisis waived for the use.
+ * §H3.14) are the effect's: the identity alone or the characters a query matches (read in `context`, the effect's own:
+ * its "you" is the ability's controller), an exhausted character too, patrol or crisis waived for the use.
  */
 export function* basicPowerUses(
   state: GameState,
@@ -174,14 +175,25 @@ export function* basicPowerUses(
   playerId: PlayerId,
   powers: readonly BasicPowerKind[],
   terms: BasicPowerTerms = {},
+  context: EffectContext | null = null,
 ): Generator<BasicPowerUse> {
   const player = getPlayer(state, playerId);
   if (!player || player.eliminated) return;
   // RRG 1.8 "Attack (Player Ability Type)" (p. 10): "A character must exhaust to use this power", unless the effect
   // has it made "without exhausting (even if you are exhausted)".
   const allies = terms.character === "identity" ? [] : player.playArea.filter((id) => isAlly(state, id));
+  const among = terms.character !== undefined && terms.character !== "identity" ? terms.character : null;
+  const queryContext: EffectContext = context ?? {
+    selfInstanceId: null,
+    controllerId: playerId,
+    event: null,
+    bindings: {},
+    deps,
+  };
   const characters = [player.identity.instanceId, ...allies].filter(
-    (id) => getInstance(state, id)?.exhausted === false || terms.withoutExhausting === true,
+    (id) =>
+      (getInstance(state, id)?.exhausted === false || terms.withoutExhausting === true) &&
+      (among === null || matchesQuery(state, id, among, queryContext)),
   );
   if (characters.length === 0) return;
   const enemies = [
@@ -220,6 +232,7 @@ export function canUseBasicPower(
   playerId: PlayerId,
   powers: readonly BasicPowerKind[],
   terms: BasicPowerTerms = {},
+  context: EffectContext | null = null,
 ): boolean {
-  return !basicPowerUses(state, deps, playerId, powers, terms).next().done;
+  return !basicPowerUses(state, deps, playerId, powers, terms, context).next().done;
 }

@@ -3,6 +3,7 @@
 import {
   creatingTeamOf,
   firstPlayerOfAreaHolding,
+  firstPlayerOfCard,
   setTeamVillainPhaseCount,
   teamVillainPhaseCount,
 } from "../team-phases.js";
@@ -11,7 +12,7 @@ import { imminentAttach, imminentAttachHeard, resolveImminentAttach } from "./im
 import { placeCountersOrAnnounce } from "./counters-being-placed.js";
 import { announceDeckTops } from "../deck-top.js";
 import { discardTopOfEncounterDeck, encounterTopDiscardVars } from "../encounter-discard-cost.js";
-import type { CardId, VillainSideLetter } from "@mc/content";
+import type { AbilityId, CardId, VillainSideLetter } from "@mc/content";
 import { nextInt, shuffle } from "../rng.js";
 import { clearMadeSinceVillainPhaseBegan, noteRequestSinceVillainPhaseBegan } from "../villain-phase-begun.js";
 import {
@@ -39,7 +40,6 @@ import {
   drawUpTo,
   drawEncounterCard,
   encounterDealAwaitingInterrupt,
-  exhaustCard,
   healDamage,
   removeAccelerationToken,
   removeCounters,
@@ -95,6 +95,7 @@ import {
   isHostOnlyCard,
   isLooseVillainCard,
   locateCard,
+  mainSchemeStageOf,
   mainSchemeStateOf,
   maxHitPoints,
   mustInstance,
@@ -116,7 +117,6 @@ import {
   categoriesOf,
   contextArea,
   controllerOf,
-  DEFENDER_SLOT,
   type EffectContext,
   evaluate,
   cannotBeDefeatedAgain,
@@ -129,8 +129,9 @@ import {
   resolveValue,
   sourcePlayerOf,
   effectEncounterDeckId,
+  enemyAttackToRetarget,
 } from "../select.js";
-import type { DefeatPlacement, EffectSpec, PlayerRef, StatName } from "../spec.js";
+import type { CardSelector, DefeatPlacement, EffectSpec, PlayerRef, StatName, TargetRef } from "../spec.js";
 import { type GameState, NO_STATUSES } from "../state.js";
 
 import {
@@ -139,11 +140,13 @@ import {
   currentActivationFrameId,
   currentThwartFrameId,
   type DeferredEffects,
+  joinReports,
   paidForFrameId,
   PLAY_NOTE_PREFIX,
   playFrameOf,
   type ReportTarget,
   resolvingEnemyActivation,
+  resultsDestinations,
   type StackFrame,
 } from "../stack.js";
 import {
@@ -252,9 +255,11 @@ import {
 } from "./attack-ability.js";
 import { keywordFramesFor } from "./initiated-activation.js";
 import { abilityRootFrameId, addSessionExtraThreat } from "./thwart-session.js";
+import { namesYou } from "./you-perform.js";
 import { readsDeck, replacesStatusOn } from "./target-validity.js";
 import { isUnpreventableDamage } from "./unpreventable.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
+import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
@@ -283,7 +288,16 @@ import {
   rotateEngagement,
   teamworkFrame,
 } from "./enter-play.js";
-import { addFrameSlots, addFrameVars, eventFrame, type Frame, pushEffects, pushEvent, pushEvents } from "./frames.js";
+import {
+  addFrameSlots,
+  addFrameVars,
+  eventFrame,
+  exhaustAndAnnounce,
+  type Frame,
+  pushEffects,
+  pushEvent,
+  pushEvents,
+} from "./frames.js";
 import { suspendBehindActivation } from "./suspend.js";
 import { registerCharacterBoost } from "./villainous.js";
 import { insertConsequentialDamage, pushConsequentialDamage, setBasicPowerStat } from "../actions.js";
@@ -331,6 +345,12 @@ function basicPowerBeingUsed(
  * (`askPutIntoPlayHost` in `effects-frame.ts` asks, the effect reads it).
  */
 export const putIntoPlayHostSlot = (id: InstanceId): string => `_putIntoPlay.host.${id}`;
+
+/**
+ * The frame binding holding the host a player chose for the upgrade face a `flipCard` is about to turn a card to
+ * (`askFlipHost` in `effects-frame.ts` asks, the effect reads it).
+ */
+export const flipHostSlot = (id: InstanceId): string => `_flipCard.host.${id}`;
 
 /**
  * The frame binding holding the player (as their identity's instance id, as `choosePlayer` binds) chosen to control a
@@ -562,6 +582,42 @@ export function threatRemoverOf(ctx: Ctx, frame: Frame<"effects">): PlayerId | n
 }
 
 /**
+ * The player who performs an effect, for "after **you** heal / exhaust" (`on.healed`, `on.exhausted` `byYou`; issues
+ * #1165, #1166): the player using the ability, else a player card's controller. For an encounter card's effect, the
+ * player resolving it when it has "you" perform it against `against` ("exhaust you", "discard an upgrade you
+ * control": RRG 1.8 "You, Your", p. 49; `namesYou`), else nobody, even for an attachment on your hero or an obligation
+ * or environment in your area acting on its own ("heal attached identity", "exhaust each ally").
+ */
+export function effectPerformerOf(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  against?: { readonly ref: TargetRef | CardSelector; readonly context: EffectContext },
+): PlayerId | null {
+  if (frame.byPlayer) return frame.controllerId;
+  if (isAPlayersCard(ctx.state, frame.selfInstanceId)) return threatRemoverOf(ctx, frame);
+  return against && namesYou(ctx, frame, against.ref) ? against.context.controllerId : null;
+}
+
+/**
+ * Who discards a card in play by this effect (`discarderOf`, issue #1176): the player resolving a player card's effect
+ * or using an ability; for an encounter card's effect, that player only when it has "you" discard a card "you control"
+ * (RRG 1.8 "You, Your", p. 49: "the player resolving that game step or card ability performs that game function").
+ */
+function effectDiscarderOf(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  ref: TargetRef | CardSelector,
+  context: EffectContext,
+): PlayerId | null {
+  if (frame.byPlayer || isAPlayersCard(ctx.state, frame.selfInstanceId)) return context.controllerId;
+  return namesYou(ctx, frame, ref) ? context.controllerId : null;
+}
+
+/** The ability a removal or thwart is made by, for `threatCannotBeRemoved.exceptAbility` (issue #1168). */
+export const abilityIdOf = (made: { readonly abilityId?: AbilityId | undefined }): { abilityId?: AbilityId } =>
+  made.abilityId !== undefined ? { abilityId: made.abilityId } : {};
+
+/**
  * "Place that threat on …" answering a removal that is the first half of a move (`placeThreat.ofRemovedThreat`): the
  * tokens it places are the moved ones, so the move's pending placement loses them, and a placement left with none is
  * cancelled (it never happens: no "after threat is placed" window). FFG ruling Nov 21, 2025 (Beat Cop moving
@@ -782,6 +838,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
               : {}),
             ...(namedBy(effect.by) === null ? { noPlayer: true } : {}),
             ...ofAttack?.damage,
+            // "This damage gains piercing" (`EffectSpec dealDamage.piercing`): its own, attack or not.
+            ...(effect.piercing ? { piercing: true } : {}),
             // "Deal damage … equal to your ATK" as an attack's damage (docs/phase7-wave10.md §3.17).
             ...(effect.usesAtk && (effect.fromAttack === true || ofAttack) ? { usedStat: "atk" as const } : {}),
           };
@@ -799,11 +857,21 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // ruling, June 2, 2026 (2) answer 1 ("Damage is dealt simultaneously; resolve damage steps for both enemies at
       // the same time"), with RRG 1.8 "Damage" (p. 14) giving the steps. So every target is dealt its damage before
       // any defeat is checked, through the same group indirect damage uses (docs/phase7-wave3.md §4 Q1).
+      // Damage dealt in place of a replaced damage event ("deal that damage to X instead") is that damage, redirected
+      // (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37), so it reports where the replaced damage
+      // would have (`Frame<"effects">.replacesReport`): the character it reaches was "damaged this way". An instruction
+      // with its own `bind` reports to both, each once (`joinReports`): its own result, and the replaced damage's. A
+      // response's damage to the same character is its own effect's, never in a replacing frame, so it never reaches
+      // the original's report.
+      const report = joinReports(
+        reportTo(effect.bind),
+        frame.replacesEvent?.kind === "dealDamage" ? (frame.replacesReport ?? null) : null,
+      );
       if (events.length > 1) {
-        pushFrames(ctx, [damageGroupFrame(ctx, events, reportTo(effect.bind))]);
+        pushFrames(ctx, [damageGroupFrame(ctx, events, report)]);
         return;
       }
-      pushEvents(ctx, events, reportTo(effect.bind));
+      pushEvents(ctx, events, report);
       return;
     }
     case "heal": {
@@ -815,6 +883,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           targetInstanceId: id,
           amount,
           sourceInstanceId: frame.selfInstanceId,
+          // The healing player: "after you heal" (`on.healed` `byYou`, issue #1165).
+          playerId: effectPerformerOf(ctx, frame, { ref: effect.target, context }),
         })),
         reportTo(effect.bind),
       );
@@ -855,6 +925,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           playerId: by === undefined ? threatRemoverOf(ctx, frame) : by,
           ...(effect.ignoreCrisis ? { ignoreCrisis: true } : {}),
           ...(by === null ? { noPlayer: true } : {}),
+          ...abilityIdOf(replaced ? replaced : frame),
         })),
         reportTo(effect.bind),
       );
@@ -896,13 +967,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // (`skipRetargetedAway`; docs/phase7-wave9.md §4.1 Q4 = A).
       // "This attack ignores guard" (`attack.ignores`): this instruction's, or its ability's (`attackIgnoresGuard`).
       const ignoresGuard = effect.ignores?.includes("guard") === true || context.attackIgnoresGuard === true;
-      const attackable = skipRetargetedAway(
-        ctx,
-        attackOf,
-        attacker,
-        frame.selfInstanceId,
-        targets(effect.target),
-      ).filter((id) =>
+      const named = skipRetargetedAway(ctx, attackOf, attacker, frame.selfInstanceId, targets(effect.target));
+      const attackable = named.filter((id) =>
         canAttack(
           ctx.state,
           attacker,
@@ -913,6 +979,25 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           context.attackGuardFrom,
         ),
       );
+      // An enemy named that may not be attacked (guard, a `cannotAttack` rule) is not attacked, and is logged as such.
+      for (const id of named) {
+        if (attackable.includes(id)) continue;
+        emit(ctx, {
+          type: "attackTargetSkipped",
+          attackerInstanceId: attacker,
+          targetInstanceId: id,
+          sourceInstanceId: frame.selfInstanceId,
+        });
+      }
+      // RRG 1.8 "'Then'" (p. 44) with "Guard" (p. 21): an attack whose every named enemy may not be attacked ("attack the
+      // villain" past a guard minion) was not made, so its text did not fully resolve and a later "then" is skipped. When
+      // some named enemies may be attacked ("attack each enemy"), the others are not valid targets and are ignored, so
+      // the attack still resolves (RRG 1.8 "Target", p. 43: such an ability "does not resolve against any of those game
+      // elements that is not a valid target"; ruling January 11, 2026 - Ruling 4, Bombshell: "the villain is not a valid
+      // target for her ability, so it is ignored").
+      if (named.length > 0 && attackable.length === 0) {
+        markPreThenUnresolved(ctx, frame.frameId, "attackNotMade", named[0]);
+      }
       // Once an attack of that ability was cancelled, the ability's one attack makes no more (owner decision,
       // 2026-10-08, row 65).
       const cancelled = attackOf !== undefined && attackEffectCancelled(ctx.state, ctx.deps, frame);
@@ -1121,6 +1206,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             playerId: controller,
             ...(effect.ignoreCrisis ? { ignoreCrisis: true } : {}),
             ...(effect.ignorePatrol ? { ignorePatrol: true } : {}),
+            ...abilityIdOf(frame),
           },
           id,
         );
@@ -1148,6 +1234,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           ...(effect.ignorePatrol ? { ignorePatrol: true } : {}),
           sourceInstanceId: frame.selfInstanceId,
           ...ofAbility,
+          ...abilityIdOf(frame),
         })),
         reportTo(effect.bind),
       );
@@ -1344,14 +1431,46 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       return;
     }
     case "shuffleInSetAsideModularSet": {
-      const sets = ctx.state.setAsideModularSets ?? [];
+      if (effect.boundToSelf) {
+        const selfCard = frame.selfInstanceId ? ctx.state.instances[frame.selfInstanceId]?.cardId : undefined;
+        // A main scheme's stage with its own `printedCardId` (one of several schemes modelled as stages of one card)
+        // takes only the sets bound to that stage; otherwise the sets bound to the card.
+        const scheme = frame.selfInstanceId ? mainSchemeStateOf(ctx.state, frame.selfInstanceId) : undefined;
+        const stageId = scheme ? mainSchemeStageOf(ctx.state, scheme).printedCardId : undefined;
+        const all = ctx.state.setAsideModularSets ?? [];
+        const bound = all.filter(
+          (set) => set.boundTo !== undefined && (set.boundTo === stageId || set.boundTo === selfCard),
+        );
+        ctx.state = { ...ctx.state, setAsideModularSets: all.filter((set) => !bound.includes(set)) };
+        if (effect.bind) addFrameVars(ctx, frame.frameId, { [`${effect.bind}.made`]: bound.length });
+        for (const set of bound)
+          applyEffect(
+            ctx,
+            {
+              kind: "placeSetAsideModularSet",
+              encounterSetId: set.encounterSetId,
+              // Only the cards still set aside: one an ability already took out stays where it is.
+              instanceIds: set.instanceIds.filter((id) => ctx.state.encounterSetAside.includes(id)),
+              placement: "shuffleIn",
+            },
+            context,
+            frame,
+          );
+        return;
+      }
+      // A set set aside with a main scheme waits for that scheme; the random pick never takes it.
+      const sets = (ctx.state.setAsideModularSets ?? []).filter((set) => set.boundTo === undefined);
       if (sets.length === 0) {
         if (effect.bind) addFrameVars(ctx, frame.frameId, { [`${effect.bind}.made`]: 0 });
         return;
       }
       const [pick, rng] = nextInt(ctx.state.rng, sets.length);
       const chosen = sets[pick]!;
-      ctx.state = { ...ctx.state, rng, setAsideModularSets: sets.filter((_, index) => index !== pick) };
+      ctx.state = {
+        ...ctx.state,
+        rng,
+        setAsideModularSets: (ctx.state.setAsideModularSets ?? []).filter((set) => set !== chosen),
+      };
       if (effect.bind) addFrameVars(ctx, frame.frameId, { [`${effect.bind}.made`]: 1 });
       // Only the cards still set aside: one an ability already took out ("search … the set-aside area") stays where it is.
       const still = chosen.instanceIds.filter((id) => ctx.state.encounterSetAside.includes(id));
@@ -1444,9 +1563,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // the enemy it was made against: the frame remembers the move for them (`attackRetarget`, `attack-ability.ts`).
         // A second move keeps the enemy the attack was first moved off.
         const moved = { from: attack.attackRetarget?.from ?? from, to: character };
+        const movedEvent = { ...attack.event, targetInstanceId: character };
         setFrame(ctx, {
           ...attack,
-          event: { ...attack.event, targetInstanceId: character },
+          event: movedEvent,
+          retargetedEvent: movedEvent,
           ...(attack.attackOf !== undefined ? { attackRetarget: moved } : {}),
         });
         // One "(attack)" ability is one attack: the character moved onto is its only target (§4.1 Q4 = A of wave 9).
@@ -1460,33 +1581,38 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         });
         return;
       }
+      // Once a defender is declared the attack has its target; "he attacks X" happens as the attack is initiated.
+      const found = enemyAttackToRetarget(ctx.state);
+      const event = found?.attack.event;
+      if (!found || event?.kind !== "enemyAttack") return;
+      const { attack, procedure } = found;
+      const attacker = event.enemyInstanceId;
       const [character] = targets(effect.character).filter(
-        (id) => inPlay.includes(id) && categoriesOf(ctx.state, id).includes("character"),
+        (id) => id !== attacker && inPlay.includes(id) && categoriesOf(ctx.state, id).includes("character"),
       );
-      // A minion has no controller: an attack moved onto one is against the player it is engaged with (ruling
-      // July 25, 2025, answer 2, docs/rulings/post-rrg-1-6/12-july-2025.md: Mister Sinister attacks the engaged Hope
-      // Summers minion, and a player can defend;
-      // extended to any engaged minion, an engine interpretation).
+      // Moved onto an enemy, it is still an enemy attack activation and a player can defend (ruling July 25, 2025,
+      // answer 2, docs/rulings/post-rrg-1-6/12-july-2025.md: Mister Sinister attacks the engaged Hope Summers minion).
+      // An enemy has no controller: the attack is against the player a minion is engaged with (extended to any engaged
+      // minion, an engine interpretation), else, for the villain or an unengaged minion, still against the player it
+      // was against (Change of Plans, issue #1179; engine reading of the same ruling, authority step 5). That player is
+      // who may defend; undefended, the attack is against the enemy, so "after [enemy] attacks you" hears it for nobody
+      // (`againstEnemy`) while "after [enemy] attacks" does. The enemy takes the damage as the attacked character: its
+      // retaliate, a minion's overkill excess to the villain, the villain's to nobody (`overkillRecipient`).
       const playerId = character
-        ? (controllerOf(ctx.state, character) ?? mustInstance(ctx.state, character).engagedWith)
+        ? (controllerOf(ctx.state, character) ??
+          mustInstance(ctx.state, character).engagedWith ??
+          (categoriesOf(ctx.state, character).includes("enemy") ? event.attackedPlayerId : null))
         : null;
       if (!character || !playerId) return;
-      const attack = ctx.state.stack.find(
-        (f): f is Frame<"event"> => f.kind === "event" && f.event.kind === "enemyAttack" && !f.cancelled,
-      );
-      if (!attack || attack.event.kind !== "enemyAttack") return;
-      const procedure = ctx.state.stack.find(
-        (f): f is Frame<"enemyAttack"> => f.kind === "enemyAttack" && f.eventFrameId === attack.frameId,
-      );
-      // Once a defender is declared the attack has its target; "he attacks X" happens as the attack is initiated.
-      if ((attack.slots[DEFENDER_SLOT] ?? []).length > 0 || (procedure && procedure.defenderInstanceId !== null))
-        return;
       const retargeted = { targetInstanceId: character, targetPlayerId: playerId, attackedPlayerId: playerId };
-      setFrame(ctx, { ...attack, event: { ...attack.event, ...retargeted } });
+      const { againstEnemy: _againstEnemy, ...moved } = event;
+      const ontoEnemy = categoriesOf(ctx.state, character).includes("enemy");
+      const movedEvent = { ...moved, ...retargeted, ...(ontoEnemy ? { againstEnemy: true as const } : {}) };
+      setFrame(ctx, { ...attack, event: movedEvent, retargetedEvent: movedEvent });
       if (procedure) setFrame(ctx, { ...procedure, ...retargeted });
       emit(ctx, {
         type: "attackRetargeted",
-        enemyInstanceId: attack.event.enemyInstanceId,
+        enemyInstanceId: attacker,
         targetInstanceId: character,
         playerId,
       });
@@ -1534,6 +1660,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     }
     case "modifyBasicPower": {
       if (effect.useStat === "thw") useThwForBasicAttack(ctx, frame);
+      if (effect.useStat === "atk") useAtkForBasicThwart(ctx, frame);
       if (!effect.amount) return;
       // "Get +N to that power for this use": which power is read off the `basicPowerUsing` event this effect is
       // resolving inside (docs/phase7-wave2.md §17.4), so one effect serves every basic power a card names at once.
@@ -2000,7 +2127,11 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       return;
     }
     case "exhaust":
-      for (const id of targets(effect.target)) exhaustCard(ctx, id, frame.selfInstanceId);
+      // "After you exhaust X" (`on.exhausted`, issue #1166) hears the player resolving the effect.
+      for (const id of targets(effect.target)) {
+        const by = effectPerformerOf(ctx, frame, { ref: effect.target, context });
+        exhaustAndAnnounce(ctx, id, by, frame.selfInstanceId);
+      }
       return;
     case "ready":
       for (const id of targets(effect.target)) {
@@ -2353,7 +2484,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // "Players cannot discard attachments that are attached to friendly characters." (§3.44 of wave 4.)
         else if (frame.byPlayer && playersCannotDiscard(ctx.state, ctx.deps, id, context.controllerId)) {
           emit(ctx, { type: "discardRefused", instanceId: id });
-        } else discardFromPlay(ctx, id, source);
+        } else discardFromPlay(ctx, id, source, false, effectDiscarderOf(ctx, frame, effect.target, context));
       }
       return;
     }
@@ -2465,7 +2596,12 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ) {
           updateInstance(ctx, id, (i) => ({ ...i, faceup: true }));
           beforeEntry(id);
-          enterPlayOnReveal(ctx, id, underOf(id));
+          // `villainArea`: an obligation the scenario keeps in the villain's area, no player's (#1198).
+          if (effect.villainArea === true && card.type === "obligation") {
+            moveCard(ctx, id, { kind: "villainArea" });
+            updateInstance(ctx, id, (i) => ({ ...i, controllerId: null, engagedWith: null }));
+            enterPlay(ctx, id, underOf(id));
+          } else enterPlayOnReveal(ctx, id, underOf(id));
           placed.push(id);
         } else if (card?.type === "player_side_scheme") {
           // A player's own player side scheme: the villain's play area, under `controller`'s control, with its
@@ -2864,6 +3000,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           // `controller`: "put [its other face] into play under any player's control" (docs/phase7-wave9.md §3.17).
           const [named] = effect.controller ? resolvePlayers(ctx.state, effect.controller, context) : [];
           const playerId = named ?? context.controllerId ?? ctx.state.firstPlayerId;
+          const [chosenHost] = frame.bindings[flipHostSlot(id)] ?? [];
           const turnedOver = flipToOtherFace(
             ctx,
             id,
@@ -2872,6 +3009,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             effect.reveal === true,
             context.controllerId,
             effect.keepCounters,
+            chosenHost ?? null,
           );
           if (turnedOver !== true) continue;
           // "Flip this card and reveal [its other face]": it pushed the reveal and the `cardFlipped` under it.
@@ -2892,6 +3030,14 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         frames.push(eventFrame(ctx, cardFlippedEvent(id, context.controllerId)));
       }
       pushFrames(ctx, frames);
+      // The host answers are spent: a later step of this frame asks again.
+      const answered = targets(effect.target).map(flipHostSlot);
+      if (answered.some((slot) => frame.bindings[slot]))
+        updateFrame(ctx, frame.frameId, (f) => {
+          if (f.kind !== "effects") return f;
+          const spent = new Set(answered);
+          return { ...f, bindings: Object.fromEntries(Object.entries(f.bindings).filter(([key]) => !spent.has(key))) };
+        });
       // A face now showing that is restricted can take its controller past the limit (RRG 1.8 "Restricted", p. 38:
       // "if a player ever controls more than two"; docs/phase7-wave7.md §3.64, §4.1 Q38): asked before the flip's
       // responses, once every card of this effect has flipped.
@@ -3385,6 +3531,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             false,
             false,
             remover,
+            false,
+            frame.abilityId ?? null,
           )
         : null;
       if (!from || !to || from === to || amount <= 0 || blocked) {
@@ -3407,6 +3555,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           sourceInstanceId: frame.selfInstanceId,
           playerId: remover,
           movePlacementFrameId: placement.frameId,
+          ...abilityIdOf(frame),
         }),
         placement,
       ]);
@@ -3430,7 +3579,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         // A defeated card's leaving step checks its face with an `if` (`leaveAfterWhenDefeated`; §4.1 Q46).
         ...(frame.defeatedLeaving !== undefined ? { defeatedLeaving: frame.defeatedLeaving } : {}),
         ...(frame.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: frame.defeatedLeavingSource } : {}),
-        ...(frame.replacesEvent !== undefined ? { replacesEvent: frame.replacesEvent } : {}),
+        // A replacing frame's `replacesEvent` / `replacesReport` are carried by `pushEffects` (`replacementOf`).
       });
       return;
     }
@@ -3566,7 +3715,12 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ...target,
         event:
           target.event.kind === "dealDamage"
-            ? { ...target.event, amount: pending - prevented, dealt: target.event.dealt ?? pending }
+            ? {
+                ...target.event,
+                amount: pending - prevented,
+                dealt: target.event.dealt ?? pending,
+                prevented: (target.event.prevented ?? 0) + prevented,
+              }
             : { ...target.event, amount: pending - prevented },
       });
       if (target.event.kind === "dealDamage") {
@@ -3610,7 +3764,17 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         });
       if (!pending || target?.kind !== "event" || reduced <= 0) return;
       // Reduced like a prevention: the amount left to take goes down, the amount dealt stays (RRG 1.8 "Prevent", p. 35).
-      setFrame(ctx, { ...target, event: { ...pending, amount: cap, dealt: pending.dealt ?? pending.amount } });
+      // Counted as prevented for "after X prevents any amount of damage" (`damageTotalPrevented`; owner decision
+      // 2026-12-04, issue #1180: a damage reduction from an event counts).
+      setFrame(ctx, {
+        ...target,
+        event: {
+          ...pending,
+          amount: cap,
+          dealt: pending.dealt ?? pending.amount,
+          prevented: (pending.prevented ?? 0) + reduced,
+        },
+      });
       emit(ctx, { type: "damageCapped", targetInstanceId: pending.targetInstanceId, amount: reduced });
       return;
     }
@@ -3623,21 +3787,38 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       const { amount: pending, dealt } = target.event;
       const reduced = Math.min(dealt ?? pending, Math.max(0, value(effect.amount)));
       if (reduced <= 0) return;
+      // Not a prevention by the RRG (it lowers the damage dealt), but counted as damage prevented for "after X
+      // prevents any amount of damage" (`damageTotalPrevented`): owner decision 2026-12-04 (#1180 comment), "damage
+      // reduction from events" counts.
       setFrame(ctx, {
         ...target,
         event: {
           ...target.event,
           amount: Math.max(0, pending - reduced),
           ...(dealt !== undefined ? { dealt: dealt - reduced } : {}),
+          prevented: (target.event.prevented ?? 0) + Math.min(reduced, pending),
         },
       });
       emit(ctx, { type: "damageReduced", targetInstanceId: target.event.targetInstanceId, amount: reduced });
       return;
     }
+    case "increaseAmount":
     case "increaseDamage": {
       // The mirror of `preventDamage` (docs/phase7-wave4.md §3.52): the interrupted damage event's own amount grows.
       const target = frame.eventFrameId ? findFrame(ctx.state, frame.eventFrameId) : undefined;
-      if (target?.kind !== "event" || target.event.kind !== "dealDamage" || target.cancelled) return;
+      if (target?.kind !== "event" || target.cancelled) return;
+      // "Increase that amount" on a removal or a heal (issue #1171): the threat removed or the damage healed.
+      if (effect.kind === "increaseAmount" && target.event.kind !== "dealDamage") {
+        const pending = target.event;
+        if (pending.kind !== "removeThreat" && pending.kind !== "healDamage") return;
+        const more = value(effect.amount);
+        if (more <= 0) return;
+        setFrame(ctx, { ...target, event: { ...pending, amount: pending.amount + more } });
+        const on = pending.kind === "removeThreat" ? pending.schemeInstanceId : pending.targetInstanceId;
+        emit(ctx, { type: "amountIncreased", of: pending.kind, targetInstanceId: on, amount: more });
+        return;
+      }
+      if (target.event.kind !== "dealDamage") return;
       const added = value(effect.amount);
       if (added <= 0) return;
       const { dealt } = target.event;
@@ -3773,6 +3954,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     }
     case "replaceTriggeringEvent": {
       if (!frame.eventFrameId) return;
+      // Read before it is cancelled: where the replaced damage would have reported (`Frame<"effects">.replacesReport`).
+      const replacesReport = frame.event?.kind === "dealDamage" ? replacedDamageReport(ctx, frame.eventFrameId) : null;
       updateFrame(ctx, frame.eventFrameId, (target) =>
         target.kind === "event" ? { ...target, cancelled: true } : target,
       );
@@ -3787,6 +3970,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         bindings: frame.bindings,
         vars: frame.vars,
         ...(frame.event ? { replacesEvent: frame.event } : {}),
+        ...(replacesReport ? { replacesReport } : {}),
       });
       return;
     }
@@ -4116,6 +4300,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         false,
         effect.facedown === true,
         effect.encounterTop !== undefined ? value(effect.encounterTop) : undefined,
+        effectDiscarderOf(ctx, frame, effect.cards, context),
       );
       if (effect.to === "discard") noteDiscardedThenShuffled(ctx, frame.frameId, now);
       if (effect.shuffleEvenIfEmpty && effect.to === "encounterDeckShuffle" && now.length === 0)
@@ -4248,6 +4433,16 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             )
           : [];
       const characterController = character ? controllerOf(ctx.state, character) : null;
+      // "The villain attacks Vibranium Vault" (`targetCard`, issue #1201): a card in play that is no character, attacked
+      // with `against`'s first player, else the first player, as the attacked player. None: no attack is made.
+      const [attackedCard] =
+        effect.kind === "enemyAttack" && effect.targetCard && !effect.targetCharacter
+          ? targets(effect.targetCard).filter(
+              (id) => inPlayNow.includes(id) && !categoriesOf(ctx.state, id).includes("character"),
+            )
+          : [];
+      const cardAttackedBy = attackedCard ? (against?.[0] ?? firstPlayerOfCard(ctx.state, attackedCard)) : null;
+      const aimedAt = character ?? attackedCard;
       const noBoost = effect.boost === false ? { noBoost: true } : {};
       // Ruling 191 (May 16, 2024): a scheme a Boost ability started during an attack remembers it (`suspend.ts`).
       const fromBoost = frame.resumeFromAttackBoost ? { startedByAttackBoost: true as const } : {};
@@ -4322,10 +4517,12 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         const players =
           effect.kind === "enemyAttack" && effect.targetCharacter
             ? [characterController].filter((p): p is PlayerId => p !== null)
-            : (against ??
-              [getInstance(ctx.state, enemy)?.engagedWith ?? activatesAgainstOnItsSide(enemy)].filter(
-                (p): p is PlayerId => p !== null,
-              ));
+            : effect.kind === "enemyAttack" && effect.targetCard
+              ? [cardAttackedBy].filter((p): p is PlayerId => p !== null)
+              : (against ??
+                [getInstance(ctx.state, enemy)?.engagedWith ?? activatesAgainstOnItsSide(enemy)].filter(
+                  (p): p is PlayerId => p !== null,
+                ));
         for (const playerId of players) {
           const player = getPlayer(ctx.state, playerId);
           if (!player || player.eliminated) continue;
@@ -4366,7 +4563,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
             playerId,
             cardCaused: {
               kind: effect.kind === "enemyActivation" ? "byForm" : kind,
-              ...(character ? { targetInstanceId: character } : {}),
+              ...(aimedAt ? { targetInstanceId: aimedAt } : {}),
               ...(effect.kind === "enemyAttack" && effect.additionalResolution ? { additionalResolution: true } : {}),
               ...noBoost,
               ...(attacking ? {} : fromBoost),
@@ -4383,7 +4580,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
                   enemyInstanceId: enemy,
                   attackedPlayerId: playerId,
                   targetPlayerId: playerId,
-                  targetInstanceId: character ?? player.identity.instanceId,
+                  targetInstanceId: aimedAt ?? player.identity.instanceId,
                   ...(effect.kind === "enemyAttack" && effect.additionalResolution
                     ? { additionalResolution: true }
                     : {}),
@@ -4449,7 +4646,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // could not be initiated at all, did not resolve; one initiated here reports back whether it happened. "Each X
       // attacks" with no X is vacuously resolved (engine reading), so only a named enemy with no activation marks it.
       const initiated = events.length;
-      const vacuous = cancelledByStatus === 0 && initiated === 0 && effect.enemies.kind === "each";
+      // A group held across its targeted windows (`heldTargets`) is read as the "each" it was written as.
+      const vacuous =
+        cancelledByStatus === 0 && initiated === 0 && (heldRefKind(effect.enemies) ?? effect.enemies.kind) === "each";
       if (!vacuous && (cancelledByStatus > 0 || initiated === 0))
         markPreThenUnresolved(ctx, frame.frameId, "activationDidNotHappen", firstCancelled ?? undefined);
       // RRG 1.8 "Activation" (p. 6): an attack or scheme a card ability causes is "also considered" an activation, so
@@ -4934,6 +5133,28 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       }
       return;
     }
+    case "afterThatCardPlayed": {
+      // Issue #1208: tied to the play of each card `card` names now, the topmost `playCard` frame for it.
+      for (const id of targets(effect.card)) {
+        const play = playFrameOf(ctx.state.stack, id);
+        if (!play || play.stage === "done") continue;
+        addLastingEffect(
+          ctx,
+          {
+            kind: "delayedEffects",
+            effects: effect.effects,
+            scope: {
+              selfInstanceId: frame.selfInstanceId,
+              controllerId: frame.controllerId,
+              vars: frame.vars,
+              bindings: frame.bindings,
+            },
+          },
+          { kind: "endOfCardPlay", frameId: play.frameId, instanceId: id },
+        );
+      }
+      return;
+    }
     case "chooseTarget":
       throw new EngineInvariantError("chooseTarget is handled before applyEffect");
     case "spendResources":
@@ -4978,6 +5199,23 @@ function useThwForBasicAttack(ctx: Ctx, frame: Frame<"effects">): void {
   if (!attack) return;
   setFrame(ctx, { ...attack, vars: { ...attack.vars, useThw: 1 } });
   if (attack.event.kind === "attack") setBasicPowerStat(ctx, attack.event.attackerInstanceId, "attack", "thw");
+}
+
+/**
+ * "They may use their ATK instead of their THW" (`modifyBasicPower.useStat: "atk"`, #1200), the mirror of
+ * `useThwForBasicAttack`: the basic thwart being made is marked `useAtk`, which `thwartAmount` reads as it resolves, so
+ * it removes ATK with ATK modifiers. A divided thwart's share carries its amount already and is left as it is.
+ */
+function useAtkForBasicThwart(ctx: Ctx, frame: Frame<"effects">): void {
+  const isBasicThwart = (f: StackFrame | undefined): f is Frame<"event"> =>
+    f?.kind === "event" && f.event.kind === "thwart" && f.event.basic === true && (f.event.amount ?? null) === null;
+  const triggering = frame.eventFrameId ? findFrame(ctx.state, frame.eventFrameId) : undefined;
+  const activation = currentActivationFrameId(ctx.state.stack);
+  const current = activation ? findFrame(ctx.state, activation) : undefined;
+  const thwart = isBasicThwart(triggering) ? triggering : isBasicThwart(current) ? current : undefined;
+  if (thwart?.event.kind !== "thwart") return;
+  setFrame(ctx, { ...thwart, event: { ...thwart.event, useAtk: true } });
+  setBasicPowerStat(ctx, thwart.event.thwarterInstanceId, "thwart", "atk");
 }
 
 /**
@@ -5045,4 +5283,22 @@ function seenAsCounted(ctx: Ctx, frameId: FrameId, card: InstanceId): boolean {
   if (faceVisible(ctx.state, card)) return true;
   const live = ctx.state.stack.find((f) => f.frameId === frameId);
   return live?.kind === "effects" && (live.publicDiscards ?? []).includes(card);
+}
+
+/**
+ * Where the damage event in `eventFrameId` would report its results (`Frame<"effects">.replacesReport`): its own
+ * `reportTo`, or for a member of a simultaneous damage group (whose interrupt frame reports nowhere itself), the
+ * group's. Null when it reports no results; `gatesThen` is dropped, the replaced event's own report having said it did
+ * not happen.
+ */
+function replacedDamageReport(ctx: Ctx, eventFrameId: FrameId): ReportTarget | null {
+  const replaced = findFrame(ctx.state, eventFrameId);
+  if (replaced?.kind !== "event") return null;
+  const group = replaced.group ? findFrame(ctx.state, replaced.group.frameId) : undefined;
+  const report = replaced.reportTo ?? (group?.kind === "damageGroup" ? group.reportTo : null);
+  // Every place it writes results: damage that is itself a redirect binding its own result reports to that bind and
+  // to the damage it replaced (`ReportTarget.alsoReportTo`), so redirecting it again keeps both.
+  const [first, ...more] = resultsDestinations(report);
+  if (!first) return null;
+  return { frameId: first.frameId, prefix: first.prefix, ...(more.length > 0 ? { alsoReportTo: more } : {}) };
 }

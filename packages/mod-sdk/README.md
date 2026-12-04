@@ -13,6 +13,7 @@ decks/                 optional: one StarterDeck record per file
 scenarios/             optional: one Scenario record per file (id `<pack-id>-<name>`)
 encounter-sets/        optional: one EncounterSet record per file (id `<pack-id>-<name>`): a nemesis set, a modular set, a scenario's own set
 campaigns/             optional: one PackCampaign per file (id `<pack-id>-<name>`): a CampaignDefinition, a content record, an optional story
+printings/             optional: alternate printings of identities the pack does not own, one per file (see below)
 art/                   images (copied to the pack as art/...)
 CREDITS.md             who made the pack and its art (required)
 PERMISSION.md          the creator's permission for the store to distribute it (required)
@@ -102,6 +103,48 @@ export default definePackAbilities({
 
 A card may also name a base-game ability id.
 
+### Alternate identity printings
+
+A printing of an identity is more than alternate art: it replaces the **hero face** (any of `faceName`, `atk`, `thw`,
+`def`, `handSize`, `traits`, `keywords`, `text`, `abilities`) and may change the identity's `hp` and `subtitle`. The
+alter-ego, obligation, nemesis set and the rest of the deck stay the same, and every field a printing leaves out keeps
+the main printing's. The player picks one per deck in the deck builder. A printing has its own code under the pack's
+prefix: its abilities are scripted under it (`<printing code>.<slug>`) and its hero picture is
+`cards/<lang>/<printing code>.webp`.
+
+- **Your own identity:** list them on its card record.
+
+  ```jsonc
+  // cards/x.ff-thing.01a.json
+  {
+    "id": "x.ff-thing.01a",
+    "type": "hero_identity",
+    // ...the main printing's fields...
+    "alternatePrintings": [{ "id": "x.ff-thing.01g", "name": "Guardian", "hero": { "traits": ["GUARDIAN"] } }],
+  }
+  ```
+
+- **An identity you do not own** (a base-game hero): one file per printing in `printings/`, naming the identity.
+
+  ```jsonc
+  // printings/x.ff-future.10f.json
+  {
+    "identityCardId": "01001a",
+    "id": "x.ff-future.10f",
+    "name": "Future Foundation",
+    "hp": 11,
+    "hero": {
+      "handSize": 4,
+      "traits": ["FUTURE FOUNDATION"],
+      "abilities": [{ "id": "x.ff-future.10f.lab-work" }],
+      "text": { "printed": "Action: ...", "current": "Action: ..." },
+    },
+  }
+  ```
+
+`mc-pack validate` checks the codes, the names, every field's value and that the named identity is a hero identity of
+the base game, a required pack or the pack itself.
+
 ## API
 
 Browser-safe (`@mc/mod-sdk`):
@@ -126,7 +169,8 @@ Browser-safe (`@mc/mod-sdk`):
   the cards package's `playableScenarioWithCustom` / `customModularSetChoices` / `customScenarioProblems`
   (`packages/cards/src/playable/custom.ts`). A pack scenario uses the plain `Scenario` fields only
   (`CUSTOM_SCENARIO_FIELDS`); other fields, and a pack set at a Civil War or pool scenario, are refused with a sentence.
-- `dslFeatures(registry)`, `SUPPORTED_DSL_FEATURES`: see the key naming in `src/features.ts`.
+- `dslFeatures(registry, campaigns, { cards, printings })`, `SUPPORTED_DSL_FEATURES`: see the key naming in
+  `src/features.ts`. Card fields an older app would ignore (`CARD_DATA_FEATURES`) are recorded too.
 - `definePackAbilities`, `sha256Hex`, and everything `@mc/cards` exports (the DSL builders).
 
 Node-only (`@mc/mod-sdk/build`, `src/build.ts`):
@@ -141,6 +185,12 @@ Node-only (`@mc/mod-sdk/build`, `src/build.ts`):
 Node-only, for tests (`src/smoke.ts`; `<sdk>/testing` in the published package):
 
 - `smokeTestPack(pack, { games, scenario, maxCommands })`: what `mc-pack test` runs (below).
+- `abilityTest(pack, options)` (`src/ability-test.ts`): a targeted test of one ability on a real engine game: stage a state
+  (cards in hand, play, deck, encounter deck, damage, threat, statuses, form), play a card or use an ability, answer
+  its prompts, read the result and `legalActions` (so a test can assert an ability is not offered). Built on the cards
+  package's test harness (`@mc/cards/testing`). Usage and the method list: `npm/README.md`, "Testing one ability"; an
+  example: `src/ability-test.test.ts`.
+- `playToOutcome`: the greedy headless driver `smokeTestPack` uses.
 
 ## `mc-pack`
 

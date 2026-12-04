@@ -37,6 +37,7 @@ import type { AnyCard } from "../schema/cards/index.js";
 import type { CoreAspect } from "../schema/aspects.js";
 import type { DeckCardEntry } from "../schema/decks.js";
 import type { CardId } from "../schema/ids.js";
+import type { IdentityPrinting } from "../schema/identity-printings.js";
 import { CATALOG_REPRINTS } from "../data/catalog.js";
 import { holdsAspectCard } from "./aspect-cards.js";
 import {
@@ -64,6 +65,8 @@ const problem = (code: ImportProblem["code"], message: string, cardIds?: readonl
 
 const HERO_LINE = /^\s*(?:hero|identity)\s*:\s*(.+?)\s*$/i;
 const ASPECT_LINE = /^\s*aspect\s*:\s*(.+?)\s*$/i;
+/** `Printing: Guardian (x.ff.01g)`: the identity printing the deck seats (`exportDecklistText` writes it; issue #1186). */
+const PRINTING_LINE = /^\s*printing\s*:\s*(.+?)\s*$/i;
 /** `2x Card Name`, `2 Card Name`, `x2 Card Name`. Quantity leads, so a group header like `Aggression (15)` never matches. */
 const LEADING_QTY = /^\s*[xX]?\s*([+-]?\d+)\s*[xX]?\s+(.+?)\s*$/;
 /**
@@ -192,6 +195,7 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
 
   const problems: ImportProblem[] = [];
   let heroName: string | null = null;
+  let printingName: string | null = null;
   const aspects: string[] = [];
   const cardLines: CardLine[] = [];
 
@@ -206,6 +210,12 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
     const hero = HERO_LINE.exec(line);
     if (hero) {
       heroName = hero[1]!;
+      seenContent = true;
+      continue;
+    }
+    const printingLine = PRINTING_LINE.exec(line);
+    if (printingLine) {
+      printingName = printingLine[1]!;
       seenContent = true;
       continue;
     }
@@ -364,6 +374,13 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
     problems.push(problem("missing_aspect", 'No "Aspect:" line was found.'));
   }
 
+  const printing = identityCard && printingName !== null ? printingOfLine(identityCard, printingName) : undefined;
+  if (identityCard && printingName !== null && !printing) {
+    problems.push(
+      problem("unknown_printing", `${identityCard.name} has no printing called "${printingName}" in the card pool.`),
+    );
+  }
+
   if (problems.length > 0 || !identityCard) {
     return { ok: false, problems };
   }
@@ -373,5 +390,17 @@ export function parseDecklistText(text: string, pool: readonly AnyCard[]): Impor
     deckName,
     contents: { identityCardId: identityCard.id, aspects: aspects as CoreAspect[], cards },
     ...(notes.length > 0 ? { notes } : {}),
+    ...(printing ? { identityPrinting: printing.id } : {}),
   };
+}
+
+/** The alternate printing a `Printing:` line names: by the code in its parentheses, else by name. */
+function printingOfLine(identity: AnyCard, text: string): IdentityPrinting | undefined {
+  if (identity.type !== "hero_identity") return undefined;
+  const printings = identity.alternatePrintings ?? [];
+  const code = /\(([^()]+)\)\s*$/.exec(text)?.[1]?.trim();
+  const byCode = code === undefined ? undefined : printings.find((printing) => printing.id === code);
+  if (byCode) return byCode;
+  const name = normalizeName(text.replace(/\s*\([^()]*\)\s*$/, ""));
+  return printings.find((printing) => normalizeName(printing.name) === name);
 }

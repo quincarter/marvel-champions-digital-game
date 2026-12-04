@@ -139,12 +139,19 @@ export const dealDamage = (
     readonly usesAtk?: boolean;
     /** "N unpreventable damage" (docs/phase7-wave11-hero-packs.md §H3.3): `EffectSpec dealDamage.unpreventable`. */
     readonly unpreventable?: boolean;
+    /**
+     * "This damage gains piercing" (community pack `the-thing-dh`, Yancy Street Gang; RRG 1.8 "Piercing", p. 32): the
+     * target's tough status cards are discarded and the damage is still dealt. `EffectSpec dealDamage.piercing`. With
+     * `bind`, "if a tough status card was discarded this way" is `varAtLeast("<bind>.toughDiscarded")`.
+     */
+    readonly piercing?: boolean;
   } = {},
 ): EffectSpec => ({
   kind: "dealDamage",
   target,
   amount: amount(n),
   ...(opts.unpreventable ? { unpreventable: true } : {}),
+  ...(opts.piercing ? { piercing: true as const } : {}),
   ...(opts.additional ? { additional: true as const } : {}),
   ...(opts.fromAttack !== undefined ? { fromAttack: opts.fromAttack } : {}),
   // Not marked on an instruction kept out of the attack: that damage is no attack's.
@@ -258,6 +265,14 @@ export const modifyBasicPower = (n: Amount, opts: { readonly stat?: StatName } =
  * consequential damage included.
  */
 export const useThwInsteadOfAtk = (): EffectSpec => ({ kind: "modifyBasicPower", useStat: "thw" });
+/**
+ * "They may use their ATK instead of their THW" (Insectoid Ambush, community pack Annihilus, "Hero Interrupt: When a
+ * hero uses a basic power to thwart this scheme"; #1200), the mirror of `useThwInsteadOfAtk`: the basic thwart being
+ * made removes the thwarter's ATK with its ATK modifiers, and no THW modifier applies. Interrupt the `thwart` event
+ * (`on.thwarts(..., { basic: true })`, narrowed to this scheme with `targetIs`). The scheme's own standing permission,
+ * "a basic thwart against this scheme may use ATK" for any character, is the constant `RuleSpec thwartWithAtk` instead.
+ */
+export const useAtkInsteadOfThw = (): EffectSpec => ({ kind: "modifyBasicPower", useStat: "atk" });
 
 /**
  * The "(attack)" body: resolves as an attack by your identity (guard, retaliate, "after X attacks" apply).
@@ -681,6 +696,11 @@ export const enemyAttack = (
      */
     readonly targetCharacter?: TargetRef;
     /**
+     * "The villain attacks Vibranium Vault. (This attack can be defended against.)": the attack is against this card,
+     * which is not a character (`EffectSpec enemyAttack.targetCard`, issue #1201). `enemyAttacksCard` says it shorter.
+     */
+    readonly targetCard?: TargetRef;
+    /**
      * "X attacks your hero" / "attacks the hero it is engaged with": no attack against a player in alter-ego form
      * (`EffectSpec enemyAttack.heroOnly`, RRG 1.8 "Form, Change Form", p. 21). Not for "X attacks you".
      */
@@ -708,6 +728,7 @@ export const enemyAttack = (
   enemies,
   ...(opts.against ? { against: opts.against } : {}),
   ...(opts.targetCharacter ? { targetCharacter: opts.targetCharacter } : {}),
+  ...(opts.targetCard ? { targetCard: opts.targetCard } : {}),
   ...(opts.heroOnly ? { heroOnly: true as const } : {}),
   ...withBind(opts.bind),
   ...(opts.noBoost ? { boost: false } : {}),
@@ -718,6 +739,21 @@ export const enemyAttack = (
   ...(opts.keywords && opts.keywords.length > 0 ? { keywords: opts.keywords } : {}),
   ...activationBoost(opts),
 });
+/**
+ * "After step 1 of the villain phase, the villain attacks Vibranium Vault. (This attack can be defended against.)" /
+ * "The villain attacks the Vibranium Vault. If no attack was made this way, they activate instead." (custom content,
+ * issue #1201): `enemyAttacksCard(theVillain, named("Vibranium Vault"), { bind: "hit" })`, then
+ * `ifThen(not(varAtLeast("hit.made")), enemyActivates(theVillain))`. An enemy attack activation against a card that is
+ * no character (`EffectSpec enemyAttack.targetCard`): boost cards, and any player may defend with a hero or ally or a
+ * "(defense)" event. Undefended, the card takes the damage and holds it; its own `stateCheck` on `damageOn(self)` says
+ * what that does. The attacked player is `against`'s first player, else the first player. A stunned attacker, or a card
+ * not in play, makes no attack (`<bind>.made` 0).
+ */
+export const enemyAttacksCard = (
+  enemies: TargetRef,
+  card: TargetRef,
+  opts: Omit<NonNullable<Parameters<typeof enemyAttack>[1]>, "targetCard" | "targetCharacter" | "heroOnly"> = {},
+): EffectSpec => enemyAttack(enemies, { ...opts, targetCard: card });
 /** `enemyAttack`/`enemyScheme`/`enemyActivates`' `bonusAfterInterrupts`: `EffectSpec enemyAttack.statBonusTiming`. */
 const bonusTiming = (opts: { readonly bonusAfterInterrupts?: boolean }) =>
   opts.bonusAfterInterrupts ? { statBonusTiming: "afterInterrupts" as const } : {};
@@ -881,7 +917,10 @@ export const friendlyCharacterAttacks = (
  * (even if you are exhausted). For this thwart, your hero gets +1 THW and ignores the patrol keyword and any crisis
  * icons in play." (Grapnel Launcher, `jj` 61023) is `basicPowerBy(you, ["thwart"], { bonus: { thw: 1 }, terms: {
  * character: "identity", withoutExhausting: true, ignores: ["patrol", "crisis"] } })`, gated with the same terms
- * (`canUseBasicPower(["thwart"], you, terms)`).
+ * (`canUseBasicPower(["thwart"], you, terms)`). "An ally you control uses a basic power ... it does not take
+ * consequential damage for this use." (Clay, community pack `alicia-masters-est`; #1178) is `terms: { character:
+ * query("ally", { controller: "you" }), noConsequentialDamage: true }`: the player picks among the ready characters of
+ * theirs the query matches, and the ally's consequential damage for that use is skipped (never dealt or prevented).
  */
 export const basicPowerBy = (
   player: PlayerRef,
@@ -1118,6 +1157,17 @@ export const shuffleInSetAsideModularSet = (bind?: string): EffectSpec => ({
   ...withBind(bind),
 });
 /**
+ * "Shuffle the selected modular set into the encounter deck" (a main scheme's When Revealed, DesignHacker's Doctor Doom;
+ * #1193): every modular set set aside with this card, or with the stage of it now showing (`Scenario.mainSchemeModularSets`,
+ * by the stage's `printedCardId`), joins the encounter deck. Not a
+ * random pick: a set set aside with another scheme is left alone. `bind`: `<bind>.made`, how many sets joined.
+ */
+export const shuffleInBoundModularSet = (bind?: string): EffectSpec => ({
+  kind: "shuffleInSetAsideModularSet",
+  boundToSelf: true,
+  ...withBind(bind),
+});
+/**
  * "Choose 1 set-aside encounter set at random, reveal its SHOW environment and …" (docs/phase7-wave6.md §3.62): a random
  * set-aside modular set (seeded), whose card matching `reveal` the first player reveals from the set-aside area (full
  * reveal procedure; not "revealed from the encounter deck", so a SHOW environment does not surge), after which the rest
@@ -1227,6 +1277,13 @@ export const preventDamage = (n?: Amount, opts: { readonly bind?: string } = {})
  */
 export const increaseDamage = (n: Amount): EffectSpec => ({ kind: "increaseDamage", amount: amount(n) });
 /**
+ * "Increase that amount by N" on an interrupted threat removal, heal or damage (community pack `powerhouse-dh`,
+ * Empowerment: "When an aspect or basic card would remove threat, deal damage or heal, increase that amount by 1"; issue
+ * #1171): the threat the removal removes, the damage the heal heals, or (as `increaseDamage`) the damage dealt. One
+ * effect for an interrupt that hears all three (`on.either(on.threatRemoved(...), on.damage(...), on.wouldHeal(...))`).
+ */
+export const increaseAmount = (n: Amount): EffectSpec => ({ kind: "increaseAmount", amount: amount(n) });
+/**
  * "When damage would be dealt to Luke Cage, … reduce that damage by 1" (Metal Bracer, `luke_cage` 62010): the damage
  * dealt goes down by N, and the amount taken with it, so it can be 0 dealt (ruling August 26, 2026 - Ruling 2). Pair it
  * with `wouldBeDealt` on the interrupt so it resolves before a tough status card. Not a prevention (`preventDamage`).
@@ -1292,7 +1349,15 @@ export interface ForEachCardOptions {
 }
 export const preventThreat = (n?: Amount): EffectSpec =>
   n === undefined ? { kind: "preventThreat" } : { kind: "preventThreat", amount: amount(n) };
-/** "… instead": the interrupted event doesn't happen; these resolve in its place (RRG "Replacement Effect"). */
+/**
+ * "… instead": the interrupted event doesn't happen; these resolve in its place (RRG "Replacement Effect").
+ *
+ * Replacing damage, every `dealDamage` among these is "that damage", redirected, wherever it is written (an `ifThen`
+ * branch, a "then", a sentence, a `chooseOne` option, a `forEachCard` or `repeatTimes` pass): it reports where the
+ * replaced damage would have, so "each character damaged this way" and `damageCardsCost`'s `bindDamaged` name the
+ * character it reaches (ruling November 14, 2024, #34), and a further redirect of it keeps reporting there. A
+ * `dealDamage` with its own `bind` reports to that bind as well, each once. A separate response's damage is its own.
+ */
 export const instead = (...effects: readonly EffectArg[]): EffectSpec => ({
   kind: "replaceTriggeringEvent",
   with: flatten(effects),
@@ -1479,6 +1544,28 @@ export const thatAttackGainsKeywords = (keywords: readonly AttackKeyword[]): Eff
  * `modifyAttack({ noBoost: true })`, which deals no boost card at all. Outside an attack or activation it does nothing.
  */
 export const ignoreBoostForThisAttack = (): EffectSpec => applyRuleUntil({ kind: "ignoreBoost" }, "endOfAttack");
+/**
+ * "Your attacks deal 1 additional damage until the end of the phase." (community pack `the-thing-dh`, Take That!;
+ * #1182): `attacksDealAdditionalDamageUntil(1, { target: query("enemy"), attacker: YOUR_IDENTITY }, "endOfPhase")`. The
+ * lasting form of `attacksDealAdditionalDamage` (`RuleSpec attacksDealExtraDamage`): each instance of attack damage an
+ * attack by a character matching `attacker` deals to a character matching `target` is `amount` more, until `until`.
+ * `attacker` and `target` are read for the ability's controller ("your" is the player who resolved it), and two such
+ * effects add up.
+ */
+export const attacksDealAdditionalDamageUntil = (
+  amount: number,
+  opts: { readonly target: TargetQuery; readonly attacker?: TargetQuery },
+  until: "endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn" | "endOfPlayerPhase",
+): EffectSpec =>
+  applyRuleUntil(
+    {
+      kind: "attacksDealExtraDamage",
+      amount,
+      target: opts.target,
+      ...(opts.attacker ? { attacker: opts.attacker } : {}),
+    },
+    until,
+  );
 /** "You cannot change form until your next turn ends." */
 export const cannotChangeFormUntil = (
   until: "endOfPhase" | "endOfRound" | "endOfTurn" | "endOfNextTurn",
@@ -1599,7 +1686,7 @@ export const increaseNextCardCost = (
 /**
  * "Discard this obligation after you play an event" (Physical Toll, `drs` pack): a delayed effect whose timing
  * point is the next matching card that player plays, the sibling of `atEndOfRound`/`atEndOfAttack`. Fires once,
- * after that card's play has finished resolving, whatever round that is.
+ * as that card's play finishes and before any "after you play" response to it, whatever round that is.
  */
 export const afterNextCardPlayed = (
   player: PlayerRef,
@@ -1610,6 +1697,20 @@ export const afterNextCardPlayed = (
   player,
   effects,
   ...(cardFilter ? { cardFilter } : {}),
+});
+
+/**
+ * "After you use this card to pay for an upgrade or event, place 1 all-purpose counter on each Tech upgrade you
+ * control" once that card is in play (Magic and Technology, community pack `infamous-iron-man`; issue #1208): a delayed
+ * effect tied to the play of the card `card` names, the card being paid for (`eventTarget` in a response to
+ * `on.youSpendThis({ toPlay })`, `chosen("paidFor")` in a resource ability's effects). Fires once, as that card's play
+ * finishes and before any "after you play" response to it, so a card it paid for is in play by then; a card played
+ * inside that play does not fire it. A canceled card is still played (RRG 1.8 "Cancel", p. 11), so it fires for one too.
+ */
+export const afterThatCardPlayed = (card: TargetRef, ...effects: readonly EffectSpec[]): EffectSpec => ({
+  kind: "afterThatCardPlayed",
+  card,
+  effects,
 });
 
 // ---------------------------------------------------------------------------
@@ -1627,6 +1728,8 @@ export const zone = (
   opts: {
     readonly filter?: TargetQuery;
     readonly top?: Amount;
+    /** "The bottom-most N cards of your discard pile" (Atlantis, `namor-ody`; issue #1176): `top`'s mirror. */
+    readonly bottom?: Amount;
     readonly topmostOnly?: boolean;
     /** "The bottommost [X] from your discard pile" (Conditioning Room, `gam` 18008): `zone`'s mirror of `topmostOnly`. */
     readonly bottommostOnly?: boolean;
@@ -1638,6 +1741,7 @@ export const zone = (
   player,
   ...(opts.filter ? { filter: opts.filter } : {}),
   ...(opts.top !== undefined ? { top: amount(opts.top) } : {}),
+  ...(opts.bottom !== undefined ? { bottom: amount(opts.bottom) } : {}),
   ...(opts.topmostOnly ? { topmostOnly: true } : {}),
   ...(opts.bottommostOnly ? { bottommostOnly: true } : {}),
   ...(opts.random !== undefined ? { random: amount(opts.random) } : {}),
@@ -2066,10 +2170,21 @@ export const shuffleSeparateDeck = (name: string, player: PlayerRef = you): Effe
   player,
   separateDeck: name,
 });
-export const changeForm = (player: PlayerRef = you, to?: "hero" | "alterEgo"): EffectSpec => ({
+/**
+ * "Change your form". With `bind`, "Then, if you changed to [Invisible] …" (Spectral Shift, community pack
+ * `invisible-woman-dh`) is `ifThen(allOf(varAtLeast("<bind>.changed"), youHaveTrait(trait("Invisible"))), …)`:
+ * `<bind>.changed` is 0 when nothing changed (a `cannotChangeForm` rule, an interrupt), and `<bind>.heroForm` is the
+ * hero face changed to, from 1 (0: alter-ego). `EffectSpec changeForm.bind`.
+ */
+export const changeForm = (
+  player: PlayerRef = you,
+  to?: "hero" | "alterEgo",
+  opts: { readonly bind?: string } = {},
+): EffectSpec => ({
   kind: "changeForm",
   player,
   ...(to ? { to } : {}),
+  ...(opts.bind !== undefined ? { bind: opts.bind } : {}),
 });
 /**
  * "Change to your other hero form" (Resize, Swarm Tactics, `ant`/`wsp`; docs/phase7-wave2.md §3.2): a three-sided
@@ -2334,6 +2449,12 @@ export const putIntoPlay = (
      * 1.8 p. 32: "Unless otherwise stated by the 'put into play' effect").
      */
     readonly controllerStated?: boolean;
+    /**
+     * "Put each into play in the villain's game area" (DesignHacker's Fantastic Four campaign obligations, #1198): an
+     * obligation enters the villain's area under no player's control, so any player may trigger its Actions ("you" is
+     * who triggers it); give its interrupts and responses `triggerableBy: each` for every player to hear them.
+     */
+    readonly villainArea?: boolean;
   } = {},
 ): EffectSpec => ({
   kind: "putIntoPlay",
@@ -2343,6 +2464,7 @@ export const putIntoPlay = (
   ...(opts.facedown ? { facedown: true as const } : {}),
   ...(opts.controllerStated ? { controllerStated: true as const } : {}),
   ...(opts.into ? { into: opts.into } : {}),
+  ...(opts.villainArea ? { villainArea: true as const } : {}),
   ...(opts.otherFace ? { otherFace: true as const } : {}),
   ...(opts.resolveSetup ? { resolveSetup: true as const } : {}),
 });
@@ -3381,6 +3503,8 @@ export const playFromHandIgnoringCost = (
     readonly via?: TargetRef;
     readonly whileResolving?: readonly RuleSpec[];
     readonly firstAttackOnly?: true;
+    /** "If you do": `<bind>.count` is 1 once a card is played, 0 otherwise (`EffectSpec playFromHand.bind`). */
+    readonly bind?: string;
   } = {},
 ): EffectSpec => ({
   kind: "playFromHand",
@@ -3392,6 +3516,7 @@ export const playFromHandIgnoringCost = (
   ...(opts.via ? { via: opts.via } : {}),
   ...(opts.whileResolving && opts.whileResolving.length > 0 ? { whileResolving: opts.whileResolving } : {}),
   ...(opts.firstAttackOnly ? { firstAttackOnly: true as const } : {}),
+  ...(opts.bind !== undefined ? { bind: opts.bind } : {}),
 });
 /**
  * "Play a card from your hand […], reducing its resource cost by N" (Team-Building Exercise, `ant`/`spiderham`/
@@ -3423,6 +3548,12 @@ export const playFromHandReducingCost = (
      * playFromHand.mustPay`).
      */
     readonly mustPay?: boolean;
+    /**
+     * "Play a card from your hand, reducing its cost by 1. If you do, …" (Matter Manipulation, community pack
+     * `powerhouse-dh`): `<bind>.count` is 1 once a card is played and 0 when none is (declined, none playable, paid
+     * short), and the slot `<bind>` holds the played card. `EffectSpec playFromHand.bind`.
+     */
+    readonly bind?: string;
   } = {},
 ): EffectSpec => ({
   kind: "playFromHand",
@@ -3433,6 +3564,7 @@ export const playFromHandReducingCost = (
   ...(opts.optional ? { optional: true } : {}),
   ...(opts.ignoreActionTiming ? { ignoreActionTiming: true as const } : {}),
   ...(opts.ownAreaOnly ? { ownAreaOnly: true as const } : {}),
+  ...(opts.bind !== undefined ? { bind: opts.bind } : {}),
 });
 /**
  * "Play the set-aside Death-Glow upgrade as if it were in your hand" (Valkyrie's Death Perception, 25001a;

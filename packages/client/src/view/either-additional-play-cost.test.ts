@@ -67,7 +67,7 @@ describe("an either/or additional cost to play (Rocket Punch's exhaust or destro
   });
 
   test("on the exhaust branch the player picks which Arms, and the engine exhausts that one", () => {
-    const choice = beginInPlayCostChoice(game, deps, entry, 0)!;
+    const choice = beginInPlayCostChoice(game, deps, entry, { branch: 0 })!;
     expect(choice).not.toBeNull();
     expect(choice.slots).toHaveLength(1);
     expect(choice.slots[0]).toMatchObject({ slot: "arms", mode: "exhaust", min: 1, max: 1 });
@@ -80,7 +80,7 @@ describe("an either/or additional cost to play (Rocket Punch's exhaust or destro
   });
 
   test("on the destroy branch the player picks which Arms, and the engine flips that one", () => {
-    const choice = beginInPlayCostChoice(game, deps, entry, 1)!;
+    const choice = beginInPlayCostChoice(game, deps, entry, { branch: 1 })!;
     expect(choice.slots[0]).toMatchObject({ slot: "arms", mode: "flip", min: 1, max: 1 });
     expect([...choice.slots[0]!.candidates].sort()).toEqual([...arms].sort());
     const picked = toggleInPlayPick(choice, arms[1]!);

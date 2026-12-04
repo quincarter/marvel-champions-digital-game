@@ -114,6 +114,7 @@ function seatCellsOf(draft: SetupDraft, options: readonly DeckOption[]): readonl
       meta: first ? t("tableSetup.firstPlayer") : t("tableSetup.seatN", { n: index + 1 }),
       chipLabel: index === 0 ? t("tableSetup.you") : t("tableSetup.seatShort", { n: index + 1 }),
       identityCardId: option?.deck.identityCardId as string | undefined,
+      ...(option?.deck.identityPrinting !== undefined ? { identityPrinting: option.deck.identityPrinting } : {}),
       selected: first,
     };
   });
@@ -190,6 +191,7 @@ function buildModel(draft: SetupDraft, saved: readonly Deck[], options?: readonl
         undefined,
         blindRevealOf(options, null),
         options.modes?.skirmish?.villainVersion,
+        scenario.setupVariants?.find((variant) => variant.id === draft.setupVariantId)?.villainStages,
       );
       compositionRows = compositionRowsOf(preview.encounterDeck);
       whatsInThereRows = whatsInThereRowsOf(preview.encounterDeck);

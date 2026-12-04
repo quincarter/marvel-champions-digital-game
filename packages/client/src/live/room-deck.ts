@@ -8,7 +8,7 @@
  * claim that a deck is legal is never trusted.
  */
 import { isNotReadyCard, type CorePlayer } from "@mc/cards";
-import { cardId, type AnyCard, type CoreAspect, type Deck, type DeckContents } from "@mc/content";
+import { cardId, identityPrintingOf, type AnyCard, type CoreAspect, type Deck, type DeckContents } from "@mc/content";
 import { cardsMatch, validateDeck } from "@mc/engine";
 import type { DeckRefusalCode, LobbyMod, RoomDeck } from "@mc/sync-worker/room-protocol";
 import { MAX_SEAT_DECK_BYTES } from "@mc/sync-worker/room-protocol";
@@ -31,8 +31,14 @@ export function roomDeckOf(deck: Deck, heroName: string, packs: readonly PackRun
     .filter((line) => line.quantity >= 1)
     .map((line) => ({ cardId: line.cardId as string, quantity: line.quantity }));
   const used = new Set([identity, ...cards.map((line) => line.cardId)]);
+  const printing = deck.identityPrinting as string | undefined;
+  // A pack that prints the identity (issue #1186) is one the deck needs, even when it owns none of its cards.
   const mods: LobbyMod[] = packs
-    .filter((pack) => pack.cards.some((card) => used.has(card.id as string)))
+    .filter(
+      (pack) =>
+        pack.cards.some((card) => used.has(card.id as string)) ||
+        (printing !== undefined && (pack.printings ?? []).some((one) => (one.id as string) === printing)),
+    )
     .map((pack) => ({ id: pack.id, version: pack.version }));
   const result: RoomDeck = {
     name: clip(deck.name, 80) || "Deck",
@@ -43,6 +49,7 @@ export function roomDeckOf(deck: Deck, heroName: string, packs: readonly PackRun
     mods,
     // A precon keeps its starter deck id, the stable attribution key a local precon seat has; a custom deck its own id.
     deckId: deck.source.kind === "precon" ? (deck.source.starterDeckId as string) : (deck.id as string),
+    ...(printing !== undefined ? { identityPrinting: printing } : {}),
   };
   return new TextEncoder().encode(JSON.stringify(result)).length > MAX_SEAT_DECK_BYTES ? null : result;
 }
@@ -55,6 +62,7 @@ export function playerOfRoomDeck(deck: RoomDeck): CorePlayer {
     aspects: deck.aspects as readonly CoreAspect[],
     deckName: deck.name,
     ...(deck.deckId ? { deckId: deck.deckId } : {}),
+    ...(deck.identityPrinting ? { identityPrinting: deck.identityPrinting } : {}),
   };
 }
 
@@ -125,6 +133,11 @@ export function checkRoomDecks(input: RoomDeckCheckInput): readonly SeatDeckVerd
     // The picker never seats a hero whose pack is not finished, whatever the deck's legality (`leadsNotReadyHero`).
     const identity = pool.find((card) => (card.id as string) === deck.hero);
     if (identity && isNotReadyCard(identity)) return refuse("illegal", "This hero's pack is not ready yet.");
+    if (
+      deck.identityPrinting &&
+      !(identity?.type === "hero_identity" && identityPrintingOf(identity, deck.identityPrinting))
+    )
+      return refuse("unknown-card", `The host's game does not know the printing ${deck.identityPrinting}.`);
     const contents: DeckContents = {
       identityCardId: cardId(deck.hero),
       aspects: deck.aspects as readonly CoreAspect[],

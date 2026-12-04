@@ -39,6 +39,8 @@ export function installDecksDebug(source: DecksDebugSource): void {
         id: o.deck.id as string,
         name: o.deck.name,
         source: o.deck.source.kind,
+        /** The deck's chosen identity printing (issue #1186); null: the main printing. */
+        identityPrinting: (o.deck.identityPrinting as string | undefined) ?? null,
         selected: (o.deck.id as string) === source.selectedId(),
         status: deckStatusOf(o).text,
         legal: o.legal,

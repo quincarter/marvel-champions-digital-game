@@ -3,7 +3,15 @@
  * this, and draws the answer. The decisions are the model's and the engine's (`addCard`, `legalityOf`, the rule settings'
  * refusals, the campaign's): nothing is decided in an element, and a press an element let through is checked again here.
  */
-import type { AnyCard, CardId, CoreAspect, Deck, HeroIdentityCard, StarterDeck } from "@mc/content";
+import {
+  identityPrintingChoices,
+  type AnyCard,
+  type CardId,
+  type CoreAspect,
+  type Deck,
+  type HeroIdentityCard,
+  type StarterDeck,
+} from "@mc/content";
 import { POOL_VERSION, currentPool, currentPoolKey, currentStarterDecks } from "../../content/pool.js";
 import {
   addCard,
@@ -13,6 +21,7 @@ import {
   resetToIdentitySet,
   resetToPrecon,
   setAspects,
+  setIdentityPrinting,
   setName,
   startingDeckOf,
 } from "../../view/deck-builder-model.js";
@@ -135,7 +144,13 @@ export class BuilderActions {
         }
         break;
       case "identity-card":
-        if (state.identity) host.inspect(state.identity.id as string, { kind: "hero" });
+        if (state.identity) {
+          const printing = state.deck?.identityPrinting as string | undefined;
+          host.inspect(state.identity.id as string, printing ? { kind: "hero", printing } : { kind: "hero" });
+        }
+        break;
+      case "printing":
+        this.#setPrinting(detail.id);
         break;
       case "aspect":
         this.#toggleAspect(detail.aspect as CoreAspect);
@@ -295,6 +310,17 @@ export class BuilderActions {
   }
 
   // ---- The deck -----------------------------------------------------------------------------------------------------------
+
+  /** The deck's identity printing (issue #1186): one the identity lists, else nothing changes. */
+  #setPrinting(id: string | null): void {
+    const { state } = this.#host;
+    const deck = state.deck;
+    if (!deck || !state.identity || (state.campaignModel?.editingDisabled ?? false)) return;
+    if (state.campaign && state.campaign.switchTo === undefined) return;
+    if (id !== null && !identityPrintingChoices(state.identity).some((choice) => choice.id === id)) return;
+    const next = setIdentityPrinting(deck, id === null ? null : (id as CardId));
+    if (next !== deck) this.#host.setDeck(next);
+  }
 
   #toggleAspect(aspect: CoreAspect): void {
     const { state } = this.#host;

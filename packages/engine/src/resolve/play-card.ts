@@ -6,20 +6,28 @@ import type { FrameId, InstanceId, PlayerId } from "../ids.js";
 import { discardZoneFor, locateCard, mustCardOf, mustInstance, mustPlayer, scenarioPlayAreaOf } from "../query.js";
 import { attachedOnlyWhileInPlay, cardsInPlay, controllerOf, PLAYED_VIA_SLOT, printedAbilityRefs } from "../select.js";
 import {
+  PAID_AS_PREFIX,
   PAID_CARDS_SLOT,
   PAID_IN_PLAY_CARDS_SLOT,
   paymentVarsIn,
+  PLAYED_DAMAGED_ENEMIES_SLOT,
+  PLAYED_THREAT_REMOVED_FROM_SLOT,
   type Bindings,
   type StackFrame,
   type UndeclaredWilds,
   type Vars,
 } from "../stack.js";
-import type { TriggerEvent } from "../trigger-events.js";
+import { PLAYED_DAMAGED_ENEMIES_RESULT, PLAYED_SCHEMES_RESULT, type TriggerEvent } from "../trigger-events.js";
+import { RESOURCE_TYPES, TYPED_RESOURCES, type ResourceType, type TypedResource } from "../resources.js";
+import type { EngineDeps } from "../abilities.js";
+import type { GameState } from "../state.js";
 import { additionalPlayCostOf, type PlayOrigin } from "../actions.js";
 import {
+  endCardPlayEffects,
   endUntilCardPlayedEffects,
   expireCardResolutionEffects,
   expirePaidForEffects,
+  lapseCardPlayEffects,
   placeExhausted,
 } from "../effects.js";
 import { recordAbilityUse } from "./ability.js";
@@ -28,8 +36,8 @@ import { checkDefeats } from "./defeat.js";
 import { declareWildTypes } from "./declare-wilds.js";
 import { enterPlay, playerSideSchemeEntersPlay, schemeEntryThreat } from "./enter-play.js";
 import { placeInScenarioPlayArea } from "./game-areas.js";
-import { abilityFrame, announce, base, pushEffects, type Frame, pushEvent } from "./frames.js";
-import { heard } from "./triggers.js";
+import { abilityFrame, announce, base, pushEffects, type Frame, pushEvent, pushEvents } from "./frames.js";
+import { candidatesFor, eachTimeEffectsFor, heard } from "./triggers.js";
 
 /** The play's origin as its trigger events carry it (`TriggerEvent cardPlayed.from` / `countsAsFrom`). */
 const playedFromOf = (frame: Frame<"playCard">): Pick<PlayOrigin, "from" | "countsAsFrom"> => ({
@@ -105,6 +113,140 @@ function openBeingPlayedWindow(ctx: Ctx, frame: Frame<"playCard">): void {
   if (heard(ctx.state, ctx.deps, beingPlayed)) pushEvent(ctx, beingPlayed);
 }
 
+/**
+ * The resource types among the resources paid toward a play's cost (`TriggerEvent cardPaidFor.paidTypes`), from the
+ * play's `paid.*` vars: each wild as its player declared it where the payment recorded declared types (`paid.as.*`),
+ * otherwise each resource as generated, a wild as `"wild"`. Empty when the cost took nothing (`paid.count` 0: RRG 1.8
+ * "Cost", p. 13, overpaid resources "were not paid for that cost"; FAQ "Unstoppable Force (#6)", p. 60). A
+ * `paidUsing` listener is a reader of the payment (`paidUsingTypesHeard`), so when one is in force the paid set is
+ * recorded (the player chooses it where it matters: FFG ruling May 16, 2024, #187) and only its types are listed.
+ * Without any reader nothing reads these types, so the types as generated stand in.
+ */
+export function paidResourceTypes(vars: Vars): readonly ResourceType[] {
+  if ((vars["paid.count"] ?? vars["paid.total"] ?? 0) <= 0) return [];
+  const declared = RESOURCE_TYPES.some((type) => vars[`${PAID_AS_PREFIX}${type}`] !== undefined);
+  return RESOURCE_TYPES.filter((type) => (vars[declared ? `${PAID_AS_PREFIX}${type}` : `paid.${type}`] ?? 0) > 0);
+}
+
+/** Whether an ability definition or a lasting effect names `paidUsing` anywhere: a cheap gate before probing. */
+const mentionsPaidUsing = (value: unknown): boolean => JSON.stringify(value ?? null).includes('"paidUsing"');
+
+/**
+ * The abilities of a registry that may listen with `paidUsing`: those whose definition names it (its own trigger, or an
+ * ability it grants written inline), and those naming one of them by id (a grant by id). Read once per registry.
+ */
+const PAID_USING_ABILITIES = new WeakMap<EngineDeps["abilities"], ReadonlySet<string>>();
+function paidUsingAbilities(deps: EngineDeps): ReadonlySet<string> {
+  const known = PAID_USING_ABILITIES.get(deps.abilities);
+  if (known) return known;
+  const entries = Object.entries(deps.abilities).map(([id, definition]) => [id, JSON.stringify(definition ?? null)]);
+  const listeners = new Set(entries.filter(([, text]) => text!.includes('"paidUsing"')).map(([id]) => id!));
+  const granting = entries.filter(([, text]) => [...listeners].some((id) => text!.includes(`"${id}"`)));
+  const found: ReadonlySet<string> = new Set([...listeners, ...granting.map(([id]) => id!)]);
+  PAID_USING_ABILITIES.set(deps.abilities, found);
+  return found;
+}
+
+/**
+ * Whether this game can hear a `paidUsing` pattern at all: a card in it (any zone: an event in hand may answer, a card
+ * may enter play) prints an ability that may listen, or a lasting effect names one. Read once per `instances` record,
+ * so a registry that holds a pack's listener costs a play nothing in a game without its cards (review of #1175).
+ */
+const GAME_HEARS_PAID_USING = new WeakMap<GameState["instances"], boolean>();
+export function gameHearsPaidUsing(state: GameState, deps: EngineDeps): boolean {
+  const abilities = paidUsingAbilities(deps);
+  if (abilities.size === 0) return false;
+  if (
+    state.lastingEffects.some((effect) => {
+      const text = JSON.stringify(effect);
+      return text.includes('"paidUsing"') || [...abilities].some((id) => text.includes(`"${id}"`));
+    })
+  )
+    return true;
+  const cached = GAME_HEARS_PAID_USING.get(state.instances);
+  if (cached !== undefined) return cached;
+  const cardIds = new Set(Object.values(state.instances).map((instance) => instance.cardId));
+  const hears = [...cardIds].some((cardId) => {
+    const card = state.cardPool[cardId];
+    return card !== undefined && printedAbilityRefs(card).some((ref) => abilities.has(ref.id));
+  });
+  GAME_HEARS_PAID_USING.set(state.instances, hears);
+  return hears;
+}
+
+/**
+ * The resource types some ability in force reads of `playerId`'s payment for `instanceId` through
+ * `EventPattern.paidUsing` ("after you pay for an event using a [energy] resource", Neptune's Trident; issue #1175):
+ * each type whose `cardPaidFor` would be answered by a listener that does not answer the same play paid with nothing
+ * typed. These are payment readers (`paidTypeReads`), so when more is generated than the cost takes and the paid
+ * resources could differ in that type, the player says which were paid (`choosePaidResources`) and declares any wild
+ * (`declareWildTypes`): RRG 1.8 "Cost" (p. 13), overpaid resources "were not paid for that cost"; FFG ruling May 16,
+ * 2024 (#187), the player chooses which resources pay and which overpay.
+ */
+export function paidUsingTypesHeard(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  instanceId: InstanceId,
+  /**
+   * Where the card is played from, as `raisePaidFor` will publish it (`playedFromOf`): a listener narrowed to a play
+   * from the discard pile or a deck top (`eventIs.from`) reads the payment only for such a play, and must be found
+   * here for it, or a mixed overpayment would record no paid set and the event would list every type generated.
+   */
+  origin: Pick<PlayOrigin, "from" | "countsAsFrom"> = { from: "hand" },
+): readonly TypedResource[] {
+  if (
+    !gameHearsPaidUsing(state, deps) &&
+    !state.lastingEffects.some((effect) => effect.kind === "eachTime" && mentionsPaidUsing(effect.on))
+  )
+    return [];
+  const probe = (paidTypes: readonly ResourceType[]): ReadonlySet<unknown> => {
+    const event: TriggerEvent = {
+      kind: "cardPaidFor",
+      instanceId,
+      playerId,
+      from: origin.from,
+      ...(origin.countsAsFrom ? { countsAsFrom: origin.countsAsFrom } : {}),
+      paidTypes,
+    };
+    const found = new Set<unknown>(eachTimeEffectsFor(state, deps, event));
+    for (const timing of ["interrupt", "response"] as const) {
+      for (const forced of [true, false]) {
+        for (const c of candidatesFor(state, deps, event, timing, forced)) found.add(`${c.instanceId}/${c.abilityId}`);
+      }
+    }
+    return found;
+  };
+  const untyped = probe([]);
+  return TYPED_RESOURCES.filter((type) => [...probe([type])].some((listener) => !untyped.has(listener)));
+}
+
+/**
+ * "After you pay for an event using a [energy] resource" (`cardPaidFor`, issue #1175): pushed once, when an ability
+ * hears it, before anything else of the play resolves. RRG 1.8 "Initiating Abilities" (p. 24): the costs are paid at
+ * step 5 and a response resolves "immediately after that triggering condition becomes true", so its window comes
+ * before the play's interrupt window (step 6) and the card's resolution (step 7). True when it was pushed: the frame
+ * comes back to its stage once the window has resolved.
+ */
+function raisePaidFor(ctx: Ctx, frame: Frame<"playCard">): boolean {
+  if (frame.paidForRaised) return false;
+  const paidCards = frame.bindings[PAID_CARDS_SLOT];
+  const paidInPlayCards = frame.bindings[PAID_IN_PLAY_CARDS_SLOT];
+  const paidFor: TriggerEvent = {
+    kind: "cardPaidFor",
+    instanceId: frame.instanceId,
+    playerId: frame.playerId,
+    ...playedFromOf(frame),
+    paidTypes: paidResourceTypes(frame.vars),
+    ...(paidCards && paidCards.length > 0 ? { paidCards } : {}),
+    ...(paidInPlayCards && paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
+  };
+  if (!heard(ctx.state, ctx.deps, paidFor)) return false;
+  setFrame(ctx, { ...frame, paidForRaised: true });
+  announce(ctx, paidFor);
+  return true;
+}
+
 export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
   const card = mustCardOf(ctx.state, frame.instanceId);
   if (frame.undeclaredWilds) return declareWildTypes(ctx, frame, frame.playerId, frame.undeclaredWilds);
@@ -115,6 +257,7 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // So a non-event's play interrupt window ("When you play a card, cancel its effects and discard it",
       // Spellcasting 57063) opens here, before it enters play; an event's opens in `effects`, before its abilities.
       updateInstance(ctx, frame.instanceId, (i) => ({ ...i, controllerId: frame.controllerId, faceup: true }));
+      if (raisePaidFor(ctx, frame)) return;
       if (card.type === "event") {
         setFrame(ctx, { ...frame, stage: "effects" });
         return;
@@ -136,6 +279,10 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // on the canceled effect cannot trigger").
       const onTable = locateCard(ctx.state, frame.instanceId)?.kind === "resolving";
       if (frame.effectsCancelled || !onTable) {
+        // "After that card is played" (`LastingDuration endOfCardPlay`, issue #1208): a canceled card is still played
+        // (RRG 1.8 "Cancel", p. 11), so that waits for this play's `cardPlayed` as usual; a card moved off the table
+        // (its player defeated) was never played, and it lapses.
+        if (!onTable) lapseCardPlayEffects(ctx, frame.frameId);
         if (onTable) moveCard(ctx, frame.instanceId, discardZoneFor(ctx.state, frame.instanceId), "top");
         const ownerId = mustInstance(ctx.state, frame.instanceId).ownerId;
         if (ownerId && mustInstance(ctx.state, frame.instanceId).controllerId !== ownerId) {
@@ -309,7 +456,8 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       return;
     }
     case "discardEvent": {
-      setFrame(ctx, { ...frame, stage: "done" });
+      // Its delayed effects fire below, at its `cardPlayed` (`delayedFired`).
+      setFrame(ctx, { ...frame, stage: "done", delayedFired: true });
       // An event its own ability moved on ("If this is the first card you have played this round, return this card to
       // your hand", Clobber / Impede, `gam`) is no longer being resolved, so it is not discarded (docs/phase7-wave3.md
       // §3.11). RRG 1.8 "Event" (p. 19): an event is placed in the discard pile once its effects resolve; "Ownership
@@ -343,7 +491,10 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
       // The card that played this one (`PLAYED_VIA_SLOT`), so an "after you play" ability can tell how it was played
       // once the play frame is gone (`EventPattern.playedVia`, docs/phase7-wave11.md §3.9).
       const via = frame.bindings[PLAYED_VIA_SLOT]?.[0];
-      announce(ctx, {
+      // What the event itself did (`played-event-results.ts`; issues #1202, #1203), counted in the event's results.
+      const damagedEnemies = frame.bindings[PLAYED_DAMAGED_ENEMIES_SLOT] ?? [];
+      const threatRemovedFrom = frame.bindings[PLAYED_THREAT_REMOVED_FROM_SLOT] ?? [];
+      const played: TriggerEvent = {
         kind: "cardPlayed",
         instanceId: frame.instanceId,
         playerId: frame.playerId,
@@ -352,16 +503,44 @@ export function executePlayCardFrame(ctx: Ctx, frame: Frame<"playCard">): void {
         ...(paidCards && paidCards.length > 0 ? { paidCards } : {}),
         ...(paidInPlayCards && paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
         ...(via !== undefined ? { via } : {}),
-      });
+        ...(damagedEnemies.length > 0 ? { damagedEnemies } : {}),
+        ...(threatRemovedFrom.length > 0 ? { threatRemovedFrom } : {}),
+      };
+      const results: Vars = {
+        ...(damagedEnemies.length > 0 ? { [PLAYED_DAMAGED_ENEMIES_RESULT]: damagedEnemies.length } : {}),
+        ...(threatRemovedFrom.length > 0 ? { [PLAYED_SCHEMES_RESULT]: threatRemovedFrom.length } : {}),
+      };
+      // RRG 1.8 "Delayed Effect" (p. 16): a delayed effect resolves "immediately after" its timing point "and before
+      // responses to that point", so the ones waiting on this play are pushed above its `cardPlayed` and resolve
+      // before that window opens: "…after you play an event" (`untilCardPlayed`, Physical Toll), then "after that card
+      // is played" (`endOfCardPlay`, issue #1208), each list in the order its effects were made. The latter is tied to
+      // this play's frame alone, so a card played inside this one (which got here first) did not fire it. A canceled
+      // card is still played (RRG 1.8 "Cancel", p. 11: "the card is still considered played"), so both fire for it too.
+      const delayed = [
+        ...endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId),
+        ...endCardPlayEffects(ctx, frame.frameId),
+      ];
+      if (Object.keys(results).length > 0) pushEvents(ctx, [played], null, results);
+      else announce(ctx, played);
+      for (const effect of [...delayed].reverse()) pushEffects(ctx, { effects: effect.effects, ...effect.scope });
       return;
     }
     case "done": {
       // "That event" bonuses (Embiggen!, Shrink) last exactly as long as this card's play.
       expireCardResolutionEffects(ctx, frame.instanceId);
       expirePaidForEffects(ctx, frame.frameId);
-      // "…after you play an event": a lasting effect whose timing point is this player's next matching play reaches
-      // it now, once the card has finished resolving (and after its own `cardPlayed` responses, announced above).
-      const delayed = endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId);
+      // The delayed effects waiting on this play were fired at its `cardPlayed` (`discardEvent`, above). A frame saved
+      // at this stage by a build that fired them here (no `delayedFired`) still has them waiting: they fire now, as they
+      // did then. With the marker set, a "next card you play" effect made during this play's `cardPlayed` window is not
+      // fired by it: that effect waits for the next card.
+      const delayed = frame.delayedFired
+        ? []
+        : [
+            ...endUntilCardPlayedEffects(ctx, ctx.deps, frame.playerId, frame.instanceId),
+            ...endCardPlayEffects(ctx, frame.frameId),
+          ];
+      // One still tied to this frame has no timing point left, so it lapses.
+      lapseCardPlayEffects(ctx, frame.frameId);
       popFrame(ctx);
       for (const effect of [...delayed].reverse()) pushEffects(ctx, { effects: effect.effects, ...effect.scope });
       // RRG 1.8 "Damage" (p. 14): "If a character has zero or fewer remaining hit points, it is defeated." An ally printed

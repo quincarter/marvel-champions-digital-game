@@ -17,6 +17,8 @@ export interface PickerRow {
   readonly name: string;
   /** The hero's identity card id, for the picture and the hover. */
   readonly cardId: string;
+  /** The identity printing the deck seats (`Deck.identityPrinting`, #1186): its hero face's picture stands in for the identity's. */
+  readonly identityPrinting?: string;
   readonly heroName: string;
   readonly aspects: string;
   readonly cards: number;
@@ -46,6 +48,7 @@ function rowOf(option: DeckOption, current: CurrentDeck | null): PickerRow {
     option,
     name: deckDisplayName(option.deck),
     cardId: option.deck.identityCardId as string,
+    ...(option.deck.identityPrinting ? { identityPrinting: option.deck.identityPrinting as string } : {}),
     heroName,
     aspects: option.deck.aspects.map((a) => aspectName(a as string, artLanguageNow())).join(" + "),
     cards: cardsOf(option),

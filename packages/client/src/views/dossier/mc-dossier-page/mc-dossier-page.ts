@@ -130,6 +130,20 @@ export class McDossierPage extends LitElement {
                   this.#relay.say({ type: "edit-deck" });
                 }}
               ></mc-hint-button>
+              ${
+                m.switchHero
+                  ? html`<mc-hint-button
+                      class="edit"
+                      data-stop="switch-hero"
+                      .label=${m.switchHero.label.toLocaleUpperCase()}
+                      .glyph=${m.switchHero.glyph}
+                      @mc-press=${(event: Event) => {
+                        event.stopPropagation();
+                        this.#relay.say({ type: "switch-hero" });
+                      }}
+                    ></mc-hint-button>`
+                  : nothing
+              }
             </div>`
           : nothing
       }

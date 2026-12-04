@@ -103,6 +103,48 @@ export interface ReportTarget {
    * marked unresolved and a later `then` in it is skipped (RRG 1.8 "'Then'", p. 44; `resolve/then.ts`).
    */
   readonly gatesThen?: boolean;
+  /**
+   * More places the same results are written, each once (never a "then" gate): a redirect's damage that both binds its
+   * own result and stands in for replaced damage reports to its own bind (`frameId`/`prefix`) and to where the
+   * replaced damage would have (`Frame<"effects">.replacesReport`, ruling November 14, 2024, #34). Each destination is
+   * distinct from the others and from the primary one (`joinReports`), so no damage is counted twice in one place.
+   */
+  readonly alsoReportTo?: readonly ResultsDestination[];
+}
+
+/** One place an event's results are written: `<prefix>.<key>` in that frame's vars and bindings. */
+export interface ResultsDestination {
+  readonly frameId: FrameId;
+  readonly prefix: string;
+}
+
+/** Every distinct place `report` writes results to (its own prefix first, when it has one), each once. */
+export function resultsDestinations(report: ReportTarget | null | undefined): readonly ResultsDestination[] {
+  if (!report) return [];
+  const all: ResultsDestination[] = [];
+  const add = (destination: ResultsDestination) => {
+    if (!all.some((d) => d.frameId === destination.frameId && d.prefix === destination.prefix)) all.push(destination);
+  };
+  if (report.prefix !== null) add({ frameId: report.frameId, prefix: report.prefix });
+  for (const destination of report.alsoReportTo ?? []) add(destination);
+  return all;
+}
+
+/**
+ * `own`, also writing its results wherever `inherited` writes them (`ReportTarget.alsoReportTo`), without repeating a
+ * destination: a redirect's own `bind` plus the replaced damage's report. `inherited`'s "then" gate is not carried.
+ */
+export function joinReports(own: ReportTarget | null, inherited: ReportTarget | null): ReportTarget | null {
+  if (!inherited) return own;
+  if (!own) return inherited;
+  const all = resultsDestinations({
+    ...own,
+    alsoReportTo: [...(own.alsoReportTo ?? []), ...resultsDestinations(inherited)],
+  });
+  // `resultsDestinations` lists `own`'s own prefix first when it has one; the rest are the extra destinations.
+  const extra = own.prefix === null ? all : all.slice(1);
+  const { alsoReportTo: _own, ...rest } = own;
+  return extra.length > 0 ? { ...rest, alsoReportTo: extra } : rest;
 }
 
 /**
@@ -448,6 +490,12 @@ export type StackFrame =
        */
       readonly attackRetarget?: { readonly from: InstanceId; readonly to: InstanceId };
       /**
+       * On an `enemyAttack` or `attack` event an `EffectSpec retargetAttack` moved: the event as that move left it, the
+       * last move's. Its interrupt window reads the attack's condition from this, not from the live event, whose target a
+       * defender declared since also changes (`movedAttack`, `resolve/window.ts`; RRG 1.8 "Interrupt", p. 25).
+       */
+      readonly retargetedEvent?: TriggerEvent;
+      /**
        * With `attackOf`: the enemies this attack has attacked so far, one `characterAttacked` each (its own target,
        * then every enemy a later instruction of the ability targeted), pushed when the attack finishes. An enemy
        * named twice is attacked once. Only an instruction's own targets are added: an enemy that merely took damage
@@ -523,6 +571,12 @@ export type StackFrame =
       readonly members: readonly {
         readonly event: Extract<TriggerEvent, { kind: "dealDamage" }>;
         readonly cancelled: boolean;
+        /**
+         * Its target had left play when the group applied, so its damage was not dealt and did not happen (RRG 1.8 "In
+         * Play and Out of Play", p. 23; `applyDamage` returns false): no defeat check and no response window. Absent
+         * otherwise, and in saves from before it existed.
+         */
+        readonly notDealt?: true;
         /** What applying it did (`amount` taken, `excessDealt`), for its response window's results. */
         readonly vars: Vars;
       }[];
@@ -638,7 +692,16 @@ export type StackFrame =
       /** Optional tiers ask each controller in player order; this is who is left to ask. */
       readonly askingPlayerIds: readonly PlayerId[];
       readonly pending: readonly TriggerCandidate[];
-      readonly awaiting: "order" | "select" | "pay" | "costPick" | "costCounters" | null;
+      readonly awaiting:
+        | "order"
+        | "select"
+        | "pay"
+        | "costBranch"
+        | "costPick"
+        | "costCounters"
+        | "costX"
+        | "costCounterTypes"
+        | null;
       /** The in-hand event whose cost the window is currently collecting. */
       readonly paying: TriggerCandidate | null;
       /**
@@ -649,12 +712,21 @@ export type StackFrame =
        * `counters`: how many counters the candidate's "up to N" counter cost removes ("remove up to 3 charge counters
        * from here →", Throw de Card; docs/phase7-wave6.md §3.53), once the player has chosen (`chooseCostCounters`).
        * Cleared when the candidate is paid for, so a later use of the same ability is asked again.
+       *
+       * `x`: the X the player chose for the candidate's `chooseX` cost (#1172), kept and cleared the same way.
+       *
+       * `counterTypes`: the counter types the player chose for the candidate's "remove a counter of any type" cost
+       * (`CostSelection.counterTypes`, `chooseCounters`; review of #1172), kept and cleared the same way.
        */
       readonly costPicks?: {
         readonly key: string;
         readonly choices: CostChoices;
         readonly asking?: string;
+        /** The branch of an either/or cost the payer chose (`askCostBranch`), as an action's `costSelection.branch`. */
+        readonly branch?: number;
         readonly counters?: number;
+        readonly x?: number;
+        readonly counterTypes?: Readonly<Record<string, number>>;
       };
     })
   /** Resolves one ability: checks its limit, records the use, runs its effects. */
@@ -812,13 +884,26 @@ export type StackFrame =
        */
       readonly defeatedLeavingSource?: CardId;
       /**
-       * These effects replace this event ("… instead", `EffectSpec replaceTriggeringEvent`), carried into their `if`
-       * branches. A `placeThreat` or `removeThreat` replacing an event of the same kind is still that threat ("that
-       * threat is added here instead", Traffic Jam `fne` 60189; RRG 1.8 "Replacement Effect", p. 37): it keeps the
-       * replaced event's source and parent frame, so the scheme activation or thwart it belonged to reports it
-       * (`threatPlaced`, `threatRemoved`) and a scheme it defeats is defeated by that thwart's player.
+       * These effects replace this event ("… instead", `EffectSpec replaceTriggeringEvent`), carried into every frame
+       * of the same replacement (`pushEffects`). A `placeThreat` or `removeThreat` replacing an event of the same kind
+       * is still that threat ("that threat is added here instead", Traffic Jam `fne` 60189; RRG 1.8 "Replacement
+       * Effect", p. 37): it keeps the replaced event's source and parent frame, so the scheme activation or thwart it
+       * belonged to reports it (`threatPlaced`, `threatRemoved`) and a scheme it defeats is defeated by that thwart's
+       * player.
        */
       readonly replacesEvent?: TriggerEvent;
+      /**
+       * With a `dealDamage` `replacesEvent`: where the replaced damage would have reported its results (its event
+       * frame's `reportTo`, or its damage group's), so damage these effects deal in its place ("deal that damage to X
+       * instead") reports there as that damage would have. Redirected damage is still the original effect's damage
+       * (ruling November 14, 2024, #34, Heroic Strike redirected to Bell Tower; RRG 1.8 "Replacement Effect", p. 37),
+       * so the character it reaches was "damaged this way" (`<bind>.damaged`, Bombshell 31031; `DamageCostPick
+       * .bindDamaged`). A replacing `dealDamage` with its own `bind` reports there too (`joinReports`). Never gates a
+       * "then" (`gatesThen` dropped): the replaced event did not happen, and its own report already said so. Carried
+       * with `replacesEvent` into every frame of the same replacement (`pushEffects`: `if`, "then", sentence, chosen
+       * option and loop frames), never into an independently triggered ability's frame.
+       */
+      readonly replacesReport?: ReportTarget;
       /** The one thwart this "(thwart)" ability is making, on the root frame of its resolution (`ThwartSession`). */
       readonly thwart?: ThwartSession;
       /**
@@ -865,8 +950,21 @@ export type StackFrame =
        * effect. Absent once the cost is paid, and on every other frame.
        */
       readonly costEffectsPending?: number;
+      /**
+       * `costEffectsPending` for an ability without a label: on its root frame while its printed cost written as its
+       * leading effects is being paid, how many of the frame's last instructions are its effect; dropped as the cursor
+       * reaches the effect (`endCostEffects`). Read only by `resolve/targeted.ts` (a cost targets nothing, issue #1177).
+       */
+      readonly costEffectsUnpaid?: number;
       /** With `costEffects`: the cursor at which the effect began, once the cost has been paid (step 6). */
       readonly effectBeganAt?: number;
+      /** The cursor whose fixed targets were announced as `targetChosen` (`resolve/targeted.ts`, issue #1177). */
+      readonly targetsAnnouncedAt?: number;
+      /**
+       * On the root frame of an ability's resolution: the characters already announced as targeted by it, each once
+       * however many of its effects are directed at it (RRG 1.8 "Target", p. 42; `resolve/targeted.ts`, issue #1177).
+       */
+      readonly targetsAnnounced?: readonly InstanceId[];
       /**
        * The frame of an `EffectSpec sentence`: one printed sentence, whose responses wait for all of it (FFG rulings
        * 126, Dec 8, 2023 and 137, Jan 11, 2024; `resolve/sentence-hold.ts`).
@@ -1261,6 +1359,14 @@ export type StackFrame =
        * (`paid.as.<type>`) and drops this. Absent on every other play.
        */
       readonly undeclaredWilds?: UndeclaredWilds;
+      /** The play's `cardPaidFor` was pushed (issue #1175), so its stage resumes without raising it again. */
+      readonly paidForRaised?: true;
+      /**
+       * The delayed effects waiting on this play (`LastingDuration untilCardPlayed`, `endOfCardPlay`) were fired at its
+       * `cardPlayed` timing point (`discardEvent`; issue #1208). Absent at `done` only on a frame saved by a build that
+       * fired them at `done`, which `done` then still does.
+       */
+      readonly delayedFired?: true;
     });
 
 export type StackFrameKind = StackFrame["kind"];
@@ -1344,6 +1450,13 @@ export const PAID_IN_PLAY_CARDS_SLOT = "paid.inPlayCards";
  * ready step readied ("for each 2 upgrades you readied this way", #890 item 1).
  */
 export const READIED_CARDS_SLOT = "readied.cards";
+/**
+ * What one played event did while it resolved (`resolve/played-event-results.ts`, issues #1202, #1203), bound on its
+ * `playCard` frame and carried by its `cardPlayed` event to the abilities that answer it: each enemy the event damaged
+ * (damage taken, its attack's damage included), and each distinct scheme it removed threat from. Absent when none.
+ */
+export const PLAYED_DAMAGED_ENEMIES_SLOT = "played.damagedEnemies";
+export const PLAYED_THREAT_REMOVED_FROM_SLOT = "played.threatRemovedFrom";
 
 /**
  * The cards that paid for the play of `instanceId` while that play is still resolving, as the bindings its own

@@ -34,6 +34,13 @@ describe("F1: an identity's off-aspect rule (the engine's per-card rule)", () =>
     expect(poolRowNote(card("40019"), cable, ["leadership"])).toBe("Cable: any aspect");
     expect(poolRowNote(card("40019"), cable, ["aggression"])).toBeNull();
   });
+  test("a per-aspect allowance says how many from each other aspect", () => {
+    const powerhouse = {
+      ...cable,
+      deckbuilding: { offAspectAllowance: { maxCardsPerAspect: 2 } },
+    } as typeof cable;
+    expect(poolRowNote(card("40019"), powerhouse, ["leadership"])).toBe("Cable: up to 2 from each other aspect");
+  });
   test("another hero gets no such allowance", () => {
     expect(ids(browsablePool(POOL_CARDS, hero("40037a"), ["justice"], {}))).not.toContain("40019");
   });

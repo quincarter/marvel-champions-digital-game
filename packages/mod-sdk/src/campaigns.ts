@@ -3,7 +3,14 @@
  * `validatePack` runs on it. A campaign is data only: the engine's plain-JSON `CampaignDefinition` plus a display and
  * content record, so a pack adds a campaign without touching the engine. Browser-safe (no Node imports).
  */
-import { CAMPAIGNS, campaignDefinitionProblems, isBaseEncounterSetId, isBaseScenarioId, opsOfKind } from "@mc/cards";
+import {
+  CAMPAIGNS,
+  campaignDefinitionProblems,
+  cardIdsIn,
+  isBaseEncounterSetId,
+  isBaseScenarioId,
+  opsOfKind,
+} from "@mc/cards";
 import { isSafePackPath, type PackCampaignOf, type EncounterSet, type Scenario } from "@mc/content";
 import type { CampaignDefinition } from "@mc/engine";
 
@@ -45,7 +52,6 @@ const LIMITED_OPS: Readonly<Record<string, string>> = {
   spend: "spending a currency (a market or shop) is not available to a pack campaign yet",
   composeVillain: "choosing a villain between games is not available to a pack campaign yet",
   composeEncounterSets: "composing encounter sets between games is not available to a pack campaign yet",
-  setAsideCards: "setting cards aside between games is not available to a pack campaign yet",
 };
 
 /** Checks a pack's campaigns; every problem goes through `input.add` with the path `campaigns/<id>`. */
@@ -92,6 +98,9 @@ export function checkPackCampaigns(input: CampaignCheckInput): void {
     const readable = definition as unknown as CampaignDefinition;
     try {
       checkLimits(at, readable, add);
+      checkSetAsideCards(at, readable, input.isCardId, add);
+      checkElimination(at, readable, input.isCardId, add);
+      checkHeroSwitch(at, readable, input.isCardId, add);
       checkRecord(at, entry, readable, input, requiredSetIds);
       checkStory(at, entry, readable, add);
     } catch (error) {
@@ -135,8 +144,6 @@ function checkLimits(at: string, definition: CampaignDefinition, add: (path: str
     if (node.requiredModularSetIds !== undefined && node.requiredModularSetIds.length > 0)
       add(at, `${name}: requiredModularSetIds is not available yet`);
   }
-  if (definition.elimination !== undefined)
-    add(at, "an elimination policy is not available yet (it is part of an expert campaign)");
   const everything: unknown = [
     definition.everyNodeSetup,
     definition.everyNodeVictory,
@@ -152,10 +159,130 @@ function checkLimits(at: string, definition: CampaignDefinition, add: (path: str
     add(at, "a per-seat set (an expert campaign's numbered sets) is not available yet");
   if (JSON.stringify(everything).includes('"unitCostExactly"'))
     add(at, "a Unit Cost filter (a market) is not available yet");
-  if (JSON.stringify(everything).includes('"expertCampaign"'))
-    add(at, "an instruction gated by expertCampaign is not available yet (no expert campaign rules)");
-  if (definition.logFields.some((field) => field.whenModes !== undefined))
-    add(at, "a log field gated by modes (whenModes) is not available yet");
+  // `retry: "free"` skips every node's defeat block (`applyCampaignResult`), so an instruction in one never runs: the
+  // expert campaign's "the players lose the campaign" (`endCampaign`) needs `retry: "byInstruction"`.
+  const loss: unknown = definition.loss;
+  if (
+    isObj(loss) &&
+    loss.retry === "free" &&
+    graph.nodes.some((node) => Array.isArray(node.defeat) && node.defeat.length > 0)
+  )
+    add(at, 'a node has defeat instructions, which loss.retry "free" never runs (use "byInstruction")');
+  // A log upgrade is a throwaway run that may only rewrite log data (`applyLogUpgrades`), so cards it set aside would be lost.
+  if (opsOfKind(definition.logUpgrades, "setAsideCards").length > 0)
+    add(at, "a log upgrade cannot set cards aside (put the setAsideCards op in a Setup or Victory instruction)");
+}
+
+/**
+ * `offerHeroSwitch` names a hero identity a seat may switch to, and `seatPlays` one a seat may play: both must be cards
+ * of the game, a required pack or this pack. An offer's `record` writes per-seat fields of the right type (the engine
+ * throws when the player takes the switch otherwise), and its `keepGrants` is one the engine knows.
+ */
+function checkHeroSwitch(
+  at: string,
+  definition: CampaignDefinition,
+  isCardId: (code: string) => boolean,
+  add: (path: string, message: string) => void,
+): void {
+  const everything: unknown = [
+    definition.everyNodeSetup,
+    definition.everyNodeVictory,
+    definition.conditionalInstructions,
+    definition.graph.nodes,
+  ];
+  const identity = (op: Obj, what: string): void => {
+    if (typeof op.identity !== "string" || !isCardId(op.identity))
+      add(at, `${what} names identity "${String(op.identity)}", which the game does not have`);
+  };
+  for (const op of opsOfKind(everything, "seatPlays")) identity(op, "seatPlays");
+  for (const op of opsOfKind(everything, "offerHeroSwitch")) {
+    identity(op, "offerHeroSwitch");
+    if (op.seat !== "self" && op.seat !== "each") add(at, 'offerHeroSwitch seat must be "self" or "each"');
+    if (op.keepGrants !== undefined && !["legal", "none", "all"].includes(op.keepGrants as string))
+      add(at, 'offerHeroSwitch keepGrants must be "legal", "none" or "all"');
+    for (const write of Array.isArray(op.record) ? (op.record as unknown[]) : []) {
+      const declared = isObj(write) ? definition.logFields.find((field) => field.id === write.field) : undefined;
+      if (!isObj(write) || declared === undefined) {
+        add(at, "offerHeroSwitch record must write declared log fields");
+        continue;
+      }
+      const type = declared.type.kind;
+      const fits =
+        (type === "number" && typeof write.value === "number") ||
+        (type === "flag" && typeof write.value === "boolean") ||
+        ((type === "text" || type === "choice") && typeof write.value === "string");
+      if (declared.scope !== "perSeat")
+        add(at, `offerHeroSwitch record writes "${declared.id}", which is not a per-seat field`);
+      else if (!fits)
+        add(at, `offerHeroSwitch record writes a ${typeof write.value} to ${type} field "${declared.id}"`);
+    }
+  }
+}
+
+/**
+ * An elimination policy (a defeated player sits out the Victory steps, an expert campaign's rule): its trace entry is
+ * named and cited like an instruction, and the field it rejoins a seat through is a per-seat number the engine writes
+ * (it throws at the first win otherwise). Its rejoin draw may name cards, which must exist.
+ */
+function checkElimination(
+  at: string,
+  definition: CampaignDefinition,
+  isCardId: (code: string) => boolean,
+  add: (path: string, message: string) => void,
+): void {
+  const policy: unknown = definition.elimination;
+  if (policy === undefined) return;
+  if (!isObj(policy)) {
+    add(at, "elimination must be an elimination policy object");
+    return;
+  }
+  for (const field of ["id", "text", "citation"] as const) {
+    if (!text(policy[field])) add(at, `elimination.${field} must be a non-empty string`);
+  }
+  const rejoin = policy.rejoinAtPrintedHitPoints;
+  if (rejoin !== undefined) {
+    const named = isObj(rejoin) ? rejoin.field : undefined;
+    const declared = definition.logFields.find((field) => field.id === named);
+    if (typeof named !== "string" || declared === undefined)
+      add(at, "elimination.rejoinAtPrintedHitPoints.field must name a declared log field");
+    else if (declared.scope !== "perSeat" || declared.type.kind !== "number")
+      add(at, `elimination.rejoinAtPrintedHitPoints.field "${named}" must be a per-seat number field`);
+  }
+  if (policy.rejoinGrant !== undefined && rejoin === undefined)
+    add(at, "elimination.rejoinGrant needs rejoinAtPrintedHitPoints (it is the price of that rejoin)");
+  for (const card of cardIdsIn(policy.rejoinGrant)) {
+    if (!isCardId(card)) add(at, `elimination.rejoinGrant names card "${card}", which the game does not have`);
+  }
+}
+
+/**
+ * `setAsideCards` brings a card in from outside the game, so a literal id must be a card of the game, a required pack or
+ * this pack (the engine throws "not in the card pool" at the between-games step otherwise), and `copies` a literal count.
+ */
+function checkSetAsideCards(
+  at: string,
+  definition: CampaignDefinition,
+  isCardId: (code: string) => boolean,
+  add: (path: string, message: string) => void,
+): void {
+  const everything: unknown = [
+    definition.everyNodeSetup,
+    definition.everyNodeVictory,
+    definition.conditionalInstructions,
+    definition.graph.nodes,
+  ];
+  for (const op of opsOfKind(everything, "setAsideCards")) {
+    for (const value of Array.isArray(op.cards) ? (op.cards as unknown[]) : []) {
+      if (!isObj(value) || value.kind !== "const") continue;
+      for (const card of Array.isArray(value.value) ? (value.value as unknown[]) : [value.value]) {
+        if (typeof card !== "string" || !isCardId(card))
+          add(at, `setAsideCards names card "${String(card)}", which the game does not have`);
+      }
+    }
+    const copies = op.copies;
+    if (isObj(copies) && copies.kind === "const" && !(Number.isInteger(copies.value) && (copies.value as number) >= 0))
+      add(at, "setAsideCards copies must be a whole number of 0 or more");
+  }
 }
 
 /** The content record: the scenarios it lists are the nodes' in order, and its campaign sets are real and not base. */
