@@ -276,6 +276,8 @@ import {
   announceChosenTargets,
   announceEachCardTargets,
   announceFixedTargets,
+  heldTargets,
+  withoutHeldTargets,
 } from "./targeted.js";
 import {
   DELEGABLE_COST_PARTS,
@@ -526,11 +528,13 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
   if (effect.kind === "discardFromHand" && effect.random !== true)
     return executeDiscardFromHand(ctx, frame, effect, context);
 
-  if (
-    (effect.kind === "enemyAttack" || effect.kind === "enemyScheme" || effect.kind === "enemyActivation") &&
-    orderEnemies(ctx, frame, effect, context)
-  )
-    return;
+  if (effect.kind === "enemyAttack" || effect.kind === "enemyScheme" || effect.kind === "enemyActivation") {
+    // "When X is targeted" (issue #1177): the enemies are announced before they are ordered, and only the ones held
+    // through those windows are ordered and activate (`heldTargets`).
+    if (announceFixedTargets(ctx, frame, effect, context)) return;
+    const held = heldTargets(ctx, frame, effect, context);
+    if (orderEnemies(ctx, frame, held.effect as typeof effect, held.context)) return;
+  }
 
   // docs/phase7-wave9.md §4.1 Q48 = B: a rule's additional cost to defend with the character being declared.
   if (effect.kind === "declareDefender") {
@@ -562,8 +566,10 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
 
   // "When X is targeted" (issue #1177): the characters this effect is directed at, announced before it resolves.
   if (announceFixedTargets(ctx, frame, effect, context)) return;
-  setFrame(ctx, { ...frame, cursor: frame.cursor + 1 });
-  applyEffect(ctx, effect, context, frame);
+  // After those windows, the effect resolves on the targets announced, not on whoever its group names now.
+  const held = heldTargets(ctx, frame, effect, context);
+  setFrame(ctx, { ...held.frame, cursor: frame.cursor + 1 });
+  applyEffect(ctx, held.effect, held.context, held.applyFrame);
 }
 
 /**
@@ -2463,7 +2469,8 @@ function orderEnemies(
   const villains = enemies.filter(isVillain);
   const minions = enemies.filter((id) => !isVillain(id));
   const apply = (order: readonly InstanceId[]): boolean => {
-    const { [VILLAIN_ORDER_SLOT]: _villainOrder, ...kept } = frame.bindings;
+    // The targets held through their windows are spent here (`heldTargets`): none is written back or passed on.
+    const { [VILLAIN_ORDER_SLOT]: _villainOrder, ...kept } = withoutHeldTargets(frame.bindings);
     const bindings = { ...kept, [ENEMY_ORDER_SLOT]: order };
     const next: Frame<"effects"> = { ...frame, answer: null, cursor: frame.cursor + 1, bindings };
     setFrame(ctx, next);
@@ -3186,14 +3193,21 @@ function executeForEachCard(
     });
   if (effect.kind === "forEachCard") {
     const ids = [...new Set(resolveRef(ctx.state, effect.cards, context))];
-    // "When X is targeted" (issue #1177): the characters its passes act on, announced as the set is fixed.
-    if (announceEachCardTargets(ctx, frame, ids, effect.effects, effect.slot)) return;
     const { cards: _cards, kind: _kind, ...rest } = effect;
-    replaceWith({
+    const pass: EffectSpec = {
       kind: "forEachCardPass",
       ...rest,
       waiting: ids.map((instanceId) => ({ instanceId, zone: zoneKey(ctx.state, instanceId) })),
+    };
+    // "When X is targeted" (issue #1177): the characters its passes act on, announced as the set is fixed. The set is
+    // kept on the frame, so a card that joins the group in those windows gets no pass.
+    const fixed = (kept: Frame<"effects">): Frame<"effects"> => ({
+      ...kept,
+      vars: counted(0),
+      effects: [...kept.effects.slice(0, kept.cursor), pass, ...kept.effects.slice(kept.cursor + 1)],
     });
+    if (announceEachCardTargets(ctx, frame, ids, effect.effects, effect.slot, fixed)) return;
+    replaceWith(pass);
     return;
   }
   const waiting = effect.waiting.filter((card) => zoneKey(ctx.state, card.instanceId) === card.zone);

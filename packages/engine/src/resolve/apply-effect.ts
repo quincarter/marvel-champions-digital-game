@@ -257,6 +257,7 @@ import { namesYou } from "./you-perform.js";
 import { readsDeck, replacesStatusOn } from "./target-validity.js";
 import { isUnpreventableDamage } from "./unpreventable.js";
 import { markPreThenUnresolved, UNRESOLVED_VAR } from "./then.js";
+import { heldRefKind } from "./targeted.js";
 import { heard } from "./triggers.js";
 import { announceStatusDiscarded } from "./status-discarded.js";
 import {
@@ -4616,7 +4617,9 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // could not be initiated at all, did not resolve; one initiated here reports back whether it happened. "Each X
       // attacks" with no X is vacuously resolved (engine reading), so only a named enemy with no activation marks it.
       const initiated = events.length;
-      const vacuous = cancelledByStatus === 0 && initiated === 0 && effect.enemies.kind === "each";
+      // A group held across its targeted windows (`heldTargets`) is read as the "each" it was written as.
+      const vacuous =
+        cancelledByStatus === 0 && initiated === 0 && (heldRefKind(effect.enemies) ?? effect.enemies.kind) === "each";
       if (!vacuous && (cancelledByStatus > 0 || initiated === 0))
         markPreThenUnresolved(ctx, frame.frameId, "activationDidNotHappen", firstCancelled ?? undefined);
       // RRG 1.8 "Activation" (p. 6): an attack or scheme a card ability causes is "also considered" an activation, so

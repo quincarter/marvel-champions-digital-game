@@ -1,0 +1,3 @@
+kind: Engine
+body: 'Targeting interrupts no longer change who an effect hits: a group named by an ability (including the enemies it makes attack, scheme or activate) resolves on the characters announced as targeted, keeping any still in play and adding none, and a for-each loop announces a character only when an effect directed at it actually resolves.'
+time: 2026-12-04T08:15:42.5909903-05:00

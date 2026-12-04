@@ -13,6 +13,8 @@
  * Read only for an ability's effects (a frame with an `abilityId`): the effects the generic path resolves
  * (`executeEffectsFrame`), `chooseTarget`, and the choosers that put an effect's shares on characters (`divide`,
  * `assignDamage`, a `forEachCard` whose passes act on the card: `announceChooserTargets`, `announceEachCardTargets`).
+ * Whatever was announced is what the effect then resolves on: a chooser keeps its split, a `forEachCard` its set, and
+ * a fixed or group ref its cards (`heldTargets`), so the interrupt windows can drop a target but never add one.
  * `chooseCards` picks cards outside play, never a character. Not raised for a basic power (a game function, not an
  * ability), nor for an ability's cost (`payingCost`): RRG 1.8 "Target" (p. 42) makes a target what the ability's
  * effect is directed at, and "Cost" (p. 13) keeps the cost apart from the effect. Nothing is pushed, and nothing is
@@ -28,8 +30,12 @@ import { abilityRootFrameId } from "./thwart-session.js";
 import { heard } from "./triggers.js";
 
 /**
- * The `TargetRef` fields of an effect that name what it is directed at. Performers (`attacker`, `thwarter`), sources
- * (`via`, `traitsOf`) and fields that are not always a `TargetRef` (`to`, `cards`) are not read.
+ * The `TargetRef` fields of an effect that name what it is directed at. An enemy an ability makes attack, scheme or
+ * activate is a target of that ability: RRG v1.8 'Target' p. 42 ('would cause the target to perform a game function'),
+ * 'Activation' p. 5 (abilities that make enemies attack or scheme are activations); FFG ruling Sept 12, 2025 (Pursued
+ * by the Past: the activated nemesis minion is the ability's target). A character named only as the source or measure
+ * of another effect (`attacker`, `thwarter`, `via`, `traitsOf`) is not. Fields that are not always a `TargetRef` (`to`,
+ * `cards`) are not read.
  */
 const TARGET_FIELDS = [
   "target",
@@ -164,36 +170,47 @@ export function announceChooserTargets(
   return true;
 }
 
-/** The effects nested in an effect's lists: `effects` ("then", the loops), an `if`'s branches, `chooseOne`'s options. */
-function nestedEffects(fields: Readonly<Record<string, unknown>>): readonly EffectSpec[] {
-  const list = (value: unknown): readonly EffectSpec[] => (Array.isArray(value) ? (value as EffectSpec[]) : []);
-  const options = Array.isArray(fields.options) ? (fields.options as readonly { readonly effects?: unknown }[]) : [];
-  return [
-    ...list(fields.effects),
-    ...list(fields.then),
-    ...list(fields.otherwise),
-    ...options.flatMap((option) => list(option.effects)),
-  ];
-}
-
 /**
- * Whether `effect`, or one nested in it (a "then", an `if`, a `chooseOne` option, a `forEachPlayer` or inner
- * `forEachCard`), is directed at the card bound to `slot` through a `TARGET_FIELDS` field. A condition naming the
- * slot directs nothing at it.
+ * The binding a fixed or group target is held under while its interrupt windows resolve: the effect at `cursor` (of
+ * `kind`, so an effect moved in front of it there is not read as it), its `field`.
  */
+const HELD_PREFIX = "#targeted.";
+const heldPrefix = (cursor: number, kind: string): string => `${HELD_PREFIX}${cursor}.${kind}.`;
+
+/** Whether `effect` itself (not an effect nested in it) names the card bound to `slot` in a `TARGET_FIELDS` field. */
 function directedAtSlot(effect: EffectSpec, slot: string): boolean {
   const fields = effect as unknown as Readonly<Record<string, unknown>>;
-  const direct = TARGET_FIELDS.some((field) => {
+  return TARGET_FIELDS.some((field) => {
     const ref = fields[field] as { kind?: unknown; slot?: unknown } | null | undefined;
     return ref !== null && typeof ref === "object" && ref.kind === "slot" && ref.slot === slot;
   });
-  return direct || nestedEffects(fields).some((inner) => directedAtSlot(inner, slot));
 }
 
 /**
- * A `forEachCard` as it fixes its cards: the characters among them, announced as targeted when its passes direct an
- * effect at the card (`slot`), as a group ref is ("deal 1 damage to each enemy"). Same contract as
- * `announceChooserTargets`: the frame runs again, unchanged, once they are announced.
+ * Whether `slot` is the card of a `forEachCard` pass of `frame`'s ability: an effects frame of the same resolution
+ * beneath it (or `frame` itself) is waiting on a `forEachCardPass` binding that slot. Such a card is targeted when an
+ * effect is directed at it, which the pass announces as that effect resolves (`announceFixedTargets`); a slot a
+ * `chooseTarget` bound was announced as it was chosen.
+ */
+function loopSlot(ctx: Ctx, frame: Frame<"effects">, slot: string): boolean {
+  const stack = ctx.state.stack;
+  const start = stack.findIndex((other) => other.frameId === frame.frameId);
+  for (let index = start; start >= 0 && index < stack.length; index++) {
+    const below = stack[index];
+    if (below?.kind !== "effects") return false;
+    if (below.abilityId !== frame.abilityId || below.selfInstanceId !== frame.selfInstanceId) return false;
+    const waiting = below.effects[below.cursor];
+    if (index !== start && waiting?.kind === "forEachCardPass" && waiting.slot === slot) return true;
+  }
+  return false;
+}
+
+/**
+ * A `forEachCard` as it fixes its cards: the characters among them, announced as targeted when every pass directs an
+ * effect at the card (`slot`) unconditionally, as a group ref is ("deal 1 damage to each enemy"). An effect nested in
+ * an `if`, a `chooseOne` option, a "then" or an inner loop is announced only when it resolves (`announceFixedTargets`
+ * reads the loop's slot), so a branch not taken targets nothing. Same contract as `announceChooserTargets`: `keep`
+ * fixes the set on the frame, which runs again once they are announced.
  */
 export function announceEachCardTargets(
   ctx: Ctx,
@@ -201,15 +218,18 @@ export function announceEachCardTargets(
   ids: readonly InstanceId[],
   effects: readonly EffectSpec[],
   slot: string,
+  keep?: (frame: Frame<"effects">) => Frame<"effects">,
 ): boolean {
   if (ids.length === 0 || !effects.some((effect) => directedAtSlot(effect, slot))) return false;
-  return announceChooserTargets(ctx, frame, ids);
+  return announceChooserTargets(ctx, frame, ids, keep);
 }
 
 /**
  * Before `effect` resolves on the generic path: the characters its fixed or group refs name, announced as targeted,
  * once per cursor (`Frame<"effects">.targetsAnnouncedAt`). Returns true when it pushed any; the frame runs again
- * after their windows and resolves the effect then. A slot is not read here: its `chooseTarget` announced it.
+ * after their windows and resolves the effect then, on the targets held here (`heldTargets`). A slot a `chooseTarget`
+ * bound is not read here (it was announced as it was chosen); a `forEachCard` pass's card is, as the effect directed
+ * at it resolves.
  */
 export function announceFixedTargets(
   ctx: Ctx,
@@ -219,18 +239,113 @@ export function announceFixedTargets(
 ): boolean {
   if (frame.targetsAnnouncedAt === frame.cursor || frame.abilityId === undefined || !anyoneListens(ctx)) return false;
   const fields = effect as unknown as Readonly<Record<string, unknown>>;
+  const prefix = heldPrefix(frame.cursor, effect.kind);
+  const held: Record<string, readonly InstanceId[]> = {};
   const ids = TARGET_FIELDS.flatMap((field) => {
-    const ref = fields[field];
-    if (ref === null || typeof ref !== "object" || Array.isArray(ref) || selfReference(ref as TargetRef)) return [];
-    const resolved = resolveRef(ctx.state, ref as TargetRef, context);
+    const value = fields[field];
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return [];
+    const ref = value as TargetRef;
+    if ("kind" in ref && ref.kind === "slot" && loopSlot(ctx, frame, ref.slot))
+      return resolveRef(ctx.state, ref, context);
+    if (selfReference(ref)) return [];
+    const resolved = resolveRef(ctx.state, ref, context);
+    held[`${prefix}${field}`] = resolved;
     // "Your hero" on the hero's own card is the card referring to itself.
     return "kind" in ref && ref.kind === "identityOf" ? resolved.filter((id) => id !== frame.selfInstanceId) : resolved;
   });
   const events = targetedEvents(ctx, frame, ids);
   if (events.length === 0) return false;
   updateFrame(ctx, frame.frameId, (other) =>
-    other.kind === "effects" ? { ...other, targetsAnnouncedAt: frame.cursor } : other,
+    other.kind === "effects"
+      ? { ...other, targetsAnnouncedAt: frame.cursor, bindings: { ...other.bindings, ...held } }
+      : other,
   );
   pushEvents(ctx, events);
   return true;
+}
+
+/**
+ * The run after `announceFixedTargets` pushed its targets' interrupt windows: the effect resolves on the targets held
+ * then. Targets are fixed when the ability is directed at them (RRG v1.8 "Target" p. 42). A held target stays a target
+ * while any part of the ability can affect it (p. 42 "valid target"); it is dropped only when it is no longer valid
+ * (left play, cannot take damage, ...), not when it stops matching the group's qualifier (cf. FFG ruling Oct 9, 2026,
+ * Rogue; Jan 25, 2024 #143, Iron Fist). New members are never added. Here a held card is dropped when it left play;
+ * whether the effect can still apply to it is the effect's own check, as for any group.
+ *
+ * Returns `frame`, to write back: this effect's hold is used now and a hold from an earlier cursor is over, so both are
+ * gone; another effect's hold at this cursor (one moved in front of it) waits for that effect. `applyFrame`, `effect`
+ * and `context` are what `applyEffect` resolves with: no hold is in the frame's bindings, so none reaches a child frame
+ * or a lasting effect's scope; the original effect when the ref still names exactly the held cards, else the effect
+ * with each such field read from a slot (`heldRefKind` names what it was) bound, in `context` only, to the held cards.
+ */
+export function heldTargets(
+  ctx: Ctx,
+  frame: Frame<"effects">,
+  effect: EffectSpec,
+  context: EffectContext,
+): {
+  readonly frame: Frame<"effects">;
+  readonly applyFrame: Frame<"effects">;
+  readonly effect: EffectSpec;
+  readonly context: EffectContext;
+} {
+  const keys = Object.keys(frame.bindings).filter((key) => key.startsWith(HELD_PREFIX));
+  if (keys.length === 0) return { frame, applyFrame: frame, effect, context };
+  const prefix = heldPrefix(frame.cursor, effect.kind);
+  const atCursor = `${HELD_PREFIX}${frame.cursor}.`;
+  const without = (drop: (key: string) => boolean): Frame<"effects">["bindings"] =>
+    Object.fromEntries(
+      Object.entries(frame.bindings).filter(([key]) => !(key.startsWith(HELD_PREFIX) && drop(key))),
+    ) as Frame<"effects">["bindings"];
+  const written: Frame<"effects"> = {
+    ...frame,
+    bindings: without((key) => key.startsWith(prefix) || !key.startsWith(atCursor)),
+  };
+  const bindings = withoutHeldTargets(frame.bindings);
+  const applyFrame: Frame<"effects"> = { ...frame, bindings };
+  const fields = effect as unknown as Readonly<Record<string, unknown>>;
+  const reread: Record<string, unknown> = {};
+  const kept: Record<string, readonly InstanceId[]> = {};
+  if (frame.targetsAnnouncedAt === frame.cursor) {
+    for (const key of keys) {
+      if (!key.startsWith(prefix)) continue;
+      const field = key.slice(prefix.length);
+      const ref = fields[field];
+      if (ref === null || typeof ref !== "object" || Array.isArray(ref) || !("kind" in ref)) continue;
+      const now = resolveRef(ctx.state, ref as TargetRef, { ...context, bindings });
+      const inPlay = new Set(cardsInPlay(ctx.state));
+      // A card out of play when held (a ref may name one) stays held while the ref still names it.
+      const left = (frame.bindings[key] ?? []).filter((id) => inPlay.has(id) || now.includes(id));
+      if (left.length === now.length && left.every((id) => now.includes(id))) continue;
+      const slot = `${key}${HELD_KIND_MARK}${(ref as TargetRef).kind}`;
+      reread[field] = { kind: "slot", slot } satisfies TargetRef;
+      kept[slot] = left;
+    }
+  }
+  if (Object.keys(kept).length === 0) return { frame: written, applyFrame, effect, context: { ...context, bindings } };
+  return {
+    frame: written,
+    applyFrame,
+    effect: { ...effect, ...reread } as EffectSpec,
+    context: { ...context, bindings: { ...bindings, ...kept } },
+  };
+}
+
+/** `bindings` without the targets `announceFixedTargets` held (`heldTargets`), for a frame that resolves its effect. */
+export function withoutHeldTargets(bindings: Frame<"effects">["bindings"]): Frame<"effects">["bindings"] {
+  return Object.fromEntries(Object.entries(bindings).filter(([key]) => !key.startsWith(HELD_PREFIX)));
+}
+
+/** Separates a held slot's name from the kind of the ref it stands for (`heldRefKind`). */
+const HELD_KIND_MARK = ":";
+
+/**
+ * The kind of the ref a held slot stands for (`heldTargets`): an effect whose rule reads how its target was written
+ * ("each X attacks you" resolves vacuously with no X) reads it from here once the ref was held. Undefined for any
+ * other ref.
+ */
+export function heldRefKind(ref: TargetRef): TargetRef["kind"] | undefined {
+  if (ref.kind !== "slot" || !ref.slot.startsWith(HELD_PREFIX)) return undefined;
+  const mark = ref.slot.lastIndexOf(HELD_KIND_MARK);
+  return mark < 0 ? undefined : (ref.slot.slice(mark + 1) as TargetRef["kind"]);
 }
