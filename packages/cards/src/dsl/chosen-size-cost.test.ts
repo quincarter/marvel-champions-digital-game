@@ -71,6 +71,42 @@ describe("chosen and variable cost sizes (#1172)", () => {
     const damage = action({ cost: [chooseXCost({ max: 3 }), damageCardsCost(yours, varOf("x"))] }, draw(varOf("x")));
     expect(validateDefinition(damage)).toEqual([]);
   });
+
+  it("the validator: a printed X bound must be a finite safe integer", () => {
+    const ranged = (max: number) =>
+      action({ cost: [chooseXCost({ min: 0, max }), damageCardsCost(yours, varOf("x"))] }, draw(varOf("x")));
+    expect(validateDefinition(ranged(1e9))).toEqual([]);
+    for (const bad of [Infinity, NaN, 1e300, 2.5]) {
+      expect(validateDefinition(ranged(bad))).toContain(
+        "cost chooseX: max must be a whole number of at least 0 (a finite safe integer)",
+      );
+    }
+    const constMax = action(
+      { cost: [chooseXCost({ max: { kind: "const", value: Infinity } }), damageCardsCost(yours, varOf("x"))] },
+      draw(varOf("x")),
+    );
+    expect(validateDefinition(constMax)).toContain(
+      "cost chooseX: max must be a whole number of at least 0 (a finite safe integer)",
+    );
+    const nanMin = action(
+      { cost: [chooseXCost({ min: NaN, max: 3 }), damageCardsCost(yours, varOf("x"))] },
+      draw(varOf("x")),
+    );
+    expect(validateDefinition(nanMin)).toContain("cost chooseX: min must be a whole number of at least 0");
+    const constPair = action(
+      {
+        cost: [
+          chooseXCost({ min: { kind: "const", value: 5 }, max: { kind: "const", value: 2 } }),
+          damageCardsCost(yours, varOf("x")),
+        ],
+      },
+      draw(varOf("x")),
+    );
+    expect(validateDefinition(constPair)).toContain("cost chooseX: max must be no smaller than min");
+    expect(validateDefinition(action({ cost: chooseXCost({ max: statOf(yourIdentity, "rec") }) }, draw(1)))).toEqual(
+      [],
+    );
+  });
 });
 
 describe("chosen counter holders and counters of any type (#1172)", () => {

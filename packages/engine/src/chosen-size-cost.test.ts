@@ -12,13 +12,13 @@
 
 import type { AbilityId } from "@mc/content";
 import { describe, expect, it } from "vitest";
-import type { AbilityCost, AbilityDefinition, EngineDeps } from "./abilities.js";
+import type { AbilityCost, AbilityDefinition, ChosenXCost, EngineDeps } from "./abilities.js";
 import type { PendingChoice } from "./choices.js";
 import type { Command, CostChoices } from "./commands.js";
 import { applyCommand, replay, startSession } from "./engine.js";
 import type { InstanceId } from "./ids.js";
 import { legalActions } from "./legal.js";
-import { payableChosenX } from "./chosen-size-cost.js";
+import { chosenXCeiling, chosenXFault, chosenXRange, payableChosenX, X_LIST_CAP } from "./chosen-size-cost.js";
 import { characterProfile, mustInstance, mustPlayer } from "./query.js";
 import type { EffectSpec, TargetQuery } from "./spec.js";
 import type { GameState } from "./state.js";
@@ -358,11 +358,106 @@ describe("discardStatuses: 'discard any number of tough status cards from charac
   });
 });
 
-describe("payableChosenX: the whole range is scanned", () => {
+describe("payableChosenX: the range scanned up to what the cost or the table could pay", () => {
+  const t = table(GENIUS_CARD, PAL);
+  const [genius, pal] = t.ids as [InstanceId, InstanceId];
+  const ranged =
+    (min: ChosenXCost["min"]) =>
+    (max: ChosenXCost["max"]): AbilityCost => ({ chooseX: { min, max, bind: "x" } });
+  /** The payable X values, and how many times `plans` was asked (the scan's real size). */
+  const scan = (cost: AbilityCost, plans: (x: number) => boolean, state: GameState = t.state) => {
+    let calls = 0;
+    const payable = payableChosenX(state, deps, genius, P1, cost, null, (n) => (calls++, plans(n)));
+    return { payable, calls };
+  };
+  const ceiling = chosenXCeiling(t.state);
+  const cards = Object.keys(t.state.instances).length;
+
   it("offers a payable X past 40 in a wide range, and only the payable ones", () => {
-    const cost = { chooseX: { min: 0, max: 60, bind: "x" } } as AbilityCost;
-    const { state, deps } = { state: {} as GameState, deps: {} as EngineDeps };
-    const payable = payableChosenX(state, deps, "i1" as InstanceId, P1, cost, null, (x) => x === 55 || x === 60);
-    expect(payable).toEqual([55, 60]);
+    expect(ceiling).toBeGreaterThanOrEqual(60);
+    expect(scan(ranged(0)(60), (n) => n === 55 || n === 60).payable).toEqual([55, 60]);
+  });
+
+  it("a printed range of 0 to 1e9 asks only up to the table's ceiling, with the payable X values", () => {
+    expect(scan(ranged(0)(1e9), (n) => n >= 1 && n <= 3)).toEqual({ payable: [1, 2, 3], calls: ceiling + 1 });
+    // A least X already past the ceiling: only that X is asked.
+    expect(scan(ranged(1e9)(1e9 + 1e6), () => true)).toEqual({ payable: [1e9], calls: 1 });
+  });
+
+  it("a printed Infinity, NaN, 2.5 or unsafe bound is refused: no X, and a named X is refused", () => {
+    for (const bad of [Infinity, NaN, 1e300, Number.MAX_SAFE_INTEGER + 2, 2.5]) {
+      const cost = ranged(0)(bad);
+      expect(scan(cost, () => true)).toEqual({ payable: [], calls: 0 });
+      expect(chosenXRange(t.state, deps, genius, P1, cost.chooseX!, null)).toBeNull();
+      expect(chosenXFault(t.state, deps, genius, P1, cost.chooseX!, { x: 1 }, null)?.code).toBe("invalid_choice");
+    }
+    expect(scan(ranged(NaN)(5), () => true)).toEqual({ payable: [], calls: 0 });
+  });
+
+  // A `const` ValueSpec stands in for a computed bound (a stat, a count): the engine reads it like any other value.
+  it("a computed max of Infinity or 1e15 is clamped and listed up to the table; NaN gives no X", () => {
+    for (const value of [Infinity, 1e15]) {
+      const cost = ranged(1)({ kind: "const", value });
+      expect(chosenXRange(t.state, deps, genius, P1, cost.chooseX!, null)).toEqual({
+        min: 1,
+        max: Math.min(value, Number.MAX_SAFE_INTEGER),
+      });
+      expect(scan(cost, (n) => n <= 4)).toEqual({ payable: [1, 2, 3, 4], calls: ceiling });
+      const all = scan(cost, () => true);
+      expect(all.payable).toHaveLength(ceiling);
+      expect(all.payable.at(-1)).toBe(ceiling);
+    }
+    expect(scan(ranged(1)({ kind: "const", value: NaN }), () => true)).toEqual({ payable: [], calls: 0 });
+  });
+
+  it("many counters on the table raise the ceiling: a payable X past 10 per card is listed", () => {
+    const heaped = patched(t.state, pal, {});
+    const piled: GameState = {
+      ...heaped,
+      instances: { ...heaped.instances, [pal]: { ...mustInstance(heaped, pal), counters: { mark: 500 } } },
+    };
+    const raised = chosenXCeiling(piled);
+    expect(raised).toBeGreaterThanOrEqual(10 * cards + 500);
+    expect(raised).toBeLessThan(X_LIST_CAP);
+    const target = 10 * cards + 400;
+    expect(scan(ranged(0)({ kind: "const", value: Infinity }), (n) => n === target, piled)).toEqual({
+      payable: [target],
+      calls: raised + 1,
+    });
+  });
+
+  it("an absurd counter count (1e12) leaves the scan at X_LIST_CAP", () => {
+    const piled: GameState = {
+      ...t.state,
+      instances: { ...t.state.instances, [pal]: { ...mustInstance(t.state, pal), counters: { mark: 1e12 } } },
+    };
+    expect(chosenXCeiling(piled)).toBe(X_LIST_CAP);
+    expect(scan(ranged(0)(1e9), () => true, piled).calls).toBe(X_LIST_CAP);
+  });
+
+  it("'reduce your REC by X' stops at the REC held (3), however wide the range", () => {
+    const cost: AbilityCost = { ...ranged(0)(1e9), reduceStat: { stat: "rec", amount: x } };
+    expect(scan(cost, () => true)).toEqual({ payable: [0, 1, 2, 3], calls: 4 });
+  });
+
+  it("legalActions over 'deal X damage' with an open computed max lists up to the ceiling; a named X past it is paid", () => {
+    const wide = stubAbility(
+      "genius.action",
+      def({
+        trigger: { kind: "action" },
+        cost: {
+          chooseX: { min: 1, max: { kind: "const", value: Infinity }, bind: "x" },
+          damageCards: { slot: "damaged", query: yourCharacters, min: 1, max: 1, amount: x },
+        },
+        effects: [mark(x)],
+      }),
+    );
+    const wideDeps: EngineDeps = { ...deps, abilities: { ...deps.abilities, [GENIUS.ref.id]: wide.definition } };
+    const legal = legalActions(t.state, P1, wideDeps);
+    if (legal.kind !== "turn") throw new Error(`not P1's turn: ${legal.kind}`);
+    const offered = legal.legal.find((a) => a.action.kind === "useAbility" && a.action.instanceId === genius)?.costX;
+    expect(offered).toEqual(Array.from({ length: ceiling }, (_, n) => n + 1));
+    const named = applyCommand(t.state, use(genius, GENIUS.ref.id, { damaged: [pal] }, ceiling + 5), wideDeps);
+    expect(named.ok).toBe(true);
   });
 });

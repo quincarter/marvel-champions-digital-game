@@ -19,6 +19,7 @@ import {
   type CardSelector,
   type EffectSpec,
   type EventPattern,
+  type ValueSpec,
 } from "@mc/engine";
 
 /**
@@ -575,10 +576,17 @@ function checkCostShape(cost: AbilityCost, problems: string[]): void {
   // #1172: "… X …" in a cost, X the payer's pick (`AbilityCost.chooseX`).
   const chooseX = cost.chooseX;
   if (chooseX?.bind === "") problems.push("cost chooseX: needs a var name for X");
-  if (chooseX && typeof chooseX.min === "number" && (!Number.isInteger(chooseX.min) || chooseX.min < 0))
+  // A printed bound must be a finite safe integer: the engine refuses any other (`chosenXRange`), so an X cost with an
+  // Infinity, NaN or 1e300 bound could never be used.
+  const printedBound = (bound: number | ValueSpec): number | null =>
+    typeof bound === "number" ? bound : bound.kind === "const" ? bound.value : null;
+  const xMin = chooseX ? printedBound(chooseX.min) : null;
+  const xMax = chooseX ? printedBound(chooseX.max) : null;
+  if (xMin !== null && (!Number.isSafeInteger(xMin) || xMin < 0))
     problems.push("cost chooseX: min must be a whole number of at least 0");
-  if (chooseX && typeof chooseX.min === "number" && typeof chooseX.max === "number" && chooseX.max < chooseX.min)
-    problems.push("cost chooseX: max must be no smaller than min");
+  if (xMax !== null && (!Number.isSafeInteger(xMax) || xMax < 0))
+    problems.push("cost chooseX: max must be a whole number of at least 0 (a finite safe integer)");
+  if (xMin !== null && xMax !== null && xMax < xMin) problems.push("cost chooseX: max must be no smaller than min");
   const reduced = cost.reduceStat?.amount;
   if (typeof reduced === "number" && (!Number.isInteger(reduced) || reduced < 1))
     problems.push("cost reduceStat: amount must be a whole number of at least 1");

@@ -40,6 +40,24 @@ const contextOf = (
 const whole = (state: GameState, spec: number | ValueSpec, context: EffectContext, deps: EngineDeps): number =>
   Math.max(0, Math.floor(typeof spec === "number" ? spec : resolveValue(state, spec, context, deps)));
 
+/**
+ * A bound of a `chooseX` range, read now as a whole number of at least 0, or null when it is no number at all. A
+ * printed bound must be a safe integer (`validateDefinition` refuses any other, and a pack that skipped it is refused
+ * here: no X, so a printed 2.5, Infinity or NaN gives none). A computed one is rounded down and clamped to `Number.MAX_SAFE_INTEGER` (a value past it, Infinity included,
+ * leaves the range open above; `payableChosenX` bounds what it lists by the table), and NaN is refused.
+ */
+function rangeBound(
+  state: GameState,
+  spec: number | ValueSpec,
+  context: EffectContext,
+  deps: EngineDeps,
+): number | null {
+  if (typeof spec === "number") return Number.isSafeInteger(spec) ? Math.max(0, spec) : null;
+  const value = resolveValue(state, spec, context, deps);
+  if (Number.isNaN(value)) return null;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value)));
+}
+
 /** The range a `chooseX` cost's X is picked from, read now: whole numbers, `min` never below 0. Null when empty. */
 export function chosenXRange(
   state: GameState,
@@ -50,15 +68,65 @@ export function chosenXRange(
   event: TriggerEvent | null,
 ): { readonly min: number; readonly max: number } | null {
   const context = contextOf(sourceId, playerId, event, deps);
-  const min = whole(state, chooseX.min, context, deps);
-  const max = whole(state, chooseX.max, context, deps);
-  return max < min ? null : { min, max };
+  const min = rangeBound(state, chooseX.min, context, deps);
+  const max = rangeBound(state, chooseX.max, context, deps);
+  return min === null || max === null || max < min ? null : { min, max };
+}
+
+/** The most X values `payableChosenX` ever tries (engine-specific; see `chosenXCeiling`). */
+export const X_LIST_CAP = 10_000;
+
+/**
+ * How far up `payableChosenX` looks when no part of the cost gives X an exact limit (`exactXLimit`): past every amount
+ * the table holds, and never past `X_LIST_CAP`. Whatever a cost's X sizes is paid out of the game state (resources
+ * generated from cards, cards picked, counters or threat removed, damage dealt), so an X larger than `PER_CARD` per card
+ * plus every token on the table sizes more than any part of a real cost could hold; the fixed cap keeps an absurd
+ * token count (1e12 counters from a mod) from making the scan absurd too.
+ *
+ * Engine-specific (no rules source sets a cap): it bounds only the X values *listed* (`LegalAction.costX`, the window's
+ * `chooseNumber` prompt, the smallest-X default). A cost whose X nothing limits ("deal X damage to a character you
+ * control" with a computed or huge printed max) lists X up to here; an X a command names past it is still checked
+ * against the range and the cost by `chosenXFault` and `planCost`, and paid if they allow it.
+ */
+export function chosenXCeiling(state: GameState): number {
+  const PER_CARD = 10;
+  let total = 0;
+  for (const instance of Object.values(state.instances ?? {})) {
+    total += PER_CARD + safeCount(instance.damage) + safeCount(instance.threat);
+    for (const n of Object.values(instance.statuses ?? {})) total += safeCount(n);
+    for (const n of Object.values(instance.counters ?? {})) total += safeCount(n);
+    if (total >= X_LIST_CAP) return X_LIST_CAP;
+  }
+  return total;
+}
+
+const safeCount = (n: number | undefined): number => (n !== undefined && Number.isFinite(n) ? Math.max(0, n) : 0);
+
+/**
+ * The most X a part of the cost can take, exactly, when one is sized by X itself: "reduce your REC by X" is payable
+ * only up to the REC the identity has (`sizeCostAmounts`). Null when no part gives one (X sizes only damage, say).
+ */
+function exactXLimit(
+  state: GameState,
+  deps: EngineDeps,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  bind: string,
+): number | null {
+  const amount = cost.reduceStat?.amount;
+  if (!cost.reduceStat || typeof amount !== "object" || amount.kind !== "var" || amount.name !== bind || amount.of)
+    return null;
+  const identity = mustPlayer(state, playerId).identity.instanceId;
+  const held = characterProfile(state, identity, deps)?.[cost.reduceStat.stat] ?? 0;
+  return Number.isFinite(held) ? Math.max(0, Math.floor(held)) : null;
 }
 
 /**
  * The X values of a `chooseX` cost that the whole cost can pay right now, in increasing order: each X in the range
- * for which `plans(x)` (the cost planned with that X named) succeeds. The whole range is tried: its bounds are printed
- * numbers or game values, so it stays small, and a payable X past any fixed cut-off must still be offered.
+ * for which `plans(x)` (the cost planned with that X named) succeeds. Every X from the range's least is tried (a
+ * payable X may follow unpayable ones, so there is no stopping at the first that fails) up to the range's most, or
+ * less: the exact limit a part of the cost sets (`exactXLimit`), else `chosenXCeiling`; never more than
+ * `X_LIST_CAP` values, so a huge or open range returns.
  */
 export function payableChosenX(
   state: GameState,
@@ -72,8 +140,10 @@ export function payableChosenX(
   if (!cost?.chooseX) return [];
   const range = chosenXRange(state, deps, sourceId, playerId, cost.chooseX, event);
   if (!range) return [];
+  const limit = exactXLimit(state, deps, playerId, cost, cost.chooseX.bind) ?? chosenXCeiling(state);
+  const last = Math.min(range.max, range.min + X_LIST_CAP - 1, Math.max(range.min, limit));
   const payable: number[] = [];
-  for (let x = range.min; x <= range.max; x++) if (plans(x)) payable.push(x);
+  for (let x = range.min; x <= last; x++) if (plans(x)) payable.push(x);
   return payable;
 }
 
