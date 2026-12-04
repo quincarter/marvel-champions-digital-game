@@ -1481,12 +1481,20 @@ export const canChangeForm = (to: Form, player: PlayerRef = you): Predicate => (
  * cost reduction would offer it (engine `canPlayFromHand`): legal, with a legal place and host, and affordable. Gates
  * an option such as Suggestion 61033's "play a card that has a printed [energy] icon (paying its costs)":
  * `option("Play …", { when: canPlayFromHand(filter) }, playFromHand(…))`.
+ * Asked by a card in a hand (an event's `while`), that card is left out: it is not a card to play nor a resource to pay
+ * with. `opts.ignoreActionTiming` judges an event's Action outside the player's turn, as `playFromHand` with it does.
  */
-export const canPlayFromHand = (filter?: TargetQuery, player: PlayerRef = you, reduction?: ValueSpec): Predicate => ({
+export const canPlayFromHand = (
+  filter?: TargetQuery,
+  player: PlayerRef = you,
+  reduction?: ValueSpec,
+  opts: { readonly ignoreActionTiming?: boolean } = {},
+): Predicate => ({
   kind: "canPlayFromHand",
   player,
   ...(filter ? { filter } : {}),
   ...(reduction ? { reduction } : {}),
+  ...(opts.ignoreActionTiming ? { ignoreActionTiming: true } : {}),
 });
 export const canUseBasicPower = (
   powers: readonly ("attack" | "thwart")[],

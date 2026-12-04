@@ -3746,6 +3746,23 @@ function paidVarsOf(state: GameState, of: TargetRef | undefined, context: Effect
   return playPaymentVars(state.stack, id);
 }
 
+/**
+ * `canPlayFromHand` asked by a card still in a hand (an event's `while`): read as if that card had already left the hand,
+ * as it has once it is played, so it is neither a card to play nor a resource to pay with (Powerhouse's Manipulation
+ * events). Any other asker: the state as it is.
+ */
+function withoutAskingCardInHand(state: GameState, askerId: InstanceId | null): GameState {
+  if (askerId === null) return state;
+  const holder = state.players.find((player) => player.hand.includes(askerId));
+  if (!holder) return state;
+  return {
+    ...state,
+    players: state.players.map((player) =>
+      player === holder ? { ...player, hand: player.hand.filter((id) => id !== askerId) } : player,
+    ),
+  };
+}
+
 export function evaluate(state: GameState, predicate: Predicate, context: EffectContext): boolean {
   // A condition is a read: it sees a card in a closed scenario area as what it is (docs/phase7-wave8.md §4.1 Q18 = A).
   if (state.scenarioPlayAreas !== undefined && context.reaches !== "all") context = { ...context, reaches: "all" };
@@ -3771,13 +3788,14 @@ export function evaluate(state: GameState, predicate: Predicate, context: Effect
     case "canPlayFromHand":
       return (
         playFromHandCandidates(
-          state,
+          withoutAskingCardInHand(state, context.selfInstanceId),
           context.deps ?? DEFAULT_DEPS,
           {
             kind: "playFromHand",
             player: predicate.player,
             ...(predicate.filter ? { filter: predicate.filter } : {}),
             ...(predicate.reduction ? { costReduction: predicate.reduction } : {}),
+            ...(predicate.ignoreActionTiming ? { ignoreActionTiming: true } : {}),
           },
           context,
         ).length > 0

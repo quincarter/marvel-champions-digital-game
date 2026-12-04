@@ -499,7 +499,7 @@ export const ENGINE_ONLY_DSL_EXAMPLES: AbilityRegistry = {
   // community pack `powerhouse-dh`).
   "engine-only.play-if-playable-reduced": action(
     ifThen(
-      canPlayFromHand(undefined, you, { kind: "const", value: 1 }),
+      canPlayFromHand(undefined, you, { kind: "const", value: 1 }, { ignoreActionTiming: true }),
       playFromHandReducingCost(1, you, { bind: "played" }),
     ),
   ),

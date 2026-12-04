@@ -1693,6 +1693,8 @@ export type Predicate =
       readonly player: PlayerRef;
       readonly filter?: TargetQuery;
       readonly reduction?: ValueSpec;
+      /** As `playFromHand.ignoreActionTiming`: an event's Action is judged outside the player's turn too (Warpath 42013). */
+      readonly ignoreActionTiming?: boolean;
     }
   | {
       readonly kind: "canUseBasicPower";
