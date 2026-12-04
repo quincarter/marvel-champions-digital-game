@@ -41,6 +41,16 @@ describe("abilityTest on the tiny pack", () => {
     expect(t.threat(t.mainScheme), "the other scheme is untouched").toBe(4);
   });
 
+  it("a minion placed in play is engaged with the player, as a revealed one is; a side scheme stays in the villain area", () => {
+    const t = abilityTest(pack);
+    const minion = t.encounterInPlay("01101");
+    expect(t.zoneKind(minion)).toBe("playArea");
+    expect(t.state.instances[minion]!.engagedWith).toBe(t.player);
+    expect(t.state.villainArea).not.toContain(minion);
+    const side = t.encounterInPlay("01107", 2);
+    expect(t.zoneKind(side)).toBe("villainArea");
+  });
+
   it("does not offer the event in alter-ego form (Hero Action is hero form only)", () => {
     const t = abilityTest(pack, { form: "alterEgo" });
     t.giveResources(1);

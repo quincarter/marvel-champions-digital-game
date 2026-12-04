@@ -28,6 +28,7 @@ import {
 import { CORE_STARTER_DECKS, PLAYABLE_CARDS, cardId as toCardId, type CardId, type StarterDeck } from "@mc/content";
 import {
   activeEncounterDeckId,
+  cardOf,
   createGame,
   legalActions,
   locateCard,
@@ -211,13 +212,30 @@ export class AbilityTest {
     );
   }
 
-  /** A fresh copy of an encounter card (a minion, side scheme, environment) in the villain area, as revealed. */
+  /**
+   * A fresh copy of an encounter card in play, as revealed: a minion engaged with the player (in their play area, so it
+   * attacks and schemes and is defeated at its hit points), a side scheme or environment in the villain area.
+   */
   encounterInPlay(code: string, threat = 0): InstanceId {
     this.encounterTop(code);
     // The copy just stacked is the first one `encounterCardInVillainArea` finds.
     const placed = encounterCardInVillainArea(this.state, this.cardIdOf(code), threat);
     this.state = placed.state;
+    if (cardOf(this.state, placed.id)?.type === "minion") this.state = this.engaged(this.state, placed.id);
     return placed.id;
+  }
+
+  /** Moves a minion from the villain area into the player's play area, engaged with them (RRG 1.8 "Engaged", p. 16). */
+  private engaged(state: GameState, id: InstanceId): GameState {
+    const moved: GameState = {
+      ...state,
+      villainArea: state.villainArea.filter((other) => other !== id),
+      instances: {
+        ...state.instances,
+        [id]: { ...state.instances[id]!, engagedWith: this.player, controllerId: null },
+      },
+    };
+    return this.withPlayer(moved, (p) => ({ ...p, playArea: [...p.playArea, id] }));
   }
 
   /** `n` basic resource cards in the hand, to pay with. */
