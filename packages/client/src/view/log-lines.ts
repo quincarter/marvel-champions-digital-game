@@ -1048,8 +1048,8 @@ function describe(
         text: `${card(event.thwarterInstanceId)}'s thwart of ${card(event.schemeInstanceId)} ends — ${card(event.schemeInstanceId)} left play first.`,
         voice: "player",
       };
-    // An "(attack)" ability's damage instruction skipped an enemy its player cannot attack (guard): without this line
-    // the villain silently takes none of "each enemy"'s damage.
+    // An attack (an "(attack)" ability's damage instruction, or an unlabeled "attack the villain" effect) skipped an
+    // enemy its player cannot attack (guard): without this line the villain silently takes none of the damage.
     case "attackTargetSkipped":
       // Owner decision, 2026-10-08 (docs/phase7-wave8.md §4.1 row 65): the enemy could be attacked, but the attack was
       // canceled, so the instruction's damage to it isn't dealt. Not "can't attack": that is the guard reading below.

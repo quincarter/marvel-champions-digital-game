@@ -955,13 +955,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // (`skipRetargetedAway`; docs/phase7-wave9.md §4.1 Q4 = A).
       // "This attack ignores guard" (`attack.ignores`): this instruction's, or its ability's (`attackIgnoresGuard`).
       const ignoresGuard = effect.ignores?.includes("guard") === true || context.attackIgnoresGuard === true;
-      const attackable = skipRetargetedAway(
-        ctx,
-        attackOf,
-        attacker,
-        frame.selfInstanceId,
-        targets(effect.target),
-      ).filter((id) =>
+      const named = skipRetargetedAway(ctx, attackOf, attacker, frame.selfInstanceId, targets(effect.target));
+      const attackable = named.filter((id) =>
         canAttack(
           ctx.state,
           attacker,
@@ -972,6 +967,25 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
           context.attackGuardFrom,
         ),
       );
+      // An enemy named that may not be attacked (guard, a `cannotAttack` rule) is not attacked, and is logged as such.
+      for (const id of named) {
+        if (attackable.includes(id)) continue;
+        emit(ctx, {
+          type: "attackTargetSkipped",
+          attackerInstanceId: attacker,
+          targetInstanceId: id,
+          sourceInstanceId: frame.selfInstanceId,
+        });
+      }
+      // RRG 1.8 "'Then'" (p. 44) with "Guard" (p. 21): an attack whose every named enemy may not be attacked ("attack the
+      // villain" past a guard minion) was not made, so its text did not fully resolve and a later "then" is skipped. When
+      // some named enemies may be attacked ("attack each enemy"), the others are not valid targets and are ignored, so
+      // the attack still resolves (RRG 1.8 "Target", p. 43: such an ability "does not resolve against any of those game
+      // elements that is not a valid target"; ruling January 11, 2026 - Ruling 4, Bombshell: "the villain is not a valid
+      // target for her ability, so it is ignored").
+      if (named.length > 0 && attackable.length === 0) {
+        markPreThenUnresolved(ctx, frame.frameId, "attackNotMade", named[0]);
+      }
       // Once an attack of that ability was cancelled, the ability's one attack makes no more (owner decision,
       // 2026-10-08, row 65).
       const cancelled = attackOf !== undefined && attackEffectCancelled(ctx.state, ctx.deps, frame);
