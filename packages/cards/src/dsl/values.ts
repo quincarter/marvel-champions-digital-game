@@ -524,6 +524,22 @@ export const statCompare = (
   statCompare: { stat, op, value: amount(against), ...(opts.printed ? { printed: true as const } : {}) },
 });
 /**
+ * "The minion in play with the lowest SCH" as a query a constant can target (community pack `the-thing-dh`, Pulling The
+ * Strings): `gets("sch", 1, lowestBy(query("minion"), "sch"))`. The one card in play among `of`'s matches with the
+ * lowest current `stat`, read without this card's own constant modifiers so its bonus never moves it off "lowest"
+ * (`TargetQuery.rankedBy`). A tie is the first player's (RRG 1.8 "First Player", p. 19); until a constant can ask,
+ * the engine takes the first tied card in play order.
+ */
+export const lowestBy = (of: TargetQuery, stat: StatName): TargetQuery => ({
+  ...of,
+  rankedBy: { order: "lowest", stat },
+});
+/** `lowestBy`'s mirror: "the minion with the highest ATK". */
+export const highestBy = (of: TargetQuery, stat: StatName): TargetQuery => ({
+  ...of,
+  rankedBy: { order: "highest", stat },
+});
+/**
  * "Search the 'Sinister Assault' (158-163) modular set" (MC27 p. 17): the encounter set named by id, for a campaign
  * instruction that has no card of that set to point `encounterSetOf` at. Matches wherever the card is.
  */

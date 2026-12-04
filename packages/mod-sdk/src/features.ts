@@ -228,6 +228,7 @@ export const TARGET_QUERY_FIELDS: readonly string[] = [
   "self",
   "maxPrintedHp",
   "statCompare",
+  "rankedBy",
   "remainingHpCompare",
   "maxPrintedCost",
   "minPrintedCost",

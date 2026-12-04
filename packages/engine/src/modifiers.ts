@@ -8,6 +8,7 @@ import {
   AFFECTED_SLOT,
   cardsInPlay,
   constantAbilityRefs,
+  constantLeftOutOfRanking,
   constantYouOf,
   constantSources,
   evaluate,
@@ -147,6 +148,8 @@ export function modifiersFor(
   }
 
   for (const sourceId of constantSources(state, deps)) {
+    // A `TargetQuery.rankedBy` of this card's own is ranking: its stats are read without this card's constants.
+    if (constantLeftOutOfRanking(sourceId)) continue;
     for (const ref of constantAbilityRefs(state, sourceId, deps)) {
       const definition = deps.abilities[ref.id];
       if (!definition || definition.trigger.kind !== "constant") continue;

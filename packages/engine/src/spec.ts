@@ -447,6 +447,23 @@ export interface TargetQuery {
    */
   readonly statCompare?: StatComparison;
   /**
+   * "The minion in play with the lowest SCH gets +1 ATK and +1 SCH" (community pack `the-thing-dh`, Pulling The
+   * Strings): the one card in play, among those matching the rest of this query, that ranks first by its current
+   * `stat` (`RankedBy`). A query a constant's modifier can target, where `TargetRef superlative` names cards only for
+   * an effect that resolves. Checked after every other field: the pool is `cardsInPlay` filtered by this query without
+   * `rankedBy`, read in the same context. A card without the stat (an alter-ego for ATK) is not ranked.
+   *
+   * No feedback: each candidate's stat is read without the constant modifiers of this query's own card (`self`; the
+   * guard in `select.ts` `rankedFirst`), so the card's own "+1 SCH" never lifts its minion off "lowest", and the read
+   * cannot recurse into itself (RRG 1.8 "Modifiers", p. 29: a modified value is recalculated each time it is checked).
+   *
+   * Ties: one card only. RRG 1.8 "First Player" (p. 19) gives the tie to the first player, and the one already chosen
+   * may stay chosen while it is still tied (FFG ruling, March 2025). Engine interim, until a constant can ask a
+   * question: the first tied card in play order (`cardsInPlay`), recomputed on every read, with no choice stored.
+   * Exclusion `statComparisonFailed`.
+   */
+  readonly rankedBy?: RankedBy;
+  /**
    * The card's remaining hit points compared with a value, re-read every check: "defeat a minion with fewer remaining
    * hit points than [this ally]" (docs/phase7-wave8.md §3.81) is `{ remainingHpCompare: { op: "lt", value: <this
    * card's remaining hit points> } }`. Remaining hit points as every reader sees them (`consideredRemainingHitPoints`:
@@ -1573,6 +1590,12 @@ export interface StatComparison {
   readonly op: "lt" | "le" | "eq" | "ge" | "gt";
   readonly value: ValueSpec;
   readonly printed?: true;
+}
+
+/** `TargetQuery.rankedBy`: the card with the lowest or highest current `stat` among the query's matches in play. */
+export interface RankedBy {
+  readonly order: "lowest" | "highest";
+  readonly stat: StatName;
 }
 
 /**

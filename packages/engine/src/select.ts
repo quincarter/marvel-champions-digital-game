@@ -165,6 +165,7 @@ import type {
   ValueSpec,
   AbilityTimingWord,
   StatComparison,
+  RankedBy,
 } from "./spec.js";
 import { characterTitledAs, identityCardTitledAs, sharesTitleWithAny } from "./titles.js";
 import { STATUS_NAMES, type Form, type GameAreaState, type GameState, type ZoneId } from "./state.js";
@@ -1974,7 +1975,59 @@ export function explainQuery(
     const value = campaignFieldRead(state, query.inCampaignLogField, context);
     if (!campaignLogContains(value, instance.cardId)) return "notInCampaignLog";
   }
+  // Last: it ranks the whole pool, which the clauses above have narrowed this card into.
+  if (query.rankedBy !== undefined && rankedFirst(state, query, query.rankedBy, context) !== id)
+    return "statComparisonFailed";
   return null;
+}
+
+/**
+ * The cards whose constant modifiers a `rankedBy` read is leaving out, outermost first (`rankedFirst`). Module-level
+ * for the reason `highestStatReaders` is: the candidate's stat is read through `characterStat` → `modifiersFor`, which
+ * builds a fresh context per constant source. Only non-empty during that one synchronous read; never game state.
+ */
+const rankingWithout: InstanceId[] = [];
+
+/** `modifiersFor` skips this card's constant modifiers: a `rankedBy` query of its own is ranking (`rankedFirst`). */
+export function constantLeftOutOfRanking(sourceId: InstanceId): boolean {
+  return rankingWithout.includes(sourceId);
+}
+
+/**
+ * `TargetQuery.rankedBy` (community pack `the-thing-dh`, Pulling The Strings): the card in play, among the matches of
+ * `query` without `rankedBy`, that ranks first by its current stat, read without the constant modifiers of the query's
+ * own card, so "+1 SCH" on the lowest-SCH minion cannot move it off "lowest" nor make the read recurse. A tie goes to the
+ * first tied card in play order: engine interim for RRG 1.8 "First Player" (p. 19), the first player's choice, which a
+ * constant has no way to ask yet. Null with no card to rank.
+ */
+function rankedFirst(
+  state: GameState,
+  query: TargetQuery,
+  ranked: RankedBy,
+  context: EffectContext,
+): InstanceId | null {
+  const { rankedBy: _, ...rest } = query;
+  const self = context.selfInstanceId;
+  // Pushed before the pool is read: a filter of the rest of the query may read stats too.
+  if (self) rankingWithout.push(self);
+  try {
+    const pool = cardsInPlay(state).filter(
+      (id) => hasStat(state, id, ranked.stat) && matchesQuery(state, id, rest, context),
+    );
+    let best: InstanceId | null = null;
+    let bestValue = 0;
+    for (const id of pool) {
+      const value = characterStat(state, id, ranked.stat, context.deps ?? DEFAULT_DEPS) ?? 0;
+      const better = ranked.order === "lowest" ? value < bestValue : value > bestValue;
+      if (best === null || better) {
+        best = id;
+        bestValue = value;
+      }
+    }
+    return best;
+  } finally {
+    if (self) rankingWithout.pop();
+  }
 }
 
 /**
