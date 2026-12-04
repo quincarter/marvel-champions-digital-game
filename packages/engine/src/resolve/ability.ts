@@ -255,6 +255,11 @@ function resolveAbility(ctx: Ctx, frame: Frame<"ability">): void {
       const { guardsAtInitiation: _notYet, ...unpaid } = pushed;
       setFrame(ctx, { ...unpaid, costEffectsPending: definition.effects.length - costEffects });
     }
+  } else if (costEffects > 0) {
+    // The same mark for an unlabeled ability, read only to tell its cost from its effect (`resolve/targeted.ts`).
+    const pushed = ctx.state.stack[0];
+    if (pushed?.kind === "effects" && pushed.selfInstanceId === frame.instanceId && pushed.cursor === 0)
+      setFrame(ctx, { ...pushed, costEffectsUnpaid: definition.effects.length - costEffects });
   }
 }
 

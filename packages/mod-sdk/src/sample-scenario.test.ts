@@ -9,9 +9,9 @@ import {
   playableScenario,
   setupVariantsFor,
 } from "@mc/cards";
-import { playToOutcome } from "@mc/cards/testing";
+import { firstLegal, playToOutcome, settle } from "@mc/cards/testing";
 import { CORE_SCENARIOS, PLAYABLE_CARDS, type CardId, type PackManifest, type Scenario } from "@mc/content";
-import { createGame, replay } from "@mc/engine";
+import { createGame, replay, type GameState } from "@mc/engine";
 import { buildPack } from "./build.js";
 import { gameDepsWithPacks, packModularSetChoices, packScenarioRecords, scenarioWithPacks } from "./game.js";
 import { smokeTestPack } from "./smoke.js";
@@ -542,6 +542,42 @@ describe("scenarioWithPacks: refusals and options", () => {
       "doom-mode",
     ]);
     expect(packScenarioOffer(scenarioRecord, { difficulty: "standard" }).setupVariants).toBeUndefined();
+  });
+  it("reveals one of the printed copies when the setup variant's card is also set aside, adding none (#1194)", () => {
+    const record = pack.scenarios![0] as never as Record<string, unknown>;
+    const reveal = `${PACK}06`; // Overwind, 2 copies in the scenario's own set
+    const variant = {
+      id: "doom-mode",
+      name: "Doom Mode",
+      description: "You may reveal this card and use stages I and II instead while playing expert mode.",
+      mode: "expert",
+      villainStages: [1, 2],
+      revealCardId: reveal,
+    };
+    const withBoth = { ...record, setAsideCardIds: [reveal], setupVariants: [variant] };
+    const changed = { ...pack, scenarios: [withBoth] } as unknown as PackInput;
+    expect(validatePack(changed)).toEqual([]);
+    const expert = { players: [{ starterDeckId: PRECON }], seed: 1, difficulty: "expert" } as const;
+    const deps = gameDepsWithPacks(PLAYABLE_DEPS, [changed]);
+    const copiesOf = (state: GameState) =>
+      Object.keys(state.instances).filter((id) => String(state.instances[id]?.cardId) === reveal);
+    for (const setupVariantId of [undefined, "doom-mode"]) {
+      const config = scenarioWithPacks(SCENARIO, { ...expert, ...(setupVariantId ? { setupVariantId } : {}) }, [
+        changed,
+      ]);
+      // Exactly the printed two, both set aside, whether or not the variant is on.
+      expect((config.setAside ?? []).map(String)).toEqual([reveal, reveal]);
+      expect((config.encounterDeck ?? []).map(String)).not.toContain(reveal);
+      const created = createGame(config, deps);
+      if (!created.ok) throw new Error(created.error.message);
+      const copies = copiesOf(created.state);
+      expect(copies).toHaveLength(2);
+      const started = settle(created.state, firstLegal, (s) => s.step.phase === "player", deps);
+      expect(copiesOf(started)).toEqual(copies);
+      // Off: both stay aside. On: one of those two copies was revealed (it left the set-aside area), the other stays.
+      const aside = started.encounterSetAside.filter((id) => copies.includes(id));
+      expect(aside).toHaveLength(setupVariantId ? 1 : 2);
+    }
   });
   it("sets modular sets aside with a main scheme: fixed ones and one option of several, bound to the scheme (#1193)", () => {
     const record = pack.scenarios![0] as never as Record<string, unknown>;

@@ -610,7 +610,10 @@ function customScenario(
   const setAsideIds = new Set<string>([...setAside, ...variantCardId]);
   const dealt = (ids: CardId[]): CardId[] => (setAsideIds.size > 0 ? ids.filter((id) => !setAsideIds.has(id)) : ids);
   const revealed = variant?.revealCardId;
-  if (revealed !== undefined) setAside.push(revealed);
+  // The reveal takes a copy already set aside by `setAsideCardIds` rather than creating another, so the game holds
+  // exactly the printed copies; a card set aside nowhere else is created set aside, one copy.
+  const revealCopies = revealed === undefined ? 0 : setAside.filter((id) => id === revealed).length;
+  if (revealed !== undefined && revealCopies === 0) setAside.push(revealed);
   return {
     seed: options.seed,
     cards: pool,
@@ -636,7 +639,11 @@ function customScenario(
               text: `${variant.name}: reveal this card. ${variant.description}`,
               citation: `${scenario.name} setup variant`,
               effects: [
-                selectCards("setupVariantCard", encounterSetAside(query([], { printedId: revealed }))),
+                // One copy of several identical ones, by the seeded RNG; a single copy draws no random number.
+                selectCards(
+                  "setupVariantCard",
+                  encounterSetAside(query([], { printedId: revealed }), revealCopies > 1 ? { random: 1 } : {}),
+                ),
                 revealCard(chosen("setupVariantCard")),
               ],
             },

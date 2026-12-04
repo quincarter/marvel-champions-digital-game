@@ -271,7 +271,12 @@ import { hasPerPlayerMainSchemes } from "../per-player-main-schemes.js";
 import { executePairCards } from "./pair-cards.js";
 import { executeSequentialDamage } from "./sequential-damage.js";
 import { markPreThenUnresolved } from "./then.js";
-import { announceChosenTargets, announceFixedTargets } from "./targeted.js";
+import {
+  announceChooserTargets,
+  announceChosenTargets,
+  announceEachCardTargets,
+  announceFixedTargets,
+} from "./targeted.js";
 import {
   DELEGABLE_COST_PARTS,
   type Command,
@@ -388,6 +393,7 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
     return;
   }
   if (beginEffectAfterCost(ctx, frame)) return;
+  if (endCostEffects(ctx, frame)) return;
   const context = contextOf(frame, ctx.deps);
 
   // Two main schemes (Tower Defense, docs/phase7-wave4.md §3.2): "When a someone plays a card that refers to 'the main
@@ -591,6 +597,15 @@ export function executeEffectsFrame(ctx: Ctx, frame: Frame<"effects">): void {
  * attack with it (`beginLabelAttack` reads `effectBeganAt`). Returns true when it changed the frame (the frame runs
  * again).
  */
+/** `Frame<"effects">.costEffectsUnpaid` is dropped once the cursor reaches the effect. True when it dropped it. */
+function endCostEffects(ctx: Ctx, frame: Frame<"effects">): boolean {
+  const pending = frame.costEffectsUnpaid;
+  if (pending === undefined || frame.answer !== null || frame.effects.length - frame.cursor > pending) return false;
+  const { costEffectsUnpaid: _paid, ...rest } = frame;
+  setFrame(ctx, rest);
+  return true;
+}
+
 function beginEffectAfterCost(ctx: Ctx, frame: Frame<"effects">): boolean {
   const pending = frame.costEffectsPending;
   if (pending === undefined || frame.answer !== null || frame.effects.length - frame.cursor > pending) return false;
@@ -1633,6 +1648,17 @@ function divisionCanAffect(
   return divisionCanRemoveThreat(ctx.state, ctx.deps, id, context);
 }
 
+/**
+ * A division's split written as its answer (`<id>#<n>` per point), kept on the frame while its targets' interrupt
+ * windows resolve (`announceChooserTargets`): the run after them resolves this split, even one made without asking.
+ */
+const keepShares =
+  (shares: ReadonlyMap<InstanceId, number>) =>
+  (frame: Frame<"effects">): Frame<"effects"> => ({
+    ...frame,
+    answer: [...shares].flatMap(([id, points]) => Array.from({ length: points }, (_, n) => `${id}#${n + 1}`)),
+  });
+
 /** `EffectSpec divide` (docs/phase7-wave2.md §3.7): see there. */
 function executeDivide(
   ctx: Ctx,
@@ -1659,6 +1685,17 @@ function executeDivide(
       attack,
       frame.selfInstanceId,
       among.filter((id) => !matched.includes(id)),
+    );
+  }
+  // Cancelled in its targets' interrupt windows (`announceChooserTargets`, which kept the split as the answer): the
+  // enemies given a share are skipped now. One unmatched before the split was never offered, so none is said twice.
+  if (attack?.cancelled && frame.answer !== null && frame.targetsAnnouncedAt === frame.cursor) {
+    const shared = new Set(frame.answer.map((optionId) => asInstanceId(optionId.slice(0, optionId.lastIndexOf("#")))));
+    skipForCancelledAttack(
+      ctx,
+      attack,
+      frame.selfInstanceId,
+      among.filter((id) => shared.has(id) && !matched.includes(id)),
     );
   }
   // "Up to" (docs/phase7-wave3.md §3.41, §4 Q16): at least 1 point whenever something can be targeted, so only
@@ -1707,7 +1744,12 @@ function executeDivide(
   } else if (candidates[0] && amount > 0) {
     shares.set(candidates[0], amount);
   }
-  setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
+  // "When X is targeted" (issue #1177): each character given a share, before the division resolves.
+  if (announceChooserTargets(ctx, frame, [...shares.keys()], keepShares(shares))) return;
+  // Read back, not `frame`: a cancelled attack's skip above marked its "then" unresolved on this frame's vars.
+  updateFrame(ctx, frame.frameId, (own) =>
+    own.kind === "effects" ? { ...own, answer: null, cursor: frame.cursor + 1 } : own,
+  );
   if (shares.size === 0) return;
   if (effect.what === "damage") {
     // A played card's damage bonus (`modifyCardEffect`, Aggressive Energy) is added once to each enemy that takes a
@@ -1861,6 +1903,7 @@ function executeHealDivide(
   } else {
     for (const [id, cap] of caps) shares.set(id, cap);
   }
+  if (announceChooserTargets(ctx, frame, [...shares.keys()], keepShares(shares))) return;
   setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
   if (shares.size === 0) return;
   pushEvents(
@@ -1946,6 +1989,7 @@ function executeCounterDivide(
       left -= share;
     }
   }
+  if (announceChooserTargets(ctx, frame, [...shares.keys()], keepShares(shares))) return;
   const bindings: Record<string, readonly InstanceId[]> = { ...frame.bindings };
   const removals = [...shares].map(([id, share]): EffectSpec => {
     const slot = dividedCountersSlot(frame.frameId, frame.cursor, id);
@@ -2023,6 +2067,7 @@ function executeStatusDivide(
   } else if (candidates[0]) {
     shares.set(candidates[0], caps[candidates[0]] ?? 0);
   }
+  if (announceChooserTargets(ctx, frame, [...shares.keys()], keepShares(shares))) return;
   setFrame(ctx, { ...frame, answer: null, cursor: frame.cursor + 1 });
   const by = { sourceInstanceId: frame.selfInstanceId, playerId: threatRemoverOf(ctx, frame) };
   // Each card through its "would gain a status card" window when an ability hears it (docs/phase7-wave9.md §3.33).
@@ -3141,6 +3186,8 @@ function executeForEachCard(
     });
   if (effect.kind === "forEachCard") {
     const ids = [...new Set(resolveRef(ctx.state, effect.cards, context))];
+    // "When X is targeted" (issue #1177): the characters its passes act on, announced as the set is fixed.
+    if (announceEachCardTargets(ctx, frame, ids, effect.effects, effect.slot)) return;
     const { cards: _cards, kind: _kind, ...rest } = effect;
     replaceWith({
       kind: "forEachCardPass",
@@ -3949,6 +3996,10 @@ function executeAssignDamage(
     return;
   }
   const shares = Object.entries(vars).filter(([key]) => key.startsWith("_assign.to."));
+  // "When X is targeted" (issue #1177): the points are placed; each character given some, before the damage. The
+  // placement is kept on the frame (no answer left), which runs again after the interrupt windows.
+  const assigned = shares.map(([key]) => asInstanceId(key.slice("_assign.to.".length)));
+  if (announceChooserTargets(ctx, frame, assigned, (kept) => ({ ...kept, answer: null, vars }))) return;
   const cleaned = Object.fromEntries(Object.entries(vars).filter(([key]) => !key.startsWith("_assign.")));
   setFrame(ctx, { ...frame, answer: null, vars: cleaned, cursor: frame.cursor + 1 });
   pushEvents(

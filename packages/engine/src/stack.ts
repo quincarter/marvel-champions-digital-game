@@ -868,6 +868,12 @@ export type StackFrame =
        * effect. Absent once the cost is paid, and on every other frame.
        */
       readonly costEffectsPending?: number;
+      /**
+       * `costEffectsPending` for an ability without a label: on its root frame while its printed cost written as its
+       * leading effects is being paid, how many of the frame's last instructions are its effect; dropped as the cursor
+       * reaches the effect (`endCostEffects`). Read only by `resolve/targeted.ts` (a cost targets nothing, issue #1177).
+       */
+      readonly costEffectsUnpaid?: number;
       /** With `costEffects`: the cursor at which the effect began, once the cost has been paid (step 6). */
       readonly effectBeganAt?: number;
       /** The cursor whose fixed targets were announced as `targetChosen` (`resolve/targeted.ts`, issue #1177). */
