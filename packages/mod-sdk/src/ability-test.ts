@@ -93,6 +93,8 @@ export interface PlayOptions {
   readonly costChoices?: Extract<Command, { type: "playCard" }>["costChoices"];
   /** The branch or counter count of the played event's either/or cost. */
   readonly costSelection?: Extract<Command, { type: "playCard" }>["costSelection"];
+  /** A payment mixing Focus and other resources: the reduced cost paid by the Focus ones, or the full cost by all. */
+  readonly keywordAllocation?: Extract<Command, { type: "playCard" }>["keywordAllocation"];
 }
 
 /**
@@ -330,12 +332,13 @@ export class AbilityTest {
   }
 
   playCommand(card: InstanceId, options: PlayOptions = {}): Command {
-    const { pay, attachTo, x, wildAs, costChoices, costSelection } = options;
+    const { pay, attachTo, x, wildAs, costChoices, costSelection, keywordAllocation } = options;
     const extras = {
       ...(x !== undefined ? { x } : {}),
       ...(wildAs !== undefined ? { wildAs } : {}),
       ...(costChoices !== undefined ? { costChoices } : {}),
       ...(costSelection !== undefined ? { costSelection } : {}),
+      ...(keywordAllocation !== undefined ? { keywordAllocation } : {}),
     };
     const found = this.legal().find((a) => a.action.kind === "playCard" && a.action.instanceId === card);
     if (pay === undefined && attachTo === undefined && found?.example.type === "playCard")

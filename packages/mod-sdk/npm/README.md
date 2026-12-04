@@ -135,7 +135,7 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
   `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `identityPrinting` (an alternate
   printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`.
-- Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo, x, wildAs, costChoices, costSelection })`, `useAbility(card, "<code>.<slug>")`,
+- Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo, x, wildAs, costChoices, costSelection, keywordAllocation })`, `useAbility(card, "<code>.<slug>")`,
   `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
   `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.
 - Prompts: `prompt`, `options()`, `answer(...matchers)` (option id, exact label or a label pattern), `decline()` for an

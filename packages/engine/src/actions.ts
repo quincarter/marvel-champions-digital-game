@@ -350,7 +350,7 @@ import { mainSchemeInPlayAreaOf } from "./per-player-main-schemes.js";
 import { characterTitledAs } from "./titles.js";
 import {
   keywordCostFault,
-  paidOnlyKeywordReduction,
+  keywordReductionSources,
   paidOnlyKeywordVars,
   type KeywordSubsetPays,
 } from "./keyword-resources.js";
@@ -5643,7 +5643,20 @@ export interface PricedPlay {
   readonly paidCards?: readonly InstanceId[];
   /** The cards in play whose resource ability paid (`cardsInPlayThatPaid`, `PAID_IN_PLAY_CARDS_SLOT`); absent if none. */
   readonly paidInPlayCards?: readonly InstanceId[];
+  /**
+   * Present when the keyword sources of a mixed payment alone pay the reduced cost (`pricePlay`, Focus): which
+   * allocation was taken, and whether the other one was legal too, so a client can offer the player the choice
+   * (`playCard.keywordAllocation`).
+   */
+  readonly keywordAllocation?: { readonly chosen: KeywordAllocation; readonly choosable: boolean };
 }
+
+/**
+ * How a payment with a cost-reducing keyword ("If you pay for a card using only Focus resources, reduce its resource
+ * cost by 1") is allocated when only some of its sources have the keyword: `"reduced"`, those sources pay the reduced
+ * cost and the rest is overpaid; `"full"`, every source pays the full cost (`pricePlay`).
+ */
+export type KeywordAllocation = "reduced" | "full";
 
 /**
  * How a payment that is read for resource types stands once priced (docs/phase7-wave8.md §3.62). `paidCount`: the
@@ -5668,6 +5681,14 @@ export interface PaidTypesInput {
   readonly abilityId?: AbilityId | null;
   /** The player's declaration of the payment's wilds, when the command carries it (`playCard.wildAs`). */
   readonly wildAs?: readonly ResourceType[] | undefined;
+  /**
+   * Where the card is played from (`playOriginOf`), as its `cardPaidFor` will carry it, so a `paidUsing` listener that
+   * reads the origin (`eventIs.from`) is found as a reader of the payment. Absent: from the hand, or under the
+   * as-if-in-hand permission the card has now (`asIfInHandPlayOf`).
+   */
+  readonly origin?: PlayOrigin | undefined;
+  /** The allocation of a payment with a cost-reducing keyword the command names (`playCard.keywordAllocation`). */
+  readonly keywordAllocation?: KeywordAllocation | undefined;
 }
 
 /**
@@ -5684,6 +5705,8 @@ export function paidTypeReads(
   playerId: PlayerId,
   cardInstanceId: InstanceId,
   abilityId: AbilityId | null | undefined = null,
+  /** Where the card is played from (`PaidTypesInput.origin`); from the hand by default. */
+  origin: PlayOrigin = { from: "hand" },
 ): readonly PaidTypesRead[] {
   const card = cardOf(state, cardInstanceId);
   const own = abilityId ? [abilityId] : card ? printedAbilityRefs(card).map((ref) => ref.id) : [];
@@ -5693,7 +5716,7 @@ export function paidTypeReads(
     if (!matchesQuery(state, cardInstanceId, active.rule.cards, active.context)) continue;
     reads.push(active.rule.reads ?? { count: true });
   }
-  for (const type of paidUsingTypesHeard(state, deps, playerId, cardInstanceId)) reads.push({ types: [type] });
+  for (const type of paidUsingTypesHeard(state, deps, playerId, cardInstanceId, origin)) reads.push({ types: [type] });
   return reads;
 }
 
@@ -5938,8 +5961,7 @@ export function pricePlay(
     extraReduction,
   );
   // "(If you pay for a card using only Focus resources, reduce its resource cost by 1.)" (`keyword-resources.ts`,
-  // #1169): off the card's own resource cost, never below 0, judged on this payment's sources. A non-Focus source the
-  // Focus ones do not need is overpaid, and does not deny it (RRG v1.8 "Cost" p. 13; FFG ruling May 16, 2024 #187).
+  // #1169): off the card's own resource cost, never below 0, judged on this payment's sources.
   const payingFor = plan.payingFor ?? cardInstanceId;
   const ownCost = ownPlayCost(ctx.state, playerId, cardInstanceId, ctx.deps, attachTo, xValue, extraReduction);
   const reducedBy = (reduction: number) =>
@@ -5947,60 +5969,126 @@ export function pricePlay(
       ? { ...listedRequirement, generic: Math.max(0, listedRequirement.generic - Math.min(reduction, ownCost)) }
       : listedRequirement;
   const subsetPays = keywordSubsetPricer(ctx, playerId, payment, cardInstanceId, payingFor, reducedBy);
-  const keywordReduction = Math.min(paidOnlyKeywordReduction(ctx.state, ctx.deps, payment, subsetPays), ownCost);
-  const requirement = reducedBy(keywordReduction);
+  const keywordReducing = keywordReductionSources(ctx.state, ctx.deps, payment, subsetPays);
   const everything = priceOf(ctx, playerId, payment, cardInstanceId, payingFor);
   if (isFault(everything)) return everything;
-  // A resource generated "to overpay for a card" (`AbilityDefinition.overpayOnly`; hero-packs H3.14) is no part of
-  // what pays: the rest of the payment (`pool`) covers the cost, is read for what was paid, and sizes an X or a chosen
-  // size. RRG 1.8 "Cost" (p. 13): overpaid resources "were not paid for that cost".
-  const overpayOnly = overpayOnlyPool(ctx, playerId, payment, payingFor);
-  const pool = payingPool(everything, overpayOnly);
-  if (!satisfies(pool, requirement)) {
-    const covers = `Needs ${describeRequirement(requirement)}; the payment covers ${poolTotal(pool)}`;
-    return {
-      code: "insufficient_resources",
-      message: poolTotal(overpayOnly) > 0 ? `${covers} without the resources that can only be overpaid.` : `${covers}.`,
-    };
-  }
-  const paidVars = resourceVars(pool, plan.cost ?? cost, requirement, selection.resources);
-  if (isFault(paidVars)) return paidVars;
-  const vars = withOverpayOnly(paidVars, overpayOnly);
-  const paidCards = cardsThatPaid(ctx, playerId, payment, payingFor, pool, requirement, plan.cost ?? cost, vars);
-  const settled = settlePaidTypes(
-    pool,
-    {
-      ...plan.vars,
-      ...vars,
-      ...paymentSourceVars(ctx, playerId, payment, payingFor),
-      ...paidCardVars(ctx, paidCards),
-      ...paidOnlyKeywordVars(ctx.state, ctx.deps, payment, subsetPays),
-      ...(printedX ? { [PRINTED_X_VAR]: xValue } : {}),
-    },
-    paidRequirementOf(pool, requirement, plan.cost ?? cost, vars),
-    paymentOnlyTypes(ctx.state, ctx.deps, payingFor),
-    paidTypeReads(ctx.state, ctx.deps, playerId, cardInstanceId, paidTypes.abilityId),
-    paidTypes.wildAs,
-  );
-  if (isFault(settled)) return settled;
-  // Not counted in `paid.cards.*` (`paidCardVars`): only bound, for "tuck 1 card used to pay for her" (Spectrum).
-  const paidInPlayCards = cardsInPlayThatPaid(
-    ctx,
+  const resourceCost = plan.cost ?? cost;
+  const reads = paidTypeReads(
+    ctx.state,
+    ctx.deps,
     playerId,
-    payment,
-    payingFor,
-    pool,
-    requirement,
-    plan.cost ?? cost,
-    vars,
+    cardInstanceId,
+    paidTypes.abilityId,
+    paidTypes.origin ?? playOriginOf(asIfInHandPlayOf(ctx.state, ctx.deps, playerId, cardInstanceId)),
   );
-  return {
-    pool: everything,
-    plan,
-    ...settled,
-    ...(paidCards.length > 0 ? { paidCards } : {}),
-    ...(paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
+  // One allocation of the payment: the sources that pay (`paying`) toward `requirement`, everything else generated
+  // overpaid. Every reader of what was paid (`resourceVars` with an X or a chosen size, the paid types and the set
+  // chosen, `paid.cards`, the cards in play that paid, `paid.ability.*`, `paid.onlyKeyword.*`) reads this one
+  // allocation, so none of them counts a resource the allocation says was overpaid (review of #1204).
+  const priceAllocation = (
+    paying: readonly Payment[],
+    requirement: ResolvedRequirement,
+    keywordVars: Record<string, number>,
+  ): PricedPlay | PriceFault => {
+    const payingPriced = paying === payment ? everything : priceOf(ctx, playerId, paying, cardInstanceId, payingFor);
+    if (isFault(payingPriced)) return payingPriced;
+    // A resource generated "to overpay for a card" (`AbilityDefinition.overpayOnly`; hero-packs H3.14) is no part of
+    // what pays: the rest of the paying sources (`pool`) covers the cost, is read for what was paid, and sizes an X or
+    // a chosen size. RRG 1.8 "Cost" (p. 13): overpaid resources "were not paid for that cost".
+    const overpayOnly = overpayOnlyPool(ctx, playerId, payment, payingFor);
+    const pool = payingPool(payingPriced, overpayOnlyPool(ctx, playerId, paying, payingFor));
+    if (!satisfies(pool, requirement)) {
+      const covers = `Needs ${describeRequirement(requirement)}; the payment covers ${poolTotal(pool)}`;
+      return {
+        code: "insufficient_resources",
+        message:
+          poolTotal(overpayOnly) > 0 ? `${covers} without the resources that can only be overpaid.` : `${covers}.`,
+      };
+    }
+    const paidVars = resourceVars(pool, resourceCost, requirement, selection.resources);
+    if (isFault(paidVars)) return paidVars;
+    // Everything generated outside `pool` is overpaid: the overpay-only resources and the sources left out.
+    const vars = withOverpayOnly(paidVars, payingPool(everything, pool));
+    const paidCards = cardsThatPaid(ctx, playerId, paying, payingFor, pool, requirement, resourceCost, vars);
+    const settled = settlePaidTypes(
+      pool,
+      {
+        ...plan.vars,
+        ...vars,
+        ...paymentSourceVars(ctx, playerId, paying, payingFor),
+        ...paidCardVars(ctx, paidCards),
+        ...keywordVars,
+        ...(printedX ? { [PRINTED_X_VAR]: xValue } : {}),
+      },
+      paidRequirementOf(pool, requirement, resourceCost, vars),
+      paymentOnlyTypes(ctx.state, ctx.deps, payingFor),
+      reads,
+      paidTypes.wildAs,
+    );
+    if (isFault(settled)) return settled;
+    // Not counted in `paid.cards.*` (`paidCardVars`): only bound, for "tuck 1 card used to pay for her" (Spectrum).
+    const paidInPlayCards = cardsInPlayThatPaid(
+      ctx,
+      playerId,
+      paying,
+      payingFor,
+      pool,
+      requirement,
+      resourceCost,
+      vars,
+    );
+    return {
+      pool: everything,
+      plan,
+      ...settled,
+      ...(paidCards.length > 0 ? { paidCards } : {}),
+      ...(paidInPlayCards.length > 0 ? { paidInPlayCards } : {}),
+    };
   };
+  const named = paidTypes.keywordAllocation;
+  // Every source has the reduction keyword, or none earns it: one allocation, the whole payment.
+  if (!keywordReducing || keywordReducing.sources.length === payment.length) {
+    if (named === "reduced" && !keywordReducing)
+      return { code: "invalid_choice", message: "this payment earns no keyword cost reduction" };
+    if (named === "full" && keywordReducing)
+      return { code: "invalid_choice", message: "every resource of this payment pays the reduced cost" };
+    return priceAllocation(
+      payment,
+      reducedBy(Math.min(keywordReducing?.reduction ?? 0, ownCost)),
+      paidOnlyKeywordVars(ctx.state, ctx.deps, payment, subsetPays),
+    );
+  }
+  // Focus (community keyword, reminder text only; not in RRG v1.8). Keywords are mandatory (RRG v1.8 "Ability"), but
+  // whether a payment is "only Focus resources" follows the player's paid/overpaid declaration (RRG v1.8 "Cost" p. 13;
+  // FFG rulings May 16, 2024 #187 Drop Kick, Nov 14, 2025 Firebird). The player may pay the full cost with all
+  // resources instead of the reduced cost with the Focus ones. Engine reading, pending owner confirmation 2026-12-04.
+  //
+  // So a payment whose Focus sources alone pay the reduced cost has two allocations (`KeywordAllocation`): "reduced",
+  // the Focus sources pay the reduced cost and the rest is overpaid; "full", every source pays the full cost and the
+  // payment is not only Focus. Each is a candidate only when it prices in full (`resourceVars` included, so an X, a
+  // chosen size or a same-type / distinct-types / printed-only cost is judged on the resources that pay). The command
+  // names one (`playCard.keywordAllocation`), which must be a candidate; absent, "reduced", unless it is no candidate
+  // or it would count fewer resources toward an X or a chosen size than "full" does (the resources the player added
+  // for the X are not overpaid by default: engine reading).
+  const reduced = priceAllocation(
+    keywordReducing.sources,
+    reducedBy(Math.min(keywordReducing.reduction, ownCost)),
+    paidOnlyKeywordVars(ctx.state, ctx.deps, keywordReducing.sources),
+  );
+  const full = priceAllocation(payment, listedRequirement, paidOnlyKeywordVars(ctx.state, ctx.deps, payment));
+  const withChoice = (priced: PricedPlay, chosen: KeywordAllocation): PricedPlay => ({
+    ...priced,
+    keywordAllocation: { chosen, choosable: !isFault(reduced) && !isFault(full) },
+  });
+  if (named === "reduced") return isFault(reduced) ? reduced : withChoice(reduced, "reduced");
+  if (named === "full") return isFault(full) ? full : withChoice(full, "full");
+  if (isFault(reduced)) return isFault(full) ? full : withChoice(full, "full");
+  if (isFault(full)) return withChoice(reduced, "reduced");
+  const sized = (priced: PricedPlay): number => {
+    const bind = resourceCost?.resourcesX?.bind;
+    return (bind ? (priced.vars[bind] ?? 0) : 0) + (priced.vars["cost.resources"] ?? 0);
+  };
+  return sized(reduced) < sized(full) ? withChoice(full, "full") : withChoice(reduced, "reduced");
 }
 
 /**
@@ -6434,7 +6522,12 @@ export function playCard(ctx: Ctx, command: Command & { type: "playCard" }): Eng
     extraReduction,
     command.costSelection,
     null,
-    { abilityId: chosen?.abilityId ?? null, wildAs: command.wildAs },
+    {
+      abilityId: chosen?.abilityId ?? null,
+      wildAs: command.wildAs,
+      origin: playOriginOf(asIfInHand),
+      keywordAllocation: command.keywordAllocation,
+    },
   );
   if (isFault(priced)) return engineError(priced.code, priced.message, command);
   if (hostedByCost) {
@@ -7009,6 +7102,7 @@ export function playWithPayment(
   const priced = pricePlay(ctx, playerId, id, playCost, payment, {}, attachTo, undefined, reduction, {}, null, {
     abilityId: chosen?.abilityId ?? null,
     wildAs,
+    origin: playOriginOf(asIfInHand, from),
   });
   if (isFault(priced)) return null;
   const spent = commitPlay(ctx, playerId, id, payment, priced, asIfInHand, from);

@@ -81,8 +81,15 @@ describe("abilityTest on the tiny pack", () => {
     t.giveResources(1);
     const rally = t.hand("02");
     const costChoices = { discard: [rally] } as never;
-    const command = t.playCommand(rally, { x: 3, wildAs: ["mental"], costChoices });
-    expect(command).toMatchObject({ type: "playCard", cardInstanceId: rally, x: 3, wildAs: ["mental"], costChoices });
+    const command = t.playCommand(rally, { x: 3, wildAs: ["mental"], costChoices, keywordAllocation: "full" });
+    expect(command).toMatchObject({
+      type: "playCard",
+      cardInstanceId: rally,
+      x: 3,
+      wildAs: ["mental"],
+      costChoices,
+      keywordAllocation: "full",
+    });
     const paid = t.playCommand(rally, { pay: [], x: 2 });
     expect(paid).toMatchObject({ payment: [], x: 2 });
     expect("wildAs" in paid).toBe(false);

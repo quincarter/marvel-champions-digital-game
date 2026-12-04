@@ -186,6 +186,12 @@ export function paidUsingTypesHeard(
   deps: EngineDeps,
   playerId: PlayerId,
   instanceId: InstanceId,
+  /**
+   * Where the card is played from, as `raisePaidFor` will publish it (`playedFromOf`): a listener narrowed to a play
+   * from the discard pile or a deck top (`eventIs.from`) reads the payment only for such a play, and must be found
+   * here for it, or a mixed overpayment would record no paid set and the event would list every type generated.
+   */
+  origin: Pick<PlayOrigin, "from" | "countsAsFrom"> = { from: "hand" },
 ): readonly TypedResource[] {
   if (
     !gameHearsPaidUsing(state, deps) &&
@@ -193,7 +199,14 @@ export function paidUsingTypesHeard(
   )
     return [];
   const probe = (paidTypes: readonly ResourceType[]): ReadonlySet<unknown> => {
-    const event: TriggerEvent = { kind: "cardPaidFor", instanceId, playerId, from: "hand", paidTypes };
+    const event: TriggerEvent = {
+      kind: "cardPaidFor",
+      instanceId,
+      playerId,
+      from: origin.from,
+      ...(origin.countsAsFrom ? { countsAsFrom: origin.countsAsFrom } : {}),
+      paidTypes,
+    };
     const found = new Set<unknown>(eachTimeEffectsFor(state, deps, event));
     for (const timing of ["interrupt", "response"] as const) {
       for (const forced of [true, false]) {

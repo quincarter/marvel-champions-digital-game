@@ -239,6 +239,17 @@ export type Command =
        * the wrong number of entries, or a declaration under which the payment no longer pays the cost, is refused.
        */
       readonly wildAs?: readonly ResourceType[];
+      /**
+       * Which allocation a payment takes when only some of its sources have a cost-reducing keyword and those alone
+       * pay the reduced cost ("If you pay for a card using only Focus resources, reduce its resource cost by 1"):
+       * `"reduced"`, they pay the reduced cost and the rest is overpaid; `"full"`, every resource pays the full cost
+       * (RRG v1.8 "Cost" p. 13; FFG ruling May 16, 2024 #187: the player says which resources pay and which overpay).
+       * Absent, the engine takes `"reduced"` unless that is not legal or counts fewer resources toward an X
+       * (`pricePlay`). Present, it must be a legal allocation of this payment: one that does not apply to it is refused with
+       * `invalid_choice`, one the payment cannot meet with that allocation's own fault (`insufficient_resources`, a
+       * resource-type rule).
+       */
+      readonly keywordAllocation?: "reduced" | "full";
     }
   | {
       readonly type: "useAbility";

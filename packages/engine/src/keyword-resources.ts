@@ -9,7 +9,7 @@
  * payment is "only Focus resources" when every source has the keyword, or when its Focus sources alone pay the cost
  * (reduced by the keyword's own reduction): the rest are then overpaid. Overpaid resources are not "paid for" the cost
  * (RRG v1.8 "Cost" p. 13); the player declares which resources pay and which overpay (FFG ruling May 16, 2024 #187,
- * Drop Kick; reaffirmed Nov 16, 2025, Firebird), so a non-Focus resource that is only overpaid does not deny it.
+ * Drop Kick; reaffirmed Nov 14, 2025, Firebird), so a non-Focus resource that is only overpaid does not deny it.
  *
  * - `paid.onlyKeyword.<name>` (`Predicate paidWithOnlyKeyword`): 1 when the payment counts as paid with only
  *   `<name>` resources (`keywordsPaidOnly`), for each such keyword. Absent for an empty payment.
@@ -96,17 +96,39 @@ export function paidOnlyKeywordVars(
   return vars;
 }
 
-/** How much paying with only one keyword's resources takes off a played card's resource cost (the largest that applies). */
-export function paidOnlyKeywordReduction(
+/**
+ * The keyword reduction a payment earns (`PAID_ONLY_WITH_KEYWORD_REDUCTION`) and the sources that **pay** for it, or
+ * null when no reduction keyword holds. `sources` is the whole payment when every source has the keyword; when only its
+ * keyword sources pay the cost on their own (`pays`), it is those sources, and the rest of the payment is overpaid.
+ *
+ * The reduction is only true of that allocation: a non-Focus resource counted among the paid ones would make the
+ * payment not "only Focus resources", and the cost would not be reduced. So once the reduction is taken, the paid
+ * resources are read from `sources` alone, by every reader of the payment (`pricePlay`: the declared and chosen paid
+ * types, `paid.cards`, `paid.ability.*`, the cards in play that paid, `paid.onlyKeyword.*`). Overpaid resources are
+ * not "paid for" the cost (RRG v1.8 "Cost" p. 13); the player declares which resources pay and which overpay (FFG
+ * ruling May 16, 2024 #187), and paying with the Focus resources is the declaration the reduction rests on. The player
+ * may declare instead that every resource pays the full cost (`KeywordAllocation "full"`, `pricePlay`).
+ *
+ * Several reduction keywords holding through different sources: the largest reduction, the first such keyword on a tie
+ * (only Focus reduces today).
+ */
+export function keywordReductionSources(
   state: GameState,
   deps: EngineDeps,
   payment: readonly Payment[],
   pays?: KeywordSubsetPays,
-): number {
-  let reduction = 0;
-  for (const name of keywordsPaidOnly(state, deps, payment, pays))
-    reduction = Math.max(reduction, PAID_ONLY_WITH_KEYWORD_REDUCTION[name] ?? 0);
-  return reduction;
+): { readonly keyword: KeywordName; readonly reduction: number; readonly sources: readonly Payment[] } | null {
+  let best: { keyword: KeywordName; reduction: number; sources: readonly Payment[] } | null = null;
+  for (const name of keywordsPaidOnly(state, deps, payment, pays)) {
+    const reduction = PAID_ONLY_WITH_KEYWORD_REDUCTION[name] ?? 0;
+    if (reduction <= 0 || (best && best.reduction >= reduction)) continue;
+    best = {
+      keyword: name,
+      reduction,
+      sources: payment.filter((entry) => hasKeywordNow(state, deps, paymentSourceId(entry), name)),
+    };
+  }
+  return best;
 }
 
 const hasKeywordNow = (state: GameState, deps: EngineDeps, id: InstanceId, name: KeywordName): boolean =>
