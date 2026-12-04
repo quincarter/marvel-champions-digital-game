@@ -1,3 +1,4 @@
+import type { GameEvent } from "@mc/engine";
 import { abilityTest } from "./ability-test.js";
 import { tinyPack } from "./fixtures/load.js";
 
@@ -100,5 +101,104 @@ describe("abilityTest on the tiny pack", () => {
     t.changeForm();
     expect(t.state.players[0]!.identity.form).toBe("hero");
     expect(t.eventsOf("formChanged").length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Extra seats (`players`) and acting as one (`t.as`). RRG 1.8 "Player Turn" (pp. 34-35): the players take their turns
+ * one at a time, in player order from the first player; "Action" (p. 6): an action ability may be triggered by request
+ * during another player's turn, everything else is the active player's alone. "Engaged" (p. 16): a minion engaged
+ * with a player attacks that player in the villain phase.
+ */
+describe("abilityTest with more seats", () => {
+  it("seats p2 on the first free Core precon, with its own empty hand, deck and play area", () => {
+    const t = abilityTest(pack, { players: [{}] });
+    expect(t.players).toEqual(["p1", "p2"]);
+    const p2 = t.as("p2");
+    expect(p2.player).toBe("p2");
+    expect(t.as(2).player, "a seat number names the same seat").toBe("p2");
+    expect(String(t.instance(t.identity).cardId)).toBe("x.tiny-pack.01a");
+    expect(String(t.instance(t.identityOf("p2")).cardId)).toBe("01001a");
+    expect(p2.identity).toBe(t.identityOf(2));
+    expect(p2.hands.hand).toEqual([]);
+    expect(p2.hands.deck.length).toBeGreaterThan(0);
+
+    const mine = t.hand("02");
+    const theirs = p2.hand("02");
+    const ally = p2.inPlay("01058");
+    expect(t.hands.hand).toEqual([mine]);
+    expect(p2.hands.hand).toEqual([theirs]);
+    expect(t.zone(ally)).toMatchObject({ kind: "playArea", playerId: "p2" });
+    expect(t.instance(ally).controllerId).toBe("p2");
+    expect(t.state, "both handles share one state").toBe(p2.state);
+    expect(() => t.as("p3")).toThrow(/no seat "p3"/);
+  });
+
+  it("sets a seat's own form, hero and deck, and refuses a fifth seat", () => {
+    const t = abilityTest(pack, { players: [{ deck: "core-iron-man-aggression", form: "alterEgo" }, {}] });
+    expect(String(t.instance(t.identityOf(2)).cardId)).toBe("01029a");
+    expect(t.state.players[1]!.identity.form).toBe("alterEgo");
+    expect(t.state.players[0]!.identity.form).toBe("hero");
+    // Seat 3's default skips the heroes already seated (Test Hero is not a Core hero; Iron Man is p2's).
+    expect(String(t.instance(t.identityOf(3)).cardId)).toBe("01001a");
+    expect(() => abilityTest(pack, { players: [{}, {}, {}, {}] })).toThrow(/at most 4/);
+  });
+
+  it("an encounter minion put in play for p2 is engaged with p2 and attacks p2 in the villain phase", () => {
+    const t = abilityTest(pack, { players: [{}] });
+    const p2 = t.as("p2");
+    const minion = p2.encounterInPlay("01101");
+    expect(t.zone(minion)).toMatchObject({ kind: "playArea", playerId: "p2" });
+    expect(t.instance(minion).engagedWith).toBe("p2");
+
+    expect(t.activePlayer).toBe("p1");
+    expect(p2.rejection({ type: "endTurn", playerId: p2.player }), "not p2's turn yet").toMatch(/active/);
+    t.endTurn().answerAll();
+    expect(t.activePlayer, "p1's turn ended, p2's began").toBe("p2");
+    p2.endTurn().answerAll();
+    const attacks = t.eventsOf("attackResolved") as Extract<GameEvent, { type: "attackResolved" }>[];
+    expect(attacks.some((a) => a.enemyInstanceId === minion && a.targetInstanceId === p2.identity)).toBe(true);
+  });
+
+  it("ends each seat's turn in order, and the first player token passes to p2 for the next round", () => {
+    const t = abilityTest(pack, { players: [{}] });
+    t.endTurn().answerAll();
+    t.as("p2").endTurn().answerAll();
+    expect(t.state.players.every((p) => !p.eliminated)).toBe(true);
+    expect(t.eventsOf("firstPlayerChanged")).toEqual([{ type: "firstPlayerChanged", playerId: "p2" }]);
+    expect(t.state.round).toBe(2);
+    expect(t.activePlayer, "round 2 starts with the new first player").toBe("p2");
+  });
+
+  it("p2 plays an event on its turn, and the prompt it raises is p2's and answered by label", () => {
+    const t = abilityTest(pack, { players: [{}] });
+    t.endTurn();
+    expect(t.activePlayer).toBe("p2");
+    const p2 = t.as(2);
+    p2.giveResources(1);
+    const rally = p2.hand("02");
+    const side = t.encounterInPlay("01107", 3);
+    t.setThreat(t.mainScheme, 4);
+    expect(p2.canPlay(rally)).toBe(true);
+    p2.play(rally);
+    expect(t.prompt?.playerId).toBe("p2");
+    const label = t.state.pendingChoice!.options.find((o) => o.ref.kind === "card" && o.ref.instanceId === side)!.label;
+    t.answer(label);
+    expect(t.prompt).toBeNull();
+    expect(t.threat(side)).toBe(1);
+    expect(t.zone(rally)).toMatchObject({ kind: "discard", playerId: "p2" });
+  });
+
+  it("p2 plays an Action event during p1's turn, by request", () => {
+    const t = abilityTest(pack, { players: [{}] });
+    const p2 = t.as("p2");
+    p2.giveResources(1);
+    const rally = p2.hand("02");
+    t.setThreat(t.mainScheme, 5);
+    expect(t.activePlayer).toBe("p1");
+    expect(p2.canPlay(rally)).toBe(true);
+    p2.play(rally).answerAll();
+    expect(t.threat(t.mainScheme)).toBe(3);
+    expect(p2.hands.hand).toEqual([]);
   });
 });

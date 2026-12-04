@@ -53,6 +53,27 @@ import type { PackInput } from "./validate.js";
 export type AbilityTestForm = "hero" | "alterEgo" | { readonly heroForm: number };
 export type AbilityStatus = "stunned" | "confused" | "tough";
 
+/**
+ * One seat at the table: its identity, deck and starting form. The first seat's are `AbilityTestOptions`' own fields;
+ * `AbilityTestOptions.players` lists the seats after it.
+ */
+export interface AbilityTestSeatOptions {
+  /** A deck id as `AbilityTestOptions.deck`. Default for an extra seat: the first Core precon whose hero is free. */
+  readonly deck?: string;
+  /** An identity card as `AbilityTestOptions.hero`. */
+  readonly hero?: string;
+  /** An alternate printing of the seat's identity, as `AbilityTestOptions.identityPrinting`. */
+  readonly identityPrinting?: string;
+  /** The seat's starting form. Default `"hero"`. */
+  readonly form?: AbilityTestForm;
+}
+
+/**
+ * A seat to act as or read: its player id (`"p2"`) or its number (`2`, for `"p2"`). Seat 1 (`"p1"`) is the one the
+ * options' own `hero` / `deck` set up, and the one the test handle acts as.
+ */
+export type AbilityTestSeat = PlayerId | string | number;
+
 export interface AbilityTestOptions {
   /**
    * The seat's deck: the id of one of the pack's `decks/` precons or a base starter deck. Default: the pack's first
@@ -71,7 +92,12 @@ export interface AbilityTestOptions {
   readonly identityPrinting?: string;
   /** The identity's starting form. Default `"hero"`. */
   readonly form?: AbilityTestForm;
-  /** Keep the opening hand instead of emptying it into the deck. Default false: the hand starts empty. */
+  /**
+   * The seats after the first one (p2, p3, p4; up to 4 seats in all), each found as the first seat's `hero` / `deck`
+   * are. Two seats cannot play the same unique hero (RRG 1.8 "Unique Icon"). Act as one with `t.as("p2")`.
+   */
+  readonly players?: readonly AbilityTestSeatOptions[];
+  /** Keep every seat's opening hand instead of emptying it into its deck. Default false: the hands start empty. */
   readonly keepOpeningHand?: boolean;
   /** The base game's deps the pack's abilities are added to. Default: the full playable registry. */
   readonly baseDeps?: EngineDeps;
@@ -111,28 +137,93 @@ const P1 = playerId("p1");
 // Core's basic resource cards (Energy, Genius, Strength): each pays 2 resources of its type, plus wild.
 const RESOURCE_CARDS = ["01088", "01089", "01090"] as const;
 
-/** One scenario for one ability: state, actions, prompts and reads. Mutates `state`; every method acts on it. */
-export class AbilityTest {
-  /** The current state; replace it with `update` or the setters, read it freely. */
+/** The state and events every seat's view of one test shares. */
+interface SharedTable {
   state: GameState;
-  /** Every event since the game was set up, in order. */
-  readonly events: GameEvent[] = [];
+  readonly events: GameEvent[];
+}
+
+/**
+ * One scenario for one ability: state, actions, prompts and reads. Mutates `state`; every method acts on it, as the
+ * seat `player` (p1 unless the handle came from `as`).
+ */
+export class AbilityTest {
   readonly deps: EngineDeps;
-  readonly player: PlayerId = P1;
+  /** The seat this handle sets up and acts as: p1, or the seat given to `as`. */
+  readonly player: PlayerId;
   private readonly packPrefix: string;
   private readonly known: ReadonlySet<string>;
+  /** Shared by every view `as` returns, so a change made through one is seen by all. */
+  private table: SharedTable;
 
-  constructor(state: GameState, deps: EngineDeps, packPrefix: string, known: ReadonlySet<string>) {
-    this.state = state;
+  constructor(
+    state: GameState,
+    deps: EngineDeps,
+    packPrefix: string,
+    known: ReadonlySet<string>,
+    player: PlayerId = P1,
+  ) {
+    this.table = { state, events: [] };
     this.deps = deps;
     this.packPrefix = packPrefix;
     this.known = known;
+    this.player = player;
+  }
+
+  /** The current state; replace it with `update` or the setters, read it freely. */
+  get state(): GameState {
+    return this.table.state;
+  }
+  set state(state: GameState) {
+    this.table.state = state;
+  }
+  /** Every event since the game was set up, in order (whichever seat's command logged it). */
+  get events(): GameEvent[] {
+    return this.table.events;
+  }
+
+  // -- seats ----------------------------------------------------------------------------------------------------
+
+  /**
+   * The same test acting as another seat (`"p2"` or `2`): every setup method puts cards in that seat's hand, deck,
+   * discard and play area (`encounterInPlay` engages the minion with it), and every command is sent as that player.
+   * The state, events and prompts are shared: a change through either handle is seen by both.
+   */
+  as(seat: AbilityTestSeat): AbilityTest {
+    const id = this.seatId(seat);
+    if (id === this.player) return this;
+    const view = new AbilityTest(this.state, this.deps, this.packPrefix, this.known, id);
+    view.table = this.table;
+    return view;
+  }
+
+  /** The seated players, in player order (p1 first). */
+  get players(): PlayerId[] {
+    return this.state.players.map((p) => p.playerId);
+  }
+
+  /** A seat's identity (`"p2"` or `2`); `identity` is this handle's own. */
+  identityOf(seat: AbilityTestSeat): InstanceId {
+    return this.state.players.find((p) => p.playerId === this.seatId(seat))!.identity.instanceId;
+  }
+
+  /** The player whose turn it is in the player phase, else null (the villain phase, setup). */
+  get activePlayer(): PlayerId | null {
+    const step = this.state.step;
+    return step.phase === "player" && step.kind === "turn" ? step.activePlayerId : null;
+  }
+
+  private seatId(seat: AbilityTestSeat): PlayerId {
+    const id = typeof seat === "number" ? `p${seat}` : String(seat);
+    if (!this.state.players.some((p) => String(p.playerId) === id))
+      throw new Error(`no seat "${String(seat)}" at the table; it seats ${this.players.join(", ")}`);
+    return playerId(id);
   }
 
   // -- the table ----------------------------------------------------------------------------------------------
 
   get identity(): InstanceId {
-    return this.state.players.find((p) => p.playerId === this.player)!.identity.instanceId;
+    return this.identityOf(this.player);
   }
   /** The active villain. */
   get villain(): InstanceId {
@@ -389,7 +480,12 @@ export class AbilityTest {
   basicRecover(): this {
     return this.do({ type: "basicRecover", playerId: this.player });
   }
-  /** Ends the turn, which runs the villain phase; it stops at the first prompt (answer it, or `answerAll`). */
+  /**
+   * Ends this seat's turn (the engine takes it only from the player whose turn it is: `activePlayer`). The next seat in
+   * player order then takes its turn; after the last seat's turn the player phase ends and the villain phase runs, and
+   * the first player token passes to the next seat in its step five (RRG 1.8 "First Player", p. 19). It stops at the
+   * first prompt, whoever's it is (answer it, or `answerAll`).
+   */
   endTurn(): this {
     return this.do({ type: "endTurn", playerId: this.player });
   }
@@ -407,8 +503,9 @@ export class AbilityTest {
   }
 
   /**
-   * Answers the open prompt by picking the options matching each matcher (option id, exact label, or a pattern on the
-   * label); a picked option that is not offered throws with the labels that were.
+   * Answers the open prompt, whichever seat it belongs to (the answer is sent as the prompt's player), by picking the
+   * options matching each matcher (option id, exact label, or a pattern on the label); a picked option that is not
+   * offered throws with the labels that were.
    */
   answer(...picks: readonly OptionMatcher[]): this {
     const choice = this.mustPrompt();
@@ -607,9 +704,29 @@ function paddedDeck(seat: StarterDeck): CardId[] {
   return cards;
 }
 
+/** The most seats a test may seat (the base game's player count). */
+const MAX_SEATS = 4;
+
+/** A seat's starter deck: its `hero` played with `deck` (or the base precon), else `deck`, else `fallback`. */
+function seatDeckOf(
+  pack: PackInput,
+  seat: AbilityTestSeatOptions,
+  prefix: string,
+  known: ReadonlySet<string>,
+  fallback: () => string,
+): StarterDeck {
+  if (seat.hero !== undefined) {
+    const hero = known.has(seat.hero) ? seat.hero : `${prefix}${seat.hero}`;
+    if (!known.has(hero)) throw new Error(`unknown hero "${seat.hero}"`);
+    return { ...starterDeckOf(pack, seat.deck ?? SMOKE_BASE_DECK), identityCardId: toCardId(hero) };
+  }
+  return starterDeckOf(pack, seat.deck ?? fallback());
+}
+
 /**
- * Sets up a one-seat game with the pack installed, past setup and the opening hand, at the start of the player's turn
- * in the player phase, and returns the test handle. Deterministic for a seed.
+ * Sets up a game with the pack installed (one seat, or more with `players`), past setup and the opening hands, at the
+ * start of p1's turn in the player phase, and returns the test handle (acting as p1; `as` for another seat).
+ * Deterministic for a seed.
  */
 export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): AbilityTest {
   const base = options.baseDeps ?? PLAYABLE_DEPS;
@@ -618,17 +735,29 @@ export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): 
   const cardPool = cardPoolWithPack(PLAYABLE_CARDS, pack);
   const known = new Set(cardPool.map((card) => String(card.id)));
 
-  let seat: StarterDeck;
-  if (options.hero !== undefined) {
-    const hero = known.has(options.hero) ? options.hero : `${prefix}${options.hero}`;
-    if (!known.has(hero)) throw new Error(`unknown hero "${options.hero}"`);
-    seat = { ...starterDeckOf(pack, options.deck ?? SMOKE_BASE_DECK), identityCardId: toCardId(hero) };
-  } else {
-    seat = starterDeckOf(pack, options.deck ?? (pack.decks?.[0] ? String(pack.decks[0].id) : SMOKE_BASE_DECK));
+  const seatOptions: readonly AbilityTestSeatOptions[] = [options, ...(options.players ?? [])];
+  if (seatOptions.length > MAX_SEATS)
+    throw new Error(`a test seats at most ${MAX_SEATS} players, not ${seatOptions.length}`);
+  const seats: StarterDeck[] = [];
+  for (const [index, seat] of seatOptions.entries()) {
+    const firstDefault = (): string => (pack.decks?.[0] ? String(pack.decks[0].id) : SMOKE_BASE_DECK);
+    // An extra seat's default is a Core precon whose hero no earlier seat plays: the table may not seat two copies
+    // of a unique identity (RRG 1.8 "Unique Icon").
+    const freeCoreDeck = (): string => {
+      const free = CORE_STARTER_DECKS.find((d) => !seats.some((s) => s.identityCardId === d.identityCardId));
+      if (!free) throw new Error(`no free Core starter deck for seat p${index + 1}: name its deck`);
+      return String(free.id);
+    };
+    seats.push(seatDeckOf(pack, seat, prefix, known, index === 0 ? firstDefault : freeCoreDeck));
   }
+
   const config = scenarioWithPacks(
     options.scenario ?? "rhino",
-    { players: [{ starterDeckId: SMOKE_BASE_DECK }], seed: options.seed ?? 1, difficulty: "standard" },
+    {
+      players: seats.map(() => ({ starterDeckId: SMOKE_BASE_DECK })),
+      seed: options.seed ?? 1,
+      difficulty: "standard",
+    },
     [pack],
   );
   const created = createGame(
@@ -636,23 +765,25 @@ export function abilityTest(pack: PackInput, options: AbilityTestOptions = {}): 
       ...config,
       // The engine's legal-deck check is off: a test seats a pack card in whatever deck reaches the situation.
       requireLegalDecks: false,
-      players: [
-        {
+      players: seats.map((seat, index) => {
+        const printing = seatOptions[index]!.identityPrinting;
+        return {
           identityCardId: seat.identityCardId,
-          ...(options.identityPrinting === undefined
-            ? {}
-            : { identityPrinting: toCardId(printingIdOf(options.identityPrinting, prefix)) }),
+          ...(printing === undefined ? {} : { identityPrinting: toCardId(printingIdOf(printing, prefix)) }),
           ...(seat.aspects ? { aspects: seat.aspects } : {}),
           deck: paddedDeck(seat),
-        },
-      ],
+        };
+      }),
     },
     deps,
   );
   if (!created.ok) throw new Error(`setup failed: ${created.error.message}`);
   const settled = settle(created.state, firstLegal, (s) => s.step.phase === "player", deps);
   const test = new AbilityTest(settled, deps, prefix, known);
-  if (!options.keepOpeningHand) test.emptyHand();
-  test.setForm(options.form ?? "hero");
+  for (const [index, seat] of seatOptions.entries()) {
+    const view = test.as(index + 1);
+    if (!options.keepOpeningHand) view.emptyHand();
+    view.setForm(seat.form ?? "hero");
+  }
   return test;
 }

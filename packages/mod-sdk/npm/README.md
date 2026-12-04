@@ -115,7 +115,7 @@ does not end (stuck), a prompt left open, or a game log that does not replay to 
 ## Testing one ability
 
 `smokeTestPack` proves a script loads and survives a game; `abilityTest` proves it does what its card says. It builds a
-real one-seat engine game with your pack installed, lets you stage a situation, then runs real commands:
+real engine game (one seat, or up to four: "More than one seat") with your pack installed, lets you stage a situation, then runs real commands:
 
 ```ts
 import { abilityTest } from "{{name}}/testing";
@@ -140,7 +140,7 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
   villain area),
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
   `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `identityPrinting` (an alternate
-  printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`.
+  printing of the identity, by its code), `scenario`, `seed`, `form`, `keepOpeningHand`, `players` (more seats).
 - Acting (real commands, events collected in `t.events`): `play(card, { pay, attachTo, x, wildAs, costChoices, costSelection, keywordAllocation })`, `useAbility(card, "<code>.<slug>")`,
   `changeForm`, `basicAttack`, `basicThwart`, `basicRecover`, `endTurn` (runs the villain phase to its first prompt),
   `do(command)`. A rejected command throws with the engine's reason; `rejection(command)` returns it instead.
@@ -166,6 +166,35 @@ Two things to know when staging:
   subtitle: an identity is found by its hero or alter-ego name, and a subtitle in the string matches nothing.
 - `endTurn` readies the player's cards at the end of the turn before the villain phase. State set before it
   (`setExhausted` most of all) is undone, so set it at the villain phase's first prompt, after `endTurn` returns.
+
+### More than one seat
+
+`players` seats p2 to p4 (up to 4 seats in all), each found as the first seat is (`deck`, `hero`, `identityPrinting`,
+`form`); a seat with no `deck` or `hero` gets the first Core precon whose hero no other seat plays, since the table
+cannot seat the same unique hero twice. Every seat's hand starts empty and its deck legality is off. `t.as(seat)` (a
+player id, `"p2"`, or a seat number, `2`) is the same test acting as that seat: its setup goes to that seat's hand, deck
+and play area (`encounterInPlay` engages a minion with it) and its commands are sent as that player. Both handles share
+one state, so `t` sees what `t.as("p2")` did.
+
+```ts
+const t = abilityTest(pack, { players: [{ deck: "core-iron-man-aggression" }] });
+const p2 = t.as("p2");
+const minion = p2.encounterInPlay("01101"); // engaged with p2
+const support = p2.inPlay("05"); // a pack card in play under p2's control
+p2.giveResources(1);
+p2.play(p2.hand("02")).answerAll(); // an Action event, by request on p1's turn; its prompts are p2's
+t.endTurn(); // p1's turn ends, p2's begins (t.activePlayer is "p2")
+p2.endTurn().answerAll(); // the villain phase: the minion attacks p2
+```
+
+- `t.players` lists the seats, `t.identityOf(seat)` reads one's identity (`t.identity` stays p1's), and
+  `t.activePlayer` is whose turn it is.
+- `answer`, `decline` and `answerAll` answer the open prompt whichever seat it belongs to.
+- `endTurn` ends the acting seat's turn, and the engine takes it only from the player whose turn it is. The next seat
+  then takes its turn; the last seat's `endTurn` runs the villain phase, and the first player token passes on at the
+  end of the round, so round 2 starts with p2's turn.
+- Only Action abilities and Action events can be used on another player's turn (by request); anything else waits for
+  that seat's own turn.
 
 ## Entry points
 

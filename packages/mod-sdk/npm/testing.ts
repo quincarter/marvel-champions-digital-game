@@ -10,6 +10,8 @@ export type {
   AbilityStatus,
   AbilityTestForm,
   AbilityTestOptions,
+  AbilityTestSeat,
+  AbilityTestSeatOptions,
   OptionMatcher,
   PlayOptions,
 } from "../src/ability-test.ts";
