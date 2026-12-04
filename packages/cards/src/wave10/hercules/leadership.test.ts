@@ -419,9 +419,46 @@ describe(`59024 "Avenge Me!" on another player's ally (#1163)`, () => {
     return { state: given.state, jess, up: given.ids[0]! };
   }
 
-  it("P1 attaches it to P2's ally; P2 controls it, is offered the Interrupt and draws 2, P1 draws nothing", () => {
+  /** `twoSeats` with P1 having played the upgrade onto Jessica Jones, still on P1's turn. */
+  function attachedOnP2() {
     const { state, jess, up } = twoSeats();
-    const { state: played } = run(state, play(P1, up, [], { attachToInstanceId: jess }));
+    return { state: run(state, play(P1, up, [], { attachToInstanceId: jess })).state, jess, up };
+  }
+
+  /** Takes or declines "Avenge Me!" when offered, recording which player each offer went to. */
+  const recording = (askedOf: string[], take: boolean): Picker => {
+    const inner = taking(take ? [AVENGE_REF] : []);
+    return (s) => {
+      if (s.pendingChoice?.prompt.kind === "chooseTriggers" && offeredIn(s).includes(AVENGE_REF)) {
+        askedOf.push(s.pendingChoice.playerId as string);
+      }
+      return inner(s);
+    };
+  };
+
+  /**
+   * P2's ally is defeated while P1 is the active player, so the Interrupt's player cannot be the active one by accident.
+   * The defeat comes from P1's manual damage adjustment (issue #791), which defeats a character at 0 hit points and
+   * opens its Interrupt windows as any defeat does (`packages/engine/src/adjust.ts`).
+   */
+  function defeatedOnP1Turn(take: boolean) {
+    const { state, jess, up } = attachedOnP2();
+    expect(state.step).toMatchObject({ phase: "player", activePlayerId: P1 });
+    const p1Hand = playerOf(state, P1).hand.length;
+    const p2Hand = playerOf(state, P2).hand.length;
+    const askedOf: string[] = [];
+    const { state: after } = run(
+      state,
+      { type: "adjust", playerId: P1, adjustment: { kind: "damage", instanceId: jess, amount: hpOf(state, jess) } },
+      recording(askedOf, take),
+    );
+    expect(locateCard(after, jess)?.kind).not.toBe("playArea");
+    expect(after.step).toMatchObject({ phase: "player", activePlayerId: P1 });
+    return { after, up, askedOf, p1Hand, p2Hand };
+  }
+
+  it("P1 attaches it to P2's ally; P2 controls it, is offered the Interrupt and draws 2, P1 draws nothing", () => {
+    const { state: played, jess, up } = attachedOnP2();
     expect(inst(played, up).attachedTo).toBe(jess);
     expect(inst(played, up).controllerId).toBe(P2);
 
@@ -431,21 +468,31 @@ describe(`59024 "Avenge Me!" on another player's ally (#1163)`, () => {
     const p2Hand = playerOf(p2Turn, P2).hand.length;
     const scheme = p2Turn.mainScheme.instanceId;
     const askedOf: string[] = [];
-    const picker: Picker = (s) => {
-      if (s.pendingChoice?.prompt.kind === "chooseTriggers" && offeredIn(s).includes(AVENGE_REF)) {
-        askedOf.push(s.pendingChoice.playerId as string);
-      }
-      return taking([AVENGE_REF])(s);
-    };
     const { state: after } = run(
       patchInstance(p2Turn, scheme, { threat: 6 }),
       { type: "basicThwart", playerId: P2, thwarterInstanceId: jess, schemeInstanceId: scheme },
-      picker,
+      recording(askedOf, true),
     );
 
     expect(locateCard(after, jess)?.kind).not.toBe("playArea");
     expect(askedOf).toEqual([P2]);
     expect(playerOf(after, P2).hand.length).toBe(p2Hand + 2);
+    expect(playerOf(after, P1).hand.length).toBe(p1Hand);
+    expect(playerOf(after, P1).discard).toContain(up);
+  });
+
+  it("defeated on P1's turn: P2, not the active player, is offered the Interrupt and draws 2", () => {
+    const { after, up, askedOf, p1Hand, p2Hand } = defeatedOnP1Turn(true);
+    expect(askedOf).toEqual([P2]);
+    expect(playerOf(after, P2).hand.length).toBe(p2Hand + 2);
+    expect(playerOf(after, P1).hand.length).toBe(p1Hand);
+    expect(playerOf(after, P1).discard).toContain(up);
+  });
+
+  it("defeated on P1's turn and declined by P2: nobody draws", () => {
+    const { after, up, askedOf, p1Hand, p2Hand } = defeatedOnP1Turn(false);
+    expect(askedOf).toEqual([P2]);
+    expect(playerOf(after, P2).hand.length).toBe(p2Hand);
     expect(playerOf(after, P1).hand.length).toBe(p1Hand);
     expect(playerOf(after, P1).discard).toContain(up);
   });
