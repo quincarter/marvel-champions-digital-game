@@ -134,6 +134,18 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
     expect(stageRow?.meta).toContain("Last Hour");
   });
 
+  it("shows every field of the row in Spanish, none left in English", async () => {
+    await load();
+    useSpanish();
+    const r = row(draft())!;
+    const control = r.control.kind === "stepper" ? r.control : null;
+    expect(lt(r.name)).toBe("Conjunto modular");
+    expect(lt(r.meta)).toBe("Ticking Away · Elegido al azar");
+    expect(lt(control!.valueLabel)).toBe("Al azar");
+    expect(lt(r.help)).toContain("conjuntos modulares");
+    expect(lt(r.help)).not.toContain("modular sets aside");
+  });
+
   it("has its row name and Random in Spanish", () => {
     useSpanish();
     expect(lt("Modular set")).toBe("Conjunto modular");
