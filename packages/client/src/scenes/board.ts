@@ -1099,6 +1099,30 @@ export class BoardScene extends Phaser.Scene {
           this.#draw();
           return picked.length;
         },
+        // Dev/QA only: opens the "Choose X" stepper on the cost-choice bar over 0..`max` (no card's cost reaches it yet), by
+        // listing those X values on the first usable ability's or playable card's legal entry; nothing is sent until Confirm.
+        costStepper: (max: number) => {
+          const { store } = appSession();
+          const legal = store.state.legal;
+          if (!legal || legal.actions.kind !== "turn") return false;
+          const xs = Array.from({ length: max + 1 }, (_, i) => i);
+          const index = legal.actions.legal.findIndex(
+            (e) => e.action.kind === "useAbility" || e.action.kind === "playCard",
+          );
+          if (index < 0) return false;
+          const entry = legal.actions.legal[index]!;
+          const { costBranches: _branches, ...rest } = entry;
+          const patched = { ...rest, costX: xs };
+          store.state.legal = {
+            ...legal,
+            actions: { ...legal.actions, legal: legal.actions.legal.map((e, i) => (i === index ? patched : e)) },
+          };
+          if (patched.action.kind === "useAbility")
+            this.#controller.useAbilityById(patched.action.instanceId, patched.action.abilityId);
+          else if (patched.action.kind === "playCard") void this.#controller.playCard(patched.action.instanceId);
+          return this.#controller.costStepValue() !== null;
+        },
+        stepCostX: (delta: number) => this.#controller.stepCostX(delta),
         allFocusRects: () => [...this.#frame.focusRects.entries()],
         allPileRects: () => [...this.#frame.pileRects.entries()],
         handStrip: () => this.#frame.handStrip[0] ?? null,
