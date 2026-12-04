@@ -33,10 +33,11 @@ import {
   upToCounterChoice,
   anyCounterCostChoice,
   statusPickUnits,
+  payableCostX,
 } from "../actions.js";
 import { inPlayPicksOf, resourcesChoiceOf } from "../abilities.js";
 import { costWithChangeForm } from "../change-form-cost.js";
-import { payableChosenX } from "../chosen-size-cost.js";
+import { sizeCostPicks } from "../slot-counter-cost.js";
 import type { ChoiceOption } from "../choices.js";
 import type { CostChoices, CostSelection } from "../commands.js";
 import {
@@ -587,6 +588,8 @@ export function executeWindowFrame(ctx: Ctx, frame: Frame<"window">): void {
     // ordered: it is not initiated and its cost is not paid (RRG 1.8 "Defend, Defense", pp. 14-15).
     if (candidateDefenseBar(ctx.state, ctx.deps, next) !== null) return setFrame(ctx, { ...picking, queue: rest });
     if (askCostBranch(ctx, picking, next, rest)) return;
+    // X before a pick it counts ("choose X, then choose X characters →"; review of PR #1204), else after the picks.
+    if (askCostX(ctx, picking, next, rest, true)) return;
     if (askCostPick(ctx, picking, next, rest)) return;
     if (askHandDiscard(ctx, picking, next, rest)) return;
     if (askCostCounters(ctx, picking, next, rest)) return;
@@ -1067,6 +1070,28 @@ const branchPaid = (ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidat
     costSelectionFor(frame, candidate).branch,
   );
 
+/**
+ * The cost the candidate's picks are asked about (`askCostPick`, `absorbCostPick`): `branchPaid`, with a pick its X
+ * counts (`InPlayCostPick.count`) sized to exactly the X chosen (`sizeCostPicks`), as `planCost` sizes it (review of PR
+ * #1204). Left as written while no X is chosen, or when the count reads below 1 (`planCost` refuses that).
+ */
+function pickedCost(ctx: Ctx, frame: Frame<"window">, candidate: TriggerCandidate): AbilityCost | undefined {
+  const cost = branchPaid(ctx, frame, candidate);
+  const x = costSelectionFor(frame, candidate).x;
+  if (!cost?.chooseX || cost.chooseTargets?.count === undefined || x === undefined) return cost;
+  const vars = { [cost.chooseX.bind]: x };
+  const sized = sizeCostPicks(
+    ctx.state,
+    ctx.deps,
+    candidate.instanceId,
+    costPayerOf(ctx, candidate),
+    cost,
+    vars,
+    answered(ctx, frame, candidate).event,
+  );
+  return isPriceFault(sized) ? cost : sized;
+}
+
 /** The answer to `askCostBranch`: record the branch and put the candidate back at the head of the queue. */
 function absorbCostBranch(ctx: Ctx, frame: Frame<"window">, answer: readonly string[]): void {
   const candidate = frame.paying;
@@ -1087,29 +1112,39 @@ function absorbCostBranch(ctx: Ctx, frame: Frame<"window">, answer: readonly str
 }
 
 /**
- * Asks the candidate's payer for the X of its `chooseX` cost (#1172; RRG 1.8 "Non-Numerical Variable", p. 30), after
- * its picks and before its payment, as an "up to N" counter cost's count is asked (`askCostCounters`). Offered only the
- * X values the whole cost can pay now (`payableChosenX`, smallest first); not asked when there is one or none (`planCost`
- * uses the one, or refuses the cost).
+ * Asks the candidate's payer for the X of its `chooseX` cost (#1172; RRG 1.8 "Non-Numerical Variable", p. 30), the cost's
+ * own or the chosen branch's, after its picks and before its payment, as an "up to N" counter cost's count is asked
+ * (`askCostCounters`). Offered only the X values the whole cost can pay now (`payableCostX`, smallest first); not asked
+ * when there is one or none (`planCost` uses the one, or refuses the cost).
+ *
+ * `beforePicks`: asked only for a cost with a pick the X counts ("choose X, then choose X characters →",
+ * `InPlayCostPick.count`; review of PR #1204), ahead of the picks, so they are asked at the size X gives
+ * (`pickedCost`). The X is chosen before the cards it counts (RRG 1.8 "Initiating Abilities", p. 24, step 3), and an
+ * X judged with no picks yet is judged with a trial pick of that size (`choicesSizedAtX`). There a lone payable X is
+ * recorded rather than left to `planCost`, since the picks are sized with it.
  */
 function askCostX(
   ctx: Ctx,
   frame: Frame<"window">,
   candidate: TriggerCandidate,
   rest: readonly TriggerCandidate[],
+  beforePicks = false,
 ): boolean {
   const cost = ctx.deps.abilities[candidate.abilityId]?.cost;
   const selection = costSelectionFor(frame, candidate);
   const branched = branchPaid(ctx, frame, candidate);
   if (!cost || !branched?.chooseX || selection.x !== undefined) return false;
+  const counted = branched.chooseTargets?.count !== undefined;
+  if (beforePicks && !counted) return false;
   const payer = costPayerOf(ctx, candidate);
   const choices = costChoicesFor(frame, candidate);
   const event = answered(ctx, frame, candidate).event;
-  const plans = (x: number): boolean =>
-    !isPriceFault(
-      planCost(ctx.state, ctx.deps, candidate.instanceId, payer, cost, choices, new Set(), { ...selection, x }, event),
-    );
-  const values = payableChosenX(ctx.state, ctx.deps, candidate.instanceId, payer, branched, event, plans);
+  const values = payableCostX(ctx.state, ctx.deps, candidate.instanceId, payer, cost, choices, selection, event);
+  if (values.length === 1 && counted) {
+    // Recorded, and the window runs again with the candidate still at the head of its queue.
+    setFrame(ctx, { ...frame, costPicks: { key: candidateKey(candidate), choices, ...selection, x: values[0]! } });
+    return true;
+  }
   if (values.length <= 1) return false;
   setFrame(ctx, {
     ...frame,
@@ -1319,12 +1354,14 @@ function askCostPick(
 ): boolean {
   const controller = costPayerOf(ctx, candidate);
   const selection = costSelectionFor(frame, candidate);
-  const cost = branchPaid(ctx, frame, candidate);
+  const cost = pickedCost(ctx, frame, candidate);
   if (!cost) return false;
   const choices = costChoicesFor(frame, candidate);
   const taken = new Set(Object.values(choices).flat());
   for (const { mode, pick } of inPlayPicksOf(cost)) {
     if (choices[pick.slot] !== undefined) continue;
+    // A pick the X counts with no X chosen (none can be paid): not asked, and `planCost` refuses the cost.
+    if (pick.count !== undefined) continue;
     const candidates = inPlayCostCandidates(ctx.state, ctx.deps, candidate.instanceId, controller, mode, pick).filter(
       (id) => !taken.has(id),
     );
@@ -1452,7 +1489,7 @@ function withoutHandDiscards(
 function absorbCostPick(ctx: Ctx, frame: Frame<"window">, answer: readonly string[], slot: string | null): void {
   const candidate = frame.paying;
   const { costPicks: _dropped, ...cleared } = { ...frame, answer: null, awaiting: null, paying: null };
-  const written = candidate ? branchPaid(ctx, frame, candidate) : undefined;
+  const written = candidate ? pickedCost(ctx, frame, candidate) : undefined;
   const cost = candidate
     ? costWithChangeForm(ctx.state, ctx.deps, candidate.instanceId, costPayerOf(ctx, candidate), written)
     : written;

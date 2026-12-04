@@ -3529,6 +3529,80 @@ export function anyCounterCostChoice(
   return anyCounterCostTake(state, deps, sourceId, playerId, (plan.cost ?? written).spendCounters, plan.bindings);
 }
 
+/**
+ * The X values a `chooseX` cost can pay right now with these picks and decisions, smallest first: the cost's own X, or
+ * the X written inside the either/or branch `selection.branch` names (with none, the branch `selectCost` takes by
+ * default). Empty when the cost (that branch) has no `chooseX`. What `LegalAction.costX` / `costXByBranch` and a timing
+ * window's X prompt (`askCostX`) list (review of PR #1204).
+ *
+ * A pick the X sizes ("choose X, then choose X characters →", `InPlayCostPick.count`) is judged at each X with the
+ * picks made if they are that many, else with the first that many candidates, so an X is listed when some pick of that
+ * size could pay: X is chosen before the cards it counts (RRG 1.8 "Non-Numerical Variable", p. 30; "Initiating
+ * Abilities", p. 24, step 3). That trial pick is the first candidates, so an X only another pick of the same size could
+ * pay (the first candidates also paying another part of the cost) is not listed; engine-specific, no source covers it.
+ *
+ * An "up to N" counter cost is judged at `selection.counters`, or at its default (as many as it can) when none is named.
+ */
+export function payableCostX(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  written: AbilityCost | undefined,
+  choices: CostChoices,
+  selection: CostSelection = {},
+  event: TriggerEvent | null = null,
+  reserved: ReadonlySet<InstanceId> = new Set(),
+): readonly number[] {
+  if (!written) return [];
+  const { x: _named, ...rest } = selection;
+  const selected = selectCost(state, deps, sourceId, playerId, written, rest, choices, reserved, event);
+  if (isFault(selected) || !selected.cost.chooseX) return [];
+  const branch = selected.vars["cost.branch"];
+  const fixed: CostSelection = branch === undefined ? rest : { ...rest, branch };
+  const chosen = selected.cost;
+  const bind = chosen.chooseX!.bind;
+  return payableChosenX(state, deps, sourceId, playerId, chosen, event, (x) => {
+    const trial = choicesSizedAtX(state, deps, sourceId, playerId, chosen, choices, { [bind]: x }, event);
+    return (
+      trial !== null &&
+      !isFault(planCost(state, deps, sourceId, playerId, written, trial, reserved, { ...fixed, x }, event))
+    );
+  });
+}
+
+/**
+ * `choices` with a pick the cost's X counts (`InPlayCostPick.count`, `sizeCostPicks`) made at `vars`' X: the picks
+ * given when they are that many, else the first that many candidates the other picks leave. Null when the count reads
+ * below 1 or too few candidates are left; `choices` unchanged for a cost with no counted pick.
+ */
+export function choicesSizedAtX(
+  state: GameState,
+  deps: EngineDeps,
+  sourceId: InstanceId,
+  playerId: PlayerId,
+  cost: AbilityCost,
+  choices: CostChoices,
+  vars: Readonly<Record<string, number>>,
+  event: TriggerEvent | null = null,
+): CostChoices | null {
+  if (cost.chooseTargets?.count === undefined) return choices;
+  const sized = sizeCostPicks(state, deps, sourceId, playerId, cost, vars, event);
+  if (isFault(sized)) return null;
+  const entry = inPlayPicksOf(sized).find(({ mode }) => mode === "choose");
+  if (!entry) return choices;
+  const { pick } = entry;
+  const n = pick.min;
+  if (choices[pick.slot]?.length === n) return choices;
+  const taken = new Set(Object.entries(choices).flatMap(([slot, ids]) => (slot === pick.slot ? [] : (ids ?? []))));
+  const units = statusPickUnits(
+    state,
+    pick,
+    inPlayCostCandidates(state, deps, sourceId, playerId, "choose", pick).filter((id) => !taken.has(id)),
+  );
+  return units.length < n ? null : { ...choices, [pick.slot]: units.slice(0, n) };
+}
+
 const NO_REQUIREMENT: ResolvedRequirement = { generic: 0, physical: 0, mental: 0, energy: 0 };
 
 function zoneMatches(
@@ -3634,10 +3708,10 @@ export function planCost(
   if (!cost) return { requirement: NO_REQUIREMENT, bindings: {}, vars: {}, payingFor: null };
   const source = getInstance(state, sourceId);
   if (!source) return { code: "unknown_instance", message: `no instance ${sourceId}` };
+  const written = cost;
   // "… X …" (`chooseX`, `chosen-size-cost.ts`; #1172): with no X named, the smallest X the whole cost can pay (or the
   // range's least, so the fault says why none can).
   if (cost.chooseX && selection.x === undefined) {
-    const written = cost;
     const range = chosenXRange(state, deps, sourceId, playerId, written.chooseX!, event);
     const [x = range?.min ?? 0] = payableChosenX(
       state,
@@ -3671,6 +3745,26 @@ export function planCost(
       : null;
   if (selected && isFault(selected)) return selected;
   if (selected) cost = selected.cost;
+  // A `chooseX` written inside the either/or branch (or the conditional branch) the selection takes: as above, with no
+  // X named the smallest X that branch can pay, the branch kept (review of PR #1204).
+  if (selected && cost.chooseX && selection.x === undefined) {
+    const branch = selected.vars["cost.branch"];
+    const fixed: CostSelection = branch === undefined ? selection : { ...selection, branch };
+    const range = chosenXRange(state, deps, sourceId, playerId, cost.chooseX, event);
+    const [x = range?.min ?? 0] = payableChosenX(
+      state,
+      deps,
+      sourceId,
+      playerId,
+      cost,
+      event,
+      (n) =>
+        !isFault(
+          planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...fixed, x: n }, event, printedX),
+        ),
+    );
+    return planCost(state, deps, sourceId, playerId, written, choices, reserved, { ...fixed, x }, event, printedX);
+  }
   // "Change to hero form →" (`change-form-cost.ts`): its additional costs to change form are folded in and planned with it.
   const folded = cost.changeForm !== undefined;
   if (folded) {

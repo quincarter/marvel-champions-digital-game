@@ -38,6 +38,7 @@ import {
   isAlternativeAmount,
   isWhenSpentUse,
   minimumChosenX,
+  payableCostX,
   PRINTED_X_VAR,
   mostFromEachHandCard,
   whenSpentCostSize,
@@ -78,7 +79,6 @@ import { applyCommand } from "./engine.js";
 import { attachCostCard, attachCostHosts, dealDamageCostChoices } from "./attach-cost.js";
 import { chooseTargetCostChoices } from "./choose-target-cost.js";
 import { countersOfType } from "./counter-types.js";
-import { payableChosenX } from "./chosen-size-cost.js";
 import { removeThreatCostChoices } from "./remove-threat-cost.js";
 import { sizeCostPicks } from "./slot-counter-cost.js";
 import { encounterSearchCostCandidates } from "./encounter-search-cost.js";
@@ -207,9 +207,19 @@ export interface LegalAction {
   /**
    * A cost whose X the player chooses (`AbilityCost.chooseX`; #1172): the X values the whole cost can pay right now,
    * judged with `example`'s picks, smallest first, sent as `costSelection.x`. `example` names none, which pays the
-   * smallest. Absent for any other cost.
+   * smallest. Absent for any other cost. On an either/or cost it is the cost's own X judged on the branch a command
+   * naming none takes; read `costXByBranch` there.
    */
   readonly costX?: readonly number[];
+  /**
+   * An either/or cost with a `chooseX` in it, its own or written inside a branch ("Either exhaust this card, or choose
+   * X and deal X damage to a character you control →"; review of PR #1204): one entry per `AbilityCost.either` branch,
+   * by index, the X values that branch can pay right now, smallest first, judged with `example`'s picks as that branch
+   * takes them; `undefined` for a branch with no X or one not in `costBranches`. Once the player picks a branch, the
+   * client offers its entry and sends `costSelection.branch` with `costSelection.x`; naming no X pays that branch's
+   * smallest. X is judged at the default "up to N" counter count (as many as can go). Absent for any other cost.
+   */
+  readonly costXByBranch?: readonly (readonly number[] | undefined)[];
   /**
    * A cost that discards from the top of the encounter deck (`AbilityCost.discardFromEncounterDeck`;
    * docs/phase7-wave9.md §3.43 (a)): the numbers the player may choose from, `min` equal to `max` for a printed number,
@@ -1523,7 +1533,12 @@ const withCounterRange = (
   range: { readonly min: number; readonly max: number } | undefined,
 ): Evaluated => ("legal" in evaluated && range ? { legal: { ...evaluated.legal, costCounters: range } } : evaluated);
 
-/** Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172). */
+/**
+ * Adds `costX` to a legal action whose cost has the player choose X (`AbilityCost.chooseX`; #1172), and, for an
+ * either/or cost with a `chooseX` in it (its own or a branch's), `costXByBranch`: the X values each payable branch can
+ * pay (review of PR #1204). Each is judged with `example`'s picks as that branch takes them (`onBranch`), and a pick the
+ * X counts at each X (`payableCostX`).
+ */
 function withChosenX(
   state: GameState,
   deps: EngineDeps,
@@ -1532,19 +1547,23 @@ function withChosenX(
   cost: AbilityCost | undefined,
   evaluated: Evaluated,
 ): Evaluated {
-  if (!("legal" in evaluated) || !cost?.chooseX) return evaluated;
-  const example = evaluated.legal.example;
+  if (!("legal" in evaluated) || !cost) return evaluated;
+  const legal = evaluated.legal;
+  const example = legal.example;
   const choices = ("costChoices" in example ? example.costChoices : undefined) ?? {};
-  const costX = payableChosenX(
-    state,
-    deps,
-    instanceId,
-    playerId,
-    cost,
-    null,
-    (x) => "requirement" in planCost(state, deps, instanceId, playerId, cost, choices, NO_RESERVED, { x }),
-  );
-  return { legal: { ...evaluated.legal, costX } };
+  const paidBy = "costSelection" in example ? example.costSelection?.paidBy : undefined;
+  const helped: CostSelection = paidBy ? { paidBy } : {};
+  // `costX` as before: the cost's own X, judged on the branch a command naming none would take.
+  const own = cost.chooseX ? { costX: payableCostX(state, deps, instanceId, playerId, cost, choices, helped) } : {};
+  const either = cost.either;
+  if (!either || !(cost.chooseX || either.some((branch) => branch.chooseX))) return { legal: { ...legal, ...own } };
+  const payable = new Set(legal.costBranches ?? []);
+  const costXByBranch = either.map((branch, index) => {
+    if (!payable.has(index) || !(cost.chooseX || branch.chooseX)) return undefined;
+    const onIt = onBranch(state, deps, instanceId, playerId, cost, choices, index) ?? {};
+    return payableCostX(state, deps, instanceId, playerId, cost, onIt, { ...helped, branch: index });
+  });
+  return { legal: { ...legal, ...own, costXByBranch } };
 }
 
 /** Adds `encounterDeckDiscard` to a legal action whose cost discards from the encounter deck (wave 9 §3.43 (a)). */
