@@ -76,7 +76,7 @@ export function enteredPlayAtSetup(initialState: GameState): readonly GameEvent[
 }
 
 /** What `heroPacksOf` reads of a seat: its deck's identity, aspects and cards. */
-type HeroPackSeat = { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards"> };
+type HeroPackSeat = { readonly deck: Pick<Deck, "identityCardId" | "aspects" | "cards" | "identityPrinting"> };
 
 /** The `heroPacks` a log the runner returned still carries (it spreads the whole record), or undefined. */
 const heroPacksCarriedBy = (log: object): readonly PackRuntime[] | undefined =>
@@ -822,6 +822,8 @@ export class CampaignService {
         deck: {
           ...seat.deck,
           cards: [...seat.deck.cards, ...(seat.grants ?? []).map((grant) => ({ cardId: grant.cardId, quantity: 1 }))],
+          // The pack that prints the seat's identity printing (#1186), which may own none of the deck's cards.
+          ...(seat.identityPrinting !== undefined ? { identityPrinting: seat.identityPrinting } : {}),
         },
       })),
     );

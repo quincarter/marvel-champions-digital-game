@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { AnyCard } from "@mc/content";
+import type { AnyCard, Deck } from "@mc/content";
 import type { PackRuntime } from "../packs/pack-runtime.js";
-import { packsClashingWithRun, poolWithRunPacks, runPacksOf } from "./run-packs.js";
+import { heroPacksForSeats, packsClashingWithRun, poolWithRunPacks, runPacksOf } from "./run-packs.js";
 import { summaryOf, type CampaignRecord } from "../engine/campaign-storage.js";
 import { marketCatalogOf } from "../view/campaign-market-model.js";
 
@@ -138,5 +138,23 @@ describe("packsClashingWithRun (#978)", () => {
     const installedCards = [card("01001a"), card("x.a.01", "A v2"), card("x.b.01"), card("x.d.01")];
     const pool = poolWithRunPacks(installedCards, [keptA], packsClashingWithRun([newA, b, free], [keptA]));
     expect(ids(pool)).toEqual(["01001a", "x.d.01", "x.a.01"]);
+  });
+});
+
+describe("heroPacksForSeats and identity printings (#1186)", () => {
+  it("carries the pack that prints a seat's chosen printing, though it owns none of the deck's cards", () => {
+    const printer = {
+      ...pack("printer", [card("x.printer.01")]),
+      printings: [{ id: "x.printer.01a" }],
+    } as unknown as PackRuntime;
+    const other = pack("other", [card("x.other.01")]);
+    const deck = {
+      identityCardId: "01001a",
+      aspects: ["justice"],
+      cards: [{ cardId: "01010", quantity: 1 }],
+    } as unknown as Deck;
+    expect(heroPacksForSeats([{ deck }], [printer, other])).toEqual([]);
+    const printed = { ...deck, identityPrinting: "x.printer.01a" } as unknown as Deck;
+    expect(heroPacksForSeats([{ deck: printed }], [printer, other]).map((p) => p.id)).toEqual(["printer"]);
   });
 });
