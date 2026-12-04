@@ -341,6 +341,8 @@ export function pushEffects(
     readonly eachTimePass?: boolean;
     /** `Frame<"effects">.replacesEvent`. */
     readonly replacesEvent?: TriggerEvent;
+    /** `Frame<"effects">.replacesReport`. */
+    readonly replacesReport?: ReportTarget;
   },
 ): void {
   if (spec.effects.length === 0) return;
@@ -374,6 +376,7 @@ export function pushEffects(
       ...(spec.sentence ? { sentence: true as const } : {}),
       ...(spec.eachTimePass ? { eachTimePass: true as const } : {}),
       ...(spec.replacesEvent !== undefined ? { replacesEvent: spec.replacesEvent } : {}),
+      ...(spec.replacesReport !== undefined ? { replacesReport: spec.replacesReport } : {}),
       ...guardsAtInitiationOf(ctx, spec),
       ...publicDiscardsOf(ctx, spec),
     },

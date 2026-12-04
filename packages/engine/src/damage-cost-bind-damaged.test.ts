@@ -7,7 +7,9 @@
  * effects resolve either way and have to ask what was taken; "Initiating Abilities" (p. 24): costs are paid (step 5)
  * before the effects resolve, so the cost's damage, with its interrupts and responses, is over before the bind is read;
  * "Tough" (p. 44): a tough status card prevents the damage, so its character is not "damaged"; "Replacement Effect"
- * (p. 37): a redirect replaces the cost's damage event.
+ * (p. 37) and "Prevent" (p. 35), with ruling #225 (Green Goblin, Aug 2024): a redirect replaces the cost's damage
+ * event, so the picked character was not damaged; ruling November 14, 2024, #34 (Heroic Strike redirected to Bell
+ * Tower): redirected damage is still the original effect's, so the character it reaches was "damaged this way".
  */
 
 import type { AbilityId } from "@mc/content";
@@ -36,9 +38,18 @@ const counters = (counterType: string, amount: Extract<EffectSpec, { kind: "addC
   counterType,
   amount,
 });
-/** "Mark" counters for the damage taken; one "genius" counter if a Genius was damaged this way. */
+/**
+ * "Mark" counters for the damage taken; one "genius" counter if a Genius was damaged this way; one "hit" counter on each
+ * character bound, so a test reads the instance ids the paid ability's frame held.
+ */
 const READ_HIT: EffectSpec[] = [
   counters("mark", { kind: "var", name: "hit.amount" }),
+  {
+    kind: "addCounters",
+    target: { kind: "slot", slot: "hit" },
+    counterType: "hit",
+    amount: { kind: "const", value: 1 },
+  },
   {
     kind: "if",
     condition: {
@@ -111,6 +122,53 @@ const REDIRECT = stubAbility(
   }),
 );
 
+const DECOY = trait("Decoy");
+/**
+ * "Forced Interrupt: When a [Decoy] character would take damage, deal that damage to each Genius ally instead." (the
+ * redirect the other way: onto a Genius)
+ */
+const TO_GENIUS = stubAbility(
+  "to-genius.interrupt",
+  def({
+    trigger: { kind: "interrupt", forced: true, on: { on: "dealDamage", targetIs: { trait: DECOY } } },
+    effects: [
+      {
+        kind: "replaceTriggeringEvent",
+        with: [
+          {
+            kind: "dealDamage",
+            target: { kind: "each", query: { categories: ["ally"], trait: GENIUS_TRAIT } },
+            amount: { kind: "eventAmount" },
+            sourceFromEvent: true,
+          },
+        ],
+      },
+    ],
+  }),
+);
+/** "Deal 2 damage to a Genius you control, bound as `b`; put a "seen" counter on each character damaged this way." */
+const BOMB = stubAbility(
+  "bomb.action",
+  def({
+    trigger: { kind: "action" },
+    effects: [
+      {
+        kind: "dealDamage",
+        target: { kind: "each", query: { categories: ["ally"], trait: GENIUS_TRAIT, controller: "you" } },
+        amount: { kind: "const", value: 2 },
+        bind: "b",
+      },
+      {
+        kind: "addCounters",
+        target: { kind: "slot", slot: "b.damaged" },
+        counterType: "seen",
+        amount: { kind: "const", value: 1 },
+      },
+      counters("mark", { kind: "var", name: "b.amount" }),
+    ],
+  }),
+);
+
 const SHIELDED = trait("Shielded");
 const SORE = trait("Sore");
 /** "Forced Interrupt: when a [Shielded] character would take damage, prevent 1 of it." (partial prevention) */
@@ -145,6 +203,9 @@ const TWICE_CARD = stubSupport({ id: "twice", cost: 0, abilities: [TWICE.ref] })
 const PAIR_CARD = stubSupport({ id: "pair", cost: 0, abilities: [PAIR.ref] });
 const EVENT_CARD = stubEvent({ id: "event-twice", cost: 0, abilities: [EVENT_TWICE.ref] });
 const REDIRECT_CARD = stubSupport({ id: "redirect", cost: 0, abilities: [REDIRECT.ref] });
+const TO_GENIUS_CARD = stubSupport({ id: "to-genius", cost: 0, abilities: [TO_GENIUS.ref] });
+const BOMB_CARD = stubSupport({ id: "bomb", cost: 0, abilities: [BOMB.ref] });
+const DECOY_ALLY = stubAlly({ id: "decoy", traits: [DECOY], cost: 0, atk: 1, thw: 1, hp: 5 });
 const BRAINSTORM = stubAlly({ id: "brainstorm", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 5 });
 const FRAIL_GENIUS = stubAlly({ id: "frail-genius", traits: [GENIUS_TRAIT], cost: 0, atk: 1, thw: 1, hp: 2 });
 const PAL = stubAlly({ id: "pal", cost: 0, atk: 1, thw: 1, hp: 5 });
@@ -166,6 +227,9 @@ const CARDS = [
   PAIR_CARD,
   EVENT_CARD,
   REDIRECT_CARD,
+  TO_GENIUS_CARD,
+  BOMB_CARD,
+  DECOY_ALLY,
   SHIELD_CARD,
   ACHE_CARD,
   DOOM_CARD,
@@ -176,7 +240,7 @@ const CARDS = [
   DOOMED_GENIUS,
   PAL,
 ];
-const deps: EngineDeps = depsOf(TWICE, PAIR, EVENT_TWICE, REDIRECT, SHIELD, ACHE, DOOM);
+const deps: EngineDeps = depsOf(TWICE, PAIR, EVENT_TWICE, REDIRECT, TO_GENIUS, BOMB, SHIELD, ACHE, DOOM);
 
 const tough = { stunned: 0, confused: 0, tough: 1 } as const;
 const withTough = (state: GameState, id: InstanceId): GameState => ({
@@ -226,6 +290,7 @@ describe("damageCards bindDamaged: who took the cost's damage, read by the effec
     expect(mustInstance(state, brainstorm).damage).toBe(2);
     expect(count(state, twice, "mark")).toBe(2);
     expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(1);
   });
 
   it("a tough status card prevents it: the cost is still paid, but she is not bound and 0 was taken", () => {
@@ -240,20 +305,92 @@ describe("damageCards bindDamaged: who took the cost's damage, read by the effec
     expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === TWICE.ref.id)).toBe(true);
     expect(count(state, twice, "mark")).toBe(0);
     expect(count(state, twice, "genius")).toBe(0);
+    expect(count(state, brainstorm, "hit")).toBe(0);
   });
 
-  it("redirected by a replacement: the picked Genius is not bound (engine reading for the redirect target)", () => {
+  it("an interrupt prevents all of it (1 dealt, 1 prevented): the cost is paid, nothing is bound, 0 taken", () => {
+    const t = table(TWICE_CARD, SHIELDED_GENIUS, SHIELD_CARD);
+    const [twice, shielded] = t.ids as [InstanceId, InstanceId];
+    const { state, events } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [shielded] }, 1)]);
+    expect(mustInstance(state, shielded).damage).toBe(0);
+    expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === TWICE.ref.id)).toBe(true);
+    expect(count(state, twice, "mark")).toBe(0);
+    expect(count(state, twice, "genius")).toBe(0);
+    expect(count(state, shielded, "hit")).toBe(0);
+  });
+
+  it("redirected from a Genius to a non-Genius: the identity that took it is bound, the Genius is not", () => {
     const t = table(TWICE_CARD, BRAINSTORM, REDIRECT_CARD);
     const [twice, brainstorm] = t.ids as [InstanceId, InstanceId];
     const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [brainstorm] }, 2)]);
     expect(mustInstance(state, brainstorm).damage).toBe(0);
     expect(mustInstance(state, t.hero).damage).toBe(2);
+    // The picked Genius's damage was replaced, so she was not damaged (RRG 1.8 "Prevent", p. 35; ruling #225); the
+    // identity took the redirected damage, still the cost's (ruling November 14, 2024, #34), so it was damaged this way.
     expect(count(state, twice, "genius")).toBe(0);
-    // Known gap: the sourced reading (ruling 34, Nov 14, 2024: redirected damage is still the original effect's) counts
-    // the identity, which took it, as damaged this way. The replacing damage is the redirect ability's own `dealDamage`,
-    // reported to that ability's frame, so the cost does not see it (`pickedCostDamageEffects`). This pins what is
-    // built: nothing bound, 0 taken.
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, t.hero, "hit")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(0);
+  });
+
+  it("redirected from a non-Genius onto a Genius: the Genius is bound, with the amount she took", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 3)]);
+    expect(mustInstance(state, decoy).damage).toBe(0);
+    expect(mustInstance(state, brainstorm).damage).toBe(3);
+    expect(count(state, twice, "mark")).toBe(3);
+    expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(1);
+    expect(count(state, decoy, "hit")).toBe(0);
+  });
+
+  it("redirected onto a Genius whose interrupt prevents part of it: she is bound, with what she took", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, SHIELDED_GENIUS, TO_GENIUS_CARD, SHIELD_CARD);
+    const [twice, decoy, shielded] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 3)]);
+    expect(mustInstance(state, shielded).damage).toBe(2);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, shielded, "hit")).toBe(1);
+  });
+
+  it("redirected onto a Genius whose tough status card prevents it all: nothing is bound, 0 taken", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, BRAINSTORM, TO_GENIUS_CARD);
+    const [twice, decoy, brainstorm] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state, events } = run(withTough(t.state, brainstorm), [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, brainstorm).statuses.tough).toBe(0);
+    expect(mustInstance(state, decoy).damage).toBe(0);
+    expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === TWICE.ref.id)).toBe(true);
     expect(count(state, twice, "mark")).toBe(0);
+    expect(count(state, twice, "genius")).toBe(0);
+    expect(count(state, brainstorm, "hit")).toBe(0);
+    expect(count(state, decoy, "hit")).toBe(0);
+  });
+
+  it("a response to the redirected damage deals more: only the redirected damage is the cost's", () => {
+    const t = table(TWICE_CARD, DECOY_ALLY, SORE_GENIUS, TO_GENIUS_CARD, ACHE_CARD);
+    const [twice, decoy, sore] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(twice, TWICE.ref.id, { damaged: [decoy] }, 2)]);
+    expect(mustInstance(state, sore).damage).toBe(3);
+    expect(count(state, twice, "mark")).toBe(2);
+    expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, sore, "hit")).toBe(1);
+  });
+
+  it("one member of a group redirected: its redirect target and the other member are bound, the total summed", () => {
+    const t = table(PAIR_CARD, BRAINSTORM, PAL, REDIRECT_CARD);
+    const [pair, brainstorm, pal] = t.ids as [InstanceId, InstanceId, InstanceId];
+    const { state } = run(t.state, [use(pair, PAIR.ref.id, { damaged: [brainstorm, pal] })]);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, pal).damage).toBe(1);
+    expect(mustInstance(state, t.hero).damage).toBe(1);
+    expect(count(state, pair, "mark")).toBe(2);
+    expect(count(state, pair, "genius")).toBe(0);
+    expect(count(state, pal, "hit")).toBe(1);
+    expect(count(state, t.hero, "hit")).toBe(1);
+    expect(count(state, brainstorm, "hit")).toBe(0);
   });
 
   it("an interrupt prevents part of it (2 dealt, 1 taken): she is bound, and the effects read 1", () => {
@@ -263,6 +400,7 @@ describe("damageCards bindDamaged: who took the cost's damage, read by the effec
     expect(mustInstance(state, shielded).damage).toBe(1);
     expect(count(state, twice, "mark")).toBe(1);
     expect(count(state, twice, "genius")).toBe(1);
+    expect(count(state, shielded, "hit")).toBe(1);
   });
 
   it("a response to the cost's damage deals her more: the effects resolve after it and read the raised total", () => {
@@ -347,5 +485,35 @@ describe("damageCards bindDamaged: who took the cost's damage, read by the effec
     expect(mustInstance(state, brainstorm).damage).toBe(0);
     expect(events.some((e) => e.type === "abilityResolved" && e.abilityId === EVENT_TWICE.ref.id)).toBe(true);
     expect(mustPlayer(state, P1).hand.length).toBe(hand - 1); // played, drew nothing
+  });
+});
+
+describe("an effect's own bound damage (`<bind>.damaged`, Bombshell's shape), redirected", () => {
+  const useBomb = (card: InstanceId): Command => ({
+    type: "useAbility",
+    playerId: P1,
+    cardInstanceId: card,
+    abilityId: BOMB.ref.id,
+    payment: [],
+  });
+
+  it("not redirected: the character dealt the damage is bound", () => {
+    const t = table(BOMB_CARD, BRAINSTORM);
+    const [bomb, brainstorm] = t.ids as [InstanceId, InstanceId];
+    const { state } = run(t.state, [useBomb(bomb)]);
+    expect(count(state, brainstorm, "seen")).toBe(1);
+    expect(count(state, bomb, "mark")).toBe(2);
+  });
+
+  it("redirected: the character the damage moved to was damaged this way, the one it moved off was not", () => {
+    // Ruling November 14, 2024, #34: redirected damage is still the original effect's damage.
+    const t = table(BOMB_CARD, BRAINSTORM, REDIRECT_CARD);
+    const [bomb, brainstorm] = t.ids as [InstanceId, InstanceId];
+    const { state } = run(t.state, [useBomb(bomb)]);
+    expect(mustInstance(state, brainstorm).damage).toBe(0);
+    expect(mustInstance(state, t.hero).damage).toBe(2);
+    expect(count(state, brainstorm, "seen")).toBe(0);
+    expect(count(state, t.hero, "seen")).toBe(1);
+    expect(count(state, bomb, "mark")).toBe(2);
   });
 });

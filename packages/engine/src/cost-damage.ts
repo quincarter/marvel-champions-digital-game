@@ -138,11 +138,10 @@ export function canBeDealtCostDamage(
  *
  * A redirect ("deal that damage to Powerhouse instead") replaces the cost's damage event, so the picked character took
  * none and is not bound (RRG 1.8 "Prevent", p. 35, "Replacement Effect", p. 37; ruling #225, Green Goblin, Aug 2024).
- * Known gap: the character the replacement damages is the sourced reading of "damaged this way" (ruling 34, Nov 14,
- * 2024: redirected damage is still the original effect's), but it is not bound. Its damage is the replacing ability's
- * own `dealDamage`, reported to that ability's frame; binding it needs a replacement to report to the replaced event's
- * frame (`replaceTriggeringEvent` in `resolve/apply-effect.ts`), a change to every bound damage effect (Bombshell's
- * "each character damaged this way" too).
+ * The character the redirected damage reaches is bound instead, with what it took: redirected damage is still the
+ * original effect's (ruling November 14, 2024, #34), so the replacing `dealDamage` reports to `#costDamage` here as the
+ * replaced event would have (`replaceTriggeringEvent` in `resolve/apply-effect.ts`, `Frame<"effects">.replacesReport`).
+ * Damage a separate response deals is that response's own and does not reach it.
  */
 export function pickedCostDamageEffects(
   slot: string,

@@ -849,6 +849,16 @@ export type StackFrame =
        * (`threatPlaced`, `threatRemoved`) and a scheme it defeats is defeated by that thwart's player.
        */
       readonly replacesEvent?: TriggerEvent;
+      /**
+       * With a `dealDamage` `replacesEvent`: where the replaced damage would have reported its results (its event
+       * frame's `reportTo`, or its damage group's), so damage these effects deal in its place ("deal that damage to X
+       * instead") reports there as that damage would have. Redirected damage is still the original effect's damage
+       * (ruling November 14, 2024, #34, Heroic Strike redirected to Bell Tower; RRG 1.8 "Replacement Effect", p. 37),
+       * so the character it reaches was "damaged this way" (`<bind>.damaged`, Bombshell 31031; `DamageCostPick
+       * .bindDamaged`). Never gates a "then" (`gatesThen` dropped): the replaced event did not happen, and its own
+       * report already said so. Carried into `if` branches with `replacesEvent`.
+       */
+      readonly replacesReport?: ReportTarget;
       /** The one thwart this "(thwart)" ability is making, on the root frame of its resolution (`ThwartSession`). */
       readonly thwart?: ThwartSession;
       /**

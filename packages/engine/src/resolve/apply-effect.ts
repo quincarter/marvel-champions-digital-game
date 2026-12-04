@@ -855,11 +855,18 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
       // ruling, June 2, 2026 (2) answer 1 ("Damage is dealt simultaneously; resolve damage steps for both enemies at
       // the same time"), with RRG 1.8 "Damage" (p. 14) giving the steps. So every target is dealt its damage before
       // any defeat is checked, through the same group indirect damage uses (docs/phase7-wave3.md §4 Q1).
+      // Damage dealt in place of a replaced damage event ("deal that damage to X instead") is that damage, redirected
+      // (ruling November 14, 2024, #34; RRG 1.8 "Replacement Effect", p. 37), so it reports where the replaced damage
+      // would have (`Frame<"effects">.replacesReport`): the character it reaches was "damaged this way". An instruction
+      // with its own `bind` reports there instead; no script writes both. A response's damage to the same character is
+      // its own effect's, never in a replacing frame, so it never reaches the original's report.
+      const report =
+        reportTo(effect.bind) ?? (frame.replacesEvent?.kind === "dealDamage" ? (frame.replacesReport ?? null) : null);
       if (events.length > 1) {
-        pushFrames(ctx, [damageGroupFrame(ctx, events, reportTo(effect.bind))]);
+        pushFrames(ctx, [damageGroupFrame(ctx, events, report)]);
         return;
       }
-      pushEvents(ctx, events, reportTo(effect.bind));
+      pushEvents(ctx, events, report);
       return;
     }
     case "heal": {
@@ -3568,6 +3575,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         ...(frame.defeatedLeaving !== undefined ? { defeatedLeaving: frame.defeatedLeaving } : {}),
         ...(frame.defeatedLeavingSource !== undefined ? { defeatedLeavingSource: frame.defeatedLeavingSource } : {}),
         ...(frame.replacesEvent !== undefined ? { replacesEvent: frame.replacesEvent } : {}),
+        ...(frame.replacesReport !== undefined ? { replacesReport: frame.replacesReport } : {}),
       });
       return;
     }
@@ -3942,6 +3950,8 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
     }
     case "replaceTriggeringEvent": {
       if (!frame.eventFrameId) return;
+      // Read before it is cancelled: where the replaced damage would have reported (`Frame<"effects">.replacesReport`).
+      const replacesReport = frame.event?.kind === "dealDamage" ? replacedDamageReport(ctx, frame.eventFrameId) : null;
       updateFrame(ctx, frame.eventFrameId, (target) =>
         target.kind === "event" ? { ...target, cancelled: true } : target,
       );
@@ -3956,6 +3966,7 @@ export function applyEffect(ctx: Ctx, effect: EffectSpec, context: EffectContext
         bindings: frame.bindings,
         vars: frame.vars,
         ...(frame.event ? { replacesEvent: frame.event } : {}),
+        ...(replacesReport ? { replacesReport } : {}),
       });
       return;
     }
@@ -5268,4 +5279,19 @@ function seenAsCounted(ctx: Ctx, frameId: FrameId, card: InstanceId): boolean {
   if (faceVisible(ctx.state, card)) return true;
   const live = ctx.state.stack.find((f) => f.frameId === frameId);
   return live?.kind === "effects" && (live.publicDiscards ?? []).includes(card);
+}
+
+/**
+ * Where the damage event in `eventFrameId` would report its results (`Frame<"effects">.replacesReport`): its own
+ * `reportTo`, or for a member of a simultaneous damage group (whose interrupt frame reports nowhere itself), the
+ * group's. Null when it reports no results; `gatesThen` is dropped, the replaced event's own report having said it did
+ * not happen.
+ */
+function replacedDamageReport(ctx: Ctx, eventFrameId: FrameId): ReportTarget | null {
+  const replaced = findFrame(ctx.state, eventFrameId);
+  if (replaced?.kind !== "event") return null;
+  const group = replaced.group ? findFrame(ctx.state, replaced.group.frameId) : undefined;
+  const report = replaced.reportTo ?? (group?.kind === "damageGroup" ? group.reportTo : null);
+  if (!report || report.prefix === null) return null;
+  return { frameId: report.frameId, prefix: report.prefix };
 }

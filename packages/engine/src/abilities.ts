@@ -3934,10 +3934,10 @@ export interface DamageCostPick extends InPlayCostPick {
    *
    * Redirection: a "deal that damage to [another character] instead" interrupt is a replacement (RRG 1.8 "Replacement
    * Effect", p. 37), so the picked character was not damaged and is not in the slot (RRG 1.8 "Prevent", p. 35; ruling
-   * #225, Green Goblin, Aug 2024). The redirect's target is, by the sourced reading, "damaged this way" too (ruling 34,
-   * Nov 14, 2024: redirected damage is still the original effect's damage), but it is **not bound: a known gap**. The
-   * replacing damage is the replacing ability's own `dealDamage`, reported to that ability's frame, not this cost's
-   * (`cost-damage.ts`, `pickedCostDamageEffects`).
+   * #225, Green Goblin, Aug 2024). The character the redirected damage reaches is "damaged this way" and is bound, with
+   * what it took (ruling November 14, 2024, #34: redirected damage is still the original effect's damage): the
+   * replacing `dealDamage` reports where the replaced damage would have (`Frame<"effects">.replacesReport`). Damage a
+   * separate response deals is that response's own and is not counted.
    *
    * Not on a resource ability or an additional cost to play: those are paid with no frame for the bind to go on
    * (`paidFor` is null), so `@mc/cards`' validator refuses it there.
