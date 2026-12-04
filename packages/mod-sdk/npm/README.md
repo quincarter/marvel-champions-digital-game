@@ -130,7 +130,8 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
 ```
 
 - Setup (state surgery; nothing is paid and no enter-play effect runs): `hand`, `deckTop`, `discard`, `inPlay(code, {
-  attachTo })`, `encounterTop`, `encounterInPlay` (a minion, side scheme or environment in the villain area, revealed),
+  attachTo })`, `encounterTop`, `encounterInPlay` (as revealed: a minion engaged with the player, a side scheme or environment in the
+  villain area),
   `giveResources`, `setForm`, `setDamage`, `setThreat`, `setStatus`, `setExhausted`, `setCounter`, `emptyHand`, and
   `update(fn)` for anything else. Options: `deck` / `hero` (a pack precon or hero), `scenario`, `seed`, `form`,
   `keepOpeningHand`.
@@ -145,6 +146,14 @@ expect(u.whyNot(u.hand("02"))?.reason).toBe("wrong_form");
 
 The deck's legality check is off, and the hand starts empty (the opening hand goes back into the deck), so the test
 controls exactly what the player holds.
+
+Two things to know when staging:
+
+- `play` and `useAbility` take the cost's picks from the engine's legal example, which picks the fewest it can. For a
+  cost that takes several cards ("discard 2 cards", "exhaust X allies"), name the picks yourself:
+  `t.do({ ...t.playCommand(card), costChoices })`.
+- `endTurn` readies the player's cards at the end of the turn before the villain phase. State set before it
+  (`setExhausted` most of all) is undone, so set it at the villain phase's first prompt, after `endTurn` returns.
 
 ## Entry points
 
