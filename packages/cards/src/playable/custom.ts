@@ -27,6 +27,7 @@ import {
   type AnyCard,
   type CardId,
   type EncounterSet,
+  type MainSchemeModularSets,
   type Scenario,
 } from "@mc/content";
 import { createRng, shuffle, type GameSetupConfig } from "@mc/engine";
@@ -354,7 +355,12 @@ function mainSchemeModularSetProblems(
       if (always.has(id)) problems.push(`${at}: "${id}" is set aside with two main schemes`);
       always.add(id);
     }
-    for (const id of (entry.choices ?? []).flat()) optional.add(id);
+    for (const option of entry.choices ?? []) {
+      for (const [i, id] of option.entries())
+        if (option.indexOf(id) === i && option.lastIndexOf(id) !== i)
+          problems.push(`${at}: an option lists "${id}" twice`);
+      for (const id of option) optional.add(id);
+    }
     for (const id of [...(entry.always ?? []), ...(entry.choices ?? []).flat()]) {
       if (!sets.some((set) => set.id === id)) problems.push(`${at}: "${id}" is in neither the pack nor the base game`);
       else {
@@ -366,6 +372,10 @@ function mainSchemeModularSetProblems(
   }
   for (const id of always)
     if (optional.has(id)) problems.push(`mainSchemeModularSets: "${id}" is both fixed and an option`);
+  if (problems.length === 0) {
+    const unsatisfiable = mainSchemeAssignmentProblem(entries);
+    if (unsatisfiable) problems.push(`mainSchemeModularSets: ${unsatisfiable}`);
+  }
   return problems;
 }
 
@@ -377,27 +387,113 @@ function mainSchemeBoundSets(
   scenario: Scenario,
   options: PlayableScenarioOptions,
 ): readonly { readonly encounterSetId: string; readonly boundTo: CardId }[] {
-  const out: { encounterSetId: string; boundTo: CardId }[] = [];
-  for (const [index, entry] of (scenario.mainSchemeModularSets ?? []).entries()) {
-    for (const id of entry.always ?? []) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+  const entries = scenario.mainSchemeModularSets ?? [];
+  const taken = new Set<string>();
+  for (const entry of entries)
+    for (const id of entry.always ?? []) {
+      if (taken.has(id)) throw new Error(`${scenario.name}: a modular set is set aside with two main schemes`);
+      taken.add(id);
+    }
+  // The candidate options per entry, in the order tried: the one fixed pick (the seat's, else the booklet's), else every
+  // option in a seeded order (the first stable draw per seed, as before; later ones are only reached on a conflict).
+  const candidates = new Map<number, readonly number[]>();
+  for (const [index, entry] of entries.entries()) {
     const choices = entry.choices;
     if (!choices) continue;
     const asked = options.mainSchemeModularChoices?.[entry.mainSchemeCardId];
     if (asked !== undefined && !(Number.isInteger(asked) && asked >= 0 && asked < choices.length))
       throw new Error(`${scenario.name}: ${entry.mainSchemeCardId} has no option ${asked}`);
-    const picked =
-      asked ??
-      entry.recommendedChoice ??
-      shuffle(
-        choices.map((_, i) => i),
-        createRng(options.seed + 100 + index),
-      )[0]![0]!;
-    for (const id of choices[picked]!) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+    const fixed = asked ?? entry.recommendedChoice;
+    candidates.set(
+      index,
+      fixed !== undefined
+        ? [fixed]
+        : shuffle(
+            choices.map((_, i) => i),
+            createRng(options.seed + 100 + index),
+          )[0]!,
+    );
   }
-  const ids = out.map((set) => set.encounterSetId);
-  if (new Set(ids).size !== ids.length)
-    throw new Error(`${scenario.name}: a modular set is set aside with two main schemes`);
+  const picks = solveMainSchemeSets(entries, (index) => candidates.get(index) ?? []);
+  if (!picks) {
+    // Name the seat-picked (or booklet-fixed) entries whose options clash with another's fixed or always sets.
+    const fixedIds = (index: number): readonly string[] => {
+      const entry = entries[index]!;
+      const pick = candidates.get(index);
+      return entry.choices && pick?.length === 1 ? entry.choices[pick[0]!]! : [];
+    };
+    const clashing = entries.filter((entry, index) =>
+      fixedIds(index).some((id) =>
+        entries.some(
+          (other, otherIndex) =>
+            otherIndex !== index &&
+            ((fixedIds(otherIndex) as readonly string[]).includes(id) ||
+              (other.always as readonly string[] | undefined)?.includes(id)),
+        ),
+      ),
+    );
+    throw new Error(
+      `${scenario.name}: a modular set is set aside with two main schemes${clashing.length > 0 ? ` (the chosen options of ${clashing.map((entry) => entry.mainSchemeCardId).join(", ")} share a set)` : ""}`,
+    );
+  }
+  const out: { encounterSetId: string; boundTo: CardId }[] = [];
+  for (const [index, entry] of entries.entries()) {
+    for (const id of entry.always ?? []) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+    const pick = picks.get(index);
+    if (pick !== undefined)
+      for (const id of entry.choices![pick]!) out.push({ encounterSetId: id, boundTo: entry.mainSchemeCardId });
+  }
   return out;
+}
+
+/**
+ * The one assignment search for `Scenario.mainSchemeModularSets`: a pick for each entry with `choices` (its index, by
+ * entry index) so that no modular set is set aside with two main schemes, the fixed `always` sets included, or null when
+ * there is none. `candidatesOf` gives the option indices to try for an entry, in order: a pinned pick is one index, a free
+ * entry every index (a seeded order at setup). Deterministic: the first assignment in candidate order wins. An option that
+ * lists a set twice is never taken.
+ */
+export function solveMainSchemeSets(
+  entries: readonly MainSchemeModularSets[],
+  candidatesOf: (index: number) => readonly number[],
+): ReadonlyMap<number, number> | null {
+  const picks = new Map<number, number>();
+  const taken = new Set<string>();
+  for (const entry of entries)
+    for (const id of entry.always ?? []) {
+      if (taken.has(id)) return null;
+      taken.add(id);
+    }
+  const solve = (index: number, used: ReadonlySet<string>): boolean => {
+    if (index >= entries.length) return true;
+    const choices = entries[index]!.choices;
+    if (!choices) return solve(index + 1, used);
+    for (const pick of candidatesOf(index)) {
+      const ids = choices[pick];
+      if (!ids || new Set(ids).size !== ids.length || ids.some((id) => used.has(id))) continue;
+      picks.set(index, pick);
+      if (solve(index + 1, new Set([...used, ...ids]))) return true;
+    }
+    picks.delete(index);
+    return false;
+  };
+  return solve(0, taken) ? picks : null;
+}
+
+/** Whether the entries can each take an option without two main schemes sharing a set (`recommendedChoice` kept where given). */
+function mainSchemeAssignmentProblem(entries: readonly MainSchemeModularSets[]): string | undefined {
+  const picks = solveMainSchemeSets(entries, (index) => {
+    const entry = entries[index]!;
+    return entry.recommendedChoice === undefined ? entry.choices!.map((_, i) => i) : [entry.recommendedChoice];
+  });
+  if (picks) return undefined;
+  const owners = new Map<string, Set<string>>();
+  for (const entry of entries)
+    for (const id of [...(entry.always ?? []), ...(entry.choices ?? []).flat()])
+      owners.set(id, (owners.get(id) ?? new Set()).add(entry.mainSchemeCardId));
+  const shared = [...owners].filter(([, schemes]) => schemes.size > 1);
+  const detail = shared.map(([id, schemes]) => `"${id}" (${[...schemes].join(", ")})`).join(", ");
+  return `no choice of options keeps every modular set with only one main scheme${detail ? `: shared sets ${detail}` : ""}`;
 }
 
 /**

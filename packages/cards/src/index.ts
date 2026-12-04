@@ -164,6 +164,7 @@ export {
   customModularPickProblem,
   customModularSetChoices,
   customScenarioProblems,
+  solveMainSchemeSets,
   isBaseEncounterSetId,
   isBaseScenarioId,
   playableScenarioWithCustom,

@@ -146,3 +146,106 @@ describe("a pack scenario's main scheme modular set choice (#1193)", () => {
     expect(lt(help)).toContain("Ticking Away");
   });
 });
+
+describe("two main schemes offering the same modular sets", () => {
+  const first = "x.sample-scenario.10a";
+  const second = "x.sample-scenario.11a";
+  const BOMB = ["bomb_scare"];
+  const UNDER = ["under_attack"];
+  async function loadEntries(entries: readonly object[]): Promise<void> {
+    await load();
+    setLoadedPacks(
+      loadedPacks().map((pack) => ({
+        ...pack,
+        cards: pack.cards.map((card) =>
+          card.id === SCHEME && card.type === "main_scheme"
+            ? {
+                ...card,
+                stages: card.stages.map((stage, i) => ({ ...stage, printedCardId: `x.sample-scenario.1${i}a` })),
+              }
+            : card,
+        ),
+        scenarios: (pack.scenarios ?? []).map((one) => ({ ...one, mainSchemeModularSets: entries })),
+      })) as never,
+    );
+  }
+  const stepper = (d: SetupDraft, id: string) => {
+    const control = setupOptionRowsOf(d, new Map()).find((r) => r.id === `schemeSets:${id}`)?.control;
+    return control?.kind === "stepper" ? control : undefined;
+  };
+  const stops = (d: SetupDraft, id: string): string[] => {
+    // Walk the stepper once round and collect each value label.
+    const seen: string[] = [];
+    let at = d;
+    for (let i = 0; i < 4; i++) {
+      const label = stepper(at, id)?.valueLabel ?? "";
+      if (seen.includes(label)) break;
+      seen.push(label);
+      at = applySetupOption(at, `schemeSets:${id}:next`);
+    }
+    return seen;
+  };
+
+  it("leaves the set another scheme's pick took out of the stepper", async () => {
+    await loadEntries([
+      { mainSchemeCardId: first, choices: [BOMB, UNDER] },
+      { mainSchemeCardId: second, choices: [BOMB, UNDER] },
+    ]);
+    const d = draft();
+    expect(stepper(d, second)?.up.enabled).toBe(true);
+    const picked = applySetupOption(d, `schemeSets:${first}:next`);
+    expect(picked.mainSchemeModularChoices).toEqual({ [first]: 0 });
+    // Landing on the first's set moves the first to the free one, so the two never share a set.
+    const onSecond = applySetupOption(picked, `schemeSets:${second}:next`);
+    expect(onSecond.mainSchemeModularChoices).toEqual({ [first]: 1, [second]: 0 });
+    // Both stay steppable: Random, and either option (the other entry moves aside).
+    expect(stops(onSecond, first)).toEqual(["Under Attack", "Random", "Bomb Scare"]);
+    expect(stops(onSecond, second)).toEqual(["Bomb Scare", "Under Attack", "Random"]);
+  });
+
+  it("does not offer a set an entry left on Random cannot do without", async () => {
+    await loadEntries([
+      { mainSchemeCardId: first, choices: [BOMB] },
+      { mainSchemeCardId: second, choices: [BOMB, UNDER] },
+    ]);
+    const d = draft();
+    // The second entry cannot pick the bomb scare: the first, still on Random, can only take that one.
+    expect(stops(d, second)).toEqual(["Random", "Under Attack"]);
+    expect(applySetupOption(d, `schemeSets:${second}:next`).mainSchemeModularChoices).toEqual({ [second]: 1 });
+  });
+
+  it("moves a Random entry before a player's own pick when a step lands on a taken set", async () => {
+    const OTHER = ["legions_of_hydra"];
+    const third = "x.sample-scenario.12a";
+    await loadEntries([
+      { mainSchemeCardId: third, choices: [BOMB, UNDER, OTHER] },
+      { mainSchemeCardId: first, choices: [BOMB, UNDER, OTHER] },
+      { mainSchemeCardId: second, choices: [BOMB, UNDER, OTHER] },
+    ]);
+    const d: SetupDraft = { ...draft(), mainSchemeModularChoices: { [first]: 1 } };
+    // The second entry steps from Random onto option 0 (bomb): the first's own pick stays, the Random one gives way.
+    const stepped = applySetupOption(d, `schemeSets:${second}:next`);
+    expect(stepped.mainSchemeModularChoices).toEqual({ [first]: 1, [second]: 0 });
+  });
+
+  it("lets two entries holding each other's recommendation swap options", async () => {
+    await loadEntries([
+      { mainSchemeCardId: first, choices: [BOMB, UNDER], recommendedChoice: 0 },
+      { mainSchemeCardId: second, choices: [BOMB, UNDER], recommendedChoice: 1 },
+    ]);
+    const d = draft();
+    expect(stepper(d, first)?.up.enabled).toBe(true);
+    const swapped = applySetupOption(d, `schemeSets:${first}:next`);
+    // The first took option 1, so the second moved to option 0 (its pick is now explicit).
+    expect(swapped.mainSchemeModularChoices).toEqual({ [first]: 1, [second]: 0 });
+    const game = buildScenarioWithLoadedPacks(SCENARIO, {
+      players: PLAYERS,
+      seed: 7,
+      mainSchemeModularChoices: swapped.mainSchemeModularChoices,
+    } as never);
+    expect(game.setAsideModularSets?.map((set) => [set.encounterSetId, set.boundTo])).toEqual([
+      ["under_attack", first],
+      ["bomb_scare", second],
+    ]);
+  });
+});
