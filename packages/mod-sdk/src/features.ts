@@ -309,7 +309,9 @@ function collectTrigger(trigger: Json, found: Set<string>): void {
       continue;
     }
     found.add(`trigger-option:${key}`);
-    recordFields(`trigger-option:${key}`, value, found);
+    // A plain options object records its fields; a discriminated value (a `while` predicate, a value) is walked as an
+    // expression below, so its own fields (`canPlayFromHand.filter`) are `expr:` keys, never trigger options.
+    if (!(isRecord(value) && typeof value.kind === "string")) recordFields(`trigger-option:${key}`, value, found);
     visit(value, slotFor(undefined, "expr", key), found);
   }
 }

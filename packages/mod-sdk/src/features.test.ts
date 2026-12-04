@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { AbilityRegistry } from "@mc/engine";
-import { heroAction, thwartAScheme } from "@mc/cards";
+import {
+  canPlayFromHand,
+  heroAction,
+  heroInterrupt,
+  on,
+  playFromHandReducingCost,
+  query,
+  thwartAScheme,
+} from "@mc/cards";
 import type { AnyCard, PackIdentityPrinting } from "@mc/content";
 import { assemblePack, loadPackSource } from "./build.js";
 import {
@@ -19,6 +27,21 @@ import { TINY_PACK_DIR } from "./fixtures/load.js";
 import { validatePack } from "./validate.js";
 
 describe("dslFeatures", () => {
+  it("a triggered ability's `while` predicate is walked as an expression, its fields never trigger options", () => {
+    const played = query(["event"], { anyOf: [{ classification: "basic" }, { classification: "aspect" }] });
+    const registry = {
+      "x.p.01.gated": heroInterrupt(
+        on.encounterCardRevealed(query(["treachery"])),
+        { while: canPlayFromHand(played, undefined, { kind: "const", value: 1 }) },
+        playFromHandReducingCost(1, undefined, { filter: played }),
+      ),
+    } as unknown as AbilityRegistry;
+    const features = dslFeatures(registry);
+    expect(features.filter((f) => f.startsWith("trigger-option:while."))).toEqual([]);
+    const supported = new Set(SUPPORTED_DSL_FEATURES);
+    expect(features.filter((f) => !supported.has(f))).toEqual([]);
+  });
+
   it("lists the features of a known registry, sorted", () => {
     const features = dslFeatures(tiny);
     expect(features).toEqual([...features].sort());
