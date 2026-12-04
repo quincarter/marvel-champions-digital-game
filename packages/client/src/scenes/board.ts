@@ -1113,7 +1113,8 @@ export class BoardScene extends Phaser.Scene {
           const entry = legal.actions.legal[index]!;
           const { costBranches: _branches, ...rest } = entry;
           const patched = { ...rest, costX: xs };
-          store.state.legal = {
+          // A test hook writes the read-only legal list in place; the store reads it on the next draw.
+          (store.state as { legal: typeof legal }).legal = {
             ...legal,
             actions: { ...legal.actions, legal: legal.actions.legal.map((e, i) => (i === index ? patched : e)) },
           };
