@@ -85,7 +85,16 @@ const IF_FLAME = event("if-flame", [chooseEnemies(), { kind: "if", condition: HE
 const IF_BOTH = event("if-both", [chooseEnemies(), { kind: "if", condition: HERO_FORM, then: [flame(1), zap(1)] }]);
 /** "Place a flame counter on an enemy. Then deal 1 damage to that enemy." The damage sits in the post-"Then" text. */
 const THEN_ZAP = event("then-zap", [chooseEnemies(), flame(1), { kind: "then", effects: [zap(1)] }]);
-const EVENTS = [SPARK, RADIATE, NOVA, KINDLE, IF_FLAME, IF_BOTH, THEN_ZAP];
+/** "Place 2 flame counters on an enemy (to a maximum of 3)." The ability's own maximum, with no `counterLimit`. */
+const stoke = (more: readonly EffectSpec[]): EffectSpec[] => [
+  chooseEnemies(),
+  { kind: "addCounters", target: enemy, counterType: "flame", amount: n(2), upTo: n(3) },
+  ...more,
+];
+const STOKE = event("stoke", stoke([]));
+/** The same, "then deal 1 damage to that enemy". */
+const STOKE_ZAP = event("stoke-zap", stoke([zap(1)]));
+const EVENTS = [SPARK, RADIATE, NOVA, KINDLE, IF_FLAME, IF_BOTH, THEN_ZAP, STOKE, STOKE_ZAP];
 
 const support = (id: string, rule: RuleSpec) => {
   const ability = stubAbility(`${id}.constant`, { trigger: { kind: "constant", rules: [rule] }, effects: [] });
@@ -284,5 +293,34 @@ describe("a placement of counters an enemy cannot take (RRG 1.8 'Target', p. 42)
     const then = attempt(table([CAP], { villainFlame: 3, minion: false }), THEN_ZAP);
     if (!then.ok) throw new Error(then.code);
     expect(then.offeredToPlay).toBe(true);
+  });
+
+  // Ruling March 30, 2026 – Ruling 1: "(to a maximum of X)" is local to the ability but caps the counters on the card,
+  // whoever placed them; one at X takes none from it (Groot, Root Stomp), so it is no target (RRG 1.8 "Target", p. 42).
+  it("to a maximum of X: a target already at X is not offered, one below it is and fills to X", () => {
+    const at = table([], { villainFlame: 3, minionFlame: 2 });
+    const r = attempt(at, STOKE, [at.minion!]);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.offeredToPlay).toBe(true);
+    expect(r.offered).toEqual([at.minion]);
+    expect(flameOn(r.state, at.minion!)).toBe(3);
+    expect(flameOn(r.state, at.villain)).toBe(3);
+  });
+
+  it("to a maximum of X: with every target at X the ability cannot be initiated, no counterLimit in play", () => {
+    expect(attempt(table([], { villainFlame: 3, minionFlame: 4 }), STOKE)).toMatchObject({
+      ok: false,
+      code: "no_valid_target",
+      offeredToPlay: false,
+    });
+  });
+
+  it("to a maximum of X beside damage: a target at X stays valid and takes the damage", () => {
+    const at = table([], { villainFlame: 3, minion: false });
+    const r = attempt(at, STOKE_ZAP, [at.villain]);
+    if (!r.ok) throw new Error(r.code);
+    expect(r.offered).toContain(at.villain);
+    expect(flameOn(r.state, at.villain)).toBe(3);
+    expect(mustInstance(r.state, at.villain).damage).toBe(1);
   });
 });

@@ -70,8 +70,8 @@
  * `attack`, `discardFromPlay`, `flipCard`, `defeat`, `heal`, `ready` aimed straight at the slot, `moveThreat` from it,
  * `addCounters` on it, `addCountersCanAffect`) is assumed able to affect the target: the "multiple effects" bullet
  * makes the target valid if any one effect can, so an effect this module cannot judge never makes a target invalid.
- * Known gap: an `addCounters` whose own "(to a maximum of X)" (`upTo`) is reached is not judged, though by p. 42 the
- * same reasoning would apply; no card needs it yet.
+ * An `addCounters` is judged by the room its target has: under every `counterLimit` on the card, and under the
+ * ability's own "(to a maximum of X)" (`upTo`) when it has one.
  *
  * A replacement of a status card (`giveStatus` with `replacing`) is one effect, judged as a whole: it can affect a
  * character holding the card to replace that has room for the new one (`replacesStatusOn`). So "Replace that status
@@ -616,7 +616,7 @@ function effectCanAffect(
   if (effect.kind === "addCounters") {
     const { target, ...others } = effect;
     if (!isSlotRef(target, slot) || refersToSlot(others, slot)) return undefined;
-    return addCountersCanAffect(state, deps, effect, id);
+    return addCountersCanAffect(state, deps, effect, id, context);
   }
   if (!isJudged(effect)) return undefined;
   const { target, ...rest } = effect;
@@ -634,21 +634,33 @@ function effectCanAffect(
  * valid target and places nothing (docs/phase7-wave9.md §3.61, its earlier engine reading superseded 2026-12-04 by RRG
  * 1.8 p. 42, PR #1204).
  *
- * Known gap: the ability's own "(to a maximum of X)" (`upTo`) is not judged. By p. 42 the same reasoning would apply
- * (an effect that can place none affects nothing); no card needs it yet.
+ * The ability's own "(to a maximum of X)" (`upTo`) is read as `apply-effect.ts` reads it: against every counter of
+ * the landing type the card holds, whoever placed them, so a card already holding X or more can take none from this
+ * ability and is no target for it. Ruling March 30, 2026 – Ruling 1: the maximum is local to the ability, but it caps
+ * the counters on the card ("If Groot had 10 growth counters on him, playing Root Stomp wouldn't add another"), and an
+ * ability at its maximum cannot be used for nothing ("If [George Stacy] is already at 3 cards attached, he can't
+ * trigger his own ability").
  */
 function addCountersCanAffect(
   state: GameState,
   deps: EngineDeps,
   effect: Extract<EffectSpec, { kind: "addCounters" }>,
   id: InstanceId,
+  context: EffectContext,
 ): boolean {
+  const counterType = landingCounterType(state, id, effect.counterType, deps);
+  const held = getInstance(state, id)?.counters[counterType] ?? 0;
+  const upTo = effect.upTo === undefined ? Number.POSITIVE_INFINITY : resolveValue(state, effect.upTo, context, deps);
   // RRG 1.8 "Target" p. 42: valid only if some part of the ability can affect it; an enemy at its counter limit (or
   // barred from that counter) cannot take the counter, so where that is the only effect on it, it is not a valid
   // target. The attack label adds no effect (ruling March 19, 2026 – Ruling 2). With another effect that can affect it
   // (damage), it stays valid (ruling April 30, 2026 – Ruling 1).
-  return counterRoom(state, deps, id, landingCounterType(state, id, effect.counterType, deps)) > 0;
+  return Math.min(counterRoom(state, deps, id, counterType), upTo - held) > 0;
 }
+
+/** An `addCounters` with its own "(to a maximum of X)" on a chosen slot: one the fast path must judge. */
+const isCappedSlotPlacement = (effect: EffectSpec): boolean =>
+  effect.kind === "addCounters" && effect.upTo !== undefined && effect.target.kind === "slot";
 
 /**
  * Whether `id` is a valid target for `slot`, given the effects that follow the choice (`rest`): valid if any effect
@@ -1368,6 +1380,8 @@ function inlinedTargetFault(
     context.attackLabeled === true ||
     removesThreat(effects) ||
     flattenEffects(effects).some(isReplaceStatus) ||
+    // An "(to a maximum of X)" placement on a chosen card is judged whatever is in play: a card at X takes none.
+    flattenEffects(effects).some(isCappedSlotPlacement) ||
     targetsCanBeInvalid(state, deps, playerId);
   const judging: Judging = { state, deps, context, judge };
   // What follows the printed cost is the effect (RRG 1.8 "Cost", p. 13: "An ability's cost cannot be paid if that
